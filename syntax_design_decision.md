@@ -339,7 +339,11 @@ Explicitly appending or removing elements in an actively iterated list raises a 
 
 `Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local or an `e_` field. A `w_` reference can observe it. Supported value key types are `int64`, `bool`, `string`, enums, flags, and structs made recursively from eligible key fields. Value maps support nullable values and structs.
 
-`Map<weak T, V>` uses non-owning object-identity keys and supports value types, weak references, or embedded objects for `V`. Embedded object keys remain planned; see [planned object-identity collections](language-design-decisions.md#planned-object-identity-collections).
+`Map<weak T, V>` uses non-owning object-identity keys and supports value types, weak references, or embedded objects for `V`. `Map<embed T, V>` constructs and owns fresh key objects with `insert(new T(...), value)`; existing weak references can be used to look up, update, or remove those keys. Missing indexed updates fail rather than adopting the referenced object. Embedded keys are compared by live object identity.
+
+An embedded key is revalidated after evaluating an update value or replacement
+constructor arguments. If the original key expired, the update fails even if a
+new object has reused its address.
 
 Weak sets and weak-key maps can be disabled independently at compile time with
 `--no-weak-sets` and `--no-weak-map-keys`, respectively. Both are enabled by
@@ -355,8 +359,8 @@ Existing executables must be rebuilt to apply either switch.
 | `map.remove(key)` | Removes an entry, releases its key and value, and returns whether it was found. |
 | `map.count()`, `map.isEmpty()`, `map.clear()` | Read the entry count, test for emptiness, or release all entries and internal buffers. |
 | `map.removeExpired()` | For a weak-value map, retained for compatibility; returns zero after automatic cleanup. |
-| `for (K v_key in map)` | Iterates over copies of the keys in insertion order; use `T w_key` for weak object keys. Updating an existing value preserves its position. |
-| `for (K v_key, V v_value in map)` | Iterates over key and value copies in insertion order. Use `T w_value` as the second binding for weak and embedded maps. |
+| `for (K v_key in map)` | Iterates over copies of the keys in insertion order; use `T w_key` for weak or embedded object keys. Updating an existing value preserves its position. |
+| `for (K v_key, V v_value in map)` | Iterates over key and value copies in insertion order. Use `T w_key` for weak or embedded object keys and `T w_value` for weak or embedded values. |
 
 Use `?.[key]` and `?.method(...)` with weak or embedded map references. The runtime rechecks the map after evaluating arguments. An absent or expired receiver skips the operation and yields null when it would otherwise return a value. Inserting a new key, removing an existing key, or clearing a map during active iteration raises a runtime error.
 
@@ -376,7 +380,15 @@ Key/value iteration binds both values from the current entry before executing th
 
 `Set<T>` stores unique values in insertion order. Supported value element types are the same as map keys; `Set<weak T>` stores non-owning references to objects. Create a set with `new Set<T>()` in an `s_` local or an `e_` field. A `w_` reference can observe an existing set.
 
-Embedded object elements are not implemented; see [planned object-identity collections](language-design-decisions.md#planned-object-identity-collections).
+`Set<embed T>` constructs and owns a fresh object with `add(new T(...))`. Membership checks and removal use a weak reference to the same live object; equal fields do not make separate objects duplicates. Iteration binds each element weakly. Removing an element or clearing/destroying the set destroys its owned object.
+
+Union, intersection, and difference on two `Set<embed T>` inputs write weak
+observations into a `Set<weak T>` destination. They preserve insertion order,
+do not transfer or copy objects, and require weak sets to be enabled. Result
+entries disappear when the owning input removes or destroys their objects.
+Inputs may be the same set; distinct owning sets cannot own the same object,
+so their intersection is empty. The weak destination cannot alias an owning
+input, and failure while building a result preserves the existing destination.
 
 | Operation | Behavior |
 | --- | --- |
@@ -387,7 +399,7 @@ Embedded object elements are not implemented; see [planned object-identity colle
 | `union(other, destination)` | Replaces the destination with the left set's values, then the right set's additional values. |
 | `intersection(other, destination)`, `difference(other, destination)` | Replace the destination with matching or remaining values in left-set order. |
 
-Set operations build their result before changing the destination. The destination can be either input set. Allocation failure preserves the existing sets. Changes to a set during active iteration raise a runtime error. Duplicate adds and missing removals leave iteration valid. Through `?.`, an absent set skips the operation and yields null for queries that return a value.
+Set operations build their result before changing the destination. For value and weak sets, the destination can be either input set. Allocation failure preserves the existing sets. Changes to a set during active iteration raise a runtime error. Duplicate adds and missing removals leave iteration valid. Through `?.`, an absent set skips the operation and yields null for queries that return a value.
 
 Weak-set membership uses object identity. Adding null or an expired reference raises a runtime error; checking or removing one returns false. When a target dies, its entries are removed automatically, including during iteration. Active iterators continue in order, and a current weak binding becomes null if its target dies. Weak set operations produce non-owning entries and do not extend target lifetimes. Expired entries and their registrations do not accumulate, although capacity can remain at its peak live size.
 
@@ -694,10 +706,31 @@ Place imports after the module declaration. Imports are file-local. Files in the
 | `import geometry as geo;` | Public declarations qualified by `geo`, such as `geo.Point`. The original qualifier requires its own import. |
 | `import geometry { Point, rectangle_area };` | The selected public declarations under their original names, such as `Point` and `rectangle_area(...)`. |
 | `import builtin.filesystem as fs;` | The built-in filesystem declarations qualified by `fs`. |
+| `import builtin.console as console;` | The built-in console declarations qualified by `console`. |
 
 A file can combine qualified and selective imports of the same module. Each import binding must have a unique name in the file. A selected name also cannot conflict with a top-level declaration in the importing module. A selective import requires at least one name and allows a trailing comma. Each selected name must identify a public declaration, even if it is unused. For an overloaded function, only its public overloads are callable from another module. Wildcard imports are unsupported.
 
 Top-level functions, classes, structs, and interfaces are module-internal unless declared `public`. A top-level name beginning with `_` stays private to its module and cannot be declared public. An underscore-prefixed class member stays private to its declaring class.
+
+### Built-in console input
+
+`builtin.console` provides synchronous, potentially blocking line input:
+
+```vo4
+module app;
+import builtin.console as console;
+
+void main() {
+    string? v_line = console.readLine();
+    if (v_line == null) {
+        print("End of input");
+    } else {
+        print(`You entered: ${v_line}`);
+    }
+}
+```
+
+`readLine()` removes the line ending (`\n` or `\r\n`). A blank line returns an empty string, while `null` means EOF occurred before any bytes of the next line. If EOF follows an unterminated final line, that partial line is returned; the next call returns `null`. Input is UTF-8. Invalid UTF-8 and I/O failures throw the catchable `console.ConsoleError`, which has `string v_operation`, `int64 v_code`, and `int64 v_offset` fields. Encoding errors have operation `encoding`, code `0`, and the byte offset of the invalid sequence; I/O errors have operation `read` and offset `-1`. Out-of-memory remains a fatal runtime failure with cleanup.
 
 ### Built-in filesystem
 

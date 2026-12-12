@@ -383,6 +383,10 @@ static Token parse_object_type(Parser *p, int *list_type) {
         if (take(p, "weak")) {
             referent = parse_weak_collection_referent(p);
             key = WEAK;
+        } else if (take(p, "embed")) {
+            referent = parse_named_type(p);
+            referent = parse_generic_suffix(p, referent);
+            key = EMBEDDED;
         } else {
             key = parse_type(p);
         }
@@ -399,6 +403,10 @@ static Token parse_object_type(Parser *p, int *list_type) {
         if (take(p, "weak")) {
             key_referent = parse_weak_collection_referent(p);
             key = WEAK;
+        } else if (take(p, "embed")) {
+            key_referent = parse_named_type(p);
+            key_referent = parse_generic_suffix(p, key_referent);
+            key = EMBEDDED;
         } else {
             key = parse_type(p);
         }

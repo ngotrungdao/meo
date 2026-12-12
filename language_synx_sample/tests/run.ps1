@@ -94,6 +94,7 @@ try {
         & (Join-Path $PSScriptRoot 'native_string_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'flags_tests.ps1') -Compiler $compiler
         & (Join-Path $PSScriptRoot 'filesystem_tests.ps1') -Compiler $compiler -Tcc $tcc
+        & (Join-Path $PSScriptRoot 'console_input_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'filesystem_write_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'filesystem_mutation_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'filesystem_directory_tests.ps1') -Compiler $compiler -Tcc $tcc
@@ -186,6 +187,22 @@ try {
             @{ Name = 'weak_key_embedded_null_fault'; Status = 1; Output = 'VO4 cannot insert a null or expired weak reference'; SweepFaults = $true },
             @{ Name = 'weak_key_embedded_duplicate_fault'; Status = 1; Output = 'VO4 duplicate map key'; SweepFaults = $true },
             @{ Name = 'weak_key_embedded_missing_fault'; Status = 1; Output = 'VO4 map key does not exist'; SweepFaults = $true },
+            @{ Name = 'embedded_identity_collections'; Status = 0; Output = ((@('true') * 12) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_missing_update'; Status = 1; Output = 'VO4 map key does not exist'; SweepFaults = $true; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_nested'; Status = 0; Output = ((@('true') * 9) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_ancestor_expiration'; Status = 0; Output = "true`ntrue"; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_ancestor_replace'; Status = 0; Output = 'true'; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_weak_update'; Status = 0; Output = ((@('true') * 3) -join "`n"); AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_exceptions'; Status = 0; Output = ((@('true') * 10) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_randomized'; Status = 0; Output = ((@('true') * 3) -join "`n"); AllocationLimit = 1024; RuntimeValidation = $true },
+            @{ Name = 'embedded_set_algebra'; Status = 0; Output = ((@('true') * 13) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'embedded_set_algebra_generic'; Status = 0; Output = 'true'; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'embedded_set_algebra_iteration_fault'; Status = 1; Output = 'VO4 cannot structurally modify a set during iteration'; SweepFaults = $true; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_reentrant_fault'; Status = 1; Output = 'VO4 cannot structurally modify a map during element construction'; SweepFaults = $true; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_set_reentrant_fault'; Status = 1; Output = 'VO4 cannot structurally modify a set during element construction'; SweepFaults = $true; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_set_iteration_fault'; Status = 1; Output = 'VO4 cannot structurally modify a set during iteration'; SweepFaults = $true; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_update_expired_fault'; Status = 1; Output = 'VO4 map key does not exist'; SweepFaults = $true; RuntimeValidation = $true },
+            @{ Name = 'embedded_identity_replace_expired_fault'; Status = 1; Output = 'VO4 map key does not exist'; SweepFaults = $true; RuntimeValidation = $true },
             @{ Name = 'weak_key_nested_lifetime'; Status = 0; Output = ((@('true') * 4) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
             @{ Name = 'weak_key_maps_generic'; Status = 0; Output = 'true'; AllocationLimit = 128; RuntimeValidation = $true },
             @{ Name = 'weak_key_map_null_insert'; Status = 1; Output = 'VO4 cannot insert a null or expired weak reference'; SweepFaults = $true },
@@ -406,6 +423,15 @@ try {
         Invoke-CheckedProgram '.\weak-set-probe.exe' @() 0 ''
         Write-Output 'PASS weak set bounded churn and aliased union allocation rollback'
 
+        & $compiler --emit-c (Join-Path $PSScriptRoot 'embedded_set_algebra.vo4') program.c
+        if ($LASTEXITCODE) { throw 'VO4 compilation failed for embedded set algebra rollback' }
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'embedded_set_algebra_probe.h') -Destination 'embedded_set_algebra_probe.h'
+        $probeFiles += 'embedded-set-algebra-probe.exe'
+        & $tcc '-Wl,--dynamicbase' '-DVO4_RUNTIME_VALIDATE' -DEMBEDDED_SET_ALGEBRA_PROBE -o embedded-set-algebra-probe.exe probe.c
+        if ($LASTEXITCODE) { throw 'Embedded set algebra rollback probe build failed' }
+        Invoke-CheckedProgram '.\embedded-set-algebra-probe.exe' @() 0 ''
+        Write-Output 'PASS embedded set algebra allocation rollback and target expiration'
+
         & $compiler --emit-c (Join-Path $PSScriptRoot 'weak_key_map_probe.vo4') program.c
         if ($LASTEXITCODE) { throw 'VO4 compilation failed for the weak key map runtime probe' }
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'weak_key_map_probe.h') -Destination 'weak_key_map_probe.h'
@@ -429,6 +455,18 @@ try {
         if ($LASTEXITCODE) { throw 'Deep embedded-map cascade build failed' }
         Invoke-CheckedProgram '.\deep-weak-embedded-language.exe' @() 0 "true`ntrue"
         Write-Output 'PASS deep weak-key embedded-map cascade and allocation accounting'
+
+        & $compiler --emit-c (Join-Path $PSScriptRoot 'embedded_identity_nested.vo4') program.c
+        if ($LASTEXITCODE) { throw 'VO4 compilation failed for nested embedded identity stress' }
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'embedded_identity_stress_probe.h') -Destination 'embedded_identity_stress_probe.h'
+        $probeFiles += 'embedded-identity-stress.exe', 'embedded-identity-stress-validate.exe'
+        & $tcc '-Wl,--dynamicbase' '-DEMBEDDED_IDENTITY_STRESS' -o embedded-identity-stress.exe deep_weak_cascade_probe.c
+        if ($LASTEXITCODE) { throw 'Embedded identity stress probe build failed' }
+        Invoke-CheckedProgram '.\embedded-identity-stress.exe' @() 0 ''
+        & $tcc '-Wl,--dynamicbase' '-DEMBEDDED_IDENTITY_STRESS' '-DVO4_RUNTIME_VALIDATE' -o embedded-identity-stress-validate.exe deep_weak_cascade_probe.c
+        if ($LASTEXITCODE) { throw 'Validated embedded identity stress probe build failed' }
+        Invoke-CheckedProgram '.\embedded-identity-stress-validate.exe' @() 0 ''
+        Write-Output 'PASS nested embedded identity churn and mixed weak/embedded cascades'
 
         & $compiler --emit-c (Join-Path $PSScriptRoot 'dual_weak_probe.vo4') program.c
         if ($LASTEXITCODE) { throw 'VO4 compilation failed for the dual weak map runtime probe' }
@@ -725,6 +763,8 @@ try {
             reject_abstract_generic_method = 'generic methods cannot be virtual, abstract, or overrides'
             reject_switch_duplicate = 'duplicate switch pattern'
             reject_switch_null_exhaustiveness = "nullable enum switch expression must include 'case null'"
+            reject_embedded_identity_set_algebra = 'embedded set algebra requires a weak set destination with the same element type'
+            reject_embedded_set_algebra_wrong_destination = 'embedded set algebra requires a weak set destination with the same element type'
         }
         foreach ($name in $rejections.Keys) {
             $source = Join-Path $PSScriptRoot ($name + '.vo4')
@@ -789,7 +829,7 @@ try {
     [Console]::OutputEncoding = $previousEncoding
     # Remove only the files this script creates inside its unique temporary directory.
     foreach ($name in @('probe.c', 'program.c', 'rejected.c', 'embedded_probe.h',
-        'map_probe.h', 'weak_set_probe.h', 'weak_key_map_probe.h', 'dual_weak_probe.h', 'managed_struct_probe.h', 'collection_replacement_probe.h', 'compiler_cleanup_probe.h', 'compiler-output.c', 'compiler-diagnostics.txt') + $probeFiles) {
+        'map_probe.h', 'weak_set_probe.h', 'embedded_set_algebra_probe.h', 'weak_key_map_probe.h', 'dual_weak_probe.h', 'managed_struct_probe.h', 'collection_replacement_probe.h', 'compiler_cleanup_probe.h', 'embedded_identity_stress_probe.h', 'compiler-output.c', 'compiler-diagnostics.txt') + $probeFiles) {
         $artifact = Join-Path $scratchPath $name
         if (Test-Path -LiteralPath $artifact) { Remove-Item -LiteralPath $artifact }
     }

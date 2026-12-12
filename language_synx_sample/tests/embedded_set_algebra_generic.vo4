@@ -1,0 +1,17 @@
+class Item {}
+class Box<T : object> {}
+
+bool check<T : object>(T w_unused) {
+    Set<embed Box<T>> s_items = new Set<embed Box<T>>();
+    Set<weak Box<T>> s_result = new Set<weak Box<T>>();
+    s_items.add(new Box<T>());
+    s_items.union(s_items, s_result);
+    if (s_result.count() != 1) { return false; }
+    s_items.clear();
+    return s_result.isEmpty();
+}
+
+void main() {
+    Item s_item = new Item();
+    print(check<Item>(s_item));
+}

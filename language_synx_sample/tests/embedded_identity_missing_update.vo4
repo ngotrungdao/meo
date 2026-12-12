@@ -1,0 +1,6 @@
+class Key {}
+void main() {
+    Map<embed Key, int64> s_map = new Map<embed Key, int64>();
+    Key s_key = new Key();
+    s_map[s_key] = 1;
+}

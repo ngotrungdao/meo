@@ -1,0 +1,21 @@
+class Key {}
+class Value {}
+void main() {
+    Map<embed Key, weak Value> s_map = new Map<embed Key, weak Value>();
+    Value s_first = new Value();
+    Value w_first = s_first;
+    s_map.insert(new Key(), s_first);
+    Key w_key = null;
+    for (Key w_item in s_map) { w_key = w_item; }
+    {
+        Value s_second = new Value();
+        s_map[w_key] = s_second;
+        print(s_map.count() == 1 && s_map[w_key] != null && w_first != null);
+    }
+    print(s_map.isEmpty() && w_key == null && w_first != null);
+    s_map.insert(new Key(), s_first);
+    Key w_next = null;
+    for (Key w_item_next in s_map) { w_next = w_item_next; }
+    s_map[w_next] = null;
+    print(s_map.isEmpty() && w_next == null && w_first != null);
+}

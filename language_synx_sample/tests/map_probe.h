@@ -131,8 +131,7 @@ static void probe_embedded_map_rollback(void) {
         ProbeMapEntry entry = {0};
         entry.key = vo_string_literal(keys[i]);
         ProbeOwnedValue *child = stage_owned_value(&staged_owner);
-        CHECK(vo_map_put_embedded(map, &entry.key, &entry.header, &child->header, 0) == VO_EMBED_OK);
-        vo_disarm_owner(&staged_owner);
+        CHECK(vo_map_put_embedded(map, &entry.key, &entry.header, &staged_owner, 0) == VO_EMBED_OK);
     }
     VoObject *original = find_entry(map, "one")->header.owned;
     VoWeakControl *old = vo_weak_from_owner(original);
@@ -144,22 +143,20 @@ static void probe_embedded_map_rollback(void) {
     size_t before = live_count;
     for (unsigned failure = 1; failure <= 2; ++failure) {
         fail_at = attempts + failure;
-        CHECK(vo_map_put_embedded(map, &fifth.key, &fifth.header, &child->header, 0) == VO_EMBED_NO_MEMORY);
+        CHECK(vo_map_put_embedded(map, &fifth.key, &fifth.header, &staged_owner, 0) == VO_EMBED_NO_MEMORY);
         CHECK(map->table == storage && map->count == 4 && map->capacity == 8);
         CHECK(vo_owners == &staged_owner && live_count == before && !find_entry(map, "five"));
         CHECK(find_entry(map, "one")->header.owned == original && vo_weak_target(old) == original);
     }
     fail_at = 0;
-    CHECK(vo_map_put_embedded(map, &fifth.key, &fifth.header, &child->header, 0) == VO_EMBED_OK);
-    vo_disarm_owner(&staged_owner);
+    CHECK(vo_map_put_embedded(map, &fifth.key, &fifth.header, &staged_owner, 0) == VO_EMBED_OK);
     CHECK(map->capacity == 16 && vo_weak_target(old) == original);
 
     ProbeMapEntry replacement = {0};
     replacement.key = vo_string_literal("one");
     child = stage_owned_value(&staged_owner);
     before = live_count;
-    CHECK(vo_map_put_embedded(map, &replacement.key, &replacement.header, &child->header, 1) == VO_EMBED_OK);
-    vo_disarm_owner(&staged_owner);
+    CHECK(vo_map_put_embedded(map, &replacement.key, &replacement.header, &staged_owner, 1) == VO_EMBED_OK);
     CHECK(live_count == before - 3 && !vo_weak_target(old) && !vo_weak_target(old_child));
     CHECK(vo_map_ordered(map)[0]->owned == &child->header && map->count == 5);
     vo_weak_release(old);
@@ -305,7 +302,7 @@ static void check_set_order(const VoValueMap *set, const int64_t *expected, size
 
 static void probe_set_rollback(void) {
     const VoMapType type = {sizeof(ProbeSetEntry), colliding_hash, same_set_key, drop_set_key,
-                            offsetof(ProbeSetEntry, key), copy_set_key};
+                            offsetof(ProbeSetEntry, key), copy_set_key, NULL, 1};
     const int64_t left_order[] = {3, 1, 5, 7};
     const int64_t right_order[] = {5, 2};
     const int64_t combined_order[] = {3, 1, 5, 7, 2};
@@ -353,7 +350,7 @@ static void probe_set_rollback(void) {
 
 static const VoMapType stress_set_type = {
     sizeof(ProbeSetEntry), colliding_hash, same_set_key, drop_set_key,
-    offsetof(ProbeSetEntry, key), copy_set_key
+    offsetof(ProbeSetEntry, key), copy_set_key, NULL, 1
 };
 
 static void populate_set(VoValueMap *set, const int64_t *values, size_t count) {

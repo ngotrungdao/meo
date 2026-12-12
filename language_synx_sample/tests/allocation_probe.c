@@ -236,6 +236,9 @@ static void check_collection_cleanup_checkpoint(size_t count, size_t size) {
 #ifdef WEAK_SET_PROBE
 #include "weak_set_probe.h"
 #endif
+#ifdef EMBEDDED_SET_ALGEBRA_PROBE
+#include "embedded_set_algebra_probe.h"
+#endif
 #ifdef WEAK_KEY_MAP_PROBE
 #include "weak_key_map_probe.h"
 #endif
@@ -267,6 +270,8 @@ int main(int argc, char **argv) {
     return probe_value_map();
 #elif defined(WEAK_SET_PROBE)
     return probe_weak_set();
+#elif defined(EMBEDDED_SET_ALGEBRA_PROBE)
+    return probe_embedded_set_algebra();
 #elif defined(WEAK_KEY_MAP_PROBE)
     return probe_weak_key_map();
 #elif defined(DUAL_WEAK_PROBE)

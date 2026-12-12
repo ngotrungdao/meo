@@ -1,0 +1,98 @@
+class Node {
+    int64 v_id;
+    Node w_peer;
+    Set<embed Node> e_owned;
+    Set<weak Node> e_seen;
+    Map<weak Node, embed Node> e_dependents;
+    constructor(int64 v_id) { this.v_id = v_id; }
+}
+class Holder { Node e_first; Node e_second; }
+
+void main() {
+    Set<embed Node> s_roots = new Set<embed Node>();
+    Map<weak Node, embed Node> s_dependents = new Map<weak Node, embed Node>();
+    Map<embed Node, weak Node> s_links = new Map<embed Node, weak Node>();
+    Set<weak Node> s_watched = new Set<weak Node>();
+    s_roots.add(new Node(1));
+    Node w_root = null;
+    for (Node w_item in s_roots) { w_root = w_item; }
+    w_root?.e_owned = new Set<embed Node>();
+    w_root?.e_owned?.add(new Node(2));
+    Node w_child = null;
+    for (Node w_child_item in w_root?.e_owned) { w_child = w_child_item; }
+    w_root?.e_seen = new Set<weak Node>();
+    w_root?.e_seen?.add(w_root);
+    w_root?.e_seen?.add(w_child);
+    w_child?.w_peer = w_root;
+    w_root?.w_peer = w_child;
+    s_dependents.insert(w_child, new Node(3));
+    Node w_dependent = s_dependents[w_child];
+    w_dependent?.e_dependents = new Map<weak Node, embed Node>();
+    w_dependent?.e_dependents?.insert(w_root, new Node(4));
+    Node w_nested = w_dependent?.e_dependents?.[w_root];
+    w_nested?.w_peer = w_child;
+    s_links.insert(new Node(5), w_dependent);
+    Node w_link = null;
+    for (Node w_link_item in s_links) { w_link = w_link_item; }
+    w_link?.e_seen = new Set<weak Node>();
+    w_link?.e_seen?.add(w_nested);
+    s_watched.add(w_root);
+    s_watched.add(w_child);
+    s_watched.add(w_dependent);
+    s_watched.add(w_nested);
+    s_watched.add(w_link);
+    print(s_watched.count() == 5 && (w_link?.e_seen?.contains(w_nested) ?? false));
+    print(s_roots.remove(w_root));
+    print(w_root == null && w_child == null && w_dependent == null &&
+          w_nested == null && w_link == null);
+    print(s_roots.isEmpty() && s_dependents.isEmpty() && s_links.isEmpty() && s_watched.isEmpty());
+
+    Map<embed Node, embed Node> s_pairs = new Map<embed Node, embed Node>();
+    s_pairs.insert(new Node(10), new Node(11));
+    Node w_key = null;
+    Node w_value = null;
+    for (Node w_pair_key, Node w_pair_value in s_pairs) {
+        w_key = w_pair_key;
+        w_value = w_pair_value;
+    }
+    w_key?.w_peer = w_value;
+    w_value?.w_peer = w_key;
+    w_key?.e_seen = new Set<weak Node>();
+    w_key?.e_seen?.add(w_value);
+    w_value?.e_seen = new Set<weak Node>();
+    w_value?.e_seen?.add(w_key);
+    s_watched.add(w_key);
+    s_watched.add(w_value);
+    s_pairs.clear();
+    print(w_key == null && w_value == null && s_watched.isEmpty());
+
+    {
+        Set<embed Node> s_short = new Set<embed Node>();
+        s_short.add(new Node(20));
+        Node w_short = null;
+        for (Node w_short_item in s_short) { w_short = w_short_item; }
+        s_watched.add(w_short);
+        {
+            Map<weak Node, embed Node> s_short_index = new Map<weak Node, embed Node>();
+            s_short_index.insert(w_short, new Node(21));
+        }
+        print(w_short != null && s_watched.count() == 1);
+    }
+    print(s_watched.isEmpty());
+
+    Holder s_holder = new Holder();
+    s_holder.e_first = new Node(30);
+    s_holder.e_second = new Node(31);
+    Map<embed Node, weak Node> s_iter = new Map<embed Node, weak Node>();
+    s_iter.insert(new Node(32), s_holder.e_first);
+    s_iter.insert(new Node(33), s_holder.e_second);
+    int64 v_seen = 0;
+    for (Node w_iter_key, Node w_iter_value in s_iter) {
+        v_seen = v_seen + 1;
+        if (v_seen == 1) {
+            s_holder.e_first = null;
+            print(w_iter_key == null && w_iter_value == null);
+        }
+    }
+    print(v_seen == 2 && s_iter.count() == 1 && s_holder.e_second != null);
+}

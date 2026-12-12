@@ -55,7 +55,7 @@ static SourceUnit *units;
 static Vo4ResolvePackage package_resolver;
 static void *package_context;
 static unsigned module_scope_count;
-static char filesystem_package, native_package;
+static char filesystem_package, native_package, console_package;
 unsigned vo4_disabled_features;
 
 void locate(Token token) {
@@ -128,6 +128,8 @@ Module *module_builtin(Token name) {
         package = &filesystem_package;
     else if (equal(name.text, "native"))
         package = &native_package;
+    else if (equal(name.text, "console"))
+        package = &console_package;
     else {
         locate(name);
         fail("unknown built-in module '%s'", name.text);
@@ -311,6 +313,22 @@ static void install_native_module(Module *module) {
     parse_source(source, module, 0, &native_package);
 }
 
+static void install_console_module(Module *module) {
+    static const Vo4Source source = {
+        "<builtin.console>",
+        "module console; public exception ConsoleError {"
+        " string v_operation; int64 v_code; int64 v_offset; }"
+    };
+    parse_source(source, module, 0, &console_package);
+    Function *function = allocate(sizeof(*function));
+    function->name = (Token){NAME, "readLine", 1, source.path, NULL, module};
+    function->type = NULL_TEXT;
+    function->exported = 1;
+    function->builtin_console = BUILTIN_CONSOLE_READ_LINE;
+    function->next = functions;
+    functions = function;
+}
+
 static void check_import_cycles(void) {
     int changed;
     do {
@@ -384,6 +402,11 @@ static int generate_project(const Vo4Source *sources, size_t count, FILE *destin
         if (module->package == &native_package) {
             module->loaded = 1;
             install_native_module(module);
+            continue;
+        }
+        if (module->package == &console_package) {
+            module->loaded = 1;
+            install_console_module(module);
             continue;
         }
         const Vo4Source *files = NULL;

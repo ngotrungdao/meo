@@ -1,0 +1,57 @@
+class Item {
+    int64 v_id;
+    Item w_peer;
+    constructor(int64 v_id) { this.v_id = v_id; }
+}
+
+bool run_sequence(int64 v_seed) {
+    Set<embed Item> s_roots = new Set<embed Item>();
+    Map<weak Item, embed Item> s_children = new Map<weak Item, embed Item>();
+    Map<embed Item, weak Item> s_links = new Map<embed Item, weak Item>();
+    Set<weak Item> s_seen = new Set<weak Item>();
+    int64 v_step = 0;
+    int64 v_count = 0;
+    while (v_step < 16) {
+        v_seed = (v_seed x 48271) % 2147483647;
+        if (v_seed % 3 != 0 && v_count < 4) {
+            s_roots.add(new Item(v_step));
+            Item w_added = null;
+            for (Item w_root in s_roots) { w_added = w_root; }
+            s_children.insert(w_added, new Item(v_step + 100));
+            Item w_child = s_children[w_added];
+            w_added?.w_peer = w_child;
+            w_child?.w_peer = w_added;
+            s_links.insert(new Item(v_step + 200), w_child);
+            s_seen.add(w_added);
+            s_seen.add(w_child);
+            v_count = v_count + 1;
+        } else if (v_count > 0) {
+            Item w_remove = null;
+            for (Item w_candidate in s_roots) {
+                if (w_remove == null || v_seed % 2 == 0) { w_remove = w_candidate; }
+            }
+            Item w_removed_child = s_children[w_remove];
+            if (s_roots.remove(w_remove) == false ||
+                w_remove != null || w_removed_child != null) { return false; }
+            v_count = v_count - 1;
+        }
+        if (s_roots.count() != v_count || s_children.count() != v_count ||
+            s_links.count() != v_count || s_seen.count() != v_count x 2) { return false; }
+        for (Item w_key, Item w_value in s_children) {
+            if (w_key == null || w_value == null ||
+                (w_key?.w_peer?.v_id ?? -1) != (w_value?.v_id ?? -2) ||
+                (w_value?.w_peer?.v_id ?? -1) != (w_key?.v_id ?? -2) ||
+                s_seen.contains(w_key) == false ||
+                s_seen.contains(w_value) == false) { return false; }
+        }
+        v_step = v_step + 1;
+    }
+    s_roots.clear();
+    return s_children.isEmpty() && s_links.isEmpty() && s_seen.isEmpty();
+}
+
+void main() {
+    print(run_sequence(1));
+    print(run_sequence(17));
+    print(run_sequence(103));
+}

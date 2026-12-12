@@ -267,6 +267,7 @@ typedef struct Function {
     int exported;
     int external;
     int builtin_file;
+    int builtin_console;
     int generic_template;
     Type external_result;
     int external_called;
@@ -280,6 +281,7 @@ enum { BUILTIN_FILE_NONE, BUILTIN_FILE_READ, BUILTIN_FILE_WRITE,
        BUILTIN_FILE_CREATE, BUILTIN_FILE_TRUNCATE, BUILTIN_FILE_INFO,
        BUILTIN_DIRECTORY_CREATE, BUILTIN_DIRECTORY_LIST,
        BUILTIN_FILE_REMOVE, BUILTIN_DIRECTORY_REMOVE, BUILTIN_PATH_RENAME };
+enum { BUILTIN_CONSOLE_NONE, BUILTIN_CONSOLE_READ_LINE };
 typedef struct GenericSignature {
     Function function;
     unsigned type_count, result_parameter;

@@ -1,0 +1,8 @@
+class Item {}
+void main() {
+    Set<embed Item> s_set = new Set<embed Item>();
+    s_set.add(new Item());
+    for (Item w_item in s_set) {
+        s_set.add(new Item());
+    }
+}

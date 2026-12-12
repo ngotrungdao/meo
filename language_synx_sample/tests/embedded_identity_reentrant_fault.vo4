@@ -1,0 +1,10 @@
+class Key {
+    constructor(Map<embed Key, string> w_map) {
+        if (w_map != null) { w_map?.clear(); }
+    }
+}
+void main() {
+    Map<embed Key, string> s_map = new Map<embed Key, string>();
+    s_map.insert(new Key(null), "existing");
+    s_map.insert(new Key(s_map), "new");
+}

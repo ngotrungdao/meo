@@ -1,0 +1,10 @@
+class Item {
+    constructor(Set<embed Item> w_set) {
+        if (w_set != null) { w_set?.clear(); }
+    }
+}
+void main() {
+    Set<embed Item> s_set = new Set<embed Item>();
+    s_set.add(new Item(null));
+    s_set.add(new Item(s_set));
+}

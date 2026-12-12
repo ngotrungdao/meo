@@ -59,7 +59,12 @@ static void release_value(VoObject *object) {
     ++released_values;
 }
 
-#ifdef LANGUAGE_CASCADE_PROBE
+#ifdef EMBEDDED_IDENTITY_STRESS
+#include "embedded_identity_stress_probe.h"
+int main(void) {
+    return probe_embedded_identity_stress();
+}
+#elif defined(LANGUAGE_CASCADE_PROBE)
 int main(void) {
     int status = sample_main();
     return status || live_blocks || live_bytes || vo_owners != NULL;

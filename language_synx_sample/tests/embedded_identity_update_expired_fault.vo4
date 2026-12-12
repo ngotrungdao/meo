@@ -1,0 +1,15 @@
+class Key {}
+
+string replace_key(Map<embed Key, string> w_map) {
+    w_map?.clear();
+    w_map?.insert(new Key(), "replacement");
+    return "updated";
+}
+
+void main() {
+    Map<embed Key, string> s_map = new Map<embed Key, string>();
+    s_map.insert(new Key(), "original");
+    Key w_key = null;
+    for (Key w_item in s_map) { w_key = w_item; }
+    s_map[w_key] = replace_key(s_map);
+}

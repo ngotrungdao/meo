@@ -1,0 +1,24 @@
+class Item {}
+class Key { Holder e_holder; }
+class Holder { Map<embed Item, embed Item> e_items; }
+
+void main() {
+    Item s_external = new Item();
+    Map<embed Key, weak Item> s_outer = new Map<embed Key, weak Item>();
+    s_outer.insert(new Key(), s_external);
+    Key w_outer_key = null;
+    for (Key w_item in s_outer) { w_outer_key = w_item; }
+    w_outer_key?.e_holder = new Holder();
+    w_outer_key?.e_holder?.e_items = new Map<embed Item, embed Item>();
+    Item w_inner_key = null;
+    Item w_inner_value = null;
+    w_outer_key?.e_holder?.e_items?.insert(new Item(), new Item());
+    for (Item w_inserted_key, Item w_inserted_value in w_outer_key?.e_holder?.e_items) {
+        w_inner_key = w_inserted_key;
+        w_inner_value = w_inserted_value;
+    }
+    s_outer[w_outer_key] = w_inner_value;
+    print(w_outer_key?.e_holder?.e_items?.remove(w_inner_key) ?? false);
+    print(w_outer_key == null && w_inner_key == null && w_inner_value == null &&
+          s_outer.isEmpty());
+}

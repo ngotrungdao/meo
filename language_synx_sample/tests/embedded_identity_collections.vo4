@@ -1,0 +1,57 @@
+class Key {
+    int64 v_id;
+    constructor(int64 v_id) { this.v_id = v_id; }
+}
+class Value {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+
+void main() {
+    Set<embed Key> s_keys = new Set<embed Key>();
+    print(s_keys.add(new Key(1)));
+    print(s_keys.add(new Key(1)));
+    Key w_set_key = null;
+    for (Key w_set_item in s_keys) {
+        w_set_key = w_set_item;
+    }
+    print(s_keys.count() == 2 && s_keys.contains(w_set_key));
+    print(s_keys.remove(w_set_key) && w_set_key == null && s_keys.count() == 1);
+    s_keys.clear();
+    print(s_keys.isEmpty());
+
+    Map<embed Key, int64> s_numbers = new Map<embed Key, int64>();
+    s_numbers.insert(new Key(2), 20);
+    print(s_numbers.count() == 1);
+    Key w_number_key = null;
+    for (Key w_number_item in s_numbers) {
+        w_number_key = w_number_item;
+    }
+    print(s_numbers.containsKey(w_number_key) && s_numbers[w_number_key] == 20);
+    s_numbers[w_number_key] = 21;
+    print(s_numbers[w_number_key] == 21);
+    print(s_numbers.remove(w_number_key) && w_number_key == null && s_numbers.isEmpty());
+
+    Map<embed Key, embed Value> s_values = new Map<embed Key, embed Value>();
+    s_values.insert(new Key(3), new Value("old"));
+    Key w_value_key = null;
+    for (Key w_value_item in s_values) {
+        w_value_key = w_value_item;
+    }
+    Value w_old = s_values[w_value_key];
+    s_values.replace(w_value_key, new Value("new"));
+    print(w_old == null && (s_values[w_value_key]?.v_name ?? "") == "new");
+    s_values.clear();
+    print(w_value_key == null && s_values.isEmpty());
+
+    Map<embed Key, weak Value> s_weak_values = new Map<embed Key, weak Value>();
+    Key w_expiring_key = null;
+    {
+        Value s_external = new Value("weak");
+        s_weak_values.insert(new Key(4), s_external);
+        for (Key w_weak_value_item in s_weak_values) {
+            w_expiring_key = w_weak_value_item;
+        }
+    }
+    print(s_weak_values.isEmpty() && w_expiring_key == null);
+}

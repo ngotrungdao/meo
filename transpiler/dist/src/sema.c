@@ -13,7 +13,8 @@ int intern_map_type(Token declaration, Type key, Type value, Token key_referent,
     }
     for (MapType *type = map_types; type; type = type->next)
         if (type->key == key && type->value == value &&
-            (key != WEAK || same_collection_referent(type->key_referent_name, key_referent)) &&
+            (key != WEAK && key != EMBEDDED ||
+             same_collection_referent(type->key_referent_name, key_referent)) &&
             (value != WEAK && value != EMBEDDED ||
              same_collection_referent(type->referent_name, referent)))
             return type->id;
@@ -1098,8 +1099,10 @@ void validate_specialization_types(void) {
             require_visible(structure->external_use, structure->exported);
     }
     for (MapType *type = map_types; type; type = type->next) {
-        if (type->key == WEAK) {
+        if (type->key == WEAK || type->key == EMBEDDED) {
             type->key_referent = require_class(type->key_referent_name);
+            if (type->key == EMBEDDED && type->key_referent->interface_type)
+                fail("an embedded collection key requires a class type");
         } else if (!map_key_supported(type->key)) {
             locate(type->declaration);
             if (type->value == VOID)

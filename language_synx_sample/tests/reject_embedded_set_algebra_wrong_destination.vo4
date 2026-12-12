@@ -1,0 +1,7 @@
+class Item {}
+class Other {}
+void main() {
+    Set<embed Item> s_left = new Set<embed Item>();
+    Set<weak Other> s_result = new Set<weak Other>();
+    s_left.union(s_left, s_result);
+}

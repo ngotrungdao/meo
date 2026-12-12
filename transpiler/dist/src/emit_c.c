@@ -3,6 +3,7 @@
 #include "object_runtime.h"
 #include "embedded_runtime.h"
 #include "file_runtime.h"
+#include "console_runtime.h"
 #include "string_runtime.h"
 #include "unicode_case_data.h"
 #include "unicode_case_runtime.h"
@@ -235,12 +236,16 @@ static const char *reference_type_name(Class *class_type, int list_type) {
         MapType *type = map_type(list_type);
         if (type->value == VOID && type->key == WEAK)
             return format("Set<weak %s>", type->key_referent_name.text);
+        if (type->value == VOID && type->key == EMBEDDED)
+            return format("Set<embed %s>", type->key_referent_name.text);
         if (type->value == VOID)
             return format("Set<%s>", type_name(type->key));
         const char *value = type->value == WEAK || type->value == EMBEDDED ?
                             format("%s %s", type->value == WEAK ? "weak" : "embed", type->referent_name.text) :
                             type_name(type->value);
-        const char *key = type->key == WEAK ? format("weak %s", type->key_referent_name.text) : type_name(type->key);
+        const char *key = type->key == WEAK || type->key == EMBEDDED ?
+                          format("%s %s", type->key == WEAK ? "weak" : "embed",
+                                 type->key_referent_name.text) : type_name(type->key);
         return format("Map<%s, %s>", key, value);
     }
     if (list_type >= LIST_VALUE_BASE)
@@ -915,6 +920,27 @@ static Value lower_file_operation(Expression *call, Function *function) {
     return value;
 }
 
+static Value lower_console_operation(Expression *call, Function *function) {
+    CallArgument *arguments = bind_call_arguments(call->arguments, function, 0);
+    (void)arguments;
+    if (call->weak_access)
+        fail("console readLine must be called directly");
+    const char *result = format("vo_console_result_%d", ++temporary_id);
+    fprintf(output, "    VoConsoleResult %s = vo_console_read_line();\n", result);
+    Token name = {NAME, "ConsoleError", 0, NULL, NULL, token_module(function->name)};
+    StructType *error = find_struct(name);
+    if (!error || !error->exception_type)
+        fail("missing built-in ConsoleError type");
+    fprintf(output, "    if (%s.operation) %s((%s){vo_string_literal(%s.operation), "
+                    "%s.code, %s.offset}, %s, %d);\n",
+            result, c_symbol("vo_throw_", error->name), c_type(error->type),
+            result, result, result, quoted_source_path(call->token.path), call->token.line);
+    return owned_result(temporary((Value){
+        format("(%s){.present = (uint8_t)!%s.eof, .value = %s.text}",
+               c_type(NULL_TEXT), result, result), NULL_TEXT
+    }), NULL);
+}
+
 static Value lower_struct_method(Expression *e, StructType *structure, Type expected) {
     Function *method = resolve_struct_method(e, structure);
     if (method->generic_template)
@@ -1425,6 +1451,17 @@ static Value lower_set_combine(Expression *e, Binding *binding, const char *oper
     Expression *destination = right ? right->next : NULL;
     if (!destination || destination->next || right->argument_label || destination->argument_label)
         fail("%s expects a set and a destination set as positional arguments", e->token.text);
+    MapType *source_type = map_type(binding->list_type);
+    int embedded = source_type->key == EMBEDDED;
+    int destination_type = binding->list_type;
+    if (embedded && !is_null(destination)) {
+        Binding *target = object_binding(destination);
+        MapType *target_type = target->list_type < 0 ? map_type(target->list_type) : NULL;
+        if (!target_type || target_type->key != WEAK || target_type->value != VOID ||
+            target_type->key_referent != source_type->key_referent)
+            fail("embedded set algebra requires a weak set destination with the same element type");
+        destination_type = target->list_type;
+    }
     const char *outer = cleanup_mark();
     const char *held = NULL;
     const char *left = c_name("vo_v_", e->left->token.text);
@@ -1437,12 +1474,12 @@ static Value lower_set_combine(Expression *e, Binding *binding, const char *oper
     const char *arguments = cleanup_mark();
     const char *other = temporary((Value){acquire_weak(right, NULL, binding->list_type), WEAK}).code;
     track_weak(other);
-    const char *target = temporary((Value){acquire_weak(destination, NULL, binding->list_type), WEAK}).code;
+    const char *target = temporary((Value){acquire_weak(destination, NULL, destination_type), WEAK}).code;
     track_weak(target);
     fprintf(output, "    if (%s && vo_weak_target(%s) && vo_weak_target(%s))\n"
-                    "        vo_set_require(vo_set_combine(%s, (VoValueMap *)vo_weak_target(%s),\n"
+                    "        vo_set_require(vo_set_combine%s(%s, (VoValueMap *)vo_weak_target(%s),\n"
                     "                                      (VoValueMap *)vo_weak_target(%s), %s));\n",
-            left, other, target, left, other, target, operation);
+            left, other, target, embedded ? "_embedded" : "", left, other, target, operation);
     cleanup_to(arguments);
     if (held)
         fputs("    }\n", output);
@@ -1453,13 +1490,17 @@ static Value lower_set_combine(Expression *e, Binding *binding, const char *oper
 static void lower_map_embedded_store(MapType *map, Expression *creation, const char *receiver,
                                      const char *held, const char *staged, const char *weak_key, int replacing) {
     Class *class_type = map->referent;
-    const char *check = weak_key ?
+    const char *check = map->key == WEAK ?
         format("vo_map_check_weak_embedded(%s, &%s, %d)", receiver, weak_key, replacing) :
         format("vo_map_check_embedded(%s, &%s.key, %d)", receiver, staged, replacing);
+    if (map->key == EMBEDDED)
+        fprintf(output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
     fprintf(output, "    vo_map_require(%s);\n", check);
     const char *arguments = constructor_arguments(class_type, 0, creation->arguments);
     if (held)
         fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n    if (%s) {\n", receiver, held, receiver);
+    if (map->key == EMBEDDED)
+        fprintf(output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
     fprintf(output, "    vo_map_require(%s);\n", check);
     const char *entry;
     const char *object = stage_object(class_type, &entry);
@@ -1475,13 +1516,14 @@ static void lower_map_embedded_store(MapType *map, Expression *creation, const c
         if (held)
             fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n    if (%s) {\n", receiver, held, receiver);
     }
-    if (weak_key) {
+    if (map->key == WEAK) {
         fprintf(output, "    vo_map_require(vo_map_put_weak_embedded(%s, &%s.header, offsetof(%s, weak_entry), &%s, &%s, %d));\n",
                 receiver, staged, map_entry_type(map), weak_key, entry, replacing);
     } else {
-        fprintf(output, "    vo_map_require(vo_map_put_embedded(%s, &%s.key, &%s.header, (VoObject *)%s, %d));\n",
-                receiver, staged, staged, object, replacing);
-        fprintf(output, "    vo_disarm_owner(&%s);\n", entry);
+        if (map->key == EMBEDDED)
+            fprintf(output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
+        fprintf(output, "    vo_map_require(vo_map_put_embedded(%s, &%s.key, &%s.header, &%s, %d));\n",
+                receiver, staged, staged, entry, replacing);
         clear_moved_storage(format("%s.key", staged), map->key);
     }
     if (held) {
@@ -1489,6 +1531,93 @@ static void lower_map_embedded_store(MapType *map, Expression *creation, const c
             fputs("    } else vo_release_owner();\n", output);
         fputs("    }\n", output);
     }
+}
+
+static void lower_map_embedded_key_store(MapType *map, Expression *creation, Expression *value,
+                                         const char *receiver, const char *observation,
+                                         const char *staged, const char *result) {
+    if (!creation || creation->kind != NEW_OBJECT || creation->list_type ||
+        require_class(creation->token) != map->key_referent)
+        fail("embedded collection key expects new %s(...)", map->key_referent->name.text);
+    require_concrete(map->key_referent);
+    fprintf(output, "    if (%s) vo_%s_require(vo_map_check_embedded_key(%s));\n",
+            receiver, map->value == VOID ? "set" : "map", receiver);
+    const char *key_arguments = constructor_arguments(map->key_referent, 0, creation->arguments);
+    fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
+                    "    if (%s) vo_%s_require(vo_map_check_embedded_key(%s));\n",
+            receiver, observation, receiver, map->value == VOID ? "set" : "map", receiver);
+    const char *key_owner;
+    const char *key_object = stage_object(map->key_referent, &key_owner);
+    fprintf(output, "    %s.key = (VoObject *)%s;\n", staged, key_object);
+    if (map->key_referent->constructor) {
+        const char *weak = format("vo_key_construction_weak_%d", ++temporary_id);
+        const char *guard = format("vo_key_construction_owner_%d", ++temporary_id);
+        const char *active = format("vo_key_construction_active_%d", ++temporary_id);
+        fprintf(output, "    VoWeakControl *%s = vo_weak_copy(%s);\n"
+                        "    VoOwner %s = {0};\n"
+                        "    int %s = vo_map_begin_construction_if_live(&%s, &%s);\n",
+                weak, observation, guard, active, guard, weak);
+        call_constructor(map->key_referent, key_object, key_arguments);
+        fprintf(output, "    if (%s) vo_release_owner();\n", active);
+    }
+    fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
+                    "    if (%s) vo_%s_require(vo_map_check_embedded_key(%s));\n",
+            receiver, observation, receiver, map->value == VOID ? "set" : "map", receiver);
+
+    if (map->value == VOID) {
+        fprintf(output, "    if (%s) vo_set_require(vo_set_add_embedded(%s, &%s.key, &%s.header, &%s, &%s));\n",
+                receiver, receiver, staged, staged, key_owner, result);
+        return;
+    }
+
+    if (map->value == EMBEDDED) {
+        if (!value || value->kind != NEW_OBJECT || value->list_type ||
+            require_class(value->token) != map->referent)
+            fail("embedded map value expects new %s(...)", map->referent->name.text);
+        require_concrete(map->referent);
+        const char *value_arguments = constructor_arguments(map->referent, 0, value->arguments);
+        fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
+                        "    if (%s) vo_map_require(vo_map_check_embedded_key(%s));\n",
+                receiver, observation, receiver, receiver);
+        const char *value_owner;
+        const char *value_object = stage_object(map->referent, &value_owner);
+        if (map->referent->constructor) {
+            const char *weak = format("vo_value_construction_weak_%d", ++temporary_id);
+            const char *guard = format("vo_value_construction_owner_%d", ++temporary_id);
+            const char *active = format("vo_value_construction_active_%d", ++temporary_id);
+            fprintf(output, "    VoWeakControl *%s = vo_weak_copy(%s);\n"
+                            "    VoOwner %s = {0};\n"
+                            "    int %s = vo_map_begin_construction_if_live(&%s, &%s);\n",
+                    weak, observation, guard, active, guard, weak);
+            call_constructor(map->referent, value_object, value_arguments);
+            fprintf(output, "    if (%s) vo_release_owner();\n", active);
+        }
+        fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
+                        "    if (%s) vo_map_require(vo_map_put_embedded_key(%s, &%s.key, &%s.header, &%s, &%s, 1));\n",
+                receiver, observation, receiver, receiver, staged, staged, key_owner, value_owner);
+        return;
+    }
+
+    if (map->value == WEAK) {
+        const char *weak_value = temporary((Value){acquire_weak(value, map->referent, LIST_NONE), WEAK}).code;
+        track_weak(weak_value);
+        fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
+                        "    if (%s) vo_map_require(vo_map_put_embedded_key_weak(%s, &%s.key, &%s.header, &%s, offsetof(%s, value), &%s));\n",
+                receiver, observation, receiver, receiver, staged, staged, key_owner,
+                map_entry_type(map), weak_value);
+        return;
+    }
+
+    Value stored = expect(value, map->value);
+    const char *value_slot = format("%s.value", staged);
+    fprintf(output, "    %s.value = %s;\n", staged, storage_code(stored, map->value, 1));
+    track_storage(value_slot, map->value);
+    fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
+                    "    if (%s) vo_map_require(vo_map_put_embedded_key(%s, &%s.key, &%s.header, &%s, NULL, 1));\n",
+            receiver, observation, receiver, receiver, staged, staged, key_owner);
+    if (managed_value(map->value))
+        fprintf(output, "    if (%s) %s = (%s){0};\n",
+                receiver, value_slot, c_type(map->value));
 }
 
 static Value lower_map_operation(Expression *e, Binding *binding, Expression *replacement) {
@@ -1508,6 +1637,7 @@ static Value lower_map_operation(Expression *e, Binding *binding, Expression *re
     int reading = indexed && !replacement;
     int inserting = !set && !indexed && equal(e->token.text, "insert");
     int embedded = map->value == EMBEDDED;
+    int embedded_key_store = map->key == EMBEDDED && (adding || inserting);
     int replacing = !indexed && embedded && equal(e->token.text, "replace");
     int storing = inserting || replacing || replacement;
     int removing = !indexed && equal(e->token.text, "remove");
@@ -1567,12 +1697,26 @@ static Value lower_map_operation(Expression *e, Binding *binding, Expression *re
     const char *entry_type = map_entry_type(map);
     const char *staged = NULL;
     const char *weak_key = NULL;
+    const char *observation = NULL;
+    if (embedded_key_store) {
+        observation = temporary((Value){
+            held ? format("vo_weak_copy(%s)", held) :
+                   format("vo_weak_from_owner((VoObject *)%s)", receiver), WEAK}).code;
+        track_weak(observation);
+    }
     if (key) {
         staged = format("vo_map_staged_%d", ++temporary_id);
         if (map->key == WEAK) {
             weak_key = temporary((Value){acquire_weak(key, map->key_referent, LIST_NONE), WEAK}).code;
             track_weak(weak_key);
             fprintf(output, "    %s %s = {.key = %s};\n", entry_type, staged, weak_key);
+        } else if (map->key == EMBEDDED && !embedded_key_store) {
+            weak_key = temporary((Value){acquire_weak(key, map->key_referent, LIST_NONE), WEAK}).code;
+            track_weak(weak_key);
+            fprintf(output, "    %s %s = {.key = (VoObject *)vo_weak_target(%s)};\n",
+                    entry_type, staged, weak_key);
+        } else if (map->key == EMBEDDED) {
+            fprintf(output, "    %s %s = {0};\n", entry_type, staged);
         } else {
             Value key_value = expect(key, map->key);
             fprintf(output, "    %s %s = {.key = %s};\n", entry_type, staged,
@@ -1585,7 +1729,10 @@ static Value lower_map_operation(Expression *e, Binding *binding, Expression *re
         fprintf(output, "    if (%s) {\n", receiver);
     }
     const char *match_scope = cleanup_mark();
-    if (adding) {
+    if (embedded_key_store) {
+        lower_map_embedded_key_store(map, key, inserting ? key->next : NULL,
+                                     receiver, observation, staged, result);
+    } else if (adding) {
         if (weak_key)
             fprintf(output, "    vo_set_require(vo_set_add_weak(%s, &%s.header, offsetof(%s, weak_entry), &%s, &%s));\n",
                     receiver, staged, entry_type, weak_key, result);
@@ -1614,12 +1761,18 @@ static Value lower_map_operation(Expression *e, Binding *binding, Expression *re
         if (held)
             fprintf(output, "    %s = (VoValueMap *)vo_weak_target(%s);\n    if (%s) {\n", receiver, held, receiver);
         const char *weak_live = NULL;
-        if (weak_key && weak) {
+        if (map->key == WEAK && weak_key && weak) {
             fprintf(output, "    vo_map_require(vo_map_put_weak_pair(%s, &%s.header, %d, offsetof(%s, weak_entry), &%s, offsetof(%s, value), &%s));\n",
                     receiver, staged, inserting, entry_type, weak_key, entry_type, weak);
-        } else if (weak_key) {
+        } else if (map->key == WEAK && weak_key) {
             fprintf(output, "    vo_map_require(vo_map_put_weak_key(%s, &%s.header, %d, offsetof(%s, weak_entry), &%s));\n",
                     receiver, staged, inserting, entry_type, weak_key);
+        } else if (map->key == EMBEDDED) {
+            fprintf(output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
+            fprintf(output, "    vo_map_require(vo_map_update_embedded_key(%s, &%s.key, &%s.header, %s, %s));\n",
+                    receiver, staged, staged,
+                    weak ? format("offsetof(%s, value)", entry_type) : "0",
+                    weak ? format("&%s", weak) : "NULL");
         } else if (weak) {
             weak_live = format("vo_map_value_live_%d", ++temporary_id);
             fprintf(output, "    int %s = vo_weak_target(%s) != NULL;\n", weak_live, weak);
@@ -2923,6 +3076,8 @@ static Value lower(Expression *e, Type expected) {
             function = find_function(e->token);
             require_visible(e->token, function->exported);
         }
+        if (function->builtin_console == BUILTIN_CONSOLE_READ_LINE)
+            return lower_console_operation(e, function);
         if (function->builtin_file)
             return lower_file_operation(e, function);
         if (function->external) {
@@ -3752,7 +3907,8 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
                     fail("for-in value binding must match the map value type");
             }
             Class *element = s->type ? NULL : require_class(s->class_name);
-            if (map ? (map->key == WEAK ? s->type || element != map->key_referent : s->type != map->key) :
+            if (map ? (map->key == WEAK || map->key == EMBEDDED ?
+                       s->type || element != map->key_referent : s->type != map->key) :
                 s->type ? source->list_type != LIST_VALUE_BASE + s->type :
                 (source->list_type != LIST_WEAK && source->list_type != LIST_EMBED) ||
                 source->class_type != element)
@@ -3792,6 +3948,9 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
             } else {
                 if (map && map->key == WEAK)
                     fprintf(output, "    VoWeakControl *%s = vo_weak_copy(%s->key);\n", slot, map_entry);
+                else if (map && map->key == EMBEDDED)
+                    fprintf(output, "    VoWeakControl *%s = vo_weak_from_owner(%s->header.owned_key);\n",
+                            slot, map_entry);
                 else if (source->list_type == LIST_WEAK)
                     fprintf(output, "    VoWeakControl *%s = vo_weak_copy(vo_list_read_weak(%s, %s));\n",
                             slot, list, index);
@@ -4395,6 +4554,31 @@ static void emit_exception_type(StructType *structure) {
 static void emit_map_type(MapType *type) {
     int id = -type->id;
     const char *entry = map_entry_type(type);
+    if (type->key == EMBEDDED) {
+        fprintf(output, "typedef struct { VoMapEntry header; VoObject *key; ");
+        if (type->value != EMBEDDED && type->value != VOID)
+            fprintf(output, "%s value; ", type->value == WEAK ? "VoWeakEntry *" : c_type(type->value));
+        fprintf(output,
+                "} %s;\n"
+                "static uint64_t vo_map_hash_%d(const void *key, uint64_t seed) {\n"
+                "    return vo_map_mix(seed, (uintptr_t)*(VoObject * const *)key);\n}\n"
+                "static int vo_map_equal_%d(const VoMapEntry *entry, const void *key) {\n"
+                "    return ((const %s *)entry)->key == *(VoObject * const *)key;\n}\n"
+                "static void vo_map_drop_%d(VoMapEntry *entry) {\n",
+                entry, id, id, entry, id);
+        if (type->value == WEAK)
+            fprintf(output, "    vo_weak_entry_drop(&((%s *)entry)->value);\n", entry);
+        else
+            drop_storage(format("((%s *)entry)->value", entry), type->value);
+        fputs("}\n", output);
+        if (type->value == VOID)
+            fprintf(output, "static const VoMapType vo_map_type_%d = {sizeof(%s), vo_map_hash_%d, vo_map_equal_%d, vo_map_drop_%d, offsetof(%s, key), NULL, NULL, 1};\n\n",
+                    id, entry, id, id, id, entry);
+        else
+            fprintf(output, "static const VoMapType vo_map_type_%d = {sizeof(%s), vo_map_hash_%d, vo_map_equal_%d, vo_map_drop_%d};\n\n",
+                    id, entry, id, id, id);
+        return;
+    }
     if (type->key == WEAK && type->value != VOID) {
         fprintf(output, "typedef struct { VoMapEntry header; VoWeakControl *key; VoWeakEntry *weak_entry; %s } %s;\n"
                         "static uint64_t vo_map_hash_%d(const void *key, uint64_t seed) {\n"
@@ -4432,12 +4616,22 @@ static void emit_map_type(MapType *type) {
                         "    VoEmbedStatus status = vo_set_add_weak(set, &staged.header, offsetof(%s, weak_entry), &weak, &added);\n"
                         "    vo_cleanup_to(scope);\n"
                         "    return status;\n}\n"
+                        "static VoEmbedStatus vo_set_observe_%d(VoValueMap *set, VoObject *object) {\n"
+                        "    VoOwner *scope = vo_owners;\n"
+                        "    VoWeakControl *weak = vo_weak_from_owner(object);\n"
+                        "    VoOwner owner;\n"
+                        "    vo_track_weak(&owner, &weak);\n"
+                        "    %s staged = {.key = weak};\n"
+                        "    uint8_t added;\n"
+                        "    VoEmbedStatus status = vo_set_add_weak(set, &staged.header, offsetof(%s, weak_entry), &weak, &added);\n"
+                        "    vo_cleanup_to(scope);\n"
+                        "    return status;\n}\n"
                         "static void vo_set_rehome_%d(VoValueMap *set, VoMapEntry *entry) {\n"
                         "    ((%s *)entry)->weak_entry->collection = set;\n}\n"
                         "static const VoMapType vo_map_type_%d = {sizeof(%s), vo_map_hash_%d, vo_map_equal_%d, vo_map_drop_%d,"
-                        " offsetof(%s, key), vo_set_copy_%d, vo_set_rehome_%d};\n\n",
+                        " offsetof(%s, key), vo_set_copy_%d, vo_set_rehome_%d, 1, vo_set_observe_%d};\n\n",
                 entry, id, id, entry, id, entry, id, entry, entry, entry,
-                id, entry, id, entry, id, id, id, entry, id, id);
+                id, entry, entry, id, entry, id, entry, id, id, id, entry, id, id, id);
         return;
     }
     const char *key = format("*(const %s *)key", c_type(type->key));
@@ -4483,7 +4677,7 @@ static void emit_map_type(MapType *type) {
     fprintf(output, "static const VoMapType vo_map_type_%d = {sizeof(%s), vo_map_hash_%d, vo_map_equal_%d, vo_map_drop_%d",
             id, entry, id, id, id);
     if (type->value == VOID)
-        fprintf(output, ", offsetof(%s, key), vo_set_copy_%d", entry, id);
+        fprintf(output, ", offsetof(%s, key), vo_set_copy_%d, NULL, 1", entry, id);
     fputs("};\n\n", output);
 }
 
@@ -4664,7 +4858,8 @@ static void lower_program_functions(void) {
         if (!*next_class) {
             Function *function = *next_function;
             locate(function->name);
-            if (!function->external && !function->builtin_file && !function->abstract_method)
+            if (!function->external && !function->builtin_file && !function->builtin_console &&
+                !function->abstract_method)
                 lower_function(function);
             next_function = &function->next;
             continue;
@@ -4751,6 +4946,11 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             fputs(vo4_file_runtime, output);
             break;
         }
+    for (Function *function = functions; function; function = function->next)
+        if (function->builtin_console == BUILTIN_CONSOLE_READ_LINE) {
+            fputs(vo4_console_runtime, output);
+            break;
+        }
     if (map_types)
         fputs(vo4_map_runtime, output);
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
@@ -4833,7 +5033,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     }
     emit_static_declarations();
     for (Function *function = functions; function; function = function->next) {
-        if (function->builtin_file || function->abstract_method)
+        if (function->builtin_file || function->builtin_console || function->abstract_method)
             continue;
         signature(function);
         fputs(";\n", output);

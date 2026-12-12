@@ -1,0 +1,63 @@
+class Item {
+    int64 v_id;
+    Set<weak Item> e_observations;
+    constructor(int64 v_id) { this.v_id = v_id; }
+}
+
+void main() {
+    Set<embed Item> s_left = new Set<embed Item>();
+    Set<embed Item> s_right = new Set<embed Item>();
+    Set<weak Item> s_result = new Set<weak Item>();
+    s_left.add(new Item(1));
+    s_left.add(new Item(2));
+    s_right.add(new Item(2));
+    s_right.add(new Item(3));
+    Item w_first = null;
+    Item w_second = null;
+    for (Item w_left_item in s_left) {
+        if (w_left_item?.v_id == 1) { w_first = w_left_item; }
+        else { w_second = w_left_item; }
+    }
+    Item w_right_first = null;
+    for (Item w_right_item in s_right) {
+        if (w_right_item?.v_id == 2) { w_right_first = w_right_item; }
+    }
+    s_left.union(s_right, s_result);
+    int64 v_order = 0;
+    for (Item w_order_item in s_result) {
+        v_order = v_order x 10 + (w_order_item?.v_id ?? 0);
+    }
+    print(v_order == 1223 && s_result.count() == 4 && s_left.count() == 2 && s_right.count() == 2);
+    print(s_result.contains(w_first) && s_result.contains(w_second) && s_result.contains(w_right_first));
+    s_left.intersection(s_right, s_result);
+    print(s_result.isEmpty());
+    s_left.intersection(s_left, s_result);
+    print(s_result.count() == 2 && s_result.contains(w_first) && s_result.contains(w_second));
+    s_left.difference(s_left, s_result);
+    print(s_result.isEmpty());
+    s_left.difference(s_right, s_result);
+    print(s_result.count() == 2 && s_result.contains(w_first) && s_result.contains(w_second));
+    s_left.union(s_left, s_result);
+    print(s_result.count() == 2);
+    int64 v_seen = 0;
+    for (Item w_source_item in s_left) {
+        s_left.union(s_right, s_result);
+        v_seen = v_seen + 1;
+    }
+    print(v_seen == 2 && s_result.count() == 4);
+    s_left.union(s_left, s_result);
+
+    w_first?.e_observations = new Set<weak Item>();
+    s_left.union(s_right, w_first?.e_observations);
+    print((w_first?.e_observations?.count() ?? 0) == 4);
+    s_right.clear();
+    print(w_right_first == null && (w_first?.e_observations?.count() ?? 0) == 2);
+    s_left.remove(w_second);
+    print(w_second == null && s_result.count() == 1 &&
+          (w_first?.e_observations?.count() ?? 0) == 1);
+    s_left.clear();
+    print(w_first == null && s_result.isEmpty());
+
+    s_left.union(s_right, null);
+    print(s_left.isEmpty() && s_right.isEmpty());
+}
