@@ -1,0 +1,6 @@
+class Dog {}
+void main() {
+    Dog w_dog;
+    print((w_dog is Dog) == false);
+    print((null is Dog) == false);
+}

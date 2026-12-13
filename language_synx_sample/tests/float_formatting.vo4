@@ -1,0 +1,26 @@
+void main() {
+    float32 v_single = "1e-45".parseFloat32();
+    print(v_single.toString());
+    print(`${v_single}`);
+    print(v_single);
+    print(v_single.toString().parseFloat32() == v_single);
+
+    float64 v_large = "1.7976931348623157e308".parseFloat64();
+    print(v_large.toString());
+    print(`${v_large}`);
+    print(v_large);
+    print(v_large.toString().parseFloat64() == v_large);
+
+    float64 v_negativeZero = "-0".parseFloat64();
+    print(v_negativeZero.toString() == "-0");
+    print(`${v_negativeZero}` == "-0");
+    print(v_negativeZero);
+
+    float64 v_zero = 0.0;
+    float64 v_infinity = 1.0 : v_zero;
+    float64 v_nan = v_zero : v_zero;
+    print(v_infinity.toString() == `${v_infinity}`);
+    print(v_infinity.toString().tryParseFloat64() == null);
+    print(v_nan.toString() == `${v_nan}`);
+    print(v_nan.toString().tryParseFloat64() == null);
+}

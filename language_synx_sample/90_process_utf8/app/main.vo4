@@ -1,0 +1,61 @@
+module app;
+import builtin.console as console;
+import builtin.native as native;
+import builtin.process as process;
+
+void main() {
+    try {
+        string? v_executable = process.argumentAt(0);
+        if (v_executable == null) {
+            print("Usage: main <UTF-8 executable> [arguments...]");
+            return;
+        }
+        List<string> s_arguments = new List<string>();
+        int64 v_index = 1;
+        while (v_index < process.argumentCount()) {
+            s_arguments.add(process.argumentAt(v_index) ?? "");
+            v_index = v_index + 1;
+        }
+        process.ChildProcess s_child = new process.ChildProcess(v_executable ?? "", s_arguments);
+        NativeBuffer s_input = new NativeBuffer(4096);
+        NativeBuffer s_output = new NativeBuffer(4096);
+        native.Utf8Decoder s_stdout = new native.Utf8Decoder();
+        native.Utf8Decoder s_stderr = new native.Utf8Decoder();
+        string v_input = "Hello from Vo4!\n";
+        int64 v_sent = 0;
+        bool v_closed = false;
+        bool v_stdoutOpen = true;
+        bool v_stderrOpen = true;
+        while (v_stdoutOpen || v_stderrOpen || v_closed == false) {
+            if (v_sent < v_input.byteLength()) {
+                int64 v_available = s_input.writeUtf8(v_input, v_sent, 0);
+                v_sent = v_sent + s_child.writeStdin(s_input, 0, v_available);
+            } else if (v_closed == false) {
+                v_closed = s_child.closeStdin();
+            }
+            if (v_stdoutOpen) {
+                int64 v_count = s_child.readStdout(s_output, 0, s_output.count());
+                if (v_count < 0) { s_stdout.finish(); v_stdoutOpen = false; }
+                else if (v_count > 0) { console.write(s_stdout.decode(s_output, 0, v_count)); }
+            }
+            if (v_stderrOpen) {
+                int64 v_errorCount = s_child.readStderr(s_output, 0, s_output.count());
+                if (v_errorCount < 0) { s_stderr.finish(); v_stderrOpen = false; }
+                else if (v_errorCount > 0) { console.writeError(s_stderr.decode(s_output, 0, v_errorCount)); }
+            }
+            process.StreamReady v_interests = process.StreamReady.none;
+            if (v_stdoutOpen) { v_interests = v_interests | process.StreamReady.Stdout; }
+            if (v_stderrOpen) { v_interests = v_interests | process.StreamReady.Stderr; }
+            if (v_closed == false) { v_interests = v_interests | process.StreamReady.Stdin; }
+            if (v_interests != process.StreamReady.none) { s_child.wait(v_interests, -1); }
+        }
+        s_child.wait(process.StreamReady.Exit, -1);
+        console.writeError(`\nexit: ${s_child.exitCode() ?? -1}\n`);
+    } catch (process.ProcessError v_processError) {
+        console.writeError(`process error: ${v_processError.v_operation}:${v_processError.v_code}\n`);
+        process.setExitCode(1);
+    } catch (native.NativeStringError v_textError) {
+        console.writeError(`UTF-8 error: ${v_textError.v_reason}:${v_textError.v_offset}\n`);
+        process.setExitCode(1);
+    }
+}

@@ -1,0 +1,4 @@
+void main() {
+    float64 v_value = 1.0;
+    float64 v_result = v_value.toFloat64();
+}

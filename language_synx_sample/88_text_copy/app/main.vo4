@@ -1,0 +1,29 @@
+module app;
+import builtin.console as console;
+import builtin.filesystem as fs;
+import builtin.process as process;
+
+void main() {
+    try {
+        if (process.argumentCount() != 2) {
+            process.setExitCode(2);
+            console.writeError("Usage: main <source> <destination>\n");
+            return;
+        }
+
+        string v_source = process.argumentAt(0) ?? "";
+        string v_destination = process.argumentAt(1) ?? "";
+        string v_text = fs.readText(v_source);
+        fs.saveText(v_destination, v_text);
+        print("Text copied.");
+    } catch (fs.FileError v_error) {
+        process.setExitCode(1);
+        console.writeError(`File error: ${v_error.v_operation} (code ${v_error.v_code})\n`);
+        if (v_error.v_closeFailed) {
+            console.writeError(`Close error: code ${v_error.v_closeCode}\n`);
+        }
+    } catch (process.ProcessError v_processError) {
+        process.setExitCode(1);
+        console.writeError(`Process error: ${v_processError.v_operation} (code ${v_processError.v_code})\n`);
+    }
+}

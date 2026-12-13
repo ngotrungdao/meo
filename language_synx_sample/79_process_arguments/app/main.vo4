@@ -1,0 +1,21 @@
+module app;
+import builtin.process as process;
+
+void main() {
+    try {
+        int64 v_count = process.argumentCount();
+        if (v_count == 0) {
+            print("No arguments.");
+            return;
+        }
+
+        int64 v_index = 0;
+        while (v_index < v_count) {
+            string v_argument = process.argumentAt(v_index) ?? "";
+            print(`Argument ${v_index}: ${v_argument}`);
+            v_index = v_index + 1;
+        }
+    } catch (process.ProcessError v_error) {
+        print(`Process error: ${v_error.v_operation} (code ${v_error.v_code})`);
+    }
+}

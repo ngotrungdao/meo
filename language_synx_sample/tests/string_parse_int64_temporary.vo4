@@ -1,0 +1,10 @@
+T? identity<T : value>(T? v_value) { return v_value; }
+
+void main() {
+    string v_text = "  " + "123";
+    print((v_text.trim().tryParseInt64() ?? 0) == 123);
+    print((("1" + "2").tryParseInt64() ?? 0) == 12);
+    print((identity(("4" + "2").tryParseInt64()) ?? 0) == 42);
+    int64? v_invalid = ("x" + "1").tryParseInt64();
+    print(v_invalid == null);
+}

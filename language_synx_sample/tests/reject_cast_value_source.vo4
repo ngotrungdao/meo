@@ -1,0 +1,2 @@
+class Dog {}
+void main() { Dog w_dog = 1 as? Dog; }

@@ -1,0 +1,16 @@
+class Item {
+    string v_name;
+    constructor() { this.v_name = "owned:" + "item"; }
+}
+class Registry<T : object> {
+    static List<embed T> s_list = new List<embed T>();
+    static Map<weak T, embed T> s_map = new Map<weak T, embed T>();
+    static Set<embed T> s_set = new Set<embed T>();
+}
+void main() {
+    Item s_key = new Item();
+    Registry<Item>.s_list.add(new Item());
+    Registry<Item>.s_map.insert(s_key, new Item());
+    Registry<Item>.s_set.add(new Item());
+    int64 v_fault = 1 : 0;
+}

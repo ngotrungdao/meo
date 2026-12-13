@@ -1,0 +1,12 @@
+module app;
+import storage as lib;
+import storage { Registry };
+
+void main() {
+    lib.Registry.s_names.add("name");
+    Registry.s_values["key"] = 42;
+    lib.Child.s_keys.add("key");
+    print(lib.Child.s_names[0] == "name");
+    print(lib.Child.s_values["key"] == 42);
+    print(Registry.s_keys.contains("key"));
+}

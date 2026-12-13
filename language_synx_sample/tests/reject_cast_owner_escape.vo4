@@ -1,0 +1,4 @@
+class Dog {
+    constructor() { Dog w_dog = this as? Dog; }
+}
+void main() { Dog s_dog = new Dog(); }

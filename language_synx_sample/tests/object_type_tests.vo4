@@ -1,0 +1,79 @@
+interface Named { int64 id(); }
+interface Reader<T : value> { T read(); }
+
+class Animal {}
+class Dog extends Animal implements Named {
+    bool v_constructorTest;
+    constructor() { this.v_constructorTest = this is Dog; }
+    int64 id() { return 7; }
+}
+class Puppy extends Dog {}
+class Cat extends Animal {}
+class Holder { Dog e_dog; }
+class Box<T : object> extends Animal implements Named {
+    int64 id() { return 9; }
+}
+class IntegerReader implements Reader<int64> {
+    int64 read() { return 10; }
+}
+class Matcher<T : object> {
+    bool matches(Animal w_value) { return w_value is T; }
+}
+
+int64 indexOnce() {
+    print("index");
+    return 0;
+}
+
+bool matchesSelf<T : object>(T w_value) {
+    return w_value is T;
+}
+
+bool isNamed(Animal w_value) {
+    return w_value is Named;
+}
+
+void main() {
+    Puppy s_puppy = new Puppy();
+    Animal w_animal = s_puppy;
+    Named w_named = s_puppy;
+    print(s_puppy.v_constructorTest);
+    print(s_puppy is Animal && w_animal is Dog && w_named is Puppy);
+    print(w_animal is Named && w_named is Animal);
+    print((w_animal as? Dog) is Named);
+    print((w_animal is Cat) == false && (null is Dog) == false);
+    if (w_animal is Dog) {
+        Dog w_dog = w_animal as? Dog;
+        print(w_dog?.id() == 7);
+    }
+    print(matchesSelf<Animal>(w_animal));
+    Matcher<Dog> s_dogMatcher = new Matcher<Dog>();
+    Matcher<Cat> s_catMatcher = new Matcher<Cat>();
+    print(s_dogMatcher.matches(w_animal) && s_catMatcher.matches(w_animal) == false);
+
+    Holder s_holder = new Holder();
+    s_holder.e_dog = new Dog();
+    print(s_holder.e_dog is Dog);
+    s_holder.e_dog = null;
+    print((s_holder.e_dog is Dog) == false);
+
+    List<weak Animal> s_animals = new List<weak Animal>();
+    s_animals.add(s_puppy);
+    print(s_animals[indexOnce()] is Dog);
+    print(false && s_animals[indexOnce()] is Dog);
+
+    Animal w_expired;
+    {
+        Dog s_temporary = new Dog();
+        w_expired = s_temporary;
+        print(w_expired is Dog);
+    }
+    print((w_expired is Dog) == false);
+
+    Box<Dog> s_box = new Box<Dog>();
+    Named w_box = s_box;
+    print(isNamed(s_box));
+    print(w_box is Box<Dog> && (w_box is Box<Cat>) == false);
+    IntegerReader s_reader = new IntegerReader();
+    print(s_reader is Reader<int64> && (s_reader is Reader<string>) == false);
+}

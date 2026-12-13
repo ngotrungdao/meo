@@ -1,0 +1,6 @@
+struct Record { int64 v_number; }
+class Dog {}
+void main() {
+    Dog s_dog = new Dog();
+    Dog w_dog = s_dog as? Record;
+}

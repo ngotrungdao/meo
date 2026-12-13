@@ -1,0 +1,108 @@
+module app;
+import builtin.process as process;
+
+exception Problem { int64 v_code; }
+
+void exceptionCleanup(string v_executable) {
+    List<string> s_arguments = new List<string>();
+    s_arguments.add("stream-hold");
+    process.ChildProcess s_child = new process.ChildProcess(v_executable, s_arguments);
+    print(s_child.exitCode() == null);
+    print(s_child.wait(process.StreamReady.Stdout, 40) == process.StreamReady.none);
+    throw Problem(7);
+}
+
+void main() {
+    string v_executable = process.argumentAt(1) ?? "";
+    try { exceptionCleanup(v_executable); }
+    catch (Problem v_problem) { print(v_problem.v_code == 7); }
+
+    List<string> s_empty = new List<string>();
+    bool v_startFailed = false;
+    try {
+        process.ChildProcess s_missing = new process.ChildProcess(`${v_executable}.missing`, s_empty);
+    } catch (process.ProcessError v_startError) {
+        v_startFailed = v_startError.v_operation == "start" && v_startError.v_code > 0;
+    }
+    print(v_startFailed);
+
+    List<string> w_expired;
+    { List<string> s_temporary = new List<string>(); w_expired = s_temporary; }
+    bool v_expired = false;
+    try { process.ChildProcess s_expired = new process.ChildProcess(v_executable, w_expired); }
+    catch (process.ProcessError v_expiredError) { v_expired = v_expiredError.v_operation == "arguments"; }
+    print(v_expired);
+
+    {
+        List<string> s_exitArguments = new List<string>();
+        s_exitArguments.add("stream-exit-259");
+        process.ChildProcess s_exitChild = new process.ChildProcess(v_executable, s_exitArguments);
+        s_exitChild.wait(process.StreamReady.Exit, 5000);
+        print(s_exitChild.exitCode() == 259);
+    }
+
+    List<string> s_arguments = new List<string>();
+    s_arguments.add("stream-child");
+    List<string> w_arguments = s_arguments;
+    process.ChildProcess s_child = new process.ChildProcess(v_executable, w_arguments);
+    NativeBuffer s_input = new NativeBuffer(4096);
+    NativeBuffer s_output = new NativeBuffer(1031);
+    int64 v_index = 0;
+    while (v_index < s_input.count()) {
+        s_input[v_index] = 65;
+        v_index = v_index + 1;
+    }
+
+    bool v_badRange = false;
+    try { s_child.readStdout(s_output, -1, 1); }
+    catch (process.ProcessError v_error) { v_badRange = v_error.v_operation == "range"; }
+    print(v_badRange);
+
+    int64 v_sent = 0;
+    int64 v_stdout = 0;
+    int64 v_stderr = 0;
+    bool v_valid = true;
+    bool v_closed = false;
+    bool v_stdoutOpen = true;
+    bool v_stderrOpen = true;
+    int64 v_round = 0;
+    while ((v_stdoutOpen || v_stderrOpen) && v_round < 5000) {
+        if (v_sent < 65536) {
+            s_input[0] = 65;
+            int64 v_written = s_child.writeStdin(s_input, 0, s_input.count());
+            v_sent = v_sent + v_written;
+            s_input[0] = 0;
+        } else if (v_closed == false) {
+            v_closed = s_child.closeStdin();
+        }
+        if (v_stdoutOpen) {
+            int64 v_count = s_child.readStdout(s_output, 0, s_output.count());
+            if (v_count < 0) { v_stdoutOpen = false; }
+            int64 v_outByte = 0;
+            while (v_outByte < v_count) {
+                if (s_output[v_outByte] != 65) { v_valid = false; }
+                v_outByte = v_outByte + 1;
+            }
+            if (v_count > 0) { v_stdout = v_stdout + v_count; }
+        }
+        if (v_stderrOpen) {
+            int64 v_errorCount = s_child.readStderr(s_output, 0, s_output.count());
+            if (v_errorCount < 0) { v_stderrOpen = false; }
+            int64 v_errorByte = 0;
+            while (v_errorByte < v_errorCount) {
+                if (s_output[v_errorByte] != 228) { v_valid = false; }
+                v_errorByte = v_errorByte + 1;
+            }
+            if (v_errorCount > 0) { v_stderr = v_stderr + v_errorCount; }
+        }
+        process.StreamReady v_interests = process.StreamReady.none;
+        if (v_stdoutOpen) { v_interests = v_interests | process.StreamReady.Stdout; }
+        if (v_stderrOpen) { v_interests = v_interests | process.StreamReady.Stderr; }
+        if (v_closed == false) { v_interests = v_interests | process.StreamReady.Stdin; }
+        if (v_interests != process.StreamReady.none) { s_child.wait(v_interests, 20); }
+        v_round = v_round + 1;
+    }
+    print(v_valid && v_closed && v_sent == 65536 && v_stdout == 65536 && v_stderr == 65536);
+    process.StreamReady v_exit = s_child.wait(process.StreamReady.Exit, 5000);
+    print(v_exit.has(process.StreamReady.Exit) && s_child.exitCode() == 0);
+}

@@ -4,7 +4,10 @@
 #include "embedded_runtime.h"
 #include "file_runtime.h"
 #include "console_runtime.h"
+#include "process_runtime.h"
+#include "process_stream_runtime.h"
 #include "string_runtime.h"
+#include "numeric_parse_runtime.h"
 #include "unicode_case_data.h"
 #include "unicode_case_runtime.h"
 #include "map_runtime.h"
@@ -28,6 +31,11 @@ typedef struct InterfaceImplementation {
     struct InterfaceImplementation *next;
 } InterfaceImplementation;
 static InterfaceImplementation *interface_implementations;
+typedef struct InterfaceCast {
+    Class *type;
+    struct InterfaceCast *next;
+} InterfaceCast;
+static InterfaceCast *interface_casts;
 typedef struct ExceptionContext {
     const char *frame;
     const char *boundary;
@@ -232,6 +240,10 @@ static const char *reference_type_name(Class *class_type, int list_type) {
         return "NativeBuffer";
     if (list_type == LIST_NATIVE_RESOURCE)
         return "NativeResource";
+    if (list_type == LIST_CHILD_PROCESS)
+        return "ChildProcess";
+    if (list_type == LIST_UTF8_DECODER)
+        return "Utf8Decoder";
     if (list_type < 0) {
         MapType *type = map_type(list_type);
         if (type->value == VOID && type->key == WEAK)
@@ -533,6 +545,20 @@ static const char *field_code(Expression *e, const char *receiver) {
                   receiver, c_name("vo_field_", e->token.text));
 }
 
+static const char *strong_collection_receiver(Expression *expression, Binding *binding) {
+    if (expression->kind == VARIABLE)
+        return c_name("vo_v_", expression->token.text);
+    if (expression->kind == FIELD && binding->static_member) {
+        const char *target = format("vo_static_collection_%d", ++temporary_id);
+        fprintf(output, "    %s *%s = %s;\n",
+                binding->list_type < 0 ? "VoValueMap" : "VoEmbeddedList",
+                target, field_code(expression, NULL));
+        return target;
+    }
+    fail("expected a strong collection local or static property");
+    return NULL;
+}
+
 static const char *callable_field_code(Expression *e, const char *receiver) {
     Binding *field = resolve_field(e);
     return format("((%s *)(%s))->%s",
@@ -721,7 +747,53 @@ static void emit_callable_wrappers(void) {
         for (CallableParameter *parameter = callable->callable_parameters;
              parameter; parameter = parameter->next)
             fprintf(output, ", %s vo_callable_arg_%u", c_type(parameter->type), index++);
-        fputs(") {\n    (void)vo_context;\n    ", output);
+        fputs(") {\n    (void)vo_context;\n", output);
+        if (function->builtin_console) {
+            int writing = function->builtin_console != BUILTIN_CONSOLE_READ_LINE;
+            Token name = {NAME, "ConsoleError", 0, NULL, NULL, token_module(function->name)};
+            StructType *error = find_struct(name);
+            if (!error || !error->exception_type)
+                fail("missing built-in ConsoleError type");
+            if (writing)
+                fprintf(output, "    VoConsoleResult result = vo_console_write(vo_callable_arg_0, %d);\n",
+                        function->builtin_console == BUILTIN_CONSOLE_WRITE_ERROR);
+            else
+                fputs("    VoConsoleResult result = vo_console_read_line();\n", output);
+            fprintf(output, "    if (result.operation) %s((%s){vo_string_literal(result.operation), "
+                            "result.code, result.offset}, %s, %d);\n",
+                    c_symbol("vo_throw_", error->name), c_type(error->type),
+                    quoted_source_path(function->name.path), function->name.line);
+            if (writing)
+                fputs("    return;\n}\n\n", output);
+            else
+                fprintf(output, "    return (%s){.present = (uint8_t)!result.eof, .value = result.text};\n}\n\n",
+                        c_type(NULL_TEXT));
+            continue;
+        }
+        if (function->builtin_process) {
+            int indexed = function->builtin_process == BUILTIN_PROCESS_ARGUMENT_AT;
+            int setting = function->builtin_process == BUILTIN_PROCESS_SET_EXIT_CODE;
+            Token name = {NAME, "ProcessError", 0, NULL, NULL, token_module(function->name)};
+            StructType *error = find_struct(name);
+            if (!error || !error->exception_type)
+                fail("missing built-in ProcessError type");
+            fprintf(output, "    VoProcessResult result = %s;\n",
+                    setting ? "vo_process_set_exit_code(vo_callable_arg_0)" :
+                    indexed ? "vo_process_argument(vo_callable_arg_0)" : "vo_process_count()");
+            fprintf(output, "    if (result.operation) %s((%s){vo_string_literal(result.operation), "
+                            "result.code}, %s, %d);\n",
+                    c_symbol("vo_throw_", error->name), c_type(error->type),
+                    quoted_source_path(function->name.path), function->name.line);
+            if (setting)
+                fputs("    return;\n}\n\n", output);
+            else if (indexed)
+                fprintf(output, "    return (%s){.present = (uint8_t)result.present, .value = result.text};\n}\n\n",
+                        c_type(NULL_TEXT));
+            else
+                fputs("    return result.count;\n}\n\n", output);
+            continue;
+        }
+        fputs("    ", output);
         if (callable->callable_result != VOID)
             fputs("return ", output);
         fprintf(output, "%s(", function_name(function));
@@ -851,15 +923,29 @@ static Value lower_file_operation(Expression *call, Function *function) {
     int remove_file = function->builtin_file == BUILTIN_FILE_REMOVE;
     int remove_directory = function->builtin_file == BUILTIN_DIRECTORY_REMOVE;
     int rename_path = function->builtin_file == BUILTIN_PATH_RENAME;
+    int read_text_all = function->builtin_file == BUILTIN_FILE_READ_TEXT_ALL;
+    int read_text = function->builtin_file == BUILTIN_FILE_READ_TEXT || read_text_all;
+    int write_text = function->builtin_file == BUILTIN_FILE_WRITE_TEXT;
+    int save_text = function->builtin_file == BUILTIN_FILE_SAVE_TEXT;
     CallArgument *arguments = bind_call_arguments(call->arguments, function,
-                                                  creating || information || create_directory || remove_file || remove_directory ? 1 :
-                                                  truncating || rename_path ? 2 : writing || list_directory ? 4 : 3);
+                                                  creating || information || create_directory || remove_file || remove_directory || read_text_all ? 1 :
+                                                  truncating || rename_path || read_text || write_text || save_text ? 2 : writing || list_directory ? 4 : 3);
     if (call->weak_access)
         fail("filesystem %s must be called directly", function->name.text);
     const char *boundary = cleanup_mark();
     Value path = temporary(expect(arguments[0].input, TEXT));
     const char *result = format("vo_file_result_%d", ++temporary_id);
-    if (remove_file || remove_directory) {
+    if (read_text) {
+        Value max_bytes = read_text_all ? (Value){"INT64_MAX", INTEGER} :
+                                          temporary(expect(arguments[1].input, INTEGER));
+        fprintf(output, "    VoFileTextResult %s_text = vo_file_read_text(%s, %s);\n",
+                result, path.code, max_bytes.code);
+        fprintf(output, "    VoFileResult %s = %s_text.file;\n", result, result);
+    } else if (write_text || save_text) {
+        Value text = temporary(expect(arguments[1].input, TEXT));
+        fprintf(output, "    VoFileResult %s = vo_file_%s_text(%s, %s);\n",
+                result, save_text ? "save" : "write", path.code, text.code);
+    } else if (remove_file || remove_directory) {
         fprintf(output, "    VoFileResult %s = vo_path_remove(%s, %d);\n",
                 result, path.code, remove_directory);
     } else if (rename_path) {
@@ -904,7 +990,11 @@ static Value lower_file_operation(Expression *call, Function *function) {
             result, c_symbol("vo_throw_", error->name), c_type(error->type), result,
             result, result, result, quoted_source_path(call->token.path), call->token.line);
     Value value;
-    if (information) {
+    if (read_text) {
+        cleanup_to(boundary);
+        this_live = 0;
+        return owned_result(temporary((Value){format("%s_text.text", result), TEXT}), NULL);
+    } else if (information) {
         StructType *info = struct_for_type(function->type);
         value = temporary((Value){format("(%s){.%s = (uint8_t)%s.exists, .%s = %s.kind, .%s = %s.size}",
                                            c_type(info->type), c_name("vo_field_", "v_exists"), result,
@@ -912,7 +1002,7 @@ static Value lower_file_operation(Expression *call, Function *function) {
                                            c_name("vo_field_", "v_size"), result), info->type});
     } else {
         value = creating || truncating || create_directory || list_directory ||
-                remove_file || remove_directory || rename_path ? (Value){"(void)0", VOID} :
+                remove_file || remove_directory || rename_path || write_text || save_text ? (Value){"(void)0", VOID} :
                 temporary((Value){format("%s.count", result), INTEGER});
     }
     cleanup_to(boundary);
@@ -921,12 +1011,19 @@ static Value lower_file_operation(Expression *call, Function *function) {
 }
 
 static Value lower_console_operation(Expression *call, Function *function) {
-    CallArgument *arguments = bind_call_arguments(call->arguments, function, 0);
-    (void)arguments;
+    int writing = function->builtin_console != BUILTIN_CONSOLE_READ_LINE;
+    CallArgument *arguments = bind_call_arguments(call->arguments, function, writing ? 1 : 0);
     if (call->weak_access)
-        fail("console readLine must be called directly");
+        fail("console %s must be called directly", function->name.text);
+    const char *boundary = cleanup_mark();
     const char *result = format("vo_console_result_%d", ++temporary_id);
-    fprintf(output, "    VoConsoleResult %s = vo_console_read_line();\n", result);
+    if (writing) {
+        Value text = temporary(expect(arguments[0].input, TEXT));
+        fprintf(output, "    VoConsoleResult %s = vo_console_write(%s, %d);\n", result, text.code,
+                function->builtin_console == BUILTIN_CONSOLE_WRITE_ERROR);
+    } else {
+        fprintf(output, "    VoConsoleResult %s = vo_console_read_line();\n", result);
+    }
     Token name = {NAME, "ConsoleError", 0, NULL, NULL, token_module(function->name)};
     StructType *error = find_struct(name);
     if (!error || !error->exception_type)
@@ -935,10 +1032,73 @@ static Value lower_console_operation(Expression *call, Function *function) {
                     "%s.code, %s.offset}, %s, %d);\n",
             result, c_symbol("vo_throw_", error->name), c_type(error->type),
             result, result, result, quoted_source_path(call->token.path), call->token.line);
+    cleanup_to(boundary);
+    this_live = 0;
+    if (writing)
+        return (Value){"(void)0", VOID};
     return owned_result(temporary((Value){
         format("(%s){.present = (uint8_t)!%s.eof, .value = %s.text}",
                c_type(NULL_TEXT), result, result), NULL_TEXT
     }), NULL);
+}
+
+static Value lower_process_operation(Expression *call, Function *function) {
+    int indexed = function->builtin_process == BUILTIN_PROCESS_ARGUMENT_AT;
+    int setting = function->builtin_process == BUILTIN_PROCESS_SET_EXIT_CODE;
+    CallArgument *arguments = bind_call_arguments(call->arguments, function, indexed || setting ? 1 : 0);
+    if (call->weak_access)
+        fail("process %s must be called directly", function->name.text);
+    const char *boundary = cleanup_mark();
+    const char *result = format("vo_process_result_%d", ++temporary_id);
+    if (indexed || setting) {
+        Value index = temporary(expect(arguments[0].input, INTEGER));
+        fprintf(output, "    VoProcessResult %s = %s(%s);\n", result,
+                setting ? "vo_process_set_exit_code" : "vo_process_argument", index.code);
+    } else {
+        fprintf(output, "    VoProcessResult %s = vo_process_count();\n", result);
+    }
+    Token name = {NAME, "ProcessError", 0, NULL, NULL, token_module(function->name)};
+    StructType *error = find_struct(name);
+    if (!error || !error->exception_type)
+        fail("missing built-in ProcessError type");
+    fprintf(output, "    if (%s.operation) %s((%s){vo_string_literal(%s.operation), "
+                    "%s.code}, %s, %d);\n",
+            result, c_symbol("vo_throw_", error->name), c_type(error->type),
+            result, result, quoted_source_path(call->token.path), call->token.line);
+    cleanup_to(boundary);
+    this_live = 0;
+    if (setting)
+        return (Value){"(void)0", VOID};
+    if (!indexed)
+        return temporary((Value){format("%s.count", result), INTEGER});
+    return owned_result(temporary((Value){
+        format("(%s){.present = (uint8_t)%s.present, .value = %s.text}",
+               c_type(NULL_TEXT), result, result), NULL_TEXT
+    }), NULL);
+}
+
+static void emit_child_process_error(Token token, Module *module, const char *result) {
+    Token name = {NAME, "ProcessError", 0, NULL, NULL, module};
+    StructType *error = find_struct(name);
+    if (!error || !error->exception_type)
+        fail("missing built-in ProcessError type");
+    fprintf(output, "    if (%s.operation) %s((%s){vo_string_literal(%s.operation), "
+                    "%s.code}, %s, %d);\n",
+            result, c_symbol("vo_throw_", error->name), c_type(error->type),
+            result, result, quoted_source_path(token.path), token.line);
+}
+
+static void emit_utf8_error(Token token, const char *result) {
+    Token module_name = token;
+    module_name.text = "native";
+    Module *module = module_builtin(module_name);
+    Token name = {NAME, "NativeStringError", 0, NULL, NULL, module};
+    StructType *error = find_struct(name);
+    if (!error || !error->exception_type)
+        fail("missing built-in NativeStringError type");
+    fprintf(output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
+            result, c_symbol("vo_throw_", error->name), c_type(error->type),
+            result, result, quoted_source_path(token.path), token.line);
 }
 
 static Value lower_struct_method(Expression *e, StructType *structure, Type expected) {
@@ -1237,6 +1397,30 @@ static void validate_switch_patterns(SwitchArm *arms, SwitchSubject subject,
     }
 }
 
+static const char *emit_type_match(const char *target, Class *matched) {
+    const char *check = format("vo_type_match_%u", (unsigned)++temporary_id);
+    if (matched->interface_type) {
+        InterfaceCast *entry = interface_casts;
+        while (entry && entry->type != matched)
+            entry = entry->next;
+        if (!entry) {
+            entry = allocate(sizeof(*entry));
+            *entry = (InterfaceCast){matched, interface_casts};
+            interface_casts = entry;
+        }
+        fprintf(output, "    uint8_t %s = %s && %s(%s);\n", check, target,
+                c_symbol("vo_cast_interface_", matched->name), target);
+    } else {
+        const char *type = format("vo_type_info_%u", (unsigned)++temporary_id);
+        fprintf(output, "    uint8_t %s = 0;\n"
+                        "    for (const VoTypeInfo *%s = %s ? %s->type : NULL; %s; %s = %s->base_type)\n"
+                        "        if (%s == &%s_type) %s = 1;\n",
+                check, type, target, target, type, type, type,
+                type, c_symbol("vo_class_", matched->name), check);
+    }
+    return check;
+}
+
 static SwitchPlan *prepare_switch(SwitchArm *arms, SwitchSubject subject,
                                   StructType *enumeration, StructType *structure) {
     size_t count = 0;
@@ -1256,14 +1440,7 @@ static SwitchPlan *prepare_switch(SwitchArm *arms, SwitchSubject subject,
         } else if (pattern->kind == SWITCH_TYPE) {
             Class *matched = require_class(pattern->type_name);
             plans[index].class_type = matched;
-            const char *check = format("vo_switch_type_%u", (unsigned)++temporary_id);
-            const char *type = format("vo_switch_type_info_%u", (unsigned)++temporary_id);
-            fprintf(output, "    uint8_t %s = 0;\n"
-                            "    for (const VoTypeInfo *%s = %s ? %s->type : NULL; %s; %s = %s->base_type)\n"
-                            "        if (%s == &%s_type) %s = 1;\n",
-                    check, type, subject.target, subject.target, type, type, type,
-                    type, c_symbol("vo_class_", matched->name), check);
-            plans[index].condition = check;
+            plans[index].condition = emit_type_match(subject.target, matched);
         } else if (pattern->kind == SWITCH_STRUCT) {
             plans[index].struct_type = structure;
             plans[index].condition = "1";
@@ -1464,7 +1641,7 @@ static Value lower_set_combine(Expression *e, Binding *binding, const char *oper
     }
     const char *outer = cleanup_mark();
     const char *held = NULL;
-    const char *left = c_name("vo_v_", e->left->token.text);
+    const char *left = e->weak_access ? NULL : strong_collection_receiver(e->left, binding);
     if (e->weak_access) {
         held = temporary((Value){acquire_weak(e->left, NULL, binding->list_type), WEAK}).code;
         track_weak(held);
@@ -1686,7 +1863,7 @@ static Value lower_map_operation(Expression *e, Binding *binding, Expression *re
     }
     const char *scope = cleanup_mark();
     const char *held = NULL;
-    const char *receiver = c_name("vo_v_", e->left->token.text);
+    const char *receiver = e->weak_access ? NULL : strong_collection_receiver(e->left, binding);
     if (e->weak_access) {
         held = temporary((Value){acquire_weak(e->left, NULL, binding->list_type), WEAK}).code;
         track_weak(held);
@@ -1888,7 +2065,7 @@ static Value lower_stored_list(Expression *e, Binding *binding, Expression *repl
     }
 
     const char *scope = cleanup_mark();
-    const char *list = c_name("vo_v_", e->left->token.text);
+    const char *list = e->weak_access ? NULL : strong_collection_receiver(e->left, binding);
     const char *held = NULL;
     if (e->weak_access) {
         held = temporary((Value){acquire_weak(e->left, binding->class_type, binding->list_type), WEAK}).code;
@@ -2012,7 +2189,7 @@ static Value lower_list_reserve(Expression *e, Binding *binding) {
         fail("reserve expects one positional capacity argument");
     const char *scope = cleanup_mark();
     const char *held = NULL;
-    const char *list = c_name("vo_v_", e->left->token.text);
+    const char *list = e->weak_access ? NULL : strong_collection_receiver(e->left, binding);
     if (e->weak_access) {
         held = temporary((Value){acquire_weak(e->left, binding->class_type, binding->list_type), WEAK}).code;
         track_weak(held);
@@ -2047,7 +2224,7 @@ static Value lower_common_list_method(Expression *e, Binding *binding, Type resu
         fprintf(output, "    VoEmbeddedList *%s = (VoEmbeddedList *)%s;\n", list, target_code(receiver));
         present = format("(%s != NULL)", list);
     } else {
-        list = c_name("vo_v_", e->left->token.text);
+        list = strong_collection_receiver(e->left, binding);
     }
     if (result == VOID) {
         if (present)
@@ -2071,7 +2248,7 @@ static Value lower_list_identity_search(Expression *e, Binding *binding) {
     int remove_all = equal(e->token.text, "removeAll");
     fprintf(output, "    int64_t %s = %d;\n", position, remove_all ? 0 : -1);
     const char *scope = cleanup_mark();
-    const char *list = c_name("vo_v_", e->left->token.text);
+    const char *list = e->weak_access ? NULL : strong_collection_receiver(e->left, binding);
     const char *held = NULL, *present = NULL;
     if (e->weak_access) {
         present = format("vo_identity_present_%d", ++temporary_id);
@@ -2084,8 +2261,14 @@ static Value lower_list_identity_search(Expression *e, Binding *binding) {
     const char *needle = "NULL";
     if (!is_null(argument)) {
         Binding *source = reference_source(argument, binding->class_type, LIST_NONE);
-        needle = source->type == OBJECT ? format("(VoObject *)%s", c_name("vo_v_", argument->token.text)) :
-                 target_code(lower(argument, WEAK));
+        if (source->type == OBJECT && argument->kind != VARIABLE) {
+            Value value = lower(argument, OBJECT);
+            needle = format("vo_identity_argument_%d", ++temporary_id);
+            fprintf(output, "    VoObject *%s = (VoObject *)%s;\n", needle, value.code);
+        } else {
+            needle = source->type == OBJECT ? format("(VoObject *)%s", c_name("vo_v_", argument->token.text)) :
+                     target_code(lower(argument, WEAK));
+        }
     }
     if (held) {
         list = format("vo_identity_list_%d", ++temporary_id);
@@ -2117,6 +2300,95 @@ static Value lower_list_identity_search(Expression *e, Binding *binding) {
 
 static Value lower_list_operation(Expression *e) {
     Binding *binding = resolve_list_receiver(e);
+    if (binding->list_type == LIST_UTF8_DECODER) {
+        const char *decoder = c_name("vo_v_", binding->name);
+        const char *boundary = cleanup_mark();
+        const char *result = format("vo_utf8_result_%d", ++temporary_id);
+        if (equal(e->token.text, "finish")) {
+            if (e->arguments) fail("Utf8Decoder.finish expects no arguments");
+            fprintf(output, "    VoUtf8Result %s = vo_utf8_finish(%s);\n", result, decoder);
+        } else if (equal(e->token.text, "decode")) {
+            Expression *first = e->arguments;
+            if (!first || !first->next || !first->next->next || first->next->next->next ||
+                first->argument_label || first->next->argument_label || first->next->next->argument_label)
+                fail("Utf8Decoder.decode expects a buffer, offset, and length");
+            Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
+            if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+                fail("Utf8Decoder.decode requires a strong NativeBuffer local");
+            Value offset = temporary(expect(first->next, INTEGER));
+            Value length = temporary(expect(first->next->next, INTEGER));
+            fprintf(output, "    VoUtf8Result %s = vo_utf8_decode(%s, %s, %s, %s);\n",
+                    result, decoder, c_name("vo_v_", buffer->name), offset.code, length.code);
+        } else {
+            fail("unknown Utf8Decoder method '%s'", e->token.text);
+        }
+        emit_utf8_error(e->token, result);
+        cleanup_to(boundary);
+        this_live = 0;
+        if (equal(e->token.text, "finish")) return (Value){"(void)0", VOID};
+        return text_temporary(format("%s.text", result), NULL);
+    }
+    if (binding->list_type == LIST_CHILD_PROCESS) {
+        const char *child = c_name("vo_v_", binding->name);
+        const char *boundary = cleanup_mark();
+        const char *result = format("vo_child_result_%d", ++temporary_id);
+        Expression *first = e->arguments;
+        if (equal(e->token.text, "closeStdin") || equal(e->token.text, "exitCode")) {
+            if (first) fail("ChildProcess.%s expects no arguments", e->token.text);
+            fprintf(output, "    VoProcessResult %s = vo_child_stream_%s(%s);\n", result,
+                    equal(e->token.text, "closeStdin") ? "try_close" : "exit", child);
+        } else if (equal(e->token.text, "wait")) {
+            if (!first || !first->next || first->next->next || first->argument_label || first->next->argument_label)
+                fail("ChildProcess.wait expects readiness flags and a timeout");
+            Token ready_name = binding->class_name;
+            ready_name.text = "StreamReady";
+            StructType *ready = find_struct(ready_name);
+            if (!ready || !ready->flags_type) fail("missing built-in StreamReady type");
+            Value interests = temporary(expect(first, ready->type));
+            Value timeout = temporary(expect(first->next, INTEGER));
+            fprintf(output, "    VoProcessResult %s = vo_child_stream_wait(%s, (int)%s, %s);\n",
+                    result, child, interests.code, timeout.code);
+        } else if (equal(e->token.text, "readStdout") || equal(e->token.text, "readStderr") ||
+                   equal(e->token.text, "writeStdin")) {
+            if (!first || !first->next || !first->next->next || first->next->next->next ||
+                first->argument_label || first->next->argument_label || first->next->next->argument_label)
+                fail("ChildProcess.%s expects a buffer, offset, and length", e->token.text);
+            Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
+            if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+                fail("ChildProcess.%s requires a strong NativeBuffer local", e->token.text);
+            Value offset = temporary(expect(first->next, INTEGER));
+            Value length = temporary(expect(first->next->next, INTEGER));
+            if (equal(e->token.text, "writeStdin"))
+                fprintf(output, "    VoProcessResult %s = vo_child_stream_write(%s, %s, %s, %s);\n",
+                        result, child, c_name("vo_v_", buffer->name), offset.code, length.code);
+            else
+                fprintf(output, "    VoProcessResult %s = vo_child_stream_read(%s, %d, %s, %s, %s);\n",
+                        result, child, equal(e->token.text, "readStdout") ? 1 : 2,
+                        c_name("vo_v_", buffer->name), offset.code, length.code);
+        } else {
+            fail("unknown ChildProcess method '%s'", e->token.text);
+        }
+        emit_child_process_error(e->token, token_module(binding->class_name), result);
+        Value value;
+        if (equal(e->token.text, "closeStdin"))
+            value = temporary((Value){format("(%s.count != 0)", result), BOOL});
+        else if (equal(e->token.text, "exitCode"))
+            value = unpack_storage(temporary((Value){
+                format("(%s){.present = (uint8_t)%s.present, .value = %s.count}",
+                       c_type(NULL_INTEGER), result, result), NULL_INTEGER}), NULL);
+        else if (equal(e->token.text, "wait")) {
+            Token ready_name = binding->class_name;
+            ready_name.text = "StreamReady";
+            StructType *ready = find_struct(ready_name);
+            value = temporary((Value){format("(%s)%s.count", c_type(ready->type), result), ready->type});
+        } else if (equal(e->token.text, "readStdout") || equal(e->token.text, "readStderr"))
+            value = temporary((Value){format("(%s.present ? -1 : %s.count)", result, result), INTEGER});
+        else
+            value = temporary((Value){format("%s.count", result), INTEGER});
+        cleanup_to(boundary);
+        this_live = 0;
+        return value;
+    }
     if (binding->list_type == LIST_NATIVE_RESOURCE) {
         const char *resource = c_name("vo_v_", e->left->token.text);
         if (equal(e->token.text, "copyUtf8Z")) {
@@ -2151,6 +2423,24 @@ static Value lower_list_operation(Expression *e) {
     if (binding->list_type == LIST_NATIVE_BUFFER) {
         const char *buffer = c_name("vo_v_", e->left->token.text);
         if (e->kind == METHOD) {
+            if (equal(e->token.text, "writeUtf8")) {
+                Expression *first = e->arguments;
+                if (!first || !first->next || !first->next->next || first->next->next->next ||
+                    first->argument_label || first->next->argument_label || first->next->next->argument_label)
+                    fail("NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");
+                const char *boundary = cleanup_mark();
+                Value text = temporary(expect(first, TEXT));
+                Value source = temporary(expect(first->next, INTEGER));
+                Value destination = temporary(expect(first->next->next, INTEGER));
+                const char *result = format("vo_utf8_result_%d", ++temporary_id);
+                fprintf(output, "    VoUtf8Result %s = vo_utf8_encode(%s, %s, %s, %s);\n",
+                        result, buffer, text.code, source.code, destination.code);
+                emit_utf8_error(e->token, result);
+                Value count = temporary((Value){format("%s.count", result), INTEGER});
+                cleanup_to(boundary);
+                this_live = 0;
+                return count;
+            }
             if (equal(e->token.text, "resize")) {
                 if (!e->arguments || e->arguments->next || e->arguments->argument_label)
                     fail("NativeBuffer.resize expects one positional size");
@@ -2185,7 +2475,8 @@ static Value lower_list_operation(Expression *e) {
     int removing = !indexing && equal(e->token.text, "removeAt");
     Expression *operand = indexing ? e->right : e->arguments;
     Expression *creation = operand;
-    const char *list, *held = NULL, *index = NULL, *result = NULL;
+    const char *list = e->weak_access ? NULL : strong_collection_receiver(e->left, binding);
+    const char *held = NULL, *index = NULL, *result = NULL;
     if (!indexing && !appending && !indexed_creation && !removing)
         fail("unknown list method '%s'", e->token.text);
     if (removing && (!operand || operand->next))
@@ -2222,8 +2513,6 @@ static Value lower_list_operation(Expression *e) {
         list = format("vo_list_%d", ++temporary_id);
         fprintf(output, "    VoEmbeddedList *%s = (VoEmbeddedList *)vo_weak_target(%s);\n", list, held);
         fprintf(output, "    if (%s) {\n", list);
-    } else {
-        list = c_name("vo_v_", e->left->token.text);
     }
     if (indexing)
         fprintf(output, "    %s = vo_list_at(%s, %s);\n", result, list, index);
@@ -2522,6 +2811,7 @@ static Binding *closure_captures(Function *lambda) {
         *capture = *local;
         capture->next = NULL;
         capture->next_declared = NULL;
+        capture->smart_class = NULL;
         capture->declaring_class = NULL;
         capture->static_member = 0;
         *tail = capture;
@@ -2869,6 +3159,16 @@ static Value string_operand(Expression *e) {
     return temporary(expect(e, TEXT));
 }
 
+static void emit_conversion_failure(Expression *e, const char *present) {
+    Token name = {NAME, "ConversionError", 0, NULL, NULL, NULL, NULL};
+    StructType *error = find_struct(name);
+    if (!error || !error->exception_type)
+        fail("missing built-in ConversionError type");
+    fprintf(output, "    if (!%s) %s((%s){0}, %s, %d);\n", present,
+            c_symbol("vo_throw_", error->name), c_type(error->type),
+            quoted_source_path(e->token.path), e->token.line);
+}
+
 static Value lower_string_method(Expression *e) {
     const StringOperation *operation = string_operation(e->token);
     if (e->weak_access)
@@ -2898,7 +3198,69 @@ static Value lower_string_method(Expression *e) {
         fprintf(output, "    %s(&%s, %s);\n", operation->runtime, result.code, arguments);
         return result;
     }
+    if (equal(operation->name, "tryParseInt64") || equal(operation->name, "parseInt64") ||
+        equal(operation->name, "tryParseFloat32") || equal(operation->name, "parseFloat32") ||
+        equal(operation->name, "tryParseFloat64") || equal(operation->name, "parseFloat64") ||
+        equal(operation->name, "tryParseBool") || equal(operation->name, "parseBool")) {
+        const char *present = format("vo_parse_present_%d", ++temporary_id);
+        fprintf(output, "    uint8_t %s = 0;\n", present);
+        Type type = base_value_type(operation->result);
+        Value result = temporary((Value){format("%s(%s, &%s)", operation->runtime, arguments, present), type});
+        if (operation->result != type)
+            result.present = present;
+        else
+            emit_conversion_failure(e, present);
+        return result;
+    }
     return temporary((Value){format("%s(%s)", operation->runtime, arguments), operation->result});
+}
+
+static Value lower_cast(Expression *e) {
+    Class *target_type = require_class(e->token);
+    const char *source = "NULL";
+    if (!is_null(e->left)) {
+        Binding *binding = object_binding(e->left);
+        if (binding->list_type || !binding->class_type)
+            fail("cast source must be a class or interface reference");
+        source = acquire_weak(e->left, binding->class_type, 0);
+    }
+    Value held = temporary((Value){source, WEAK});
+    track_weak(held.code);
+    const char *target = format("vo_cast_target_%u", (unsigned)++temporary_id);
+    fprintf(output, "    VoObject *%s = vo_weak_target(%s);\n", target, held.code);
+    const char *matches = emit_type_match(target, target_type);
+    if (e->cast_nullable) {
+        fprintf(output, "    if (!%s) { vo_weak_release(%s); %s = NULL; }\n",
+                matches, held.code, held.code);
+    } else {
+        Token name = {NAME, "InvalidCastException", 0, NULL, NULL, NULL, NULL};
+        StructType *error = find_struct(name);
+        if (!error || !error->exception_type)
+            fail("missing built-in InvalidCastException type");
+        fprintf(output, "    if (!%s) %s((%s){0}, %s, %d);\n", matches,
+                c_symbol("vo_throw_", error->name), c_type(error->type),
+                quoted_source_path(e->token.path), e->token.line);
+    }
+    return held;
+}
+
+static Value lower_type_test(Expression *e) {
+    Class *target_type = require_class(e->token);
+    const char *source = "NULL";
+    if (!is_null(e->left)) {
+        Binding *binding = object_binding(e->left);
+        if (binding->list_type || !binding->class_type)
+            fail("type test source must be a class or interface reference");
+        if (binding->type == OBJECT && e->left->kind == VARIABLE)
+            source = c_name("vo_v_", binding->name);
+        else {
+            Value value = lower(e->left, binding->type);
+            source = binding->type == WEAK ? target_code(value) : value.code;
+        }
+    }
+    const char *target = format("vo_type_test_target_%u", (unsigned)++temporary_id);
+    fprintf(output, "    VoObject *%s = (VoObject *)(%s);\n", target, source);
+    return (Value){emit_type_match(target, target_type), BOOL};
 }
 
 static Value lower(Expression *e, Type expected) {
@@ -2907,6 +3269,10 @@ static Value lower(Expression *e, Type expected) {
     expected = base_value_type(expected);
     locate(e->token);
     switch (e->kind) {
+    case CAST:
+        return lower_cast(e);
+    case TYPE_TEST:
+        return lower_type_test(e);
     case SWITCH_EXPRESSION:
         return lower_switch_expression(e, result_context);
     case LAMBDA:
@@ -2938,6 +3304,57 @@ static Value lower(Expression *e, Type expected) {
             if (e->type_arguments)
                 fail("method '%s' is not generic", e->token.text);
             return lower_string_method(e);
+        }
+        if ((receiver_type == INTEGER || receiver_type == FLOAT || receiver_type == FLOAT32 ||
+             receiver_type == BOOL || receiver_type == INVALID) &&
+            (equal(e->token.text, "toFloat64") || equal(e->token.text, "toFloat32") ||
+             equal(e->token.text, "tryToFloat32") || equal(e->token.text, "toInt64") ||
+             equal(e->token.text, "tryToInt64") || equal(e->token.text, "toString"))) {
+            if (e->type_arguments)
+                fail("method '%s' is not generic", e->token.text);
+            if (e->weak_access || e->arguments)
+                fail("numeric conversion '%s' uses '.' and takes no arguments", e->token.text);
+            if (equal(e->token.text, "toString")) {
+                Value receiver = temporary(lower(e->left, INVALID));
+                if (nullable(receiver) || (receiver.type != INTEGER && receiver.type != FLOAT &&
+                                           receiver.type != FLOAT32 && receiver.type != BOOL))
+                    fail("toString requires a non-null numeric or bool value");
+                Value result = text_temporary("(VoString){0}", NULL);
+                if (receiver.type == INTEGER)
+                    fprintf(output, "    vo_string_append_int(&%s, %s);\n", result.code, receiver.code);
+                else if (receiver.type == BOOL)
+                    fprintf(output, "    vo_string_append(&%s, vo_string_literal(%s ? \"true\" : \"false\"));\n",
+                            result.code, receiver.code);
+                else
+                    fprintf(output, "    vo_string_append_float(&%s, %s, %d);\n", result.code,
+                            receiver.code, receiver.type == FLOAT32 ? 9 : 17);
+                return result;
+            }
+            if (equal(e->token.text, "toFloat64")) {
+                Type source = receiver_type == FLOAT32 ? FLOAT32 : INTEGER;
+                Value receiver = temporary(expect(e->left, source));
+                return temporary((Value){source == INTEGER ?
+                    format("vo_int64_to_float64(%s)", receiver.code) :
+                    format("(double)%s", receiver.code), FLOAT});
+            }
+            if (equal(e->token.text, "toFloat32") &&
+                (receiver_type == INTEGER || (receiver_type == INVALID && !has_fractional_literal(e->left)))) {
+                Value receiver = temporary(expect(e->left, INTEGER));
+                return temporary((Value){format("vo_int64_to_float32(%s)", receiver.code), FLOAT32});
+            }
+            int to_float = equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32");
+            Type source = !to_float && receiver_type == FLOAT32 ? FLOAT32 : FLOAT;
+            Value receiver = temporary(expect(e->left, source));
+            const char *present = format("vo_conversion_present_%d", ++temporary_id);
+            fprintf(output, "    uint8_t %s = 0;\n", present);
+            Value result = temporary((Value){format("%s(%s, &%s)",
+                to_float ? "vo_float64_try_float32" : "vo_float64_try_int64",
+                receiver.code, present), to_float ? FLOAT32 : INTEGER});
+            if (equal(e->token.text, "tryToFloat32") || equal(e->token.text, "tryToInt64"))
+                result.present = present;
+            else
+                emit_conversion_failure(e, present);
+            return result;
         }
         StructType *structure = struct_for_type(receiver_type);
         if (structure && structure->enum_type) {
@@ -3076,8 +3493,10 @@ static Value lower(Expression *e, Type expected) {
             function = find_function(e->token);
             require_visible(e->token, function->exported);
         }
-        if (function->builtin_console == BUILTIN_CONSOLE_READ_LINE)
+        if (function->builtin_console)
             return lower_console_operation(e, function);
+        if (function->builtin_process)
+            return lower_process_operation(e, function);
         if (function->builtin_file)
             return lower_file_operation(e, function);
         if (function->external) {
@@ -3379,7 +3798,7 @@ static void print_expression(Expression *e) {
         if (value.present)
             fprintf(output, "    if (!%s) vo_write(\"null\"); else {\n", value.present);
         switch (value.type) {
-        case TEXT: fprintf(output, "    vo_write((%s).bytes ? (%s).bytes : \"\");\n", value.code, value.code); break;
+        case TEXT: fprintf(output, "    vo_write_text(%s);\n", value.code); break;
         case INTEGER: fprintf(output, "    vo_print_int(%s);\n", value.code); break;
         case FLOAT: fprintf(output, "    vo_print_float(%s);\n", value.code); break;
         case FLOAT32: fprintf(output, "    vo_print_float32(%s);\n", value.code); break;
@@ -3393,6 +3812,13 @@ static void print_expression(Expression *e) {
 
 static int is_entry(Function *function) {
     return !function->owner && !function->struct_owner && equal(function->name.text, "main");
+}
+
+static const char *entry_return(void) {
+    for (Function *function = functions; function; function = function->next)
+        if (function->builtin_process)
+            return "    return vo_process_return_status();\n";
+    return "    return 0;\n";
 }
 
 static const char *parameter_name(Binding *parameter) {
@@ -3761,6 +4187,57 @@ static int lower_try(Function *function, Statement *statement, LoopBoundary *loo
     return body_returns && catch_returns;
 }
 
+typedef struct SmartState {
+    Binding *binding;
+    Class *before, *then_type;
+    struct SmartState *next;
+} SmartState;
+
+static SmartState *save_smart_states(Expression *condition) {
+    SmartState *states = NULL;
+    Binding *tested = condition->kind == TYPE_TEST && condition->left->kind == VARIABLE ?
+                      find_local(condition->left->token.text) : NULL;
+    for (Binding *binding = locals; binding; binding = binding->next) {
+        if (binding->type != WEAK || binding->list_type ||
+            (!binding->smart_class && binding != tested))
+            continue;
+        SmartState *state = allocate(sizeof(*state));
+        *state = (SmartState){binding, binding->smart_class, NULL, states};
+        states = state;
+    }
+    return states;
+}
+
+static void invalidate_assigned_smart_types(Statement *statement) {
+    for (; statement; statement = statement->next) {
+        if (statement->kind == ASSIGN && statement->destination->kind == VARIABLE) {
+            Binding *binding = find_local(statement->destination->token.text);
+            if (binding)
+                binding->smart_class = NULL;
+        }
+        invalidate_assigned_smart_types(statement->body);
+        invalidate_assigned_smart_types(statement->alternative);
+        invalidate_assigned_smart_types(statement->finally_body);
+        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
+            invalidate_assigned_smart_types(arm->body);
+        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
+            invalidate_assigned_smart_types(clause->body);
+    }
+}
+
+static void promote_type_test(Expression *condition) {
+    if (condition->kind != TYPE_TEST || condition->left->kind != VARIABLE)
+        return;
+    Binding *binding = find_local(condition->left->token.text);
+    if (!binding || binding->type != WEAK || binding->list_type || !binding->class_type)
+        return;
+    Class *tested = require_class(condition->token);
+    Class *current = binding->smart_class ? binding->smart_class : binding->class_type;
+    if (!is_subclass(current, tested) &&
+        !(tested->interface_type && implements_interface(current, tested)))
+        binding->smart_class = tested;
+}
+
 static int lower_block(Function *function, Statement *body, LoopBoundary *loop_boundary) {
     int returned = 0;
     int is_main = is_entry(function);
@@ -3785,16 +4262,26 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
             const char *boundary = cleanup_mark();
             Value condition = temporary(expect(s->value, BOOL));
             cleanup_to(boundary);
+            SmartState *states = save_smart_states(s->value);
             int entry_live = this_live;
             int then_returns, else_returns = 0;
             fprintf(output, "    if (%s) {\n", condition.code);
+            promote_type_test(s->value);
             then_returns = lower_block(function, s->body, loop_boundary);
+            for (SmartState *state = states; state; state = state->next) {
+                state->then_type = state->binding->smart_class;
+                state->binding->smart_class = state->before;
+            }
             int then_live = this_live;
             this_live = entry_live;
             if (s->alternative) {
                 fputs("    } else {\n", output);
                 else_returns = lower_block(function, s->alternative, loop_boundary);
             }
+            for (SmartState *state = states; state; state = state->next)
+                state->binding->smart_class =
+                    state->before && state->then_type && state->binding->smart_class ?
+                    state->before : NULL;
             if (!then_returns && !else_returns)
                 this_live = then_live && this_live;
             else if (else_returns)
@@ -3804,6 +4291,8 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
             break;
         }
         case SWITCH: {
+            for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
+                invalidate_assigned_smart_types(arm->body);
             const char *scope = cleanup_mark();
             SwitchSubject subject = lower_switch_subject(s->value);
             StructType *enumeration = subject.is_object ? NULL : struct_for_type(subject.value.type);
@@ -3852,6 +4341,7 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
         }
         case WHILE: {
             Value condition;
+            invalidate_assigned_smart_types(s->body);
             /* A later iteration can arrive after an invalidating operation in the body. */
             this_live = 0;
             fputs("    for (;;) {\n", output);
@@ -3865,6 +4355,7 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
             break;
         }
         case FOR_IN: {
+            invalidate_assigned_smart_types(s->body);
             StructType *enum_iteration = s->value->kind == VARIABLE &&
                 !find_local(s->value->token.text) ? find_struct(s->value->token) : NULL;
             if (enum_iteration && enum_iteration->enum_type) {
@@ -3892,6 +4383,10 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
                 break;
             }
             Binding *source = object_binding(s->value);
+            if (source->list_type == LIST_UTF8_DECODER)
+                fail("Utf8Decoder iteration is not supported");
+            if (source->list_type == LIST_CHILD_PROCESS)
+                fail("ChildProcess iteration is not supported");
             if (source->list_type == LIST_NATIVE_RESOURCE)
                 fail("NativeResource iteration is not supported");
             if (source->list_type == LIST_NATIVE_BUFFER)
@@ -4010,6 +4505,10 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
             fprintf(output, "    %s;\n", name);
             break;
         case TRY:
+            invalidate_assigned_smart_types(s->body);
+            invalidate_assigned_smart_types(s->finally_body);
+            for (CatchClause *clause = s->catches; clause; clause = clause->next)
+                invalidate_assigned_smart_types(clause->body);
             returned = returned || lower_try(function, s, loop_boundary);
             break;
         case THROW: {
@@ -4042,6 +4541,52 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
                 lower_lambda(s->value, s->type, name, NULL, NULL);
                 bind(name, s->type);
                 locals->closure_owner = 1;
+                break;
+            }
+            if (s->list_type == LIST_UTF8_DECODER) {
+                if (s->list_constructor != LIST_UTF8_DECODER ||
+                    token_module(s->constructor) != token_module(s->class_name) || s->value->arguments)
+                    fail("Utf8Decoder constructor expects no arguments");
+                const char *owner = c_name("vo_owner_", name);
+                fprintf(output, "    VoOwner %s;\n    VoUtf8Decoder *%s = vo_utf8_decoder_new(&%s);\n",
+                        owner, c_name("vo_v_", name), owner);
+                bind(name, OBJECT);
+                locals->list_type = LIST_UTF8_DECODER;
+                locals->class_name = s->class_name;
+                break;
+            }
+            if (s->list_type == LIST_CHILD_PROCESS) {
+                Expression *executable = s->value->arguments;
+                Expression *arguments = executable ? executable->next : NULL;
+                if (s->list_constructor != LIST_CHILD_PROCESS ||
+                    token_module(s->constructor) != token_module(s->class_name) ||
+                    !executable || !arguments || arguments->next ||
+                    executable->argument_label || arguments->argument_label)
+                    fail("ChildProcess constructor expects an executable and a local List<string>");
+                Binding *list = arguments->kind == VARIABLE ? find_local(arguments->token.text) : NULL;
+                if (!list || (list->type != OBJECT && list->type != WEAK) ||
+                    list->list_type != LIST_VALUE_BASE + TEXT)
+                    fail("ChildProcess constructor requires a local List<string>");
+                const char *boundary = cleanup_mark();
+                Value command = temporary(expect(executable, TEXT));
+                const char *owner = c_name("vo_owner_", name);
+                const char *child = c_name("vo_v_", name);
+                const char *result = format("vo_child_result_%d", ++temporary_id);
+                fprintf(output, "    VoOwner %s;\n    VoChildProcess *%s = vo_child_new(&%s);\n",
+                        owner, child, owner);
+                const char *list_code = c_name("vo_v_", list->name);
+                if (list->type == WEAK)
+                    list_code = format("(VoEmbeddedList *)vo_weak_target(%s)", list_code);
+                fprintf(output, "    VoProcessResult %s = vo_child_stream_start(%s, %s, %s);\n",
+                        result, child, command.code, list_code);
+                emit_child_process_error(s->token, token_module(s->class_name), result);
+                fprintf(output, "    vo_disarm_owner(&%s);\n", owner);
+                cleanup_to(boundary);
+                fprintf(output, "    vo_track_owner(&%s, (VoObject *)%s);\n", owner, child);
+                bind(name, OBJECT);
+                locals->list_type = LIST_CHILD_PROCESS;
+                locals->class_name = s->class_name;
+                this_live = 0;
                 break;
             }
             if (s->list_type == LIST_NATIVE_RESOURCE) {
@@ -4185,6 +4730,11 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
         }
         case ASSIGN:
             emit_assignment(s);
+            if (s->destination->kind == VARIABLE) {
+                Binding *assigned = find_local(s->destination->token.text);
+                if (assigned)
+                    assigned->smart_class = NULL;
+            }
             break;
         case RETURN:
             if (finally_depth)
@@ -4200,7 +4750,7 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
                 emit_exception_unwind_until(NULL, NULL, VOID);
                 fputs("    vo_exception_frame_pop(&vo_function_exception);\n", output);
                 cleanup_to("vo_function_scope");
-                fputs(is_main ? "    return 0;\n" : "    return;\n", output);
+                fputs(is_main ? entry_return() : "    return;\n", output);
             } else if (function->type != VOID && s->value) {
                 const char *boundary = cleanup_mark();
                 Value value = expect(s->value, function->type);
@@ -4365,7 +4915,7 @@ static void lower_function(Function *function) {
         fputs("    vo_exception_frame_pop(&vo_function_exception);\n", output);
     }
     if (!returned && is_entry(function))
-        fputs("    return 0;\n", output);
+        fputs(entry_return(), output);
     fputs("}\n\n", output);
 }
 
@@ -4726,6 +5276,8 @@ static void emit_static_initializer(Binding *field) {
 
     if (field->type == OBJECT) {
         Expression *initial = field->initializer;
+        if (field->list_type && initial->arguments)
+            fail("this constructor expects no arguments");
         const char *object = format("vo_static_object_%u", (unsigned)++temporary_id);
         const char *constructor_scope = cleanup_mark();
         fprintf(output, "    VoOwner vo_static_staged_owner;\n");
@@ -4858,7 +5410,7 @@ static void lower_program_functions(void) {
         if (!*next_class) {
             Function *function = *next_function;
             locate(function->name);
-            if (!function->external && !function->builtin_file && !function->builtin_console &&
+            if (!function->external && !function->builtin_file && !function->builtin_console && !function->builtin_process &&
                 !function->abstract_method)
                 lower_function(function);
             next_function = &function->next;
@@ -4898,6 +5450,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     temporary_id = 0;
     callable_wrappers = NULL;
     interface_implementations = NULL;
+    interface_casts = NULL;
     bodies = open_function_output();
     output = bodies;
     lower_program_functions();
@@ -4925,6 +5478,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     output = destination;
     fputs(vo4_object_runtime, output);
     fputs(vo4_string_runtime, output);
+    fputs(vo4_numeric_parse_runtime, output);
     for (size_t i = 0; i < sizeof vo4_unicode_case_data / sizeof vo4_unicode_case_data[0]; ++i)
         fputs(vo4_unicode_case_data[i], output);
     fputs(vo4_unicode_case_runtime, output);
@@ -4947,8 +5501,14 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             break;
         }
     for (Function *function = functions; function; function = function->next)
-        if (function->builtin_console == BUILTIN_CONSOLE_READ_LINE) {
+        if (function->builtin_console) {
             fputs(vo4_console_runtime, output);
+            break;
+        }
+    for (Function *function = functions; function; function = function->next)
+        if (function->builtin_process) {
+            fputs(vo4_process_runtime, output);
+            fputs(vo4_process_stream_runtime, output);
             break;
         }
     if (map_types)
@@ -5031,9 +5591,20 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
                         "#endif\n\n",
                 name, name, release, base ? format("&%s_type", base) : "NULL");
     }
+    /* Lowering can discover more implementing specializations after a cast. */
+    for (InterfaceCast *entry = interface_casts; entry; entry = entry->next) {
+        Class *interface_type = entry->type;
+        fprintf(output, "static int %s(VoObject *object) {\n",
+                c_symbol("vo_cast_interface_", interface_type->name));
+        for (Class *class_type = classes; class_type; class_type = class_type->next)
+            if (!class_type->interface_type && implements_interface(class_type, interface_type))
+                fprintf(output, "    if (object->type == &%s_type) return 1;\n",
+                        c_symbol("vo_class_", class_type->name));
+        fputs("    return 0;\n}\n", output);
+    }
     emit_static_declarations();
     for (Function *function = functions; function; function = function->next) {
-        if (function->builtin_file || function->builtin_console || function->abstract_method)
+        if (function->builtin_file || function->builtin_console || function->builtin_process || function->abstract_method)
             continue;
         signature(function);
         fputs(";\n", output);

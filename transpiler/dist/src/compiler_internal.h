@@ -94,7 +94,7 @@ typedef struct CallableParameter {
     struct Class *class_type;
     struct CallableParameter *next;
 } CallableParameter;
-enum { LIST_NONE, LIST_EMBED, LIST_WEAK, LIST_NATIVE_BUFFER, LIST_NATIVE_RESOURCE, LIST_VALUE_BASE };
+enum { LIST_NONE, LIST_EMBED, LIST_WEAK, LIST_NATIVE_BUFFER, LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_VALUE_BASE };
 /* Managed type tags are zero for classes, positive for lists, and negative for maps. */
 typedef struct MapType {
     int id;
@@ -114,7 +114,7 @@ MapType *map_type(int id);
 int map_key_supported(Type type);
 typedef enum {
     LITERAL, VARIABLE, CALL, NEGATE, BINARY, FIELD, NEW_OBJECT, INDEX, METHOD, SWITCH_EXPRESSION,
-    LAMBDA
+    LAMBDA, CAST, TYPE_TEST
 } ExpressionKind;
 typedef enum { SWITCH_CONSTANT, SWITCH_NULL, SWITCH_TYPE, SWITCH_STRUCT, SWITCH_DEFAULT } SwitchPatternKind;
 typedef struct SwitchBinding {
@@ -147,6 +147,7 @@ typedef struct Expression {
     struct Expression *next_generic_call;
     struct Function *lambda;
     int weak_access;
+    int cast_nullable;
     int list_type;
     int unsafe_context;
 } Expression;
@@ -155,6 +156,7 @@ typedef struct Binding {
     Type type;
     struct Binding *next, *next_declared;
     struct Class *class_type;
+    struct Class *smart_class;
     struct Class *declaring_class;
     Token class_name;
     StructType *callable_signature;
@@ -268,6 +270,7 @@ typedef struct Function {
     int external;
     int builtin_file;
     int builtin_console;
+    int builtin_process;
     int generic_template;
     Type external_result;
     int external_called;
@@ -280,8 +283,11 @@ typedef struct Function {
 enum { BUILTIN_FILE_NONE, BUILTIN_FILE_READ, BUILTIN_FILE_WRITE,
        BUILTIN_FILE_CREATE, BUILTIN_FILE_TRUNCATE, BUILTIN_FILE_INFO,
        BUILTIN_DIRECTORY_CREATE, BUILTIN_DIRECTORY_LIST,
-       BUILTIN_FILE_REMOVE, BUILTIN_DIRECTORY_REMOVE, BUILTIN_PATH_RENAME };
-enum { BUILTIN_CONSOLE_NONE, BUILTIN_CONSOLE_READ_LINE };
+       BUILTIN_FILE_REMOVE, BUILTIN_DIRECTORY_REMOVE, BUILTIN_PATH_RENAME,
+       BUILTIN_FILE_READ_TEXT, BUILTIN_FILE_READ_TEXT_ALL, BUILTIN_FILE_WRITE_TEXT,
+       BUILTIN_FILE_SAVE_TEXT };
+enum { BUILTIN_CONSOLE_NONE, BUILTIN_CONSOLE_READ_LINE, BUILTIN_CONSOLE_WRITE, BUILTIN_CONSOLE_WRITE_ERROR };
+enum { BUILTIN_PROCESS_NONE, BUILTIN_PROCESS_ARGUMENT_COUNT, BUILTIN_PROCESS_ARGUMENT_AT, BUILTIN_PROCESS_SET_EXIT_CODE };
 typedef struct GenericSignature {
     Function function;
     unsigned type_count, result_parameter;
@@ -317,6 +323,8 @@ int equal(const char *a, const char *b);
 Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
+int is_builtin_process_module(Module *module);
+int is_builtin_native_module(Module *module);
 Module *imported_module(SourceUnit *unit, const char *name);
 Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);

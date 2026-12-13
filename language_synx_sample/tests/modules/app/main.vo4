@@ -11,5 +11,7 @@ void main() {
     print(geometry.sum(v_point));
     geometry.Counter s_counter = new geometry.Counter();
     print(s_counter.read());
+    print((s_counter as? geometry.Counter)?.read() == 42);
+    print(s_counter is geometry.Counter);
     print(`value:${geometry.scale(4)}`);
 }

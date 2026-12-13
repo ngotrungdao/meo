@@ -1,0 +1,2 @@
+class Dog {}
+void main() { print(1 is Dog); }

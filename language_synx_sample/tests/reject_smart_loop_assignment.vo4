@@ -1,0 +1,14 @@
+class Animal {}
+class Dog extends Animal { string name() { return "dog"; } }
+class Cat extends Animal {}
+void main() {
+    Dog s_dog = new Dog();
+    Cat s_cat = new Cat();
+    Animal w_animal = s_dog;
+    if (w_animal is Dog) {
+        while (true) {
+            print(w_animal?.name());
+            w_animal = s_cat;
+        }
+    }
+}

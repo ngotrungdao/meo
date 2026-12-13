@@ -1,0 +1,9 @@
+module storage;
+
+public class Registry {
+    static List<string> s_names = new List<string>();
+    static Map<string, int64> s_values = new Map<string, int64>();
+    static Set<string> s_keys = new Set<string>();
+}
+
+public class Child extends Registry {}

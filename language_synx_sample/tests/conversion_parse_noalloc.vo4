@@ -1,0 +1,8 @@
+void main() {
+    print(("12.5".tryParseFloat64() ?? 0.0) == 12.5);
+    print(("1.5".tryParseFloat32() ?? (0).toFloat32()).toFloat64() == 1.5);
+    print("1e+".tryParseFloat64() == null);
+    print("Infinity".tryParseFloat32() == null);
+    print(("true".tryParseBool() ?? false) == true);
+    print("FALSE".tryParseBool() == null);
+}

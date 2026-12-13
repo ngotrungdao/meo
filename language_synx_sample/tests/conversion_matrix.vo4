@@ -1,0 +1,48 @@
+string inputOnce() {
+    print("input evaluated");
+    return "42";
+}
+
+float64 valueOnce() {
+    print("value evaluated");
+    return 1.5;
+}
+
+void main() {
+    print(inputOnce().parseInt64() == 42);
+    print(valueOnce().toInt64() == 1);
+    print("42".parseInt64() == 42);
+    print("no".tryParseInt64() == null);
+    try { print("no".repeat(2).parseInt64()); }
+    catch (ConversionError v_integerError) { print("integer error"); }
+
+    print("true".parseBool());
+    print(("false".tryParseBool() ?? true) == false);
+    print("True".tryParseBool() == null);
+    try { print("True".parseBool()); }
+    catch (ConversionError v_booleanError) { print("boolean error"); }
+
+    print(("1.25e2".tryParseFloat64() ?? 0.0) == 125.0);
+    print(".5".parseFloat64() == 0.5);
+    print("1e309".tryParseFloat64() == null);
+    print(" 1.0".tryParseFloat64() == null);
+    print("NaN".tryParseFloat64() == null);
+    print("1e".tryParseFloat64() == null);
+    try { print("bad".parseFloat64()); }
+    catch (ConversionError v_floatError) { print("float error"); }
+
+    float32 v_single = "1.5".parseFloat32();
+    print(v_single.toFloat64() == 1.5);
+    print((v_single.tryToInt64() ?? 0) == 1);
+    print(v_single.toInt64() == 1);
+    print("3.5e38".tryParseFloat32() == null);
+    print(((42).toFloat32()).toFloat64() == 42.0);
+    float64 v_big = 3.5e38;
+    print(v_big.tryToFloat32() == null);
+    try { print(v_big.toFloat32()); }
+    catch (ConversionError v_narrowingError) { print("narrowing error"); }
+
+    print((42).toString() == "42");
+    print(v_single.toString() == `${v_single}`);
+    print((true).toString() == "true");
+}

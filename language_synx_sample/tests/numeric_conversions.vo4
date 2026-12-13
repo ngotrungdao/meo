@@ -1,0 +1,37 @@
+int64 identityInt(int64 v_value) { return v_value; }
+float64 identityFloat(float64 v_value) { return v_value; }
+T identity<T : value>(T v_value) { return v_value; }
+float64 convertInteger<T : integer>(T v_value) { return v_value.toFloat64(); }
+int64? convertFloat<T : numeric>(T v_value) { return v_value.tryToInt64(); }
+
+void main() {
+    print((42).toFloat64() == 42.0);
+    print((-42).toFloat64() == -42.0);
+    print((9007199254740991).toFloat64() == 9007199254740991.0);
+    print((9007199254740993).toFloat64() == 9007199254740992.0);
+    print((9007199254740995).toFloat64() == 9007199254740996.0);
+    print((-9007199254740993).toFloat64() == -9007199254740992.0);
+    print((-9007199254740995).toFloat64() == -9007199254740996.0);
+    print((9223372036854775807).toFloat64() == 9223372036854775808.0);
+    print((-9223372036854775808).toFloat64() == -9223372036854775808.0);
+    print((12.9.tryToInt64() ?? 0) == 12);
+    print(((-12.9).tryToInt64() ?? 0) == -12);
+    print(((-0.0).tryToInt64() ?? 1) == 0);
+    print((9223372036854774784.0.tryToInt64() ?? 0) == 9223372036854774784);
+    print(((-9223372036854775808.0).tryToInt64() ?? 0) == -9223372036854775808);
+    print(9223372036854775808.0.tryToInt64() == null);
+    print((-9223372036854777856.0).tryToInt64() == null);
+    float64 v_zero = 0.0;
+    float64 v_nan = v_zero : v_zero;
+    float64 v_positiveInfinity = 1.0 : v_zero;
+    float64 v_negativeInfinity = -1.0 : v_zero;
+    print(v_nan.tryToInt64() == null);
+    print(v_positiveInfinity.tryToInt64() == null);
+    print(v_negativeInfinity.tryToInt64() == null);
+    print(identityInt(42).toFloat64() == 42.0);
+    print((identityFloat(42.75).tryToInt64() ?? 0) == 42);
+    print(identity((7).toFloat64()) == 7.0);
+    print((identity(3.75.tryToInt64()) ?? 0) == 3);
+    print(convertInteger(12) == 12.0);
+    print((convertFloat(9.75) ?? 0) == 9);
+}

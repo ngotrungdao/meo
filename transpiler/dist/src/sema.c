@@ -82,9 +82,11 @@ void validate_selective_imports(SourceUnit *units) {
                 name.qualified = entry->module;
                 Class *class_type = find_class(name);
                 StructType *structure = find_struct(name);
-                int found = class_type || (structure && structure->defined);
+                int builtin_child = is_builtin_process_module(entry->module) && equal(name.text, "ChildProcess");
+                int builtin_decoder = is_builtin_native_module(entry->module) && equal(name.text, "Utf8Decoder");
+                int found = builtin_child || builtin_decoder || class_type || (structure && structure->defined);
                 int exported = (class_type && class_type->exported) ||
-                               (structure && structure->defined && structure->exported);
+                               (structure && structure->defined && structure->exported) || builtin_child || builtin_decoder;
                 for (Function *function = functions; function; function = function->next) {
                     if (token_module(function->name) == entry->module && equal(function->name.text, name.text)) {
                         found = 1;
@@ -413,8 +415,19 @@ void require_concrete(Class *class_type) {
 
 static Binding *lookup_binding(Expression *e) {
     Binding *binding = NULL;
-    if (e->kind == VARIABLE)
+    if (e->kind == VARIABLE) {
         binding = find_local(e->token.text);
+        if (binding && binding->smart_class) {
+            Binding *narrowed = allocate(sizeof(*narrowed));
+            *narrowed = *binding;
+            narrowed->class_type = binding->smart_class;
+            binding = narrowed;
+        }
+    } else if (e->kind == CAST) {
+        binding = allocate(sizeof(*binding));
+        binding->type = WEAK;
+        binding->class_type = require_class(e->token);
+    }
     else if (e->kind == FIELD)
         binding = resolve_field(e);
     else if (e->kind == INDEX) {
@@ -428,7 +441,7 @@ static Binding *lookup_binding(Expression *e) {
             binding->class_type = map->referent;
             return binding;
         }
-        if (list->list_type >= LIST_VALUE_BASE || list->list_type == LIST_NATIVE_BUFFER ||
+        if (list->list_type >= LIST_VALUE_BASE || list->list_type == LIST_UTF8_DECODER || list->list_type == LIST_CHILD_PROCESS || list->list_type == LIST_NATIVE_BUFFER ||
             list->list_type == LIST_NATIVE_RESOURCE)
             return NULL;
         binding = allocate(sizeof(*binding));
@@ -446,7 +459,7 @@ Binding *object_binding(Expression *e) {
 }
 
 Class *reference_class(Token name, int list_type) {
-    if (list_type < 0 || list_type >= LIST_VALUE_BASE || list_type == LIST_NATIVE_BUFFER ||
+    if (list_type < 0 || list_type >= LIST_VALUE_BASE || list_type == LIST_UTF8_DECODER || list_type == LIST_CHILD_PROCESS || list_type == LIST_NATIVE_BUFFER ||
         list_type == LIST_NATIVE_RESOURCE)
         return NULL;
     Class *type = require_class(name);
@@ -461,6 +474,10 @@ Binding *resolve_list_receiver(Expression *e) {
         fail("list operation requires List<embed T>");
     if (receiver->list_type == LIST_NATIVE_RESOURCE && e->kind == INDEX)
         fail("NativeResource does not support indexing");
+    if (receiver->list_type == LIST_CHILD_PROCESS && e->kind == INDEX)
+        fail("ChildProcess does not support indexing");
+    if (receiver->list_type == LIST_UTF8_DECODER && e->kind == INDEX)
+        fail("Utf8Decoder does not support indexing");
     if (receiver->list_type < 0 && map_type(receiver->list_type)->value == VOID && e->kind == INDEX)
         fail("set elements are accessed with contains() or for-in");
     if ((receiver->type != OBJECT) != e->weak_access) {
@@ -530,6 +547,14 @@ const StringOperation *string_operation(Token method) {
         {"trimSuffix", "vo_string_trim_suffix", TEXT, {TEXT}},
         {"byteLength", "vo_string_byte_length", INTEGER, {0}},
         {"codePointCount", "vo_string_code_point_count", INTEGER, {0}},
+        {"tryParseInt64", "vo_string_try_parse_int64", NULL_INTEGER, {0}},
+        {"parseInt64", "vo_string_try_parse_int64", INTEGER, {0}},
+        {"tryParseFloat32", "vo_string_try_parse_float32", NULL_FLOAT32, {0}},
+        {"parseFloat32", "vo_string_try_parse_float32", FLOAT32, {0}},
+        {"tryParseFloat64", "vo_string_try_parse_float64", NULL_FLOAT, {0}},
+        {"parseFloat64", "vo_string_try_parse_float64", FLOAT, {0}},
+        {"tryParseBool", "vo_string_try_parse_bool", NULL_BOOL, {0}},
+        {"parseBool", "vo_string_try_parse_bool", BOOL, {0}},
         {"trim", "vo_string_trim", TEXT, {0}},
         {"trimSpace", "vo_string_trim", TEXT, {0}},
         {"trimChars", "vo_string_trim_chars", TEXT, {TEXT}},
@@ -576,6 +601,10 @@ Type hint(Expression *e) {
         return e->token.kind == STRING || e->token.kind == TEMPLATE ? TEXT : INVALID;
     case NEW_OBJECT:
         return INVALID;
+    case CAST:
+        return WEAK;
+    case TYPE_TEST:
+        return BOOL;
     case INDEX: {
         int list_type = resolve_list_receiver(e)->list_type;
         if (list_type == LIST_NATIVE_BUFFER)
@@ -610,7 +639,18 @@ Type hint(Expression *e) {
         }
         Type receiver_type = hint(e->left);
         if (receiver_type == TEXT)
-            return string_operation(e->token)->result;
+            return base_value_type(string_operation(e->token)->result);
+        if (receiver_type == INTEGER || receiver_type == FLOAT || receiver_type == FLOAT32 ||
+            receiver_type == BOOL || receiver_type == INVALID) {
+            if (equal(e->token.text, "toString"))
+                return TEXT;
+            if (equal(e->token.text, "toFloat64"))
+                return FLOAT;
+            if (equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32"))
+                return FLOAT32;
+            if (equal(e->token.text, "toInt64") || equal(e->token.text, "tryToInt64"))
+                return INTEGER;
+        }
         StructType *structure = struct_for_type(receiver_type);
         if (structure && structure->enum_type) {
             if (structure->flags_type && equal(e->token.text, "has"))
@@ -623,10 +663,24 @@ Type hint(Expression *e) {
         Binding *receiver = object_binding(e->left);
         if (receiver->list_type == LIST_NATIVE_BUFFER)
             return equal(e->token.text, "count") ? INTEGER :
-                   equal(e->token.text, "resize") ? VOID : INVALID;
+                   equal(e->token.text, "resize") ? VOID :
+                   equal(e->token.text, "writeUtf8") ? INTEGER : INVALID;
+        if (receiver->list_type == LIST_UTF8_DECODER)
+            return equal(e->token.text, "decode") ? TEXT : VOID;
         if (receiver->list_type == LIST_NATIVE_RESOURCE)
             return equal(e->token.text, "isOpen") ? BOOL :
                    equal(e->token.text, "copyUtf8Z") ? TEXT : VOID;
+        if (receiver->list_type == LIST_CHILD_PROCESS) {
+            if (equal(e->token.text, "closeStdin")) return BOOL;
+            if (equal(e->token.text, "exitCode")) return NULL_INTEGER;
+            if (equal(e->token.text, "wait")) {
+                Token name = receiver->class_name;
+                name.text = "StreamReady";
+                StructType *ready = find_struct(name);
+                return ready ? ready->type : INVALID;
+            }
+            return INTEGER;
+        }
         if (receiver->list_type < 0) {
             MapType *map = map_type(receiver->list_type);
             if (map->value == VOID && (equal(e->token.text, "add") || equal(e->token.text, "contains")))

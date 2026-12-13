@@ -1,0 +1,35 @@
+class Inventory {
+    static List<string> s_products = new List<string>();
+    static Map<string, int64> s_prices = new Map<string, int64>();
+    static Set<string> s_categories = new Set<string>();
+
+    static void addTea() {
+        Inventory.s_products.add("tea");
+        Inventory.s_prices["tea"] = 12;
+        Inventory.s_categories.add("drinks");
+    }
+}
+
+class Product {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+
+class Catalog<T : object> {
+    static Map<string, embed T> s_products = new Map<string, embed T>();
+    static List<weak T> s_featured = new List<weak T>();
+    static Set<embed T> s_samples = new Set<embed T>();
+}
+
+void main() {
+    Inventory.addTea();
+    for (string v_product in Inventory.s_products) {
+        print(`${v_product}: ${Inventory.s_prices[v_product] ?? 0}`);
+    }
+    print(Inventory.s_categories.contains("drinks"));
+    Catalog<Product>.s_products.insert("coffee", new Product("coffee"));
+    Product w_coffee = Catalog<Product>.s_products["coffee"];
+    Catalog<Product>.s_featured.add(w_coffee);
+    Catalog<Product>.s_samples.add(new Product("sample"));
+    print(`${w_coffee?.v_name ?? ""}: ${Catalog<Product>.s_featured.count() == 1 && Catalog<Product>.s_samples.count() == 1}`);
+}

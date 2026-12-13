@@ -1,0 +1,145 @@
+class Item {
+    int64 v_number;
+    constructor(int64 v_number) {
+        this.v_number = v_number;
+        if (Registry.s_items.count() < 0) { this.v_number = -1; }
+        if (v_number == 101) { Destroyer.w_holder?.e_items = null; }
+        if (v_number == 102) { throw Problem(9); }
+    }
+}
+
+class Registry {
+    static List<string> s_names = new List<string>();
+    static int64 v_initialCount = Registry.s_names.count();
+    static List<string> w_nameView = Registry.s_names;
+    static List<embed Item> s_items = new List<embed Item>();
+    static List<weak Item> s_observers = new List<weak Item>();
+    static Map<string, string> s_values = new Map<string, string>();
+    static Map<string, embed Item> s_entries = new Map<string, embed Item>();
+    static Map<string, weak Item> s_weakEntries = new Map<string, weak Item>();
+    static Map<weak Item, string> s_weakKeys = new Map<weak Item, string>();
+    static Map<embed Item, int64> s_ownedKeys = new Map<embed Item, int64>();
+    static Set<string> s_first = new Set<string>();
+    static Set<string> s_second = new Set<string>();
+    static Set<string> s_result = new Set<string>();
+    static Set<weak Item> s_weakSet = new Set<weak Item>();
+    static Set<embed Item> s_ownedSet = new Set<embed Item>();
+    static Set<weak Item> s_weakResult = new Set<weak Item>();
+    static Item s_anchor = new Item(77);
+}
+
+class Generic<T : object> {
+    static List<string> s_values = new List<string>();
+}
+class Other {}
+
+class Holder { List<weak Item> e_items; }
+class Destroyer {
+    static Holder w_holder;
+    static Item s_target = new Item(101);
+}
+
+void addThroughWeak(List<string> w_names) {
+    w_names?.add("weak");
+}
+
+exception Problem { int64 v_code; }
+string failValue() {
+    if (Registry.s_names.count() == 2) { throw Problem(7); }
+    return "";
+}
+
+void main() {
+    print(Registry.v_initialCount == 0);
+    Registry.s_names.reserve(8);
+    Registry.s_names.add("one");
+    Registry.s_names.insertAt(1, "two");
+    Registry.s_names[0] = "first";
+    Registry.s_names.replaceAt(1, "second");
+    print(Registry.s_names.count() == 2 && Registry.s_names.capacity() >= 8 &&
+          Registry.s_names[0] == "first" && Registry.s_names.join(",") == "first,second");
+    print(Registry.s_names.contains("second") && Registry.s_names.indexOf("first") == 0 &&
+          Registry.s_names.lastIndexOf("second") == 1);
+    addThroughWeak(Registry.s_names);
+    List<string> w_names = Registry.s_names;
+    print((w_names?.count() ?? 0) == 3 && (Registry.w_nameView?.count() ?? 0) == 3 &&
+          Registry.s_names.remove("weak"));
+    string v_names = "";
+    for (string v_name in Registry.s_names) { v_names = v_names + v_name; }
+    print(v_names == "firstsecond");
+    try { Registry.s_names.add(failValue()); }
+    catch (Problem v_problem) { print(v_problem.v_code == 7 && Registry.s_names.count() == 2); }
+
+    Registry.s_values.insert("one", "first");
+    Registry.s_values["two"] = "second";
+    print(Registry.s_values.containsKey("one") && Registry.s_values["two"] == "second");
+    string v_pairs = "";
+    for (string v_key, string v_value in Registry.s_values) { v_pairs = v_pairs + v_key + v_value; }
+    print(v_pairs == "onefirsttwosecond" && Registry.s_values.remove("one"));
+
+    Registry.s_first.add("one"); Registry.s_first.add("shared");
+    Registry.s_second.add("two"); Registry.s_second.add("shared");
+    Registry.s_first.union(Registry.s_second, Registry.s_result);
+    print(Registry.s_result.count() == 3 && Registry.s_result.contains("two"));
+    Registry.s_first.intersection(Registry.s_second, Registry.s_result);
+    print(Registry.s_result.count() == 1 && Registry.s_result.contains("shared"));
+    Registry.s_first.difference(Registry.s_second, Registry.s_result);
+    print(Registry.s_result.count() == 1 && Registry.s_result.contains("one"));
+    string v_set = "";
+    for (string v_entry in Registry.s_result) { v_set = v_set + v_entry; }
+    print(v_set == "one" && Registry.s_result.remove("one") && Registry.s_result.isEmpty());
+
+    Registry.s_items.add(new Item(10));
+    try { Registry.s_items.add(new Item(102)); }
+    catch (Problem v_itemProblem) { print(v_itemProblem.v_code == 9 && Registry.s_items.count() == 1); }
+    Item w_first = Registry.s_items[0];
+    Registry.s_items.insertAt(1, new Item(20));
+    Registry.s_items.replaceAt(1, new Item(30));
+    print(Registry.s_items.count() == 2 && (Registry.s_items[1]?.v_number ?? 0) == 30);
+    print(Registry.s_items.contains(w_first) && Registry.s_items.indexOf(w_first) == 0);
+    Registry.s_entries.insert("one", new Item(40));
+    Item w_entry = Registry.s_entries["one"];
+    Registry.s_entries.replace("one", new Item(50));
+    print(w_entry == null && (Registry.s_entries["one"]?.v_number ?? 0) == 50);
+
+    {
+        Item s_temporary = new Item(60);
+        Registry.s_observers.add(s_temporary);
+        Registry.s_weakEntries.insert("temp", s_temporary);
+        print(Registry.s_observers.count() == 1 && Registry.s_weakEntries.count() == 1);
+    }
+    print(Registry.s_observers.isEmpty() && Registry.s_weakEntries.isEmpty());
+    Holder s_holder = new Holder();
+    s_holder.e_items = new List<weak Item>();
+    Destroyer.w_holder = s_holder;
+    print(s_holder.e_items?.contains(Destroyer.s_target) == null && s_holder.e_items == null);
+    Registry.s_observers.add(Registry.s_anchor);
+    Registry.s_weakKeys[Registry.s_anchor] = "anchor";
+    print(Registry.s_observers.contains(Registry.s_anchor) &&
+          Registry.s_weakKeys[Registry.s_anchor] == "anchor");
+    Registry.s_ownedSet.add(new Item(80));
+    Registry.s_ownedSet.union(Registry.s_ownedSet, Registry.s_weakResult);
+    Item w_owned = null;
+    for (Item w_setItem in Registry.s_ownedSet) { w_owned = w_setItem; }
+    print(Registry.s_weakResult.count() == 1 && Registry.s_weakResult.contains(w_owned));
+    Registry.s_weakSet.add(Registry.s_anchor);
+    print(Registry.s_weakSet.contains(Registry.s_anchor));
+    Registry.s_ownedKeys.insert(new Item(90), 9);
+    Item w_key = null;
+    for (Item w_ownedKey in Registry.s_ownedKeys) { w_key = w_ownedKey; }
+    print(Registry.s_ownedKeys[w_key] == 9 && Registry.s_ownedKeys.remove(w_key) && w_key == null);
+    Registry.s_ownedSet.clear();
+    print(w_owned == null && Registry.s_weakResult.isEmpty());
+    Generic<Item>.s_values.add("generic");
+    Generic<Other>.s_values.add("other");
+    print(Generic<Item>.s_values[0] == "generic" && Generic<Other>.s_values[0] == "other");
+
+    Registry.s_names.clear(); Registry.s_values.clear();
+    Registry.s_first.clear(); Registry.s_second.clear();
+    Registry.s_items.clear(); Registry.s_entries.clear();
+    print(w_first == null && Registry.s_names.isEmpty() && Registry.s_values.isEmpty());
+    Registry.s_items.add(new Item(91));
+    Registry.s_entries.insert("shutdown", new Item(92));
+    Registry.s_ownedSet.add(new Item(93));
+    Registry.s_ownedKeys.insert(new Item(94), 10);
+}

@@ -1,0 +1,17 @@
+class Item {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+
+class Registry {
+    static List<embed Item> s_items = new List<embed Item>();
+    static Map<string, string> s_values = new Map<string, string>();
+    static Set<string> s_keys = new Set<string>();
+}
+
+void main() {
+    Registry.s_items.add(new Item("dynamic:" + "item"));
+    Registry.s_values.insert("dynamic:" + "key", "dynamic:" + "value");
+    Registry.s_keys.add("dynamic:" + "set");
+    int64 v_fault = 1 : 0;
+}

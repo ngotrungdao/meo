@@ -1,0 +1,12 @@
+module demo;
+import builtin.filesystem as fs;
+
+void main() {
+    try {
+        fs.saveText("vo4-save-text-example.txt", "Saved safely");
+        print(fs.readText("vo4-save-text-example.txt"));
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}

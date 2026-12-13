@@ -1,0 +1,14 @@
+void main() {
+    int64 v_items = 42;
+    float64 v_asFloat = v_items.toFloat64();
+    print(v_asFloat);
+
+    float64 v_measurement = 23.75;
+    int64? v_whole = v_measurement.tryToInt64();
+    print(v_whole ?? 0);
+
+    float64 v_large = 9223372036854775808.0;
+    if (v_large.tryToInt64() == null) {
+        print("Out of range");
+    }
+}

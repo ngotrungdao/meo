@@ -1,0 +1,67 @@
+interface Named { string name(); }
+class Animal {}
+class Dog extends Animal implements Named {
+    string name() { return "dog"; }
+}
+class Puppy extends Dog {}
+class Cat extends Animal {}
+class Holder { Dog e_dog; }
+class Matcher<T : object> {
+    string read(Animal w_value) {
+        if (w_value is T) { return w_value?.name() ?? "expired"; }
+        return "other";
+    }
+}
+
+void destroyDog(Holder w_holder) { w_holder?.e_dog = null; }
+string readDog(Dog w_dog) { return w_dog?.name() ?? "expired"; }
+
+string checkParameter(Animal w_animal) {
+    if (w_animal is Dog) {
+        return w_animal?.name() ?? "expired";
+    }
+    return "other";
+}
+
+void main() {
+    Puppy s_puppy = new Puppy();
+    Cat s_cat = new Cat();
+    Animal w_animal = s_puppy;
+    if (w_animal is Dog) {
+        print(w_animal?.name() ?? "expired");
+        print(readDog(w_animal));
+        if (w_animal is Named) {
+            print(w_animal?.name() ?? "expired");
+        }
+        if (false) {
+            w_animal = s_cat;
+        } else {
+            print(w_animal?.name() ?? "expired");
+        }
+        if (w_animal is Dog) {
+            print(w_animal?.name() ?? "expired");
+        }
+    }
+    print(checkParameter(s_puppy));
+    print(checkParameter(s_cat));
+    Matcher<Dog> s_matcher = new Matcher<Dog>();
+    print(s_matcher.read(w_animal));
+    if (w_animal is Named) {
+        print(w_animal?.name() ?? "expired");
+    }
+    if (w_animal is Dog) {
+        print(w_animal?.name() ?? "expired");
+        w_animal = s_cat;
+        print(w_animal is Cat);
+    }
+    print(w_animal is Cat);
+
+    Holder s_holder = new Holder();
+    s_holder.e_dog = new Dog();
+    Animal w_child = s_holder.e_dog;
+    if (w_child is Dog) {
+        destroyDog(s_holder);
+        print(w_child?.name() ?? "expired");
+    }
+    print(w_child == null);
+}

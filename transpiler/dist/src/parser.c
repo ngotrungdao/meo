@@ -339,14 +339,14 @@ static Type parse_type(Parser *p) {
     return type;
 }
 
-static Token parse_weak_collection_referent(Parser *p) {
+static Token parse_collection_referent(Parser *p) {
     TypeArgument *argument = current_type_argument(p);
     if (!argument) {
         Token name = parse_named_type(p);
         return parse_generic_suffix(p, name);
     }
     if (argument->type != OBJECT || !argument->class_type)
-        fail("weak collection element type must be an object");
+        fail("collection object type must be a class");
     Token name = argument->unresolved_name.text ? argument->unresolved_name : argument->class_type->name;
     if (!argument->unresolved_name.text && argument->class_type->generic_instance) {
         for (GenericClass *generic = generic_classes; generic; generic = generic->next) {
@@ -381,11 +381,10 @@ static Token parse_object_type(Parser *p, int *list_type) {
         Token referent = {0};
         Type key;
         if (take(p, "weak")) {
-            referent = parse_weak_collection_referent(p);
+            referent = parse_collection_referent(p);
             key = WEAK;
         } else if (take(p, "embed")) {
-            referent = parse_named_type(p);
-            referent = parse_generic_suffix(p, referent);
+            referent = parse_collection_referent(p);
             key = EMBEDDED;
         } else {
             key = parse_type(p);
@@ -401,11 +400,10 @@ static Token parse_object_type(Parser *p, int *list_type) {
         Token key_referent = {0}, referent = {0};
         Type key;
         if (take(p, "weak")) {
-            key_referent = parse_weak_collection_referent(p);
+            key_referent = parse_collection_referent(p);
             key = WEAK;
         } else if (take(p, "embed")) {
-            key_referent = parse_named_type(p);
-            key_referent = parse_generic_suffix(p, key_referent);
+            key_referent = parse_collection_referent(p);
             key = EMBEDDED;
         } else {
             key = parse_type(p);
@@ -413,11 +411,10 @@ static Token parse_object_type(Parser *p, int *list_type) {
         require(p, ",");
         Type value;
         if (take(p, "weak")) {
-            referent = parse_weak_collection_referent(p);
+            referent = parse_collection_referent(p);
             value = WEAK;
         } else if (take(p, "embed")) {
-            referent = parse_named_type(p);
-            referent = parse_generic_suffix(p, referent);
+            referent = parse_collection_referent(p);
             value = EMBEDDED;
         } else {
             value = parse_type(p);
@@ -437,18 +434,20 @@ static Token parse_object_type(Parser *p, int *list_type) {
             return argument->class_type->name;
         }
         Token name = parse_named_type(p);
+        if (equal(name.text, "ChildProcess") && is_builtin_process_module(name.qualified))
+            *list_type = LIST_CHILD_PROCESS;
+        if (equal(name.text, "Utf8Decoder") && is_builtin_native_module(name.qualified))
+            *list_type = LIST_UTF8_DECODER;
         return parse_generic_suffix(p, name);
     }
     require(p, "<");
     Token element = p->token;
     if (take(p, "embed")) {
         *list_type = LIST_EMBED;
-        element = parse_named_type(p);
-        element = parse_generic_suffix(p, element);
+        element = parse_collection_referent(p);
     } else if (take(p, "weak")) {
         *list_type = LIST_WEAK;
-        element = parse_named_type(p);
-        element = parse_generic_suffix(p, element);
+        element = parse_collection_referent(p);
     } else {
         Type value_type = parse_type(p);
         if (value_type == NATIVE_PTR)
@@ -790,7 +789,8 @@ static int precedence(const char *operator) {
         return 6;
     if (equal(operator, "==") || equal(operator, "!="))
         return 7;
-    if (operator[0] == '<' || operator[0] == '>')
+    if (operator[0] == '<' || operator[0] == '>' || equal(operator, "as") ||
+        equal(operator, "is"))
         return 8;
     if (equal(operator, "+") || equal(operator, "-"))
         return 9;
@@ -888,91 +888,112 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             parse_arguments(p, expression, depth);
         }
     }
-    for (int count = 0; equal(p->token.text, ".") || equal(p->token.text, "?.") ||
-                        equal(p->token.text, "["); count++) {
-        Expression *field = allocate(sizeof(*field));
-        if (count == 256)
-            fail("field access nesting limit exceeded");
-        Parser optional_call = *p;
-        int is_optional_call = 0;
-        if (equal(p->token.text, "?."))
-            advance(&optional_call);
-        is_optional_call = equal(optional_call.token.text, "(");
-        if (is_optional_call && equal(p->token.text, "?.")) {
-            advance(p);
-            require(p, "(");
-            field->kind = CALL;
-            field->unsafe_context = p->unsafe_depth != 0;
-            field->token = expression->token;
-            field->left = expression;
-            field->weak_access = 1;
-            parse_arguments(p, field, depth);
-            expression = field;
-            continue;
-        }
-        field->kind = FIELD;
-        field->left = expression;
-        field->token = p->token;
-        field->weak_access = take(p, "?.");
-        if (take(p, "[")) {
-            field->kind = INDEX;
-            field->right = parse_expression(p, 1, depth + 1);
-            require(p, "]");
-        } else {
-            if (!field->weak_access)
-                require(p, ".");
-            int adjacent_type_arguments = p->rest[0] == '<';
-            field->token = parse_name(p, 0);
-            Module *module = NULL;
-            if (!field->weak_access && expression->kind == VARIABLE)
-                module = imported_module(expression->token.unit, expression->token.text);
-            if (adjacent_type_arguments && module && starts_generic_type_receiver(p)) {
-                field->kind = VARIABLE;
-                field->token.qualified = module;
-                field->left = NULL;
-                field->token = parse_generic_suffix(p, field->token);
+    for (int operators = 0;;) {
+        for (int count = 0; equal(p->token.text, ".") || equal(p->token.text, "?.") ||
+                            equal(p->token.text, "["); count++) {
+            Expression *field = allocate(sizeof(*field));
+            if (count == 256)
+                fail("field access nesting limit exceeded");
+            Parser optional_call = *p;
+            int is_optional_call = 0;
+            if (equal(p->token.text, "?."))
+                advance(&optional_call);
+            is_optional_call = equal(optional_call.token.text, "(");
+            if (is_optional_call && equal(p->token.text, "?.")) {
+                advance(p);
+                require(p, "(");
+                field->kind = CALL;
+                field->unsafe_context = p->unsafe_depth != 0;
+                field->token = expression->token;
+                field->left = expression;
+                field->weak_access = 1;
+                parse_arguments(p, field, depth);
                 expression = field;
                 continue;
             }
-            if (adjacent_type_arguments && starts_type_arguments(p)) {
-                if (module)
-                    parse_type_arguments(p, field);
-                else
-                    field->type_arguments = parse_type_list(p);
-            }
-            if (take(p, "(")) {
-                field->kind = module ? CALL : METHOD;
-                field->unsafe_context = p->unsafe_depth != 0;
-                if (module) {
+            field->kind = FIELD;
+            field->left = expression;
+            field->token = p->token;
+            field->weak_access = take(p, "?.");
+            if (take(p, "[")) {
+                field->kind = INDEX;
+                field->right = parse_expression(p, 1, depth + 1);
+                require(p, "]");
+            } else {
+                if (!field->weak_access)
+                    require(p, ".");
+                int adjacent_type_arguments = p->rest[0] == '<';
+                field->token = parse_name(p, 0);
+                Module *module = NULL;
+                if (!field->weak_access && expression->kind == VARIABLE)
+                    module = imported_module(expression->token.unit, expression->token.text);
+                if (adjacent_type_arguments && module && starts_generic_type_receiver(p)) {
+                    field->kind = VARIABLE;
                     field->token.qualified = module;
                     field->left = NULL;
-                } else if (equal(field->token.text, "copyUtf8Z")) {
-                    Token builtin = field->token;
-                    builtin.text = "native";
-                    module_builtin(builtin);
+                    field->token = parse_generic_suffix(p, field->token);
+                    expression = field;
+                    continue;
                 }
-                parse_arguments(p, field, depth);
-            } else if (module && !field->type_arguments && equal(p->token.text, ".")) {
-                field->kind = VARIABLE;
-                field->token.qualified = module;
-                field->left = NULL;
-            } else if (field->type_arguments) {
-                fail("type arguments require a call");
+                if (adjacent_type_arguments && starts_type_arguments(p)) {
+                    if (module)
+                        parse_type_arguments(p, field);
+                    else
+                        field->type_arguments = parse_type_list(p);
+                }
+                if (take(p, "(")) {
+                    field->kind = module ? CALL : METHOD;
+                    field->unsafe_context = p->unsafe_depth != 0;
+                    if (module) {
+                        field->token.qualified = module;
+                        field->left = NULL;
+                    } else if (equal(field->token.text, "copyUtf8Z") || equal(field->token.text, "writeUtf8")) {
+                        Token builtin = field->token;
+                        builtin.text = "native";
+                        module_builtin(builtin);
+                    }
+                    parse_arguments(p, field, depth);
+                } else if (module && !field->type_arguments && equal(p->token.text, ".")) {
+                    field->kind = VARIABLE;
+                    field->token.qualified = module;
+                    field->left = NULL;
+                } else if (field->type_arguments) {
+                    fail("type arguments require a call");
+                }
             }
+            expression = field;
         }
-        expression = field;
-    }
-    for (int count = 0; precedence(p->token.text) >= minimum; count++) {
+        if (precedence(p->token.text) < minimum)
+            break;
+        if (operators++ == 256)
+            fail("expression chain limit exceeded");
         Expression *binary;
         int level = precedence(p->token.text);
-        if (count == 256)
-            fail("expression chain limit exceeded");
         binary = allocate(sizeof(*binary));
-        binary->kind = BINARY;
-        binary->token = p->token;
         binary->left = expression;
+        int cast = equal(p->token.text, "as");
+        int type_test = equal(p->token.text, "is");
+        binary->kind = cast ? CAST : type_test ? TYPE_TEST : BINARY;
+        binary->token = p->token;
         advance(p);
-        binary->right = parse_expression(p, level + !equal(binary->token.text, "??"), depth + 1);
+        if (cast || type_test) {
+            Token location = binary->token;
+            if (cast)
+                binary->cast_nullable = take(p, "?");
+            TypeArgument *argument = current_type_argument(p);
+            if (argument && argument->type == OBJECT && argument->class_type) {
+                binary->token = argument->class_type->name;
+                advance(p);
+            } else {
+                binary->token = parse_object_type(p, &binary->list_type);
+                if (binary->list_type)
+                    fail("%s target must be a class or interface", cast ? "cast" : "type test");
+            }
+            binary->token.path = location.path;
+            binary->token.line = location.line;
+        } else {
+            binary->right = parse_expression(p, level + !equal(binary->token.text, "??"), depth + 1);
+        }
         expression = binary;
     }
     return expression;
@@ -1044,6 +1065,10 @@ static void parse_binding(Parser *p, Binding *binding, int allow_embedded) {
             fail("NativeBuffer is currently supported only as a strong local");
         if (binding->list_type == LIST_NATIVE_RESOURCE)
             fail("NativeResource is currently supported only as a strong local");
+        if (binding->list_type == LIST_CHILD_PROCESS)
+            fail("ChildProcess is currently supported only as a strong local");
+        if (binding->list_type == LIST_UTF8_DECODER)
+            fail("Utf8Decoder is currently supported only as a strong local");
         binding->name = parse_name(p, 0).text;
         if (!binding->list_type && has_prefix(binding->name, 'v')) {
             binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
@@ -1067,6 +1092,10 @@ static void parse_object_local(Parser *p, Statement *node) {
         fail("NativeBuffer is currently supported only as a strong local");
     if (node->list_type == LIST_NATIVE_RESOURCE && !has_prefix(name, 's'))
         fail("NativeResource is currently supported only as a strong local");
+    if (node->list_type == LIST_CHILD_PROCESS && !has_prefix(name, 's'))
+        fail("ChildProcess is currently supported only as a strong local");
+    if (node->list_type == LIST_UTF8_DECODER && !has_prefix(name, 's'))
+        fail("Utf8Decoder is currently supported only as a strong local");
     if (!node->list_type && has_prefix(name, 'v')) {
         node->kind = DECLARE;
         node->type = intern_struct(node->class_name)->type;
@@ -1491,6 +1520,10 @@ static void parse_class_body(Parser *p, Class *class_type) {
                     fail("NativeBuffer is currently supported only as a strong local");
                 if (field->list_type == LIST_NATIVE_RESOURCE)
                     fail("NativeResource is currently supported only as a strong local");
+                if (field->list_type == LIST_CHILD_PROCESS)
+                    fail("ChildProcess is currently supported only as a strong local");
+                if (field->list_type == LIST_UTF8_DECODER)
+                    fail("Utf8Decoder is currently supported only as a strong local");
                 field->name = parse_name(p, 0).text;
                 if (has_prefix(field->name, 's')) {
                     field->type = OBJECT;
@@ -1849,8 +1882,8 @@ static void parse_callable_alias(Parser *p, int exported) {
     require(p, ";");
 }
 
-static void ensure_enum_conversion_exception(void) {
-    Token name = {NAME, "EnumConversionError", 0, NULL, NULL, NULL, NULL};
+static void ensure_builtin_exception(const char *text) {
+    Token name = {NAME, text, 0, NULL, NULL, NULL, NULL};
     StructType *exception = find_struct(name);
     if (exception)
         return;
@@ -1995,7 +2028,7 @@ static void skip_balanced(Parser *p, const char *open, const char *close) {
             fail("expected '%s' in generic function", close);
         check_disabled_collection(p);
         /* Generic bodies are parsed after module loading; resources are strong locals. */
-        if (equal(p->token.text, "NativeResource")) {
+        if (equal(p->token.text, "NativeResource") || equal(p->token.text, "writeUtf8")) {
             Token builtin = p->token;
             builtin.text = "native";
             module_builtin(builtin);
@@ -3056,7 +3089,9 @@ void specialize_functions(void) {
 }
 
 void parse_program(Parser *p) {
-    ensure_enum_conversion_exception();
+    ensure_builtin_exception("EnumConversionError");
+    ensure_builtin_exception("ConversionError");
+    ensure_builtin_exception("InvalidCastException");
     Function **tail = &functions;
     Class **class_tail = &classes;
     while (*tail)

@@ -1,0 +1,4 @@
+void main() {
+    float32 v_value = 1.5;
+    float32? v_result = v_value.tryToFloat32();
+}

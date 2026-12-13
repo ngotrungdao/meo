@@ -1,0 +1,26 @@
+void main() {
+    int64 v_integer = "42".parseInt64();
+    float32 v_single = v_integer.toFloat32();
+    float64 v_double = v_integer.toFloat64();
+    print(v_integer.toString());
+    print(v_single.toFloat64());
+    print(v_double.toFloat32().toInt64());
+
+    float32? v_parsedSingle = "1.5".tryParseFloat32();
+    float64 v_parsedDouble = "2.75".parseFloat64();
+    print((v_parsedSingle ?? (0).toFloat32()).toString());
+    print(v_parsedDouble.tryToInt64() ?? 0);
+    print("true".parseBool().toString());
+
+    if ("not a number".tryParseFloat64() == null) {
+        print("Invalid number");
+    }
+    try {
+        print("invalid".parseInt64());
+    } catch (ConversionError v_error) {
+        print("Caught conversion error");
+    }
+
+    float64 v_tiny = "5e-324".parseFloat64();
+    print(v_tiny.toString().parseFloat64() == v_tiny);
+}

@@ -1,0 +1,4 @@
+void main() {
+    int64 v_value = 1;
+    v_value.toFloat64(1);
+}

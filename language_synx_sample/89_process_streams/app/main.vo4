@@ -1,0 +1,54 @@
+module app;
+import builtin.process as process;
+
+void main() {
+    try {
+        string? v_executable = process.argumentAt(0);
+        if (v_executable == null) {
+            print("Usage: main <executable> [arguments...]");
+            return;
+        }
+
+        List<string> s_arguments = new List<string>();
+        int64 v_index = 1;
+        while (v_index < process.argumentCount()) {
+            s_arguments.add(process.argumentAt(v_index) ?? "");
+            v_index = v_index + 1;
+        }
+        process.ChildProcess s_child = new process.ChildProcess(v_executable ?? "", s_arguments);
+        NativeBuffer s_buffer = new NativeBuffer(4096);
+        s_child.closeStdin();
+
+        bool v_stdoutOpen = true;
+        bool v_stderrOpen = true;
+        while (v_stdoutOpen || v_stderrOpen) {
+            process.StreamReady v_interests = process.StreamReady.none;
+            if (v_stdoutOpen) { v_interests = v_interests | process.StreamReady.Stdout; }
+            if (v_stderrOpen) { v_interests = v_interests | process.StreamReady.Stderr; }
+            process.StreamReady v_ready = s_child.wait(v_interests, -1);
+            if (v_ready.has(process.StreamReady.Stdout)) {
+                int64 v_count = s_child.readStdout(s_buffer, 0, s_buffer.count());
+                if (v_count < 0) { v_stdoutOpen = false; }
+                int64 v_byte = 0;
+                while (v_byte < v_count) {
+                    print(`stdout byte: ${s_buffer[v_byte]}`);
+                    v_byte = v_byte + 1;
+                }
+            }
+            if (v_ready.has(process.StreamReady.Stderr)) {
+                int64 v_errorCount = s_child.readStderr(s_buffer, 0, s_buffer.count());
+                if (v_errorCount < 0) { v_stderrOpen = false; }
+                int64 v_errorByte = 0;
+                while (v_errorByte < v_errorCount) {
+                    print(`stderr byte: ${s_buffer[v_errorByte]}`);
+                    v_errorByte = v_errorByte + 1;
+                }
+            }
+        }
+        s_child.wait(process.StreamReady.Exit, -1);
+        print(`exit: ${s_child.exitCode() ?? -1}`);
+    } catch (process.ProcessError v_error) {
+        print(`process error: ${v_error.v_operation}:${v_error.v_code}`);
+        process.setExitCode(1);
+    }
+}

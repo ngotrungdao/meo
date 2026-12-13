@@ -1,0 +1,6 @@
+class Dog {}
+class Cat {}
+void main() {
+    Dog s_dog = new Dog();
+    Cat w_cat = s_dog as? Dog;
+}

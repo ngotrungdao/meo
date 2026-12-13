@@ -1,0 +1,4 @@
+void useValue<T : value>(T v_value) {
+    Map<string, embed T> s_items = new Map<string, embed T>();
+}
+void main() { useValue(1); }

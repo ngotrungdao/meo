@@ -174,13 +174,27 @@ Numeric literals take their type from context when an expected numeric type is a
 
 Hexadecimal and binary literals, digit separators, and numeric suffixes are deferred.
 
+### Numeric conversions
+
+`int64` values support `toFloat32()` and `toFloat64()`. Both round to the nearest representable value, with ties to even, independent of the current floating-point rounding mode. Precision can be lost; for example, `9007199254740993` becomes `9007199254740992.0` as `float64`.
+
+Both floating-point types support `tryToInt64()` and `toInt64()`. These truncate toward zero; NaN, infinity, and values outside the signed 64-bit range produce `null` with `tryToInt64()` or throw `ConversionError` with `toInt64()`. Negative zero and subnormal values convert to zero.
+
+`float32.toFloat64()` widens exactly for finite values. `float64.tryToFloat32()` and `float64.toFloat32()` narrow to the nearest binary32 value, with ties to even and independently of the current rounding mode. Finite values that round to infinity return `null` or throw `ConversionError`, respectively. Infinities and NaNs remain infinity and NaN; NaN payloads are not preserved.
+
+`int64`, `float32`, `float64`, and `bool` support `toString()`, using the same formatting as interpolation. For finite floats, `toString()`, interpolation, and `print` use locale-independent decimal formatting with up to 9 significant digits for `float32` or 17 for `float64`, rounded to nearest with ties to even. The output round-trips through the corresponding float parser, including signed zero and subnormals, independently of the current rounding mode. `-0` remains `-0`. Scientific notation is used when the decimal exponent is below -4 or at least the applicable precision; exponent signs are explicit and have at least two digits. This is not a shortest-representation guarantee and can differ from previous host formatting.
+
+NaN and infinity retain the host's formatting and are rejected by the strict float parsers. String formatting can allocate. Other numeric conversions do not allocate unless an exception must be raised. Receivers must be non-null and are evaluated once.
+
+Parenthesize an integer literal before calling a method, for example `(42).toFloat64()`, because a decimal point immediately following its digits begins a floating-point literal. See [81_numeric_conversion](language_synx_sample/81_numeric_conversion/main.vo4) and [82_conversion_matrix](language_synx_sample/82_conversion_matrix/main.vo4).
+
 ## Control flow
 
 `if` and `while` require a parenthesized `bool` condition and a braced body. An `if` can be followed by any number of `else if` clauses and an optional `else` block. A `while` checks its condition before each iteration.
 
 `break;` exits the nearest enclosing loop. `continue;` starts its next condition check. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.
 
-The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean operands support equality and inequality. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. From tightest to loosest, binary operators group as multiplication/division/modulo, addition/subtraction, ordering, equality, `&&`, and `||`.
+The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean operands support equality and inequality. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. From tightest to loosest, binary operators group as multiplication/division/modulo, addition/subtraction, ordering and object type tests/casts, equality, `&&`, and `||`.
 
 ```vo4
 void main() {
@@ -247,7 +261,7 @@ try {
 
 ## Embedded class fields
 
-An `s_` binding owns the root of an ownership tree and is declared only inside a function. Its binding is permanent and its scope controls the root's lifetime. An `e_` class field owns a child beneath that root. Fresh construction in the field gives the child one parent for its lifetime. Class fields that refer to existing objects use `w_`, which leaves ownership with the existing owner. A weak back-reference to a parent is valid and creates no ownership cycle.
+An `s_` binding owns the root of an ownership tree and is declared inside a function or as a class static strong property. Its binding is permanent; a local's scope controls its lifetime, while a static root is lazily initialized and reclaimed at shutdown. An `e_` class field owns a child beneath that root. Fresh construction in the field gives the child one parent for its lifetime. Class fields that refer to existing objects use `w_`, which leaves ownership with the existing owner. A weak back-reference to a parent is valid and creates no ownership cycle.
 
 An `e_` field holds one child object owned by its containing object. Use `_e_` for a private embedded field. The field starts empty. Assign `new ClassName()` to construct a child directly in the field or replace its current child. Assign `null` to clear the field. Replacement and clearing destroy the old subtree and invalidate its weak handles.
 
@@ -272,7 +286,11 @@ void main() {
 
 ## Lists
 
-Lists start empty. Create them with `new List<...>()` in an `s_` local or an `e_` field. A `w_` reference can observe an existing list.
+Lists start empty. Create them with `new List<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe an existing list.
+
+Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.s_names.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Vo4 fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](language_synx_sample/91_static_collections/main.vo4).
+
+An object-constrained generic type parameter can be used as a weak or embedded collection element, map key, or map value, for example `List<weak T>`, `Set<embed T>`, or `Map<weak T, embed T>`. The same ownership and cleanup rules apply to static properties, embedded fields, and local collections. Each generic class specialization has its own static properties. Generic function and method signatures with these ownership-qualified collection parameters are not yet supported. Nullable values such as `string?` are supported in lists and map values, but nullable map keys and set elements are not supported.
 
 All lists support `count()`, `isEmpty()`, and `clear()`. The first two return `int64` and `bool`, respectively. `count()` includes null value entries. Use `?.` on weak and embedded lists. An absent receiver yields null for both queries and skips `clear()`.
 
@@ -308,7 +326,7 @@ Weak-list insertion rejects null or expired references. Assigning one to an exis
 
 ### Embedded elements
 
-`List<embed Nút>` is a list that owns its elements. Construct an empty list with `new List<embed Nút>()` in an `s_` local or an `e_` field. A `w_` binding can observe either list. Indices are zero-based `int64` values.
+`List<embed Nút>` is a list that owns its elements. Construct an empty list with `new List<embed Nút>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` binding can observe the list. Indices are zero-based `int64` values.
 
 | Operation | Example | Ownership behavior |
 | --- | --- | --- |
@@ -417,6 +435,10 @@ Assignment evaluates and prepares the new string before releasing the previous b
 | `s.replaceAll(old, replacement)` | Replaces non-overlapping matches from left to right. An empty search inserts the replacement at each code-point boundary, including both ends. |
 | `s.byteLength()` | Returns the byte count as `int64`. |
 | `s.codePointCount()` | Returns the Unicode scalar count as `int64`. Combining marks count separately. |
+| `s.tryParseInt64()` | Parses a strict decimal integer and returns `int64?`, or `null` for invalid text or overflow. |
+| `s.tryParseFloat32()`, `s.tryParseFloat64()` | Parse strict decimal floating-point text into nullable values. |
+| `s.tryParseBool()` | Parses exactly `true` or `false` into `bool?`. |
+| `s.parseInt64()`, `s.parseFloat32()`, `s.parseFloat64()`, `s.parseBool()` | Return non-nullable values or throw `ConversionError` for invalid text or overflow. |
 | `s.containsAny(chars)`, `s.containsRune(codePoint)` | Test for any Unicode scalar in `chars` or a single scalar supplied as `int64`. Invalid scalar numbers return false. |
 | `s.indexOf(part)`, `s.lastIndexOf(part)` | Return a zero-based Unicode scalar offset or `-1` if absent. For an empty search, they return zero and the scalar count, respectively. |
 | `s.slice(start, end)` | Copies a range using zero-based Unicode scalar offsets, with an inclusive start and exclusive end. Both bounds are `int64`. |
@@ -431,6 +453,12 @@ Assignment evaluates and prepares the new string before releasing the previous b
 | `s.equalFold(other)` | Tests equality using full Unicode case folding. For example, `"Straße".equalFold("STRASSE")` is true. |
 
 String methods use `.` on a non-null string. Use `??` to supply a value before calling a method on a nullable string.
+
+`tryParseInt64()` accepts one or more ASCII decimal digits, optionally preceded by a single `+` or `-`. It accepts leading zeros, including `-0`, and the entire signed 64-bit range. It rejects whitespace, separators, prefixes, non-ASCII digits, embedded NUL, trailing characters, and out-of-range values. Use `s.trim().tryParseInt64()` to accept surrounding Unicode whitespace. Parsing itself does not allocate or depend on the host locale.
+
+Float parsing accepts an optional sign, ASCII decimal digits with an optional decimal point, and an optional signed `e` or `E` exponent. At least one digit is required in the significand and, when present, in the exponent. It rejects whitespace, separators, non-ASCII digits, embedded NUL, NaN, and infinity. Results round to nearest with ties to even, independently of locale and the floating-point rounding mode; finite overflow fails, while underflow can round to signed zero. Parsing does not allocate.
+
+Boolean parsing accepts only the lowercase strings `true` and `false`. The nullable and strict forms use the same accepted input; strict parsing throws the catchable built-in `ConversionError` on failure.
 
 Case operations are locale-independent and do not normalize text. Use `==` for exact equality and `compare()` for case-sensitive order.
 
@@ -594,6 +622,86 @@ void main() {
 
 An interface view is a `w_` reference to an object whose class declares that interface directly or inherits the declaration. Calls dispatch to the concrete implementation through `?.`. The interface view shares the object's owner and weak control block with its class views.
 
+## Object casts
+
+`value is Type` returns `true` when the live object has the given class or implements the given interface. It returns `false` for a mismatch, null, or an expired weak reference. It evaluates its source once and does not keep the object alive. A constructor may test `this` without letting it escape.
+
+`value as? Type` checks the live object's runtime class or implemented interface and returns a weak `Type` reference, or `null` for a mismatch, null, or an expired reference. `value as Type` performs the same check but throws the catchable `InvalidCastException` on failure.
+
+Sources may be strong owners, embedded children, weak references, or `null`; targets are classes or interfaces, including qualified and specialized generic types. Generic specializations have distinct identities. The source is evaluated once. A successful cast shares the weak control block and never owns or extends the object's lifetime, so access still uses `?.`:
+
+```vo4
+Dog w_dog = w_animal as? Dog;
+Named w_named = w_animal as Named;
+print((w_animal as? Dog)?.name() ?? "not a dog");
+```
+
+### Smart-cast examples
+
+A smart cast lets code use a weak local or parameter as the tested type inside a direct `if` true branch, without a separate cast:
+
+```vo4
+class Animal {}
+class Dog extends Animal {
+    string name() { return "Rex"; }
+}
+
+string describe(Animal w_animal) {
+    if (w_animal is Dog) {
+        return w_animal?.name() ?? "expired";
+    }
+    return "not a dog";
+}
+
+void main() {
+    Dog s_dog = new Dog();
+    print(describe(s_dog)); // Rex
+}
+```
+
+An explicit cast remains available when preferred:
+
+```vo4
+string describeExplicit(Animal w_animal) {
+    Dog w_dog = w_animal as? Dog;
+    return w_dog?.name() ?? "not a live dog";
+}
+```
+
+The smart-cast reference remains weak: the owner can destroy the object even within the branch, so `?.` and an expiration fallback are still needed. For example, given a live kennel containing a dog:
+
+```vo4
+class Kennel { Dog e_dog; }
+
+void showExpiration(Kennel w_kennel) {
+    Animal w_pet = w_kennel?.e_dog;
+    if (w_pet is Dog) {
+        w_kennel?.e_dog = null;
+        print(w_pet?.name() ?? "expired"); // expired
+    }
+}
+```
+
+Assigning the local invalidates its smart cast; test it again before using the new type:
+
+```vo4
+class Cat extends Animal {}
+
+void showReassignment(Animal w_animal, Cat w_cat) {
+    if (w_animal is Dog) {
+        print(w_animal?.name() ?? "expired");
+        w_animal = w_cat;
+        if (w_animal is Cat) {
+            print("Now a cat");
+        }
+    }
+}
+```
+
+Conditional assignment on either branch also invalidates the smart cast afterward. Assignments inside loops, switches, and try/catch/finally conservatively invalidate an existing smart cast for that construct.
+
+Smart casts do not currently propagate through compound conditions or into closure captures, and do not apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](language_synx_sample/83_object_casts/main.vo4).
+
 ## Nullability
 
 - A weak reference (`w_`) can be `null`. It starts as null without an initializer, can be assigned `null`, and behaves as null after its target is destroyed.
@@ -721,6 +829,7 @@ module app;
 import builtin.console as console;
 
 void main() {
+    console.write("Enter a line: ");
     string? v_line = console.readLine();
     if (v_line == null) {
         print("End of input");
@@ -732,9 +841,64 @@ void main() {
 
 `readLine()` removes the line ending (`\n` or `\r\n`). A blank line returns an empty string, while `null` means EOF occurred before any bytes of the next line. If EOF follows an unterminated final line, that partial line is returned; the next call returns `null`. Input is UTF-8. Invalid UTF-8 and I/O failures throw the catchable `console.ConsoleError`, which has `string v_operation`, `int64 v_code`, and `int64 v_offset` fields. Encoding errors have operation `encoding`, code `0`, and the byte offset of the invalid sequence; I/O errors have operation `read` and offset `-1`. Out-of-memory remains a fatal runtime failure with cleanup.
 
+On a Windows console, Ctrl+Z followed by Enter signals EOF; subsequent reads also return `null`. If text precedes Ctrl+Z on that line, the text is returned first. In redirected input, byte `0x1A` is ordinary input.
+
+`write(string)` writes to standard output without appending a newline and flushes before returning, so a prompt is visible before a subsequent `readLine()`. It throws `console.ConsoleError` with operation `write` and offset `-1` for output or flush errors; encoding errors use the same contract as input. I/O error codes come from the host C runtime or, for Windows console calls, the Windows API. Output may already be partially written when an error is reported. Redirected output follows the host C runtime's text-stream newline translation.
+
+`writeError(string)` has the same UTF-8 validation, newline, flushing, partial-write, and error behavior, but writes to standard error. Output and flush failures use operation `writeError`; encoding errors use operation `encoding`. It does not write to standard output.
+
+For a complete interactive example including integer parsing, invalid-input retry, and EOF handling, see [78_console_input](language_synx_sample/78_console_input/app/main.vo4).
+
+### Built-in process arguments
+
+On Windows, `import builtin.process as process;` provides:
+
+| Function | Result |
+| --- | --- |
+| `process.argumentCount()` | Number of arguments, excluding the executable name, as `int64`. |
+| `process.argumentAt(index)` | Argument at the zero-based `int64` index as `string?`, or `null` if the index is negative or out of range. |
+| `process.setExitCode(code)` | Set the exit status to return when `main` finishes. |
+
+Empty arguments are empty strings, not `null`. Arguments are parsed from the process command line using Windows `CommandLineToArgvW` rules; quoting and any shell expansion happen before the program reads them. Each retrieved argument is copied to an independent UTF-8 string. A malformed UTF-16 argument throws `process.ProcessError` with `v_operation` set to `encoding` and `v_code` set to the Windows error code. Other Windows failures use operation `arguments` and the Windows error code. The count does not decode argument contents. Out-of-memory remains a fatal runtime failure with cleanup. Argument access on non-Windows backends reports `ProcessError` with operation `unsupported` and code `0`.
+
+The exit code defaults to zero. `setExitCode` accepts an `int64` in the Windows unsigned 32-bit range `0`–`4294967295`; invalid values throw `ProcessError` with operation `exitCode` and code `0`, without changing the prior status. It does not terminate execution: normal returns, scope cleanup, and `finally` blocks still run, and the last valid value set before `main` returns wins. Uncaught exceptions and fatal runtime failures retain their failure status instead. Windows exposes all 32 bits; other operating systems may expose only the low 8 bits, so use `0`–`255` for portable scripts.
+
+See [79_process_arguments](language_synx_sample/79_process_arguments/app/main.vo4) for a runnable example.
+
+#### Streaming child processes
+
+On Windows, `builtin.process` also supports owned children with separate arguments and binary streaming:
+
+```dart
+List<string> s_arguments = new List<string>();
+s_arguments.add("--version");
+process.ChildProcess s_child = new process.ChildProcess("program", s_arguments);
+NativeBuffer s_bytes = new NativeBuffer(4096);
+```
+
+`ChildProcess` is a strong local and cannot be copied, returned, captured, or stored in fields or collections. The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. An absolute path is used directly; a bare name is looked up with Windows `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently.
+
+| Method | Result |
+| --- | --- |
+| `readStdout(buffer, offset, length)`, `readStderr(buffer, offset, length)` | Bytes copied, `0` for no progress, or `-1` for EOF. |
+| `writeStdin(buffer, offset, length)` | Bytes accepted into bounded runtime storage, or `0` if busy. Acceptance does not guarantee delivery; a later operation can report a write failure. |
+| `closeStdin()` | `true` when closed (including an already-closed stdin), or `false` while a write is pending. |
+| `wait(interests, timeoutMs)` | A `process.StreamReady` flags value with the requested ready streams and/or `Exit`; `none` on timeout. |
+| `exitCode()` | `int64?`: `null` while running, otherwise the Windows unsigned 32-bit exit status. |
+
+Read and write operations require a strong local `NativeBuffer`, a nonnegative buffer offset, and a positive length within the buffer. Transfers can be partial; callers must retain unsent data and retry. The runtime does not retain the caller's buffer after a method returns. `StreamReady` flags are `Stdout`, `Stderr`, `Stdin`, and `Exit`. A timeout of `-1` waits indefinitely; `0` polls; finite timeouts are milliseconds through `4294967294`. EOF counts as read readiness. Wait only reports requested interests, so omit stdin when waiting only for output. Service both output streams and stdin as needed: an ignored full output pipe can block the child, including when waiting for exit.
+
+Failures throw `process.ProcessError` with an operation and Windows error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. On non-Windows backends child-process operations report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Pending I/O is canceled and observed complete before its storage is freed. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
+
+On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
+
+See [89_process_streams](language_synx_sample/89_process_streams/app/main.vo4) for a runnable example that closes stdin and prints stdout and stderr bytes.
+See [90_process_utf8](language_synx_sample/90_process_utf8/app/main.vo4) for a full-duplex example with explicit UTF-8 conversion. Child output is not necessarily UTF-8; use the binary API when its encoding is unknown.
+See [80_cli_status](language_synx_sample/80_cli_status/app/main.vo4) for stderr and exit-code handling.
+
 ### Built-in filesystem
 
-The Windows x64 compiler provides synchronous, potentially blocking bounded file reads and writes, file creation and truncation, metadata, and directory creation and listing:
+The Windows x64 compiler provides synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory creation and listing:
 
 ```vo4
 module app;
@@ -756,9 +920,129 @@ void main() {
 
 `readAt` takes a UTF-8 `string` path, a strong local `NativeBuffer`, and a nonnegative `int64` byte offset. Arguments are evaluated left to right. It opens the file, seeks, reads at most the buffer capacity, and closes the handle before returning the `int64` byte count. Reads may be short; only the returned bytes are valid. A zero-capacity read returns zero on success, but does not establish EOF and still validates, opens, seeks, and closes the file. Concurrent changes are not a snapshot.
 
-Invalid UTF-8, embedded NUL, empty paths, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string v_operation`, `int64 v_code`, `bool v_closeFailed`, and `int64 v_closeCode`. The operation is `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, or `close`; codes are native OS error codes, currently Windows error codes. Invalid lengths use `length` and `ERROR_INVALID_PARAMETER`; an offset-plus-length overflow uses `range` and `ERROR_ARITHMETIC_OVERFLOW`. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; a failed Windows close is reported, but the OS may not actually have released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
+Invalid UTF-8 or embedded NUL in paths, empty paths, invalid UTF-8 when reading text, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string v_operation`, `int64 v_code`, `bool v_closeFailed`, and `int64 v_closeCode`. The operation is `platform`, `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, or `close`; codes are native OS error codes, currently Windows error codes. Invalid lengths use `length` and `ERROR_INVALID_PARAMETER`; an offset-plus-length overflow uses `range` and `ERROR_ARITHMETIC_OVERFLOW`. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; a failed Windows close is reported, but the OS may not actually have released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
 
-Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry names are errors rather than silently replaced. The API contract is intended to be portable, but native error codes and host path semantics differ by OS. Only the Windows x64 backend is implemented. Text decoding, recursive traversal, persistent file handles, async I/O and non-Windows implementations remain future work.
+Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry names are errors rather than silently replaced. The API contract is intended to be portable, but native error codes and host path semantics differ by OS. Only the Windows x64 backend is implemented. Other text encodings, recursive traversal, persistent file handles, async I/O and non-Windows implementations remain future work.
+
+#### ASCII text files
+
+ASCII is a subset of UTF-8, so the text APIs can read and write ASCII files:
+
+```vo4
+module app;
+import builtin.filesystem as fs;
+
+void main() {
+    try {
+        fs.writeText("ascii.txt", "Hello, ASCII!");
+        string v_text = fs.readText("ascii.txt");
+        print(v_text);
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}
+```
+
+`writeText` creates or replaces the file. The text APIs do not restrict strings to ASCII: non-ASCII text is written as UTF-8, and a legacy single-byte encoding with bytes that are not valid UTF-8 is rejected by `readText`.
+
+#### Binary files
+
+Use `NativeBuffer` for arbitrary bytes, including values that are not valid UTF-8. This example creates a new file without overwriting an existing one:
+
+```vo4
+module app;
+import builtin.filesystem as fs;
+
+void main() {
+    try {
+        NativeBuffer s_bytes = new NativeBuffer(4);
+        s_bytes[0] = 0;
+        s_bytes[1] = 255;
+        s_bytes[2] = 65;
+        s_bytes[3] = 128;
+        fs.createFile("vo4-binary-example.bin");
+        int64 v_written = fs.writeAt("vo4-binary-example.bin", s_bytes, 4, 0);
+        print(v_written);
+        if (v_written != 4) {
+            print("Short write");
+            return;
+        }
+
+        NativeBuffer s_read = new NativeBuffer(4);
+        int64 v_count = fs.readAt("vo4-binary-example.bin", s_read, 0);
+        print(v_count);
+        int64 v_index = 0;
+        while (v_index < v_count) {
+            print(s_read[v_index]);
+            v_index = v_index + 1;
+        }
+        if (v_count != 4) {
+            print("Short read");
+        }
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}
+```
+
+The example reports a short write instead of assuming all four bytes were saved, and inspects only the bytes actually read. For larger files, repeat reads with an updated file offset; a short positive read does not by itself establish EOF. On a short write, retry the unwritten suffix at the updated offset; `writeAt` always starts at index zero of the buffer, so move the suffix to the front before retrying. Stop and report an error if a nonempty write returns zero, rather than looping forever. `writeAt` requires an existing file and does not truncate it.
+
+#### UTF-8 text reads
+
+```vo4
+try {
+    string v_message = fs.readText("message.txt");
+    print(v_message);
+} catch (fs.FileError v_error) {
+    print(v_error.v_operation);
+    print(v_error.v_code);
+}
+```
+
+`fs.readText(path)` reads the entire file without a caller-specified size limit. `fs.readText(path, maxBytes)` provides an optional safety limit. Both return an independently owned string containing the file as strict UTF-8, including any embedded NUL or byte-order mark. The nonnegative `int64` limit counts file bytes, not characters: an empty file succeeds with a zero limit, and a file exactly at the limit succeeds. A negative limit reports `length`/`ERROR_INVALID_PARAMETER`; exceeding the limit reports `limit`/`ERROR_INSUFFICIENT_BUFFER`; malformed or truncated UTF-8 reports `encoding`/`ERROR_NO_UNICODE_TRANSLATION`. No partial string is returned.
+
+Arguments are evaluated left to right. Both overloads read incrementally and continue after short reads until EOF, rather than relying on file size metadata. The bounded overload probes for one additional byte at its limit. The overload without a caller-specified limit is still constrained by the maximum `int64` byte length and available memory; exceeding the representable byte limit reports `limit`, while out-of-memory is a fatal runtime failure. The completed string and its growing buffer must fit in memory.
+
+The result is not a snapshot of a concurrently changing file, and reaching EOF does not prevent later changes. The handle is closed before returning or reporting an error, preserving secondary close failures. Both the handle and the growing buffer are tracked for cleanup on fatal allocation failure. Memory grows with the data read rather than being allocated from `maxBytes` up front.
+
+#### UTF-8 text writes
+
+```vo4
+try {
+    fs.writeText("message.txt", "Hello, Vo4!");
+} catch (fs.FileError v_error) {
+    print(v_error.v_operation);
+    print(v_error.v_code);
+}
+```
+
+`fs.writeText(path, text)` returns `void`. It creates a missing file or truncates and replaces an existing file, without creating parent directories. The string's UTF-8 bytes are written exactly, including embedded NUL or a byte-order mark; no terminator or newline is added. An empty string creates or truncates the file to zero bytes. Arguments are evaluated left to right before opening the file.
+
+The operation retries short writes until all bytes are written; a successful write that makes no progress reports `write`/`ERROR_WRITE_FAULT`. Open, type, write and close failures use the `FileError` contract, including secondary close errors. Creation or truncation happens when the file is opened, so even a later type, write or close failure can leave it empty or partially written. The operation is not atomic, does not isolate concurrent changes, follows host path and link semantics, and does not guarantee durable storage. There is no fallible allocation while the file handle is live.
+
+#### Staged text saves
+
+```vo4
+module app;
+import builtin.filesystem as fs;
+
+void main() {
+    try {
+        fs.saveText("settings.txt", "theme=dark");
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}
+```
+
+`fs.saveText(path, text)` returns `void` and creates or replaces the destination with the string's exact UTF-8 bytes. Unlike `writeText`, it first creates an exclusive temporary file in the destination directory, writes all bytes, and then asks Windows to rename that file over the destination in one operation. It does not create parent directories. The destination is not modified by this operation before the rename succeeds; short writes are retried and a zero-progress write reports an error.
+
+Pre-replacement failures preserve the destination, except for independent concurrent changes. A failure during the final close is reported as `close` **after** replacement may already have succeeded. Other failures preserve the primary `FileError` and report a secondary close failure in its close fields. If Windows refuses to delete a temporary file after an error, a cleanup diagnostic including its name is written to stderr and the file may remain. Process termination or a system crash can also leave a temporary file behind.
+
+Replacement behavior and atomic visibility depend on the host filesystem and its sharing and link semantics. The new file may have different metadata, permissions, hard-link relationships, or link behavior from the previous destination; existing metadata is not copied. This operation does not guarantee durable storage after a crash. It allocates its path and rename buffers before acquiring the temporary handle, tracks them for cleanup, and does not perform fallible runtime allocations while that handle is live.
 
 #### Bounded writes
 
@@ -772,7 +1056,7 @@ Open, type, seek, write and close failures use the existing `fs.FileError` contr
 
 `fs.createFile(path)` creates an empty file exclusively and returns `void`. It fails with an `open` error if the path already exists and does not create parent directories or replace existing files.
 
-`fs.truncateFile(path, length)` returns `void` and changes the length of an existing regular file to a nonnegative `int64` byte count. Shrinking discards the removed bytes; extension is allowed, but newly added bytes are unspecified. The path and length arguments are evaluated left to right. Invalid lengths are reported before the file is opened. Existing filesystem operations, including `writeAt`, do not create or truncate files.
+`fs.truncateFile(path, length)` returns `void` and changes the length of an existing regular file to a nonnegative `int64` byte count. Shrinking discards the removed bytes; extension is allowed, but newly added bytes are unspecified. The path and length arguments are evaluated left to right. Invalid lengths are reported before the file is opened. `readAt` and `writeAt` do not create or truncate files.
 
 Both operations validate the opened handle's type and close it before returning or reporting a `FileError`. Creation may already have succeeded when a later type or close error is reported. Truncation is not atomic or rollback-safe: a failure, including close failure, may leave the file changed. Neither operation guarantees durable storage, isolates concurrent changes, or prevents the OS from following links in the path. Flushing and persistent handles remain future work.
 
@@ -920,6 +1204,23 @@ print(s_data[2]); // 0
 ```
 
 `nativebuffer` and `const nativebuffer` are external parameter types only. Both accept a strong `NativeBuffer` local and pass its address without copying for that synchronous unsafe call; lengths must be passed separately. The former maps to C `void *`; the latter maps to C `const void *` and native code must not modify the buffer during the call, including through another alias. A zero-length buffer still supplies a non-null address, but no bytes may be accessed. Native code must not free, retain or return either address, use it after the call, or access outside the buffer. Resizing may change the address and must not overlap native access. Calls are currently synchronous and callbacks into Vo4 are not supported. These rules cannot be enforced inside native code. Custom alignment, asynchronous access and ownership transfer remain future work.
+
+### Streaming UTF-8
+
+For explicitly UTF-8 byte streams, `import builtin.native as native;` provides a reusable `native.Utf8Decoder`. It is a strong local and cannot be returned, aliased, captured, stored, or passed as a normal parameter.
+
+```vo4
+native.Utf8Decoder s_decoder = new native.Utf8Decoder();
+string v_part = s_decoder.decode(s_buffer, v_offset, v_count);
+// At EOF, after processing every chunk:
+s_decoder.finish();
+```
+
+`decode` accepts a strong local `NativeBuffer` and a nonnegative byte offset and length within it, including a zero-length slice. It returns an independently owned string containing all complete UTF-8 scalars, including embedded NUL. The decoder retains at most three trailing bytes, never a buffer reference; use separate decoders for independent streams. `finish()` returns void and rejects an incomplete final sequence. It does not close the decoder: after a failed finish, additional bytes can complete the sequence. Each result allocation is bounded by the current slice plus at most three pending bytes, not the total stream length.
+
+Malformed input, including overlong sequences, surrogates and out-of-range scalars, throws `native.NativeStringError` with reason `utf8`. Its byte offset is relative to the pending bytes followed by the current slice; a bad continuation may be identified rather than its lead byte. For an incomplete sequence at `finish`, the offset is zero. Invalid ranges throw the same exception with reason `range` and offset `-1`. On either error, decoder state is unchanged and no partial result is returned. Allocation failure is fatal with normal owner cleanup.
+
+`s_buffer.writeUtf8(v_text, v_sourceByteOffset, v_bufferOffset)` copies as many UTF-8 bytes from the string as fit and returns the byte count. Both offsets may equal their respective lengths, yielding zero progress; out-of-range offsets throw `NativeStringError` with reason `range` and offset `-1`, without modifying the buffer. Offsets and counts are bytes, not characters: a copy may split a multibyte scalar, so preserve the byte order when sending successive chunks.
 
 `NativeResource` is a strong local that owns one native `void *` handle:
 

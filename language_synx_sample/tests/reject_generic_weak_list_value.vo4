@@ -1,0 +1,4 @@
+void useValue<T : value>(T v_value) {
+    List<weak T> s_items = new List<weak T>();
+}
+void main() { useValue(1); }

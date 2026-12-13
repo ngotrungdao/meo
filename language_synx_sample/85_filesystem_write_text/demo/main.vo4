@@ -1,0 +1,12 @@
+module demo;
+import builtin.filesystem as fs;
+
+void main() {
+    try {
+        fs.writeText("vo4-write-text-example.txt", "Hello, Vo4!");
+        print(fs.readText("vo4-write-text-example.txt"));
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}

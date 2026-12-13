@@ -1,0 +1,19 @@
+module app;
+import builtin.console as console;
+import builtin.process as process;
+
+void main() {
+    try {
+        if (process.argumentCount() != 1) {
+            process.setExitCode(2);
+            console.writeError("Usage: main <name>\n");
+            return;
+        }
+
+        string v_name = process.argumentAt(0) ?? "";
+        print(`Hello, ${v_name}!`);
+    } catch (process.ProcessError v_error) {
+        process.setExitCode(1);
+        console.writeError(`Process error: ${v_error.v_operation} (code ${v_error.v_code})\n`);
+    }
+}

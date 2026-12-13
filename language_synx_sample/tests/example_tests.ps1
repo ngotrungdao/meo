@@ -19,14 +19,19 @@ function Require-Output($path, $expected) {
         throw "Example returned unexpected output ($path): $($result.Text)"
     }
 }
-function Test-SourceExample($name, $expected, $nativeArguments, $archive, $trackNative, $handledFailures, $sweep, $module) {
+function Reset-ExampleOutput($path) {
+    if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Force }
+}
+function Test-SourceExample($name, $expected, $nativeArguments, $archive, $trackNative, $handledFailures, $sweep, $module, $resetFile) {
     $folder = Join-Path $dir $name
     $sourceFolder = if ($module) { Join-Path $folder $module } else { $folder }
     $source = Join-Path $sourceFolder 'main.vo4'
     $exe = Join-Path $sourceFolder 'main.exe'
     $generated = Join-Path $folder 'program.c'
     $probe = Join-Path $folder 'allocation.exe'
+    $resetPath = if ($resetFile) { Join-Path $folder $resetFile } else { $null }
     Require-Command $Compiler ($nativeArguments + @($source))
+    Reset-ExampleOutput $resetPath
     Require-Output $exe $expected
     Require-Command $Compiler (@('--emit-c') + $nativeArguments + @($source, $generated))
     $probeSource = if ($module -and !$trackNative) { 'filesystem_probe.c' } else { 'allocation_probe.c' }
@@ -35,17 +40,19 @@ function Test-SourceExample($name, $expected, $nativeArguments, $archive, $track
     if ($trackNative) { $arguments += '-DVO4_EXAMPLE_NATIVE_PROBE' }
     elseif ($archive) { $arguments += $archive }
     Require-Command $Tcc $arguments
+    Reset-ExampleOutput $resetPath
     Require-Output $probe $expected
     if ($trackNative -or $sweep) {
         $seenHandled = @{}
         for ($failure = 1; $failure -le 128; $failure++) {
+            Reset-ExampleOutput $resetPath
             $result = Invoke-Captured $probe @("$failure")
             if ($result.Status -eq 0 -and $result.Text -ceq $expected) { break }
             if ($result.Status -eq 0 -and $result.Text -cin $handledFailures) {
                 $seenHandled[$result.Text] = $true
                 continue
             }
-            if ($result.Status -ne 1 -or $result.Text -notmatch 'VO4 (object allocation|string allocation|native buffer allocation|exception storage|weak handle acquisition|embedded list allocation|map allocation|set allocation) failed') {
+            if ($result.Status -ne 1 -or $result.Text -notmatch 'VO4 (object allocation|string allocation|native buffer allocation|exception storage|weak handle acquisition|embedded object allocation|embedded list allocation|map allocation|set allocation) failed') {
                 throw "Example allocation failure $failure was not cleaned up ($name): $($result.Text)"
             }
         }
@@ -109,7 +116,16 @@ try {
         '74_generic_constraints\main.vo4',
         '75_generic_named_constraints\main.vo4',
         '76_multiple_constraints\main.vo4',
-        '77_hashable_constraint\main.vo4'
+        '77_hashable_constraint\main.vo4',
+        '81_numeric_conversion\main.vo4',
+        '82_conversion_matrix\main.vo4',
+        '83_object_casts\main.vo4',
+        '91_static_collections\main.vo4',
+        '84_filesystem_text\demo\main.vo4',
+        '84_filesystem_text\message.txt',
+        '85_filesystem_write_text\demo\main.vo4',
+        '86_binary_files\demo\main.vo4',
+        '87_filesystem_save_text\demo\main.vo4'
     )
     foreach ($file in $files) { Copy-Sample $file }
 
@@ -128,6 +144,10 @@ try {
     Test-SourceExample '75_generic_named_constraints' "tea`nProduct: tea" @() $null $false @() $true
     Test-SourceExample '76_multiple_constraints' '42: tea' @() $null $false @() $true
     Test-SourceExample '77_hashable_constraint' "true`ntrue" @() $null $false @() $true
+    Test-SourceExample '81_numeric_conversion' "42`n23`nOut of range" @() $null $false @() $true
+    Test-SourceExample '82_conversion_matrix' "42`n42`n42`n1.5`n2`ntrue`nInvalid number`nCaught conversion error`ntrue" @() $null $false @() $true
+    Test-SourceExample '83_object_casts' "Smart local: Rex`nSmart parameter: Rex`nExplicit cast: Rex`nInterface: Rex`ntrue`nInvalid cast`nAfter removal: expired`nRetested: cat`nCat: not a dog" @() $null $false @() $true
+    Test-SourceExample '91_static_collections' "tea: 12`ntrue`ncoffee: true" @() $null $false @() $true
     Test-SourceExample '59_inventory_report' "Stock:`ntea`n3`ncoffee`n5`nReorder:`ntea`nRejected delivery:`n-1" @() $null $false @() $true
     Test-SourceExample '60_order_invoice' "tea`n500`ncoffee`n375`nSubtotal in cents:`n875`nTotal in cents:`n1000`nInvalid order line:`ninvalid" @() $null $false @() $true
 
@@ -146,6 +166,57 @@ try {
         try {
             Test-SourceExample '61_filesystem_read' "4`n86`n33`ntrue`n0" @() $null $false @() $true 'reader'
         } finally { Pop-Location }
+        Push-Location (Join-Path $dir '84_filesystem_text')
+        try {
+            Test-SourceExample '84_filesystem_text' "Hello, Vo4!`ntrue`nlimit" @() $null $false @() $true 'demo'
+        } finally { Pop-Location }
+        Push-Location (Join-Path $dir '85_filesystem_write_text')
+        try {
+            Test-SourceExample '85_filesystem_write_text' 'Hello, Vo4!' @() $null $false @() $true 'demo'
+            if ([IO.File]::ReadAllText((Join-Path (Get-Location) 'vo4-write-text-example.txt')) -cne 'Hello, Vo4!') {
+                throw 'Text write example produced incorrect file contents'
+            }
+        } finally { Pop-Location }
+        Push-Location (Join-Path $dir '87_filesystem_save_text')
+        try {
+            Test-SourceExample '87_filesystem_save_text' 'Saved safely' @() $null $false @() $true 'demo'
+            if ([IO.File]::ReadAllText((Join-Path (Get-Location) 'vo4-save-text-example.txt')) -cne 'Saved safely') {
+                throw 'Text save example produced incorrect file contents'
+            }
+        } finally { Pop-Location }
+        $binaryFolder = Join-Path $dir '86_binary_files'
+        $binaryOutput = Join-Path $binaryFolder 'vo4-binary-example.bin'
+        Push-Location $binaryFolder
+        try {
+            Test-SourceExample '86_binary_files' "4`n4`n0`n255`n65`n128" @() $null $false @() $true 'demo' 'vo4-binary-example.bin'
+            $bytes = [IO.File]::ReadAllBytes($binaryOutput)
+            if ([Convert]::ToBase64String($bytes) -cne [Convert]::ToBase64String([byte[]]@(0, 255, 65, 128))) {
+                throw 'Binary example produced incorrect file contents'
+            }
+            $probe = Join-Path $binaryFolder 'allocation.exe'
+            foreach ($case in @(
+                @{ Fault = 'short-write'; Output = "3`nShort write" },
+                @{ Fault = 'zero-write'; Output = "0`nShort write" },
+                @{ Fault = 'short-read'; Output = "4`n1`n0`nShort read" }
+            )) {
+                Reset-ExampleOutput $binaryOutput
+                $env:VO4_FS_FAULT = $case.Fault
+                $result = Invoke-Captured $probe @()
+                if ($result.Status -ne 0 -or $result.Text -cne $case.Output) {
+                    throw "Binary example $($case.Fault) handling failed: $($result.Text)"
+                }
+            }
+            Remove-Item Env:\VO4_FS_FAULT -ErrorAction SilentlyContinue
+            [IO.File]::WriteAllBytes($binaryOutput, [byte[]]@(7))
+            $result = Invoke-Captured $probe @()
+            $bytes = [IO.File]::ReadAllBytes($binaryOutput)
+            if ($result.Status -ne 0 -or $result.Text -cne "open`n80" -or $bytes.Length -ne 1 -or $bytes[0] -ne 7) {
+                throw "Binary example did not protect an existing file: $($result.Text)"
+            }
+        } finally {
+            Remove-Item Env:\VO4_FS_FAULT -ErrorAction SilentlyContinue
+            Pop-Location
+        }
         Push-Location (Join-Path $dir '62_filesystem_errors')
         try {
             Test-SourceExample '62_filesystem_errors' "0`nopen`nfalse`noffset`ntype" @() $null $false @() $true 'errors'
@@ -212,7 +283,7 @@ try {
     Push-Location $app
     try { Require-Command $Compiler @('build') } finally { Pop-Location }
     Require-Output (Join-Path $app 'build\nativeapp.exe') '42'
-    Write-Output 'PASS examples 49-77'
+    Write-Output 'PASS examples 49-77, 81-87, and 91'
 } finally {
     Remove-Item -LiteralPath $dir -Recurse -Force
 }

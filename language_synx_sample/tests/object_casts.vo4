@@ -1,0 +1,106 @@
+interface Named { int64 id(); }
+interface Reader<T : value> { T read(); }
+
+class Animal {}
+class Dog extends Animal implements Named {
+    int64 v_number;
+    int64 id() { return this?.v_number ?? -1; }
+}
+class Puppy extends Dog {}
+class Cat extends Animal {}
+class Holder { Dog e_dog; }
+class Box<T : object> extends Animal implements Named {
+    int64 id() { return 9; }
+}
+class IntegerReader implements Reader<int64> {
+    int64 read() { return 10; }
+}
+class Matcher<T : object> {
+    bool matches(Animal w_animal) { return (w_animal as? T) != null; }
+}
+
+int64 indexOnce() {
+    print("index");
+    return 0;
+}
+
+bool matchesDog<T : object>(T w_animal) {
+    return (w_animal as? Dog) != null;
+}
+
+bool matchesSelf<T : object>(T w_animal) {
+    return (w_animal as? T) != null;
+}
+
+int64 readDog(Dog w_dog) {
+    return w_dog?.v_number ?? -1;
+}
+
+bool seesNamed(Animal w_animal) {
+    return (w_animal as? Named) != null;
+}
+
+void main() {
+    Puppy s_puppy = new Puppy();
+    s_puppy.v_number = 7;
+    Animal w_animal = s_puppy;
+    Dog w_dog = w_animal as? Dog;
+    print(w_dog?.v_number == 7);
+    print((w_animal as Dog)?.v_number == 7);
+    print(w_animal as? Dog?.v_number == 7);
+    print((s_puppy as? Animal as? Puppy)?.v_number == 7);
+    print((w_animal as? Named)?.id() == 7);
+    Named w_named = w_animal as Named;
+    print((w_named as? Dog)?.v_number == 7);
+    print((w_named as? Cat) == null);
+    print(readDog(w_animal as Dog) == 7);
+    print(seesNamed(w_animal));
+    Matcher<Dog> s_dogMatcher = new Matcher<Dog>();
+    Matcher<Cat> s_catMatcher = new Matcher<Cat>();
+    print(s_dogMatcher.matches(w_animal) && s_catMatcher.matches(w_animal) == false);
+    print(matchesDog<Animal>(w_animal));
+    print(matchesSelf<Animal>(w_animal));
+
+    Cat s_cat = new Cat();
+    Animal w_cat = s_cat;
+    print((w_cat as? Dog) == null);
+    print(w_cat as? Dog == null);
+    print((null as? Dog) == null);
+    try { Dog w_mismatch = w_cat as Dog; }
+    catch (InvalidCastException v_mismatchError) { print("mismatch"); }
+    try { Dog w_null = null as Dog; }
+    catch (InvalidCastException v_nullError) { print("null"); }
+
+    Holder s_holder = new Holder();
+    s_holder.e_dog = new Dog();
+    s_holder.e_dog?.v_number = 12;
+    Dog w_embedded = s_holder.e_dog as Dog;
+    print(w_embedded?.v_number == 12);
+    s_holder.e_dog = null;
+    print(w_embedded == null);
+
+    List<weak Animal> s_animals = new List<weak Animal>();
+    s_animals.add(s_puppy);
+    print((s_animals[indexOnce()] as? Dog)?.v_number == 7);
+
+    Animal w_expired;
+    Dog w_result;
+    {
+        Dog s_temporary = new Dog();
+        w_expired = s_temporary;
+        w_result = w_expired as Dog;
+    }
+    print(w_result == null && (w_expired as? Dog) == null);
+    try { Dog w_old = w_expired as Dog; }
+    catch (InvalidCastException v_expiredError) { print("expired"); }
+
+    Box<Dog> s_box = new Box<Dog>();
+    Named w_box = s_box;
+    print(seesNamed(s_box));
+    print((w_box as? Box<Dog>) != null);
+    print((w_box as? Box<Cat>) == null);
+    print((s_box as? Named)?.id() == 9);
+    IntegerReader s_reader = new IntegerReader();
+    print((s_reader as? Reader<int64>)?.read() == 10);
+    print((s_reader as? Reader<string>) == null);
+}

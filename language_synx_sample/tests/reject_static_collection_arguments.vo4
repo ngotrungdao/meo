@@ -1,0 +1,2 @@
+class Registry { static List<string> s_names = new List<string>(1); }
+void main() {}

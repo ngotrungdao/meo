@@ -92,10 +92,30 @@ try {
         & (Join-Path $PSScriptRoot 'native_integer_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'native_resource_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'native_string_tests.ps1') -Compiler $compiler -Tcc $tcc
+        & (Join-Path $PSScriptRoot 'utf8_streaming_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'flags_tests.ps1') -Compiler $compiler
         & (Join-Path $PSScriptRoot 'filesystem_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'console_input_tests.ps1') -Compiler $compiler -Tcc $tcc
+        & (Join-Path $PSScriptRoot 'process_arguments_tests.ps1') -Compiler $compiler -Tcc $tcc
+        & (Join-Path $PSScriptRoot 'cli_status_tests.ps1') -Compiler $compiler -Tcc $tcc
+        & $compiler '--emit-c' (Join-Path $PSScriptRoot 'numeric_conversions.vo4') 'program.c'
+        if ($LASTEXITCODE) { throw 'Numeric conversion probe emission failed' }
+        $probeFiles += 'numeric-conversion-probe.exe'
+        & $tcc '-std=c99' '-I' $scratchPath '-o' 'numeric-conversion-probe.exe' `
+            (Join-Path $PSScriptRoot 'numeric_conversion_probe.c')
+        if ($LASTEXITCODE) { throw 'Numeric conversion probe build failed' }
+        Invoke-CheckedProgram (Join-Path $scratchPath 'numeric-conversion-probe.exe') @() 0 `
+            'PASS numeric conversion boundaries and rounding modes'
+        Write-Output 'PASS numeric conversion boundaries and rounding modes'
+        $localeProbe = Invoke-Captured (Join-Path $scratchPath 'numeric-conversion-probe.exe') @('locale')
+        if ($localeProbe.Status -ne 0 -or $localeProbe.Text -cnotin @(
+                'PASS numeric conversion boundaries and rounding modes', 'SKIP comma-decimal locale unavailable')) {
+            throw "Numeric conversion locale probe failed: $($localeProbe.Text)"
+        }
+        if ($localeProbe.Text -like 'SKIP*') { Write-Output $localeProbe.Text }
+        else { Write-Output 'PASS locale-independent float formatting and parsing' }
         & (Join-Path $PSScriptRoot 'filesystem_write_tests.ps1') -Compiler $compiler -Tcc $tcc
+        & (Join-Path $PSScriptRoot 'filesystem_save_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'filesystem_mutation_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'filesystem_directory_tests.ps1') -Compiler $compiler -Tcc $tcc
         & (Join-Path $PSScriptRoot 'filesystem_removal_tests.ps1') -Compiler $compiler -Tcc $tcc
@@ -109,6 +129,10 @@ try {
             @{ Name = 'flags_basic'; Status = 0; Output = ((@('true') * 4 + @('11','12') + @('true') * 17 + @('invalid','true')) -join "`n") },
             @{ Name = 'enums_exception'; Status = 0; Output = 'true' },
             @{ Name = 'switch_basic'; Status = 0; Output = "true`nsubject evaluated once`ntrue`ngreen`ntrue`ntrue`ntrue`ntrue`ntrue`ntrue`ntrue" },
+            @{ Name = 'object_casts'; Status = 0; Output = ((@('true') * 15 + @('mismatch','null') + @('true') * 2 + @('index') + @('true') * 2 + @('expired') + @('true') * 6) -join "`n"); AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'object_type_tests'; Status = 0; Output = ((@('true') * 10 + @('index','true','false') + @('true') * 5) -join "`n"); AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'object_type_test_noalloc'; Status = 0; Output = "true`ntrue"; NoAllocations = $true; RuntimeValidation = $true },
+            @{ Name = 'smart_casts'; Status = 0; Output = "dog`ndog`ndog`ndog`ndog`ndog`nother`ndog`ndog`ndog`ntrue`ntrue`nexpired`ntrue"; AllocationLimit = 128; RuntimeValidation = $true },
             @{ Name = 'switch_nested'; Status = 0; Output = "order:42`nchanged`nhome" },
             @{ Name = 'exception_basic'; Status = 0; Output = "7`nproblem`nfinally" },
             @{ Name = 'exception_catch_all'; Status = 0; Output = 'universal catch' },
@@ -120,6 +144,11 @@ try {
             @{ Name = 'exception_rethrow'; Status = 0; Output = '12' },
             @{ Name = 'callable_values'; Status = 0; Output = "42`n42`n30`n30`n-1`n11`n-1`n12"; RuntimeValidation = $true },
             @{ Name = 'static_members'; Status = 0; Output = "root`nroot!`n41`n41`n2`n1`ntrue`ntrue"; RuntimeValidation = $true },
+            @{ Name = 'static_collections'; Status = 0; Output = ((@('true') * 26) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'static_collections_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true; AllocationLimit = 64; RuntimeValidation = $true },
+            @{ Name = 'generic_static_collection_ownership'; Status = 0; Output = ((@('true') * 17) -join "`n"); AllocationLimit = 512; RuntimeValidation = $true },
+            @{ Name = 'generic_static_collections_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'static_collection_modules'; Sources = @('static_collection_modules\app\main.vo4'); Status = 0; Output = ((@('true') * 3) -join "`n"); AllocationLimit = 64; RuntimeValidation = $true },
             @{ Name = 'static_initializer_cycle'; Status = 1; Output = 'VO4 static property initialization cycle: Registry.s_root' },
             @{ Name = 'static_initializer_failure'; Status = 1; Output = "13`nVO4 static property initialization previously failed: Registry.s_root"; Unordered = $true },
             @{ Name = 'weak_lifetime'; Status = 0; Output = "10`n10`nnull`ntrue`n99`n10" },
@@ -311,6 +340,13 @@ try {
             @{ Name = 'string_fault'; Status = 1; Output = 'VO4 integer arithmetic error' },
             @{ Name = 'string_operations'; Status = 0; Output = (@(("Ch{0}o B{1}nh" -f [char]0xe0, [char]0xec), 'true', 'true', 'true', 'false', '5', '4', '2', '4', '1', 'true', 'true', 'true', '0', '0', 'Hello', 'true', 'bba', ("|B|{0}|n|h|" -f [char]0xec), 'x', 'keep', 'trim', '117', ("Ch{0}o B{1}nh!!!" -f [char]0xe0, [char]0xec), 'true', 'true', '4') -join "`n") },
             @{ Name = 'string_queries'; Status = 0; Output = "true`ntrue`ntrue`n5`n4"; NoAllocations = $true },
+            @{ Name = 'string_parse_int64'; Status = 0; Output = ((@('true') * 18) -join "`n"); NoAllocations = $true },
+            @{ Name = 'string_parse_int64_temporary'; Status = 0; Output = ((@('true') * 4) -join "`n") },
+            @{ Name = 'numeric_conversions'; Status = 0; Output = ((@('true') * 25) -join "`n"); NoAllocations = $true },
+            @{ Name = 'numeric_conversion_temporary'; Status = 0; Output = "number`ntrue`nmeasurement`ntrue" },
+            @{ Name = 'conversion_matrix'; Status = 0; Output = ((@('input evaluated','true','value evaluated','true','true','true','integer error','true','true','true','boolean error') + @('true') * 6 + @('float error') + @('true') * 6 + @('narrowing error') + @('true') * 3) -join "`n") },
+            @{ Name = 'conversion_parse_noalloc'; Status = 0; Output = ((@('true') * 6) -join "`n"); NoAllocations = $true },
+            @{ Name = 'float_formatting'; Status = 0; Output = ((@('1.40129846e-45') * 3 + @('true') + @('1.7976931348623157e+308') * 3 + @('true','true','true','-0') + @('true') * 4) -join "`n") },
             @{ Name = 'string_search_and_transform'; Status = 0; Output = (@('1', '7', '-1', '-1', '0', '11', 'true', 'false', 'false', 'true', 'false', 'false', '12', '2', '1', '-1', '1', '0', 'true', 'true', 'true', 'true', 'true', 'true', 'true', 'true', 'bbaa', 'aaaa', 'bbbb', 'true', 'true', '|', 'true', 'true', '12', '24') -join "`n") },
             @{ Name = 'string_repeat_fault'; Status = 1; Output = 'VO4 string repeat count must be nonnegative' },
             @{ Name = 'unicode_case'; Status = 0; Output = ((@('true') * 24) -join "`n") },
@@ -337,7 +373,7 @@ try {
             @{ Name = 'struct_method_snapshot'; Status = 0; Output = "6`n52" },
             @{ Name = 'struct_constructor_fault'; Status = 1; Output = 'VO4 integer arithmetic error' },
             @{ Name = 'multifile'; Sources = @('multifile/main.vo4', 'multifile/library.vo4'); Status = 0; Output = "4`n9`n4`n3`n2`n123`ntrue`nfalse`n10`n10" },
-            @{ Name = 'modules'; Sources = @('modules/app/main.vo4'); Status = 0; Output = "42`n11`n20`n9`n42`nvalue:8" },
+            @{ Name = 'modules'; Sources = @('modules/app/main.vo4'); Status = 0; Output = "42`n11`n20`n9`n42`ntrue`ntrue`nvalue:8" },
             @{ Name = 'import_styles'; Sources = @('modules/import_styles/main.vo4'); Status = 0; Output = "19`n42`n42`n8`nvalue:10`n30" },
             @{ Name = 'recursive_cleanup'; Status = 1; Output = 'VO4 integer arithmetic error' },
             @{ Name = 'list_bounds_fault'; Status = 1; Output = 'VO4 list index out of bounds' },
@@ -621,6 +657,8 @@ try {
             reject_generic_object_struct = "struct 'Point' is a value and cannot be used as an object reference"
             reject_generic_object_null = "cannot infer type arguments for 'expired'"
             reject_generic_object_conflict = "conflicting inferred class types Note and Other for 'absent'"
+            reject_generic_weak_list_value = 'collection object type must be a class'
+            reject_generic_embed_map_value = 'collection object type must be a class'
             reject_map_key = "type 'Point' is not a supported map key"
             reject_weak_map_value_type = "expected weak reference to 'Note', got 'Other'"
             reject_weak_key_map_mismatch = "expected weak reference to 'Item', got 'Other'"
@@ -637,6 +675,8 @@ try {
             reject_instance_static_method = "static method 'value' must be called on its class"
             reject_class_instance_method = "instance method 'value' requires an object receiver"
             reject_static_strong_reassignment = "cannot reassign static strong property 's_root'"
+            reject_static_collection_arguments = 'this constructor expects no arguments'
+            reject_static_collection_reassignment = "cannot reassign static strong property 's_names'"
             reject_static_virtual_method = 'static methods cannot be abstract, virtual, or overrides'
             reject_set_element_type = "type 'float64' is not a supported set element"
             reject_weak_set_mismatch = "expected weak reference to 'Item', got 'Other'"
@@ -654,6 +694,26 @@ try {
             reject_embedded_add_existing = 'embedded list add expects new Note(...)'
             reject_embedded_add_wrong_class = "embedded list add requires a constructor for 'Note'"
             reject_nullable_string_method = 'expected non-null string, got nullable string'
+            reject_parse_int64_nullable = 'expected non-null int64, got nullable int64'
+            reject_numeric_conversion_nullable = 'expected non-null int64, got nullable int64'
+            reject_numeric_conversion_float32 = 'expected float64, got float32'
+            reject_numeric_conversion_wrong_type = 'expected int64, got float64'
+            reject_numeric_conversion_argument = "numeric conversion 'toFloat64' uses '.' and takes no arguments"
+            reject_numeric_conversion_nullable_receiver = 'expected non-null float64, got nullable float64'
+            reject_cast_value_source = 'expected a managed object reference'
+            reject_cast_list_source = 'cast source must be a class or interface reference'
+            reject_cast_value_target = "struct 'Record' is a value and cannot be used as an object reference"
+            reject_cast_owner_escape = "constructor 'this' cannot escape"
+            reject_cast_assignment = "expected weak reference to 'Cat', got 'Dog'"
+            reject_type_test_value_source = 'expected a managed object reference'
+            reject_type_test_list_source = 'type test source must be a class or interface reference'
+            reject_type_test_value_target = "struct 'Record' is a value and cannot be used as an object reference"
+            reject_smart_after_assignment = "class 'Animal' has no method 'name'"
+            reject_smart_after_branch = "class 'Animal' has no method 'name'"
+            reject_smart_loop_assignment = "class 'Animal' has no method 'name'"
+            reject_smart_outside_if = "class 'Animal' has no method 'name'"
+            reject_smart_try_assignment = "class 'Animal' has no method 'name'"
+            reject_smart_switch_assignment = "class 'Animal' has no method 'name'"
             reject_string_method_arity = "string method 'replaceAll' expects 2 argument(s)"
             reject_string_repeat_type = 'expected int64, got string'
             reject_weak_list_element = "expected weak reference to 'Item', got 'Other'"

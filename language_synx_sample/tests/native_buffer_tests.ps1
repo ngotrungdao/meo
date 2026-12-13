@@ -9,6 +9,7 @@ $provider = Join-Path $dir 'api.c'
 $object = Join-Path $dir 'api.o'
 $archive = Join-Path $dir 'api.a'
 $probe = Join-Path $dir 'allocation.exe'
+$probes = @($probe)
 
 function Require-Tcc($arguments) {
     $result = Invoke-Captured $Tcc $arguments
@@ -187,7 +188,11 @@ try {
         @{ Code = 'NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[0] = -1;'; Error = 'byte out of range' },
         @{ Code = 'NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[0] = 256;'; Error = 'byte out of range' }
     )
+    $faultNumber = 0
     foreach ($fault in $faults) {
+        $faultNumber++
+        $probe = Join-Path $dir "fault-$faultNumber.exe"
+        $probes += $probe
         [IO.File]::WriteAllText($source, "void main() { $($fault.Code) }")
         $result = Invoke-Captured $Compiler @('--emit-c', $source, $output)
         if ($result.Status -ne 0) { throw "Buffer fault fixture failed to compile: $($result.Text)" }
@@ -219,7 +224,7 @@ try {
     }
     Write-Output "PASS native buffers (including $($failure - 1) allocation failures)"
 } finally {
-    foreach ($path in @($source, $output, $exe, $header, $provider, $object, $archive, $probe)) {
+    foreach ($path in (@($source, $output, $exe, $header, $provider, $object, $archive) + $probes)) {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
     }
     Remove-Item -LiteralPath $dir

@@ -282,6 +282,12 @@ int main(int argc, char **argv) {
     return probe_managed_struct_copy();
 #else
     int status = sample_main();
+#ifdef UTF8_STREAM_BOUND_PROBE
+    if (!status && peak_live_bytes > 2048) {
+        fprintf(stderr, "streaming UTF-8 exceeded bounded memory: %zu bytes\n", peak_live_bytes);
+        return 95;
+    }
+#endif
 #ifdef COLLECTION_REPLACEMENT_PROBE
     if (!status && replacement_phase != 4) {
         fputs("missing collection replacement checkpoint\n", stderr);

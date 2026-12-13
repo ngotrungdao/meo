@@ -1,0 +1,59 @@
+interface Named { string name(); }
+
+class Animal {}
+class Dog extends Animal implements Named {
+    string name() { return "Rex"; }
+}
+class Cat extends Animal {}
+class Kennel { Dog e_dog; }
+
+string describe(Animal w_animal) {
+    if (w_animal is Dog) {
+        return w_animal?.name() ?? "expired";
+    }
+    return "not a dog";
+}
+
+void removeDog(Kennel w_kennel) {
+    w_kennel?.e_dog = null;
+}
+
+void main() {
+    Dog s_dog = new Dog();
+    Animal w_animal = s_dog;
+    if (w_animal is Dog) {
+        print(`Smart local: ${w_animal?.name() ?? "expired"}`);
+    }
+    print(`Smart parameter: ${describe(s_dog)}`);
+
+    Dog w_dog = w_animal as? Dog;
+    print(`Explicit cast: ${w_dog?.name() ?? "not a dog"}`);
+
+    Named w_named = w_animal as Named;
+    print(`Interface: ${w_named?.name() ?? "expired"}`);
+
+    Cat w_cat = w_animal as? Cat;
+    print(w_cat == null);
+    try {
+        Cat w_required = w_animal as Cat;
+    } catch (InvalidCastException v_error) {
+        print("Invalid cast");
+    }
+
+    Kennel s_kennel = new Kennel();
+    s_kennel.e_dog = new Dog();
+    Animal w_pet = s_kennel.e_dog;
+    if (w_pet is Dog) {
+        removeDog(s_kennel);
+        print(`After removal: ${w_pet?.name() ?? "expired"}`);
+    }
+
+    Cat s_cat = new Cat();
+    if (w_animal is Dog) {
+        w_animal = s_cat;
+        if (w_animal is Cat) {
+            print("Retested: cat");
+        }
+    }
+    print(`Cat: ${describe(s_cat)}`);
+}

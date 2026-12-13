@@ -1,0 +1,5 @@
+class Dog {}
+void main() {
+    List<weak Dog> s_dogs = new List<weak Dog>();
+    Dog w_dog = s_dogs as? Dog;
+}

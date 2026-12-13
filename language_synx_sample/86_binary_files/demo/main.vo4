@@ -1,0 +1,35 @@
+module demo;
+import builtin.filesystem as fs;
+
+void main() {
+    try {
+        NativeBuffer s_bytes = new NativeBuffer(4);
+        s_bytes[0] = 0;
+        s_bytes[1] = 255;
+        s_bytes[2] = 65;
+        s_bytes[3] = 128;
+
+        fs.createFile("vo4-binary-example.bin");
+        int64 v_written = fs.writeAt("vo4-binary-example.bin", s_bytes, 4, 0);
+        print(v_written);
+        if (v_written != 4) {
+            print("Short write");
+            return;
+        }
+
+        NativeBuffer s_read = new NativeBuffer(4);
+        int64 v_count = fs.readAt("vo4-binary-example.bin", s_read, 0);
+        print(v_count);
+        int64 v_index = 0;
+        while (v_index < v_count) {
+            print(s_read[v_index]);
+            v_index = v_index + 1;
+        }
+        if (v_count != 4) {
+            print("Short read");
+        }
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}
