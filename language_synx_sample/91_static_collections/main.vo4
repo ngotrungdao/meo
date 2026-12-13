@@ -19,6 +19,17 @@ class Catalog<T : object> {
     static Map<string, embed T> s_products = new Map<string, embed T>();
     static List<weak T> s_featured = new List<weak T>();
     static Set<embed T> s_samples = new Set<embed T>();
+    static Set<weak T> s_observers = new Set<weak T>();
+}
+
+int64 productCount<T : object>(Map<string, embed T> w_products) {
+    return w_products?.count() ?? 0;
+}
+
+class CollectionStats {
+    static int64 observerCount<T : object>(Set<weak T> w_observers) {
+        return w_observers?.count() ?? 0;
+    }
 }
 
 void main() {
@@ -31,5 +42,9 @@ void main() {
     Product w_coffee = Catalog<Product>.s_products["coffee"];
     Catalog<Product>.s_featured.add(w_coffee);
     Catalog<Product>.s_samples.add(new Product("sample"));
+    Catalog<Product>.s_observers.add(w_coffee);
     print(`${w_coffee?.v_name ?? ""}: ${Catalog<Product>.s_featured.count() == 1 && Catalog<Product>.s_samples.count() == 1}`);
+    print(`Counts: ${productCount(Catalog<Product>.s_products)}, ${CollectionStats.observerCount<Product>(Catalog<Product>.s_observers)}`);
+    Catalog<Product>.s_products.remove("coffee");
+    print(`Removed observation: ${w_coffee == null && Catalog<Product>.s_observers.isEmpty() && Catalog<Product>.s_featured.isEmpty()}`);
 }

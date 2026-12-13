@@ -1,0 +1,64 @@
+alias Reader = int64 Function();
+struct Holder { Reader v_read; }
+struct Snapshot { string v_text; Holder? v_holder; }
+int64 answer() { return 42; }
+
+class Runner {
+    static Snapshot? v_saved;
+    Reader e_read;
+
+    static void install(Runner w_runner, Snapshot? v_snapshot) {
+        Runner.v_saved = v_snapshot;
+        w_runner?.e_read.create(() {
+            Snapshot v_copy = v_snapshot ?? Snapshot("missing", null);
+            Holder v_holder = v_copy.v_holder ?? Holder(answer);
+            Reader v_callback = v_holder.v_read;
+            return v_callback() ?? -1;
+        });
+    }
+
+    int64 read() { return this?.e_read?.() ?? -1; }
+}
+
+void main() {
+    Holder? v_holder = Holder(answer);
+    Holder v_copy = v_holder ?? Holder(answer);
+    Reader v_read = v_copy.v_read;
+    print((v_read() ?? -1) == 42);
+    v_holder = null;
+    print((v_read() ?? -1) == 42);
+    Holder? v_expired;
+    {
+        int64 v_number = 11;
+        Reader s_local = () { return v_number; };
+        v_expired = Holder(s_local);
+    }
+    Holder v_observed = v_expired ?? Holder(answer);
+    Reader v_expiredRead = v_observed.v_read;
+    print((v_expiredRead() ?? -1) == -1);
+
+    Runner s_runner = new Runner();
+    {
+        int64 v_nextNumber = 23;
+        Reader s_nextLocal = () { return v_nextNumber; };
+        Snapshot? v_snapshot = Snapshot(`captured snapshot ${123}`, Holder(s_nextLocal));
+        Runner.install(s_runner, v_snapshot);
+        v_snapshot = null;
+        print(s_runner.read() == 23);
+        switch (Runner.v_saved) {
+            case Snapshot(v_liveText, Holder(v_liveCallback)):
+                print(v_liveText == "captured snapshot 123" && (v_liveCallback() ?? -1) == 23);
+            default: print(false);
+        }
+    }
+    print(s_runner.read() == -1);
+    Snapshot v_saved = Runner.v_saved ?? Snapshot("missing", null);
+    print(v_saved.v_text == "captured snapshot 123");
+    switch (Runner.v_saved) {
+        case Snapshot(v_text, Holder(v_callback)):
+            print(v_text == "captured snapshot 123" && (v_callback() ?? -1) == -1);
+        default: print(false);
+    }
+    Runner.v_saved = null;
+    print(s_runner.read() == -1);
+}

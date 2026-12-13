@@ -34,10 +34,12 @@ MapType *map_type(int id) {
 }
 
 int map_key_supported(Type type) {
+    if (has_nullable_storage(type))
+        return map_key_supported(base_value_type(type));
     if (type == INTEGER || type == BOOL || type == TEXT)
         return 1;
     StructType *structure = struct_for_type(type);
-    if (!structure || structure->callable_type)
+    if (!structure || structure->callable_type || structure->exception_type)
         return 0;
     for (Binding *field = structure->fields; field; field = field->next)
         if (!map_key_supported(field->type))
@@ -191,7 +193,7 @@ int has_nullable_storage(Type type) {
         return 1;
     if (type <= -FIRST_STRUCT) {
         StructType *structure = struct_for_type(-type);
-        return structure && structure->enum_type;
+        return structure != NULL;
     }
     return 0;
 }
@@ -206,7 +208,7 @@ Type nullable_type(Type type) {
     if (type >= INTEGER && type <= TEXT)
         return type - INTEGER + NULL_INTEGER;
     StructType *structure = struct_for_type(type);
-    return structure && structure->enum_type ? -type : INVALID;
+    return structure && !structure->exception_type && !structure->callable_type ? -type : INVALID;
 }
 
 Type type_of(const char *text) {
@@ -503,7 +505,7 @@ Binding *resolve_field(Expression *e) {
         }
     }
     Binding *owner = lookup_binding(e->left);
-    StructType *structure = struct_for_type(owner ? owner->type : hint(e->left));
+    StructType *structure = struct_for_type(base_value_type(owner ? owner->type : hint(e->left)));
     if (structure) {
         if (e->weak_access)
             fail("struct fields use '.'");
@@ -611,7 +613,7 @@ Type hint(Expression *e) {
             return INTEGER;
         if (list_type < 0)
             return base_value_type(map_type(list_type)->value);
-        return list_type >= LIST_VALUE_BASE ? base_value_type(list_type - LIST_VALUE_BASE) :
+        return list_type >= LIST_VALUE_BASE ? base_value_type(list_element_type(list_type)) :
                list_type == LIST_WEAK ? WEAK : EMBEDDED;
     }
     case METHOD: {
@@ -697,7 +699,7 @@ Type hint(Expression *e) {
             return common;
         if (receiver->list_type == LIST_WEAK && equal(e->token.text, "removeExpired"))
             return INTEGER;
-        if (receiver->list_type == LIST_VALUE_BASE + TEXT && equal(e->token.text, "join"))
+        if (receiver->list_type == value_list_type(TEXT) && equal(e->token.text, "join"))
             return TEXT;
         if (receiver->list_type && (equal(e->token.text, "contains") || equal(e->token.text, "remove")))
             return BOOL;
@@ -776,7 +778,7 @@ int has_fractional_literal(Expression *e) {
 static void validate_parameters(Function *function) {
     if (function->generic_template)
         return;
-    StructType *result = struct_for_type(function->type);
+    StructType *result = struct_for_type(base_value_type(function->type));
     if (result && result->exception_type) {
         locate(function->name);
         fail("functions cannot return exception values");
@@ -784,7 +786,7 @@ static void validate_parameters(Function *function) {
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
         if (parameter->type == VOID)
             fail("parameter '%s' cannot have type void", parameter->name);
-        StructType *parameter_type = struct_for_type(parameter->type);
+        StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
         if (parameter_type && parameter_type->exception_type) {
             locate(function->name);
             fail("functions cannot accept exception values");
@@ -955,8 +957,8 @@ static void validate_structs(void) {
             Type result = base_value_type(structure->callable_result);
             StructType *result_type = struct_for_type(result);
             if (structure->callable_result != VOID &&
-                (structure->callable_result < INTEGER ||
-                 (structure->callable_result > TEXT && !result_type) ||
+                (result < INTEGER ||
+                 (result > TEXT && !result_type) ||
                  (result_type && result_type->exception_type)))
                 fail("callable '%s' must return void or a value type",
                      structure->name.text);
@@ -967,8 +969,9 @@ static void validate_structs(void) {
                     require_visible(parameter->class_name, parameter->class_type->exported);
                 } else {
                     StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
-                    if (parameter->type < INTEGER ||
-                        (parameter->type > TEXT && !parameter_type) ||
+                    Type type = base_value_type(parameter->type);
+                    if (type < INTEGER ||
+                        (type > TEXT && !parameter_type) ||
                         (parameter_type && parameter_type->exception_type))
                         fail("callable '%s' parameters must be value types or weak object references",
                              structure->name.text);
@@ -1011,7 +1014,7 @@ static void validate_structs(void) {
                 continue;
             int unresolved = 0;
             for (Binding *field = structure->fields; field; field = field->next) {
-                StructType *dependency = struct_for_type(field->type);
+                StructType *dependency = struct_for_type(base_value_type(field->type));
                 if (dependency && !dependency->ordered) {
                     unresolved = 1;
                     break;
@@ -1030,7 +1033,7 @@ static void validate_structs(void) {
             }
             if (!unresolved) {
                 for (Binding *member = structure->fields; member; member = member->next) {
-                    StructType *nested = struct_for_type(member->type);
+                    StructType *nested = struct_for_type(base_value_type(member->type));
                     if (base_value_type(member->type) == TEXT || (nested && nested->managed))
                         structure->managed = 1;
                 }
@@ -1198,7 +1201,7 @@ static void validate_class_members(Class *class_type) {
                 fail("duplicate interface '%s'", link->name.text);
     }
     for (Binding *field = class_type->fields; field; field = field->next) {
-        StructType *field_type = struct_for_type(field->type);
+        StructType *field_type = struct_for_type(base_value_type(field->type));
         if (field_type && field_type->exception_type)
             fail("exception values cannot be stored in fields");
         field->declaring_class = class_type;
@@ -1210,7 +1213,7 @@ static void validate_class_members(Class *class_type) {
             fail("interface references must be weak");
     }
     for (Binding *field = class_type->static_fields; field; field = field->next) {
-        StructType *field_type = struct_for_type(field->type);
+        StructType *field_type = struct_for_type(base_value_type(field->type));
         if (field_type && field_type->exception_type)
             fail("exception values cannot be stored in static properties");
         field->declaring_class = class_type;

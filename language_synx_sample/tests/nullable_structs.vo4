@@ -1,0 +1,86 @@
+struct Point {
+    int64 v_x;
+    int64 v_y;
+}
+
+struct Label {
+    string v_text;
+}
+
+struct Container {
+    Label? v_label;
+}
+
+struct Pair<T : unmanaged> {
+    T v_item;
+}
+
+class Shared {
+    static Label? v_label;
+    static List<State?> s_states = new List<State?>();
+    Label? v_item;
+    static Label? echo(Label? v_value) { return v_value; }
+}
+
+enum State { First, Second }
+exception Problem { int64 v_code; }
+
+Label? identity(Label? v_value) { return v_value; }
+T genericIdentity<T : value>(T v_value) { return v_value; }
+int64 countKeys<T : hashable>(Set<T> w_items) { return w_items?.count() ?? -1; }
+void failAfter(Label? v_value) { throw Problem(7); }
+
+void main() {
+    Point? v_point;
+    print(v_point == null);
+    v_point = Point(1, 2);
+    print(v_point == Point(1, 2));
+    Point v_copy = v_point ?? Point(3, 4);
+    print(v_copy.v_x == 1 && v_copy.v_y == 2);
+    v_point = null;
+    print((v_point ?? Point(3, 4)).v_x == 3);
+    Label? v_label = Label(`a long string that requires an allocation: ${123}`);
+    Label? v_other = v_label;
+    v_label = null;
+    print((v_other ?? Label("missing")).v_text == "a long string that requires an allocation: 123");
+    Label? v_result = identity(v_other);
+    print(v_result == v_other);
+    Label? v_generic = genericIdentity(v_result);
+    print(v_generic == v_other);
+    Container v_container = Container(v_result);
+    Container v_containerCopy = v_container;
+    print(v_containerCopy.v_label == v_other);
+    v_container.v_label = null;
+    print(v_container.v_label == null && v_containerCopy.v_label == v_other);
+    Shared s_holder = new Shared();
+    s_holder.v_item = v_other;
+    Shared.v_label = s_holder.v_item;
+    print(Shared.v_label == v_other);
+    List<Label?> s_list = new List<Label?>();
+    s_list.add(null);
+    s_list.add(v_other);
+    print(s_list.count() == 2 && s_list[0] == null && s_list[1] == v_other);
+    int64 v_seen = 0;
+    for (Label? v_entry in s_list) {
+        if (v_entry == null || v_entry == v_other) { v_seen = v_seen + 1; }
+    }
+    print(v_seen == 2);
+    Map<Label?, Label?> s_map = new Map<Label?, Label?>();
+    s_map.insert(null, v_other);
+    s_map.insert(v_other, null);
+    print(s_map.containsKey(null) && s_map.containsKey(v_other) &&
+          s_map[v_other] == null && s_map[null] == v_other);
+    Set<Label?> s_set = new Set<Label?>();
+    s_set.add(null);
+    s_set.add(v_other);
+    print(s_set.contains(null) && s_set.contains(v_other) && countKeys(s_set) == 2);
+    print(Shared.echo(v_other) == v_other && Shared.echo(null) == null &&
+          genericIdentity<Label?>(null) == null);
+    Pair<Point?> v_pair = Pair<Point?>(Point(8, 9));
+    print((v_pair.v_item ?? Point(0, 0)).v_x == 8);
+    try { failAfter(v_other); }
+    catch (Problem v_problem) { print(v_problem.v_code == 7 && v_other != null); }
+    Shared.s_states.add(null);
+    Shared.s_states.add(State.Second);
+    print(Shared.s_states[0] == null && Shared.s_states[1] == State.Second);
+}

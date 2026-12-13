@@ -1,0 +1,4 @@
+module nullable_struct_lib;
+
+public struct Label { string v_text; }
+public Label? identity(Label? v_item) { return v_item; }

@@ -145,9 +145,27 @@ try {
             @{ Name = 'callable_values'; Status = 0; Output = "42`n42`n30`n30`n-1`n11`n-1`n12"; RuntimeValidation = $true },
             @{ Name = 'static_members'; Status = 0; Output = "root`nroot!`n41`n41`n2`n1`ntrue`ntrue"; RuntimeValidation = $true },
             @{ Name = 'static_collections'; Status = 0; Output = ((@('true') * 26) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'static_collection_relationships'; Status = 0; Output = ((@('true') * 19) -join "`n"); AllocationLimit = 512; RuntimeValidation = $true },
+            @{ Name = 'static_collection_relationships_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true; AllocationLimit = 128; RuntimeValidation = $true },
             @{ Name = 'static_collections_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true; AllocationLimit = 64; RuntimeValidation = $true },
             @{ Name = 'generic_static_collection_ownership'; Status = 0; Output = ((@('true') * 17) -join "`n"); AllocationLimit = 512; RuntimeValidation = $true },
             @{ Name = 'generic_static_collections_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'generic_collection_parameters'; Status = 0; Output = ((@('true') * 15) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'nullable_collection_keys'; Status = 0; Output = ((@('true') * 26) -join "`n"); AllocationLimit = 512; RuntimeValidation = $true },
+            @{ Name = 'nullable_structs'; Status = 0; Output = ((@('true') * 18) -join "`n"); AllocationLimit = 256; RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_callable'; Status = 0; Output = "true`ntrue"; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_weak_callable'; Status = 0; Output = ((@('true') * 9) -join "`n"); AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_generic'; Status = 0; Output = ((@('true') * 5) -join "`n"); RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_forward'; Status = 0; Output = "true`ntrue"; RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_switch'; Status = 0; Output = ((@('true') * 4) -join "`n"); RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_nested_switch'; Status = 0; Output = ((@('true') * 10) -join "`n"); AllocationLimit = 512; RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_static_collections'; Status = 0; Output = ((@('true') * 9) -join "`n"); AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'nullable_collection_keys_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'nullable_map_duplicate'; Status = 1; Output = 'VO4 duplicate map key'; SweepFaults = $true; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'generic_hashable_nullable'; Status = 0; Output = 'true'; RuntimeValidation = $true },
+            @{ Name = 'generic_hashable_nullable_enum'; Status = 0; Output = 'true'; RuntimeValidation = $true },
+            @{ Name = 'generic_hashable_nullable_struct'; Status = 0; Output = 'true'; RuntimeValidation = $true },
             @{ Name = 'static_collection_modules'; Sources = @('static_collection_modules\app\main.vo4'); Status = 0; Output = ((@('true') * 3) -join "`n"); AllocationLimit = 64; RuntimeValidation = $true },
             @{ Name = 'static_initializer_cycle'; Status = 1; Output = 'VO4 static property initialization cycle: Registry.s_root' },
             @{ Name = 'static_initializer_failure'; Status = 1; Output = "13`nVO4 static property initialization previously failed: Registry.s_root"; Unordered = $true },
@@ -316,6 +334,8 @@ try {
             @{ Name = 'generic_embedded_owner_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true },
             @{ Name = 'generic_string_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true },
             @{ Name = 'generic_modules'; Sources = @('modules/generic_app/main.vo4'); Status = 0; Output = "true`ntrue`ntrue`ntrue`ntrue" },
+            @{ Name = 'generic_collection_modules'; Sources = @('modules\generic_collection_app\main.vo4'); Status = 0; Output = "true`ntrue"; AllocationLimit = 128; RuntimeValidation = $true },
+            @{ Name = 'nullable_struct_modules'; Sources = @('modules\nullable_struct_app\main.vo4'); Status = 0; Output = "true`ntrue"; AllocationLimit = 128; RuntimeValidation = $true },
             @{ Name = 'generic_method_modules'; Sources = @('modules/generic_method_app/main.vo4'); Status = 0; Output = "module`n7`nitem:8`ngeneric`n9`nstruct" },
             @{ Name = 'generic_constraint_modules'; Sources = @('modules/generic_constraint_app/main.vo4'); Status = 0; Output = "5`ntrue`n14"; RuntimeValidation = $true },
             @{ Name = 'generic_named_bound_modules'; Sources = @('modules/generic_named_bound_app/main.vo4'); Status = 0; Output = "item:7`n5"; RuntimeValidation = $true },
@@ -587,10 +607,7 @@ try {
 
         $rejections = @{
             reject_hashable_float = "type argument for 'T' must be a hashable type"
-            reject_hashable_nullable = "type argument for 'T' must be a hashable type"
-            reject_hashable_nullable_enum = "type argument for 'T' must be a hashable type"
             reject_hashable_nested = "generic type argument 'Outer' must be a hashable type"
-            reject_hashable_inferred = "type argument for 'T' must be a hashable type"
             reject_hashable_object = "type argument for 'T' must be a hashable type"
             reject_hashable_callable = "type argument for 'T' must be a hashable type"
             reject_hashable_callable_explicit = "generic type argument 'Callback' must be a hashable type"
@@ -657,9 +674,28 @@ try {
             reject_generic_object_struct = "struct 'Point' is a value and cannot be used as an object reference"
             reject_generic_object_null = "cannot infer type arguments for 'expired'"
             reject_generic_object_conflict = "conflicting inferred class types Note and Other for 'absent'"
+            reject_generic_collection_ownership = 'generic collection argument has incompatible element ownership'
+            reject_generic_collection_conflict = "conflicting inferred class types Item and Other for 'inspect'"
+            reject_generic_collection_null_inference = "cannot infer type arguments for 'inspect'"
+            reject_generic_collection_interface = "method 'count' must be public and match interface 'Reader'"
+            reject_generic_collection_explicit = "expected weak reference to 'Item', got 'Other'"
+            reject_generic_collection_nested = 'generic collection argument has incompatible element type'
+            reject_nullable_struct_cycle = "recursive inline struct 'Recursive'"
+            reject_nullable_generic_struct_cycle = "recursive inline struct 'Box#1'"
+            reject_nullable_struct_key = "type 'Measurement?' is not a supported set element"
+            reject_nullable_struct_generic_key = "generic type argument 'Measurement' must be a hashable type"
+            reject_nullable_struct_nonnullable = 'expected non-null Point, got nullable Point'
+            reject_nullable_struct_exception = 'functions cannot return exception values'
+            reject_nullable_struct_class = 'only value types can be marked nullable'
+            reject_nullable_struct_collection_mismatch = 'weak reference requires a matching object or embedded-list type'
+            reject_nullable_struct_mutation = 'use a fallback before accessing a field or method of a nullable struct'
+            reject_nullable_struct_method = 'use a fallback before accessing a field or method of a nullable struct'
+            reject_nullable_struct_field = 'use a fallback before accessing a field of a nullable struct result'
             reject_generic_weak_list_value = 'collection object type must be a class'
             reject_generic_embed_map_value = 'collection object type must be a class'
             reject_map_key = "type 'Point' is not a supported map key"
+            reject_nullable_float_map_key = "type 'float64?' is not a supported map key"
+            reject_nullable_float_set = "type 'float64?' is not a supported set element"
             reject_weak_map_value_type = "expected weak reference to 'Note', got 'Other'"
             reject_weak_key_map_mismatch = "expected weak reference to 'Item', got 'Other'"
             reject_weak_key_map_embedded_value = 'embedded map insert expects a key and new Item(...)'
@@ -778,6 +814,9 @@ try {
             reject_switch_nonexhaustive = "non-exhaustive switch expression for enum 'State'"
             reject_switch_nested_type = 'struct pattern type does not match the switch value'
             reject_switch_nested_arity = "struct pattern for 'Inner' must bind all 2 field(s)"
+            reject_switch_nullable_nested_duplicate = 'duplicate switch pattern'
+            reject_switch_nullable_nested_unreachable = 'duplicate switch pattern'
+            reject_switch_nullable_nested_type = 'struct pattern type does not match the switch value'
             reject_generic_method_conflict = 'conflicting inferred types'
             reject_generic_method_nongeneric = "method 'get' is not generic"
             reject_generic_method_virtual = 'generic methods cannot be virtual, abstract, or overrides'

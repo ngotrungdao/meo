@@ -275,7 +275,7 @@ Weak handles stay within their owning isolate. Across a potentially invalidating
 
 * Struct methods/constructors supported; mutating methods inferred automatically (supersedes earlier explicit proposal). Direct mutable storage cannot suspend, switch, escape, relocate or be destroyed during access. Nonmutating snapshot methods may suspend. Default initialization and generated fieldwise constructor when no custom constructor; custom constructor cannot suspend/escape.
 
-* Struct equality fieldwise ignoring padding; IEEE float equality. No custom equality/order by default. Eligible map keys recursively exclude float and nullable fields.
+* Struct equality fieldwise ignoring padding; IEEE float equality. No custom equality/order by default. Eligible map keys recursively exclude floating-point fields, including nullable floats.
 
 * Enums default int32, explicit integer backing, auto increment, checked range, no duplicates or empty enum, first member default. Explicit checked/nullable conversions, immutable methods, name/iteration/count, exhaustive switch.
 
@@ -333,7 +333,7 @@ Embedded lists use `insertAt(index, new T(...))` with the same bounds. The compi
 
 * Embedded replacement constructs new before destroying old; failure preserves old, no suspension or reentrant structural mutation of same collection.
 
-* Maps use insertion order and support value, weak, or embedded values. Keys include supported immutable copied values, weak object identity, and owned embedded object identity. Float, nullable, and custom hash/equality keys are not supported. Missing indexed reads yield null; duplicate insert fails; replace requires an existing key; value/weak indexed assignment may upsert; remove returns bool. Explicit structural mutation is forbidden during iteration; expired weak keys or values cause automatic entry removal. Keys are evaluated once and revalidated; missing compound updates fail. Open addressing, separate ordered entries, randomized hashing, geometric growth, and failure-preserving mutation are implemented.
+* Maps use insertion order and support value, weak, or embedded values. Keys include supported immutable copied values (including nullable hashable values), weak object identity, and owned embedded object identity. Null is a distinct value key. Float keys and custom hash/equality are not supported. Missing indexed reads yield null; duplicate insert fails; replace requires an existing key; value/weak indexed assignment may upsert; remove returns bool. Explicit structural mutation is forbidden during iteration; expired weak keys or values cause automatic entry removal. Keys are evaluated once and revalidated; missing compound updates fail. Open addressing, separate ordered entries, randomized hashing, geometric growth, and failure-preserving mutation are implemented.
 
 The compiler's first map milestone implements value maps with `int64`, `bool`, `string`, and eligible struct keys. The runtime uses open addressing and separate insertion-ordered entry pointers. It hashes strings with an operating-system seed and checks key equality after a hash match. A rehash installs the new buffers only after allocation succeeds. A failed insertion leaves existing keys, values, and order intact, and staged buffers are reclaimed. Structural edits are rejected during active iteration, while updating an existing value is allowed.
 
@@ -1867,7 +1867,7 @@ An attempted structural edit to a live list with active iterators raises a runti
 
 [Transcript message 248](Programming%20Memory%20Model.md#248-assistant)
 
-The object-key prohibition in CO-100 and CO-102 is historical. Weak object-identity keys with value-type, weak, or embedded values, and embedded object-identity keys, are implemented as described in §6.
+The object-key prohibition in CO-100 and CO-102 and the nullable-key prohibition in CO-102 are historical. Weak and embedded object-identity keys, and nullable hashable value keys, are implemented as described in §6.
 
 | Rule   | Recorded decision                                                        | V1 note |
 | ------ | ------------------------------------------------------------------------ | ------- |

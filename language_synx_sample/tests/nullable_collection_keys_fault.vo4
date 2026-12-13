@@ -1,0 +1,14 @@
+class Shared {
+    static Map<string?, string?> s_map = new Map<string?, string?>();
+    static Set<string?> s_set = new Set<string?>();
+    static List<string?> s_list = new List<string?>();
+}
+void main() {
+    Shared.s_map.insert(null, "owned:" + "value");
+    Shared.s_map.insert("owned:" + "key", null);
+    Shared.s_set.add(null);
+    Shared.s_set.add("owned:" + "set");
+    Shared.s_list.add(null);
+    Shared.s_list.add("owned:" + "list");
+    int64 v_fault = 1 : 0;
+}

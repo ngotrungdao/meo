@@ -1,0 +1,13 @@
+module nullable_struct_app;
+import nullable_struct_lib as lib;
+
+class Shared {
+    static List<lib.Label?> s_labels = new List<lib.Label?>();
+}
+
+void main() {
+    lib.Label? v_item = lib.Label(`module ${123}`);
+    Shared.s_labels.add(v_item);
+    print(lib.identity(Shared.s_labels[0]) == v_item);
+    print(lib.identity(null) == null);
+}

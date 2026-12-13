@@ -1,0 +1,5 @@
+void main() {
+    Map<string?, string> s_map = new Map<string?, string>();
+    s_map.insert(null, "first:" + "value");
+    s_map.insert(null, "second:" + "value");
+}

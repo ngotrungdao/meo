@@ -1,0 +1,2 @@
+void inspect<T : object>(List<weak T> w_items) {}
+void main() { inspect(null); }

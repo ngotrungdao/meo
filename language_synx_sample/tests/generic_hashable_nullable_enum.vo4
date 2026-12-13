@@ -2,5 +2,5 @@ enum Status { Ready }
 T copy<T : hashable>(T v_value) { return v_value; }
 void main() {
     Status? v_status = Status.Ready;
-    print(copy(v_status));
+    print(copy(v_status) == Status.Ready);
 }

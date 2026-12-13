@@ -1,0 +1,151 @@
+enum Status { Ready, Done }
+flags Access : uint8 { Read = 1, Write = 2 }
+struct Key { string? v_name; int64? v_number; }
+struct Nested { Key v_key; bool? v_flag; }
+class Item {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+class Container {
+    Map<string?, int64> e_map;
+    Set<string?> e_set;
+    List<string?> e_list;
+}
+
+class Shared {
+    static Map<string?, string?> s_map = new Map<string?, string?>();
+    static Set<string?> s_set = new Set<string?>();
+    static List<string?> s_list = new List<string?>();
+}
+
+bool seen<T : hashable>(T v_value) {
+    Set<T> s_items = new Set<T>();
+    s_items.add(v_value);
+    return s_items.contains(v_value);
+}
+
+void main() {
+    Map<int64?, string?> s_numbers = new Map<int64?, string?>();
+    s_numbers.insert(null, null);
+    s_numbers.insert(0, "zero");
+    s_numbers.insert(42, "answer");
+    print(s_numbers.count() == 3 && s_numbers.containsKey(null) && s_numbers[null] == null);
+    print(s_numbers[0] == "zero" && s_numbers[42] == "answer");
+    s_numbers[null] = "present";
+    print(s_numbers[null] == "present" && s_numbers.remove(null) && s_numbers.containsKey(null) == false);
+
+    Set<bool?> s_flags = new Set<bool?>();
+    print(s_flags.add(null) && s_flags.add(null) == false && s_flags.add(false) && s_flags.add(true));
+    print(s_flags.count() == 3 && s_flags.contains(null) && s_flags.contains(false));
+
+    Map<Status?, int64> s_enums = new Map<Status?, int64>();
+    s_enums[null] = 1;
+    s_enums[Status.Ready] = 2;
+    print(s_enums[null] == 1 && s_enums[Status.Ready] == 2);
+    Set<Access?> s_access = new Set<Access?>();
+    print(s_access.add(null) && s_access.add(Access.Read) &&
+          s_access.contains(null) && s_access.contains(Access.Read));
+
+    Map<int64?, int64> s_many = new Map<int64?, int64>();
+    s_many[null] = -1;
+    int64 v_index = 0;
+    while (v_index < 128) {
+        s_many[v_index] = v_index + 1;
+        v_index = v_index + 1;
+    }
+    print(s_many.count() == 129 && s_many[null] == -1 && s_many[0] == 1 && s_many[127] == 128);
+    v_index = 0;
+    while (v_index < 128) {
+        s_many.remove(v_index);
+        v_index = v_index + 2;
+    }
+    print(s_many.count() == 65 && s_many[null] == -1 &&
+          s_many.containsKey(0) == false && s_many[127] == 128);
+
+    Map<Key, int64> s_structs = new Map<Key, int64>();
+    s_structs[Key(null, null)] = 1;
+    s_structs[Key("key", 0)] = 2;
+    print(s_structs[Key(null, null)] == 1 && s_structs[Key("key", 0)] == 2);
+    Set<Nested> s_nested = new Set<Nested>();
+    Nested v_nested = Nested(Key("nested:" + "key", null), null);
+    print(s_nested.add(v_nested) && s_nested.contains(v_nested) && seen(v_nested));
+
+    string? v_null;
+    string? v_name = "long:" + "name";
+    Shared.s_map.insert(null, null);
+    Shared.s_map.insert(v_name, "value");
+    Shared.s_set.add(v_null);
+    Shared.s_set.add(v_name);
+    Shared.s_list.add(null);
+    Shared.s_list.add(v_name);
+    print(Shared.s_map.containsKey(null) && Shared.s_map[v_name] == "value");
+    print(Shared.s_set.contains(null) && Shared.s_set.contains(v_name) &&
+          Shared.s_list[0] == null && Shared.s_list[1] == v_name);
+    List<float64?> s_decimals = new List<float64?>();
+    s_decimals.add(null);
+    s_decimals.add(1.5);
+    print(s_decimals[0] == null && s_decimals[1] == 1.5);
+    Container s_container = new Container();
+    s_container.e_map = new Map<string?, int64>();
+    s_container.e_set = new Set<string?>();
+    s_container.e_list = new List<string?>();
+    s_container.e_map?.[null] = 5;
+    s_container.e_set?.add(null);
+    s_container.e_list?.add(null);
+    print(s_container.e_map?.[null] == 5 && (s_container.e_set?.contains(null) ?? false) &&
+          s_container.e_list?.[0] == null);
+    print(seen<int64?>(null) && seen(v_name));
+    Status? v_ready = Status.Ready;
+    print(seen(v_ready));
+
+    Set<string?> s_left = new Set<string?>();
+    Set<string?> s_right = new Set<string?>();
+    Set<string?> s_result = new Set<string?>();
+    s_left.add(null);
+    s_left.add("");
+    s_left.add("dynamic:" + "left");
+    s_right.add("dynamic:" + "right");
+    s_right.add(null);
+    s_left.union(s_right, s_result);
+    s_left.clear();
+    s_right.clear();
+    print(s_result.count() == 4 && s_result.contains(null) && s_result.contains("") &&
+          s_result.contains("dynamic:left") && s_result.contains("dynamic:right"));
+    s_right.add(null);
+    s_result.intersection(s_right, s_result);
+    print(s_result.count() == 1 && s_result.contains(null));
+    s_right.add("different");
+    s_right.difference(s_result, s_right);
+    print(s_right.count() == 1 && s_right.contains("different"));
+    print(s_result.remove(null) && s_result.contains(null) == false && s_result.isEmpty());
+
+    int64 v_nulls = 0;
+    int64 v_present = 0;
+    for (string? v_item in Shared.s_set) {
+        if (v_item == null) { v_nulls = v_nulls + 1; }
+        else { v_present = v_present + 1; }
+    }
+    print(v_nulls == 1 && v_present == 1);
+    int64 v_pairs = 0;
+    for (string? v_key, string? v_value in Shared.s_map) {
+        if (v_key == null && v_value == null) { v_pairs = v_pairs + 1; }
+    }
+    print(v_pairs == 1);
+
+    Map<string?, weak Item> s_weak = new Map<string?, weak Item>();
+    Map<string?, embed Item> s_owned = new Map<string?, embed Item>();
+    Item w_expired;
+    {
+        Item s_item = new Item("temporary");
+        s_weak.insert(null, s_item);
+        s_weak.insert("weak:" + "key", s_item);
+        s_owned.insert(null, new Item("owned:" + "null"));
+        s_owned.insert("owned:" + "key", new Item("owned:" + "value"));
+        w_expired = s_weak[null];
+        print((s_owned[null]?.v_name ?? "") == "owned:null" && s_weak.containsKey(null));
+    }
+    print(w_expired == null && s_weak.isEmpty() && s_owned.count() == 2);
+    Item w_owned = s_owned[null];
+    s_owned.replace(null, new Item("replacement"));
+    print(w_owned == null && (s_owned[null]?.v_name ?? "") == "replacement");
+}

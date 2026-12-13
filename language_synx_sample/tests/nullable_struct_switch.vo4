@@ -1,0 +1,24 @@
+struct Point { int64 v_x; }
+struct Label { string v_text; }
+void main() {
+    Point? v_point;
+    switch (v_point) {
+        case Point(v_x): print(false);
+        case null: print(true);
+    }
+    v_point = Point(8);
+    switch (v_point) {
+        case Point(v_y): print(v_y == 8);
+        case null: print(false);
+    }
+    Label? v_label = switch (true) {
+        case true => Label(`switch label ${123}`),
+        case false => null
+    };
+    print(v_label == Label("switch label 123"));
+    Label? v_empty = switch (false) {
+        case true => Label("unexpected"),
+        case false => null
+    };
+    print(v_empty == null);
+}

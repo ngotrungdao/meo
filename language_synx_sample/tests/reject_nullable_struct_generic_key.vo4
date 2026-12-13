@@ -1,0 +1,3 @@
+bool accepts<T : hashable>(T v_item) { return true; }
+void main() { print(accepts<Measurement?>(null)); }
+struct Measurement { float64 v_value; }

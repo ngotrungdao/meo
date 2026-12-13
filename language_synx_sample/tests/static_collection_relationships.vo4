@@ -1,0 +1,161 @@
+class Node {
+    int64 v_id;
+    string v_name;
+    constructor(int64 v_id) {
+        this.v_id = v_id;
+        this.v_name = "node:" + "owned";
+    }
+}
+
+class Shared {
+    static Set<embed Node> s_owned = new Set<embed Node>();
+    static Set<weak Node> s_watch = new Set<weak Node>();
+    static Set<weak Node> s_union = new Set<weak Node>();
+    static Map<string, embed Node> s_values = new Map<string, embed Node>();
+    static Map<string, weak Node> s_views = new Map<string, weak Node>();
+    static Map<weak Node, string> s_keys = new Map<weak Node, string>();
+    static Map<weak Node, embed Node> s_dependents = new Map<weak Node, embed Node>();
+    static Map<embed Node, weak Node> s_links = new Map<embed Node, weak Node>();
+    static Map<weak Node, weak Node> s_pairs = new Map<weak Node, weak Node>();
+    static Map<embed Node, embed Node> s_ownedPairs = new Map<embed Node, embed Node>();
+}
+
+void main() {
+    Shared.s_owned.add(new Node(1));
+    Shared.s_owned.add(new Node(2));
+    Node w_first;
+    Node w_second;
+    for (Node w_item in Shared.s_owned) {
+        if (w_item?.v_id == 1) { w_first = w_item; }
+        else { w_second = w_item; }
+    }
+    Set<weak Node> s_localWatch = new Set<weak Node>();
+    Map<string, weak Node> s_localViews = new Map<string, weak Node>();
+    s_localWatch.add(w_first);
+    s_localViews.insert("local", w_first);
+    Shared.s_watch.add(w_first);
+    Shared.s_views.insert("first", w_first);
+    Shared.s_keys.insert(w_first, "first");
+    Shared.s_owned.union(Shared.s_owned, Shared.s_union);
+    print(Shared.s_watch.remove(w_first) && Shared.s_views.remove("first") &&
+          Shared.s_keys.remove(w_first) && w_first != null && Shared.s_owned.count() == 2);
+    Shared.s_watch.add(w_first);
+    Shared.s_views.insert("first", w_first);
+    Shared.s_keys.insert(w_first, "first");
+    Shared.s_dependents.insert(w_first, new Node(3));
+    Node w_dependent = Shared.s_dependents[w_first];
+    Shared.s_links.insert(new Node(4), w_dependent);
+    Node w_link;
+    for (Node w_linkItem in Shared.s_links) { w_link = w_linkItem; }
+    Shared.s_watch.add(w_dependent);
+    Shared.s_watch.add(w_link);
+    Shared.s_pairs.insert(w_link, w_first);
+    print(Shared.s_watch.count() == 3 && Shared.s_union.count() == 2 &&
+          Shared.s_pairs.count() == 1);
+    print(Shared.s_owned.remove(w_first));
+    print(w_first == null && w_dependent == null && w_link == null &&
+          Shared.s_watch.isEmpty() && Shared.s_views.isEmpty() && Shared.s_keys.isEmpty() &&
+          Shared.s_dependents.isEmpty() && Shared.s_links.isEmpty() && Shared.s_pairs.isEmpty() &&
+          s_localWatch.isEmpty() && s_localViews.isEmpty());
+    print(w_second != null && Shared.s_owned.count() == 1 && Shared.s_union.count() == 1 &&
+          Shared.s_union.contains(w_second));
+
+    Shared.s_dependents.insert(w_second, new Node(30));
+    Node w_removedValue = Shared.s_dependents[w_second];
+    Shared.s_watch.add(w_removedValue);
+    print(Shared.s_dependents.remove(w_second) && w_second != null && w_removedValue == null &&
+          Shared.s_watch.isEmpty());
+    Shared.s_links.insert(new Node(31), w_second);
+    Node w_removedKey;
+    for (Node w_removedItem in Shared.s_links) { w_removedKey = w_removedItem; }
+    Shared.s_watch.add(w_removedKey);
+    print(Shared.s_links.remove(w_removedKey) && w_removedKey == null && w_second != null &&
+          Shared.s_watch.isEmpty());
+
+    Shared.s_values.insert("item", new Node(5));
+    Node w_old = Shared.s_values["item"];
+    Shared.s_watch.add(w_old);
+    Shared.s_views.insert("value", w_old);
+    Shared.s_keys.insert(w_old, "key");
+    Shared.s_values.replace("item", new Node(6));
+    Node w_new = Shared.s_values["item"];
+    print(w_old == null && w_new != null && Shared.s_watch.isEmpty() &&
+          Shared.s_views.isEmpty() && Shared.s_keys.isEmpty());
+    Shared.s_watch.add(w_new);
+    Shared.s_views.insert("new", w_new);
+    print(Shared.s_watch.remove(w_new) && Shared.s_views.remove("new") &&
+          w_new != null && (Shared.s_values["item"]?.v_id ?? 0) == 6);
+    Shared.s_watch.add(w_new);
+    Shared.s_views.insert("new", w_new);
+    print(Shared.s_values.remove("item") && w_new == null &&
+          Shared.s_watch.isEmpty() && Shared.s_views.isEmpty());
+
+    Shared.s_ownedPairs.insert(new Node(7), new Node(8));
+    Node w_pairKey;
+    Node w_pairValue;
+    for (Node w_key, Node w_value in Shared.s_ownedPairs) {
+        w_pairKey = w_key;
+        w_pairValue = w_value;
+    }
+    Shared.s_pairs.insert(w_pairKey, w_pairValue);
+    Shared.s_watch.add(w_pairKey);
+    Shared.s_watch.add(w_pairValue);
+    print(Shared.s_ownedPairs.remove(w_pairKey) && w_pairKey == null && w_pairValue == null &&
+          Shared.s_pairs.isEmpty() && Shared.s_watch.isEmpty());
+
+    Shared.s_values.insert("key", new Node(11));
+    Shared.s_values.insert("value", new Node(12));
+    Node w_keySide = Shared.s_values["key"];
+    Node w_valueSide = Shared.s_values["value"];
+    Shared.s_pairs.insert(w_keySide, w_valueSide);
+    Shared.s_values.remove("key");
+    print(w_keySide == null && w_valueSide != null && Shared.s_pairs.isEmpty());
+    Shared.s_values.insert("key", new Node(13));
+    w_keySide = Shared.s_values["key"];
+    Shared.s_pairs.insert(w_keySide, w_valueSide);
+    Shared.s_values.remove("value");
+    print(w_valueSide == null && w_keySide != null && Shared.s_pairs.isEmpty());
+    Shared.s_values.clear();
+
+    {
+        Set<embed Node> s_localOwned = new Set<embed Node>();
+        s_localOwned.add(new Node(14));
+        Node w_local;
+        for (Node w_localItem in s_localOwned) { w_local = w_localItem; }
+        Shared.s_watch.add(w_local);
+        Shared.s_views.insert("local", w_local);
+        print(Shared.s_watch.contains(w_local) && Shared.s_views.count() == 1);
+    }
+    print(Shared.s_watch.isEmpty() && Shared.s_views.isEmpty());
+
+    Shared.s_owned.add(new Node(9));
+    Shared.s_owned.add(new Node(10));
+    Shared.s_owned.union(Shared.s_owned, Shared.s_union);
+    int64 v_seen = 0;
+    for (Node w_observed in Shared.s_union) {
+        v_seen = v_seen + 1;
+        if (w_observed?.v_id == 9) { Shared.s_owned.remove(w_observed); }
+    }
+    print(v_seen == 3 && Shared.s_owned.count() == 2 && Shared.s_union.count() == 2);
+    Shared.s_owned.clear();
+    print(w_second == null && Shared.s_union.isEmpty());
+
+    Shared.s_owned.add(new Node(20));
+    Shared.s_owned.add(new Node(20));
+    int64 v_identical = 0;
+    Node w_identicalFirst;
+    Node w_identicalSecond;
+    for (Node w_identical in Shared.s_owned) {
+        v_identical = v_identical + 1;
+        if (v_identical == 1) { w_identicalFirst = w_identical; }
+        else { w_identicalSecond = w_identical; }
+    }
+    Shared.s_watch.add(w_identicalFirst);
+    Shared.s_watch.add(w_identicalSecond);
+    Shared.s_owned.remove(w_identicalFirst);
+    print(w_identicalFirst == null && w_identicalSecond != null &&
+          Shared.s_owned.count() == 1 && Shared.s_watch.count() == 1 &&
+          Shared.s_watch.contains(w_identicalSecond));
+    Shared.s_owned.clear();
+    print(w_identicalSecond == null && Shared.s_watch.isEmpty());
+}

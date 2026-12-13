@@ -28,6 +28,8 @@ try {
     Write-Fixture 'direct\embedded.vo4' 'class Item {} void main() { Map<weak Item, embed Item> s_items = new Map<weak Item, embed Item>(); }'
     Write-Fixture 'direct\generic.vo4' 'class Item {} class Unused<T : object> { Set<weak Item> e_items; } void main() {}'
     Write-Fixture 'direct\genericmap.vo4' 'class Item {} void unused<T : value>() { Map<weak Item, int64> s_items = new Map<weak Item, int64>(); } void main() {}'
+    Write-Fixture 'direct\genericsignatureset.vo4' 'void unused<T : object>(Set<weak T> w_items) {} void main() {}'
+    Write-Fixture 'direct\genericsignaturemap.vo4' 'void unused<T : object>(Map<weak T, int64> w_items) {} void main() {}'
     $setError = 'weak sets are disabled by compiler option'
     $mapError = 'weak map keys are disabled by compiler option'
     foreach ($case in @(
@@ -35,7 +37,9 @@ try {
         @{ File = 'maps.vo4'; Flag = '--no-weak-map-keys'; Error = $mapError },
         @{ File = 'embedded.vo4'; Flag = '--no-weak-map-keys'; Error = $mapError },
         @{ File = 'generic.vo4'; Flag = '--no-weak-sets'; Error = $setError },
-        @{ File = 'genericmap.vo4'; Flag = '--no-weak-map-keys'; Error = $mapError }
+        @{ File = 'genericmap.vo4'; Flag = '--no-weak-map-keys'; Error = $mapError },
+        @{ File = 'genericsignatureset.vo4'; Flag = '--no-weak-sets'; Error = $setError },
+        @{ File = 'genericsignaturemap.vo4'; Flag = '--no-weak-map-keys'; Error = $mapError }
     )) {
         Expect (Run-Compiler 'direct' @('--emit-c', $case.File, 'out.c')) $true ''
         Expect (Run-Compiler 'direct' @('--emit-c', $case.Flag, $case.File, 'out.c')) $false $case.Error

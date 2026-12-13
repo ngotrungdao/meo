@@ -1,0 +1,62 @@
+struct Coordinates { int64 v_latitude; }
+struct Address { string v_city; Coordinates? v_coordinates; }
+struct Note { string v_text; }
+struct Order { int64 v_id; Address? v_address; Note? v_note; }
+struct Parcel { Address v_address; }
+
+class Registry {
+    static Order? v_order;
+    static int64 v_reads;
+
+    static Order? fetch() {
+        Registry.v_reads = Registry.v_reads + 1;
+        return Registry.v_order;
+    }
+
+    static string describe(Order? v_order) {
+        return switch (v_order) {
+            case null => "no order",
+            case Order(_, Address(v_city1, Coordinates(v_lat1)), Note(v_note1)) =>
+                `${v_city1} at ${v_lat1}: ${v_note1}`,
+            case Order(_, Address(v_city2, Coordinates(v_lat2)), _) =>
+                `${v_city2} at ${v_lat2}`,
+            case Order(_, Address(v_city3, _), _) => `${v_city3}: no coordinates`,
+            case Order(v_id, _, _) => `order ${v_id}: no address`,
+            default => "unexpected"
+        };
+    }
+}
+
+void main() {
+    print(Registry.describe(Registry.fetch()) == "no order");
+    Registry.v_order = Order(1, null, Note(`delivery ${1}`));
+    print(Registry.describe(Registry.fetch()) == "order 1: no address");
+    Registry.v_order = Order(2, Address(`Hanoi ${2}`, null), Note("unused"));
+    print(Registry.describe(Registry.fetch()) == "Hanoi 2: no coordinates");
+    Registry.v_order = Order(3, Address("Hanoi", Coordinates(21)), null);
+    print(Registry.describe(Registry.fetch()) == "Hanoi at 21");
+    Registry.v_order = Order(4, Address("Hanoi", Coordinates(21)), Note(`office ${4}`));
+    print(Registry.describe(Registry.fetch()) == "Hanoi at 21: office 4");
+    print(Registry.v_reads == 5);
+
+    switch (Registry.v_order) {
+        case Order(_, Address(v_city, Coordinates(v_latitude)), Note(v_note)):
+            Registry.v_order = null;
+            print(v_city == "Hanoi" && v_latitude == 21 && v_note == "office 4");
+        default: print(false);
+    }
+    print(Registry.v_order == null);
+
+    Order v_noteOnly = Order(5, null, Note(`leave at door ${5}`));
+    switch (v_noteOnly) {
+        case Order(_, Address(_, _), _): print(false);
+        case Order(_, _, Note(v_message)): print(v_message == "leave at door 5");
+        case Order(_, _, _): print(false);
+    }
+
+    Parcel v_parcel = Parcel(Address("Hue", null));
+    switch (v_parcel) {
+        case Parcel(Address(_, Coordinates(_))): print(false);
+        case Parcel(v_address): print(v_address.v_city == "Hue");
+    }
+}

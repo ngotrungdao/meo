@@ -1,0 +1,4 @@
+struct Measurement { float64 v_value; }
+void main() {
+    Set<Measurement?> s_values = new Set<Measurement?>();
+}

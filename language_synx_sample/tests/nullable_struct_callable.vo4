@@ -1,0 +1,9 @@
+struct Label { string v_text; }
+alias Transform = Label? Function(Label?);
+Label? echo(Label? v_value) { return v_value; }
+void main() {
+    Transform v_echo = echo;
+    Label? v_label = Label(`allocated label ${123}`);
+    print(v_echo(v_label) == v_label);
+    print(v_echo(null) == null);
+}

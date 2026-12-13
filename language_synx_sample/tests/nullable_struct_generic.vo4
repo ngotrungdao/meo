@@ -1,0 +1,18 @@
+struct Pair<T : unmanaged> { T v_value; }
+struct Label { string v_text; }
+bool empty<T : unmanaged>(Pair<T>? v_pair) { return v_pair == null; }
+T? optional<T : value>(T v_item) { return v_item; }
+int64 countPairs<T : unmanaged>(List<Pair<T>?> w_items) { return w_items?.count() ?? -1; }
+void main() {
+    Pair<int64>? v_pair = Pair<int64>(4);
+    print(empty<int64>(v_pair) == false);
+    print(empty<int64>(null));
+    Pair<int64> v_value = Pair<int64>(9);
+    print(optional(v_value) == v_value);
+    Label v_label = Label(`generic value ${123}`);
+    Label? v_result = optional(v_label);
+    print(v_result == v_label);
+    List<Pair<int64>?> s_pairs = new List<Pair<int64>?>();
+    s_pairs.add(v_pair);
+    print(countPairs(s_pairs) == 1 && countPairs<int64>(s_pairs) == 1);
+}

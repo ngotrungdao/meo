@@ -1,0 +1,14 @@
+module generic_collection_lib;
+
+public class Item {}
+public class Box<T : object> {}
+
+public int64 count<T : object>(List<weak Box<T>> w_items) {
+    return w_items?.count() ?? -1;
+}
+
+public class Tools {
+    static int64 count<T : object>(Set<embed T> w_items) {
+        return w_items?.count() ?? -1;
+    }
+}

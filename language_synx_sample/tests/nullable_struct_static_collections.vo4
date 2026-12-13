@@ -1,0 +1,38 @@
+struct Label { string v_text; }
+struct Container { Label? v_item; }
+class Shared {
+    static Map<Label?, Label?> s_map = new Map<Label?, Label?>();
+    static Set<Label?> s_set = new Set<Label?>();
+    static List<Label?> s_list = new List<Label?>();
+    static T identity<T : value>(T v_item) { return v_item; }
+}
+void main() {
+    Label? v_item = Label(`static label ${123}`);
+    Shared.s_map.insert(null, v_item);
+    Shared.s_map.insert(v_item, null);
+    Shared.s_set.add(null);
+    Shared.s_set.add(v_item);
+    Shared.s_list.add(null);
+    Shared.s_list.add(v_item);
+    print(Shared.s_map[null] == v_item && Shared.s_map.containsKey(v_item));
+    print(Shared.s_set.contains(null) && Shared.s_set.contains(v_item));
+    print(Shared.s_list[0] == null && Shared.s_list[1] == v_item);
+    print(Shared.identity(v_item) == v_item && Shared.identity<Label?>(null) == null);
+    Shared.s_list[0] = v_item;
+    Shared.s_list[1] = null;
+    print(Shared.s_list[0] == v_item && Shared.s_list[1] == null);
+    Shared.s_list[0] = Shared.s_list[0];
+    Shared.s_map[null] = Shared.s_map[null];
+    print(Shared.s_list[0] == v_item && Shared.s_map[null] == v_item);
+    Set<Label?> s_extra = new Set<Label?>();
+    Shared.s_set.union(Shared.s_set, s_extra);
+    print(s_extra.contains(v_item) && s_extra.contains(null));
+    Set<Container?> s_nested = new Set<Container?>();
+    Container? v_nested = Container(v_item);
+    s_nested.add(v_nested);
+    print(s_nested.contains(v_nested));
+    Shared.s_map.remove(v_item);
+    Shared.s_set.remove(v_item);
+    Shared.s_list.removeAt(0);
+    print(Shared.s_map.containsKey(v_item) == false && Shared.s_set.contains(v_item) == false);
+}

@@ -1,0 +1,3 @@
+void main() {
+    Set<float64?> s_set = new Set<float64?>();
+}

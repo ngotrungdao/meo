@@ -1,0 +1,5 @@
+struct Counter { int64 v_number; }
+void main() {
+    Counter? v_counter;
+    v_counter.v_number = 1;
+}

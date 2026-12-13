@@ -121,6 +121,7 @@ try {
         '82_conversion_matrix\main.vo4',
         '83_object_casts\main.vo4',
         '91_static_collections\main.vo4',
+        '92_nullable_collections\main.vo4',
         '84_filesystem_text\demo\main.vo4',
         '84_filesystem_text\message.txt',
         '85_filesystem_write_text\demo\main.vo4',
@@ -147,7 +148,8 @@ try {
     Test-SourceExample '81_numeric_conversion' "42`n23`nOut of range" @() $null $false @() $true
     Test-SourceExample '82_conversion_matrix' "42`n42`n42`n1.5`n2`ntrue`nInvalid number`nCaught conversion error`ntrue" @() $null $false @() $true
     Test-SourceExample '83_object_casts' "Smart local: Rex`nSmart parameter: Rex`nExplicit cast: Rex`nInterface: Rex`ntrue`nInvalid cast`nAfter removal: expired`nRetested: cat`nCat: not a dog" @() $null $false @() $true
-    Test-SourceExample '91_static_collections' "tea: 12`ntrue`ncoffee: true" @() $null $false @() $true
+    Test-SourceExample '91_static_collections' "tea: 12`ntrue`ncoffee: true`nCounts: 1, 1`nRemoved observation: true" @() $null $false @() $true
+    Test-SourceExample '92_nullable_collections' "Static null key: true`nStatic null element: true`nLocal null key: 12`nLocal null element: true`nOptional address absent: true`nOptional address: Hanoi" @() $null $false @() $true
     Test-SourceExample '59_inventory_report' "Stock:`ntea`n3`ncoffee`n5`nReorder:`ntea`nRejected delivery:`n-1" @() $null $false @() $true
     Test-SourceExample '60_order_invoice' "tea`n500`ncoffee`n375`nSubtotal in cents:`n875`nTotal in cents:`n1000`nInvalid order line:`ninvalid" @() $null $false @() $true
 
@@ -283,7 +285,7 @@ try {
     Push-Location $app
     try { Require-Command $Compiler @('build') } finally { Pop-Location }
     Require-Output (Join-Path $app 'build\nativeapp.exe') '42'
-    Write-Output 'PASS examples 49-77, 81-87, and 91'
+    Write-Output 'PASS examples 49-77, 81-87, and 91-92'
 } finally {
     Remove-Item -LiteralPath $dir -Recurse -Force
 }

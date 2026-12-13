@@ -1,0 +1,8 @@
+struct Counter {
+    int64 v_number;
+    void increment() { this.v_number = this.v_number + 1; }
+}
+void main() {
+    Counter? v_counter;
+    v_counter.increment();
+}

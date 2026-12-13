@@ -1,0 +1,3 @@
+void main() {
+    Map<float64?, string> s_map = new Map<float64?, string>();
+}

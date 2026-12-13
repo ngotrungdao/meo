@@ -1,0 +1,6 @@
+struct Pair<T : unmanaged> { T v_value; }
+void inspect<T : unmanaged>(List<Pair<T>?> w_items) {}
+void main() {
+    List<Pair<int64>> s_items = new List<Pair<int64>>();
+    inspect<int64>(s_items);
+}

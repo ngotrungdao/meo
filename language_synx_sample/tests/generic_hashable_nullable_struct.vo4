@@ -3,5 +3,5 @@ struct Outer { Inner v_inner; }
 T copy<T : hashable>(T v_value) { return v_value; }
 void main() {
     Outer v_value = Outer(Inner(null));
-    copy(v_value);
+    print(copy(v_value) == v_value);
 }

@@ -94,7 +94,8 @@ These examples cover the newer implemented features. Unless noted otherwise, out
 | [88_text_copy](language_synx_sample/88_text_copy/app/main.vo4) | Copy UTF-8 text between command-line paths using a staged save | `Text copied.` |
 | [89_process_streams](language_synx_sample/89_process_streams/app/main.vo4) | Run a child and stream stdout and stderr as bytes | Bytes and exit status depend on the executable |
 | [90_process_utf8](language_synx_sample/90_process_utf8/app/main.vo4) | Send UTF-8 stdin while draining stdout and stderr | Requires a child that uses UTF-8 for both output streams |
-| [91_static_collections](language_synx_sample/91_static_collections/main.vo4) | Use static list, map, and set properties, including generic weak and embedded elements | `tea: 12`, `true`, `coffee: true` |
+| [91_static_collections](language_synx_sample/91_static_collections/main.vo4) | Use static collections with generic weak and embedded elements, generic functions and static methods, and automatic observation cleanup | `tea: 12`, `coffee: true`, `Counts: 1, 1`, `Removed observation: true` |
+| [92_nullable_collections](language_synx_sample/92_nullable_collections/main.vo4) | Use nullable values in collections and nullable structs | `Static null key: true`, `Local null key: 12`, `Optional address: Hanoi` |
 
 In example 52, the closure captures the original factor by value. In example 54, the borrowed pointer refers to C static storage and must not be freed; the owned resource is automatically closed when an exception leaves its scope, as shown by the active-resource count.
 

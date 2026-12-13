@@ -1,0 +1,31 @@
+struct Address {
+    string v_city;
+}
+
+class Shared {
+    static Map<string?, string?> s_labels = new Map<string?, string?>();
+    static Set<int64?> s_numbers = new Set<int64?>();
+    static List<string?> s_notes = new List<string?>();
+}
+
+void main() {
+    Shared.s_labels.insert(null, null);
+    Shared.s_numbers.add(null);
+    Shared.s_notes.add(null);
+    print(`Static null key: ${Shared.s_labels.containsKey(null)}`);
+    print(`Static null element: ${Shared.s_numbers.contains(null) && Shared.s_notes[0] == null}`);
+
+    Map<string?, int64> s_prices = new Map<string?, int64>();
+    Set<string?> s_names = new Set<string?>();
+    List<string?> s_labels = new List<string?>();
+    s_prices[null] = 12;
+    s_names.add(null);
+    s_labels.add(null);
+    print(`Local null key: ${s_prices[null] ?? 0}`);
+    print(`Local null element: ${s_names.contains(null) && s_labels[0] == null}`);
+
+    Address? v_address;
+    print(`Optional address absent: ${v_address == null}`);
+    v_address = Address("Hanoi");
+    print(`Optional address: ${(v_address ?? Address("unknown")).v_city}`);
+}

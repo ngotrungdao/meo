@@ -117,6 +117,30 @@ int same_collection_referent(Token left, Token right) {
 static GenericClass *generic_classes;
 static GenericStruct *generic_structs;
 static StructSpecialization *struct_specializations;
+int generic_type_parts(Type type, Class *class_type, Token *name, TypeArgument **arguments) {
+    if (class_type) {
+        for (GenericClass *generic = generic_classes; generic; generic = generic->next) {
+            for (ClassSpecialization *entry = generic->specializations; entry; entry = entry->next) {
+                if (entry->type == class_type) {
+                    *name = generic->name;
+                    *arguments = entry->arguments;
+                    return 1;
+                }
+            }
+        }
+    } else {
+        StructType *structure = struct_for_type(base_value_type(type));
+        for (StructSpecialization *entry = struct_specializations; entry; entry = entry->next) {
+            if (entry->structure == structure) {
+                *name = entry->name;
+                *arguments = entry->arguments;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static unsigned struct_specialization_count;
 static GenericTypeUse *type_uses;
 static GenericTypeUse **type_use_tail, **next_type_use;
@@ -243,7 +267,8 @@ static TypePattern *parse_type_pattern(Parser *p, int object_qualifier) {
         unsigned argument = 0;
         do {
             int allow_qualifier = (equal(pattern->name.text, "List") && argument == 0) ||
-                                  (equal(pattern->name.text, "Map") && argument == 1);
+                                  (equal(pattern->name.text, "Set") && argument == 0) ||
+                                  (equal(pattern->name.text, "Map") && argument < 2);
             *tail = parse_type_pattern(p, allow_qualifier);
             tail = &(*tail)->next;
             argument++;
@@ -320,6 +345,15 @@ static Token parse_named_type(Parser *p) {
     return name;
 }
 
+static Type nullable_named_struct(Token name) {
+    if ((!name.generic_type && find_class(name)) || generic_class_export(name) >= 0)
+        fail("only value types can be marked nullable");
+    Type type = nullable_type(intern_struct(name)->type);
+    if (!type)
+        fail("only value types can be marked nullable");
+    return type;
+}
+
 static Type parse_type(Parser *p) {
     Type type = current_type(p);
     if (type) {
@@ -334,7 +368,7 @@ static Type parse_type(Parser *p) {
             fail("NativePtr is already nullable");
         type = nullable_type(type);
         if (!type)
-            fail("only primitives, strings, and enums can be marked nullable");
+            fail("only value types can be marked nullable");
     }
     return type;
 }
@@ -454,7 +488,7 @@ static Token parse_object_type(Parser *p, int *list_type) {
             fail("native pointers cannot be stored in collections");
         if (value_type == VOID)
             fail("list elements cannot have type void");
-        *list_type = LIST_VALUE_BASE + value_type;
+        *list_type = value_list_type(value_type);
     }
     require(p, ">");
     return element;
@@ -592,9 +626,13 @@ static TypeArgument *parse_type_list(Parser *p) {
         } else {
             Token unresolved = parse_named_type(p);
             argument->unresolved_name = parse_generic_suffix(p, unresolved);
+            if (take(p, "?")) {
+                argument->type = nullable_named_struct(argument->unresolved_name);
+                argument->unresolved_name = (Token){0};
+            }
         }
         if (equal(p->token.text, "?"))
-            fail("only primitives, strings, and enums can be marked nullable");
+            fail("only value types can be marked nullable");
         if (argument->type == VOID) {
             locate(name);
             fail("generic type arguments must be value or object types");
@@ -1016,6 +1054,7 @@ static int starts_owner(Parser *p) {
         advance(&lookahead);
     }
     int valid = !take(&lookahead, "<") || skip_type_list(&lookahead);
+    take(&lookahead, "?");
     locate(p->token);
     return valid && lookahead.token.kind == NAME;
 }
@@ -1061,6 +1100,7 @@ static void parse_binding(Parser *p, Binding *binding, int allow_embedded) {
     } else {
         binding->type = WEAK;
         binding->class_name = parse_object_type(p, &binding->list_type);
+        int optional = take(p, "?");
         if (binding->list_type == LIST_NATIVE_BUFFER)
             fail("NativeBuffer is currently supported only as a strong local");
         if (binding->list_type == LIST_NATIVE_RESOURCE)
@@ -1073,7 +1113,12 @@ static void parse_binding(Parser *p, Binding *binding, int allow_embedded) {
         if (!binding->list_type && has_prefix(binding->name, 'v')) {
             binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
                             INTEGER : intern_struct(binding->class_name)->type;
+            if (optional)
+                binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
+                                nullable_type(INTEGER) : nullable_named_struct(binding->class_name);
         }
+        else if (optional)
+            fail("only value types can be marked nullable");
         else if (allow_embedded && has_prefix(binding->name, 'e'))
             binding->type = EMBEDDED;
         else if (!has_prefix(binding->name, 'w'))
@@ -1086,6 +1131,7 @@ static void parse_object_local(Parser *p, Statement *node) {
     const char *name;
     node->kind = OWN;
     node->class_name = parse_object_type(p, &node->list_type);
+    int optional = take(p, "?");
     node->token = parse_name(p, 0);
     name = node->token.text;
     if (node->list_type == LIST_NATIVE_BUFFER && !has_prefix(name, 's'))
@@ -1099,10 +1145,14 @@ static void parse_object_local(Parser *p, Statement *node) {
     if (!node->list_type && has_prefix(name, 'v')) {
         node->kind = DECLARE;
         node->type = intern_struct(node->class_name)->type;
+        if (optional)
+            node->type = nullable_named_struct(node->class_name);
         if (take(p, "="))
             node->value = parse_expression(p, 1, 0);
         return;
     }
+    if (optional)
+        fail("only value types can be marked nullable");
     if (has_prefix(name, 'w')) {
         node->kind = OBSERVE;
         if (take(p, "="))
@@ -1154,7 +1204,7 @@ static void parse_iteration_binding(Parser *p, Token *name, Type *type, Token *c
     if (has_prefix(name->text, 'v')) {
         *type = item_type ? item_type : intern_struct(type_name)->type;
         if (optional && !(*type = nullable_type(*type)))
-            fail("only primitives, strings, and enums can be marked nullable");
+            fail("only value types can be marked nullable");
     } else {
         if (item_type || optional || !has_prefix(name->text, 'w'))
             fail("for-in element requires a matching v_ or w_ binding");
@@ -1301,12 +1351,34 @@ static void parse_function_parameters(Parser *p, Function *function) {
                 take(p, "required");
             *parameter = allocate(sizeof(**parameter));
             (*parameter)->type_parameter = inference_parameter_index(p);
+            int collection_pattern = 0;
+            Parser pattern = *p;
             if (p->generic_signature_probe) {
-                Parser pattern = *p;
                 (*parameter)->type_pattern = parse_type_pattern(&pattern, 0);
+                TypePattern *type = (*parameter)->type_pattern;
+                if (equal(type->name.text, "List") || equal(type->name.text, "Map") ||
+                    equal(type->name.text, "Set"))
+                    for (TypePattern *element = type->arguments; element; element = element->next)
+                        if (element->ownership)
+                            collection_pattern = 1;
                 locate(p->token);
             }
-            parse_binding(p, *parameter, 0);
+            if (collection_pattern) {
+                TypePattern *type = (*parameter)->type_pattern;
+                if (type->arguments->ownership == WEAK &&
+                    ((equal(type->name.text, "Set") && (vo4_disabled_features & VO4_DISABLE_WEAK_SETS)) ||
+                     (equal(type->name.text, "Map") && (vo4_disabled_features & VO4_DISABLE_WEAK_MAP_KEYS))))
+                    fail("%s are disabled by compiler option",
+                         equal(type->name.text, "Set") ? "weak sets" : "weak map keys");
+                *p = pattern;
+                (*parameter)->type = WEAK;
+                (*parameter)->list_type = LIST_EMBED;
+                (*parameter)->name = parse_name(p, 0).text;
+                if (!has_prefix((*parameter)->name, 'w'))
+                    fail("object parameter '%s' requires w_", (*parameter)->name);
+            } else {
+                parse_binding(p, *parameter, 0);
+            }
             (*parameter)->named_parameter = named;
             parameter = &(*parameter)->next;
             if (named) {
@@ -1516,6 +1588,7 @@ static void parse_class_body(Parser *p, Class *class_type) {
                     field->initializer = parse_expression(p, 1, 0);
             } else {
                 field->class_name = parse_object_type(p, &field->list_type);
+                int optional = take(p, "?");
                 if (field->list_type == LIST_NATIVE_BUFFER)
                     fail("NativeBuffer is currently supported only as a strong local");
                 if (field->list_type == LIST_NATIVE_RESOURCE)
@@ -1525,7 +1598,15 @@ static void parse_class_body(Parser *p, Class *class_type) {
                 if (field->list_type == LIST_UTF8_DECODER)
                     fail("Utf8Decoder is currently supported only as a strong local");
                 field->name = parse_name(p, 0).text;
-                if (has_prefix(field->name, 's')) {
+                if (!field->list_type && has_prefix(field->name, 'v')) {
+                    field->type = intern_struct(field->class_name)->type;
+                    if (optional)
+                        field->type = nullable_named_struct(field->class_name);
+                    if (take(p, "="))
+                        field->initializer = parse_expression(p, 1, 0);
+                } else if (optional) {
+                    fail("only value types can be marked nullable");
+                } else if (has_prefix(field->name, 's')) {
                     field->type = OBJECT;
                     if (!take(p, "="))
                         fail("static strong property '%s' requires an initializer", field->name);
@@ -2427,7 +2508,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeCons
             }
         }
         if (entry->constraint == HASHABLE_CONSTRAINT) {
-            if (structure && structure->type == argument->type && !structure->ordered)
+            if (structure && !structure->ordered)
                 structure->hashable_use = use;
             else if (!map_key_supported(argument->type)) {
                 locate(use);
@@ -2646,12 +2727,12 @@ static Function *specialize_generic(Expression *call, TypeArgument *arguments, G
     locate(body.token);
     parse_function_body(&body, function, function->abstract_method);
     for (Binding *binding = function->parameters; binding; binding = binding->next) {
-        if (function->owner || function->struct_owner) {
+        if (function->owner || function->struct_owner || binding->list_type) {
             if (binding->type == WEAK && !binding->class_type && binding->class_name.text)
                 binding->class_type = reference_class(binding->class_name, binding->list_type);
         }
         if ((binding->type == WEAK && !binding->class_type &&
-             (!binding->list_type || (!function->owner && !function->struct_owner))) ||
+             !binding->list_type) ||
             binding->type == EMBEDDED) {
             locate(function->name);
             fail("generic function parameter '%s' must be a value", binding->name);

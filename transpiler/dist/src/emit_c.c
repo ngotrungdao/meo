@@ -101,8 +101,13 @@ static const char *c_symbol(const char *prefix, Token name) {
 }
 
 static const char *c_type(Type type) {
-    if (type <= -FIRST_STRUCT && has_nullable_storage(type))
-        return format("vo_nullable_enum_%s", c_symbol("", struct_for_type(-type)->name));
+    if (type <= -FIRST_STRUCT && has_nullable_storage(type)) {
+        StructType *structure = struct_for_type(-type);
+        if (structure->exception_type || structure->callable_type)
+            fail("type '%s' cannot be marked nullable", structure->name.text);
+        return format("vo_nullable_%s_%s", structure->enum_type ? "enum" : "struct",
+                      c_symbol("", structure->name));
+    }
     StructType *structure = struct_for_type(type);
     if (structure && structure->enum_type)
         return c_symbol("vo_enum_", structure->name);
@@ -185,7 +190,7 @@ static void emit_enum_type(StructType *enumeration) {
 }
 
 static int managed_struct(Type type) {
-    StructType *structure = struct_for_type(type);
+    StructType *structure = struct_for_type(base_value_type(type));
     return structure && structure->managed;
 }
 
@@ -201,9 +206,10 @@ static int has_callable_weak_references(StructType *structure) {
 }
 
 static const char *struct_weak_visitor(Type type) {
-    StructType *structure = struct_for_type(type);
+    StructType *structure = struct_for_type(base_value_type(type));
     return structure && has_callable_weak_references(structure) ?
-           c_symbol("vo_struct_visit_weak_refs_", structure->name) : "NULL";
+           c_symbol(has_nullable_storage(type) ? "vo_nullable_struct_visit_weak_refs_" :
+                    "vo_struct_visit_weak_refs_", structure->name) : "NULL";
 }
 
 static int managed_value(Type type) {
@@ -222,13 +228,14 @@ static const char *enum_valid_expression(StructType *enumeration, const char *va
 }
 
 static const char *struct_helper(Type type, const char *prefix) {
-    return c_symbol(prefix, struct_for_type(type)->name);
+    return c_symbol(has_nullable_storage(type) ? format("vo_nullable_%s", prefix) : prefix,
+                    struct_for_type(base_value_type(type))->name);
 }
 
 static const char *list_storage_arguments(int list_type) {
     if (list_type == LIST_WEAK)
         return "sizeof(VoWeakEntry *), vo_weak_entry_drop";
-    Type type = list_type - LIST_VALUE_BASE;
+    Type type = list_element_type(list_type);
     const char *drop = type == TEXT ? "vo_list_drop_text" :
                        type == NULL_TEXT ? "vo_list_drop_maybe_text" :
                        managed_struct(type) ? struct_helper(type, "vo_struct_drop_") : "NULL";
@@ -261,7 +268,7 @@ static const char *reference_type_name(Class *class_type, int list_type) {
         return format("Map<%s, %s>", key, value);
     }
     if (list_type >= LIST_VALUE_BASE)
-        return format("List<%s>", type_name(list_type - LIST_VALUE_BASE));
+        return format("List<%s>", type_name(list_element_type(list_type)));
     if (list_type)
         return format("List<%s %s>", list_type == LIST_WEAK ? "weak" : "embed", class_type->name.text);
     return class_type->name.text;
@@ -284,7 +291,7 @@ static Type probe_value_type(Expression *input, Type expected);
 static void track_weak(const char *slot);
 static const char *quoted_text(const char *start, const char *end);
 static const char *quoted_source_path(const char *path);
-static const char *struct_place(Expression *e);
+static const char *struct_place(Expression *e, int receiver);
 
 static int is_struct_this(Expression *e) {
     return current_struct && e->kind == VARIABLE && equal(e->token.text, "this");
@@ -436,8 +443,8 @@ static void clear_moved_storage(const char *slot, Type type) {
 static const char *storage_code(Value value, Type type, int transfer) {
     const char *data = transfer && value.type == TEXT ? take_text(value) : value.code;
     if (transfer && managed_struct(type))
-        return value.owned ? format("%s(&%s)", struct_helper(type, "vo_struct_take_"), value.code) :
-                             format("%s(%s)", struct_helper(type, "vo_struct_copy_"), value.code);
+        data = value.owned ? format("%s(&%s)", struct_helper(base_value_type(type), "vo_struct_take_"), value.code) :
+                             format("%s(%s)", struct_helper(base_value_type(type), "vo_struct_copy_"), value.code);
     if (!has_nullable_storage(type))
         return data;
     return format("(%s){%s, %s}", c_type(type), value.present ? value.present : "1", data);
@@ -483,6 +490,12 @@ static Value read_storage(Type type, const char *code) {
         Value data = unpack_storage(temporary((Value){code, type}), NULL);
         if (data.type == TEXT)
             return text_temporary(format("vo_string_copy(%s)", data.code), data.present);
+        if (managed_struct(data.type)) {
+            Value copy = temporary((Value){format("%s(%s)", struct_helper(data.type, "vo_struct_copy_"), data.code), data.type, data.present});
+            track_storage(copy.code, copy.type);
+            copy.owned = 1;
+            return copy;
+        }
         return data;
     }
     if (type == TEXT)
@@ -962,7 +975,7 @@ static Value lower_file_operation(Expression *call, Function *function) {
     } else if (list_directory) {
         Expression *input = arguments[1].input;
         Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-        if (!list || list->type != OBJECT || list->list_type != LIST_VALUE_BASE + TEXT)
+        if (!list || list->type != OBJECT || list->list_type != value_list_type(TEXT))
             fail("filesystem listDirectory requires a strong local List<string>");
         Value max_entries = temporary(expect(arguments[2].input, INTEGER));
         Value max_bytes = temporary(expect(arguments[3].input, INTEGER));
@@ -1110,7 +1123,7 @@ static Value lower_struct_method(Expression *e, StructType *structure, Type expe
     const char *scope = cleanup_mark();
     const char *receiver;
     if (method->mutates_receiver) {
-        const char *place = struct_place(e->left);
+        const char *place = struct_place(e->left, 1);
         receiver = format("vo_struct_address_%d", ++temporary_id);
         fprintf(output, "    %s *%s = &%s;\n", c_type(structure->type), receiver, place);
     } else {
@@ -1259,8 +1272,40 @@ static EnumMember *enum_pattern_member(StructType *enumeration, SwitchPattern *p
     return find_enum_member(enumeration, value->token.text);
 }
 
+static int struct_pattern_irrefutable(SwitchPattern *pattern, StructType *structure) {
+    Binding *field = structure->fields;
+    SwitchBinding *binding = pattern->bindings;
+    for (; field && binding; field = field->next, binding = binding->next) {
+        if (binding->nested &&
+            (has_nullable_storage(field->type) ||
+             !struct_pattern_irrefutable(binding->nested,
+                                         struct_for_type(base_value_type(field->type)))))
+            return 0;
+    }
+    return 1;
+}
+
+static int struct_pattern_covers(SwitchPattern *prior, SwitchPattern *current,
+                                 StructType *structure) {
+    Binding *field = structure->fields;
+    SwitchBinding *left = prior->bindings, *right = current->bindings;
+    for (; field && left && right; field = field->next, left = left->next, right = right->next) {
+        if (!left->nested)
+            continue;
+        StructType *nested = struct_for_type(base_value_type(field->type));
+        if (!right->nested) {
+            if (has_nullable_storage(field->type) ||
+                !struct_pattern_irrefutable(left->nested, nested))
+                return 0;
+        } else if (!struct_pattern_covers(left->nested, right->nested, nested)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int switch_constant_same(StructType *enumeration, SwitchPattern *left,
-                                SwitchPattern *right) {
+                                SwitchPattern *right, StructType *structure) {
     if (left->kind != right->kind)
         return 0;
     if (left->kind == SWITCH_NULL)
@@ -1271,7 +1316,7 @@ static int switch_constant_same(StructType *enumeration, SwitchPattern *left,
     if (left->kind == SWITCH_STRUCT) {
         StructType *a = find_struct(left->type_name);
         StructType *b = find_struct(right->type_name);
-        return a && a == b;
+        return a && a == b && struct_pattern_covers(left, right, structure);
     }
     if (left->kind != SWITCH_CONSTANT)
         return 0;
@@ -1300,7 +1345,7 @@ static void validate_struct_pattern(SwitchPattern *pattern, StructType *structur
     SwitchBinding *binding = pattern->bindings;
     for (; field && binding; field = field->next, binding = binding->next)
         if (binding->nested)
-            validate_struct_pattern(binding->nested, struct_for_type(field->type));
+            validate_struct_pattern(binding->nested, struct_for_type(base_value_type(field->type)));
     if (field || binding) {
         unsigned field_count = 0;
         for (field = structure->fields; field; field = field->next)
@@ -1359,7 +1404,7 @@ static void validate_switch_patterns(SwitchArm *arms, SwitchSubject subject,
             }
         }
         for (SwitchArm *prior = arms; prior != arm; prior = prior->next)
-            if (switch_constant_same(enumeration, prior->pattern, pattern))
+            if (switch_constant_same(enumeration, prior->pattern, pattern, structure))
                 fail("duplicate switch pattern");
     }
 
@@ -1421,6 +1466,25 @@ static const char *emit_type_match(const char *target, Class *matched) {
     return check;
 }
 
+static const char *struct_pattern_condition(SwitchPattern *pattern, StructType *structure,
+                                            const char *value, const char *condition) {
+    Binding *field = structure->fields;
+    SwitchBinding *binding = pattern->bindings;
+    for (; field && binding; field = field->next, binding = binding->next) {
+        if (!binding->nested)
+            continue;
+        const char *member = format("(%s).%s", value, c_name("vo_field_", field->name));
+        if (has_nullable_storage(field->type)) {
+            condition = format("(%s && (%s).present)", condition, member);
+            member = format("(%s).value", member);
+        }
+        condition = struct_pattern_condition(binding->nested,
+                                             struct_for_type(base_value_type(field->type)),
+                                             member, condition);
+    }
+    return condition;
+}
+
 static SwitchPlan *prepare_switch(SwitchArm *arms, SwitchSubject subject,
                                   StructType *enumeration, StructType *structure) {
     size_t count = 0;
@@ -1443,7 +1507,9 @@ static SwitchPlan *prepare_switch(SwitchArm *arms, SwitchSubject subject,
             plans[index].condition = emit_type_match(subject.target, matched);
         } else if (pattern->kind == SWITCH_STRUCT) {
             plans[index].struct_type = structure;
-            plans[index].condition = "1";
+            plans[index].condition = struct_pattern_condition(
+                pattern, structure, subject.value.code,
+                subject.value.present ? subject.value.present : "1");
         } else {
             Value value = expect(pattern->constant, subject.value.type);
             plans[index].condition = value_equality(subject.value, value);
@@ -1459,7 +1525,10 @@ static void emit_struct_pattern_bindings(SwitchPattern *pattern, StructType *str
     for (; field && binding; field = field->next, binding = binding->next) {
         const char *field_code = format("(%s).%s", value, c_name("vo_field_", field->name));
         if (binding->nested) {
-            emit_struct_pattern_bindings(binding->nested, struct_for_type(field->type), field_code);
+            if (has_nullable_storage(field->type))
+                field_code = format("(%s).value", field_code);
+            emit_struct_pattern_bindings(binding->nested,
+                                         struct_for_type(base_value_type(field->type)), field_code);
         } else if (!equal(binding->name.text, "_")) {
             const char *slot = c_name("vo_v_", binding->name.text);
             Value copy = read_storage(field->type, field_code);
@@ -2014,7 +2083,7 @@ static Value lower_map_operation(Expression *e, Binding *binding, Expression *re
 }
 
 static Value lower_stored_list(Expression *e, Binding *binding, Expression *replacement) {
-    Type type = binding->list_type == LIST_WEAK ? WEAK : binding->list_type - LIST_VALUE_BASE;
+    Type type = binding->list_type == LIST_WEAK ? WEAK : list_element_type(binding->list_type);
     int reading = e->kind == INDEX && !replacement;
     int adding = e->kind == METHOD && equal(e->token.text, "add");
     int inserting = e->kind == METHOD && equal(e->token.text, "insertAt");
@@ -2460,7 +2529,7 @@ static Value lower_list_operation(Expression *e) {
     Type common = e->kind == METHOD ? common_list_method(e->token.text) : INVALID;
     if (common)
         return lower_common_list_method(e, binding, common);
-    if (e->kind == METHOD && equal(e->token.text, "join") && binding->list_type != LIST_VALUE_BASE + TEXT)
+    if (e->kind == METHOD && equal(e->token.text, "join") && binding->list_type != value_list_type(TEXT))
         fail("join requires List<string>");
     if (e->kind == METHOD && binding->list_type < LIST_VALUE_BASE &&
         (equal(e->token.text, "contains") || equal(e->token.text, "indexOf") || equal(e->token.text, "lastIndexOf") ||
@@ -2572,7 +2641,9 @@ static Value expect(Expression *e, Type type) {
     if (type == NATIVE_PTR && is_null(e))
         return (Value){"NULL", NATIVE_PTR};
     if (has_nullable_storage(type) && is_null(e))
-        return (Value){base == TEXT ? "(VoString){0}" : "0", base, "0"};
+        return (Value){base == TEXT ? "(VoString){0}" :
+                       struct_for_type(base) && !struct_for_type(base)->enum_type ?
+                       format("(%s){0}", c_type(base)) : "0", base, "0"};
     Value value = lower(e, type);
     if (!has_nullable_storage(type) && nullable(value))
         fail("expected non-null %s, got nullable %s", type_name(type), type_name(value.type));
@@ -3009,6 +3080,90 @@ static void merge_inferred_type(Type *slot, Type type, Expression *call) {
     *slot = type;
 }
 
+static void merge_inferred_class(TypeArgument *slot, Class *type, Expression *call) {
+    if (!type || type->interface_type)
+        fail("weak generic parameter requires a class reference");
+    if (slot->type && (slot->type != OBJECT || slot->class_type != type)) {
+        locate(call->token);
+        fail("conflicting inferred class types %s and %s for '%s'",
+             slot->class_type ? slot->class_type->name.text : type_name(slot->type),
+             type->name.text, call->token.text);
+    }
+    slot->type = OBJECT;
+    slot->class_type = type;
+}
+
+static void infer_collection_element(TypePattern *pattern, Type type, Class *referent,
+                                     TypeArgument *arguments, Expression *call) {
+    if (!pattern)
+        return;
+    if (pattern->ownership) {
+        if (type != pattern->ownership)
+            fail("generic collection argument has incompatible element ownership");
+        type = OBJECT;
+    } else if (type == WEAK || type == EMBEDDED) {
+        fail("generic collection argument requires a value element");
+    }
+    if (pattern->parameter) {
+        TypeArgument *slot = &arguments[pattern->parameter - 1];
+        if (type == OBJECT) {
+            merge_inferred_class(slot, referent, call);
+        } else {
+            if (pattern->nullable) {
+                if (!has_nullable_storage(type))
+                    fail("generic collection argument requires a nullable element");
+                type = base_value_type(type);
+            }
+            merge_inferred_type(&slot->type, type, call);
+        }
+        return;
+    }
+    if (!pattern->arguments)
+        return;
+    Token name = {0};
+    TypeArgument *actual = NULL;
+    if (!generic_type_parts(type, referent, &name, &actual) ||
+        !equal(name.text, pattern->name.text) || token_module(name) != token_module(pattern->name))
+        fail("generic collection argument has incompatible element type");
+    TypePattern *child = pattern->arguments;
+    while (child && actual) {
+        infer_collection_element(child, actual->type, actual->class_type, arguments, call);
+        child = child->next;
+        actual = actual->next;
+    }
+    if (child || actual)
+        fail("generic collection argument has incompatible element type");
+}
+
+static void infer_collection_argument(TypePattern *pattern, Expression *input,
+                                      TypeArgument *arguments, Expression *call) {
+    if (!pattern || !pattern->arguments || is_null(input))
+        return;
+    int list = equal(pattern->name.text, "List");
+    int map = equal(pattern->name.text, "Map");
+    int set = equal(pattern->name.text, "Set");
+    if (!list && !map && !set)
+        return;
+    Binding *source = object_binding(input);
+    if (list) {
+        Type type = source->list_type == LIST_WEAK ? WEAK :
+                    source->list_type == LIST_EMBED ? EMBEDDED :
+                    source->list_type >= LIST_VALUE_BASE ? list_element_type(source->list_type) : INVALID;
+        if (!type)
+            fail("generic collection argument requires a list");
+        infer_collection_element(pattern->arguments, type, source->class_type, arguments, call);
+        return;
+    }
+    if (source->list_type >= 0)
+        fail("generic collection argument requires a %s", set ? "set" : "map");
+    MapType *actual = map_type(source->list_type);
+    if (!actual || (actual->value == VOID) != set)
+        fail("generic collection argument requires a %s", set ? "set" : "map");
+    infer_collection_element(pattern->arguments, actual->key, actual->key_referent, arguments, call);
+    if (map)
+        infer_collection_element(pattern->arguments->next, actual->value, actual->referent, arguments, call);
+}
+
 static Function *infer_generic(Expression *call, Function *method, Type expected, int required) {
     if (call->specialization)
         return call->specialization;
@@ -3036,21 +3191,16 @@ static Function *infer_generic(Expression *call, Function *method, Type expected
     for (unsigned index = 0; index < count; index++) {
         Binding *parameter = bound[index].parameter;
         Expression *input = bound[index].input;
+        infer_collection_argument(parameter->type_pattern, input, arguments, call);
         if (!parameter->type_parameter || is_null(input))
             continue;
         TypeArgument *slot = &arguments[parameter->type_parameter - 1];
         if (parameter->type == WEAK) {
             locate(input->token);
             Binding *source = object_binding(input);
-            if (source->list_type || !source->class_type || source->class_type->interface_type)
+            if (source->list_type)
                 fail("weak generic parameter requires a class reference");
-            if (slot->class_type && slot->class_type != source->class_type) {
-                locate(call->token);
-                fail("conflicting inferred class types %s and %s for '%s'",
-                     slot->class_type->name.text, source->class_type->name.text, call->token.text);
-            }
-            slot->type = OBJECT;
-            slot->class_type = source->class_type;
+            merge_inferred_class(slot, source->class_type, call);
         } else if (!numeric_literal(input)) {
             Type type = inference_argument_type(input, INVALID);
             if (has_nullable_storage(parameter->type))
@@ -3907,11 +4057,17 @@ static void emit_virtual_dispatch(Function *root) {
     fputs("    }\n    abort();\n}\n\n", output);
 }
 
-static const char *struct_place(Expression *e) {
+static const char *struct_place(Expression *e, int receiver) {
     if (is_struct_this(e)) {
         if (!direct_struct_receiver(current_function))
             fail("cannot mutate the receiver of a read-only struct method");
         return struct_this_code();
+    }
+    if (receiver) {
+        Binding *binding = e->kind == VARIABLE ? find_local(e->token.text) :
+                           e->kind == FIELD ? resolve_field(e) : NULL;
+        if (binding && has_nullable_storage(binding->type))
+            fail("use a fallback before accessing a field or method of a nullable struct");
     }
     if (e->kind == VARIABLE)
         if (find_local(e->token.text) && find_local(e->token.text)->exception_value)
@@ -3922,7 +4078,7 @@ static const char *struct_place(Expression *e) {
         fail("struct field assignment requires a mutable local or a field reached without '?.'");
     if (resolve_field(e)->declaring_class)
         return field_code(e, c_name("vo_v_", e->left->token.text));
-    return format("(%s).%s", struct_place(e->left), c_name("vo_field_", e->token.text));
+    return format("(%s).%s", struct_place(e->left, 1), c_name("vo_field_", e->token.text));
 }
 
 static void emit_assignment(Statement *s) {
@@ -3959,7 +4115,7 @@ static void emit_assignment(Statement *s) {
             StructType *structure = struct_for_type(hint(destination->left));
             if (structure && structure->exception_type)
                 fail("exception fields are immutable");
-            slot = struct_place(destination);
+            slot = struct_place(destination, 0);
         } else if (destination->weak_access) {
             Binding *receiver = object_binding(destination->left);
             const char *handle = acquire_weak(destination->left, receiver->class_type,
@@ -4404,7 +4560,7 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
             Class *element = s->type ? NULL : require_class(s->class_name);
             if (map ? (map->key == WEAK || map->key == EMBEDDED ?
                        s->type || element != map->key_referent : s->type != map->key) :
-                s->type ? source->list_type != LIST_VALUE_BASE + s->type :
+                s->type ? source->list_type != value_list_type(s->type) :
                 (source->list_type != LIST_WEAK && source->list_type != LIST_EMBED) ||
                 source->class_type != element)
                 fail("%s", map ? "for-in binding must match the map key type" :
@@ -4565,7 +4721,7 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
                     fail("ChildProcess constructor expects an executable and a local List<string>");
                 Binding *list = arguments->kind == VARIABLE ? find_local(arguments->token.text) : NULL;
                 if (!list || (list->type != OBJECT && list->type != WEAK) ||
-                    list->list_type != LIST_VALUE_BASE + TEXT)
+                    list->list_type != value_list_type(TEXT))
                     fail("ChildProcess constructor requires a local List<string>");
                 const char *boundary = cleanup_mark();
                 Value command = temporary(expect(executable, TEXT));
@@ -4695,7 +4851,9 @@ static int lower_block(Function *function, Statement *body, LoopBoundary *loop_b
         case DECLARE: {
             const char *slot = c_name("vo_v_", name);
             int owns_storage = managed_value(s->type);
-            StructType *declared_type = struct_for_type(s->type);
+            StructType *declared_type = struct_for_type(base_value_type(s->type));
+            if (declared_type && declared_type->exception_type)
+                fail("exception values can only be bound in a catch clause");
             if (s->value && s->value->kind == LAMBDA &&
                 (!declared_type || !declared_type->callable_type))
                 fail("closure literal requires a callable type");
@@ -4920,6 +5078,13 @@ static void lower_function(Function *function) {
 }
 
 static const char *map_hash_code(Type type, const char *value, const char *seed) {
+    if (has_nullable_storage(type)) {
+        const char *present = format("(%s).present", value);
+        const char *payload = format("(%s).value", value);
+        const char *present_seed = format("vo_map_mix(%s, 1)", seed);
+        return format("(%s ? %s : vo_map_mix(%s, 0))", present,
+                      map_hash_code(base_value_type(type), payload, present_seed), seed);
+    }
     StructType *structure = struct_for_type(type);
     if (structure && !structure->enum_type)
         return format("%s(%s, %s)", c_symbol("vo_struct_hash_", structure->name), value, seed);
@@ -4971,7 +5136,7 @@ static void emit_managed_struct(StructType *structure, const char *name) {
             StructType *nested = struct_for_type(base_value_type(field->type));
             if (nested && has_callable_weak_references(nested))
                 fprintf(output, "    %s(&value->%s, visit);\n",
-                        struct_weak_visitor(nested->type), c_name("vo_field_", field->name));
+                        struct_weak_visitor(field->type), c_name("vo_field_", field->name));
         }
         fputs("}\n\n", output);
     }
@@ -5039,8 +5204,46 @@ static void emit_struct(StructType *structure) {
     for (Binding *field = structure->fields; field; field = field->next)
         fprintf(output, "    %s %s;\n", c_type(field->type), c_name("vo_field_", field->name));
     fprintf(output, "} %s;\n", name);
+    Type optional = nullable_type(structure->type);
+    if (optional)
+        fprintf(output, "typedef struct { uint8_t present; %s value; } %s;\n",
+                name, c_type(optional));
     if (structure->managed)
         emit_managed_struct(structure, name);
+    if (optional && structure->managed) {
+        const char *nullable = c_type(optional);
+        const char *drop = struct_helper(optional, "vo_struct_drop_");
+        const char *copy = struct_helper(optional, "vo_struct_try_copy_");
+        fprintf(output, "static void %s(void *slot) {\n"
+                        "    %s *value = slot;\n"
+                        "    %s(&value->value);\n"
+                        "    value->present = 0;\n}\n\n",
+                drop, nullable, struct_helper(structure->type, "vo_struct_drop_"));
+        fprintf(output, "static int %s(%s *destination, const %s *source) {\n"
+                        "    %s staged = {0};\n"
+                        "    if (source->present && !%s(&staged.value, &source->value)) return 0;\n"
+                        "    staged.present = source->present;\n"
+                        "    %s(destination);\n"
+                        "    *destination = staged;\n"
+                        "    return 1;\n}\n\n",
+                copy, nullable, nullable, nullable,
+                struct_helper(structure->type, "vo_struct_try_copy_"), drop);
+        fprintf(output, "static %s %s(%s source) {\n"
+                        "    %s copy = {0};\n"
+                        "    if (!%s(&copy, &source)) vo_string_failure();\n"
+                        "    return copy;\n}\n\n",
+                nullable, struct_helper(optional, "vo_struct_copy_"), nullable, nullable, copy);
+        fprintf(output, "static %s %s(%s *slot) {\n"
+                        "    %s value = *slot;\n"
+                        "    *slot = (%s){0};\n"
+                        "    return value;\n}\n\n",
+                nullable, struct_helper(optional, "vo_struct_take_"), nullable, nullable, nullable);
+        if (has_callable_weak_references(structure))
+            fprintf(output, "static void %s(void *payload, VoWeakReferenceVisitor visit) {\n"
+                            "    %s *value = payload;\n"
+                            "    if (value->present) %s(&value->value, visit);\n}\n\n",
+                    struct_weak_visitor(optional), nullable, struct_weak_visitor(structure->type));
+    }
 
     fprintf(output, "static int %s(%s left, %s right) {\n",
             c_symbol("vo_struct_equal_", structure->name), name, name);
@@ -5191,8 +5394,8 @@ static void emit_map_type(MapType *type) {
     fprintf(output, "} %s;\n", entry);
     fprintf(output, "static uint64_t vo_map_hash_%d(const void *key, uint64_t seed) {\n"
                     "    return %s;\n}\n", id, map_hash_code(type->key, key, "seed"));
-    Value left = {format("((const %s *)entry)->key", entry), type->key};
-    Value right = {key, type->key};
+    Value left = unpack_storage((Value){format("((const %s *)entry)->key", entry), type->key}, NULL);
+    Value right = unpack_storage((Value){key, type->key}, NULL);
     fprintf(output, "static int vo_map_equal_%d(const VoMapEntry *entry, const void *key) {\n"
                     "    return %s;\n}\n", id, value_equality(left, right));
     fprintf(output, "static void vo_map_drop_%d(VoMapEntry *entry) {\n", id);
@@ -5213,6 +5416,8 @@ static void emit_map_type(MapType *type) {
         } else {
             fprintf(output, "    %s staged = {.key = %s};\n", entry,
                     type->key == TEXT ? format("vo_string_copy(%s)", key_value) : key_value);
+            if (type->key == NULL_TEXT)
+                fprintf(output, "    staged.key.value = vo_string_copy((%s).value);\n", key_value);
         }
         track_storage("staged.key", type->key);
         fputs("    uint8_t added;\n"

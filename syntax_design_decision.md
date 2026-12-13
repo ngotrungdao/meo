@@ -290,7 +290,13 @@ Lists start empty. Create them with `new List<...>()` in an `s_` local, a static
 
 Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.s_names.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Vo4 fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](language_synx_sample/91_static_collections/main.vo4).
 
-An object-constrained generic type parameter can be used as a weak or embedded collection element, map key, or map value, for example `List<weak T>`, `Set<embed T>`, or `Map<weak T, embed T>`. The same ownership and cleanup rules apply to static properties, embedded fields, and local collections. Each generic class specialization has its own static properties. Generic function and method signatures with these ownership-qualified collection parameters are not yet supported. Nullable values such as `string?` are supported in lists and map values, but nullable map keys and set elements are not supported.
+Removing or replacing an embedded object in a static collection destroys that object and automatically removes all entries observing it from weak sets and weak-key or weak-value maps, whether those collections are static or local. Removing a weak entry alone does not destroy its target. This is based on object identity; equal fields or corresponding map keys do not link different objects. A weak map entry's removal also destroys any embedded object that entry owns, so cleanup can cascade.
+
+An object-constrained generic type parameter can be used as a weak or embedded collection element, map key, or map value, for example `List<weak T>`, `Set<embed T>`, or `Map<weak T, embed T>`. The same ownership and cleanup rules apply to static properties, embedded fields, and local collections. Each generic class specialization has its own static properties.
+
+Generic functions and methods, including static methods, can accept these collection types as weak parameters. Type arguments can be inferred from compatible collection arguments or supplied explicitly. Collection element types and ownership must match; a null argument alone cannot determine a type argument. Passing a collection weakly does not extend its lifetime.
+
+Lists and map values support nullable value types, including structs. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. A nullable struct is hashable when its underlying struct is hashable. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](language_synx_sample/92_nullable_collections/main.vo4).
 
 All lists support `count()`, `isEmpty()`, and `clear()`. The first two return `int64` and `bool`, respectively. `count()` includes null value entries. Use `?.` on weak and embedded lists. An absent receiver yields null for both queries and skips `clear()`.
 
@@ -355,7 +361,7 @@ Explicitly appending or removing elements in an actively iterated list raises a 
 
 ## Maps
 
-`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local or an `e_` field. A `w_` reference can observe it. Supported value key types are `int64`, `bool`, `string`, enums, flags, and structs made recursively from eligible key fields. Value maps support nullable values and structs.
+`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe it. Supported value key types are `int64`, `bool`, `string`, enums, flags, structs made recursively from eligible key fields (including nullable fields), and their nullable forms. Value maps support nullable values and structs.
 
 `Map<weak T, V>` uses non-owning object-identity keys and supports value types, weak references, or embedded objects for `V`. `Map<embed T, V>` constructs and owns fresh key objects with `insert(new T(...), value)`; existing weak references can be used to look up, update, or remove those keys. Missing indexed updates fail rather than adopting the referenced object. Embedded keys are compared by live object identity.
 
@@ -706,7 +712,7 @@ Smart casts do not currently propagate through compound conditions or into closu
 
 - A weak reference (`w_`) can be `null`. It starts as null without an initializer, can be assigned `null`, and behaves as null after its target is destroyed.
 - A strong owner (`s_`) is non-null. It receives a newly constructed object at declaration and owns it until scope exit.
-- Plain value types such as `int64` and `string` are non-null. Add `?` to a supported value type to allow absence. The compiler supports `int64?`, `float32?`, `float64?`, `bool?`, and `string?`. These use `v_` bindings and start as `null` without an initializer.
+- Plain value types such as `int64`, `string`, enums, and structs are non-null. Add `?` to allow absence, for example `int64?`, `string?`, or `Point?`. These use `v_` bindings and start as `null` without an initializer.
 
 Nullable fields, parameters, and return values use value semantics. A present value can be assigned to its nullable counterpart. Assign `null` to clear it. Equality distinguishes absence from `0`, `false`, and `""`. Use `??` to provide a fallback when an expression might yield null.
 
@@ -724,7 +730,7 @@ void main() {
 }
 ```
 
-Nullable primitives store their presence flag and payload inline. A nullable string uses the existing string copy and cleanup rules for its payload.
+Nullable values store their presence flag and payload inline. A nullable string or struct uses the existing value copy and cleanup rules for its payload. Nullable structs remain value types: assignment copies a present value, and clearing or replacing it releases any owned string fields. Use `??` to obtain a non-null struct before accessing its fields or methods.
 
 A weak access such as `w_chó?.v_tên` can still yield null when the receiver is absent. In that case, no field is read and the field's declared type stays `string`. Use `??` when the result needs a non-null fallback.
 
@@ -1418,7 +1424,7 @@ int64 v_number = switch (v_point) {
 };
 ```
 
-Object pattern bindings use `w_` and remain weak; struct fields bind in declaration order to independent `v_` copies. `_` can ignore a struct field. Nested struct patterns must match the corresponding field's exact struct type and bind all its fields. Subjects are evaluated once, arms never fall through, and `break` exits the nearest switch or loop while `continue` targets the nearest loop. Enum switches without `default` must cover every member, plus `null` for nullable enums. Switch expressions require all enum members, both bool values, or a `default`. Collection/rest and custom-extractor patterns are deferred.
+Object pattern bindings use `w_` and remain weak; struct fields bind in declaration order to independent `v_` copies. `_` can ignore a struct field. Nested struct patterns must match the corresponding field's underlying struct type and bind all its fields. A nested pattern on a nullable struct field matches only when that field is present; if it is null, matching continues with the next arm. Subjects are evaluated once, arms never fall through, and `break` exits the nearest switch or loop while `continue` targets the nearest loop. Enum switches without `default` must cover every member, plus `null` for nullable enums. Switch expressions require all enum members, both bool values, or a `default`. Collection/rest and custom-extractor patterns are deferred.
 
 ## Still to specify
 
@@ -1428,7 +1434,7 @@ Object pattern bindings use `w_` and remain weak; struct fields bind in declarat
 - C-style `for`, `do`/`while`, and iteration over non-list collections.
 - Remaining package manifest details, discovery and collision diagnostics, host-filesystem validation, build diagnostics and version-range semantics. Remote registries, remote dependency solving and publishing are deferred from the initial local-only milestone.
 - Exact comment nesting and documentation rules.
-- Explicit nullable struct types and layout queries.
+- Layout queries.
 
 ## Generic functions
 
@@ -1447,8 +1453,8 @@ void main() {
 - A top-level generic function declares one or more type parameters, each with a constraint such as `T : value`. A call can omit the type arguments, as in `identity("Bình")`, or supply the full list explicitly, as in `identity<string>("Bình")`. For an explicit call, place `<` immediately after the function name.
 - Inference matches positional and named arguments to their parameter types. A typed argument provides its value type. An expected result type can fill an unresolved parameter, as in `string v_text = default_value();` for a function returning `T`. Numeric literals use a type already determined by the call when possible and otherwise default to `int64` or `float64`. A bare `null` needs another source of type information. Missing or conflicting inference produces a compiler error.
 - A `value` type argument can be a supported primitive, string, nullable value, or declared struct. Value parameters use `v_` or `_v_`. A generic function may also return `void`.
-- Function and method parameters can also use `unmanaged`, `numeric`, or `integer`. `unmanaged` accepts supported numeric and boolean values, enums, their nullable forms, and structs without managed fields (including nested fields); it rejects strings and objects. Currently `numeric` accepts only `int64`, `float32`, and `float64`, and `integer` accepts only `int64`. Nullable type arguments do not satisfy `numeric` or `integer`; a parameter of type `T?` may nevertheless use an underlying non-nullable `T` satisfying the constraint.
-- `T : hashable` accepts exactly the supported `Map` key and `Set` element types, including structs with eligible string fields. It rejects floating-point and nullable types, callable values, objects, and structs containing unsupported fields. Functions, methods, and generic interfaces can use `hashable` directly; generic structs can combine it with `unmanaged`, for example `T : unmanaged & hashable`.
+- Function and method parameters can also use `unmanaged`, `numeric`, or `integer`. `unmanaged` accepts supported numeric and boolean values, enums, structs without managed fields (including nested fields), and their nullable forms; it rejects strings and objects. Currently `numeric` accepts only `int64`, `float32`, and `float64`, and `integer` accepts only `int64`. Nullable type arguments do not satisfy `numeric` or `integer`; a parameter of type `T?` may nevertheless use an underlying non-nullable `T` satisfying the constraint.
+- `T : hashable` accepts exactly the supported `Map` key and `Set` element value types, including nullable hashable values and structs with eligible nullable or string fields. It rejects floating-point types (including nullable floats), callable values, objects, and structs containing unsupported fields. Functions, methods, and generic interfaces can use `hashable` directly; generic structs can combine it with `unmanaged`, for example `T : unmanaged & hashable`.
 - A function, method, class, or interface type parameter may name a class or interface constraint, such as `T : Base` or `T : Reader<int64>`. The argument must be a class that is the named class or a subclass, or that implements the named interface directly or through a base class. Generic interface and base specializations are invariant; a constraint can refer to other type parameters, as in `T : Reader<U>`. Type names follow the declaration's module visibility rules.
 - Join constraints on one parameter with `&`, for example `T : Base & Reader` or `T : numeric & integer`. The argument must satisfy every constraint. Object constraints, including named classes and interfaces, cannot be combined with value constraints. Generic class parameters must include `object` or a named constraint; generic struct parameters must include `unmanaged`; generic interface parameters must include `value`, `hashable`, `object`, or a named constraint.
 - A named constraint restricts the class type, not ownership. Function parameters still use weak references, and generic class fields use the usual weak or embedded rules. An interface type itself is not currently accepted as an `object` or named-constraint type argument.

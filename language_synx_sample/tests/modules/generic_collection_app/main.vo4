@@ -1,0 +1,12 @@
+module generic_collection_app;
+import generic_collection_lib as lib;
+
+void main() {
+    lib.Box<lib.Item> s_box = new lib.Box<lib.Item>();
+    List<weak lib.Box<lib.Item>> s_list = new List<weak lib.Box<lib.Item>>();
+    s_list.add(s_box);
+    Set<embed lib.Item> s_set = new Set<embed lib.Item>();
+    s_set.add(new lib.Item());
+    print(lib.count(s_list) == 1 && lib.count<lib.Item>(s_list) == 1);
+    print(lib.Tools.count(s_set) == 1 && lib.Tools.count<lib.Item>(s_set) == 1);
+}

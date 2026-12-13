@@ -1,0 +1,7 @@
+class Item {}
+class Other {}
+void inspect<T : object>(List<weak T> w_items) {}
+void main() {
+    List<weak Other> s_items = new List<weak Other>();
+    inspect<Item>(s_items);
+}

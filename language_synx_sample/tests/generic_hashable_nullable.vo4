@@ -1,2 +1,2 @@
 T copy<T : hashable>(T v_value) { return v_value; }
-void main() { print(copy<int64?>(null)); }
+void main() { print(copy<int64?>(null) == null); }

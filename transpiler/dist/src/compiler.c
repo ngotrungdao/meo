@@ -292,7 +292,7 @@ static void install_filesystem_function(Module *module, const char *path, int op
         (*tail)->name = names[i];
         (*tail)->type = types[i];
         if (list_directory && i == 1)
-            (*tail)->list_type = LIST_VALUE_BASE + TEXT;
+            (*tail)->list_type = value_list_type(TEXT);
         tail = &(*tail)->next;
     }
     function->next = functions;

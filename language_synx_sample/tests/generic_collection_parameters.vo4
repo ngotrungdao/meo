@@ -1,0 +1,110 @@
+class Item { int64 v_number; constructor(int64 v_number) { this.v_number = v_number; } }
+class Other { constructor() {} }
+class Box<T : object> { constructor() {} }
+exception Problem { int64 v_code; }
+class Holder { List<weak Item> e_items; }
+
+class Shared {
+    static List<weak Item> s_weak = new List<weak Item>();
+    static List<embed Item> s_owned = new List<embed Item>();
+    static Set<weak Item> s_weakSet = new Set<weak Item>();
+    static Set<embed Item> s_ownedSet = new Set<embed Item>();
+    static Map<weak Item, embed Other> s_map = new Map<weak Item, embed Other>();
+    static Map<embed Item, weak Other> s_reverse = new Map<embed Item, weak Other>();
+    static List<weak Box<Item>> s_boxes = new List<weak Box<Item>>();
+    static Map<string?, weak Item> s_byName = new Map<string?, weak Item>();
+    static Map<int64?, weak Item> s_byNumber = new Map<int64?, weak Item>();
+}
+
+int64 weakCount<T : object>(List<weak T> w_items) { return w_items?.count() ?? -1; }
+int64 ownedCount<T : object>(List<embed T> w_items) { return w_items?.count() ?? -1; }
+int64 mapCount<K : object, V : object>(Map<weak K, embed V> w_items) {
+    return w_items?.count() ?? -1;
+}
+int64 boxCount<T : object>(List<weak Box<T>> w_items) { return w_items?.count() ?? -1; }
+int64 valueKeyCount<K : hashable, V : object>(Map<K, weak V> w_items) {
+    return w_items?.count() ?? -1;
+}
+int64 nullableKeyCount<K : hashable, V : object>(Map<K?, weak V> w_items) {
+    return w_items?.count() ?? -1;
+}
+int64 releaseList(Holder w_holder) { w_holder?.e_items = null; return 0; }
+int64 failArgument(int64 v_code) {
+    if (v_code == 7) { throw Problem(v_code); }
+    return v_code;
+}
+
+class Tools {
+    static int64 weakCount<T : object>(Set<weak T> w_items) { return w_items?.count() ?? -1; }
+    static int64 ownedCount<T : object>(Set<embed T> w_items) { return w_items?.count() ?? -1; }
+    static int64 reverse<K : object, V : object>(Map<embed K, weak V> w_items) {
+        return w_items?.count() ?? -1;
+    }
+    int64 count<T : object>(List<weak T> w_items) { return w_items?.count() ?? -1; }
+    static int64 after<T : object>(List<weak T> w_items, int64 v_unused) {
+        return w_items?.count() ?? -1;
+    }
+}
+
+class GenericTools<X : object> {
+    static int64 count<T : object>(Map<weak X, embed T> w_items) {
+        return w_items?.count() ?? -1;
+    }
+}
+
+interface Reader {
+    int64 count<T : object>(List<weak T> w_items);
+}
+class Counter implements Reader {
+    int64 count<U : object>(List<weak U> w_items) { return w_items?.count() ?? -1; }
+}
+
+void main() {
+    Item s_item = new Item(1);
+    Other s_other = new Other();
+    Box<Item> s_box = new Box<Item>();
+    Shared.s_weak.add(s_item);
+    Shared.s_owned.add(new Item(2));
+    Shared.s_weakSet.add(s_item);
+    Shared.s_ownedSet.add(new Item(3));
+    Shared.s_map.insert(s_item, new Other());
+    Shared.s_reverse.insert(new Item(4), s_other);
+    Shared.s_boxes.add(s_box);
+    Shared.s_byName.insert(null, s_item);
+    Shared.s_byNumber.insert(null, s_item);
+    print(weakCount(Shared.s_weak) == 1 && weakCount<Item>(Shared.s_weak) == 1);
+    print(ownedCount(Shared.s_owned) == 1 && ownedCount<Item>(Shared.s_owned) == 1);
+    print(mapCount(Shared.s_map) == 1 && mapCount<Item, Other>(Shared.s_map) == 1);
+    print(Tools.weakCount(Shared.s_weakSet) == 1 && Tools.weakCount<Item>(Shared.s_weakSet) == 1);
+    print(Tools.ownedCount(Shared.s_ownedSet) == 1 && Tools.ownedCount<Item>(Shared.s_ownedSet) == 1);
+    print(Tools.reverse(Shared.s_reverse) == 1 && Tools.reverse<Item, Other>(Shared.s_reverse) == 1);
+    Tools s_tools = new Tools();
+    print(s_tools.count(Shared.s_weak) == 1 && s_tools.count<Item>(Shared.s_weak) == 1);
+    print(GenericTools<Item>.count(Shared.s_map) == 1 &&
+          GenericTools<Item>.count<Other>(Shared.s_map) == 1);
+    Counter s_counter = new Counter();
+    Reader w_reader = s_counter;
+    print((w_reader?.count(Shared.s_weak) ?? -1) == 1 &&
+          (w_reader?.count<Item>(Shared.s_weak) ?? -1) == 1);
+    List<weak Item> w_expired;
+    {
+        List<weak Item> s_temporary = new List<weak Item>();
+        s_temporary.add(s_item);
+        w_expired = s_temporary;
+    }
+    print(weakCount(w_expired) == -1 && weakCount<Item>(null) == -1);
+    print(boxCount(Shared.s_boxes) == 1 && boxCount<Item>(Shared.s_boxes) == 1);
+    print(valueKeyCount(Shared.s_byName) == 1 && valueKeyCount<string?, Item>(Shared.s_byName) == 1);
+    print(nullableKeyCount(Shared.s_byNumber) == 1 &&
+          nullableKeyCount<int64, Item>(Shared.s_byNumber) == 1);
+    Holder s_holder = new Holder();
+    s_holder.e_items = new List<weak Item>();
+    s_holder.e_items?.add(s_item);
+    print(Tools.after(s_holder.e_items, releaseList(s_holder)) == -1 && s_holder.e_items == null);
+    s_holder.e_items = new List<weak Item>();
+    s_holder.e_items?.add(s_item);
+    try { Tools.after(s_holder.e_items, failArgument(7)); }
+    catch (Problem v_problem) {
+        print(v_problem.v_code == 7 && (s_holder.e_items?.count() ?? 0) == 1);
+    }
+}

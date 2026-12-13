@@ -1,0 +1,11 @@
+struct Coordinates { int64 v_latitude; }
+struct Address { Coordinates? v_coordinates; }
+struct Order { Address? v_address; }
+void main() {
+    Order v_order = Order(null);
+    switch (v_order) {
+        case Order(Address(v_coordinates)): print("address");
+        case Order(Address(Coordinates(v_latitude))): print(v_latitude);
+        default: print("missing");
+    }
+}

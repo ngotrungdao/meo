@@ -1,0 +1,23 @@
+struct Label { string v_text; }
+struct Container { Label? v_label; }
+alias Reader = int64 Function();
+class Shared {
+    static Map<Label?, Container?> s_map = new Map<Label?, Container?>();
+    static Label? v_label;
+}
+void main() {
+    Label? v_item = Label(`owned label ${123}`);
+    Container? v_container = Container(v_item);
+    Shared.v_label = v_item;
+    Shared.s_map.insert(v_item, v_container);
+    Reader s_reader = () {
+        Container v_copy = v_container ?? Container(null);
+        if (v_copy.v_label == null) { return 0; }
+        return 1;
+    };
+    switch (v_container) {
+        case Container(Label(v_text)):
+            int64 v_fault = s_reader() : 0;
+        default: print("missing");
+    }
+}

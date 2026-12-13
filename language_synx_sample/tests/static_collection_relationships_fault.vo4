@@ -1,0 +1,33 @@
+class Node {
+    string v_name;
+    constructor() { this.v_name = "owned:" + "node"; }
+}
+class Shared {
+    static Set<weak Node> s_watch = new Set<weak Node>();
+    static Map<string, weak Node> s_views = new Map<string, weak Node>();
+    static Map<weak Node, embed Node> s_dependents = new Map<weak Node, embed Node>();
+    static Map<embed Node, weak Node> s_links = new Map<embed Node, weak Node>();
+    static Map<weak Node, weak Node> s_pairs = new Map<weak Node, weak Node>();
+    static Set<embed Node> s_owned = new Set<embed Node>();
+}
+void main() {
+    Shared.s_watch.count();
+    Shared.s_views.count();
+    Shared.s_dependents.count();
+    Shared.s_links.count();
+    Shared.s_pairs.count();
+    Shared.s_owned.add(new Node());
+    Node w_root;
+    for (Node w_item in Shared.s_owned) { w_root = w_item; }
+    Shared.s_dependents.insert(w_root, new Node());
+    Node w_dependent = Shared.s_dependents[w_root];
+    Shared.s_links.insert(new Node(), w_dependent);
+    Node w_link;
+    for (Node w_itemLink in Shared.s_links) { w_link = w_itemLink; }
+    Shared.s_pairs.insert(w_link, w_root);
+    Shared.s_watch.add(w_root);
+    Shared.s_watch.add(w_dependent);
+    Shared.s_watch.add(w_link);
+    Shared.s_views.insert("root", w_root);
+    int64 v_fault = 1 : 0;
+}

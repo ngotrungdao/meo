@@ -75,6 +75,8 @@ struct TypeArgument {
     struct Class *class_type;
     Token unresolved_name;
 };
+struct Class;
+int generic_type_parts(Type type, struct Class *class_type, Token *name, TypeArgument **arguments);
 struct TypePattern {
     Token name;
     unsigned parameter;
@@ -95,6 +97,14 @@ typedef struct CallableParameter {
     struct CallableParameter *next;
 } CallableParameter;
 enum { LIST_NONE, LIST_EMBED, LIST_WEAK, LIST_NATIVE_BUFFER, LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_VALUE_BASE };
+/* Collection tags must stay positive even when nullable types have negative IDs. */
+static inline int value_list_type(Type type) {
+    return LIST_VALUE_BASE + (type < 0 ? -type * 2 + 1 : type * 2);
+}
+static inline Type list_element_type(int list_type) {
+    int encoded = list_type - LIST_VALUE_BASE;
+    return encoded % 2 ? -(encoded / 2) : encoded / 2;
+}
 /* Managed type tags are zero for classes, positive for lists, and negative for maps. */
 typedef struct MapType {
     int id;

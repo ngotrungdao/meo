@@ -1,0 +1,10 @@
+struct Address { string v_city; }
+struct Note { string v_text; }
+struct Order { Address? v_address; }
+void main() {
+    Order v_order = Order(null);
+    switch (v_order) {
+        case Order(Note(v_text)): print(v_text);
+        default: print("missing");
+    }
+}
