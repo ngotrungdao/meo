@@ -7,29 +7,6 @@
 #include <wchar.h>
 #include "native_library_internal.h"
 
-int native_matches_symbol(NativeSymbol *symbols, const char *name) {
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-        if (!strcmp(symbol->name, name))
-            return 1;
-    return 0;
-}
-
-int native_record_definition(NativeSymbol *symbols, const char *name, int function) {
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
-        if (strcmp(symbol->name, name))
-            continue;
-        if (!function) {
-            fprintf(stderr, "native symbol '%s' is not a function definition\n", name);
-            return 0;
-        }
-        if (++symbol->local_definitions > 1) {
-            fprintf(stderr, "native library has multiple definitions of '%s'\n", name);
-            return 0;
-        }
-    }
-    return 1;
-}
-
 int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
                                   int require_providers, Vo4NativeSnapshots *snapshots) {
     NativeSymbol *symbols = NULL;

@@ -2,7 +2,7 @@
 #define VO4_NATIVE_LIBRARY_INTERNAL_H
 
 #include <windows.h>
-#include "native_internal.h"
+#include "native_archive.h"
 #include "native_libraries.h"
 
 typedef struct LibraryIdentity {
@@ -28,10 +28,6 @@ struct Vo4NativeSnapshots {
     size_t count;
 };
 
-int native_matches_symbol(NativeSymbol *symbols, const char *name);
-int native_record_definition(NativeSymbol *symbols, const char *name, int function);
-int native_inspect_archive(const unsigned char *data, size_t size, NativeSymbol *symbols);
-int native_inspect_runtime_object(const unsigned char *data, size_t size, NativeSymbol *symbols);
 int native_inspect_dll(const unsigned char *data, size_t size, NativeSymbol *symbols);
 int native_inspect_executable_imports(const unsigned char *data, size_t size, NativeSymbol *symbols);
 

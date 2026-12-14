@@ -1,0 +1,108 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void *live[1024];
+static unsigned attempts, fail_at;
+
+static void *probe_realloc(void *old, size_t size) {
+    size_t index = 0;
+    if (old) {
+        while (index < sizeof(live) / sizeof(live[0]) && live[index] != old)
+            ++index;
+        if (index == sizeof(live) / sizeof(live[0])) {
+            fputs("unknown allocation\n", stderr);
+            exit(98);
+        }
+    } else {
+        while (index < sizeof(live) / sizeof(live[0]) && live[index])
+            ++index;
+        if (index == sizeof(live) / sizeof(live[0])) {
+            fputs("allocation tracking exhausted\n", stderr);
+            exit(98);
+        }
+    }
+    if (++attempts == fail_at)
+        return NULL;
+    void *result = realloc(old, size);
+    if (result)
+        live[index] = result;
+    return result;
+}
+
+static void *probe_calloc(size_t count, size_t size) {
+    size_t index = 0;
+    while (index < sizeof(live) / sizeof(live[0]) && live[index])
+        ++index;
+    if (index == sizeof(live) / sizeof(live[0])) {
+        fputs("allocation tracking exhausted\n", stderr);
+        exit(98);
+    }
+    if (++attempts == fail_at)
+        return NULL;
+    void *result = calloc(count, size);
+    if (result)
+        live[index] = result;
+    return result;
+}
+
+static void probe_free(void *pointer) {
+    if (!pointer)
+        return;
+    for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
+        if (live[i] == pointer) {
+            live[i] = NULL;
+            free(pointer);
+            return;
+        }
+    fputs("unknown or duplicate free\n", stderr);
+    exit(98);
+}
+
+#define realloc probe_realloc
+#define calloc probe_calloc
+#define free probe_free
+#include "native_archive.c"
+#undef free
+#undef calloc
+#undef realloc
+
+int main(int argc, char **argv) {
+    if (argc != 5)
+        return 2;
+    FILE *file = fopen(argv[1], "rb");
+    if (!file)
+        return 2;
+    long length;
+    if (fseek(file, 0, SEEK_END) || (length = ftell(file)) < 0 ||
+        fseek(file, 0, SEEK_SET)) {
+        fclose(file);
+        return 2;
+    }
+    unsigned char *data = malloc(length ? (size_t)length : 1);
+    if (!data) {
+        fclose(file);
+        return 2;
+    }
+    int read_ok = fread(data, 1, (size_t)length, file) == (size_t)length;
+    if (fclose(file))
+        read_ok = 0;
+    if (!read_ok) {
+        free(data);
+        return 2;
+    }
+    fail_at = (unsigned)strtoul(argv[4], NULL, 10);
+    NativeSymbol symbol = {0};
+    symbol.name = argv[2];
+    int ok = !strcmp(argv[3], "object")
+        ? native_inspect_runtime_object(data, (size_t)length, &symbol)
+        : native_inspect_archive(data, (size_t)length, &symbol);
+    free(data);
+    for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
+        if (live[i]) {
+            fputs("native archive inspector leaked memory\n", stderr);
+            return 98;
+        }
+    printf("%d %u %u\n", ok, symbol.local_definitions, attempts);
+    return 0;
+}

@@ -23,8 +23,11 @@ Linux driver is available, but does not establish full Linux support.
   python3 tests/harness/run_linux_core_tests.py --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
+  python3 tests/harness/run_linux_native_archive_tests.py --cc /path/to/linux/tcc
   ```
 
+  The Linux archive test exercises the portable ELF inspector and allocation
+  failure cleanup independently; it does not enable native interoperability.
   The TinyCC builder requires a new, explicit output directory on Linux, so
   the Windows `tiny/` distribution need not be replaced. The Linux compiler
   build requires an explicit output outside `dist/` and `tiny/`.

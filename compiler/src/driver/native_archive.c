@@ -1,11 +1,31 @@
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
-#include "native_library_internal.h"
+#include "native_archive.h"
+
+int native_matches_symbol(NativeSymbol *symbols, const char *name) {
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+        if (!strcmp(symbol->name, name))
+            return 1;
+    return 0;
+}
+
+int native_record_definition(NativeSymbol *symbols, const char *name, int function) {
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        if (strcmp(symbol->name, name))
+            continue;
+        if (!function) {
+            fprintf(stderr, "native symbol '%s' is not a function definition\n", name);
+            return 0;
+        }
+        if (++symbol->local_definitions > 1) {
+            fprintf(stderr, "native library has multiple definitions of '%s'\n", name);
+            return 0;
+        }
+    }
+    return 1;
+}
 
 typedef struct ArchiveMember {
     size_t header, offset, size, long_name;
