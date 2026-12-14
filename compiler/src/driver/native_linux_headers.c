@@ -186,22 +186,46 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
         goto cleanup;
     }
     file = fopen(source, "wb");
-    if (!file || !write_headers(file, headers))
+    if (!file)
         goto io_error;
     unsigned reference = 0;
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++reference)
+        if (!strncmp(symbol->name, "__builtin_", 10) &&
+            fprintf(file, "#define %s __vo4_native_decl_%u\n", symbol->name, reference) < 0)
+            goto io_error;
+    if (!write_headers(file, headers))
+        goto io_error;
+    reference = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++reference) {
+        char mapped[64];
+        const char *name = symbol->name;
+        if (!strncmp(name, "__builtin_", 10)) {
+            snprintf(mapped, sizeof(mapped), "__vo4_native_decl_%u", reference);
+            name = mapped;
+        }
         fprintf(file, "#ifdef %s\n#error external symbol must not be a macro\n#endif\n"
                       "void *__vo4_native_ref_%u = (void *)&%s;\n",
-                symbol->name, reference++, symbol->name);
+                name, reference, name);
+    }
     if (!finish_source(&file))
         goto io_error;
     if (!run_compile(source, object, 1, NULL, &status) || status) {
         fputs("C header declaration validation failed\n", stderr);
         goto cleanup;
     }
-    if (!inspect_object(object, symbols)) {
-        fputs("C header external linkage validation failed\n", stderr);
-        goto cleanup;
+    reference = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++reference) {
+        char mapped[64];
+        NativeSymbol checked = *symbol;
+        checked.next = NULL;
+        if (!strncmp(symbol->name, "__builtin_", 10)) {
+            snprintf(mapped, sizeof(mapped), "__vo4_native_decl_%u", reference);
+            checked.name = mapped;
+        }
+        if (!inspect_object(object, &checked)) {
+            fputs("C header external linkage validation failed\n", stderr);
+            goto cleanup;
+        }
     }
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
         file = fopen(source, "wb");

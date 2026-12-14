@@ -16,14 +16,15 @@ Linux driver is available, but does not establish full Linux support.
   dependencies, lockfiles, `update`, `--locked`, and `--offline`. Git
   dependencies and targeted updates remain unsupported. On Linux x86-64,
   `--emit-c --c-header` validates native declarations for separate C
-  compilation. Optional `--native-lib` inputs inspect indexed x86-64 ELF
-  archives and require exactly one explicit provider per declaration. Shared
-  library inspection, native executable linking, and package native inputs
-  remain unsupported. Internal tests exercise sealed archive snapshots and
-  child descriptor handoff with GCC and TinyCC; TinyCC needs binary input mode
-  for descriptor paths. These tests do not establish safe provider selection
-  against startup and compiler runtime symbols.
-  Run the tests with an independently installed Linux TinyCC:
+  compilation. Source-file executable builds can link indexed x86-64 ELF
+  static archives, requiring exactly one explicit provider per declaration.
+  The driver links sealed snapshots and checks final provider addresses, rejecting
+  startup or runtime overrides. GCC and TinyCC have been tested. Linking requires
+  `memfd_create` sealing, `/proc/self/fd`, a backend supporting relocatable links
+  and assembler input, and supported ELF dynamic relocations; unsupported formats,
+  including RELR, fail validation. Shared libraries and package native inputs
+  remain unsupported. Run the tests with an independently installed Linux TinyCC
+  (or GCC for the native tests):
 
   ```sh
   python3 tests/harness/run_linux_cli_tests.py --tcc /path/to/linux/tcc
@@ -32,12 +33,13 @@ Linux driver is available, but does not establish full Linux support.
   python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_archive_tests.py --cc /path/to/linux/tcc
+  python3 tests/harness/run_linux_native_origin_tests.py --cc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   ```
 
-  The Linux archive test exercises the portable ELF inspector and allocation
-  failure cleanup independently; it does not enable native executable linking.
+  GCC's `--asan` option on the native archive, origin, and library test harnesses
+  enables AddressSanitizer for their respective inspection or linking probes.
   The TinyCC builder requires a new, explicit output directory on Linux, so
   the Windows `tiny/` distribution need not be replaced. The Linux compiler
   build requires an explicit output outside `dist/` and `tiny/`.

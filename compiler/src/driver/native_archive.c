@@ -89,7 +89,9 @@ static int inspect_elf(const unsigned char *data, size_t size, size_t member_off
             if ((binding != 1 && binding != 2) || !section_index || !native_matches_symbol(symbols, name))
                 continue;
             if (runtime_check) {
-                fprintf(stderr, "native symbol '%s' conflicts with the bundled TCC runtime\n", name);
+                fprintf(stderr, runtime_check == 2
+                        ? "native symbol '%s' conflicts with generated code\n"
+                        : "native symbol '%s' conflicts with the bundled TCC runtime\n", name);
                 return 0;
             }
             if (section_index >= count)
@@ -249,5 +251,9 @@ cleanup:
 
 int native_inspect_runtime_object(const unsigned char *data, size_t size, NativeSymbol *symbols) {
     return inspect_elf(data, size, 0, NULL, 0, symbols, 1);
+}
+
+int native_inspect_generated_object(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+    return inspect_elf(data, size, 0, NULL, 0, symbols, 2);
 }
 

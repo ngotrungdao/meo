@@ -70,11 +70,22 @@ int vo4_release_linux_snapshots(LinuxNativeSnapshots *snapshots) {
     return ok;
 }
 
-static int stage_library(const unsigned char *data, size_t size) {
+int vo4_seal_linux_buffer(const unsigned char *data, size_t size) {
     int fd = (int)syscall(SYS_memfd_create, "vo4-native-library", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (fd < 0) {
         fprintf(stderr, "could not create native library snapshot: %s\n", strerror(errno));
         return -1;
+    }
+    if (fd < 3) {
+        int duplicate = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+        int closed = close(fd);
+        if (duplicate < 0 || closed) {
+            if (duplicate >= 0 && close(duplicate))
+                fputs("could not close native library snapshot\n", stderr);
+            fputs("could not prepare native library snapshot descriptor\n", stderr);
+            return -1;
+        }
+        fd = duplicate;
     }
     size_t offset = 0;
     while (offset < size) {
@@ -210,7 +221,7 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
             goto cleanup;
         }
         if (snapshots) {
-            int snapshot = stage_library(data, size);
+            int snapshot = vo4_seal_linux_buffer(data, size);
             if (snapshot < 0)
                 goto cleanup;
             snapshots->fds[snapshots->count++] = snapshot;

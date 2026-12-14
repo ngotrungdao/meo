@@ -2,6 +2,7 @@
 #include "compiler.h"
 #include "native_linux_headers.h"
 #include "native_linux_libraries.h"
+#include "native_linux_link.h"
 #include "package_linux.h"
 #include <dirent.h>
 #include <errno.h>
@@ -172,12 +173,28 @@ typedef struct {
     LinuxNativeHeaders headers;
     const char **libraries;
     size_t library_count;
+    LinuxNativeSnapshots *snapshots;
 } LinuxNativeValidation;
 
 static int validate_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     LinuxNativeValidation *native = context;
     return vo4_validate_linux_headers(&native->headers, generated, declarations, symbols) &&
            vo4_validate_linux_libraries(symbols, native->libraries, native->library_count);
+}
+
+static int validate_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+    LinuxNativeValidation *native = context;
+    if (!vo4_validate_linux_headers(&native->headers, generated, declarations, symbols))
+        return 0;
+    if (fseek(symbols, 0, SEEK_END) || ftell(symbols) < 0) {
+        fputs("could not inspect external declarations\n", stderr);
+        return 0;
+    }
+    if (ftell(symbols) && !native->library_count) {
+        fputs("external functions require explicitly supplied native libraries\n", stderr);
+        return 0;
+    }
+    return vo4_stage_linux_libraries(symbols, native->libraries, native->library_count, &native->snapshots);
 }
 
 static char *with_extension(const char *path, const char *extension) {
@@ -296,6 +313,47 @@ cleanup:
     return ok;
 }
 
+static int build_native_executable(const char *source, const char *destination, FILE *symbols,
+                                   LinuxNativeSnapshots **snapshots) {
+    int fd = -1, ok = 0;
+    char *path = temporary_path(destination, &fd);
+    if (!path)
+        goto cleanup;
+    if (fchmod(fd, output_mode(0777)))
+        goto cleanup;
+    if (close(fd)) {
+        fd = -1;
+        goto cleanup;
+    }
+    fd = -1;
+    if (!vo4_link_linux_native(source, path, symbols, *snapshots))
+        goto cleanup;
+    if (!vo4_release_linux_snapshots(*snapshots)) {
+        *snapshots = NULL;
+        goto cleanup;
+    }
+    *snapshots = NULL;
+    if (rename(path, destination))
+        goto cleanup;
+    ok = 1;
+cleanup:
+    if (fd >= 0 && close(fd))
+        fputs("could not close native executable output\n", stderr);
+    if (*snapshots) {
+        if (!vo4_release_linux_snapshots(*snapshots))
+            ok = 0;
+        *snapshots = NULL;
+    }
+    if (path) {
+        if (!ok && unlink(path) && errno != ENOENT)
+            fprintf(stderr, "could not remove temporary native executable '%s'\n", path);
+        free(path);
+    }
+    if (!ok)
+        fputs("native executable build failed; generated C was retained\n", stderr);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
     unsigned disabled = 0;
@@ -324,7 +382,7 @@ int main(int argc, char **argv) {
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
     const char **libraries = calloc((size_t)argc, sizeof(*libraries));
-    LinuxNativeValidation native = {{headers, 0}, libraries, 0};
+    LinuxNativeValidation native = {{headers, 0}, libraries, 0, NULL};
     Vo4Source *sources = NULL;
     Project project = {0};
     char *c_path = NULL, *exe_path = NULL;
@@ -356,10 +414,6 @@ int main(int argc, char **argv) {
             goto usage;
         else
             inputs[count++] = argv[i];
-    }
-    if ((native.headers.count || native.library_count) && !emit_only) {
-        fputs("native executable builds are not supported; native interoperability is not supported by the Linux driver\n", stderr);
-        goto cleanup;
     }
     if (emit_only && count > 1 && has_extension(inputs[count - 1], ".c"))
         destination = inputs[--count];
@@ -408,15 +462,21 @@ int main(int argc, char **argv) {
         destination = c_path;
     if (vo4_generate_native_project_with_options(sources, (size_t)count, generated, !emit_only,
             load_module, &project, declarations, symbols,
-            emit_only ? validate_native_emit : reject_native, emit_only ? &native : NULL, disabled) &&
+            emit_only ? validate_native_emit :
+                (native.headers.count || native.library_count ? validate_native_build : reject_native),
+            (emit_only || native.headers.count || native.library_count) ? &native : NULL, disabled) &&
         save_generated(generated, destination) &&
-        (emit_only || build_executable(destination, exe_path)))
+        (emit_only || (native.snapshots
+                           ? build_native_executable(destination, exe_path, symbols, &native.snapshots)
+                           : build_executable(destination, exe_path))))
         status = 0;
     goto cleanup;
 usage:
     fputs("usage: vo4c [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
+    if (!vo4_release_linux_snapshots(native.snapshots))
+        status = 1;
     if (generated)
         fclose(generated);
     if (declarations)

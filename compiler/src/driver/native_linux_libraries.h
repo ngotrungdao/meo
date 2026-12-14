@@ -12,6 +12,7 @@ typedef struct LinuxNativeSnapshots LinuxNativeSnapshots;
    No inputs produces a null snapshot set. Release closes every descriptor. */
 int vo4_stage_linux_libraries(FILE *symbols, const char **libraries, size_t count,
                               LinuxNativeSnapshots **result);
+int vo4_seal_linux_buffer(const unsigned char *data, size_t size);
 size_t vo4_linux_snapshot_count(const LinuxNativeSnapshots *snapshots);
 const int *vo4_linux_snapshot_fds(const LinuxNativeSnapshots *snapshots);
 /* Call only in the forked linker child, immediately before exec. */

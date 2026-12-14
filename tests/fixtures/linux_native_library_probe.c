@@ -181,6 +181,17 @@ static int probe_fcntl(int fd, int command, ...) {
     va_start(arguments, command);
     int flags = va_arg(arguments, int);
     va_end(arguments);
+    if (command == F_DUPFD_CLOEXEC) {
+        if (!strcmp(failure, "dupfd")) {
+            errno = EMFILE;
+            return -1;
+        }
+        int duplicate = fcntl(fd, command, flags);
+        track_fd(duplicate);
+        if (fd == snapshot_fd && duplicate >= 0)
+            snapshot_fd = duplicate;
+        return duplicate;
+    }
     if (command == F_SETFD && !strcmp(failure, "child-fcntl-set-eintr") && !setfd_interrupted++) {
         errno = EINTR;
         return -1;
@@ -257,13 +268,15 @@ static off_t probe_lseek(int fd, off_t offset, int whence) {
 #undef malloc
 
 int main(int argc, char **argv) {
-    if (argc < 4 || argc > 6)
+    if (argc < 4 || argc > 7)
         return 2;
     FILE *symbols = tmpfile();
     if (!symbols || fputs("add 2 1\n", symbols) == EOF)
         return 2;
-    const char *libraries[] = {argv[1], argc == 6 ? argv[5] : NULL};
-    size_t count = argc == 6 ? 2 : 1;
+    const char *libraries[] = {argv[1], argc >= 6 ? argv[5] : NULL};
+    size_t count = argc >= 6 ? 2 : 1;
+    if (argc == 7 && (strcmp(argv[6], "close-stdin") || close(STDIN_FILENO)))
+        return 2;
     fail_at = (unsigned)strtoul(argv[2], NULL, 10);
     failure = argv[3];
     LinuxNativeSnapshots *snapshots = NULL;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Linux emit-only static library provider inspection."""
+"""Verify Linux static library inspection, native linking, and cleanup."""
 
 import argparse
 import os
@@ -14,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--asan", action="store_true", help="Build the link failure probe with AddressSanitizer")
     args = parser.parse_args()
     compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4-linux-native-libraries-") as directory:
@@ -26,8 +27,8 @@ def main():
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
 
-        def run(*command, status=0, contains=None):
-            result = subprocess.run([str(x) for x in command], cwd=root, env=env,
+        def run(*command, status=0, contains=None, environment=env):
+            result = subprocess.run([str(x) for x in command], cwd=root, env=environment,
                                     capture_output=True, text=True, timeout=60)
             combined = result.stdout + result.stderr
             if result.returncode != status or (contains and contains not in combined) or "LeakSanitizer" in combined:
@@ -106,6 +107,12 @@ def main():
         for behavior in ("write-eintr", "write-short", "pread-eintr", "pread-short"):
             if not int(run(probe, good, 0, behavior, "stage").stdout.split()[0]):
                 raise RuntimeError(f"Native library staging did not handle {behavior}")
+        for behavior, expected in (("none", 1), ("dupfd", 0)):
+            result = subprocess.run([str(probe), str(good), "0", behavior, "stage", str(good), "close-stdin"], cwd=root,
+                                    env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                    timeout=60)
+            if result.returncode or int(result.stdout.split()[0]) != expected or list(tmp.iterdir()):
+                raise RuntimeError(f"Snapshot descriptor handling failed for {behavior}: {result.stderr}")
         snapshot_probe = root / "snapshot-probe"
         driver = ROOT / "compiler" / "src" / "driver"
         run(tcc, "-std=c99", "-I", driver, "-o", snapshot_probe,
@@ -145,9 +152,118 @@ def main():
                           "int main(void) { volatile double x = 0.25; "
                           "return cos(x) != 73.0 || other() != 1; }\n", encoding="utf-8")
         link_snapshots("snapshot-math", weak_math, "cos 1 1")
+        link_probe = root / "link-probe"
+        run(tcc, "-std=c99", "-I", driver, "-o", link_probe,
+            ROOT / "tests" / "fixtures" / "linux_native_link_probe.c",
+            driver / "native_linux_link.c", driver / "native_linux_origin.c",
+            driver / "native_linux_libraries.c", driver / "native_symbols.c", driver / "native_archive.c")
+        caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
+                          "int main(void) { return add(21, 21) != 42; }\n", encoding="utf-8")
+        failure_probe = root / "link-failure-probe"
+        flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
+        run(tcc, "-std=c99", *flags, "-I", driver, "-o", failure_probe,
+            ROOT / "tests" / "fixtures" / "linux_native_link_failure_probe.c",
+            driver / "native_linux_origin.c", driver / "native_linux_libraries.c",
+            driver / "native_symbols.c", driver / "native_archive.c")
+        counts = list(map(int, run(failure_probe, caller, good, linked, "none", 0).stdout.split()))
+        if counts[0] != 1 or len(counts) != 7 or not all(counts[1:]):
+            raise RuntimeError(f"Native link failure probe did not exercise its paths: {counts}")
+        for kind, count in zip(("allocation", "open", "close", "read", "fork", "wait"), counts[1:]):
+            for attempt in range(1, count + 1):
+                result = run(failure_probe, caller, good, linked, kind, attempt)
+                if int(result.stdout.split()[0]):
+                    raise RuntimeError(f"Native link {kind} failure {attempt} was not propagated")
+                if not result.stderr:
+                    raise RuntimeError(f"Native link {kind} failure {attempt} was not reported")
+        run(link_probe, caller, good, linked, "add")
+        run(linked)
+        caller.write_text("#include <math.h>\nint main(void) { volatile double x = 0.25; "
+                          "return cos(x) != 73.0; }\n", encoding="utf-8")
+        run(link_probe, caller, weak_math, linked, "cos")
+        run(linked)
+        start = make_archive("start", "__attribute__((weak)) void _start(void) {}\n")
+        caller.write_text("extern void _start(void);\n"
+                          "int main(void) { void (*volatile f)(void) = _start; return f == 0; }\n",
+                          encoding="utf-8")
+        run(link_probe, caller, start, linked, "_start", status=1,
+            contains="could not verify native symbol providers")
+        executable = root / "main"
+        executable.write_bytes(b"preserved")
+        run(compiler, "--c-header", header, "--native-lib", good, source)
+        if run(executable).stdout.strip() != "3":
+            raise RuntimeError("Native executable did not use the supplied provider")
+        run(compiler, "--c-header", header, "--native-lib", weak, source)
+        if run(executable).stdout.strip() != "3":
+            raise RuntimeError("Native executable did not use the weak supplied provider")
+        constructor = make_archive("constructor", "#include <stdint.h>\nstatic int bias;\n"
+                                   "__attribute__((constructor)) static void init(void) { bias = 10; }\n"
+                                   "int64_t add(int64_t a, int64_t b) { return a + b + bias; }\n")
+        run(compiler, "--c-header", header, "--native-lib", constructor, source)
+        if run(executable).stdout.strip() != "13":
+            raise RuntimeError("Native provider constructor did not run")
+        source.write_text('extern "C" float64 cos(float64 v_x); '
+                          'void main() { unsafe { print(cos(0.25)); } }', encoding="utf-8")
+        header.write_text("#include <math.h>\n", encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", weak_math, source)
+        if float(run(executable).stdout.strip()) != 73.0:
+            raise RuntimeError("C backend substituted a builtin for the supplied provider")
+        builtin = make_archive("builtin", "double native_cos(double x) __asm__(\"__builtin_cos\");\n"
+                               "double native_cos(double x) { (void)x; return 74.0; }\n")
+        source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
+                          'void main() { unsafe { print(__builtin_cos(0.25)); } }', encoding="utf-8")
+        header.write_text("double __builtin_cos(double);\n", encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", builtin, source)
+        if float(run(executable).stdout.strip()) != 74.0:
+            raise RuntimeError("C backend substituted an explicitly named builtin")
+        for declaration in ("#define __builtin_cos(x) (x)\n",
+                            "static inline double __builtin_cos(double x) { return x; }\n"):
+            header.write_text(declaration, encoding="utf-8")
+            run(compiler, "--c-header", header, "--native-lib", builtin, source, status=1,
+                contains="C header")
+        builtin_sin = make_archive("builtin_sin", "double native_sin(double x) __asm__(\"__builtin_sin\");\n"
+                                   "double native_sin(double x) { (void)x; return 75.0; }\n")
+        source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
+                          'extern "C" float64 __builtin_sin(float64 v_x); '
+                          'void main() { unsafe { print(__builtin_cos(0.25)); '
+                          'print(__builtin_sin(0.5)); } }', encoding="utf-8")
+        header.write_text("double __builtin_cos(double);\ndouble __builtin_sin(double);\n", encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", builtin, "--native-lib", builtin_sin, source)
+        if [float(value) for value in run(executable).stdout.splitlines()] != [74.0, 75.0]:
+            raise RuntimeError("Multiple explicitly named builtins did not use their supplied providers")
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
+        header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
+        executable.write_bytes(b"preserved")
+        run(compiler, "--c-header", header, "--native-lib", absent, source, status=1,
+            contains="no explicitly supplied native library provides")
+        if executable.read_bytes() != b"preserved":
+            raise RuntimeError("Provider validation failure modified an existing executable")
+        fail_backend = root / "fail-linker"
+        fail_backend.write_text("#!/bin/sh\nfor arg in \"$@\"; do\n"
+                                "  if [ \"$arg\" = -r ]; then echo forced-link-failure >&2; exit 1; fi\n"
+                                "done\nexec \"$VO4_REAL_BACKEND\" \"$@\"\n", encoding="utf-8")
+        fail_backend.chmod(0o700)
+        failing_env = dict(env, VO4_TCC=str(fail_backend), VO4_REAL_BACKEND=str(tcc))
+        run(compiler, "--c-header", header, "--native-lib", good, source, status=1,
+            contains="forced-link-failure", environment=failing_env)
+        if executable.read_bytes() != b"preserved":
+            raise RuntimeError("Backend failure modified an existing executable")
+        source.write_text('extern "C" void _start(); void main() { unsafe { _start(); } }',
+                          encoding="utf-8")
+        header.write_text("void _start(void);\n", encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", start, source, status=1,
+            contains="could not verify native symbol providers")
+        if executable.read_bytes() != b"preserved":
+            raise RuntimeError("Provider collision modified an existing executable")
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
+        header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         hardlink = root / "same.a"
         os.link(good, hardlink)
         run(*base, "--native-lib", good, "--native-lib", good, "--native-lib", hardlink)
+        run(compiler, "--c-header", header, "--native-lib", good, "--native-lib", hardlink, source)
+        if run(executable).stdout.strip() != "3":
+            raise RuntimeError("Hard-linked native inputs were not deduplicated")
         fail("multiple explicitly supplied native libraries provide", good, weak)
         fail("no explicitly supplied native library provides", absent)
         fail("not a function definition", variable)
@@ -171,6 +287,13 @@ def main():
                           "int64_t sub(int64_t, int64_t);\n", encoding="utf-8")
         run(*base, "--native-lib", good, "--native-lib", subtract)
         fail("no explicitly supplied native library provides 'sub'", good)
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'extern "C" int64 sub(int64 v_a, int64 v_b); '
+                          'void main() { unsafe { print(add(1, 2)); print(sub(1, 2)); } }',
+                          encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", good, "--native-lib", subtract, source)
+        if run(executable).stdout.splitlines() != ["3", "-1"]:
+            raise RuntimeError("Multiple native providers were not linked correctly")
         source.write_text("void main() {}", encoding="utf-8")
         run(compiler, "--emit-c", "--native-lib", good, source, output)
         fail("malformed, unsupported", corrupt)

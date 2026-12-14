@@ -70,7 +70,7 @@ def build_linux(tcc, output):
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
     units += [compiler / "driver" / name for name in (
         "native_symbols.c", "native_header_object.c", "native_linux_headers.c",
-        "native_archive.c", "native_linux_libraries.c",
+        "native_archive.c", "native_linux_libraries.c", "native_linux_origin.c", "native_linux_link.c",
         "package_graph.c", "package_manifest.c", "package_lock.c", "package_linux.c",
         "package_linux_paths.c", "package_linux_sources.c",
     )]
