@@ -97,15 +97,6 @@ def main():
 
         source.write_text("module app; import builtin.process; void main() {}", encoding="utf-8")
         run([compiler, source], status=1, contains="builtin.process is not supported")
-        for name, arguments in (
-            ("saveText", '"x", "text"'), ("createDirectory", '"x"'),
-            ("listDirectory", '"x", s_names, 1, 1'), ("removeFile", '"x"'),
-            ("removeDirectory", '"x"'), ("rename", '"x", "y"'),
-        ):
-            source.write_text("module app; import builtin.filesystem as fs; void main() { "
-                              f"List<string> s_names = new List<string>(); fs.{name}({arguments}); }}",
-                              encoding="utf-8")
-            run([compiler, source], status=1, contains=f"filesystem.{name} is not supported on Linux")
         source.write_text("module app; import builtin.filesystem { createDirectory }; "
                           "alias Action = void Function(string); "
                           "void main() { Action v_action = createDirectory; }", encoding="utf-8")

@@ -915,7 +915,7 @@ See [80_cli_status](../../examples/80_cli_status/app/main.vo4) for stderr and ex
 
 ### Built-in filesystem
 
-The Windows x64 compiler provides synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory creation and listing. The experimental Linux driver supports the text and binary operations, file creation and truncation, and metadata; other filesystem operations and filesystem callables are rejected on Linux.
+The Windows x64 compiler and experimental Linux driver provide synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory operations. Filesystem functions as callables are rejected by the Linux driver.
 
 ```vo4
 module app;
@@ -939,7 +939,7 @@ void main() {
 
 Invalid UTF-8 or embedded NUL in paths, empty paths, invalid UTF-8 when reading text, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string v_operation`, `int64 v_code`, `bool v_closeFailed`, and `int64 v_closeCode`. The operation is `platform`, `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, or `close`; codes are native OS error codes: Windows codes on Windows and `errno` values on Linux. For example, invalid lengths use `length` with `ERROR_INVALID_PARAMETER` on Windows or `EINVAL` on Linux; an offset-plus-length overflow uses `range` with `ERROR_ARITHMETIC_OVERFLOW` or `EOVERFLOW`, respectively. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; an OS close failure is reported but may not guarantee that the OS released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
 
-Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry names are errors rather than silently replaced. Native error codes and host path semantics differ by OS. The Linux backend is partial; other text encodings, recursive traversal, persistent file handles, async I/O and additional platform implementations remain future work.
+Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry names are errors rather than silently replaced. Native error codes and host path semantics differ by OS. Other text encodings, recursive traversal, persistent file handles, async I/O and additional platform implementations remain future work.
 
 #### ASCII text files
 
@@ -1055,9 +1055,9 @@ void main() {
 }
 ```
 
-`fs.saveText(path, text)` returns `void` and creates or replaces the destination with the string's exact UTF-8 bytes. Unlike `writeText`, it first creates an exclusive temporary file in the destination directory, writes all bytes, and then asks Windows to rename that file over the destination in one operation. It does not create parent directories. The destination is not modified by this operation before the rename succeeds; short writes are retried and a zero-progress write reports an error.
+`fs.saveText(path, text)` returns `void` and creates or replaces the destination with the string's exact UTF-8 bytes. Unlike `writeText`, it first creates an exclusive temporary file in the destination directory, writes all bytes, and then asks the OS to rename that file over the destination in one operation. It does not create parent directories. The destination is not modified by this operation before the rename succeeds; short writes are retried and a zero-progress write reports an error.
 
-Pre-replacement failures preserve the destination, except for independent concurrent changes. A failure during the final close is reported as `close` **after** replacement may already have succeeded. Other failures preserve the primary `FileError` and report a secondary close failure in its close fields. If Windows refuses to delete a temporary file after an error, a cleanup diagnostic including its name is written to stderr and the file may remain. Process termination or a system crash can also leave a temporary file behind.
+Pre-replacement failures preserve the destination, except for independent concurrent changes. A failure during the final close is reported as `close` **after** replacement may already have succeeded. Other failures preserve the primary `FileError` and report a secondary close failure in its close fields. If the OS refuses to delete a temporary file after an error, a cleanup diagnostic including its name is written to stderr and the file may remain. Process termination or a system crash can also leave a temporary file behind.
 
 Replacement behavior and atomic visibility depend on the host filesystem and its sharing and link semantics. The new file may have different metadata, permissions, hard-link relationships, or link behavior from the previous destination; existing metadata is not copied. This operation does not guarantee durable storage after a crash. It allocates its path and rename buffers before acquiring the temporary handle, tracks them for cleanup, and does not perform fallible runtime allocations while that handle is live.
 
@@ -1085,7 +1085,7 @@ Both operations validate the opened handle's type and close it before returning 
 
 `fs.listDirectory(path, s_names, maxEntries, maxBytes)` returns `void` and replaces the contents of a strong local `List<string>` only after successful enumeration and close. It lists immediate entry names, excluding `.` and `..`; order is unspecified and concurrent changes are not a snapshot. Both limits are nonnegative `int64` values; `maxEntries` bounds the number of names and `maxBytes` bounds their combined UTF-8 byte lengths, excluding terminators. Exceeding either limit reports `limit`; a failure leaves the destination unchanged. The destination must not be actively iterated. Arguments are evaluated left to right, and path and search handles are cleaned up on fatal allocation failure as well as normal error paths.
 
-`fs.removeFile(path)` removes a file, and `fs.removeDirectory(path)` removes an empty directory without recursive deletion. `fs.rename(source, destination)` moves or renames a file or directory without replacing an existing destination or copying across filesystems. Missing sources and OS errors are reported as `FileError`; paths are evaluated left to right. These operations are synchronous and subject to host filesystem link, sharing, and concurrency semantics.
+`fs.removeFile(path)` removes a file, and `fs.removeDirectory(path)` removes an empty directory without recursive deletion. `fs.rename(source, destination)` moves or renames a file or directory without replacing an existing destination or copying across filesystems. On Linux this requires `renameat2` with `RENAME_NOREPLACE` support from the kernel and filesystem; unsupported systems report a `rename` error without falling back to a race-prone replacement. Missing sources and OS errors are reported as `FileError`; paths are evaluated left to right. These operations are synchronous and subject to host filesystem link, sharing, and concurrency semantics.
 
 ### Package/build milestone
 

@@ -1,4 +1,3 @@
-#include "compiler.h"
 #include "emit_c_builtin.h"
 #include "emit_c_literals.h"
 #include "emit_c_names.h"
@@ -6,18 +5,6 @@
 #include "emit_c_values.h"
 
 Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *function) {
-    if ((vo4_disabled_features & VO4_PARTIAL_LINUX_FILESYSTEM) &&
-        function->builtin_file != BUILTIN_FILE_READ &&
-        function->builtin_file != BUILTIN_FILE_READ_TEXT &&
-        function->builtin_file != BUILTIN_FILE_READ_TEXT_ALL &&
-        function->builtin_file != BUILTIN_FILE_WRITE &&
-        function->builtin_file != BUILTIN_FILE_WRITE_TEXT &&
-        function->builtin_file != BUILTIN_FILE_CREATE &&
-        function->builtin_file != BUILTIN_FILE_TRUNCATE &&
-        function->builtin_file != BUILTIN_FILE_INFO) {
-        locate(call->token);
-        fail("filesystem.%s is not supported on Linux yet", function->name.text);
-    }
     int writing = function->builtin_file == BUILTIN_FILE_WRITE;
     int creating = function->builtin_file == BUILTIN_FILE_CREATE;
     int truncating = function->builtin_file == BUILTIN_FILE_TRUNCATE;

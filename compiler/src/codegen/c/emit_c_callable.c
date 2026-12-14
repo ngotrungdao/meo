@@ -47,7 +47,7 @@ static const char *callable_wrapper_name(StructType *callable, Function *functio
 }
 
 const char *emit_c_register_callable_wrapper(CallableWrapper **wrappers, StructType *callable, Function *function) {
-    if (function->builtin_file && (vo4_disabled_features & VO4_PARTIAL_LINUX_FILESYSTEM)) {
+    if (function->builtin_file && (vo4_disabled_features & VO4_DISABLE_FILESYSTEM_CALLABLES)) {
         locate(function->name);
         fail("filesystem functions are not supported as callables on Linux yet");
     }

@@ -167,6 +167,243 @@ void main() {
 }
 """)
         run([probe], "type\nopen\ntrue\nfalse")
+
+        directories = json.loads((FIXTURES / "filesystem_directory_cases.json").read_text(encoding="utf-8"))
+        contents = root / "contents"
+        contents.mkdir()
+        (root / "empty").mkdir()
+        (root / "existing.bin").write_bytes(b"abc")
+        (contents / "alpha.txt").write_text("a", encoding="utf-8")
+        (contents / "beta.txt").write_text("b", encoding="utf-8")
+        build(directories["program"])
+        expected = "ok\n2\nfalse\ntrue\ntrue"
+        run([probe], expected)
+        for fault, result in (
+            ("list-open", "list\n13\nfalse\n0"),
+            ("list-next", "list\n5\nfalse\n0"),
+            ("list-next-close", "list\n5\ntrue\n5"),
+            ("list-close", "close\n5\ntrue\n5"),
+        ):
+            run([probe], result + "\n1\ntrue\nfalse\nfalse", fault=fault)
+        for failure in range(1, 128):
+            result = subprocess.run([str(probe), str(failure)], cwd=root, env=sweep_env,
+                                    capture_output=True, text=True, timeout=30)
+            if result.returncode == 0 and result.stdout.rstrip("\r\n") == expected:
+                if failure == 1:
+                    raise RuntimeError("Directory allocation sweep exercised no failures")
+                break
+            if result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", result.stderr):
+                raise RuntimeError(f"Directory allocation failure {failure} leaked:\n{result.stdout}{result.stderr}")
+        else:
+            raise RuntimeError("Directory allocation sweep exceeded its limit")
+        directory_failures = failure - 1
+        fault_env = dict(sweep_env, VO4_FS_FAULT="list-next-close")
+        saw_close_error = False
+        for failure in range(1, 128):
+            result = subprocess.run([str(probe), str(failure)], cwd=root, env=fault_env,
+                                    capture_output=True, text=True, timeout=30)
+            if result.returncode == 0 and result.stdout.rstrip("\r\n") == "list\n5\ntrue\n5\n1\ntrue\nfalse\nfalse":
+                break
+            if result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", result.stderr):
+                raise RuntimeError(f"Directory failure cleanup {failure} failed:\n{result.stdout}{result.stderr}")
+            saw_close_error |= "VO4 directory close failed: 5" in result.stderr
+        else:
+            raise RuntimeError("Directory error allocation sweep exceeded its limit")
+        if not saw_close_error:
+            raise RuntimeError("Fatal allocation failure did not report directory close failure")
+        build(directories["limits"].replace("\\\\", "/"))
+        run([probe], "limit\n1\ntrue\nlimit\ntrue\nlength\n0\nmkdir\nmkdir\nmkdir\ntrue")
+        build(directories["argumentOrder"])
+        run([probe], "1\n2\n3\n4\ntrue")
+        build(directories["iteration"])
+        result = run([probe], status=1)
+        if "VO4 cannot structurally modify a list during iteration" not in result.stderr:
+            raise RuntimeError("Directory enumeration did not reject mutation during iteration")
+
+        invalid_dir = root / "invalid-names"
+        invalid_dir.mkdir()
+        fd = os.open(os.fsencode(invalid_dir) + b"/\xff", os.O_CREAT | os.O_WRONLY, 0o600)
+        os.close(fd)
+        build("""\
+module app; import builtin.filesystem as fs;
+void main() {
+    List<string> s_names = new List<string>(); s_names.add("old");
+    try { fs.listDirectory("invalid-names", s_names, 10, 100); }
+    catch (fs.FileError v_error) { print(v_error.v_operation); }
+    print(s_names.count()); print(s_names.contains("old"));
+}
+""")
+        run([probe], "encoding\n1\ntrue")
+
+        build("""\
+module app; import builtin.filesystem as fs;
+void main() {
+    fs.createDirectory("moves");
+    fs.writeText("moves/source", "source");
+    fs.writeText("moves/existing", "keep");
+    try { fs.rename("moves/source", "moves/existing"); }
+    catch (fs.FileError v_exists) { print(v_exists.v_operation); }
+    print(fs.readText("moves/source")); print(fs.readText("moves/existing"));
+    try { fs.removeDirectory("moves"); }
+    catch (fs.FileError v_nonempty) { print(v_nonempty.v_operation); }
+    fs.rename("moves/source", "moves/moved");
+    fs.removeFile("moves/moved"); fs.removeFile("moves/existing");
+    fs.rename("moves", "moved-directory");
+    print(fs.info("moved-directory").v_kind == fs.PathKind.Directory);
+    fs.removeDirectory("moved-directory");
+    try { fs.removeFile("missing"); }
+    catch (fs.FileError v_missing) { print(v_missing.v_operation); }
+}
+""")
+        run([probe], "rename\nsource\nkeep\nrmdir\ntrue\nremove")
+        run([compiler, source])
+        run([source.with_suffix("")], "rename\nsource\nkeep\nrmdir\ntrue\nremove")
+
+        contenders = []
+        for label in ("a", "b"):
+            (root / f"race-{label}").write_text(label, encoding="utf-8")
+            race_source = root / f"race-project-{label}" / "app" / "main.vo4"
+            race_source.parent.mkdir(parents=True)
+            race_source.write_text(
+                'module app; import builtin.filesystem as fs; void main() { '
+                f'try {{ fs.rename("race-{label}", "race-result"); print("won"); }} '
+                'catch (fs.FileError v_error) { print("lost"); } }', encoding="utf-8")
+            run([compiler, race_source])
+            contenders.append((label, race_source.with_suffix("")))
+        processes = []
+        gate_read, gate_write = os.pipe()
+        try:
+            for label, binary in contenders:
+                processes.append((label, subprocess.Popen(
+                    ["/bin/sh", "-c", 'IFS= read -r line; exec "$1"', "vo4-race", str(binary)],
+                    cwd=root, stdin=gate_read, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)))
+            os.close(gate_read)
+            gate_read = None
+            os.write(gate_write, b"\n\n")
+            os.close(gate_write)
+            gate_write = None
+            results = {}
+            for label, process in processes:
+                stdout, stderr = process.communicate(timeout=30)
+                if process.returncode:
+                    raise RuntimeError(f"Concurrent rename {label} failed: {stderr}")
+                results[label] = stdout.strip()
+        finally:
+            if gate_read is not None:
+                os.close(gate_read)
+            if gate_write is not None:
+                os.close(gate_write)
+            for _, process in processes:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+        winners = [label for label, outcome in results.items() if outcome == "won"]
+        losers = [label for label, outcome in results.items() if outcome == "lost"]
+        if (len(winners) != 1 or len(losers) != 1 or
+                (root / "race-result").read_text(encoding="utf-8") != winners[0] or
+                (root / f"race-{losers[0]}").read_text(encoding="utf-8") != losers[0]):
+            raise RuntimeError(f"Concurrent no-replace renames produced incorrect results: {results}")
+
+        build("""\
+module app; import builtin.filesystem as fs;
+void main() {
+    fs.writeText("atomic-source", "keep");
+    try { fs.rename("atomic-source", "atomic-destination"); }
+    catch (fs.FileError v_error) { print(v_error.v_operation); }
+    print(fs.info("atomic-source").v_exists); print(fs.info("atomic-destination").v_exists);
+}
+""")
+        run([probe], "rename\ntrue\nfalse", fault="rename-unsupported")
+
+        saves = json.loads((FIXTURES / "filesystem_save_cases.json").read_text(encoding="utf-8"))
+        (root / "nested").mkdir()
+        (root / "nul-source.txt").write_bytes(b"a\x00b")
+        (root / "bom-source.txt").write_bytes(b"\xef\xbb\xbfa")
+        (root / "large-source.txt").write_bytes(b"x" * 9000)
+
+        def no_save_temps():
+            temporary = [path for folder in (root, root / "nested") for path in folder.glob(".vo4save-*")]
+            if temporary:
+                raise RuntimeError(f"Staged save left temporary files: {temporary}")
+
+        build(saves["program"].replace("\\\\", "/"))
+        run([probe], saves["expected"])
+        no_save_temps()
+        if ((root / "nul-copy.txt").read_bytes() != b"a\x00b" or
+                (root / "bom-copy.txt").read_bytes() != b"\xef\xbb\xbfa" or
+                (root / "wrong.txt").exists()):
+            raise RuntimeError("Staged save did not preserve its input bytes or captured path")
+        for failure in range(1, 161):
+            result = subprocess.run([str(probe), str(failure)], cwd=root, env=sweep_env,
+                                    capture_output=True, text=True, timeout=30)
+            no_save_temps()
+            if result.returncode == 0 and result.stdout.rstrip("\r\n") == saves["expected"]:
+                if failure == 1:
+                    raise RuntimeError("Save allocation sweep exercised no failures")
+                break
+            if result.returncode != 1 or not re.search(
+                    r"VO4 (string allocation|exception storage) failed", result.stderr):
+                raise RuntimeError(f"Save allocation failure {failure} leaked:\n{result.stdout}{result.stderr}")
+        else:
+            raise RuntimeError("Save allocation sweep exceeded its limit")
+        save_failures = failure - 1
+        name_limit = os.pathconf(root, "PC_NAME_MAX")
+        long_name = "n" * min(250, name_limit if name_limit > 0 else 250)
+        build(f'module app; import builtin.filesystem as fs; void main() {{ fs.saveText("{long_name}", "ok"); }}')
+        run([probe], "")
+        no_save_temps()
+        if (root / long_name).read_text(encoding="utf-8") != "ok":
+            raise RuntimeError("Staged save failed for a long valid filename")
+
+        build(saves["faultProgram"])
+        target = root / "target.txt"
+        target.write_text("old", encoding="utf-8")
+        run([compiler, source])
+        run([source.with_suffix("")], "ok")
+        if target.read_text(encoding="utf-8") != "new":
+            raise RuntimeError("Uninstrumented staged save failed")
+        no_save_temps()
+        for fault, expected, contents_after in (
+            ("save-open", "open\n13\nfalse\n0", "old"),
+            ("type-close", "type\n5\ntrue\n5", "old"),
+            ("write-close", "write\n5\ntrue\n5", "old"),
+            ("zero-write", "write\n5\nfalse\n0", "old"),
+            ("short-write", "ok", "new"),
+            ("save-rename", "rename\n5\nfalse\n0", "old"),
+            ("save-rename-close", "rename\n5\ntrue\n5", "old"),
+            ("close", "close\n5\ntrue\n5", "new"),
+        ):
+            target.write_text("old", encoding="utf-8")
+            run([probe], expected, fault=fault)
+            if target.read_text(encoding="utf-8") != contents_after:
+                raise RuntimeError(f"Staged save {fault} changed the destination incorrectly")
+            no_save_temps()
+        target.write_text("old", encoding="utf-8")
+        result = run([probe], "rename\n5\nfalse\n0", fault="save-rename-cleanup")
+        leftovers = list(root.glob(".vo4save-*"))
+        if (target.read_text(encoding="utf-8") != "old" or len(leftovers) != 1 or
+                "VO4 save cleanup failed: 13; temporary file " not in result.stderr or
+                str(leftovers[0].name) not in result.stderr):
+            raise RuntimeError("Staged save cleanup failure was not reported correctly")
+        leftovers[0].unlink()
+        no_save_temps()
+        fault_env = dict(sweep_env, VO4_FS_FAULT="save-rename")
+        for failure in range(1, 128):
+            target.write_text("old", encoding="utf-8")
+            result = subprocess.run([str(probe), str(failure)], cwd=root, env=fault_env,
+                                    capture_output=True, text=True, timeout=30)
+            no_save_temps()
+            if target.read_text(encoding="utf-8") != "old":
+                raise RuntimeError("Staged save failure changed the destination")
+            if result.returncode == 0 and result.stdout.rstrip("\r\n") == "rename\n5\nfalse\n0":
+                break
+            if result.returncode != 1 or not re.search(
+                    r"VO4 (string allocation|exception storage) failed", result.stderr):
+                raise RuntimeError(f"Save error allocation failure {failure} leaked:\n{result.stdout}{result.stderr}")
+        else:
+            raise RuntimeError("Save error allocation sweep exceeded its limit")
+        print(f"PASS Linux filesystem directories and saves: {directory_failures} directory and "
+              f"{save_failures} save allocation failures")
         print(f"PASS Linux filesystem reads, writes, metadata, errors, and {failure_count} allocation failures")
 
 

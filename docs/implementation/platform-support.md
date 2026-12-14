@@ -6,10 +6,11 @@ Linux source-file driver is available, but does not establish full Linux support
 - Linux x86-64 on Ubuntu WSL2 has exercised source-file compilation with local
   modules, the compiler API, generated C, allocation accounting, runtime
   allocation failures, and compiler arena cleanup. The Linux filesystem backend
-  supports text and binary reads and writes, file creation and truncation, and
-  metadata. The driver rejects staged saves, directory and path mutation,
-  filesystem callables, package builds, native interoperability, and
-  `builtin.process`; those remain future work.
+  supports file and directory operations, including staged saves. No-replace
+  rename requires kernel and filesystem support for `renameat2`; otherwise it
+  reports an error without a non-atomic fallback. The driver rejects filesystem
+  callables, package builds, native interoperability, and `builtin.process`;
+  those remain future work.
   Run the tests with an independently installed Linux TinyCC:
 
   ```sh

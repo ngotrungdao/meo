@@ -10,7 +10,7 @@ The implementation is a subset of the broader design. Custom exceptions, typed a
 
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
-On Windows, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. The experimental Linux driver supports text and binary reads and writes, file creation and truncation, and metadata; staged saves and directory and path mutation operations remain unavailable. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. See the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
+On Windows and experimental Linux, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. Linux no-replace rename requires kernel and filesystem support for `renameat2`. See the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
 
 `import builtin.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/design/syntax.md#built-in-console-input).
 
@@ -78,10 +78,9 @@ new directory for another installation.
 The compiler emits `main.c` and an executable named `main` next to the source.
 `VO4_TCC` selects the backend; otherwise `tcc` is found on `PATH`. `--emit-c`,
 multiple source files, local module imports, and the weak-collection switches
-are available. The filesystem built-in supports text and binary reads and
-writes, file creation, truncation, and metadata. Package builds, C interoperability,
-the process built-in, and other filesystem operations are not yet supported and
-are rejected.
+are available. The filesystem built-in supports file and directory operations;
+filesystem functions as callables, package builds, C interoperability, and the
+process built-in are not yet supported and are rejected.
 This limited workflow is not a general Linux support claim; see
 [platform support](docs/implementation/platform-support.md).
 
