@@ -169,13 +169,6 @@ static int reject_native(void *context, FILE *generated, FILE *declarations, FIL
     return 1;
 }
 
-typedef struct {
-    LinuxNativeHeaders headers;
-    const char **libraries;
-    size_t library_count;
-    LinuxNativeSnapshots *snapshots;
-} LinuxNativeValidation;
-
 static int validate_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     LinuxNativeValidation *native = context;
     return vo4_validate_linux_headers(&native->headers, generated, declarations, symbols) &&
@@ -313,7 +306,7 @@ cleanup:
     return ok;
 }
 
-static int build_native_executable(const char *source, const char *destination, FILE *symbols,
+static int build_native_executable(const char *source, const char *destination, FILE **symbols,
                                    LinuxNativeSnapshots **snapshots) {
     int fd = -1, ok = 0;
     char *path = temporary_path(destination, &fd);
@@ -326,8 +319,14 @@ static int build_native_executable(const char *source, const char *destination, 
         goto cleanup;
     }
     fd = -1;
-    if (!vo4_link_linux_native(source, path, symbols, *snapshots))
+    if (!vo4_link_linux_native(source, path, *symbols, *snapshots))
         goto cleanup;
+    int closed = fclose(*symbols);
+    *symbols = NULL;
+    if (closed) {
+        fputs("could not close native symbol metadata\n", stderr);
+        goto cleanup;
+    }
     if (!vo4_release_linux_snapshots(*snapshots)) {
         *snapshots = NULL;
         goto cleanup;
@@ -350,7 +349,7 @@ cleanup:
         free(path);
     }
     if (!ok)
-        fputs("native executable build failed; generated C was retained\n", stderr);
+        fputs("native executable build failed\n", stderr);
     return ok;
 }
 
@@ -377,7 +376,8 @@ int main(int argc, char **argv) {
                 return 2;
             }
         }
-        return vo4_build_linux_package(locked, update, target, disabled, build_executable, reject_native);
+        return vo4_build_linux_package(locked, update, target, disabled, build_executable,
+                                       build_native_executable, validate_native_build);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
@@ -467,7 +467,7 @@ int main(int argc, char **argv) {
             (emit_only || native.headers.count || native.library_count) ? &native : NULL, disabled) &&
         save_generated(generated, destination) &&
         (emit_only || (native.snapshots
-                           ? build_native_executable(destination, exe_path, symbols, &native.snapshots)
+                           ? build_native_executable(destination, exe_path, &symbols, &native.snapshots)
                            : build_executable(destination, exe_path))))
         status = 0;
     goto cleanup;

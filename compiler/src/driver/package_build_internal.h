@@ -54,5 +54,9 @@ int package_entry_sources(Graph *graph, Package *package,
 int package_local_lock(Graph *graph, Package *root, int update, int locked);
 int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
 void package_free_native_paths(NativePaths *paths);
+#ifndef _WIN32
+const char **package_utf8_paths(const wchar_t **paths, size_t count);
+void package_free_utf8_paths(const char **paths, size_t count);
+#endif
 
 #endif

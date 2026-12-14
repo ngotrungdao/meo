@@ -8,11 +8,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--asan", action="store_true", help="Build the package native probe with AddressSanitizer")
     args = parser.parse_args()
     compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
     env = dict(os.environ, VO4_TCC=str(tcc))
@@ -154,16 +157,134 @@ def main():
         run("app", "build")
         output(exe, "7\n")
         write("app/vo4.toml", manifest("app", "application", extra="[native]\nheaders = ['api.h']\n"))
-        run("app", "build", status=1, contains="native interoperability is not supported")
+        run("app", "build", status=1, contains="must name a file inside the package")
         write("app/vo4.toml", manifest("app", "application"))
         write("app/src/app/main.vo4", 'module app; extern "C" int64 external_function(); void main() {}')
-        run("app", "build", status=1, contains="native interoperability is not supported")
+        run("app", "build", status=1, contains="require at least one --c-header")
+
+        def archive(package, name, code):
+            write(f"{package}/{name}.c", code)
+            directory = root / package
+            subprocess.run([str(tcc), "-std=c99", "-c", "-o", str(directory / f"{name}.o"),
+                            str(directory / f"{name}.c")], check=True, capture_output=True, timeout=60)
+            subprocess.run(["ar", "rcs", str(directory / f"{name}.a"), str(directory / f"{name}.o")],
+                           check=True, capture_output=True, timeout=60)
+
+        native_app = manifest("nativeapp", "application", [("left", "../left"), ("right", "../right")])
+        left_manifest = manifest("left", deps=[("common", "../nativecommon")],
+                                 extra="[native]\nlibraries = ['left.a', 'left-alias.a']\n")
+        right_manifest = manifest("right", deps=[("common", "../nativecommon")],
+                                  extra="[native]\nlibraries = ['right.a']\n")
+        common_manifest = manifest("common", extra="[native]\nheaders = ['api.h', './api.h']\n"
+                                   "libraries = ['common.a']\n")
+        write("nativeapp/vo4.toml", native_app)
+        write("nativeapp/src/nativeapp/main.vo4",
+              'module nativeapp; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'void main() { unsafe { print(add(1, 2)); } }')
+        for package, text in (("left", left_manifest), ("right", right_manifest),
+                              ("nativecommon", common_manifest)):
+            write(f"{package}/vo4.toml", text)
+            (root / package / "src").mkdir(parents=True, exist_ok=True)
+        write("nativecommon/api.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
+        write("nativecommon/other.h", "")
+        archive("left", "left", "#include <stdint.h>\nextern int64_t helper(void);\n"
+                "int64_t add(int64_t a, int64_t b) { return a + b + helper(); }\n")
+        os.link(root / "left" / "left.a", root / "left" / "left-alias.a")
+        archive("right", "right", "#include <stdint.h>\nextern int64_t common_value(void);\n"
+                "int64_t helper(void) { return common_value(); }\n")
+        archive("nativecommon", "common", "#include <stdint.h>\nint64_t common_value(void) { return 7; }\n")
+        (root / "nativecommon" / "lib.a").write_bytes((root / "nativecommon" / "common.a").read_bytes())
+        probe = root / "package-native-probe"
+        flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
+        subprocess.run([str(tcc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
+                        "-I", str(ROOT / "compiler" / "src" / "driver"),
+                        "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
+                        str(ROOT / "tests" / "fixtures" / "linux_package_native_probe.c")],
+                       check=True, capture_output=True, timeout=60)
+
+        def run_probe(failure):
+            result = subprocess.run([str(probe), str(root / "nativecommon"), str(failure)],
+                                    capture_output=True, text=True, timeout=60)
+            if result.returncode:
+                raise RuntimeError(f"Package native allocation probe failed: {result.stderr}")
+            return tuple(map(int, result.stdout.split()))
+
+        succeeded, attempts = run_probe(0)
+        if not succeeded or not attempts:
+            raise RuntimeError("Package native allocation probe did not exercise collection")
+        for failure in range(1, attempts + 1):
+            if run_probe(failure)[0]:
+                raise RuntimeError(f"Package native allocation failure {failure} was not propagated")
+        native_exe = root / "nativeapp" / "build" / "nativeapp"
+        native_tmp = root / "native-temp"
+        native_tmp.mkdir()
+        native_env = dict(env, TMPDIR=str(native_tmp))
+        run("nativeapp", "build", environment=native_env)
+        output(native_exe, "10\n")
+        original_native = native_exe.read_bytes()
+
+        def native_failure(expected):
+            run("nativeapp", "build", status=1, contains=expected, environment=native_env)
+            if native_exe.read_bytes() != original_native:
+                raise RuntimeError("Failed package native build replaced the executable")
+            if list(native_tmp.iterdir()):
+                raise RuntimeError("Package native build left temporary files")
+
+        for path in ("missing.h", "../nativecommon/api.h", str(root / "nativecommon" / "api.h"), "src"):
+            write("nativeapp/vo4.toml", native_app + f"[native]\nheaders = ['{path}']\n")
+            native_failure("must name a file inside the package")
+        (root / "nativeapp" / "outside.h").symlink_to(root / "nativecommon" / "api.h")
+        write("nativeapp/vo4.toml", native_app + "[native]\nheaders = ['outside.h']\n")
+        native_failure("must name a file inside the package")
+        (root / "nativeapp" / "outside.a").symlink_to(root / "left" / "left.a")
+        write("nativeapp/vo4.toml", native_app + "[native]\nlibraries = ['outside.a']\n")
+        native_failure("must name a file inside the package")
+        write("nativeapp/vo4.toml", native_app)
+        archive("right", "conflict", "#include <stdint.h>\n"
+                "int64_t add(int64_t a, int64_t b) { return a + b; }\n")
+        write("right/vo4.toml", manifest("right", deps=[("common", "../nativecommon")],
+                                        extra="[native]\nlibraries = ['right.a', 'conflict.a']\n"))
+        native_failure("multiple explicitly supplied native libraries provide")
+        write("right/vo4.toml", right_manifest)
+        write("left/vo4.toml", manifest("left", deps=[("common", "../nativecommon")]))
+        native_failure("no explicitly supplied native library provides")
+        write("left/vo4.toml", left_manifest)
+        write("nativecommon/api.h", "#include <stdint.h>\ndouble add(int64_t, int64_t);\n")
+        native_failure("C header")
+        write("nativecommon/api.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
+        fail_backend = root / "fail-native-link"
+        fail_backend.write_text("#!/bin/sh\nfor arg in \"$@\"; do\n"
+                                "  if [ \"$arg\" = -r ]; then echo forced-link-failure >&2; exit 1; fi\n"
+                                "done\nexec \"$VO4_REAL_BACKEND\" \"$@\"\n", encoding="utf-8")
+        fail_backend.chmod(0o700)
+        failing_env = dict(native_env, VO4_TCC=str(fail_backend), VO4_REAL_BACKEND=str(tcc))
+        run("nativeapp", "build", status=1, contains="forced-link-failure", environment=failing_env)
+        if native_exe.read_bytes() != original_native or list(native_tmp.iterdir()):
+            raise RuntimeError("Failed package native link did not preserve output and clean up")
+        archive("nativeapp", "start", "__attribute__((weak)) void _start(void) {}\n")
+        write("nativeapp/start.h", "void _start(void);\n")
+        write("nativeapp/vo4.toml", native_app +
+              "[native]\nheaders = ['start.h']\nlibraries = ['start.a']\n")
+        write("nativeapp/src/nativeapp/main.vo4",
+              'module nativeapp; extern "C" void _start(); void main() { unsafe { _start(); } }')
+        native_failure("could not verify native symbol providers")
+        write("nativeapp/vo4.toml", native_app)
+        write("nativeapp/src/nativeapp/main.vo4",
+              'module nativeapp; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'void main() { unsafe { print(add(1, 2)); } }')
+        write("nativecommon/api mèo.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
+        write("nativecommon/vo4.toml", manifest("common",
+              extra="[native]\nheaders = ['api mèo.h']\nlibraries = ['common.a']\n"))
+        run("nativeapp", "build", environment=native_env)
+        output(native_exe, "10\n")
+        if list(native_tmp.iterdir()):
+            raise RuntimeError("Successful package native build left temporary files")
         unicode = "mèo"
         write("unicode/vo4.toml", manifest(unicode, "application"))
         write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; void main() {{ print(9); }}")
         run("unicode", "build")
         output(root / "unicode" / "build" / unicode, "9\n")
-        print("PASS Linux package graphs, lockfiles, paths, and failure cleanup")
+        print(f"PASS Linux package graphs, native linking, and {attempts} path allocation failures")
 
 
 if __name__ == "__main__":

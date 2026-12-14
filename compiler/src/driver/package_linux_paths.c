@@ -42,6 +42,30 @@ char *package_utf8(const wchar_t *text) {
     return convert_path(text, (length + 1) * sizeof(wchar_t), (length + 1) * 4, "UTF-8", "WCHAR_T");
 }
 
+void package_free_utf8_paths(const char **paths, size_t count) {
+    if (!paths)
+        return;
+    for (size_t i = 0; i < count; ++i)
+        free((void *)paths[i]);
+    free(paths);
+}
+
+const char **package_utf8_paths(const wchar_t **paths, size_t count) {
+    if (!count || count > SIZE_MAX / sizeof(char *))
+        return NULL;
+    const char **result = calloc(count, sizeof(*result));
+    if (!result)
+        return NULL;
+    for (size_t i = 0; i < count; ++i) {
+        result[i] = package_utf8(paths[i]);
+        if (!result[i]) {
+            package_free_utf8_paths(result, count);
+            return NULL;
+        }
+    }
+    return result;
+}
+
 wchar_t *package_join(const wchar_t *a, const wchar_t *b) {
     size_t n = wcslen(a), m = wcslen(b);
     if (m > SIZE_MAX / sizeof(wchar_t) - 2 ||

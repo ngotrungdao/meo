@@ -1,7 +1,15 @@
 #ifndef VO4_NATIVE_LINUX_LINK_H
 #define VO4_NATIVE_LINUX_LINK_H
 
+#include "native_linux_headers.h"
 #include "native_linux_libraries.h"
+
+typedef struct {
+    LinuxNativeHeaders headers;
+    const char **libraries;
+    size_t library_count;
+    LinuxNativeSnapshots *snapshots;
+} LinuxNativeValidation;
 
 int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
                           const LinuxNativeSnapshots *snapshots);

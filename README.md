@@ -89,11 +89,11 @@ the package directory; `vo4c update` writes the local dependency lockfile, and
 `--locked` and `--offline` are supported. On Linux x86-64, `--emit-c --c-header`
 validates external declarations; optional `--native-lib` inputs check static
 archive providers before emitting C for separate compilation. Source builds can
-also link indexed x86-64 static archives with `--c-header` and `--native-lib`,
-using sealed snapshots and final provider verification; GCC and TinyCC are
-tested backends. Shared libraries, package native inputs, Git dependencies,
-and targeted updates remain unsupported. Failed builds preserve the previous
-executable.
+also link indexed x86-64 static archives with `--c-header` and `--native-lib`;
+local packages can configure the same inputs in their manifests. Linking uses
+sealed snapshots and final provider verification; GCC and TinyCC are tested
+backends. Shared libraries, Git dependencies, and targeted updates remain
+unsupported. Failed builds preserve the previous executable.
 This limited workflow is not a general Linux support claim; see
 [platform support](docs/implementation/platform-support.md).
 
