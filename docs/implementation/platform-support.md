@@ -16,8 +16,10 @@ Linux driver is available, but does not establish full Linux support.
   dependencies, lockfiles, `update`, `--locked`, and `--offline`. Git
   dependencies and targeted updates remain unsupported. On Linux x86-64,
   `--emit-c --c-header` validates native declarations for separate C
-  compilation; native executable linking and package native inputs remain
-  unsupported.
+  compilation. Optional `--native-lib` inputs inspect indexed x86-64 ELF
+  archives and require exactly one explicit provider per declaration. Shared
+  library inspection, native executable linking, and package native inputs
+  remain unsupported.
   Run the tests with an independently installed Linux TinyCC:
 
   ```sh
@@ -28,6 +30,7 @@ Linux driver is available, but does not establish full Linux support.
   python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_archive_tests.py --cc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
+  python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   ```
 
   The Linux archive test exercises the portable ELF inspector and allocation

@@ -3,8 +3,9 @@
 **Scope:** console, filesystem, process arguments and child streams, and
 native C interoperability. Filesystem and process argument support also have
 experimental Linux backends, as do child streams. Linux x86-64 supports native
-header validation for emit-only source builds; native executable linking remains
-Windows-specific. Broader platform and asynchronous support remain planned.
+header and static archive provider validation for emit-only source builds;
+native executable linking remains Windows-specific. Broader platform and
+asynchronous support remain planned.
 
 ## Design and syntax
 
