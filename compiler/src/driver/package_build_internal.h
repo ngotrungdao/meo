@@ -1,0 +1,58 @@
+#ifndef VO4_PACKAGE_BUILD_INTERNAL_H
+#define VO4_PACKAGE_BUILD_INTERNAL_H
+
+#include "compiler.h"
+#include "package_build.h"
+#include "package_manifest.h"
+
+typedef struct Package Package;
+typedef struct ModuleDir ModuleDir;
+struct ModuleDir {
+    char *name;
+    wchar_t *path;
+    Vo4Source *files;
+    size_t count;
+    ModuleDir *next;
+};
+struct Package {
+    wchar_t *root, *src;
+    char *manifest_path;
+    Vo4Manifest manifest;
+    ModuleDir *modules;
+    Package **deps;
+    size_t dep_count;
+    size_t lock_id;
+    size_t native_index;
+    int loading;
+    Package *next;
+};
+typedef struct {
+    Package *packages;
+} Graph;
+typedef struct {
+    const wchar_t **headers, **libraries;
+    size_t header_count, library_count;
+} NativePaths;
+
+wchar_t *package_join(const wchar_t *a, const wchar_t *b);
+wchar_t *package_wide(const char *s);
+char *package_utf8(const wchar_t *s);
+wchar_t *package_canonical(const wchar_t *path, int directory);
+int package_inside(const wchar_t *root, const wchar_t *path);
+char *package_read_file(const wchar_t *path, int *length);
+int package_relative_path(const wchar_t *path);
+
+int package_discover_modules(Package *package);
+Package *package_load(Graph *graph, const wchar_t *path);
+int package_check_collisions(Graph *graph);
+void package_free_graph(Graph *graph);
+const void *package_resolve_module(void *context, const void *requester, const char *name);
+int package_load_module(void *context, const void *owner, const char *name,
+                        const Vo4Source **files, size_t *count);
+int package_entry_sources(Graph *graph, Package *package,
+                          const Vo4Source **files, size_t *count);
+int package_local_lock(Graph *graph, Package *root, int update, int locked);
+int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
+void package_free_native_paths(NativePaths *paths);
+
+#endif

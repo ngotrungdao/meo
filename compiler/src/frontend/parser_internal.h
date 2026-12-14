@@ -1,0 +1,69 @@
+#ifndef VO4_PARSER_INTERNAL_H
+#define VO4_PARSER_INTERNAL_H
+
+#include "compiler_internal.h"
+
+static inline int take(Parser *p, const char *text) {
+    if (!equal(p->token.text, text))
+        return 0;
+    advance(p);
+    return 1;
+}
+
+static inline void require(Parser *p, const char *text) {
+    if (!take(p, text))
+        fail("expected '%s', got '%s'", text, p->token.text);
+}
+
+Token parser_name(Parser *p, int primitive);
+Token parser_named_type(Parser *p);
+Type parser_type(Parser *p);
+Type parser_nullable_named_struct(Token name);
+Token parser_object_type(Parser *p, int *list_type);
+Token parser_weak_result(Parser *p, Class **class_type);
+Token parser_collection_referent(Parser *p);
+TypeArgument *parser_current_type_argument(Parser *p);
+Type parser_current_type(Parser *p);
+unsigned parser_inference_parameter_index(Parser *p);
+TypePattern *parser_type_pattern(Parser *p, int object_qualifier);
+int parser_skip_type(Parser *p);
+int parser_skip_type_list(Parser *p);
+void parser_check_disabled_collection(Parser *p);
+TypeArgument *parser_type_list(Parser *p);
+Token parser_generic_suffix(Parser *p, Token name);
+void parser_type_arguments(Parser *p, Expression *call);
+int parser_starts_type_arguments(Parser *p);
+int parser_starts_bound_method_type_arguments(Parser *p);
+int parser_starts_generic_type_receiver(Parser *p);
+void parser_arguments(Parser *p, Expression *call, int depth);
+int parser_starts_lambda(Parser *p);
+void parser_function_body(Parser *p, Function *function, int abstract_method);
+int parser_has_prefix(const char *name, char prefix);
+void parser_binding(Parser *p, Binding *binding, int allow_embedded);
+Statement *parser_statement(Parser *p, int depth);
+Statement *parser_block(Parser *p, int depth);
+SwitchArm *parser_switch_arms(Parser *p, int expression, int depth);
+void parser_function_parameters(Parser *p, Function *function);
+Function *parser_function(Parser *p, Class *owner, int constructor, int abstract_method);
+int parser_starts_method(Parser *p);
+void parser_class_body(Parser *p, Class *class_type);
+void parser_interface_body(Parser *p, Class *interface_type);
+void parser_struct_body(Parser *p, StructType *structure);
+void parser_exception(Parser *p, int exported);
+void parser_enum(Parser *p, int exported, int flags);
+void parser_callable_signature(Parser *p, StructType *callable);
+int parser_starts_generic(Parser *p);
+Function *parser_generic(Parser *p, int exported, Class *owner, StructType *structure,
+                         int static_method, int protected_member);
+struct GenericStruct *parser_find_generic_struct(Token name);
+struct GenericClass *parser_find_generic_class(Token name);
+void parser_generic_class(Parser *p, Token name, int exported, int interface_type,
+                          int abstract_class);
+void parser_struct(Parser *p, int exported);
+void parser_callable_alias(Parser *p, int exported);
+Function *parser_external(Parser *p);
+void parser_headers(Parser *p);
+int parser_enum_backing(Parser *p);
+uint64_t parser_enum_member_value(Parser *p, int backing, int has_previous, uint64_t previous);
+
+#endif

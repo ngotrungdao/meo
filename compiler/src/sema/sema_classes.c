@@ -1,0 +1,280 @@
+#include "sema_internal.h"
+#include <string.h>
+
+void order_classes(void) {
+    Class *remaining = classes;
+    Class **tail = &classes;
+    while (remaining) {
+        int progress = 0;
+        for (Class **link = &remaining; *link;) {
+            Class *class_type = *link;
+            if (class_type->base && !class_type->base->ordered) {
+                link = &class_type->next;
+                continue;
+            }
+            *link = class_type->next;
+            class_type->next = NULL;
+            class_type->ordered = 1;
+            *tail = class_type;
+            tail = &class_type->next;
+            progress = 1;
+        }
+        if (!progress) {
+            locate(remaining->name);
+            fail("inheritance cycle involving '%s'", remaining->name.text);
+        }
+    }
+}
+
+int same_function_signature(Function *method, Function *inherited) {
+    Binding *left = method->parameters, *right = inherited->parameters;
+    if (method->type != inherited->type ||
+        (method->type == WEAK && method->result_class != inherited->result_class))
+        return 0;
+    for (; left && right; left = left->next, right = right->next)
+        if (left->type != right->type || left->class_type != right->class_type ||
+            left->list_type != right->list_type ||
+            left->named_parameter != right->named_parameter ||
+            (left->named_parameter && !equal(left->name, right->name)))
+            return 0;
+    return !left && !right;
+}
+
+void validate_inheritance(Class *class_type) {
+    Class *base = class_type->base;
+    locate(class_type->name);
+    for (Binding *field = class_type->fields; field; field = field->next) {
+        if (field->protected_member && field->name[0] == '_')
+            fail("protected field '%s' cannot use the private prefix", field->name);
+        if (find_field(base, field->name) || find_method(base, field->name))
+            fail("field '%s' conflicts with an inherited member", field->name);
+    }
+    for (Binding *field = class_type->static_fields; field; field = field->next) {
+        if (find_field(base, field->name) || find_static_field(base, field->name) ||
+            find_method(base, field->name))
+            fail("static property '%s' conflicts with an inherited member", field->name);
+    }
+    for (Function *method = class_type->methods; method; method = method->next) {
+        Function *inherited = find_method(base, method->name.text);
+        locate(method->name);
+        if (method->protected_member && method->name.text[0] == '_')
+            fail("protected method '%s' cannot use the private prefix", method->name.text);
+        if ((method->declares_virtual || method->abstract_method) && method->name.text[0] == '_')
+            fail("virtual method '%s' cannot be private", method->name.text);
+        if (method->abstract_method && !class_type->abstract_class && !class_type->interface_type)
+            fail("abstract method '%s' requires an abstract class", method->name.text);
+        if (find_field(base, method->name.text))
+            fail("method '%s' conflicts with an inherited member", method->name.text);
+        if (find_static_field(base, method->name.text))
+            fail("method '%s' conflicts with an inherited static property", method->name.text);
+        if (method->declares_override) {
+            if (!inherited || !inherited->virtual_root)
+                fail("method '%s' has no virtual base method to override", method->name.text);
+            if (!same_function_signature(method, inherited))
+                fail("override '%s' must match the base signature", method->name.text);
+            if (method->protected_member != inherited->protected_member)
+                fail("override '%s' must preserve base visibility", method->name.text);
+            method->virtual_root = inherited->virtual_root;
+        } else {
+            if (inherited)
+                fail("method '%s' conflicts with an inherited member; virtual overrides require override",
+                     method->name.text);
+            if (method->declares_virtual || method->abstract_method)
+                method->virtual_root = method;
+        }
+    }
+    if (base && !class_type->constructor && base->constructor) {
+        locate(class_type->name);
+        if (base->constructor->parameters)
+            fail("class '%s' requires a constructor that calls super(...)",
+                 class_type->name.text);
+        Function *constructor = allocate(sizeof(*constructor));
+        constructor->name = (Token){NAME, "constructor", class_type->name.line, class_type->name.path,
+                                    class_type->name.unit};
+        constructor->type = VOID;
+        constructor->owner = class_type;
+        class_type->constructor = constructor;
+    }
+}
+
+void validate_contracts(Class *class_type) {
+    if (class_type->interface_type)
+        return;
+    locate(class_type->name);
+    for (Class *ancestor = class_type; ancestor; ancestor = ancestor->base) {
+        if (!class_type->abstract_class) {
+            for (Function *method = ancestor->methods; method; method = method->next)
+                if (method->abstract_method && find_method(class_type, method->name.text)->abstract_method)
+                    fail("class '%s' must implement abstract method '%s'", class_type->name.text,
+                         method->name.text);
+        }
+        for (InterfaceLink *link = ancestor->interfaces; link; link = link->next) {
+            for (Function *required = link->type->methods; required; required = required->next) {
+                Function *implementation = find_method(class_type, required->name.text);
+                if (implementation) {
+                    if (implementation->static_method || implementation->protected_member ||
+                        implementation->generic_template != required->generic_template ||
+                        (required->generic_template ?
+                         !generic_method_signature_matches(implementation, required) :
+                         !same_function_signature(implementation, required)))
+                        fail("method '%s' must be public and match interface '%s'", required->name.text,
+                             link->type->name.text);
+                    if (required->generic_template) {
+                        GenericConstraintRelation relation =
+                            generic_method_constraints_relation(required, implementation);
+                        locate(class_type->name);
+                        if (relation == GENERIC_CONSTRAINTS_INCOMPATIBLE)
+                            fail("method '%s' has constraints incompatible with interface '%s'",
+                                 required->name.text, link->type->name.text);
+                        if (relation == GENERIC_CONSTRAINTS_UNKNOWN)
+                            fail("cannot prove method '%s' accepts all constraints of interface '%s'",
+                                 required->name.text, link->type->name.text);
+                    }
+                }
+                if ((!implementation || implementation->abstract_method) && !class_type->abstract_class)
+                    fail("class '%s' must implement '%s.%s'", class_type->name.text,
+                         link->type->name.text, required->name.text);
+            }
+        }
+    }
+}
+
+void validate_class_members(Class *class_type) {
+    locate(class_type->name);
+    if (find_class(class_type->name) != class_type)
+        fail("duplicate class '%s'", class_type->name.text);
+    if (class_type->base_name.text) {
+        class_type->base = require_class(class_type->base_name);
+        if (class_type->base->interface_type)
+            fail("extends requires a base class");
+        Class *slow = class_type, *fast = class_type;
+        do {
+            slow = slow ? slow->base : NULL;
+            fast = fast && fast->base ? fast->base->base : NULL;
+            if (slow && slow == fast) {
+                locate(class_type->name);
+                fail("inheritance cycle involving '%s'", class_type->name.text);
+            }
+        } while (slow && fast);
+    }
+    for (InterfaceLink *link = class_type->interfaces; link; link = link->next) {
+        link->type = require_class(link->name);
+        locate(link->name);
+        if (!link->type->interface_type)
+            fail("implements requires an interface");
+        for (InterfaceLink *previous = class_type->interfaces; previous != link; previous = previous->next)
+            if (previous->type == link->type)
+                fail("duplicate interface '%s'", link->name.text);
+    }
+    for (Binding *field = class_type->fields; field; field = field->next) {
+        StructType *field_type = struct_for_type(base_value_type(field->type));
+        if (field_type && field_type->exception_type)
+            fail("exception values cannot be stored in fields");
+        field->declaring_class = class_type;
+        if (field->type == EMBEDDED && field->class_name.generic_type && !field->list_type) {
+            StructType *signature = find_struct(field->class_name);
+            if (signature && signature->callable_type)
+                field->callable_signature = signature;
+        }
+        if ((field->type == WEAK || field->type == EMBEDDED) &&
+            !field->class_type && !field->callable_signature)
+            field->class_type = reference_class(field->class_name, field->list_type);
+        if (field->class_type && field->class_type->interface_type &&
+            field->type == EMBEDDED && !field->list_type)
+            fail("interface references must be weak");
+    }
+    for (Binding *field = class_type->static_fields; field; field = field->next) {
+        StructType *field_type = struct_for_type(base_value_type(field->type));
+        if (field_type && field_type->exception_type)
+            fail("exception values cannot be stored in static properties");
+        field->declaring_class = class_type;
+        if ((field->type == WEAK || field->type == OBJECT) && !field->class_type)
+            field->class_type = reference_class(field->class_name, field->list_type);
+        if (field->type == OBJECT) {
+            Expression *initial = field->initializer;
+            Class *initial_class;
+            if (!initial || initial->kind != NEW_OBJECT)
+                fail("static strong property '%s' requires a constructor", field->name);
+            initial_class = reference_class(initial->token, initial->list_type);
+            if (initial->list_type != field->list_type ||
+                (field->list_type ? initial_class != field->class_type :
+                 !is_subclass(initial_class, field->class_type)))
+                fail("static strong property '%s' requires a matching constructor", field->name);
+            if (!field->list_type)
+                require_concrete(initial_class);
+        }
+        if (field->type == WEAK && field->initializer &&
+            !(field->initializer->kind == LITERAL &&
+              equal(field->initializer->token.text, "null"))) {
+            Binding *source = object_binding_expected(field->initializer, field->class_type);
+            if (source->list_type != field->list_type ||
+                (field->list_type ? source->class_type != field->class_type :
+                 !source->class_type || !field->class_type ||
+                 (!is_subclass(source->class_type, field->class_type) &&
+                  !(field->class_type->interface_type &&
+                    implements_interface(source->class_type, field->class_type)))))
+                fail("static weak property '%s' requires a compatible object reference", field->name);
+        }
+    }
+    for (Function *method = class_type->methods; method; method = method->next) {
+        locate(method->name);
+        if (find_own_method(class_type, method->name.text) != method)
+            fail("duplicate method '%s'", method->name.text);
+        for (Binding *field = class_type->fields; field; field = field->next)
+            if (equal(field->name, method->name.text))
+                fail("method '%s' conflicts with a field", method->name.text);
+        for (Binding *field = class_type->static_fields; field; field = field->next)
+            if (equal(field->name, method->name.text))
+                fail("method '%s' conflicts with a property", method->name.text);
+        validate_parameters(method);
+    }
+    if (class_type->constructor) {
+        locate(class_type->constructor->name);
+        validate_parameters(class_type->constructor);
+    }
+}
+
+void validate_late_generic_classes(void) {
+    for (Class *class_type = classes; class_type; class_type = class_type->next) {
+        if (!class_type->generic_instance || class_type->ordered)
+            continue;
+        validate_class_members(class_type);
+    }
+    Class *pending = NULL, **pending_tail = &pending, **tail = &classes;
+    while (*tail) {
+        Class *class_type = *tail;
+        if (!class_type->generic_instance || class_type->ordered) {
+            tail = &class_type->next;
+            continue;
+        }
+        *tail = class_type->next;
+        class_type->next = NULL;
+        *pending_tail = class_type;
+        pending_tail = &class_type->next;
+    }
+    while (pending) {
+        int progress = 0;
+        for (Class **link = &pending; *link;) {
+            Class *class_type = *link;
+            if (class_type->base && !class_type->base->ordered) {
+                link = &class_type->next;
+                continue;
+            }
+            *link = class_type->next;
+            class_type->next = NULL;
+            validate_inheritance(class_type);
+            validate_contracts(class_type);
+            class_type->ordered = 1;
+            *tail = class_type;
+            tail = &class_type->next;
+            progress = 1;
+        }
+        if (!progress) {
+            locate(pending->name);
+            fail("inheritance cycle involving '%s'", pending->name.text);
+        }
+    }
+    validate_late_generic_structs();
+    validate_generic_constraints();
+}
+

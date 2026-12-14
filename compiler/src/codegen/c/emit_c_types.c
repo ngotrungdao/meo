@@ -1,4 +1,5 @@
 #include "emit_c_types.h"
+#include "emit_c_lowering.h"
 #include "emit_c_literals.h"
 #include "emit_c_names.h"
 #include <string.h>
@@ -106,5 +107,38 @@ void emit_c_enum_type(FILE *output, StructType *enumeration) {
             emit_c_symbol("vo_enum_members_", enumeration->name),
             emit_c_symbol("vo_enum_members_", enumeration->name),
             emit_c_symbol("vo_enum_members_", enumeration->name));
+}
+
+
+const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type) {
+    if (list_type == LIST_NATIVE_BUFFER)
+        return "NativeBuffer";
+    if (list_type == LIST_NATIVE_RESOURCE)
+        return "NativeResource";
+    if (list_type == LIST_CHILD_PROCESS)
+        return "ChildProcess";
+    if (list_type == LIST_UTF8_DECODER)
+        return "Utf8Decoder";
+    if (list_type < 0) {
+        MapType *type = map_type(list_type);
+        if (type->value == VOID && type->key == WEAK)
+            return emit_c_format("Set<weak %s>", type->key_referent_name.text);
+        if (type->value == VOID && type->key == EMBEDDED)
+            return emit_c_format("Set<embed %s>", type->key_referent_name.text);
+        if (type->value == VOID)
+            return emit_c_format("Set<%s>", type_name(type->key));
+        const char *value = type->value == WEAK || type->value == EMBEDDED ?
+                            emit_c_format("%s %s", type->value == WEAK ? "weak" : "embed", type->referent_name.text) :
+                            type_name(type->value);
+        const char *key = type->key == WEAK || type->key == EMBEDDED ?
+                          emit_c_format("%s %s", type->key == WEAK ? "weak" : "embed",
+                                 type->key_referent_name.text) : type_name(type->key);
+        return emit_c_format("Map<%s, %s>", key, value);
+    }
+    if (list_type >= LIST_VALUE_BASE)
+        return emit_c_format("List<%s>", type_name(list_element_type(list_type)));
+    if (list_type)
+        return emit_c_format("List<%s %s>", list_type == LIST_WEAK ? "weak" : "embed", class_type->name.text);
+    return class_type->name.text;
 }
 

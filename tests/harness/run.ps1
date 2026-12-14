@@ -17,6 +17,8 @@ $compiler = Join-Path $root 'transpiler/dist/executable/vo4c.exe'
 $tcc = Join-Path $root 'transpiler/dist/executable/tcc/tcc.exe'
 $compilerSource = Join-Path $root 'compiler\src'
 $codegenUnits = @(& (Join-Path $root 'scripts\compiler_codegen_sources.ps1'))
+$frontendUnits = @(& (Join-Path $root 'scripts\compiler_frontend_sources.ps1'))
+$semaUnits = @(& (Join-Path $root 'scripts\compiler_sema_sources.ps1'))
 $compilerIncludes = 'compiler\include', 'compiler\src', 'compiler\src\driver', 'compiler\runtime', 'third_party\tomlc17' |
     ForEach-Object { '-I'; Join-Path $root $_ }
 $scratch = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("vo4-tests-" + [guid]::NewGuid()))
@@ -72,8 +74,7 @@ try {
                 throw "Package manifest probe failed: $($manifestResult.Text)"
             }
             Write-Output 'PASS package manifest schema'
-            $scopeUnits = @('compiler.c', 'frontend\lexer.c', 'frontend\parser.c', 'sema\sema.c' |
-                ForEach-Object { Join-Path $compilerSource $_ }) + $codegenUnits
+            $scopeUnits = @((Join-Path $compilerSource 'compiler.c')) + $semaUnits + $frontendUnits + $codegenUnits
             $probeFiles += 'package-scope-probe.exe', 'package-scope.exe', 'package-scope.c'
             & $tcc '-std=c99' @compilerIncludes -o package-scope-probe.exe (Join-Path $fixtureRoot 'package_scope_probe.c') @scopeUnits
             if ($LASTEXITCODE) { throw 'Package scope probe build failed' }
@@ -582,8 +583,7 @@ try {
         Write-Output 'PASS managed struct copy rollback preserves source and destination at both allocation failures'
 
         Copy-Item -LiteralPath (Join-Path $fixtureRoot 'compiler_cleanup_probe.h') -Destination 'compiler_cleanup_probe.h'
-        $units = @('frontend\lexer.c', 'frontend\parser.c', 'sema\sema.c' |
-            ForEach-Object { Join-Path $compilerSource $_ }) + $codegenUnits
+        $units = $semaUnits + $frontendUnits + $codegenUnits
         $probeFiles += 'compiler-probe.exe'
         & $tcc '-Wl,--dynamicbase' -DCOMPILER_PROBE @compilerIncludes -o compiler-probe.exe probe.c @units
         if ($LASTEXITCODE) { throw 'Compiler cleanup probe build failed' }

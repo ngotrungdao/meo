@@ -1,0 +1,465 @@
+#include "parser_internal.h"
+#include "compiler.h"
+
+void parser_function_parameters(Parser *p, Function *function) {
+    Binding **parameter = &function->parameters;
+    require(p, "(");
+    if (!take(p, ")")) {
+        int named = 0;
+        for (;;) {
+            if (!named && take(p, "{")) {
+                named = 1;
+                if (equal(p->token.text, "}"))
+                    fail("named parameter group must contain a parameter");
+            }
+            if (named)
+                take(p, "required");
+            *parameter = allocate(sizeof(**parameter));
+            (*parameter)->type_parameter = parser_inference_parameter_index(p);
+            int collection_pattern = 0;
+            Parser pattern = *p;
+            if (p->generic_signature_probe) {
+                (*parameter)->type_pattern = parser_type_pattern(&pattern, 0);
+                TypePattern *type = (*parameter)->type_pattern;
+                if (equal(type->name.text, "List") || equal(type->name.text, "Map") ||
+                    equal(type->name.text, "Set"))
+                    for (TypePattern *element = type->arguments; element; element = element->next)
+                        if (element->ownership)
+                            collection_pattern = 1;
+                locate(p->token);
+            }
+            if (collection_pattern) {
+                TypePattern *type = (*parameter)->type_pattern;
+                if (type->arguments->ownership == WEAK &&
+                    ((equal(type->name.text, "Set") && (vo4_disabled_features & VO4_DISABLE_WEAK_SETS)) ||
+                     (equal(type->name.text, "Map") && (vo4_disabled_features & VO4_DISABLE_WEAK_MAP_KEYS))))
+                    fail("%s are disabled by compiler option",
+                         equal(type->name.text, "Set") ? "weak sets" : "weak map keys");
+                *p = pattern;
+                (*parameter)->type = WEAK;
+                (*parameter)->list_type = LIST_EMBED;
+                (*parameter)->name = parser_name(p, 0).text;
+                if (!parser_has_prefix((*parameter)->name, 'w'))
+                    fail("object parameter '%s' requires w_", (*parameter)->name);
+            } else {
+                parser_binding(p, *parameter, 0);
+            }
+            (*parameter)->named_parameter = named;
+            parameter = &(*parameter)->next;
+            if (named) {
+                if (!take(p, "}")) {
+                    require(p, ",");
+                    if (!take(p, "}"))
+                        continue;
+                }
+                take(p, ",");
+                require(p, ")");
+                break;
+            }
+            if (take(p, ")"))
+                break;
+            require(p, ",");
+            if (take(p, ")"))
+                break;
+        }
+    }
+}
+
+void parser_function_body(Parser *p, Function *function, int abstract_method) {
+    parser_function_parameters(p, function);
+    function->abstract_method = abstract_method;
+    if (abstract_method)
+        require(p, ";");
+    else
+        function->body = parser_block(p, 0);
+}
+
+Function *parser_function(Parser *p, Class *owner, int constructor, int abstract_method) {
+    Function *function = allocate(sizeof(*function));
+    if (constructor) {
+        function->type = VOID;
+        function->name = p->token;
+        require(p, "constructor");
+    } else {
+        if (take(p, "weak")) {
+            function->type = WEAK;
+            function->result_class_name = parser_weak_result(p, &function->result_class);
+        } else {
+            function->type = parser_type(p);
+        }
+        function->name = parser_name(p, 0);
+    }
+    function->owner = owner;
+    parser_function_body(p, function, abstract_method);
+    return function;
+}
+
+int parser_starts_method(Parser *p) {
+    Parser lookahead = *p;
+    if (p->token.kind != NAME)
+        return 0;
+    take(&lookahead, "weak");
+    int valid = parser_skip_type(&lookahead) && lookahead.token.kind == NAME;
+    if (valid)
+        advance(&lookahead);
+    locate(p->token);
+    return valid && equal(lookahead.token.text, "(");
+}
+
+static int starts_enum_method(Parser *p) {
+    Parser lookahead = *p;
+    if (take(&lookahead, "static"))
+        return parser_starts_method(&lookahead);
+    return parser_starts_method(p);
+}
+
+void parser_class_body(Parser *p, Class *class_type) {
+    Binding **tail = &class_type->fields;
+    Binding **static_tail = &class_type->static_fields;
+    Function **method = &class_type->methods;
+    if (take(p, "extends")) {
+        if (parser_current_type_argument(p))
+            fail("extending a type parameter directly is not supported");
+        Token name = parser_named_type(p);
+        class_type->base_name = parser_generic_suffix(p, name);
+    }
+    if (take(p, "implements")) {
+        InterfaceLink **tail_interface = &class_type->interfaces;
+        do {
+            *tail_interface = allocate(sizeof(**tail_interface));
+            Token name = parser_named_type(p);
+            (*tail_interface)->name = parser_generic_suffix(p, name);
+            tail_interface = &(*tail_interface)->next;
+        } while (take(p, ","));
+    }
+    require(p, "{");
+    while (!take(p, "}")) {
+        int protected_member = take(p, "protected");
+        int abstract_method = take(p, "abstract");
+        int virtual_method = !abstract_method && take(p, "virtual");
+        int override_method = !virtual_method && take(p, "override");
+        int static_member = take(p, "static");
+        if (equal(p->token.text, "constructor")) {
+            if (protected_member || virtual_method || override_method || abstract_method || static_member)
+                fail("these modifiers apply to fields or ordinary methods");
+            if (class_type->constructor)
+                fail("duplicate constructor");
+            class_type->constructor = parser_function(p, class_type, 1, 0);
+            continue;
+        }
+        if (parser_starts_generic(p)) {
+            if (virtual_method || override_method || abstract_method)
+                fail("generic methods cannot be virtual, abstract, or overrides");
+            *method = parser_generic(p, class_type->exported, class_type, NULL,
+                                    static_member, protected_member);
+            method = &(*method)->next;
+            continue;
+        }
+        if (parser_starts_method(p)) {
+            if (static_member && (abstract_method || virtual_method || override_method))
+                fail("static methods cannot be abstract, virtual, or overrides");
+            *method = parser_function(p, class_type, 0, abstract_method);
+            (*method)->protected_member = protected_member;
+            (*method)->declares_virtual = virtual_method;
+            (*method)->declares_override = override_method;
+            (*method)->static_method = static_member;
+            method = &(*method)->next;
+            continue;
+        }
+        if (virtual_method || override_method || abstract_method)
+            fail("virtual, override and abstract require a method");
+        Binding *field = allocate(sizeof(*field));
+        if (static_member) {
+            field->static_member = 1;
+            field->protected_member = protected_member;
+            if (parser_current_type(p)) {
+                field->type = parser_type(p);
+                field->name = parser_name(p, 1).text;
+                if (field->type == VOID)
+                    fail("field cannot have type void");
+                if (take(p, "="))
+                    field->initializer = parse_expression(p, 1, 0);
+            } else {
+                field->class_name = parser_object_type(p, &field->list_type);
+                int optional = take(p, "?");
+                if (field->list_type == LIST_NATIVE_BUFFER)
+                    fail("NativeBuffer is currently supported only as a strong local");
+                if (field->list_type == LIST_NATIVE_RESOURCE)
+                    fail("NativeResource is currently supported only as a strong local");
+                if (field->list_type == LIST_CHILD_PROCESS)
+                    fail("ChildProcess is currently supported only as a strong local");
+                if (field->list_type == LIST_UTF8_DECODER)
+                    fail("Utf8Decoder is currently supported only as a strong local");
+                field->name = parser_name(p, 0).text;
+                if (!field->list_type && parser_has_prefix(field->name, 'v')) {
+                    field->type = intern_struct(field->class_name)->type;
+                    if (optional)
+                        field->type = parser_nullable_named_struct(field->class_name);
+                    if (take(p, "="))
+                        field->initializer = parse_expression(p, 1, 0);
+                } else if (optional) {
+                    fail("only value types can be marked nullable");
+                } else if (parser_has_prefix(field->name, 's')) {
+                    field->type = OBJECT;
+                    if (!take(p, "="))
+                        fail("static strong property '%s' requires an initializer", field->name);
+                    field->initializer = parse_expression(p, 1, 0);
+                    if (field->initializer->kind != NEW_OBJECT)
+                        fail("static strong property '%s' requires a constructor", field->name);
+                } else if (parser_has_prefix(field->name, 'w')) {
+                    field->type = WEAK;
+                    if (take(p, "="))
+                        field->initializer = parse_expression(p, 1, 0);
+                } else {
+                    fail("static object property '%s' requires an s_ or w_ name", field->name);
+                }
+            }
+        } else {
+            parser_binding(p, field, 1);
+        }
+        field->protected_member = protected_member;
+        if (field->type == VOID)
+            fail("field cannot have type void");
+        if (field->type == NATIVE_PTR)
+            fail("native pointers cannot be stored in class fields");
+        require(p, ";");
+        for (Binding *previous = field->static_member ? class_type->static_fields : class_type->fields;
+             previous; previous = previous->next)
+            if (equal(previous->name, field->name))
+                fail("duplicate field '%s'", field->name);
+        if (field->static_member) {
+            for (Binding *previous = class_type->fields; previous; previous = previous->next)
+                if (equal(previous->name, field->name))
+                    fail("duplicate field '%s'", field->name);
+            *static_tail = field;
+            static_tail = &field->next;
+        } else {
+            for (Binding *previous = class_type->static_fields; previous; previous = previous->next)
+                if (equal(previous->name, field->name))
+                    fail("duplicate field '%s'", field->name);
+            *tail = field;
+            tail = &field->next;
+        }
+    }
+}
+
+void parser_interface_body(Parser *p, Class *interface_type) {
+    Function **method = &interface_type->methods;
+    interface_type->interface_type = 1;
+    require(p, "{");
+    while (!take(p, "}")) {
+        if (parser_starts_generic(p))
+            *method = parser_generic(p, interface_type->exported, interface_type, NULL, 0, 0);
+        else
+            *method = parser_function(p, interface_type, 0, 1);
+        method = &(*method)->next;
+    }
+}
+
+void parser_struct_body(Parser *p, StructType *structure) {
+    Binding **tail = &structure->fields;
+    Function **method = &structure->methods;
+    structure->defined = 1;
+    require(p, "{");
+    while (!take(p, "}")) {
+        if (equal(p->token.text, "constructor")) {
+            if (structure->constructor)
+                fail("duplicate constructor");
+            structure->constructor = parser_function(p, NULL, 1, 0);
+            structure->constructor->struct_owner = structure;
+            continue;
+        }
+        if (parser_starts_generic(p)) {
+            *method = parser_generic(p, structure->exported, NULL, structure, 0, 0);
+            method = &(*method)->next;
+            continue;
+        }
+        if (parser_starts_method(p)) {
+            *method = parser_function(p, NULL, 0, 0);
+            (*method)->struct_owner = structure;
+            method = &(*method)->next;
+            continue;
+        }
+        Binding *field = allocate(sizeof(*field));
+        parser_binding(p, field, 1);
+        for (Binding *previous = structure->fields; previous; previous = previous->next)
+            if (equal(previous->name, field->name))
+                fail("duplicate field '%s'", field->name);
+        require(p, ";");
+        *tail = field;
+        tail = &field->next;
+    }
+}
+
+void parser_exception(Parser *p, int exported) {
+    Token name = parser_name(p, 0);
+    StructType *exception = find_struct(name);
+    require_visible(name, exported);
+    if (parser_find_generic_struct(name) || (exception && exception->defined))
+        fail("duplicate exception '%s'", name.text);
+    exception = intern_struct(name);
+    exception->name = name;
+    exception->exported = exported;
+    exception->exception_type = 1;
+    exception->defined = 1;
+    require(p, "{");
+    while (!take(p, "}")) {
+        Binding *field = allocate(sizeof(*field));
+        parser_binding(p, field, 0);
+        Type field_type = base_value_type(field->type);
+        if (field_type < INTEGER || (field_type > TEXT && field_type < FIRST_STRUCT)) {
+            locate(name);
+            fail("exception field '%s' must be a primitive, string, or enum value", field->name);
+        }
+        if (!parser_has_prefix(field->name, 'v') &&
+            !(field->name[0] == '_' && field->name[1] == 'v' && field->name[2] == '_')) {
+            locate(name);
+            fail("exception field '%s' requires a v_ or _v_ name", field->name);
+        }
+        for (Binding *previous = exception->fields; previous; previous = previous->next)
+            if (equal(previous->name, field->name))
+                fail("duplicate exception field '%s'", field->name);
+        Binding **tail = &exception->fields;
+        while (*tail)
+            tail = &(*tail)->next;
+        *tail = field;
+        require(p, ";");
+    }
+}
+
+void parser_enum(Parser *p, int exported, int flags) {
+    Token name = parser_name(p, 0);
+    StructType *enumeration = find_struct(name);
+    require_visible(name, exported);
+    if (parser_find_generic_struct(name) || (enumeration && enumeration->defined))
+        fail("duplicate enum '%s'", name.text);
+    enumeration = intern_struct(name);
+    enumeration->name = name;
+    enumeration->exported = exported;
+    enumeration->enum_type = 1;
+    enumeration->flags_type = flags;
+    enumeration->enum_backing = flags ? ENUM_U32 : ENUM_I32;
+    if (take(p, ":"))
+        enumeration->enum_backing = parser_enum_backing(p);
+    if (flags && enumeration->enum_backing < ENUM_U8)
+        fail("flags require an unsigned backing type");
+    if (flags) {
+        enumeration->flags_none = allocate(sizeof(*enumeration->flags_none));
+        enumeration->flags_all = allocate(sizeof(*enumeration->flags_all));
+        enumeration->flags_none->name = name;
+        enumeration->flags_none->name.text = "none";
+        enumeration->flags_all->name = name;
+        enumeration->flags_all->name.text = "all";
+    }
+
+    EnumMember **tail = &enumeration->enum_members;
+    int has_previous = 0;
+    uint64_t previous = 0;
+    require(p, "{");
+    while (!take(p, "}")) {
+        int is_static = take(p, "static");
+        if (is_static || parser_starts_method(p)) {
+            if (!parser_starts_method(p))
+                fail("static enum member must be a method");
+            Function *method = parser_function(p, NULL, 0, 0);
+            if ((is_static && (equal(method->name.text, "count") ||
+                 equal(method->name.text, "fromInt64") ||
+                 equal(method->name.text, "tryFromInt64"))) ||
+                (!is_static && (equal(method->name.text, "name") ||
+                 equal(method->name.text, "toInt64") ||
+                 (flags && equal(method->name.text, "has")))))
+                fail("enum method '%s' conflicts with a built-in method", method->name.text);
+            method->struct_owner = enumeration;
+            method->static_method = is_static;
+            Function **method_tail = &enumeration->methods;
+            while (*method_tail)
+                method_tail = &(*method_tail)->next;
+            *method_tail = method;
+            continue;
+        }
+        EnumMember *member = allocate(sizeof(*member));
+        member->name = parser_name(p, 0);
+        if (equal(member->name.text, "count") ||
+            equal(member->name.text, "fromInt64") ||
+            equal(member->name.text, "tryFromInt64") ||
+            (flags && (equal(member->name.text, "none") || equal(member->name.text, "all")))) {
+            locate(member->name);
+            fail("enum member '%s' conflicts with a built-in member", member->name.text);
+        }
+        for (EnumMember *prior = enumeration->enum_members; prior; prior = prior->next) {
+            if (equal(prior->name.text, member->name.text)) {
+                locate(member->name);
+                fail("duplicate enum member '%s'", member->name.text);
+            }
+        }
+        if (flags && !equal(p->token.text, "=")) {
+            unsigned bits = (unsigned[]){8, 16, 32, 64}[enumeration->enum_backing - ENUM_U8];
+            if (has_previous && previous >= (UINT64_C(1) << (bits - 1)))
+                fail("automatic flags member value overflows its backing type");
+            member->value = has_previous ? previous << 1 : 1;
+        } else {
+            member->value = parser_enum_member_value(p, enumeration->enum_backing,
+                                                    has_previous, previous);
+        }
+        if (flags && (!member->value || (member->value & (member->value - 1))))
+            fail("flags member values must be nonzero powers of two");
+        for (EnumMember *prior = enumeration->enum_members; prior; prior = prior->next) {
+            if (prior->value == member->value) {
+                locate(member->name);
+                fail("duplicate enum value");
+            }
+        }
+        *tail = member;
+        tail = &member->next;
+        previous = member->value;
+        enumeration->flags_mask |= flags ? member->value : 0;
+        has_previous = 1;
+        if (take(p, ","))
+            continue;
+        if (!equal(p->token.text, "}") && !starts_enum_method(p))
+            fail("expected ',' or '}' after enum member");
+    }
+    if (!enumeration->enum_members)
+        fail("enum '%s' cannot be empty", name.text);
+    if (flags)
+        enumeration->flags_all->value = enumeration->flags_mask;
+    enumeration->defined = 1;
+}
+
+void parser_callable_signature(Parser *p, StructType *callable) {
+    callable->defined = 1;
+    callable->callable_type = 1;
+    callable->managed = 1;
+    if (take(p, "weak")) {
+        callable->callable_result = WEAK;
+        callable->callable_result_class_name =
+            parser_weak_result(p, &callable->callable_result_class);
+    } else {
+        callable->callable_result = parser_type(p);
+    }
+    require(p, "Function");
+    require(p, "(");
+    CallableParameter **tail = &callable->callable_parameters;
+    if (!take(p, ")")) {
+        do {
+            CallableParameter *parameter = allocate(sizeof(*parameter));
+            if (take(p, "weak")) {
+                parameter->class_name = parser_collection_referent(p);
+                parameter->type = WEAK;
+            } else {
+                parameter->type = parser_type(p);
+                if (parameter->type == VOID || parameter->type == OBJECT ||
+                    parameter->type == WEAK || parameter->type == EMBEDDED)
+                    fail("callable parameters must be value types or weak object references");
+            }
+            *tail = parameter;
+            tail = &parameter->next;
+        } while (take(p, ","));
+        require(p, ")");
+    }
+    if (callable->callable_result == OBJECT ||
+        callable->callable_result == EMBEDDED)
+        fail("callables cannot return object references");
+    require(p, ";");
+}
+

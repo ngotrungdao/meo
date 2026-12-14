@@ -1,0 +1,220 @@
+#include "sema_internal.h"
+#include <string.h>
+
+StructType *struct_layouts;
+
+void validate_structs(void) {
+    StructType **tail = &struct_layouts;
+    size_t remaining = 0;
+    while (*tail)
+        tail = &(*tail)->layout_next;
+    for (StructType *structure = structs; structure; structure = structure->next) {
+        if (structure->ordered)
+            continue;
+        locate(structure->name);
+        if (!structure->defined && find_class(structure->name))
+            fail("catch type '%s' is not an exception", structure->name.text);
+        if (!structure->defined)
+            fail("unknown struct '%s'", structure->name.text);
+        if (structure->external_use.text)
+            require_visible(structure->external_use, structure->exported);
+        if (find_class(structure->name) || generic_class_export(structure->name) >= 0 ||
+            find_function(structure->name) ||
+            equal(structure->name.text, "print"))
+            fail("struct '%s' conflicts with another declaration", structure->name.text);
+        if (structure->callable_type) {
+            Type result = base_value_type(structure->callable_result);
+            StructType *result_type = struct_for_type(result);
+            if (structure->callable_result == WEAK && !structure->callable_result_class)
+                structure->callable_result_class = require_class(structure->callable_result_class_name);
+            if (structure->callable_result != VOID &&
+                structure->callable_result != WEAK &&
+                (result < INTEGER ||
+                 (result > TEXT && !result_type) ||
+                 (result_type && result_type->exception_type)))
+                fail("callable '%s' must return void or a value type",
+                     structure->name.text);
+            for (CallableParameter *parameter = structure->callable_parameters;
+                 parameter; parameter = parameter->next) {
+                if (parameter->type == WEAK) {
+                    parameter->class_type = reference_class(parameter->class_name, LIST_NONE);
+                    require_visible(parameter->class_name, parameter->class_type->exported);
+                } else {
+                    StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
+                    Type type = base_value_type(parameter->type);
+                    if (type < INTEGER ||
+                        (type > TEXT && !parameter_type) ||
+                        (parameter_type && parameter_type->exception_type))
+                        fail("callable '%s' parameters must be value types or weak object references",
+                             structure->name.text);
+                }
+            }
+            remaining++;
+            continue;
+        }
+        for (Binding *field = structure->fields; field; field = field->next) {
+            Type type = base_value_type(field->type);
+            StructType *field_type = struct_for_type(type);
+            if (structure->exception_type && type >= FIRST_STRUCT &&
+                (!field_type || !field_type->enum_type))
+                fail("exception field '%s' must be a primitive, string, or enum value", field->name);
+            if (!structure->exception_type && field_type && field_type->exception_type)
+                fail("exception values cannot be stored in fields");
+            if (type < INTEGER || (type > TEXT && type < FIRST_STRUCT))
+                fail("struct field '%s' requires a primitive, string, supported nullable, or struct value",
+                     field->name);
+        }
+        for (Function *method = structure->methods; method; method = method->next) {
+            locate(method->name);
+            if (find_struct_method(structure, method->name.text) != method)
+                fail("duplicate method '%s'", method->name.text);
+            for (Binding *field = structure->fields; field; field = field->next)
+                if (equal(field->name, method->name.text))
+                    fail("method '%s' conflicts with a field", method->name.text);
+            validate_parameters(method);
+        }
+        if (structure->enum_type && structure->fields)
+            fail("enum '%s' cannot have instance fields", structure->name.text);
+        if (structure->constructor)
+            validate_parameters(structure->constructor);
+        remaining++;
+    }
+    while (remaining) {
+        size_t before = remaining;
+        for (StructType *structure = structs; structure; structure = structure->next) {
+            if (structure->ordered)
+                continue;
+            int unresolved = 0;
+            for (Binding *field = structure->fields; field; field = field->next) {
+                StructType *dependency = struct_for_type(base_value_type(field->type));
+                if (dependency && !dependency->ordered) {
+                    unresolved = 1;
+                    break;
+                }
+            }
+            if (!unresolved && structure->callable_type) {
+                StructType *dependency = struct_for_type(base_value_type(structure->callable_result));
+                if (dependency && !dependency->ordered)
+                    unresolved = 1;
+                for (CallableParameter *parameter = structure->callable_parameters;
+                     !unresolved && parameter; parameter = parameter->next) {
+                    dependency = struct_for_type(base_value_type(parameter->type));
+                    if (dependency && !dependency->ordered)
+                        unresolved = 1;
+                }
+            }
+            if (!unresolved) {
+                for (Binding *member = structure->fields; member; member = member->next) {
+                    StructType *nested = struct_for_type(base_value_type(member->type));
+                    if (base_value_type(member->type) == TEXT || (nested && nested->managed))
+                        structure->managed = 1;
+                }
+                if (structure->enum_type)
+                    structure->managed = 0;
+                if (structure->callable_type)
+                    structure->managed = 1;
+                if (structure->managed && structure->unmanaged_use.text) {
+                    locate(structure->unmanaged_use);
+                    fail("generic type argument '%s' must be an unmanaged value", structure->name.text);
+                }
+                if (structure->hashable_use.text && !map_key_supported(structure->type)) {
+                    locate(structure->hashable_use);
+                    fail("generic type argument '%s' must be a hashable type", structure->name.text);
+                }
+                structure->ordered = 1;
+                *tail = structure;
+                tail = &structure->layout_next;
+                remaining--;
+            }
+        }
+        if (remaining == before) {
+            for (StructType *structure = structs; structure; structure = structure->next) {
+                if (!structure->ordered) {
+                    locate(structure->name);
+                    fail("recursive inline struct '%s'", structure->name.text);
+                }
+            }
+        }
+    }
+}
+
+static int rooted_in_this(Expression *e) {
+    while (e && e->kind == FIELD)
+        e = e->left;
+    return e && e->kind == VARIABLE && equal(e->token.text, "this");
+}
+
+static StructType *receiver_path(StructType *owner, Expression *e) {
+    if (e->kind == VARIABLE && equal(e->token.text, "this"))
+        return owner;
+    if (e->kind == FIELD) {
+        StructType *parent = receiver_path(owner, e->left);
+        if (parent)
+            for (Binding *field = parent->fields; field; field = field->next)
+                if (equal(field->name, e->token.text))
+                    return struct_for_type(field->type);
+    }
+    return NULL;
+}
+
+static int body_mutates(StructType *owner, Statement *s);
+
+static int expression_mutates(StructType *owner, Expression *e) {
+    if (!e)
+        return 0;
+    if (e->kind == METHOD) {
+        StructType *receiver = receiver_path(owner, e->left);
+        Function *method = receiver ? find_struct_method(receiver, e->token.text) : NULL;
+        if (method && method->mutates_receiver)
+            return 1;
+    }
+    for (Expression *arg = e->arguments; arg; arg = arg->next)
+        if (expression_mutates(owner, arg))
+            return 1;
+    for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next)
+        if (expression_mutates(owner, arm->result) || body_mutates(owner, arm->body))
+            return 1;
+    return expression_mutates(owner, e->left) || expression_mutates(owner, e->right) ||
+           expression_mutates(owner, e->named_value);
+}
+
+static int body_mutates(StructType *owner, Statement *s) {
+    for (; s; s = s->next) {
+        if ((s->kind == ASSIGN && rooted_in_this(s->destination)) ||
+            expression_mutates(owner, s->destination) || expression_mutates(owner, s->value) ||
+            body_mutates(owner, s->body) || body_mutates(owner, s->alternative) ||
+            body_mutates(owner, s->finally_body))
+            return 1;
+        for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
+            if (expression_mutates(owner, arm->result) || body_mutates(owner, arm->body))
+                return 1;
+        for (CatchClause *clause = s->catches; clause; clause = clause->next)
+            if (body_mutates(owner, clause->body))
+                return 1;
+    }
+    return 0;
+}
+
+void infer_struct_mutation(void) {
+    int changed;
+    do {
+        changed = 0;
+        for (StructType *structure = structs; structure; structure = structure->next)
+            for (Function *method = structure->methods; method; method = method->next)
+                if (!method->mutates_receiver && body_mutates(structure, method->body)) {
+                    method->mutates_receiver = 1;
+                    changed = 1;
+                }
+    } while (changed);
+}
+
+void validate_late_generic_structs(void) {
+    for (StructType *structure = structs; structure; structure = structure->next) {
+        if (!structure->ordered) {
+            validate_structs();
+            infer_struct_mutation();
+            break;
+        }
+    }
+}
+

@@ -1,0 +1,305 @@
+#include "emit_c_lowering.h"
+#include "emit_c_builtin.h"
+#include "emit_c_callable.h"
+#include "emit_c_closure.h"
+#include "emit_c_dispatch.h"
+#include "emit_c_fields.h"
+#include "emit_c_inference.h"
+#include "emit_c_literals.h"
+#include "emit_c_methods.h"
+#include "emit_c_names.h"
+#include "emit_c_operators.h"
+#include "emit_c_strings.h"
+#include "emit_c_switch.h"
+#include "emit_c_types.h"
+#include "emit_c_values.h"
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+
+Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type) {
+    Type base = base_value_type(type);
+    if (type == NATIVE_PTR && emit_c_is_null(e))
+        return (Value){"NULL", NATIVE_PTR};
+    if (has_nullable_storage(type) && emit_c_is_null(e))
+        return (Value){base == TEXT ? "(VoString){0}" :
+                       struct_for_type(base) && !struct_for_type(base)->enum_type ?
+                       emit_c_format("(%s){0}", emit_c_type(base)) : "0", base, "0"};
+    Value value = emit_c_lowering_lower(ctx, e, type);
+    if (!has_nullable_storage(type) && emit_c_lowering_nullable(value))
+        fail("expected non-null %s, got nullable %s", type_name(type), type_name(value.type));
+    if (value.type != base)
+        fail("expected %s, got %s", type_name(type), type_name(value.type));
+    return value;
+}
+
+/* Probe through the normal expression checker so inference sees the exact
+   value type, including nullability. Rewind the staged output before emitting
+   the real argument; none of the probe's operations enter the executable. */
+Type emit_c_lowering_probe_value_type(EmitCContext *ctx, Expression *input, Type expected) {
+    fpos_t start;
+    if (fgetpos(ctx->output, &start))
+        fail("could not mark temporary C output");
+    int saved_id = ctx->temporary_id, saved_liveness = ctx->this_live;
+    Value value = emit_c_lowering_lower(ctx, input, expected);
+    if (fflush(ctx->output) || fsetpos(ctx->output, &start))
+        fail("could not rewind temporary C output");
+    ctx->temporary_id = saved_id;
+    ctx->this_live = saved_liveness;
+    return emit_c_lowering_nullable(value) ? nullable_type(value.type) : value.type;
+}
+
+static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *structure) {
+    Expression *argument = e->arguments;
+    if (structure->constructor || structure->managed) {
+        const char *slot = emit_c_format("vo_constructed_value_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(structure->type), slot,
+                emit_c_struct_default(structure));
+        emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, structure->type);
+        const char *scope = emit_c_lowering_cleanup_mark(ctx);
+        if (structure->constructor) {
+            const char *args = emit_c_lowering_arguments(ctx, argument, structure->constructor, emit_c_format("&%s", slot));
+            fprintf(ctx->output, "    %s(%s);\n", emit_c_function_name(structure->constructor), args);
+        } else {
+            for (Binding *field = structure->fields; field; field = field->next) {
+                if (!argument)
+                    fail("too few fields for '%s(...)'", structure->name.text);
+                Value value = emit_c_lowering_expect(ctx, argument, field->type);
+                fprintf(ctx->output, "    %s.%s = %s;\n", slot, emit_c_name("vo_field_", field->name),
+                        emit_c_lowering_storage_code(value, field->type, 1));
+                argument = argument->next;
+            }
+            if (argument)
+                fail("too many fields for '%s(...)'", structure->name.text);
+        }
+        emit_c_lowering_cleanup_to(ctx, scope);
+        return (Value){slot, structure->type, NULL, structure->managed};
+    }
+    const char *values = "";
+    for (Binding *field = structure->fields; field; field = field->next) {
+        if (!argument)
+            fail("too few fields for '%s(...)'", structure->name.text);
+        Value value = emit_c_lowering_expect(ctx, argument, field->type);
+        Value stored = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(value, field->type, 0), field->type});
+        values = emit_c_format("%s%s%s", values, *values ? ", " : "", stored.code);
+        argument = argument->next;
+    }
+    if (argument)
+        fail("too many fields for '%s(...)'", structure->name.text);
+    return (Value){emit_c_format("(%s){%s}", emit_c_type(structure->type), *values ? values : "0"),
+                   structure->type};
+}
+
+static Value lower_cast(EmitCContext *ctx, Expression *e) {
+    Class *target_type = require_class(e->token);
+    const char *source = "NULL";
+    if (!emit_c_is_null(e->left)) {
+        Binding *binding = object_binding(e->left);
+        if (binding->list_type || !binding->class_type)
+            fail("cast source must be a class or interface reference");
+        source = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, 0);
+    }
+    Value held = emit_c_lowering_temporary(ctx, (Value){source, WEAK});
+    emit_c_lowering_track_weak(ctx, held.code);
+    const char *target = emit_c_format("vo_cast_target_%u", (unsigned)++ctx->temporary_id);
+    fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held.code);
+    const char *matches = emit_c_type_match(ctx->output, &ctx->temporary_id, &ctx->interface_casts, target, target_type);
+    if (e->cast_nullable) {
+        fprintf(ctx->output, "    if (!%s) { vo_weak_release(%s); %s = NULL; }\n",
+                matches, held.code, held.code);
+    } else {
+        Token name = {NAME, "InvalidCastException", 0, NULL, NULL, NULL, NULL};
+        StructType *error = find_struct(name);
+        if (!error || !error->exception_type)
+            fail("missing built-in InvalidCastException type");
+        fprintf(ctx->output, "    if (!%s) %s((%s){0}, %s, %d);\n", matches,
+                emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+                emit_c_quoted_source_path(e->token.path), e->token.line);
+    }
+    return held;
+}
+
+static Value lower_type_test(EmitCContext *ctx, Expression *e) {
+    Class *target_type = require_class(e->token);
+    const char *source = "NULL";
+    if (!emit_c_is_null(e->left)) {
+        Binding *binding = object_binding(e->left);
+        if (binding->list_type || !binding->class_type)
+            fail("type test source must be a class or interface reference");
+        if (binding->type == OBJECT && e->left->kind == VARIABLE)
+            source = emit_c_name("vo_v_", binding->name);
+        else {
+            Value value = emit_c_lowering_lower(ctx, e->left, binding->type);
+            source = binding->type == WEAK ? emit_c_lowering_target_code(value) : value.code;
+        }
+    }
+    const char *target = emit_c_format("vo_type_test_target_%u", (unsigned)++ctx->temporary_id);
+    fprintf(ctx->output, "    VoObject *%s = (VoObject *)(%s);\n", target, source);
+    return (Value){emit_c_type_match(ctx->output, &ctx->temporary_id, &ctx->interface_casts, target, target_type), BOOL};
+}
+
+Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
+    const char *text = e->token.text;
+    Type result_context = expected;
+    expected = base_value_type(expected);
+    locate(e->token);
+    switch (e->kind) {
+    case CAST:
+        return lower_cast(ctx, e);
+    case TYPE_TEST:
+        return lower_type_test(ctx, e);
+    case SWITCH_EXPRESSION:
+        return emit_c_switch_expression(ctx, e, result_context);
+    case LAMBDA:
+        return emit_c_lower_lambda(ctx, e, expected, NULL, NULL, NULL);
+    case INDEX:
+        return emit_c_lower_index(ctx, e);
+    case METHOD:
+        return emit_c_lower_method_expression(ctx, e, result_context);
+    case NEW_OBJECT:
+        fail("new requires a strong local or embedded field destination");
+        break;
+    case FIELD: {
+        StructType *callable = struct_for_type(base_value_type(expected));
+        Binding *receiver = NULL;
+        Function *method = callable && callable->callable_type ?
+                           resolve_bound_method(e, &receiver) : NULL;
+        if (!method) {
+            if (e->type_arguments)
+                fail("type arguments require a generic method reference or call");
+            return emit_c_lower_field(ctx, e);
+        }
+        if (method->generic_template)
+            method = e->type_arguments ? infer_generic_method(e, method, INVALID, 1) :
+                                         emit_c_specialize_bound_method(e, method, callable);
+        if (!emit_c_callable_matches_function(callable, method))
+            fail("method '%s' does not match callable '%s'",
+                 e->token.text, callable->name.text);
+        Value target = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, receiver->class_type, 0), WEAK});
+        Value value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s){.target = %s, .invoke = %s ? %s : NULL}",
+                                               emit_c_type(callable->type), target.code, target.code,
+                                               emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, method)),
+                                       callable->type});
+        return emit_c_lowering_owned_result(ctx, value, NULL);
+    }
+    case LITERAL:
+        if (emit_c_is_null(e))
+            return (Value){"NULL", WEAK};
+        if (equal(text, "true") || equal(text, "false"))
+            return (Value){equal(text, "true") ? "1" : "0", BOOL};
+        if (e->token.kind == STRING)
+            return (Value){emit_c_format("vo_string_literal(%s)", emit_c_quoted_text(text + 1, text + strlen(text) - 1)), TEXT};
+        if (e->token.kind == TEMPLATE)
+            return emit_c_lower_template(ctx, e);
+        errno = 0;
+        if (expected == FLOAT32) {
+            float number = strtof(text, NULL);
+            if (errno == ERANGE)
+                fail("float32 literal is out of range");
+            return (Value){emit_c_format("%.9ef", (double)number), FLOAT32};
+        }
+        if (expected == FLOAT || strpbrk(text, ".eE")) {
+            double number = strtod(text, NULL);
+            if (errno == ERANGE)
+                fail("float64 literal is out of range");
+            return (Value){emit_c_format("%.17e", number), FLOAT};
+        } else {
+            long long number = strtoll(text, NULL, 10);
+            if (errno == ERANGE)
+                fail("int64 literal is out of range");
+            return (Value){emit_c_format("INT64_C(%lld)", number), INTEGER};
+        }
+    case VARIABLE: {
+        Binding *local = find_local(text);
+        if (!local) {
+            StructType *callable = struct_for_type(expected);
+            if (callable && callable->callable_type) {
+                Function *function = emit_c_function_for_callable(e->token, callable);
+                if (!function)
+                    fail("function '%s' does not match callable '%s'",
+                         text, callable->name.text);
+                return (Value){emit_c_format("(%s){.target = NULL, .invoke = %s}",
+                                      emit_c_type(callable->type),
+                                      emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, function)),
+                               callable->type};
+            }
+            fail("unknown variable '%s'", text);
+        }
+        if (emit_c_lowering_is_struct_this(e) && current_struct->enum_type)
+            return emit_c_lowering_read_storage(ctx, current_struct->type, emit_c_lowering_struct_this_code(ctx));
+        if (emit_c_lowering_is_struct_this(e))
+            fail("struct 'this' cannot escape; use a field or method on it");
+        if (local->type == OBJECT)
+            fail("strong owner '%s' can only be used for field access", text);
+        return emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
+                            emit_c_format("(*%s)", emit_c_name("vo_v_", text)) : emit_c_name("vo_v_", text));
+    }
+    case CALL: {
+        Binding *callee_binding = e->left && e->left->kind == VARIABLE ?
+                                  find_local(e->left->token.text) : NULL;
+        StructType *callee_type = struct_for_type(callee_binding ? callee_binding->type :
+                                                   e->left ? hint(e->left) : INVALID);
+        if (callee_type && callee_type->callable_type)
+            return emit_c_lower_callable_call(ctx, e, callee_type, callee_binding);
+        if (callee_binding)
+            fail("variable '%s' is not callable", callee_binding->name);
+        Token constructor = e->left && e->left->kind == VARIABLE ?
+                            e->left->token : e->token;
+        StructType *structure = e->specialization ? NULL : find_struct(constructor);
+        if (structure) {
+            require_visible(e->token, structure->exported);
+            return lower_struct_literal(ctx, e, structure);
+        }
+        Function *function = find_function_call(e);
+        if (!function)
+            function = infer_generic_call(e, result_context, 1);
+        if (equal(text, "main") || (!function && !find_function(e->token)))
+            fail("unknown callable function '%s'", text);
+        if (!function) {
+            function = find_function(e->token);
+            require_visible(e->token, function->exported);
+        }
+        if (function->builtin_console)
+            return emit_c_builtin_console(ctx, e, function);
+        if (function->builtin_process)
+            return emit_c_builtin_process(ctx, e, function);
+        if (function->builtin_file)
+            return emit_c_builtin_file(ctx, e, function);
+        if (function->external) {
+            function->external_called = 1;
+            if (!e->unsafe_context)
+                fail("call to external function '%s' requires an unsafe block", text);
+            if (e->weak_access)
+                fail("external function '%s' must be called directly", text);
+            for (Expression *argument = e->arguments; argument; argument = argument->next)
+                if (argument->argument_label && !find_local(argument->argument_label))
+                    fail("external function '%s' does not accept named arguments", text);
+        }
+        Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
+        const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+        const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, function, "");
+        const char *call = emit_c_format("%s(%s)", emit_c_function_name(function), arguments);
+        if (function->external && function->external_result == C_SIZE_T)
+            call = emit_c_format("vo_native_size_result(%s)", call);
+        Value result = {call, function->type};
+        if (result.type == VOID) {
+            fprintf(ctx->output, "    %s;\n", result.code);
+            result.code = "(void)0";
+        } else if (function->type == WEAK) {
+            fprintf(ctx->output, "    %s = %s;\n", weak_result.code, call);
+            result = weak_result;
+        } else {
+            result = emit_c_lowering_temporary(ctx, result);
+        }
+        emit_c_lowering_cleanup_to(ctx, boundary);
+        ctx->this_live = 0;
+        return emit_c_lowering_owned_result(ctx, result, NULL);
+    }
+    case NEGATE:
+    case BINARY:
+        return emit_c_lower_operator(ctx, e, expected);
+    }
+    fail("invalid expression");
+    return (Value){NULL, INVALID};
+}
+

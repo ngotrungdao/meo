@@ -1,0 +1,50 @@
+#include "parser_internal.h"
+#include "compiler.h"
+#include <ctype.h>
+#include <string.h>
+
+static int reserved_name(const char *name) {
+    return type_of(name) || equal(name, "x") ||
+        equal(name, "return") || equal(name, "true") || equal(name, "false") ||
+        equal(name, "null") || equal(name, "if") || equal(name, "else") ||
+        equal(name, "while") || equal(name, "for") || equal(name, "in") ||
+        equal(name, "break") || equal(name, "continue") ||
+        equal(name, "class") || equal(name, "new") || equal(name, "List") || equal(name, "NativeBuffer") ||
+        equal(name, "NativeResource") || equal(name, "nativeresource") ||
+        equal(name, "nativebuffer") || equal(name, "c_int") || equal(name, "c_size_t") ||
+        equal(name, "Map") || equal(name, "Set") ||
+        equal(name, "this") || equal(name, "constructor") || equal(name, "extends") ||
+        equal(name, "super") || equal(name, "protected") || equal(name, "virtual") ||
+        equal(name, "override") || equal(name, "abstract") || equal(name, "interface") ||
+        equal(name, "implements") || equal(name, "struct") || equal(name, "required") ||
+        equal(name, "module") || equal(name, "import") || equal(name, "public") || equal(name, "as") ||
+        equal(name, "enum") || equal(name, "flags") || equal(name, "switch") || equal(name, "case") ||
+        equal(name, "default") || equal(name, "static") || equal(name, "is") ||
+        equal(name, "extern") || equal(name, "unsafe");
+}
+
+int vo4_valid_module_name(const char *name) {
+    const unsigned char *p = (const unsigned char *)name;
+    if (!*p || !valid_utf8(p) || !(*p == '_' || isalpha(*p) || *p >= 128))
+        return 0;
+    for (p++; *p; p++)
+        if (!(*p == '_' || isalpha(*p) || isdigit(*p) || *p >= 128))
+            return 0;
+    return !reserved_name(name);
+}
+
+Token parser_name(Parser *p, int primitive) {
+    Token token = p->token;
+    const char *name = token.text;
+    if (token.kind != NAME || reserved_name(name))
+        fail("expected an identifier, got '%s'", name);
+    if (primitive) {
+        if (*name == '_')
+            name++;
+        if (strncmp(name, "v_", 2) || !name[2])
+            fail("value name '%s' requires v_ or _v_", token.text);
+    }
+    advance(p);
+    return token;
+}
+

@@ -1,0 +1,353 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include "native_library_internal.h"
+
+static wchar_t *copy_wide(const wchar_t *text) {
+    size_t length = wcslen(text) + 1;
+    wchar_t *copy = malloc(length * sizeof(*copy));
+    if (copy)
+        memcpy(copy, text, length * sizeof(*copy));
+    return copy;
+}
+
+void vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
+    if (!snapshots)
+        return;
+    for (size_t i = 0; i < 4; i++) {
+        if (snapshots->runtime_handles[i] && !CloseHandle(snapshots->runtime_handles[i]))
+            fputs("could not close staged TCC runtime file\n", stderr);
+        if (snapshots->runtime_handles[i] && !DeleteFileW(snapshots->runtime_paths[i]))
+            fprintf(stderr, "could not remove staged TCC runtime file (Windows error %lu)\n", GetLastError());
+        free(snapshots->runtime_paths[i]);
+        free(snapshots->runtime_arguments[i]);
+    }
+    for (size_t i = 0; i < snapshots->count; i++) {
+        SnapshotItem *item = &snapshots->items[i];
+        if (item->file_handle && !CloseHandle(item->file_handle))
+            fputs("could not close staged native library\n", stderr);
+        if (item->file_created && !DeleteFileW(snapshots->paths[i]))
+            fprintf(stderr, "could not remove staged native library (Windows error %lu)\n", GetLastError());
+        if (item->directory_handle && !CloseHandle(item->directory_handle))
+            fputs("could not close native staging directory\n", stderr);
+        if (item->directory_created && !RemoveDirectoryW(item->directory))
+            fprintf(stderr, "could not remove native staging directory (Windows error %lu)\n", GetLastError());
+        free(snapshots->paths[i]);
+        free(snapshots->arguments[i]);
+        free(item->directory);
+    }
+    if (snapshots->root_handle && !CloseHandle(snapshots->root_handle))
+        fputs("could not close native staging root\n", stderr);
+    if (snapshots->root_created && !RemoveDirectoryW(snapshots->root))
+        fprintf(stderr, "could not remove native staging root (Windows error %lu)\n", GetLastError());
+    free(snapshots->paths);
+    free(snapshots->arguments);
+    free(snapshots->items);
+    native_free_symbols(snapshots->symbols);
+    free(snapshots);
+}
+
+const wchar_t **vo4_snapshot_paths(Vo4NativeSnapshots *snapshots) {
+    return (const wchar_t **)snapshots->paths;
+}
+
+const wchar_t **vo4_snapshot_arguments(Vo4NativeSnapshots *snapshots) {
+    return (const wchar_t **)snapshots->arguments;
+}
+
+size_t vo4_snapshot_count(Vo4NativeSnapshots *snapshots) {
+    return snapshots ? snapshots->count : 0;
+}
+
+const wchar_t **vo4_native_runtime_arguments(Vo4NativeSnapshots *snapshots) {
+    return (const wchar_t **)snapshots->runtime_arguments;
+}
+
+static int write_snapshot_bytes(HANDLE file, const void *buffer, size_t size) {
+    const unsigned char *data = buffer;
+    while (size) {
+        DWORD chunk = size > 1048576 ? 1048576 : (DWORD)size, written;
+        if (!WriteFile(file, data, chunk, &written, NULL) || written != chunk)
+            return 0;
+        data += chunk;
+        size -= chunk;
+    }
+    return 1;
+}
+
+static int check_runtime_conflicts(const wchar_t *path, NativeSymbol *symbols, int archive) {
+    FILE *file = _wfopen(path, L"rb");
+    unsigned char *data = NULL;
+    long length = -1;
+    int ok = 0;
+    if (file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
+        !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
+        fread(data, 1, (size_t)length, file) == (size_t)length &&
+        (archive ? native_inspect_archive(data, (size_t)length, symbols) :
+                   native_inspect_runtime_object(data, (size_t)length, symbols))) {
+        ok = 1;
+        for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+            if (symbol->local_definitions) {
+                fprintf(stderr, "native symbol '%s' conflicts with the bundled TCC runtime\n", symbol->name);
+                ok = 0;
+            }
+    }
+    if (file && fclose(file))
+        ok = 0;
+    free(data);
+    if (!ok)
+        fputs("could not safely resolve native symbols against the bundled TCC runtime\n", stderr);
+    return ok;
+}
+
+int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file) {
+    static const wchar_t *names[] = {L"crt1.o", L"msvcrt.def", L"kernel32.def", L"libtcc1.a"};
+    NativeSymbol *symbols = NULL;
+    wchar_t backend[32768], path[MAX_PATH], argument[MAX_PATH];
+    DWORD length = GetModuleFileNameW(NULL, backend, 32768);
+    int ok = 0;
+    if (!native_read_symbols(symbol_file, &symbols) || !length || length >= 32768)
+        goto cleanup;
+    wchar_t *leaf = wcsrchr(backend, L'\\');
+    const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
+    if (!leaf || !root_leaf || (size_t)(leaf - backend) + 32 >= 32768)
+        goto cleanup;
+    root_leaf++;
+    for (size_t i = 0; i < 4; i++) {
+        if (_swprintf_c(leaf + 1, 32768 - (size_t)(leaf + 1 - backend),
+                        L"tcc\\lib\\%ls", names[i]) < 0 ||
+            _swprintf_c(path, MAX_PATH, L"%ls\\%ls", snapshots->root, names[i]) < 0 ||
+            _swprintf_c(argument, MAX_PATH, L"%ls\\%ls", root_leaf, names[i]) < 0 ||
+            !(snapshots->runtime_paths[i] = copy_wide(path)) ||
+            !(snapshots->runtime_arguments[i] = copy_wide(argument)))
+            goto cleanup;
+        FILE *input = _wfopen(backend, L"rb");
+        if (!input)
+            goto cleanup;
+        HANDLE output = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                                    NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (output == INVALID_HANDLE_VALUE) {
+            fclose(input);
+            goto cleanup;
+        }
+        snapshots->runtime_handles[i] = output;
+        int copied = 1;
+        if (!i || i == 3) {
+            unsigned char buffer[8192];
+            size_t count;
+            while ((count = fread(buffer, 1, sizeof(buffer), input)) != 0)
+                if (!write_snapshot_bytes(output, buffer, count)) {
+                    copied = 0;
+                    break;
+                }
+        } else {
+            char line[4096];
+            int exports = 0;
+            while (fgets(line, sizeof(line), input)) {
+                size_t size = strlen(line);
+                if (size == sizeof(line) - 1 && line[size - 1] != '\n') {
+                    copied = 0;
+                    break;
+                }
+                char *start = line;
+                while (*start == ' ' || *start == '\t')
+                    start++;
+                char *end = start;
+                while (*end && *end != ' ' && *end != '\t' && *end != '\r' && *end != '\n')
+                    end++;
+                char saved = *end;
+                *end = 0;
+                int omit = exports && native_matches_symbol(symbols, start);
+                if (!strcmp(start, "EXPORTS"))
+                    exports = 1;
+                *end = saved;
+                if (!omit && !write_snapshot_bytes(output, line, size)) {
+                    copied = 0;
+                    break;
+                }
+            }
+            if (!exports)
+                copied = 0;
+        }
+        if (ferror(input))
+            copied = 0;
+        if (fclose(input))
+            copied = 0;
+        if (!copied)
+            goto cleanup;
+    }
+    if (!check_runtime_conflicts(snapshots->runtime_paths[0], symbols, 0) ||
+        !check_runtime_conflicts(snapshots->runtime_paths[3], symbols, 1))
+        goto cleanup;
+    ok = 1;
+cleanup:
+    if (!ok)
+        fputs("could not prepare bundled TCC runtime for native linking\n", stderr);
+    native_free_symbols(symbols);
+    return ok;
+}
+
+static int representable_dll_name(const wchar_t *name) {
+    UINT codepage = GetACP();
+    BOOL used_default = FALSE;
+    DWORD flags = codepage == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS;
+    BOOL *used = codepage == CP_UTF8 ? NULL : &used_default;
+    int bytes = WideCharToMultiByte(codepage, flags, name, -1, NULL, 0, NULL, used);
+    if (!bytes || used_default)
+        return 0;
+    for (const wchar_t *p = name; *p; p++)
+        if (*p < 32 || *p == L'"')
+            return 0;
+    return 1;
+}
+
+int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
+                                  Vo4NativeSnapshots **result) {
+    Vo4NativeSnapshots *snapshots = calloc(1, sizeof(*snapshots));
+    LibraryIdentity *identities = NULL;
+    wchar_t temp[MAX_PATH];
+    DWORD length;
+    int ok = 0;
+    *result = NULL;
+    if (!snapshots)
+        goto cleanup;
+    snapshots->paths = calloc(count ? count : 1, sizeof(*snapshots->paths));
+    snapshots->arguments = calloc(count ? count : 1, sizeof(*snapshots->arguments));
+    snapshots->items = calloc(count ? count : 1, sizeof(*snapshots->items));
+    identities = calloc(count ? count : 1, sizeof(*identities));
+    if (!snapshots->paths || !snapshots->arguments || !snapshots->items || !identities)
+        goto cleanup;
+    length = GetTempPathW(MAX_PATH, temp);
+    if (!length || length >= MAX_PATH || !GetTempFileNameW(temp, L"vnl", 0, snapshots->root))
+        goto cleanup;
+    if (!DeleteFileW(snapshots->root) || !CreateDirectoryW(snapshots->root, NULL))
+        goto cleanup;
+    snapshots->root_created = 1;
+    snapshots->root_handle = CreateFileW(snapshots->root, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                         NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (snapshots->root_handle == INVALID_HANDLE_VALUE) {
+        snapshots->root_handle = NULL;
+        goto cleanup;
+    }
+    const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
+    if (!root_leaf)
+        goto cleanup;
+    root_leaf++;
+    for (size_t i = 0; i < count; i++) {
+        HANDLE source = CreateFileW(libraries[i], GENERIC_READ, FILE_SHARE_READ, NULL,
+                                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (source == INVALID_HANDLE_VALUE) {
+            fprintf(stderr, "could not open native library %zu (Windows error %lu)\n", i + 1, GetLastError());
+            goto cleanup;
+        }
+        BY_HANDLE_FILE_INFORMATION info;
+        if (!GetFileInformationByHandle(source, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            CloseHandle(source);
+            fprintf(stderr, "could not inspect native library %zu\n", i + 1);
+            goto cleanup;
+        }
+        LibraryIdentity identity = {info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow,
+                                    libraries[i]};
+        int duplicate = 0;
+        for (size_t j = 0; j < snapshots->count; j++)
+            if (!wcscmp(identity.path, identities[j].path) ||
+                ((identity.high || identity.low) && identity.volume == identities[j].volume &&
+                 identity.high == identities[j].high && identity.low == identities[j].low))
+                duplicate = 1;
+        if (duplicate) {
+            CloseHandle(source);
+            continue;
+        }
+        unsigned char signature[2];
+        DWORD read = 0;
+        if (!ReadFile(source, signature, sizeof(signature), &read, NULL)) {
+            CloseHandle(source);
+            fprintf(stderr, "could not read native library %zu\n", i + 1);
+            goto cleanup;
+        }
+        int dll = read == 2 && signature[0] == 'M' && signature[1] == 'Z';
+        const wchar_t *name = wcsrchr(libraries[i], L'\\');
+        const wchar_t *slash = wcsrchr(libraries[i], L'/');
+        if (!name || (slash && slash > name))
+            name = slash;
+        name = name ? name + 1 : libraries[i];
+        if (dll && (!*name || !representable_dll_name(name))) {
+            CloseHandle(source);
+            fputs("native DLL name cannot be represented for the bundled TCC backend\n", stderr);
+            goto cleanup;
+        }
+        if (dll && !wcschr(name, L'.')) {
+            CloseHandle(source);
+            fputs("native DLL name must have a filename extension for the bundled TCC backend\n", stderr);
+            goto cleanup;
+        }
+        if (dll) {
+            for (size_t j = 0; j < snapshots->count; j++) {
+                const wchar_t *other = wcsrchr(snapshots->paths[j], L'\\');
+                if (snapshots->items[j].is_dll && other) {
+                    int comparison = CompareStringW(LOCALE_INVARIANT, NORM_IGNORECASE,
+                                                    other + 1, -1, name, -1);
+                    if (!comparison || comparison == CSTR_EQUAL) {
+                        CloseHandle(source);
+                        fputs(comparison ? "distinct native libraries cannot use the same DLL name\n" :
+                                          "could not compare native DLL names\n", stderr);
+                        goto cleanup;
+                    }
+                }
+            }
+        }
+        wchar_t directory[MAX_PATH], path[MAX_PATH], argument[MAX_PATH];
+        size_t index = snapshots->count++;
+        SnapshotItem *item = &snapshots->items[index];
+        item->is_dll = dll;
+        identities[index] = identity;
+        if (_swprintf_c(directory, MAX_PATH, L"%ls\\d%zu", snapshots->root, index) < 0 ||
+            _swprintf_c(path, MAX_PATH, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
+            _swprintf_c(argument, MAX_PATH, L"%ls\\d%zu\\%ls", root_leaf, index,
+                        dll ? name : L"library.a") < 0 ||
+            !(item->directory = copy_wide(directory)) ||
+            !(snapshots->paths[index] = copy_wide(path)) ||
+            !(snapshots->arguments[index] = copy_wide(argument))) {
+            CloseHandle(source);
+            goto cleanup;
+        }
+        if (!CreateDirectoryW(directory, NULL)) {
+            CloseHandle(source);
+            goto cleanup;
+        }
+        item->directory_created = 1;
+        item->directory_handle = CreateFileW(directory, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                             NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (item->directory_handle == INVALID_HANDLE_VALUE) {
+            item->directory_handle = NULL;
+            CloseHandle(source);
+            goto cleanup;
+        }
+        if (!CopyFileW(libraries[i], path, TRUE)) {
+            CloseHandle(source);
+            goto cleanup;
+        }
+        item->file_created = 1;
+        CloseHandle(source);
+        item->file_handle = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
+                                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (item->file_handle == INVALID_HANDLE_VALUE) {
+            item->file_handle = NULL;
+            goto cleanup;
+        }
+    }
+    *result = snapshots;
+    snapshots = NULL;
+    ok = 1;
+cleanup:
+    if (!ok)
+        fputs("could not stage native libraries\n", stderr);
+    free(identities);
+    vo4_release_native_snapshots(snapshots);
+    return ok;
+}
+

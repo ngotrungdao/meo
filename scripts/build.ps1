@@ -27,10 +27,17 @@ try {
 }
 
 $codegenSources = @(& (Join-Path $PSScriptRoot 'compiler_codegen_sources.ps1'))
-$frontSources = 'compiler\src\driver\main.c', 'compiler\src\compiler.c', 'compiler\src\frontend\lexer.c',
-    'compiler\src\frontend\parser.c', 'compiler\src\sema\sema.c' | ForEach-Object { Join-Path $workspace $_ }
+$parserSources = @(& (Join-Path $PSScriptRoot 'compiler_frontend_sources.ps1'))
+$semaSources = @(& (Join-Path $PSScriptRoot 'compiler_sema_sources.ps1'))
+$frontSources = @('compiler\src\driver\main.c', 'compiler\src\compiler.c' |
+    ForEach-Object { Join-Path $workspace $_ }) + $parserSources + $semaSources
 $driverSources = 'compiler\src\driver\native_headers.c', 'compiler\src\driver\native_libraries.c',
+    'compiler\src\driver\native_archive.c', 'compiler\src\driver\native_pe.c',
+    'compiler\src\driver\native_snapshots.c',
     'compiler\src\driver\package_manifest.c', 'compiler\src\driver\package_build.c',
+    'compiler\src\driver\package_graph.c', 'compiler\src\driver\package_sources.c',
+    'compiler\src\driver\package_lock.c', 'compiler\src\driver\package_native.c',
+    'compiler\src\driver\package_paths.c',
     'third_party\tomlc17\tomlc17.c' | ForEach-Object { Join-Path $workspace $_ }
 $sources = @($frontSources) + $codegenSources + @($driverSources)
 $includes = 'compiler\include', 'compiler\src', 'compiler\runtime', 'third_party\tomlc17' |

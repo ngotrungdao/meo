@@ -1,0 +1,208 @@
+#include "emit_c_statement_internal.h"
+#include "emit_c_builtin.h"
+#include "emit_c_callable.h"
+#include "emit_c_closure.h"
+#include "emit_c_names.h"
+#include "emit_c_types.h"
+#include "emit_c_values.h"
+
+void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
+    const char *name = s->token.text;
+    StructType *owned_type = struct_for_type(s->type);
+    if (owned_type && owned_type->callable_type) {
+        if (!s->value || s->value->kind != LAMBDA)
+            fail("strong callable local '%s' requires a closure literal", name);
+        emit_c_lower_lambda(ctx, s->value, s->type, name, NULL, NULL);
+        bind(name, s->type);
+        locals->closure_owner = 1;
+        return;
+    }
+    if (s->list_type == LIST_UTF8_DECODER) {
+        if (s->list_constructor != LIST_UTF8_DECODER ||
+            token_module(s->constructor) != token_module(s->class_name) || s->value->arguments)
+            fail("Utf8Decoder constructor expects no arguments");
+        const char *owner = emit_c_name("vo_owner_", name);
+        fprintf(ctx->output, "    VoOwner %s;\n    VoUtf8Decoder *%s = vo_utf8_decoder_new(&%s);\n",
+                owner, emit_c_name("vo_v_", name), owner);
+        bind(name, OBJECT);
+        locals->list_type = LIST_UTF8_DECODER;
+        locals->class_name = s->class_name;
+        return;
+    }
+    if (s->list_type == LIST_CHILD_PROCESS) {
+        Expression *executable = s->value->arguments;
+        Expression *arguments = executable ? executable->next : NULL;
+        if (s->list_constructor != LIST_CHILD_PROCESS ||
+            token_module(s->constructor) != token_module(s->class_name) ||
+            !executable || !arguments || arguments->next ||
+            executable->argument_label || arguments->argument_label)
+            fail("ChildProcess constructor expects an executable and a local List<string>");
+        Binding *list = arguments->kind == VARIABLE ? find_local(arguments->token.text) : NULL;
+        if (!list || (list->type != OBJECT && list->type != WEAK) ||
+            list->list_type != value_list_type(TEXT))
+            fail("ChildProcess constructor requires a local List<string>");
+        const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+        Value command = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, executable, TEXT));
+        const char *owner = emit_c_name("vo_owner_", name);
+        const char *child = emit_c_name("vo_v_", name);
+        const char *result = emit_c_format("vo_child_result_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    VoOwner %s;\n    VoChildProcess *%s = vo_child_new(&%s);\n",
+                owner, child, owner);
+        const char *list_code = emit_c_name("vo_v_", list->name);
+        if (list->type == WEAK)
+            list_code = emit_c_format("(VoEmbeddedList *)vo_weak_target(%s)", list_code);
+        fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_start(%s, %s, %s);\n",
+                result, child, command.code, list_code);
+        emit_c_builtin_process_error(ctx, s->token, token_module(s->class_name), result);
+        fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", owner);
+        emit_c_lowering_cleanup_to(ctx, boundary);
+        fprintf(ctx->output, "    vo_track_owner(&%s, (VoObject *)%s);\n", owner, child);
+        bind(name, OBJECT);
+        locals->list_type = LIST_CHILD_PROCESS;
+        locals->class_name = s->class_name;
+        ctx->this_live = 0;
+        return;
+    }
+    if (s->list_type == LIST_NATIVE_RESOURCE) {
+        Expression *factory = s->value->arguments;
+        Expression *release = factory ? factory->next : NULL;
+        if (s->list_constructor != LIST_NATIVE_RESOURCE || !factory || !release ||
+            release->next || factory->argument_label || release->argument_label)
+            fail("NativeResource constructor expects a factory call and release function");
+        if (factory->kind != CALL || factory->weak_access || factory->type_arguments ||
+            !factory->left || factory->left->kind != VARIABLE ||
+            find_local(factory->left->token.text))
+            fail("NativeResource requires a direct external factory call");
+        Function *opener = find_function_call(factory);
+        if (!opener || !opener->external || opener->external_result != NATIVE_PTR)
+            fail("NativeResource requires a direct external factory call returning NativePtr");
+        if (!factory->unsafe_context)
+            fail("call to external function '%s' requires an unsafe block", opener->name.text);
+        for (Expression *argument = factory->arguments; argument; argument = argument->next)
+            if (argument->argument_label && !find_local(argument->argument_label))
+                fail("external function '%s' does not accept named arguments", opener->name.text);
+        if (release->kind != VARIABLE || find_local(release->token.text))
+            fail("NativeResource requires an external release function");
+        Function *closer = find_function(release->token);
+        if (!closer || !closer->external || closer->external_result != VOID ||
+            !closer->parameters || closer->parameters->type != NATIVE_PTR ||
+            closer->parameters->next)
+            fail("NativeResource release function must have signature void (NativePtr)");
+        require_visible(release->token, closer->exported);
+        opener->external_called = 1;
+        closer->external_called = 1;
+        const char *owner = emit_c_name("vo_owner_", name);
+        const char *resource = emit_c_name("vo_v_", name);
+        fprintf(ctx->output, "    VoOwner %s;\n    VoNativeResource *%s = vo_native_resource_new(&%s, %s);\n",
+                owner, resource, owner, emit_c_function_name(closer));
+        const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+        const char *arguments = emit_c_lowering_arguments(ctx, factory->arguments, opener, "");
+        fprintf(ctx->output, "    %s->handle = %s(%s);\n", resource, emit_c_function_name(opener), arguments);
+        emit_c_lowering_cleanup_to(ctx, boundary);
+        bind(name, OBJECT);
+        locals->list_type = LIST_NATIVE_RESOURCE;
+        ctx->this_live = 0;
+        return;
+    }
+    Class *class_type = reference_class(s->class_name, s->list_type);
+    const char *type_name;
+    const char *owner_name;
+    if (!s->list_type)
+        require_concrete(class_type);
+    if (s->list_constructor != s->list_type ||
+        reference_class(s->constructor, s->list_constructor) != class_type)
+        fail("constructor must match %s '%s'", s->list_type ? "list type" : "class",
+             emit_c_lowering_reference_type_name(class_type, s->list_type));
+    type_name = class_type ? emit_c_symbol("vo_class_", class_type->name) : NULL;
+    owner_name = emit_c_name("vo_owner_", name);
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    const char *arguments;
+    if (s->list_type == LIST_NATIVE_BUFFER) {
+        Expression *size = s->value->arguments;
+        if (!size || size->next || size->argument_label)
+            fail("NativeBuffer constructor expects one positional size");
+        arguments = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, size, INTEGER)).code;
+    } else {
+        arguments = emit_c_lowering_constructor_arguments(ctx, class_type, s->list_type, s->value->arguments);
+    }
+    bind(name, OBJECT);
+    locals->class_type = class_type;
+    locals->list_type = s->list_type;
+    fprintf(ctx->output, "    VoOwner %s;\n", owner_name);
+    if (s->list_type == LIST_NATIVE_BUFFER)
+        fprintf(ctx->output, "    VoNativeBuffer *%s = vo_native_buffer_new(&%s, %s);\n",
+                emit_c_name("vo_v_", name), owner_name, arguments);
+    else if (s->list_type < 0)
+        fprintf(ctx->output, "    VoValueMap *%s = vo_map_new_owner(&%s, &vo_map_type_%d);\n",
+                emit_c_name("vo_v_", name), owner_name, -s->list_type);
+    else if (s->list_type >= LIST_WEAK)
+        fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_stored(&%s, %s);\n",
+                emit_c_name("vo_v_", name), owner_name, emit_c_lowering_list_storage_arguments(s->list_type));
+    else
+        fprintf(ctx->output, "    %s *%s = %s(&%s, &%s_type);\n",
+                s->list_type ? "VoEmbeddedList" : type_name, emit_c_name("vo_v_", name),
+                s->list_type ? "vo_list_new_owner" : "vo_new_owner", owner_name, type_name);
+    if (!s->list_type)
+        emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("vo_v_", name));
+    if (!s->list_type && class_type->constructor)
+        emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("vo_v_", name), arguments);
+    if (!s->list_type && class_type->constructor)
+        ctx->this_live = 0;
+    fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", owner_name);
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    fprintf(ctx->output, "    vo_track_owner(&%s, (VoObject *)%s);\n", owner_name, emit_c_name("vo_v_", name));
+}
+
+void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
+    const char *name = s->token.text;
+    Class *class_type = reference_class(s->class_name, s->list_type);
+    const char *slot = emit_c_name("vo_v_", name);
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    const char *initial = emit_c_lowering_acquire_weak(ctx, s->value, class_type, s->list_type);
+    bind(name, WEAK);
+    locals->class_type = class_type;
+    locals->list_type = s->list_type;
+    fprintf(ctx->output, "    VoWeakControl *%s = %s;\n", slot, initial);
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    emit_c_lowering_track_weak(ctx, slot);
+}
+
+void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
+    const char *name = s->token.text;
+    const char *slot = emit_c_name("vo_v_", name);
+    int owns_storage = emit_c_managed_value(s->type);
+    StructType *declared_type = struct_for_type(base_value_type(s->type));
+    if (declared_type && declared_type->exception_type)
+        fail("exception values can only be bound in a catch clause");
+    if (s->value && s->value->kind == LAMBDA &&
+        (!declared_type || !declared_type->callable_type))
+        fail("closure literal requires a callable type");
+    if (s->value && s->value->kind == LAMBDA)
+        fail("capturing closure local '%s' must be declared with s_ ownership", name);
+    if (s->type == VOID)
+        fail("variable '%s' cannot have type void", name);
+    if (owns_storage) {
+        const char *initial = emit_c_value_default(s->type);
+        fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(s->type), slot,
+                initial ? initial : "{0}");
+        emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, s->type);
+    }
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    if (owns_storage) {
+        if (s->value) {
+            Value value = emit_c_lowering_expect(ctx, s->value, s->type);
+            fprintf(ctx->output, "    %s = %s;\n", slot, emit_c_lowering_storage_code(value, s->type, 1));
+        }
+    } else {
+        const char *initial = has_nullable_storage(s->type) || struct_for_type(s->type) ? "{0}" : "0";
+        const char *default_value = emit_c_value_default(s->type);
+        if (default_value)
+            initial = default_value;
+        if (s->value)
+            initial = emit_c_lowering_storage_code(emit_c_lowering_expect(ctx, s->value, s->type), s->type, 1);
+        fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(s->type), slot, initial);
+    }
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    bind(name, s->type);
+}
+
