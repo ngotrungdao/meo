@@ -248,6 +248,14 @@ def main():
         write("right/vo4.toml", right_manifest)
         write("left/vo4.toml", manifest("left", deps=[("common", "../nativecommon")]))
         native_failure("no explicitly supplied native library provides")
+        shared_source, shared_library = root / "nativeapp" / "provider.c", root / "nativeapp" / "provider.so"
+        shared_source.write_text("#include <stdint.h>\nint64_t add(int64_t a,int64_t b) { return a+b; }\n",
+                                 encoding="utf-8")
+        subprocess.run([str(tcc), "-shared", "-o", str(shared_library), str(shared_source)],
+                       check=True, capture_output=True, timeout=60)
+        write("nativeapp/vo4.toml", native_app + "[native]\nlibraries = ['provider.so']\n")
+        native_failure("supported only for emit-only inspection")
+        write("nativeapp/vo4.toml", native_app)
         write("left/vo4.toml", left_manifest)
         write("nativecommon/api.h", "#include <stdint.h>\ndouble add(int64_t, int64_t);\n")
         native_failure("C header")

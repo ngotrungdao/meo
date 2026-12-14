@@ -24,7 +24,9 @@ Linux driver is available, but does not establish full Linux support.
   startup or runtime overrides. GCC and TinyCC have been tested. Linking requires
   `memfd_create` sealing, `/proc/self/fd`, a backend supporting relocatable links
   and assembler input, and supported ELF dynamic relocations; unsupported formats,
-  including RELR, fail validation. Shared-object executable linking remains unsupported.
+  including RELR, fail validation. Internal tests also stage shared-object
+  snapshots and exercise GCC and TinyCC linking with a SONAME; the Vo4 driver
+  still rejects shared-object executable linking pending provider verification.
   Run the tests with an independently installed Linux TinyCC
   (or GCC for the native tests):
 

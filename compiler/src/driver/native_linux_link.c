@@ -270,6 +270,12 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         fputs("external functions require explicitly supplied native libraries\n", stderr);
         goto cleanup;
     }
+    const LinuxNativeSnapshotKind *kinds = vo4_linux_snapshot_kinds(snapshots);
+    for (size_t i = 0; i < vo4_linux_snapshot_count(snapshots); ++i)
+        if (kinds[i] != VO4_LINUX_NATIVE_ARCHIVE) {
+            fputs("Linux shared-library executable linking is not supported\n", stderr);
+            goto cleanup;
+        }
     unsigned char marker[32];
     if (!random_marker(marker))
         goto cleanup;

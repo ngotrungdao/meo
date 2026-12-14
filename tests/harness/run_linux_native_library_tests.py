@@ -48,6 +48,8 @@ def main():
         weak = make_archive("weak", "#include <stdint.h>\n__attribute__((weak)) int64_t add(int64_t a, int64_t b) { return a+b; }\n")
         absent = make_archive("absent", "int other(void) { return 1; }\n")
         variable = make_archive("variable", "int add = 1;\n")
+        shared = root / "libsnapshot.so"
+        run(tcc, "-shared", "-Wl,-soname=libsnapshot.so", "-o", shared, root / "good.c")
         base = [compiler, "--emit-c", "--c-header", header, source, output]
 
         def fail(expected, *libraries):
@@ -61,7 +63,8 @@ def main():
         run(*base, "--native-lib", good)
         run(*base, "--native-lib", weak)
         probe = root / "library-allocation-probe"
-        run(tcc, "-std=c99", "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
+        run(tcc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_library_probe.c")
         succeeded, attempts = map(int, run(probe, good, 0, "none").stdout.split())
         if not succeeded or not attempts:
@@ -88,6 +91,28 @@ def main():
             staged, _ = map(int, run(probe, good, failure, "none", "stage", absent).stdout.split())
             if staged:
                 raise RuntimeError(f"Snapshot allocation failure {failure} was not propagated")
+        shared_staged, shared_attempts = map(int, run(probe, shared, 0, "none", "stage", absent).stdout.split())
+        if not shared_staged or not shared_attempts:
+            raise RuntimeError("Shared snapshot staging probe did not exercise validation")
+        for failure in range(1, shared_attempts + 1):
+            if int(run(probe, shared, failure, "none", "stage", absent).stdout.split()[0]):
+                raise RuntimeError(f"Shared snapshot allocation failure {failure} was not propagated")
+        for failure in ("memfd", "write", "seal", "snapshot-stat", "pread",
+                        "corrupt-before-seal", "extend-before-seal", "snapshot-close"):
+            if int(run(probe, shared, 0, failure, "stage").stdout.split()[0]):
+                raise RuntimeError(f"Shared snapshot {failure} failure was not propagated")
+        for failure in ("second-write", "first-snapshot-close"):
+            if int(run(probe, shared, 0, failure, "stage", absent).stdout.split()[0]):
+                raise RuntimeError(f"Mixed snapshot {failure} failure was not propagated")
+        marker, constructor_source, constructor_library = root / "loaded", root / "load.c", root / "load.so"
+        constructor_source.write_text("#include <stdint.h>\n#include <stdio.h>\n"
+                                      f'__attribute__((constructor)) static void init(void) {{ FILE *f = fopen("{marker}", "w"); '
+                                      "if (f) fclose(f); }\n"
+                                      "int64_t add(int64_t a, int64_t b) { return a+b; }\n",
+                                      encoding="utf-8")
+        run(tcc, "-shared", "-o", constructor_library, constructor_source)
+        if not int(run(probe, constructor_library, 0, "none", "stage").stdout.split()[0]) or marker.exists():
+            raise RuntimeError("Shared snapshot staging executed a library constructor")
         for failure in ("memfd", "write", "zero-write", "seal", "seek", "snapshot-stat", "pread", "pread-eof",
                         "corrupt-before-seal", "extend-before-seal", "snapshot-close"):
             staged, _ = map(int, run(probe, good, 0, failure, "stage").stdout.split())
@@ -132,7 +157,7 @@ def main():
         run(linked)
         linked.unlink()
 
-        def link_snapshots(name, first, symbol):
+        def link_snapshots(name, first, symbol, shared_library=False):
             snapshot_input, snapshot_alias = root / f"{name}.a", root / f"{name}-alias.a"
             baseline, second_input = root / f"{name}-baseline.a", root / f"{name}-second.a"
             second_baseline = root / f"{name}-second-baseline.a"
@@ -141,12 +166,20 @@ def main():
             baseline.write_bytes(first.read_bytes())
             second_input.write_bytes(absent.read_bytes())
             second_baseline.write_bytes(absent.read_bytes())
+            extra = ["shared"] if shared_library else []
             run(snapshot_probe, snapshot_input, snapshot_alias, baseline, second_input, second_baseline,
-                tcc, caller, linked, mode, symbol)
-            run(linked)
+                tcc, caller, linked, mode, symbol, *extra)
+            if shared_library:
+                dynamic = run("readelf", "-d", linked).stdout
+                needed = [line for line in dynamic.splitlines() if "(NEEDED)" in line]
+                if not any("[libsnapshot.so]" in line for line in needed) or any(
+                        "/proc/self/fd/" in line for line in needed):
+                    raise RuntimeError("Shared snapshot did not produce a deployable SONAME dependency")
+            run(linked, environment=dict(env, LD_LIBRARY_PATH=str(root)) if shared_library else env)
             linked.unlink()
 
         link_snapshots("snapshot", good, "add 2 1")
+        link_snapshots("shared-snapshot", shared, "add 2 1", shared_library=True)
         weak_math = make_archive("weak_math", "__attribute__((weak)) double cos(double x) "
                                  "{ (void)x; return 73.0; }\n")
         caller.write_text("#include <math.h>\nint other(void);\n"
@@ -162,7 +195,6 @@ def main():
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
                           "int main(void) { return add(21, 21) != 42; }\n", encoding="utf-8")
         failure_probe = root / "link-failure-probe"
-        flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         run(tcc, "-std=c99", *flags, "-I", driver, "-o", failure_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_failure_probe.c",
             driver / "native_linux_origin.c", driver / "native_linux_libraries.c", driver / "native_linux_shared.c",
@@ -179,6 +211,11 @@ def main():
                     raise RuntimeError(f"Native link {kind} failure {attempt} was not reported")
         run(link_probe, caller, good, linked, "add")
         run(linked)
+        previous_linked = linked.read_bytes()
+        run(link_probe, caller, shared, linked, "add", status=1,
+            contains="shared-library executable linking is not supported")
+        if linked.read_bytes() != previous_linked:
+            raise RuntimeError("Shared snapshot reached the static-only linker")
         caller.write_text("#include <math.h>\nint main(void) { volatile double x = 0.25; "
                           "return cos(x) != 73.0; }\n", encoding="utf-8")
         run(link_probe, caller, weak_math, linked, "cos")
@@ -279,8 +316,6 @@ def main():
         data = good.read_bytes()
         corrupt.write_bytes(data[:-1])
         fail("malformed, unsupported", corrupt)
-        shared = root / "provider.so"
-        run(tcc, "-shared", "-o", shared, root / "good.c")
         run(*base, "--native-lib", shared)
         shared_alias = root / "provider-alias.so"
         os.link(shared, shared_alias)

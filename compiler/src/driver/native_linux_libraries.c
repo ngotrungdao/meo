@@ -21,6 +21,7 @@ typedef struct {
 
 struct LinuxNativeSnapshots {
     int *fds;
+    LinuxNativeSnapshotKind *kinds;
     size_t count;
 };
 
@@ -30,6 +31,10 @@ size_t vo4_linux_snapshot_count(const LinuxNativeSnapshots *snapshots) {
 
 const int *vo4_linux_snapshot_fds(const LinuxNativeSnapshots *snapshots) {
     return snapshots ? snapshots->fds : NULL;
+}
+
+const LinuxNativeSnapshotKind *vo4_linux_snapshot_kinds(const LinuxNativeSnapshots *snapshots) {
+    return snapshots ? snapshots->kinds : NULL;
 }
 
 int vo4_inherit_linux_snapshots(const LinuxNativeSnapshots *snapshots) {
@@ -67,6 +72,7 @@ int vo4_release_linux_snapshots(LinuxNativeSnapshots *snapshots) {
             ok = 0;
         }
     free(snapshots->fds);
+    free(snapshots->kinds);
     free(snapshots);
     return ok;
 }
@@ -147,7 +153,9 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
     if (result) {
         snapshots = calloc(1, sizeof(*snapshots));
         if (!snapshots || count > SIZE_MAX / sizeof(*snapshots->fds) ||
-            !(snapshots->fds = malloc(count * sizeof(*snapshots->fds)))) {
+            count > SIZE_MAX / sizeof(*snapshots->kinds) ||
+            !(snapshots->fds = malloc(count * sizeof(*snapshots->fds))) ||
+            !(snapshots->kinds = malloc(count * sizeof(*snapshots->kinds)))) {
             fputs("could not allocate native library snapshots\n", stderr);
             goto cleanup;
         }
@@ -217,10 +225,6 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
         int shared = size >= 18 && !memcmp(data, "\177ELF", 4) && native_u16(data + 16) == 3;
-        if (shared && snapshots) {
-            fputs("Linux shared libraries are supported only for emit-only inspection\n", stderr);
-            goto cleanup;
-        }
         int valid = shared ? native_inspect_linux_shared(data, size, symbols) :
                              native_inspect_archive(data, size, symbols);
         if (!valid) {
@@ -231,7 +235,8 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
             int snapshot = vo4_seal_linux_buffer(data, size);
             if (snapshot < 0)
                 goto cleanup;
-            snapshots->fds[snapshots->count++] = snapshot;
+            snapshots->fds[snapshots->count] = snapshot;
+            snapshots->kinds[snapshots->count++] = shared ? VO4_LINUX_NATIVE_SHARED : VO4_LINUX_NATIVE_ARCHIVE;
         }
         free(data);
         data = NULL;

@@ -40,11 +40,14 @@ int main(int argc, char **argv) {
         snprintf(path, sizeof(path), "/proc/self/fd/%s", argv[2]);
         return equal_files(path, argv[3]) ? 0 : 1;
     }
-    if (argc != 11 || (strcmp(argv[9], "binary") && strcmp(argv[9], "auto")))
+    if ((argc != 11 && argc != 12) ||
+        (argc == 12 && strcmp(argv[11], "shared")) ||
+        (strcmp(argv[9], "binary") && strcmp(argv[9], "auto")))
         return 2;
     LinuxNativeSnapshots *empty = NULL;
     if (!vo4_stage_linux_libraries(NULL, NULL, 0, &empty) ||
         vo4_linux_snapshot_count(empty) || vo4_linux_snapshot_fds(empty) ||
+        vo4_linux_snapshot_kinds(empty) ||
         !vo4_release_linux_snapshots(empty))
         return 2;
     FILE *symbols = tmpfile();
@@ -56,6 +59,12 @@ int main(int argc, char **argv) {
     if (fclose(symbols))
         ok = 0;
     if (!ok || vo4_linux_snapshot_count(snapshots) != 2) {
+        ok = 0;
+        goto cleanup;
+    }
+    const LinuxNativeSnapshotKind *kinds = vo4_linux_snapshot_kinds(snapshots);
+    if (!kinds || kinds[0] != (argc == 12 ? VO4_LINUX_NATIVE_SHARED : VO4_LINUX_NATIVE_ARCHIVE) ||
+        kinds[1] != VO4_LINUX_NATIVE_ARCHIVE) {
         ok = 0;
         goto cleanup;
     }
