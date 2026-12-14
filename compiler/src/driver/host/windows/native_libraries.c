@@ -6,6 +6,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "native_library_internal.h"
+#include "../../target/target.h"
 
 int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
                                   int require_providers, Vo4NativeSnapshots *snapshots) {
@@ -77,17 +78,19 @@ int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, 
         }
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
-        int is_dll = size >= 2 && data[0] == 'M' && data[1] == 'Z';
-        int valid = is_dll ? native_inspect_dll(data, size, symbols) : native_inspect_archive(data, size, symbols);
+        const Vo4Target *target = vo4_current_target();
+        Vo4NativeLibraryInfo library;
+        int valid = target->inspect_library(data, size, symbols, &library);
         free(data);
         if (!valid) {
-            fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with Windows x64 TCC\n", i + 1);
+            fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with %s\n",
+                    i + 1, target->description);
             goto cleanup;
         }
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             if (symbol->local_definitions) {
                 symbol->providers++;
-                symbol->provider_is_dll = is_dll;
+                symbol->provider_is_dll = library.dynamic;
                 symbol->provider_path = libraries[i];
             }
     }
@@ -114,6 +117,7 @@ cleanup:
 }
 
 int vo4_verify_native_link(Vo4NativeSnapshots *snapshots, const wchar_t *executable) {
+    const Vo4Target *target = vo4_current_target();
     FILE *file = _wfopen(executable, L"rb");
     unsigned char *data = NULL;
     long length = -1;
@@ -121,7 +125,8 @@ int vo4_verify_native_link(Vo4NativeSnapshots *snapshots, const wchar_t *executa
     if (file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
         !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
         fread(data, 1, (size_t)length, file) == (size_t)length)
-        ok = native_inspect_executable_imports(data, (size_t)length, snapshots->symbols);
+        ok = target->inspect_executable_imports &&
+             target->inspect_executable_imports(data, (size_t)length, snapshots->symbols);
     if (file && fclose(file))
         ok = 0;
     free(data);

@@ -47,6 +47,10 @@ Package *package_load(Graph *graph, const wchar_t *path);
 int package_check_collisions(Graph *graph);
 Package *package_prepare_build(Graph *graph, const wchar_t *root, int update,
                                int targeted_update, int locked);
+int package_generate_build(Graph *graph, Package *package, const Vo4Source *entry, size_t entry_count,
+                           FILE **generated, FILE **declarations, FILE *symbols,
+                           Vo4ValidateNative validate_native, void *native_context,
+                           unsigned disabled_features);
 void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);
 int package_load_module(void *context, const void *owner, const char *name,

@@ -2,6 +2,8 @@
 #include "../../native/archive/native_archive.h"
 #include "native_linux_link.h"
 #include "../../native/elf-x64/native_linux_origin.h"
+#include "../../toolchain/tcc_linux.h"
+#include "../../target/target.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -229,9 +231,8 @@ static int random_marker(unsigned char marker[32]) {
 
 int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
                           const LinuxNativeSnapshots *snapshots) {
-    const char *backend = getenv("VO4_TCC");
-    if (!backend || !*backend)
-        backend = "tcc";
+    Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    const char *backend = toolchain.executable;
     const char *temp = getenv("TMPDIR");
     if (!temp || !*temp)
         temp = "/tmp";
@@ -329,7 +330,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         goto cleanup;
     size_t n = 0, index = 0;
     compile[n++] = (char *)backend;
-    compile[n++] = "-std=c99";
+    compile[n++] = (char *)toolchain.c_standard;
     compile[n++] = "-fno-builtin";
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
         if (strncmp(symbol->name, "__builtin_", 10))
@@ -349,7 +350,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     compile[n++] = (char *)source;
     compile[n] = NULL;
     if (run_backend(compile, NULL, 0, NULL, NULL) != 1 || !read_file(object, &data, &size) ||
-        !native_inspect_generated_object(data, size, symbols))
+        !vo4_current_target()->inspect_object(data, size, symbols, VO4_OBJECT_GENERATED))
         goto cleanup;
     generated_fd = vo4_seal_linux_buffer(data, size);
     free(data);

@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include "../../native/archive/native_archive.h"
+#include "../../native/pe-x64/native_pe.h"
 #include "native_libraries.h"
 
 typedef struct LibraryIdentity {
@@ -27,8 +28,5 @@ struct Vo4NativeSnapshots {
     SnapshotItem *items;
     size_t count;
 };
-
-int native_inspect_dll(const unsigned char *data, size_t size, NativeSymbol *symbols);
-int native_inspect_executable_imports(const unsigned char *data, size_t size, NativeSymbol *symbols);
 
 #endif

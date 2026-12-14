@@ -7,6 +7,8 @@
 #include <wchar.h>
 #include <limits.h>
 #include "native_headers.h"
+#include "../../toolchain/tcc_windows.h"
+#include "../../target/target.h"
 #include "../../common/native_internal.h"
 
 static int write_headers(FILE *output, const wchar_t **headers, size_t count) {
@@ -62,18 +64,15 @@ static int copy_stream(FILE *input, FILE *output) {
 static int run_compile(const wchar_t *directory, const wchar_t *source, const wchar_t *object,
                        int strict, const wchar_t *diagnostics, DWORD *status) {
     wchar_t backend[32768], command[32768];
-    DWORD length = GetModuleFileNameW(NULL, backend, 32768);
-    if (!length || length >= 32768)
+    Vo4WindowsCToolchain toolchain;
+    if (!vo4_windows_c_toolchain(&toolchain, backend, 32768))
         return 0;
-    wchar_t *leaf = wcsrchr(backend, L'\\');
-    if (!leaf || (size_t)(leaf - backend) + 13 >= 32768)
-        return 0;
-    wcscpy(leaf + 1, L"tcc\\tcc.exe");
     const wchar_t *source_leaf = wcsrchr(source, L'\\');
     const wchar_t *object_leaf = wcsrchr(object, L'\\');
     if (!source_leaf || !object_leaf ||
-        _swprintf_c(command, 32768, L"\"%ls\" -std=c99 %ls-c -x c \"%ls\" -o \"%ls\"",
-                    backend, strict ? L"-Werror " : L"", source_leaf + 1, object_leaf + 1) < 0)
+        _swprintf_c(command, 32768, L"\"%ls\" %ls %ls-c -x c \"%ls\" -o \"%ls\"",
+                    toolchain.executable, toolchain.c_standard, strict ? L"-Werror " : L"",
+                    source_leaf + 1, object_leaf + 1) < 0)
         return 0;
     STARTUPINFOW startup = {0};
     PROCESS_INFORMATION child;
@@ -129,7 +128,7 @@ static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols) {
     data = malloc((size_t)length);
     if (!data || fread(data, 1, (size_t)length, file) != (size_t)length)
         goto cleanup;
-    ok = native_inspect_header_object(data, (size_t)length, symbols, 0);
+    ok = vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
 cleanup:
     free(data);
     fclose(file);

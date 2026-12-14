@@ -1,6 +1,8 @@
 #define _XOPEN_SOURCE 700
 #include "../../common/native_internal.h"
 #include "native_linux_headers.h"
+#include "../../toolchain/tcc_linux.h"
+#include "../../target/target.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -56,9 +58,8 @@ static int write_headers(FILE *output, const LinuxNativeHeaders *headers) {
 
 static int run_compile(const char *source, const char *object, int strict,
                        const char *diagnostics, int *status) {
-    const char *backend = getenv("VO4_TCC");
-    if (!backend || !*backend)
-        backend = "tcc";
+    Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    const char *backend = toolchain.executable;
     int captured = -1;
     if (diagnostics) {
         captured = open(diagnostics, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
@@ -73,10 +74,10 @@ static int run_compile(const char *source, const char *object, int strict,
             _exit(127);
         }
         if (strict)
-            execlp(backend, backend, "-std=c99", "-Werror", "-c", "-x", "c",
+            execlp(backend, backend, toolchain.c_standard, "-Werror", "-c", "-x", "c",
                    source, "-o", object, (char *)NULL);
         else
-            execlp(backend, backend, "-std=c99", "-c", "-x", "c",
+            execlp(backend, backend, toolchain.c_standard, "-c", "-x", "c",
                    source, "-o", object, (char *)NULL);
         fprintf(stderr, "could not start C validation backend '%s': %s\n", backend, strerror(errno));
         _exit(127);
@@ -118,7 +119,7 @@ static int inspect_object(const char *path, NativeSymbol *symbols) {
     if (!fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 64 &&
         !fseek(file, 0, SEEK_SET) && (data = malloc((size_t)length)) &&
         fread(data, 1, (size_t)length, file) == (size_t)length)
-        ok = native_inspect_header_object(data, (size_t)length, symbols, 1);
+        ok = vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
     if (fclose(file))
         ok = 0;
     free(data);

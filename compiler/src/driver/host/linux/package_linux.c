@@ -98,22 +98,9 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
         fputs("cannot prepare compiler output\n", stderr);
         goto cleanup;
     }
-    if (!vo4_generate_scoped_native_project_with_options(entry, entry_count, generated, 1, package,
-            package_resolve_module, package_load_module, &graph, declarations, symbols,
-            validate_native, &native, disabled_features))
+    if (!package_generate_build(&graph, package, entry, entry_count, &generated, &declarations,
+                                symbols, validate_native, &native, disabled_features))
         goto cleanup;
-    if (fclose(generated)) {
-        generated = NULL;
-        fputs("cannot finish generated C file\n", stderr);
-        goto cleanup;
-    }
-    generated = NULL;
-    if (fclose(declarations)) {
-        declarations = NULL;
-        fputs("cannot finish temporary declaration file\n", stderr);
-        goto cleanup;
-    }
-    declarations = NULL;
     if (native.snapshots) {
         if (!native_backend(temporary, output, &symbols, &native.snapshots))
             goto cleanup;

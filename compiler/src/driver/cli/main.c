@@ -10,6 +10,7 @@
 #include "../host/windows/native_headers.h"
 #include "../host/windows/native_libraries.h"
 #include "../common/package_build.h"
+#include "../target/target.h"
 
 static wchar_t *with_extension(const wchar_t *path, const wchar_t *extension) {
     size_t base = wcslen(path) - 4;
@@ -94,7 +95,7 @@ static int compile_file(int argc, wchar_t **argv) {
         }
     }
     c_path = with_extension(inputs[0], L".c");
-    exe_path = emit_only ? NULL : with_extension(inputs[0], L".exe");
+    exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix_wide);
     DWORD length = GetTempPathW(MAX_PATH, temp_directory);
     if (length && length < MAX_PATH && GetTempFileNameW(temp_directory, L"vo4", 0, temp_path) &&
         GetTempFileNameW(temp_directory, L"vod", 0, declaration_path) &&

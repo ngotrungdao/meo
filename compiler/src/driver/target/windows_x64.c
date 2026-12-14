@@ -1,0 +1,26 @@
+#include "target.h"
+#include "elf_x64_object.h"
+#include "../native/archive/native_archive.h"
+#include "../native/pe-x64/native_pe.h"
+
+static int inspect_library(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                           Vo4NativeLibraryInfo *info) {
+    info->dynamic = size >= 2 && data[0] == 'M' && data[1] == 'Z';
+    info->soname = NULL;
+    return info->dynamic ? native_inspect_dll(data, size, symbols) :
+                           native_inspect_archive(data, size, symbols);
+}
+
+static int inspect_object(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                          Vo4TargetObjectPurpose purpose) {
+    return vo4_inspect_elf_x64_object(data, size, symbols, purpose, 0);
+}
+
+const Vo4Target *vo4_current_target(void) {
+    static const Vo4Target target = {
+        VO4_TARGET_WINDOWS, VO4_TARGET_X86_64, VO4_ABI_WINDOWS_X64, VO4_IMAGE_PE,
+        "Windows x64 TCC", ".exe", L".exe", inspect_library, inspect_object,
+        native_inspect_archive, native_inspect_executable_imports
+    };
+    return &target;
+}

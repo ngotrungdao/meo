@@ -21,6 +21,16 @@ def main():
     env = dict(os.environ, VO4_TCC=str(tcc))
     with tempfile.TemporaryDirectory(prefix="vo4-linux-package-") as directory:
         root = Path(directory)
+        compile_probe = root / "package-compile-probe"
+        flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
+        subprocess.run([str(tcc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
+                        "-I", str(ROOT / "compiler" / "src" / "driver"),
+                        "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(compile_probe),
+                        str(ROOT / "tests" / "fixtures" / "package_compile_probe.c")], check=True)
+        result = subprocess.run([str(compile_probe)], cwd=root, capture_output=True, text=True, timeout=30)
+        if (result.returncode or "cannot finish generated C file" not in result.stderr or
+                "cannot finish temporary declaration file" not in result.stderr):
+            raise RuntimeError(f"Package compilation cleanup probe failed: {result.stderr}")
 
         def write(path, text):
             file = root / path

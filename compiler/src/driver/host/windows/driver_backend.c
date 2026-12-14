@@ -7,6 +7,7 @@
 #include <wchar.h>
 #include "driver_internal.h"
 #include "native_headers.h"
+#include "../../toolchain/tcc_windows.h"
 
 int driver_save_c(FILE *generated, const wchar_t *path) {
     char bytes[8192];
@@ -37,17 +38,14 @@ int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *ex
     wchar_t destination[32768];
     const wchar_t *input_leaf, *binary_leaf;
     wchar_t *leaf;
-    DWORD length = GetModuleFileNameW(NULL, backend, sizeof(backend) / sizeof(*backend));
+    DWORD length;
+    Vo4WindowsCToolchain toolchain;
     STARTUPINFOW startup = {0};
     PROCESS_INFORMATION child;
     DWORD status = 1;
     int ok = 0;
-    if (!length || length >= sizeof(backend) / sizeof(*backend))
+    if (!vo4_windows_c_toolchain(&toolchain, backend, sizeof(backend) / sizeof(*backend)))
         return 0;
-    leaf = wcsrchr(backend, L'\\');
-    if (!leaf || (size_t)(leaf - backend) + 13 >= sizeof(backend) / sizeof(*backend))
-        return 0;
-    wcscpy(leaf + 1, L"tcc\\tcc.exe");
     length = GetTempPathW(MAX_PATH, directory);
     if (!length || length >= MAX_PATH || !GetTempFileNameW(directory, L"voc", 0, input))
         return 0;
@@ -60,8 +58,9 @@ int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *ex
     if (!CopyFileW(c_path, input, FALSE))
         goto cleanup;
     int used = _swprintf_c(command, sizeof(command) / sizeof(*command),
-                           L"\"%ls\" -std=c99 -Wl,--dynamicbase %ls-o \"%ls\" -x c \"%ls\"",
-                           backend, snapshots ? L"-nostdlib " : L"", binary_leaf, input_leaf);
+                           L"\"%ls\" %ls -Wl,--dynamicbase %ls-o \"%ls\" -x c \"%ls\"",
+                           toolchain.executable, toolchain.c_standard,
+                           snapshots ? L"-nostdlib " : L"", binary_leaf, input_leaf);
     if (used < 0)
         goto command_too_long;
     if (snapshots) {

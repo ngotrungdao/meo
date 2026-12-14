@@ -1,6 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "driver_linux_backend.h"
 #include "native_linux_link.h"
+#include "../../toolchain/tcc_linux.h"
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -70,9 +71,8 @@ cleanup:
 int driver_linux_build_executable(const char *source, const char *destination) {
     int fd = -1, status, ok = 0;
     char *path = temporary_path(destination, &fd);
-    const char *backend = getenv("VO4_TCC");
-    if (!backend || !*backend)
-        backend = "tcc";
+    Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    const char *backend = toolchain.executable;
     if (!path)
         goto cleanup;
     if (fchmod(fd, output_mode(0777))) {
@@ -85,7 +85,7 @@ int driver_linux_build_executable(const char *source, const char *destination) {
     if (child < 0)
         goto cleanup;
     if (!child) {
-        execlp(backend, backend, "-std=c99", "-o", path, source, "-lm", (char *)NULL);
+        execlp(backend, backend, toolchain.c_standard, "-o", path, source, "-lm", (char *)NULL);
         fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }

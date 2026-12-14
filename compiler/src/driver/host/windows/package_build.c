@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <limits.h>
 #include "../../common/package_build_internal.h"
+#include "../../target/target.h"
 
 static int reserved_output_name(const wchar_t *name) {
     if (!_wcsicmp(name, L"CON") || !_wcsicmp(name, L"PRN") ||
@@ -74,10 +75,14 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
                 p->manifest_path);
         goto cleanup;
     }
-    wchar_t *exe_name = name ? malloc((wcslen(name) + 5) * sizeof(*exe_name)) : NULL;
+    const wchar_t *suffix = vo4_current_target()->executable_suffix_wide;
+    size_t name_length = wcslen(name), suffix_length = wcslen(suffix);
+    wchar_t *exe_name = suffix_length < SIZE_MAX / sizeof(*exe_name) &&
+                        name_length <= SIZE_MAX / sizeof(*exe_name) - suffix_length - 1
+        ? malloc((name_length + suffix_length + 1) * sizeof(*exe_name)) : NULL;
     if (exe_name) {
         wcscpy(exe_name, name);
-        wcscat(exe_name, L".exe");
+        wcscat(exe_name, suffix);
         output = package_join(build, exe_name);
     }
     free(exe_name);
@@ -121,22 +126,9 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
         goto cleanup;
     }
     PackageNativeBuild native = {build_native, temp_c, temp_exe, &native_paths};
-    if (!vo4_generate_scoped_native_project_with_options(entry, entry_count, generated, 1, p, package_resolve_module,
-                                             package_load_module, &graph, declarations, symbols,
-                                             validate_and_build, &native, disabled_features))
+    if (!package_generate_build(&graph, p, entry, entry_count, &generated, &declarations,
+                                symbols, validate_and_build, &native, disabled_features))
         goto cleanup;
-    if (fclose(generated)) {
-        generated = NULL;
-        fputs("cannot finish generated C file\n", stderr);
-        goto cleanup;
-    }
-    generated = NULL;
-    if (fclose(declarations)) {
-        declarations = NULL;
-        fputs("cannot finish temporary declaration file\n", stderr);
-        goto cleanup;
-    }
-    declarations = NULL;
     if (fclose(symbols)) {
         symbols = NULL;
         fputs("cannot finish temporary symbol file\n", stderr);

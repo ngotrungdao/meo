@@ -60,6 +60,19 @@ def main():
         if not generated.is_file():
             raise RuntimeError("Generated C file is missing")
 
+        backend_dir = root / "backend path"
+        backend_dir.mkdir()
+        (backend_dir / "tcc").symlink_to(tcc)
+        fallback_env = dict(env, PATH=str(backend_dir) + os.pathsep + env.get("PATH", ""))
+        for value in (None, ""):
+            if value is None:
+                fallback_env.pop("VO4_TCC", None)
+            else:
+                fallback_env["VO4_TCC"] = value
+            run([compiler, source], environment=fallback_env)
+            if run([executable]).stdout != "42\n":
+                raise RuntimeError("Backend PATH fallback produced incorrect output")
+
         output = root / "output file.c"
         run([compiler, "--emit-c", source, output])
         if not output.is_file():

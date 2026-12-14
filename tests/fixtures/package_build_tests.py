@@ -60,6 +60,19 @@ def main():
     data = json.loads((FIXTURES / "package_build_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="vo4-packages-") as directory:
         root = Path(directory)
+        repository = FIXTURES.parent.parent
+        probe = root / "package-compile-probe.exe"
+        status, text = run_command(
+            [tcc, "-std=c99", "-I", repository / "compiler" / "include",
+             "-I", repository / "compiler" / "src" / "driver",
+             "-I", repository / "third_party" / "tomlc17", "-o", probe,
+             FIXTURES / "package_compile_probe.c"], root)
+        if status:
+            raise RuntimeError(f"Could not build package compilation cleanup probe: {text}")
+        status, text = run_command([probe], root)
+        if (status or "cannot finish generated C file" not in text or
+                "cannot finish temporary declaration file" not in text):
+            raise RuntimeError(f"Package compilation cleanup probe failed: {text}")
 
         def write(relative, text):
             path = root / relative

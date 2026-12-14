@@ -6,6 +6,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "native_library_internal.h"
+#include "../../target/target.h"
 
 static wchar_t *copy_wide(const wchar_t *text) {
     size_t length = wcslen(text) + 1;
@@ -87,8 +88,8 @@ static int check_runtime_conflicts(const wchar_t *path, NativeSymbol *symbols, i
     if (file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
         !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
         fread(data, 1, (size_t)length, file) == (size_t)length &&
-        (archive ? native_inspect_archive(data, (size_t)length, symbols) :
-                   native_inspect_runtime_object(data, (size_t)length, symbols))) {
+        (archive ? vo4_current_target()->inspect_runtime_archive(data, (size_t)length, symbols) :
+                   vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_RUNTIME))) {
         ok = 1;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             if (symbol->local_definitions) {

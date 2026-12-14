@@ -41,8 +41,8 @@ driver/
   host/
     windows/           Windows filesystem, processes, and build integration
     linux/             Linux filesystem, processes, and build integration
-  target/              Planned: target CPU, OS, ABI, and output configuration
-  toolchain/           Planned: TCC and external compiler/SDK integration
+  target/              Existing Windows/Linux x86-64 target descriptions
+  toolchain/           Host C-backend discovery
   native/
     archive/           Archive inspection
     elf-x64/           Current x86-64 ELF inspection and verification
@@ -62,20 +62,35 @@ inspection, and the PE inspector uses Windows APIs. Extract shared
 interfaces only as their behavior is verified on existing hosts. Preserve
 Windows Unicode paths, Linux snapshot and provider semantics, failure cleanup,
 and existing executables on failed builds.
-Package graph preparation, collision checking, and lockfile format and
-comparison are shared; lockfile filesystem operations, output publication, and
-native linking remain host-specific. Linux source loading, native validation,
-generated-file publication, and backend invocation live under the Linux host
-implementation.
+Package graph preparation, generation coordination, collision checking, and
+lockfile format and comparison are shared; lockfile filesystem operations,
+output publication, and native linking remain host-specific. Linux source
+loading, native validation, generated-file publication, and backend invocation
+live under the Linux host implementation.
+
+The existing target descriptions identify OS, CPU, ABI, executable image format
+and suffix, and select native-library and object inspection. The host build
+chooses its current target; there is no target selector or cross-compilation
+support yet. Toolchain descriptions centralize C-backend discovery and C
+standard selection, while command construction, runtime selection, and SDK
+integration still need further separation.
 
 ### Migration order
 
 1. Preserve existing behavior with Windows/Linux regression and cleanup tests.
-2. Extract host operations, retaining Windows Unicode-path handling.
-3. Share the duplicated build orchestration.
-4. Introduce target and toolchain descriptions using the **existing** targets first.
-5. Move native-format logic behind those boundaries, preserving static-provider verification and normal Linux shared-library behavior.
-6. Add new targets one at a time, with their SDK, runtime profile, and hardware or emulator tests.
+2. Extract host operations, retaining Windows Unicode-path handling. **In
+   progress:** CLI orchestration and wide-path package internals remain.
+3. Share the duplicated build orchestration. **In progress:** graph preparation
+   and generation are shared; host-specific build lifecycles remain.
+4. Introduce target and toolchain descriptions using the **existing** targets
+   first. **In progress:** target metadata, native inspection, backend discovery,
+   and the C standard are described; command and runtime selection remain.
+5. Move native-format logic behind those boundaries, preserving static-provider
+   verification and normal Linux shared-library behavior. **In progress:**
+   library and object inspection are routed through targets; Linux executable
+   provider verification still lives in its existing host linking flow.
+6. Add new targets one at a time, with their SDK, runtime profile, and hardware
+   or emulator tests. **Deferred** until the existing-target refactor is ready.
 
 ## 15. Compiler, runtime and tooling decisions
 

@@ -1,0 +1,53 @@
+#ifndef VO4_DRIVER_TARGET_H
+#define VO4_DRIVER_TARGET_H
+
+#include "../common/native_internal.h"
+
+typedef struct {
+    int dynamic;
+    /* A SONAME, when present, points into the inspected input buffer. */
+    const char *soname;
+} Vo4NativeLibraryInfo;
+
+typedef enum {
+    VO4_TARGET_WINDOWS,
+    VO4_TARGET_LINUX
+} Vo4TargetOS;
+
+typedef enum {
+    VO4_TARGET_X86_64
+} Vo4TargetArchitecture;
+
+typedef enum {
+    VO4_ABI_WINDOWS_X64,
+    VO4_ABI_SYSV_X86_64
+} Vo4TargetABI;
+
+typedef enum {
+    VO4_IMAGE_PE,
+    VO4_IMAGE_ELF
+} Vo4TargetImageFormat;
+
+typedef enum {
+    VO4_OBJECT_HEADER,
+    VO4_OBJECT_RUNTIME,
+    VO4_OBJECT_GENERATED
+} Vo4TargetObjectPurpose;
+
+typedef struct {
+    Vo4TargetOS os;
+    Vo4TargetArchitecture architecture;
+    Vo4TargetABI abi;
+    Vo4TargetImageFormat image_format;
+    const char *description;
+    const char *executable_suffix;
+    const wchar_t *executable_suffix_wide;
+    int (*inspect_library)(const unsigned char *, size_t, NativeSymbol *, Vo4NativeLibraryInfo *);
+    int (*inspect_object)(const unsigned char *, size_t, NativeSymbol *, Vo4TargetObjectPurpose);
+    int (*inspect_runtime_archive)(const unsigned char *, size_t, NativeSymbol *);
+    int (*inspect_executable_imports)(const unsigned char *, size_t, NativeSymbol *);
+} Vo4Target;
+
+const Vo4Target *vo4_current_target(void);
+
+#endif

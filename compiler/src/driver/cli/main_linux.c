@@ -7,6 +7,7 @@
 #include "../host/linux/native_linux_link.h"
 #include "../host/linux/native_linux_validation.h"
 #include "../host/linux/package_linux.h"
+#include "../target/target.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -120,7 +121,7 @@ int main(int argc, char **argv) {
         }
     }
     c_path = with_extension(inputs[0], ".c");
-    exe_path = emit_only ? NULL : with_extension(inputs[0], "");
+    exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix);
     generated = tmpfile();
     declarations = tmpfile();
     symbols = tmpfile();

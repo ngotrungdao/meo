@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "../../native/archive/native_archive.h"
 #include "native_linux_libraries.h"
+#include "../../target/target.h"
 #include "../../native/elf-x64/native_linux_shared.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -255,14 +256,16 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         fd = -1;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
-        int shared = size >= 18 && !memcmp(data, "\177ELF", 4) && native_u16(data + 16) == 3;
-        const char *soname = NULL;
-        int valid = shared ? native_inspect_linux_shared_soname(data, size, symbols, &soname) :
-                             native_inspect_archive(data, size, symbols);
+        const Vo4Target *target = vo4_current_target();
+        Vo4NativeLibraryInfo library;
+        int valid = target->inspect_library(data, size, symbols, &library);
         if (!valid) {
-            fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with Linux x86-64\n", i + 1);
+            fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with %s\n",
+                    i + 1, target->description);
             goto cleanup;
         }
+        int shared = library.dynamic;
+        const char *soname = library.soname;
         if (snapshots) {
             char *soname_copy = NULL;
             int unnamed = shared && !soname;
