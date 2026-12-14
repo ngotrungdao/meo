@@ -67,7 +67,13 @@ def build_linux(tcc, output):
     compiler = ROOT / "compiler" / "src"
     units = [compiler / "driver" / "main_linux.c", compiler / "compiler.c"]
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
-    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime"]
+    units += [compiler / "driver" / name for name in (
+        "package_graph.c", "package_manifest.c", "package_lock.c", "package_linux.c",
+        "package_linux_paths.c", "package_linux_sources.c",
+    )]
+    units.append(ROOT / "third_party" / "tomlc17" / "tomlc17.c")
+    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",
+                ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
         built = Path(directory) / "vo4c"
         command = [str(tcc), "-std=c99", "-Wall", "-o", str(built)]

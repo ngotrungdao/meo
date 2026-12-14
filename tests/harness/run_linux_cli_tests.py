@@ -146,7 +146,7 @@ def main():
                           encoding="utf-8")
         run([compiler, "--emit-c", "--no-weak-map-keys", source], status=1,
             contains="weak map keys are disabled by compiler option")
-        run([compiler, "build"], status=1, contains="package builds")
+        run([compiler, "build"], status=1, contains="cannot read manifest")
         run([compiler, "--native-lib", "missing"], status=1, contains="native interoperability")
         run([compiler], status=2, contains="usage:")
         print("PASS Linux CLI source builds, module loading, output safety, and unsupported features")

@@ -1,7 +1,7 @@
 # Platform support
 
 The primary Vo4 build and executable pipeline target Windows. An experimental
-Linux source-file driver is available, but does not establish full Linux support.
+Linux driver is available, but does not establish full Linux support.
 
 - Linux x86-64 on Ubuntu WSL2 has exercised source-file compilation with local
   modules, the compiler API, generated C, allocation accounting, runtime
@@ -12,12 +12,14 @@ Linux source-file driver is available, but does not establish full Linux support
   value-only signatures can be used as callables. Process arguments, exit
   status, and child streams have been exercised on Ubuntu WSL2. Child launch
   requires `posix_spawn_file_actions_addclosefrom_np` and reports a platform
-  error if unavailable. Package builds and native interoperability are rejected
-  and remain future work.
+  error if unavailable. Local application package builds support scoped
+  dependencies, lockfiles, `update`, `--locked`, and `--offline`. Git
+  dependencies, targeted updates, and native interoperability remain unsupported.
   Run the tests with an independently installed Linux TinyCC:
 
   ```sh
   python3 tests/harness/run_linux_cli_tests.py --tcc /path/to/linux/tcc
+  python3 tests/harness/run_linux_package_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_core_tests.py --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc

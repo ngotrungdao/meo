@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "compiler.h"
+#include "package_linux.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -284,6 +285,28 @@ cleanup:
 int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
     unsigned disabled = 0;
+    if (argc > 1 && (!strcmp(argv[1], "build") || !strcmp(argv[1], "update"))) {
+        int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
+        const char *target = NULL;
+        for (int i = 2; i < argc; ++i) {
+            if (!update && !strcmp(argv[i], "--locked") && !locked)
+                locked = 1;
+            else if (!update && !strcmp(argv[i], "--offline") && !offline)
+                offline = 1;
+            else if (!update && !strcmp(argv[i], "--no-weak-sets") && !(disabled & VO4_DISABLE_WEAK_SETS))
+                disabled |= VO4_DISABLE_WEAK_SETS;
+            else if (!update && !strcmp(argv[i], "--no-weak-map-keys") && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
+                disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
+            else if (update && !target && argv[i][0] != '-')
+                target = argv[i];
+            else {
+                fputs("usage: vo4c build [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                      "       vo4c update [dependency.path]\n", stderr);
+                return 2;
+            }
+        }
+        return vo4_build_linux_package(locked, update, target, disabled, build_executable, reject_native);
+    }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     Vo4Source *sources = NULL;
     Project project = {0};
@@ -301,9 +324,11 @@ int main(int argc, char **argv) {
             disabled |= VO4_DISABLE_WEAK_SETS;
         else if (!strcmp(argv[i], "--no-weak-map-keys") && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
             disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
-        else if (!strcmp(argv[i], "build") || !strcmp(argv[i], "update") ||
-                 !strcmp(argv[i], "--c-header") || !strcmp(argv[i], "--native-lib")) {
-            fputs("package builds and native interoperability are not supported by the Linux driver\n", stderr);
+        else if (!strcmp(argv[i], "build") || !strcmp(argv[i], "update")) {
+            fputs("package commands must be the first argument\n", stderr);
+            goto cleanup;
+        } else if (!strcmp(argv[i], "--c-header") || !strcmp(argv[i], "--native-lib")) {
+            fputs("native interoperability is not supported by the Linux driver\n", stderr);
             goto cleanup;
         } else if (argv[i][0] == '-')
             goto usage;

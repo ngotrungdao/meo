@@ -1,6 +1,6 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. It uses TinyCC to produce an executable on Windows and in the experimental Linux source-file workflow.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. It uses TinyCC to produce an executable on Windows and in the experimental Linux workflow.
 
 ## Current implementation status
 
@@ -71,6 +71,7 @@ cp tests/fixtures/struct_class_field.vo4 "$HOME/vo4-linux-test/main.vo4"
 VO4_TCC="$tcc" /tmp/vo4c-linux "$HOME/vo4-linux-test/main.vo4"
 "$HOME/vo4-linux-test/main"
 python3 tests/harness/run_linux_cli_tests.py --tcc "$tcc"
+python3 tests/harness/run_linux_package_tests.py --compiler /tmp/vo4c-linux --tcc "$tcc"
 ```
 
 The TinyCC builder refuses an existing explicit destination; choose a different
@@ -80,8 +81,11 @@ The compiler emits `main.c` and an executable named `main` next to the source.
 multiple source files, local module imports, and the weak-collection switches
 are available. The filesystem built-in supports file and directory operations,
 and process arguments, exit status, and child streams are supported on tested
-Linux systems. Package builds and C interoperability are not yet supported and
-are rejected.
+Linux systems. Local application packages can be built with `vo4c build` from
+the package directory; `vo4c update` writes the local dependency lockfile, and
+`--locked` and `--offline` are supported. Git dependencies, targeted updates,
+and C interoperability remain unsupported. A failed package build preserves
+the previous executable.
 This limited workflow is not a general Linux support claim; see
 [platform support](docs/implementation/platform-support.md).
 

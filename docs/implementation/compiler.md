@@ -24,8 +24,9 @@ cross-platform support or memory safety.
   [allocation and cleanup probes](../../tests/harness/run_probes.py), and
   [ASan runner](../../tests/harness/run_asan_tests.py).
 
-The build currently targets Windows. Python tooling prepares for portability
-but does not by itself port the compiler, runtime, native ABI, or tests.
+The primary build targets Windows; an experimental Linux driver supports source
+files and local application packages. Native interoperability and other platform
+backends still require platform-specific work and validation.
 Allocation-failure and sanitizer tests are evidence, not formal proofs.
 
 ## 15. Compiler, runtime and tooling decisions

@@ -83,18 +83,6 @@ int package_discover_modules(Package *p) {
     return ok;
 }
 
-const void *package_resolve_module(void *context, const void *requester, const char *name) {
-    (void)context;
-    const Package *p = requester;
-    for (size_t i = 0; i <= p->dep_count; i++) {
-        Package *owner = i ? p->deps[i - 1] : (Package *)p;
-        for (ModuleDir *m = owner->modules; m; m = m->next)
-            if (!strcmp(m->name, name))
-                return owner;
-    }
-    return NULL;
-}
-
 static int compare_sources(const void *a, const void *b) {
     return strcmp(((const Vo4Source *)a)->path, ((const Vo4Source *)b)->path);
 }

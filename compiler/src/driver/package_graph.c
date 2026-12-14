@@ -1,5 +1,7 @@
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +17,18 @@ typedef struct {
 
 static int compare_deps(const void *a, const void *b) {
     return strcmp(((const Dependency *)a)->name, ((const Dependency *)b)->name);
+}
+
+const void *package_resolve_module(void *context, const void *requester, const char *name) {
+    (void)context;
+    const Package *p = requester;
+    for (size_t i = 0; i <= p->dep_count; i++) {
+        Package *owner = i ? p->deps[i - 1] : (Package *)p;
+        for (ModuleDir *m = owner->modules; m; m = m->next)
+            if (!strcmp(m->name, name))
+                return owner;
+    }
+    return NULL;
 }
 
 Package *package_load(Graph *g, const wchar_t *path) {
