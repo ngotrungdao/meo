@@ -1,0 +1,77 @@
+alias Transform<T : value> = T Function(T);
+alias Combine<T : value, U : value> = U Function(T, U);
+alias Reader<T : object> = int64 Function(weak T);
+alias Consumer<T : value> = void Function(T);
+
+struct Receipt { string v_description; }
+class Product {
+    int64 v_price;
+    constructor(int64 v_price) { this.v_price = v_price; }
+}
+class Box<T : object> {}
+
+int64 price(Product w_product) { return w_product?.v_price ?? -1; }
+int64 boxValue(Box<Product> w_box) { if (w_box == null) { return -1; } return 8; }
+string join(int64 v_number, string v_name) { return `${v_name}:${v_number}`; }
+string unchanged(string v_text) { return v_text; }
+Receipt? keep(Receipt? v_receipt) { return v_receipt; }
+void show(Transform<string> v_transform) {
+    print((v_transform("cake") ?? "unavailable") == "Order 42: cake");
+}
+
+class Labels {
+    static Transform<string> v_saved;
+    Transform<string> e_transform;
+
+    static string apply(Transform<string> v_transform, string v_input) {
+        return v_transform(v_input) ?? "unavailable";
+    }
+
+    static T applyGeneric<T : value>(Transform<T> v_transform, T v_input) {
+        return v_transform(v_input) ?? v_input;
+    }
+
+    static int64 inspect<T : value>(Transform<T> v_transform) { return 7; }
+    static int64 read<T : object>(Reader<T> v_reader, T w_item) {
+        return v_reader(w_item) ?? -1;
+    }
+
+    void install(string v_prefix) {
+        this?.e_transform.create((string v_input) { return `${v_prefix}${v_input}`; });
+    }
+
+    string label(string v_input) { return this?.e_transform?.(v_input) ?? "missing"; }
+}
+
+void main() {
+    Labels s_labels = new Labels();
+    s_labels.install(`Item ${1}: `);
+    print(s_labels.label("tea") == "Item 1: tea");
+    {
+        string v_prefix = `Order ${42}: `;
+        Transform<string> s_transform = (string v_input) { return `${v_prefix}${v_input}`; };
+        Transform<string> w_transform = s_transform;
+        Labels.v_saved = w_transform;
+        v_prefix = "changed";
+        print(Labels.apply(s_transform, "tea") == "Order 42: tea");
+        print(Labels.applyGeneric(s_transform, "coffee") == "Order 42: coffee");
+        print(Labels.inspect(s_transform) == 7);
+        print(Labels.apply(Labels.v_saved, "milk") == "Order 42: milk");
+        Consumer<Transform<string>> v_show = show;
+        v_show(s_transform);
+    }
+    print(Labels.apply(Labels.v_saved, "tea") == "unavailable");
+    print(Labels.applyGeneric(unchanged, "named function") == "named function");
+    print(Labels.applyGeneric((string v_text) { return `lambda ${v_text}`; }, "tea") == "lambda tea");
+    Combine<int64, string> v_join = join;
+    print((v_join(12, "book") ?? "") == "book:12");
+    Transform<Receipt?> v_keep = keep;
+    Receipt? v_receipt = Receipt(`receipt ${123}`);
+    print(v_keep(v_receipt) == v_receipt && v_keep(null) == null);
+    Product s_product = new Product(15);
+    Reader<Product> v_price = price;
+    print((v_price(s_product) ?? -1) == 15);
+    Box<Product> s_box = new Box<Product>();
+    Reader<Box<Product>> v_boxReader = boxValue;
+    print(Labels.read(v_boxReader, s_box) == 8);
+}

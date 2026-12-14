@@ -1,0 +1,12 @@
+#ifndef VO4_EMIT_C_BUILTIN_H
+#define VO4_EMIT_C_BUILTIN_H
+
+#include "emit_c_lowering.h"
+
+Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *function);
+Value emit_c_builtin_console(EmitCContext *ctx, Expression *call, Function *function);
+Value emit_c_builtin_process(EmitCContext *ctx, Expression *call, Function *function);
+Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *expression, Binding *binding);
+void emit_c_builtin_process_error(EmitCContext *ctx, Token token, Module *module, const char *result);
+
+#endif

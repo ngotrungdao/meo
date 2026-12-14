@@ -77,6 +77,7 @@ struct TypeArgument {
 };
 struct Class;
 int generic_type_parts(Type type, struct Class *class_type, Token *name, TypeArgument **arguments);
+int generic_callable_export(Token name);
 struct TypePattern {
     Token name;
     unsigned parameter;
@@ -192,6 +193,8 @@ struct StructType {
     uint64_t flags_mask;
     int callable_type;
     Type callable_result;
+    Token callable_result_class_name;
+    struct Class *callable_result_class;
     CallableParameter *callable_parameters;
     Token unmanaged_use, hashable_use;
     int exported;
@@ -262,6 +265,8 @@ typedef struct Statement {
 typedef struct Function {
     Token name;
     Type type;
+    Token result_class_name;
+    Class *result_class;
     Binding *parameters;
     Statement *body;
     Class *owner;
@@ -364,6 +369,7 @@ unsigned parameter_count(Function *function);
 Function *find_method(Class *owner, const char *name);
 int same_function_signature(Function *left, Function *right);
 Function *resolve_method(Expression *e, Binding *receiver);
+Function *resolve_bound_method(Expression *e, Binding **receiver);
 Function *resolve_static_method(Expression *e, Class *owner);
 Function *resolve_struct_method(Expression *e, StructType *structure);
 Function *resolve_enum_static_method(Expression *e, StructType *enumeration);
@@ -376,6 +382,7 @@ int implements_interface(Class *actual, Class *interface_type);
 void validate_generic_constraints(void);
 void require_concrete(Class *class_type);
 Binding *object_binding(Expression *e);
+Binding *object_binding_expected(Expression *e, Class *expected);
 Binding *resolve_list_receiver(Expression *e);
 Type common_list_method(const char *name);
 Type hint(Expression *e);
@@ -393,6 +400,8 @@ GenericConstraintRelation generic_method_constraints_relation(Function *required
 int has_generic_functions(void);
 Function *infer_generic_call(Expression *call, Type expected, int required);
 Function *infer_generic_method(Expression *call, Function *method, Type expected, int required);
+Function *infer_generic_weak_call(Expression *call, Class *expected, int required);
+Function *infer_generic_weak_method(Expression *call, Function *method, Class *expected, int required);
 void validate_specialization_types(void);
 FILE *open_function_output(void);
 int generic_function_export(Token name);

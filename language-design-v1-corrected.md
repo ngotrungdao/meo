@@ -100,7 +100,7 @@ Exact constructor, collection, module, FFI and effect annotation grammar remains
 - Weak references never extend lifetime. Weak access always uses `?.`, even after a null check. Expired reads produce null; writes/calls are skipped. Strong access uses `.`. No force unwrap. Ordinary method `this` is weak; constructors have restricted special `this`.
 - Compiler may optimize validated regions but must not retain raw addresses across calls, suspension, callbacks or potentially invalidating operations. Retain temporary weak handles and revalidate immediately before final access. No suspension/reentrancy between final validation and primitive access. Cleanup temporaries on all exits.
 - Self-destruction through an owning parent is permitted. Active execution storage is retained only as necessary for safe unwinding, not to extend public object lifetime.
-- Ordinary functions and tasks may return primitive values, unmanaged structs by value, strings, ordinary noncapturing function references, or void. Eligible enums, flags, distinct types and nullable values follow the existing value and nullability rules. Strong, weak and embedded object references, bound instance methods and capturing closures cannot be returned. Produce managed object results in caller-created objects through weak parameters.
+- Ordinary functions may return value types, callable values, weak object references, or void. Returned weak references and bound-method receivers do not extend their targets' lifetimes. Strong and embedded object ownership and capturing closure owners cannot be returned. Tasks remain unimplemented.
 
 ### 3.1 Ownership examples and illegal cases
 
@@ -140,7 +140,7 @@ Window.selected --weak--> Button A
 Button A --weak--> Window (allowed; not an ownership cycle)
 ```
 
-Creating a new object directly in an embedded slot or embedded collection is supported. Exact create/access/destroy API spelling is provisional. The following operations are **not** supported: adopting an already-owned object into a parent, returning an object as strong or weak, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable.
+Creating a new object directly in an embedded slot or embedded collection is supported. Exact create/access/destroy API spelling is provisional. The following operations are **not** supported: adopting an already-owned object into a parent, returning strong or embedded ownership, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable. A weak observation can be returned.
 
 ```dart
 void fill(weak Person destination) {
@@ -224,8 +224,8 @@ A null check never turns a weak pointer into a strong one or a permanently valid
 - Functions and methods accept value parameters by value (`v_`) and managed object parameters as weak references (`w_`). The existing owner retains ownership, including when an embedded child is passed. Copy elision is allowed. Strong, embedded, ref, out, and inout parameters are prohibited. Parameters are mutable locals by default and may be readonly. Named and required named parameters and compile-time constant defaults are supported. Arguments are evaluated left to right, with cleanup on every exit path.
 - Overload by parameter type/count, not return/name alone. Exact beats implicit, non-generic preferred otherwise equal, fewer defaults otherwise equal, ambiguity error; static types, no lossy or ownership bypass. Complex ranking pending.
 - Callable signatures use aliases such as `alias Unary = int64 Function(int64);`; a named function reference and a lambda such as `(int64 v_value) { return v_value + v_delta; }` have that callable type. Calls use `callback(args)`, and weak/nullable callbacks use `callback?.(args)`. A call that may be skipped because the callback is weak/expired produces a nullable result; invoking a live strong local closure produces its declared result type.
-- Capturing lambdas are compiler-generated callable objects. Capture primitives and value types by copy (a snapshot at closure creation) and weak references as weak references; strong owners and embedded objects cannot be captured, and locals cannot be captured by reference. A capturing closure is owned by a function-local strong callable (`Callback s_callback = lambda`) or created directly in an embedded callable field (`this?.e_callback.create(lambda)`); it cannot be transferred or returned. Captured weak fields use normal validation. Invocation keeps its execution frame independent if the closure destroys itself.
-- Ordinary noncapturing function references are copyable values and may be passed or returned. Callable aliases require an exact signature with no variance in V1; a non-suspending function is assignable to an unrestricted signature. Bound instance method references are not implemented. Nested closures, generic/effect-constrained callable signatures, and capturing-closure returns are not implemented.
+- Capturing lambdas are compiler-generated callable objects. Capture primitives and value types by copy (a snapshot at closure creation) and weak references as weak references; strong owners and embedded objects cannot be captured, and locals cannot be captured by reference. Nested closures capture values through each enclosing closure as needed, and take their own snapshots when created. A capturing closure is owned by a function-local strong callable (`Callback s_callback = lambda`) or created directly in an embedded callable field (`this?.e_callback.create(lambda)`); it cannot be transferred or returned. Captured weak fields use normal validation. Invocation keeps its execution frame independent if the closure destroys itself.
+- Ordinary noncapturing function references and weak bound instance method references are copyable callable values and may be passed or returned. Bound methods retain only a weak receiver, use normal virtual/interface dispatch, and become unavailable when the receiver expires. Callable aliases support concrete specializations of generic signatures and require an exact signature with no variance in V1; a non-suspending function is assignable to an unrestricted signature. Polymorphic callable values, effect-constrained callable signatures, and capturing-closure owner returns are not implemented.
 - Lexical blocks; strong local lifetime declaring scope; cleanup reverse successful initialization on all exits; suspension retains locals; each loop iteration scope; no explicit early strong destruction V1.
 - if/else, for/while/do while/for-in, break/continue and labeled enclosing loops, early return, short-circuit &&/|| and ternary, bool conditions, no goto. Switch statements/expressions, exhaustive expression and enum, no fallthrough, constant/type/null patterns, nested struct destructuring copies, object binding weak; collection and extractor patterns deferred.
 - Implemented switch spelling is `switch (value) { case pattern: statements; default: statements; }`; expression arms use `case pattern => expression, default => expression`. Patterns are simple constants or enum members, `null`, `is Dog w_dog` runtime class matches, and nested positional struct patterns such as `Box(Point(v_x, v_y))`. A nested pattern on a nullable struct field matches only when the field is present. A type binding is weak; destructured fields are independent value copies in declaration order. Switch subjects evaluate once and arms do not fall through. Enum switches without `default` must cover every member (and `null` for nullable enums); switch expressions must be exhaustive, using all enum members, `true`/`false` for bool, or a `default`. Collection/rest and custom-extractor patterns are not implemented.
@@ -377,7 +377,7 @@ Language source files
 
 ## 16. Implementation roadmap
 
-Status labels describe the current compiler implementation, not the completeness of the design or a release guarantee. The examples and tests under `language_synx_sample/` define the behavior currently exercised.
+Status labels describe the current compiler implementation, not the completeness of the design or a release guarantee. The examples and tests under `language_synx_sample/` and `tests/` define the behavior currently exercised.
 
 1. **Implemented:** Lexer, parser, AST, C generator and TCC compile/run pipeline.
 2. **Implemented:** Primitive types, variables, functions, control flow, checked lowering and native executable output.
@@ -391,7 +391,43 @@ Status labels describe the current compiler implementation, not the completeness
 10. **Partial:** A Windows build and test workflow exists. A standard library, package/build system and broader developer tooling remain future work.
 11. **Partial:** Numeric conversion methods, nullable and strict string parsing, checked or nullable enum and flags conversions, weak upcasts, `switch` type patterns, `is` type tests, nullable or checked weak object casts, and direct-`if` smart casts are implemented. Further numeric conversions and broader smart-cast flow remain planned; follow the design in §5 and §8. Continue testing numeric boundaries, invalid casts, expired references, and cleanup.
 
-**Closure follow-up (planned):** Support generic callable aliases with concrete specializations and nested closures. Cover closures in local functions and instance and static methods, as well as local and static callable storage where permitted by the ownership rules. Each closure may create its own strong locals, but must not capture an outer strong owner; captured values and weak references retain their existing semantics. Resolve nested closure lifetimes and static storage without introducing static strong object ownership. Test captures, expiration, scope and shutdown cleanup, and allocation failures. A single closure callable polymorphically with different type arguments remains a separate future design decision.
+**Long-term tooling follow-up (planned):** Add a compiler command that generates a basic CLI project template. Implement the command itself in Vo4 and generate a project with Vo4 source. The command syntax and template details will be designed later.
+
+**Project refactoring (in progress):** Reorganize the growing compiler, runtime, tests, examples, and documentation incrementally, preserving language behavior, build workflows, and memory-safety and failure-path test coverage. Compiler sources, emitted runtime fragments, scripts, vendored dependencies, and test runners now have top-level homes. C code generation now separates strings, methods, operators, built-in operations, callables and closures, assignments, statements and exception cleanup, static properties, generic inference, dispatch, class, struct and map type emission, collection operations, switch lowering and validation, runtime fragments, and shared formatting and value helpers. Lowering shares an explicit context, although the existing inference callback still uses compiler-wide state. Weak-return and weak-reference lifetime fixtures have moved to `tests/runtime/weak_returns` and `tests/runtime/weak_lifetime`, and named runtime cases can be run with their allocation-failure sweeps. Further compiler decomposition and test fixture, example, and documentation reorganization remain planned.
+
+**Weak-reference returns:** Functions, methods, and callable values can return weak object references, including generic object type parameters. The returned reference remains non-owning and expires when its target is destroyed or replaced. Null and expired targets, cleanup, and allocation failures have test coverage.
+
+**Closure follow-up:** Nested closures are implemented with the same capture and ownership rules as other closures. Static callable storage retains only a weak handle and does not extend a closure's lifetime. A single closure callable polymorphically with different type arguments remains a separate future design decision.
+
+Generic callable aliases use concrete specializations:
+
+```vo4
+alias Transform<T : value> = T Function(T);
+
+class Labels {
+    static string apply(Transform<string> v_transform, string v_input) {
+        return v_transform(v_input) ?? "unavailable";
+    }
+}
+
+void main() {
+    string v_prefix = "Order: ";
+    Transform<string> s_label = (string v_name) {
+        return `${v_prefix}${v_name}`;
+    };
+    print(Labels.apply(s_label, "tea"));
+}
+```
+
+Each specialization has a concrete signature. The closure captures `v_prefix` by value; passing its callable handle to the static method does not transfer or extend the closure owner's lifetime.
+
+**Cross-platform follow-up (planned):** Linux and macOS support remains future work, subject to TCC and runtime feasibility:
+
+- **Compiler and tooling:** Port and validate the bundled TCC toolchain, source and package builds, executable generation, module and path handling, and build/test workflows.
+- **Filesystem:** Implement non-Windows backends for the existing file and directory APIs, including UTF-8 paths, bounded I/O, staged saves, errors, and handle cleanup. Account for platform-specific path and filesystem semantics.
+- **Process:** Implement command-line argument access and child-process streaming on non-Windows platforms. Preserve bounded stdin, stdout, and stderr I/O, readiness, EOF, error reporting, and deterministic cleanup of child processes, pending I/O, buffers, and OS handles.
+- **Native interoperability:** Support and validate each platform's C ABI, native library discovery and inspection, linking, headers, and resource cleanup.
+- **Runtime validation:** Exercise generated C and core language behavior, console input/output, UTF-8 handling, static initialization, exceptions, and cleanup on each target. Portable-looking code is not yet a claim of tested platform support. Include partial transfers, backpressure, timeouts, OS errors, and allocation-failure tests where applicable.
 
 Continue the planned object-identity collection design. Embedded ownership and automatic expiration of weak entries are the approved direction; embedded set operations and some operational details remain open. The current compiler automatically removes expired entries from weak lists and weak-value maps, but still rejects object keys and set elements.
 
@@ -448,7 +484,7 @@ This register maps the available numbered design-rule families to the substantiv
 | Mandatory C++/LLVM runtime toolchain | Small native runtime behind C-compatible interfaces; initial compiler direction C |
 | ARC, ORC, tracing GC or BDWGC object management | Single logical ownership and deterministic cleanup; weak metadata counts only |
 | Strong static/global roots | Strong declarations only inside functions |
-| Strong parameters/returns, moves, adoption or reparenting | Weak object parameters, no object-reference returns, permanent ownership |
+| Strong parameters/returns, moves, adoption or reparenting | Weak object parameters and returns, permanent ownership |
 | User-visible arena ownership or general-purpose borrowing | Function roots and dynamic embedding; internal allocator optimizations allowed, new mechanisms require approval |
 | Strong class properties | Weak or embedded object properties, plus ordinary values |
 | Explicit mutating-method syntax | Compiler inference of mutation/effects |

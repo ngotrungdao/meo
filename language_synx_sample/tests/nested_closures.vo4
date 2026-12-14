@@ -1,0 +1,135 @@
+alias Reader = string Function();
+alias Unary = int64 Function(int64);
+alias Transform<T : value> = T Function(T);
+struct Label { string v_text; }
+exception Failure { int64 v_code; }
+
+string apply(Reader v_reader) { return v_reader() ?? "missing"; }
+string join(Reader v_reader, string v_suffix) { return `${v_reader() ?? "missing"}${v_suffix}`; }
+
+class Product {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+
+class Orders {
+    Reader e_summary;
+    static Reader v_temporary;
+
+    string summary() { return this?.e_summary?.() ?? "missing"; }
+
+    string describe(string v_prefix) {
+        Orders w_self = this;
+        Reader s_outer = () {
+            Reader s_inner = () { return `${v_prefix}${w_self?.summary() ?? "missing"}`; };
+            return apply(s_inner);
+        };
+        return s_outer();
+    }
+
+    static string install(Orders w_orders, Product w_product, string v_prefix) {
+        Reader s_outer = () {
+            string v_suffix = `-${12}`;
+            Reader s_inner = () {
+                Reader s_leaf = () { return `${v_prefix}${w_product?.v_name ?? "expired"}${v_suffix}`; };
+                return s_leaf();
+            };
+            Orders.v_temporary = s_inner;
+            w_orders?.e_summary.create(() {
+                return `${v_prefix}${w_product?.v_name ?? "expired"}${v_suffix}`;
+            });
+            return s_inner();
+        };
+        v_prefix = "changed";
+        return s_outer();
+    }
+
+    static T echo<T : value>(T v_item) {
+        Transform<T> s_outer = (T v_unused) {
+            Transform<T> s_inner = (T v_argument) { return v_item; };
+            return s_inner(v_unused);
+        };
+        return s_outer(v_item);
+    }
+}
+
+void main() {
+    Orders s_orders = new Orders();
+    {
+        Product s_product = new Product(`tea ${7}`);
+        print(Orders.install(s_orders, s_product, "Order: ") == "Order: tea 7-12");
+        print(s_orders.summary() == "Order: tea 7-12");
+        Reader v_handle = Orders.v_temporary;
+        print((v_handle() ?? "expired") == "expired");
+    }
+    print(s_orders.summary() == "Order: expired-12");
+    print(s_orders.describe("Saved: ") == "Saved: Order: expired-12");
+    print(Orders.echo(`copy ${34}`) == "copy 34");
+    print(Orders.echo(42) == 42);
+
+    int64 v_number = 99;
+    Unary s_outer = (int64 v_argument) {
+        Unary s_inner = (int64 v_number) { return v_number + v_argument; };
+        return s_inner(5);
+    };
+    print(s_outer(7) == 12);
+    print(v_number == 99);
+
+    Unary s_snapshot = (int64 v_original) {
+        Unary s_inner = (int64 v_add) { return v_original + v_add; };
+        v_original = 50;
+        return s_inner(2);
+    };
+    print(s_snapshot(10) == 12);
+
+    Reader s_localOwner = () {
+        Product s_product = new Product("fresh");
+        Product w_product = s_product;
+        Reader s_inner = () { return w_product?.v_name ?? "expired"; };
+        return s_inner();
+    };
+    print(s_localOwner() == "fresh");
+
+    string v_prefix = `direct ${1}`;
+    string v_suffix = `-${2}`;
+    Reader s_direct = () {
+        return join(() { return v_prefix; }, v_suffix);
+    };
+    print(s_direct() == "direct 1-2");
+
+    string v_text = "outer";
+    Reader s_pattern = () {
+        Label v_label = Label("inner");
+        return switch (v_label) {
+            case Label(v_text) => apply(() { return v_text; }),
+            default => "missing"
+        };
+    };
+    print(s_pattern() == "inner");
+
+    Label? v_label = Label(`label ${7}`);
+    Reader s_label = () {
+        Reader s_first = () {
+            Label v_copy = v_label ?? Label("missing");
+            return v_copy.v_text;
+        };
+        Reader s_second = () { return `${s_first() ?? "expired"}!`; };
+        return s_second();
+    };
+    v_label = null;
+    print(s_label() == "label 7!");
+
+    try {
+        Reader s_throwing = () {
+            Reader s_inner = () {
+                string v_message = `failure ${7}`;
+                throw Failure(7);
+                return v_message;
+            };
+            return s_inner();
+        };
+        s_throwing();
+    } catch (Failure v_error) {
+        print(v_error.v_code == 7);
+    }
+}

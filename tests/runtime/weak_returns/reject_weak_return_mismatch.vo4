@@ -1,0 +1,4 @@
+class Item {}
+class Other {}
+weak Item wrong(Other w_other) { return w_other; }
+void main() {}

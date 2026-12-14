@@ -1,0 +1,12 @@
+alias Check = bool Function();
+class Item {}
+void main() {
+    Item s_item = new Item();
+    Check s_outer = () {
+        Check s_middle = () {
+            Check s_inner = () { return s_item == null; };
+            return s_inner();
+        };
+        return s_middle();
+    };
+}

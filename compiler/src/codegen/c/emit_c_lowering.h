@@ -1,0 +1,61 @@
+#ifndef VO4_EMIT_C_LOWERING_H
+#define VO4_EMIT_C_LOWERING_H
+
+#include "emit_c_callable.h"
+#include "emit_c_dispatch.h"
+
+typedef struct EmitCContext {
+    FILE *output;
+    int temporary_id;
+    Function *current_function;
+    CallableWrapper *callable_wrappers;
+    InterfaceImplementation *interface_implementations;
+    InterfaceCast *interface_casts;
+    struct ExceptionContext *active_exception_context;
+    unsigned catch_depth, finally_depth;
+    /* Ordinary instance calls start live; facts are local to the invocation. */
+    int this_live;
+} EmitCContext;
+
+Value emit_c_lowering_temporary(EmitCContext *ctx, Value value);
+int emit_c_lowering_nullable(Value value);
+int emit_c_lowering_is_struct_this(Expression *expression);
+const char *emit_c_lowering_struct_this_code(EmitCContext *ctx);
+Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected);
+Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type);
+Type emit_c_lowering_probe_value_type(EmitCContext *ctx, Expression *input, Type expected);
+void emit_c_lowering_track_weak(EmitCContext *ctx, const char *slot);
+const char *emit_c_lowering_cleanup_mark(EmitCContext *ctx);
+void emit_c_lowering_cleanup_to(EmitCContext *ctx, const char *name);
+Value emit_c_lowering_text_temporary(EmitCContext *ctx, const char *code, const char *present);
+Value emit_c_lowering_owned_result(EmitCContext *ctx, Value storage, const char *guard);
+Value emit_c_lowering_weak_result_temporary(EmitCContext *ctx);
+const char *emit_c_lowering_storage_code(Value value, Type type, int transfer);
+Value emit_c_lowering_read_storage(EmitCContext *ctx, Type type, const char *code);
+const char *emit_c_lowering_target_code(Value value);
+const char *emit_c_lowering_field_code(Expression *expression, const char *receiver);
+const char *emit_c_lowering_callable_field_code(Expression *expression, const char *receiver);
+const char *emit_c_lowering_list_storage_arguments(int list_type);
+const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type);
+const char *emit_c_lowering_take_text(Value value);
+const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, Function *function,
+                                     const char *arguments);
+const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *expression, int receiver);
+void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, const char *object);
+const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expression *expression,
+                                                        Binding *binding);
+Binding *emit_c_lowering_reference_source(Expression *e, Class *expected, int list_type);
+const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class *expected, int list_type);
+const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list,
+                                                   Expression *argument);
+void emit_c_lowering_call_constructor(EmitCContext *ctx, Class *class_type, const char *object,
+                                       const char *arguments);
+const char *emit_c_lowering_stage_object(EmitCContext *ctx, Class *class_type, const char **entry);
+
+Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *binding,
+                                    Expression *replacement);
+Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *binding,
+                                  Expression *replacement);
+Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Binding *binding);
+
+#endif

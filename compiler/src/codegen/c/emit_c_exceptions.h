@@ -1,0 +1,11 @@
+#ifndef VO4_EMIT_C_EXCEPTIONS_H
+#define VO4_EMIT_C_EXCEPTIONS_H
+
+#include "emit_c_statements.h"
+
+void emit_c_exception_unwind_until(EmitCContext *ctx, ExceptionContext *boundary,
+                                   const char *return_slot, Type return_type);
+int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement,
+                     LoopBoundary *loop_boundary);
+
+#endif

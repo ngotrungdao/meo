@@ -1,0 +1,7 @@
+alias Reader<T : value> = T Function();
+Reader<string> bad() {
+    string v_text = `value ${7}`;
+    Reader<string> s_callback = () { return v_text; };
+    return s_callback;
+}
+void main() {}

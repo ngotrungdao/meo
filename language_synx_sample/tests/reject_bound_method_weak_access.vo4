@@ -1,0 +1,6 @@
+alias Reader = string Function();
+class Labels { string read() { return "text"; } }
+void main() {
+    Labels w_labels;
+    Reader v_reader = w_labels.read;
+}

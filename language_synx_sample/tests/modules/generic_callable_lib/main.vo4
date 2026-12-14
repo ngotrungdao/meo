@@ -1,0 +1,13 @@
+module generic_callable_lib;
+
+public alias Transform<T : value> = T Function(T);
+public alias Reader<T : object> = int64 Function(weak T);
+
+public string apply(Transform<string> v_callback, string v_input) {
+    return v_callback(v_input) ?? "expired";
+}
+
+public int64 count<T : value>(Transform<T> v_callback) { return 1; }
+public int64 read<T : object>(Reader<T> v_callback, T w_item) {
+    return v_callback(w_item) ?? -1;
+}

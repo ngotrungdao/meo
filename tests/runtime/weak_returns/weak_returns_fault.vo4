@@ -1,0 +1,17 @@
+class Item {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+class Registry { static Item w_saved; static string v_message; }
+weak Item fail(Item w_item) {
+    try { return w_item; }
+    finally {
+        Registry.v_message = `cleanup ${42}`;
+        print(1 : 0);
+    }
+}
+void main() {
+    Item s_item = new Item(`item ${7}`);
+    Registry.w_saved = s_item;
+    Item w_result = fail(s_item);
+}

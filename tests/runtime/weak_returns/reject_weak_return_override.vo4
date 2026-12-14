@@ -1,0 +1,5 @@
+class Item {}
+class Other {}
+class Base { virtual weak Item read() { return null; } }
+class Derived extends Base { override weak Other read() { return null; } }
+void main() {}

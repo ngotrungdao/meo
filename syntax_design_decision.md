@@ -628,6 +628,17 @@ void main() {
 
 An interface view is a `w_` reference to an object whose class declares that interface directly or inherits the declaration. Calls dispatch to the concrete implementation through `?.`. The interface view shares the object's owner and weak control block with its class views.
 
+## Weak object returns
+
+Functions and methods can return a weak class or interface reference with an explicit `weak` result type. Callable aliases use the same spelling:
+
+```vo4
+weak T observe<T : object>(T w_value) { return w_value; }
+alias Finder<T : object> = weak T Function(weak T);
+```
+
+The result is a non-owning weak handle, including when returned from a strong local or embedded child. It can be null or expire when the target's owner is destroyed or replaces the child; returning a function-local owner therefore produces an expired reference after the function exits. Generic arguments can be inferred from parameters or an expected weak result type, or supplied explicitly. Function, method, and callable signatures must agree on the result's class or interface. Cleanup also applies on exceptions and runtime failures. See [52_callbacks](language_synx_sample/52_callbacks/main.vo4).
+
 ## Object casts
 
 `value is Type` returns `true` when the live object has the given class or implements the given interface. It returns `false` for a mismatch, null, or an expired weak reference. It evaluates its source once and does not keep the object alive. A constructor may test `this` without letting it escape.
@@ -1438,6 +1449,24 @@ Object pattern bindings use `w_` and remain weak; struct fields bind in declarat
 
 ## Generic functions
 
+Callable signature aliases can declare constrained type parameters:
+
+```vo4
+alias Transform<T : value> = T Function(T);
+
+class Labels {
+    static string apply(Transform<string> v_transform, string v_input) {
+        return v_transform(v_input) ?? "unavailable";
+    }
+}
+```
+
+Each specialization is a concrete callable type; `Transform<string>` is distinct from `Transform<int64>`. Generic alias parameters support the same constraints as generic functions. Aliases can be used in functions, static and instance methods, callable fields and local variables, and imported through modules. A generic function can infer type arguments from a typed generic callable argument. Callable ownership and capture rules remain unchanged: strong closure owners are local or embedded, while copied callable handles do not extend their lifetime. This does not make an individual closure polymorphic. See [52_callbacks](language_synx_sample/52_callbacks/main.vo4).
+
+Closures may be nested. Values referenced only by an inner closure are carried through the enclosing closures as needed: each closure snapshots its values when it is created, while captured weak references remain weak. An inner closure cannot capture an outer strong owner or embedded object, even indirectly. An embedded inner closure may outlive the invocation that created it; a copied callable handle, including one in a static field, does not keep its owner alive.
+
+Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. Callable arguments are evaluated before the availability check, as with other callable values. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](language_synx_sample/52_callbacks/main.vo4).
+
 ```vo4
 T identity<T : value>(T v_input) {
     T v_copy = v_input;
@@ -1537,7 +1566,7 @@ void main() {
 - A class type argument supplies the concrete class for `T`. The parameter uses `w_` or `_w_` to specify weak ownership. A `T : object` type parameter can appear as a weak parameter or be forwarded to another generic call.
 - Inference uses the static class of the argument, including an expired weak reference. A bare `null` supplies no class. Use an explicit type argument if no other argument determines it. Conflicting inferred classes produce a compile-time error. Explicit calls can use the ordinary weak upcast rules.
 - A live strong or embedded object can be observed through a weak parameter. The call uses the ordinary weak-reference lifetime rules, so it releases its temporary handles on return or runtime failure and cannot extend the object's lifetime. Access through `?.` skips expired targets.
-- Function signatures support class type arguments in weak parameters. Embedded or strong parameters and object type parameter returns are outside the supported syntax.
+- Function signatures support class type arguments in weak parameters and weak returns. Embedded or strong parameters and ownership returns are outside the supported syntax.
 
 ## Generic classes with embedded and weak fields
 

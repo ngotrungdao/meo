@@ -1,4 +1,4 @@
-#include "../../transpiler/dist/src/package_manifest.h"
+#include "package_manifest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

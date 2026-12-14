@@ -1,0 +1,34 @@
+module generic_callable_app;
+import generic_callable_lib as lib;
+
+class Product {
+    int64 v_cost;
+    constructor(int64 v_cost) { this.v_cost = v_cost; }
+}
+int64 cost(Product w_product) { return w_product?.v_cost ?? -1; }
+
+class Store {
+    static lib.Transform<string> v_callback;
+    lib.Transform<string> e_callback;
+    void install(string v_prefix) {
+        this?.e_callback.create((string v_text) { return `${v_prefix}${v_text}`; });
+    }
+    string label() { return this?.e_callback?.("milk") ?? "expired"; }
+}
+
+void main() {
+    {
+        string v_prefix = `module ${12}: `;
+        lib.Transform<string> s_callback = (string v_text) { return `${v_prefix}${v_text}`; };
+        Store.v_callback = s_callback;
+        print(lib.apply(Store.v_callback, "tea") == "module 12: tea");
+        print(lib.count(Store.v_callback) == 1);
+    }
+    print(lib.apply(Store.v_callback, "tea") == "expired");
+    Store s_store = new Store();
+    s_store.install("fresh ");
+    print(s_store.label() == "fresh milk");
+    Product s_product = new Product(19);
+    lib.Reader<Product> v_reader = cost;
+    print(lib.read(v_reader, s_product) == 19);
+}

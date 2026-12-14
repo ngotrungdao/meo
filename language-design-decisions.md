@@ -130,7 +130,7 @@ The implemented constructor syntax is documented in §4. Collection, module, FFI
 
 * Self-destruction through an owning parent is permitted. Active execution storage is retained only as necessary for safe unwinding, not to extend public object lifetime.
 
-* Ordinary functions and tasks may return primitive values, unmanaged structs by value, strings, ordinary noncapturing function references, or void. Eligible enums, flags, distinct types and nullable values follow the existing value and nullability rules. Strong, weak and embedded object references, bound instance methods and capturing closures cannot be returned. Produce managed object results in caller-created objects through weak parameters.
+* Ordinary functions may return value types, callable values, weak object references, or void. Returned weak references and bound-method receivers do not extend their targets' lifetimes. Strong and embedded object ownership and capturing closure owners cannot be returned. Tasks remain unimplemented.
 
 ### 3.1 Ownership examples and illegal cases
 
@@ -170,7 +170,7 @@ Window.selected --weak--> Button A
 Button A --weak--> Window (allowed; not an ownership cycle)
 ```
 
-Creating a new object directly in an embedded slot or embedded collection is supported. Exact create/access/destroy API spelling is provisional. The following operations are **not** supported: adopting an already-owned object into a parent, returning an object as strong or weak, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable.
+Creating a new object directly in an embedded slot or embedded collection is supported. Exact create/access/destroy API spelling is provisional. The following operations are **not** supported: adopting an already-owned object into a parent, returning strong or embedded ownership, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable. A weak observation can be returned.
 
 ```dart
 void fill(weak Person destination) {
@@ -456,7 +456,7 @@ Weak sets and weak-key maps use shared weak-control-block identity and unregiste
 
 * Closures are compiler-generated callable objects. Capture primitives/values by copy and weak references; no strong capture or local by-reference capture. Standalone strong local or directly embedded closure; no transfer; captured weak fields follow normal validation. Execution frame independent if closure destroys itself.
 
-* Ordinary noncapturing function reference is copyable value, pass/return allowed; bound instance method weak receiver. Dart-like function signature aliases; exact signature/no variance V1, non-suspending function assignable to unrestricted signature. Capturing managed closure cannot be returned.
+* Ordinary noncapturing function references and bound instance method references are copyable callable values and may be passed or returned; a bound receiver remains weak. Dart-like function signature aliases; exact signature/no variance V1, non-suspending function assignable to unrestricted signature. A capturing closure owner cannot be returned.
 
 * Lexical blocks; strong local lifetime declaring scope; cleanup reverse successful initialization on all exits; suspension retains locals; each loop iteration scope; no explicit early strong destruction V1.
 
@@ -742,7 +742,7 @@ This register maps the available numbered design-rule families to the substantiv
 | Mandatory C++/LLVM runtime toolchain                             | Small native runtime behind C-compatible interfaces; initial compiler direction C                               |
 | ARC, ORC, tracing GC or BDWGC object management                  | Single logical ownership and deterministic cleanup; weak metadata counts only                                   |
 | Strong static/global roots                                       | Strong declarations only inside functions                                                                       |
-| Strong parameters/returns, moves, adoption or reparenting        | Weak object parameters, no object-reference returns, permanent ownership                                        |
+| Strong parameters/returns, moves, adoption or reparenting        | Weak object parameters and returns, permanent ownership                                                        |
 | User-visible arena ownership or general-purpose borrowing        | Function roots and dynamic embedding; internal allocator optimizations allowed, new mechanisms require approval |
 | Strong class properties                                          | Weak or embedded object properties, plus ordinary values                                                        |
 | Explicit mutating-method syntax                                  | Compiler inference of mutation/effects                                                                          |
@@ -786,7 +786,7 @@ Each table links to its source message, which contains the original discussion, 
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Messages 72 and 84        | The closure tables independently reuse CL-01 through CL-07. Cite by message. Message 84 records the compiler-generated callable object design expressly selected in message 83.                                     |
 | Message 86                | Early async frame design. Apply the subsequently chosen stackful coroutine model, task ownership, and completion rules. A runtime execution frame does not confer any user-visible ownership.                       |
-| Messages 114 and 116      | Message 116 supersedes message 114. No strong, weak, or embedded object-reference returns. The current function and task return types are in §3. The isolate result subset and completion storage rules are in §11. |
+| Messages 114 and 116      | Message 116 superseded message 114's original return rule. Weak object-reference returns are now implemented; strong and embedded ownership returns remain prohibited. The current return rules are in §3. The isolate result subset and completion storage rules are in §11. |
 | Messages 188–198 and 334  | The function-only owner rule supersedes static or global owning roots. The compatible lazy initialization, failure and cleanup rules remain applicable to permitted static values and weak handles.                 |
 | Messages 70 and 390       | CB-13–14 supersede CB-06. An unused block can be reclaimed while the object lives.                                                                                                                                  |
 | Messages 388, 392 and 406 | Pools and stack allocation follow the staged implementation in §§14–15.                                                                                                                                             |
@@ -926,7 +926,7 @@ Each table links to its source message, which contains the original discussion, 
 | ----- | ------------------------------------------------------------- | -------------------------- |
 | TR-01 | Tasks follow ordinary function return-value rules.            | Superseded by message 116. |
 | TR-02 | Primitive and value types can be returned by value.           | Superseded by message 116. |
-| TR-03 | Object references can only be returned as weak references.    | Superseded by message 116. |
+| TR-03 | Object references can only be returned as weak references.    | Initially superseded by message 116; weak returns are now implemented (see §3). |
 | TR-04 | Strong ownership transfer is prohibited.                      | Superseded by message 116. |
 | TR-05 | Result objects are created in their intended ownership scope. | Superseded by message 116. |
 | TR-06 | Tasks populate existing objects through weak references.      | Superseded by message 116. |

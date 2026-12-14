@@ -1,4 +1,4 @@
-#include "../../transpiler/dist/src/compiler.h"
+#include "compiler.h"
 #include <stdio.h>
 #include <string.h>
 

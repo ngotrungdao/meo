@@ -1,0 +1,11 @@
+module weak_return_lib;
+
+public class Item {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+
+public alias Selector<T : object> = weak T Function(weak T);
+
+public weak Item select(Item w_item) { return w_item; }
+public weak T keep<T : object>(T w_item) { return w_item; }

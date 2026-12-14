@@ -1,7 +1,7 @@
 #ifndef VO4_PACKAGE_MANIFEST_H
 #define VO4_PACKAGE_MANIFEST_H
 
-#include "vendor/tomlc17/tomlc17.h"
+#include "tomlc17.h"
 
 typedef struct Vo4Manifest {
     toml_result_t document;

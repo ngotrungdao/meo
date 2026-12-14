@@ -415,6 +415,42 @@ void require_concrete(Class *class_type) {
         fail("cannot construct abstract class '%s'", class_type->name.text);
 }
 
+static Binding *lookup_binding(Expression *e);
+
+static Class *weak_result_class(Function *function) {
+    if (function->type != WEAK)
+        return NULL;
+    if (!function->result_class)
+        function->result_class = require_class(function->result_class_name);
+    return function->result_class;
+}
+
+static Function *lookup_result_method(Expression *e) {
+    Function *method = NULL;
+    if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
+        Class *owner = find_class(e->left->token);
+        if (owner)
+            method = resolve_static_method(e, owner);
+        else {
+            StructType *enumeration = find_struct(e->left->token);
+            if (enumeration && enumeration->enum_type)
+                method = resolve_enum_static_method(e, enumeration);
+        }
+    }
+    if (!method) {
+        Type type = hint(e->left);
+        StructType *structure = struct_for_type(type);
+        if (structure)
+            method = resolve_struct_method(e, structure);
+        else {
+            Binding *owner = lookup_binding(e->left);
+            if (owner && owner->class_type && !owner->list_type)
+                method = resolve_method(e, owner);
+        }
+    }
+    return method;
+}
+
 static Binding *lookup_binding(Expression *e) {
     Binding *binding = NULL;
     if (e->kind == VARIABLE) {
@@ -424,6 +460,35 @@ static Binding *lookup_binding(Expression *e) {
             *narrowed = *binding;
             narrowed->class_type = binding->smart_class;
             binding = narrowed;
+        }
+    } else if (e->kind == CALL) {
+        Binding *local = e->left && e->left->kind == VARIABLE ?
+                         find_local(e->left->token.text) : NULL;
+        StructType *callable = struct_for_type(local ? local->type :
+                                               e->left ? hint(e->left) : INVALID);
+        Class *result = NULL;
+        if (callable && callable->callable_type && callable->callable_result == WEAK) {
+            result = callable->callable_result_class;
+        } else if (!callable || !callable->callable_type) {
+            Function *function = find_function_call(e);
+            if (!function)
+                function = infer_generic_call(e, INVALID, 1);
+            if (function && function->type == WEAK)
+                result = weak_result_class(function);
+        }
+        if (result) {
+            binding = allocate(sizeof(*binding));
+            binding->type = WEAK;
+            binding->class_type = result;
+        }
+    } else if (e->kind == METHOD) {
+        Function *method = lookup_result_method(e);
+        if (method && method->generic_template)
+            method = infer_generic_method(e, method, INVALID, 1);
+        if (method && method->type == WEAK) {
+            binding = allocate(sizeof(*binding));
+            binding->type = WEAK;
+            binding->class_type = weak_result_class(method);
         }
     } else if (e->kind == CAST) {
         binding = allocate(sizeof(*binding));
@@ -458,6 +523,34 @@ Binding *object_binding(Expression *e) {
     if (!binding || (!binding->class_type && !binding->list_type))
         fail("expected a managed object reference");
     return binding;
+}
+
+Binding *object_binding_expected(Expression *e, Class *expected) {
+    if (expected && !e->specialization) {
+        if (e->kind == CALL && (!e->left || e->left->kind != VARIABLE ||
+                                !find_local(e->left->token.text)) &&
+            generic_signature(e->token))
+            infer_generic_weak_call(e, expected, 1);
+        else if (e->kind == METHOD) {
+            Function *method = lookup_result_method(e);
+            if (method && method->generic_template)
+                infer_generic_weak_method(e, method, expected, 1);
+        }
+    }
+    return object_binding(e);
+}
+
+Function *resolve_bound_method(Expression *e, Binding **receiver) {
+    if (!e || e->kind != FIELD)
+        return NULL;
+    Binding *owner = lookup_binding(e->left);
+    if (!owner || !owner->class_type || owner->list_type ||
+        find_field(owner->class_type, e->token.text) ||
+        find_static_field(owner->class_type, e->token.text) ||
+        !find_method(owner->class_type, e->token.text))
+        return NULL;
+    *receiver = owner;
+    return resolve_method(e, owner);
 }
 
 Class *reference_class(Token name, int list_type) {
@@ -734,6 +827,8 @@ Type hint(Expression *e) {
                                                 e->left ? hint(e->left) : INVALID);
         if (callable && callable->callable_type) {
             Type result = callable->callable_result;
+            if (result == WEAK)
+                return WEAK;
             return result != VOID && (!local || !local->closure_owner || e->weak_access) ?
                    nullable_type(result) : base_value_type(result);
         }
@@ -778,6 +873,8 @@ int has_fractional_literal(Expression *e) {
 static void validate_parameters(Function *function) {
     if (function->generic_template)
         return;
+    if (function->type == WEAK)
+        weak_result_class(function);
     StructType *result = struct_for_type(base_value_type(function->type));
     if (result && result->exception_type) {
         locate(function->name);
@@ -824,7 +921,8 @@ static void order_classes(void) {
 
 int same_function_signature(Function *method, Function *inherited) {
     Binding *left = method->parameters, *right = inherited->parameters;
-    if (method->type != inherited->type)
+    if (method->type != inherited->type ||
+        (method->type == WEAK && method->result_class != inherited->result_class))
         return 0;
     for (; left && right; left = left->next, right = right->next)
         if (left->type != right->type || left->class_type != right->class_type ||
@@ -956,7 +1054,10 @@ static void validate_structs(void) {
         if (structure->callable_type) {
             Type result = base_value_type(structure->callable_result);
             StructType *result_type = struct_for_type(result);
+            if (structure->callable_result == WEAK && !structure->callable_result_class)
+                structure->callable_result_class = require_class(structure->callable_result_class_name);
             if (structure->callable_result != VOID &&
+                structure->callable_result != WEAK &&
                 (result < INTEGER ||
                  (result > TEXT && !result_type) ||
                  (result_type && result_type->exception_type)))
@@ -1205,6 +1306,11 @@ static void validate_class_members(Class *class_type) {
         if (field_type && field_type->exception_type)
             fail("exception values cannot be stored in fields");
         field->declaring_class = class_type;
+        if (field->type == EMBEDDED && field->class_name.generic_type && !field->list_type) {
+            StructType *signature = find_struct(field->class_name);
+            if (signature && signature->callable_type)
+                field->callable_signature = signature;
+        }
         if ((field->type == WEAK || field->type == EMBEDDED) &&
             !field->class_type && !field->callable_signature)
             field->class_type = reference_class(field->class_name, field->list_type);
@@ -1235,7 +1341,7 @@ static void validate_class_members(Class *class_type) {
         if (field->type == WEAK && field->initializer &&
             !(field->initializer->kind == LITERAL &&
               equal(field->initializer->token.text, "null"))) {
-            Binding *source = object_binding(field->initializer);
+            Binding *source = object_binding_expected(field->initializer, field->class_type);
             if (source->list_type != field->list_type ||
                 (field->list_type ? source->class_type != field->class_type :
                  !source->class_type || !field->class_type ||

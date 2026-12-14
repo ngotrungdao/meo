@@ -133,7 +133,7 @@ try {
     Test-SourceExample '49_exceptions' "42`nInvalid quantity:`n-1`nFinished" @() $null
     Test-SourceExample '50_enums_and_switch' "Working`n2`nPending`nRunning`nDone`nUnknown status" @() $null
     Test-SourceExample '51_static_members' "42`n42`n2" @() $null
-    Test-SourceExample '52_callbacks' "42`n21" @() $null
+    Test-SourceExample '52_callbacks' "42`n21`nOrder: tea`nOrder: tea ready`nMenu: coffee`nMenu: tea`nunavailable`ntrue" @() $null $false @() $true
     Test-SourceExample '64_flags' "true`nfalse`n4`ntrue" @() $null $false @() $true
     Test-SourceExample '68_nested_patterns' "order-42`nHanoi" @() $null $false @() $true
     Test-SourceExample '69_generic_methods' "Item: tea`nQuantity: 3`nPaid: true" @() $null $false @() $true

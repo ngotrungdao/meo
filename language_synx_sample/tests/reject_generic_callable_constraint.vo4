@@ -1,0 +1,4 @@
+alias Transform<T : integer> = T Function(T);
+void main() {
+    Transform<string> s_bad = (string v_value) { return v_value; };
+}

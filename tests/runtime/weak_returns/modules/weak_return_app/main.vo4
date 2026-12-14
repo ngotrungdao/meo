@@ -1,0 +1,19 @@
+module weak_return_app;
+import weak_return_lib as lib;
+
+weak lib.Item select(lib.Item w_item) { return lib.select(w_item); }
+
+void main() {
+    lib.Item w_expired;
+    {
+        lib.Item s_item = new lib.Item(`module ${42}`);
+        lib.Item w_selected = lib.select(s_item);
+        lib.Item w_generic = lib.keep(s_item);
+        lib.Selector<lib.Item> v_select = select;
+        print(w_selected?.v_name == "module 42");
+        print(w_generic?.v_name == "module 42");
+        print(v_select(s_item)?.v_name == "module 42");
+        w_expired = w_selected;
+    }
+    print(w_expired == null);
+}

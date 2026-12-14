@@ -1,0 +1,9 @@
+#ifndef VO4_EMIT_C_MAP_H
+#define VO4_EMIT_C_MAP_H
+
+#include "compiler_internal.h"
+
+const char *emit_c_map_entry_type(MapType *type);
+void emit_c_map_type(FILE *output, int *temporary_id, MapType *type);
+
+#endif

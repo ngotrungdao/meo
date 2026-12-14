@@ -1,20 +1,66 @@
-alias Transform = int64 Function(int64);
+alias Transform<T : value> = T Function(T);
 
 int64 increment(int64 v_value) {
     return v_value + 1;
 }
 
-int64 apply(Transform v_transform, int64 v_value) {
+int64 apply(Transform<int64> v_transform, int64 v_value) {
     return v_transform(v_value) ?? -1;
+}
+
+weak T observe<T : object>(T w_value) {
+    return w_value;
+}
+
+class Labels {
+    static string apply(Transform<string> v_transform, string v_value) {
+        return v_transform(v_value) ?? "unavailable";
+    }
+}
+
+class Menu {
+    string v_prefix;
+
+    constructor(string v_prefix) { this.v_prefix = v_prefix; }
+
+    string format(string v_name) {
+        return `${this?.v_prefix ?? ""}${v_name}`;
+    }
 }
 
 void main() {
     print(apply(increment, 41));
 
     int64 v_factor = 3;
-    Transform s_multiply = (int64 v_value) {
+    Transform<int64> s_multiply = (int64 v_value) {
         return v_value x v_factor;
     };
     v_factor = 10;
     print(apply(s_multiply, 7));
+
+    string v_prefix = "Order: ";
+    Transform<string> s_label = (string v_value) {
+        return `${v_prefix}${v_value}`;
+    };
+    print(Labels.apply(s_label, "tea"));
+
+    Transform<string> s_order = (string v_name) {
+        Transform<string> s_decorate = (string v_status) {
+            return `${v_prefix}${v_name} ${v_status}`;
+        };
+        return s_decorate("ready");
+    };
+    print(s_order("tea"));
+
+    Transform<string> v_formatter;
+    Menu w_observed;
+    {
+        Menu s_menu = new Menu("Menu: ");
+        v_formatter = s_menu.format;
+        w_observed = observe(s_menu);
+        print(Labels.apply(v_formatter, "coffee"));
+        print(w_observed?.format("tea") ?? "unavailable");
+    }
+    print(Labels.apply(v_formatter, "tea"));
+    print(w_observed == null);
 }

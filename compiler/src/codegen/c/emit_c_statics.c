@@ -1,0 +1,147 @@
+#include "emit_c_statics.h"
+#include "emit_c_names.h"
+#include "emit_c_types.h"
+#include "emit_c_values.h"
+
+static const char *static_field_symbol(Binding *field) {
+    return emit_c_format("%s_%s", emit_c_symbol("vo_static_", field->declaring_class->name),
+                  emit_c_name("", field->name));
+}
+
+const char *emit_c_static_field_getter(Binding *field) {
+    return emit_c_format("%s_%s", emit_c_symbol("vo_get_static_", field->declaring_class->name),
+                  emit_c_name("", field->name));
+}
+
+static const char *static_field_state(Binding *field) {
+    return emit_c_format("%s_state", static_field_symbol(field));
+}
+
+static const char *static_field_owner(Binding *field) {
+    return emit_c_format("%s_owner", static_field_symbol(field));
+}
+
+static const char *static_field_storage_type(Binding *field) {
+    if (field->type == OBJECT && field->list_type < 0)
+        return "VoValueMap *";
+    if (field->type == OBJECT && field->list_type)
+        return "VoEmbeddedList *";
+    if (field->type == OBJECT)
+        return "VoObject *";
+    return emit_c_type(field->type);
+}
+
+void emit_c_static_declarations(EmitCContext *ctx) {
+    for (Class *class_type = classes; class_type; class_type = class_type->next) {
+        for (Binding *field = class_type->static_fields; field; field = field->next) {
+            const char *storage = static_field_storage_type(field);
+            fprintf(ctx->output, "static %s %s;\n"
+                            "static uint8_t %s;\n"
+                            "static %s *%s(void);\n",
+                    storage, static_field_symbol(field), static_field_state(field),
+                    storage, emit_c_static_field_getter(field));
+            if (field->type == OBJECT || field->type == WEAK || emit_c_managed_value(field->type))
+                fprintf(ctx->output, "static VoOwner %s;\n", static_field_owner(field));
+        }
+    }
+    fputc('\n', ctx->output);
+}
+
+void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
+    const char *storage = static_field_symbol(field);
+    const char *state = static_field_state(field);
+    const char *owner = static_field_owner(field);
+    fprintf(ctx->output, "static %s *%s(void) {\n"
+                    "    if (%s == 2) return &%s;\n"
+                    "    if (%s) {\n"
+    "        if (%s == 1)\n"
+    "            fputs(\"VO4 static property initialization cycle: %s.%s\\n\", stderr);\n"
+    "        else\n"
+    "            fputs(\"VO4 static property initialization previously failed: %s.%s\\n\", stderr);\n"
+                    "        vo_cleanup_and_exit();\n"
+                    "    }\n"
+                    "    %s = 1;\n"
+                    "    VoOwner *vo_static_boundary = vo_owners;\n"
+                    "    VoExceptionFrame vo_static_exception;\n"
+                    "    vo_exception_frame_push(&vo_static_exception, vo_static_boundary);\n"
+                    "    if (setjmp(vo_static_exception.target) != 0) {\n"
+                    "        %s = 3;\n"
+                    "        vo_exception_frame_pop(&vo_static_exception);\n"
+                    "        vo_exception_forward();\n"
+                    "        abort();\n"
+                    "    }\n",
+            static_field_storage_type(field), emit_c_static_field_getter(field),
+            state, storage, state, state, field->declaring_class->name.text, field->name,
+            field->declaring_class->name.text, field->name, state, state);
+
+    if (field->type == OBJECT) {
+        Expression *initial = field->initializer;
+        if (field->list_type && initial->arguments)
+            fail("this constructor expects no arguments");
+        const char *object = emit_c_format("vo_static_object_%u", (unsigned)++ctx->temporary_id);
+        const char *constructor_scope = emit_c_lowering_cleanup_mark(ctx);
+        fprintf(ctx->output, "    VoOwner vo_static_staged_owner;\n");
+        if (field->list_type < 0) {
+            fprintf(ctx->output, "    VoValueMap *%s = vo_map_new_owner(&vo_static_staged_owner, &vo_map_type_%d);\n",
+                    object, -field->list_type);
+        } else if (field->list_type >= LIST_WEAK) {
+            fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_stored(&vo_static_staged_owner, %s);\n",
+                    object, emit_c_lowering_list_storage_arguments(field->list_type));
+        } else if (field->list_type) {
+            fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_owner(&vo_static_staged_owner, &%s_type);\n",
+                    object, emit_c_symbol("vo_class_", field->class_type->name));
+        } else {
+            Class *actual = reference_class(initial->token, initial->list_type);
+            fprintf(ctx->output, "    VoObject *%s = vo_new_owner(&vo_static_staged_owner, &%s_type);\n",
+                    object, emit_c_symbol("vo_class_", actual->name));
+            emit_c_lowering_class_field_defaults(ctx, actual, emit_c_format("((%s *)%s)",
+                                     emit_c_symbol("vo_class_", actual->name), object));
+            if (actual->constructor) {
+                const char *arguments = emit_c_lowering_constructor_arguments(ctx, actual, 0, initial->arguments);
+                emit_c_lowering_call_constructor(ctx, actual, emit_c_format("(%s *)%s", emit_c_symbol("vo_class_", actual->name), object),
+                                 arguments);
+            } else if (initial->arguments) {
+                fail("this constructor expects no arguments");
+            }
+        }
+        fprintf(ctx->output, "    %s = %s;\n"
+                        "    vo_disarm_owner(&vo_static_staged_owner);\n"
+                        "    vo_track_static_owner(&%s, (VoObject *)%s);\n",
+                storage, object, owner, object);
+        emit_c_lowering_cleanup_to(ctx, constructor_scope);
+    } else {
+        if (field->type == WEAK) {
+            fprintf(ctx->output, "    vo_track_static_weak(&%s, &%s);\n", owner, storage);
+        } else if (base_value_type(field->type) == TEXT) {
+            fprintf(ctx->output, "    vo_track_static_text(&%s, &(%s));\n", owner,
+                    emit_c_text_slot(storage, field->type));
+        } else if (emit_c_managed_struct(field->type)) {
+            fprintf(ctx->output, "    vo_track_static_value(&%s, &%s, %s, %s);\n", owner, storage,
+                    emit_c_struct_helper(field->type, "vo_struct_drop_"),
+                    emit_c_struct_weak_visitor(field->type));
+        }
+
+        if (field->initializer) {
+            const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+            if (field->type == WEAK) {
+                const char *initial = emit_c_lowering_acquire_weak(ctx, field->initializer, field->class_type,
+                                                   field->list_type);
+                fprintf(ctx->output, "    %s = %s;\n", storage, initial);
+            } else {
+                Value initial = emit_c_lowering_expect(ctx, field->initializer, field->type);
+                fprintf(ctx->output, "    %s = %s;\n", storage,
+                        emit_c_lowering_storage_code(initial, field->type, 1));
+            }
+            emit_c_lowering_cleanup_to(ctx, boundary);
+        } else if (emit_c_value_default(field->type)) {
+            fprintf(ctx->output, "    %s = %s;\n", storage, emit_c_value_default(field->type));
+        }
+    }
+
+    fprintf(ctx->output, "    %s = 2;\n"
+                    "    vo_exception_frame_pop(&vo_static_exception);\n"
+                    "    return &%s;\n"
+                    "}\n\n",
+            state, storage);
+}
+

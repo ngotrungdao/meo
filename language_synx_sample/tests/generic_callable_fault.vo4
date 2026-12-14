@@ -1,0 +1,13 @@
+alias Transform<T : value> = T Function(T);
+struct Label { string v_text; }
+class Registry { static Transform<Label> v_callback; }
+void main() {
+    Label v_prefix = Label(`label ${123}: `);
+    Transform<Label> s_callback = (Label v_item) {
+        return Label(`${v_prefix.v_text}${v_item.v_text}`);
+    };
+    Registry.v_callback = s_callback;
+    Transform<Label> v_callback = Registry.v_callback;
+    Label v_value = v_callback(Label("tea")) ?? Label("missing");
+    int64 v_fault = 1 : 0;
+}

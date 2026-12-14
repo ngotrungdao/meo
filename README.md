@@ -4,7 +4,7 @@ VO4 is an experimental programming language. The compiler is written in C and tr
 
 ## Current implementation status
 
-The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, and a subset of generics. Examples and tests under `language_synx_sample/` show the implemented surface.
+The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, and a subset of generics. Examples under `language_synx_sample/` and tests under `language_synx_sample/tests/` and `tests/` show the implemented surface.
 
 The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented for Windows x64 with the bundled TCC backend. Coroutines and tasks, isolates and channels, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](language-design-v1-corrected.md#16-implementation-roadmap) and [syntax decisions](syntax_design_decision.md).
 
@@ -33,18 +33,34 @@ The allocation-probe tests track live allocation blocks and requested bytes, rej
 Provide a Windows TinyCC distribution under the repository's `tiny/` directory. The build expects `tcc.exe`, `libtcc.dll`, `include/`, `lib/`, and `COPYING` there.
 
 ```powershell
-& .\transpiler\dist\src\build.ps1
+& .\scripts\build.ps1
 & .\transpiler\dist\executable\vo4c.exe .\language_synx_sample\23_string_operations\main.vo4
-& .\language_synx_sample\tests\run.ps1
+& .\tests\harness\run.ps1
 ```
 
-The regression suite includes a deterministic, five-seed lifetime stress test and sweeps all 2,309 allocation points it exercises. For optional use-after-free checks, run `.\language_synx_sample\tests\run_asan_tests.ps1` after building VO4. It runs the same stress case and ownership/cleanup fixtures with MSVC AddressSanitizer, only to instrument generated C in temporary test executables; the VO4 compiler and normal executable pipeline continue to use TinyCC exclusively.
+The regression suite includes a deterministic, five-seed lifetime stress test and sweeps the allocation points it exercises. For optional use-after-free checks, run `.\tests\harness\run_asan_tests.ps1` after building VO4. It runs the same stress case and ownership/cleanup fixtures with MSVC AddressSanitizer, only to instrument generated C in temporary test executables; the VO4 compiler and normal executable pipeline continue to use TinyCC exclusively.
+
+For a focused run of named runtime cases, including their configured allocation-failure sweeps:
+
+```powershell
+& .\tests\harness\run.ps1 -TestCase @('weak_returns', 'weak_returns_fault')
+```
+
+Case names are the `Name` entries in the runner. Focused runs also self-test allocation accounting, but do not run the separate rejection, compiler-probe, example, or integration suites. Omitting `-TestCase` runs the full suite.
+The previous `language_synx_sample\tests\run.ps1` and `run_asan_tests.ps1` commands remain available as compatibility wrappers. Most fixtures and individual test suites remain under `language_synx_sample\tests`; weak-return fixtures are under `tests\runtime\weak_returns`, and weak-reference lifetime and cleanup fixtures are under `tests\runtime\weak_lifetime`.
 
 The ASan lane enables `VO4_RUNTIME_VALIDATE`, which checks weak-reference counts against live weak locals, inherited object fields, and weak collection entries at stable statement boundaries. These debug checks and their type visitors are excluded from normal generated executables.
 
 The ASan lane also includes negative self-tests that intentionally duplicate a tracked weak slot or add an unmatched weak retain and require the exact-count validator to reject both.
 
 The compiler and its bundled local backend are built under `transpiler/dist/executable/`. The sample executable is written beside its source.
+The previous `transpiler\dist\src\build.ps1` command remains available as a compatibility wrapper.
+
+### Compiler layout
+
+The [compiler](compiler) contains its API in `include`, implementation in `src`, and emitted runtime in `runtime`. Under `src`, `driver` handles the command line and package builds; `compiler.c` coordinates modules, allocation, and diagnostics; `frontend` and `sema` handle language input and validation; and `codegen/c` lowers programs to C, including ownership cleanup and generic specialization. C code generation has separate units for strings, methods, operators, built-in operations, callables and closures, assignments, statements and exception cleanup, static properties, generic inference, dispatch, classes, structs, map types, collection operations, switches, runtime fragments, and shared naming, literal, type, and value helpers. Lowering passes an emitter context between units; the existing inference callback still accesses the compiler-wide context, so this does not make the compiler reentrant. The compiler build and cleanup probes share the codegen source list in `scripts/compiler_codegen_sources.ps1`. Build and Unicode generation scripts are in [scripts](scripts), and vendored dependencies are in [third_party](third_party).
+
+The [runtime fragments](compiler/runtime) are C source embedded into generated programs, not a separately linked runtime library. The emitter lowers function bodies before emitting declarations and interface type-match tables because lowering can discover more generic specializations. Keep that ordering and the existing runtime fragment order when reorganizing the emitter.
 
 ## Recent examples
 
@@ -55,7 +71,7 @@ These examples cover the newer implemented features. Unless noted otherwise, out
 | [49_exceptions](language_synx_sample/49_exceptions/main.vo4) | Throw, typed catch, and finally | `42`, `Invalid quantity:`, `-1`, `Finished` |
 | [50_enums_and_switch](language_synx_sample/50_enums_and_switch/main.vo4) | Enums, exhaustive switch, iteration, and checked conversion | `Working`, `2`, `Pending`, `Running`, `Done`, `Unknown status` |
 | [51_static_members](language_synx_sample/51_static_members/main.vo4) | Static methods, values, and strong roots | `42`, `42`, `2` |
-| [52_callbacks](language_synx_sample/52_callbacks/main.vo4) | Function references and value-capturing closures | `42`, `21` |
+| [52_callbacks](language_synx_sample/52_callbacks/main.vo4) | Generic callable aliases, nested closures, weak bound methods, and weak returns | `42`, `21`, `Order: tea`, `Order: tea ready`, `Menu: coffee`, `Menu: tea`, `unavailable`, `true` |
 | [53_local_packages](language_synx_sample/53_local_packages/app/src/demo/main.vo4) | Application and local library dependency | `42` |
 | [54_native_interop](language_synx_sample/54_native_interop/main.vo4) | C strings, checked C types, buffers, pointers, and resource cleanup | `5`, `6`, `true`, `9`, `2`, `42`, `7`, `0`, `false`, `0` |
 | [55_native_package](language_synx_sample/55_native_package/app/src/nativeapp/main.vo4) | Package dependency with a precompiled native library | `42` |

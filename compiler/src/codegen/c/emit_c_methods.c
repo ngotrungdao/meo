@@ -1,0 +1,317 @@
+#include "emit_c_methods.h"
+#include "emit_c_builtin.h"
+#include "emit_c_callable.h"
+#include "emit_c_closure.h"
+#include "emit_c_literals.h"
+#include "emit_c_names.h"
+#include "emit_c_strings.h"
+#include "emit_c_types.h"
+#include "emit_c_values.h"
+#include <string.h>
+
+static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *structure, Type expected) {
+    Function *method = resolve_struct_method(e, structure);
+    if (method->generic_template)
+        method = infer_generic_method(e, method, expected, 1);
+    if (emit_c_lowering_is_struct_this(e->left) && ctx->current_function == current_struct->constructor)
+        fail("constructor 'this' cannot call instance methods");
+    Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
+    const char *scope = emit_c_lowering_cleanup_mark(ctx);
+    const char *receiver;
+    if (method->mutates_receiver) {
+        const char *place = emit_c_lowering_struct_place(ctx, e->left, 1);
+        receiver = emit_c_format("vo_struct_address_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    %s *%s = &%s;\n", emit_c_type(structure->type), receiver, place);
+    } else {
+        Value snapshot = emit_c_lowering_is_struct_this(e->left) ? emit_c_lowering_read_storage(ctx, structure->type, emit_c_lowering_struct_this_code(ctx)) :
+                         emit_c_lowering_expect(ctx, e->left, structure->type);
+        receiver = emit_c_lowering_temporary(ctx, snapshot).code;
+    }
+    const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, receiver);
+    const char *call = emit_c_format("%s(%s)", emit_c_function_name(method), arguments);
+    if (method->type == VOID) {
+        fprintf(ctx->output, "    %s;\n", call);
+        emit_c_lowering_cleanup_to(ctx, scope);
+        return (Value){"(void)0", VOID};
+    }
+    Value result;
+    if (method->type == WEAK) {
+        fprintf(ctx->output, "    %s = %s;\n", weak_result.code, call);
+        result = weak_result;
+    } else {
+        result = emit_c_lowering_temporary(ctx, (Value){call, method->type});
+    }
+    emit_c_lowering_cleanup_to(ctx, scope);
+    return emit_c_lowering_owned_result(ctx, result, NULL);
+}
+
+static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructType *enumeration) {
+    Function *method = resolve_enum_static_method(e, enumeration);
+    if (method) {
+        Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
+        const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+        const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, "");
+        const char *call = emit_c_format("%s(%s)", emit_c_function_name(method), arguments);
+        Value result = {call, method->type};
+        if (method->type == VOID) {
+            fprintf(ctx->output, "    %s;\n", call);
+            result.code = "(void)0";
+        } else if (method->type == WEAK) {
+            fprintf(ctx->output, "    %s = %s;\n", weak_result.code, call);
+            result = weak_result;
+        } else {
+            result = emit_c_lowering_temporary(ctx, result);
+        }
+        emit_c_lowering_cleanup_to(ctx, boundary);
+        return emit_c_lowering_owned_result(ctx, result, NULL);
+    }
+
+    if (equal(e->token.text, "count")) {
+        if (e->arguments)
+            fail("enum count expects no arguments");
+        unsigned count = 0;
+        for (EnumMember *member = enumeration->enum_members; member; member = member->next)
+            count++;
+        return (Value){emit_c_format("INT64_C(%u)", count), INTEGER};
+    }
+
+    if (!equal(e->token.text, "fromInt64") && !equal(e->token.text, "tryFromInt64"))
+        fail("enum '%s' has no static method '%s'", enumeration->name.text, e->token.text);
+    if (!e->arguments || e->arguments->next || e->arguments->argument_label)
+        fail("enum conversion expects one positional int64 argument");
+
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
+    const char *valid = emit_c_enum_valid_expression(enumeration, source.code);
+    if (equal(e->token.text, "fromInt64")) {
+        Token error_name = {NAME, "EnumConversionError", 0, NULL, NULL, NULL, NULL};
+        StructType *error = find_struct(error_name);
+        if (!error || !error->exception_type)
+            fail("missing built-in EnumConversionError type");
+        fprintf(ctx->output, "    if (!(%s)) %s((%s){0}, %s, %d);\n",
+                valid, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+                emit_c_quoted_source_path(e->token.path), e->token.line);
+        Value result = emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("(%s)(%s)", emit_c_type(enumeration->type), source.code), enumeration->type
+        });
+        emit_c_lowering_cleanup_to(ctx, boundary);
+        return result;
+    }
+
+    Type nullable_enum = nullable_type(enumeration->type);
+    const char *slot = emit_c_format("vo_enum_conversion_%u", (unsigned)++ctx->temporary_id);
+    fprintf(ctx->output, "    %s %s = {%s, (%s)(%s)};\n",
+            emit_c_type(nullable_enum), slot, valid, emit_c_type(enumeration->type), source.code);
+    Value result = emit_c_unpack_storage((Value){slot, nullable_enum}, NULL);
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    return result;
+}
+
+static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *class_type, Type expected) {
+    Function *method = resolve_static_method(e, class_type);
+    if (method->generic_template)
+        method = infer_generic_method(e, method, expected, 1);
+    Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, "");
+    const char *call = emit_c_format("%s(%s)", emit_c_function_name(method), arguments);
+    Value result = {call, method->type};
+    if (method->type == VOID) {
+        fprintf(ctx->output, "    %s;\n", call);
+        result.code = "(void)0";
+    } else if (method->type == WEAK) {
+        fprintf(ctx->output, "    %s = %s;\n", weak_result.code, call);
+        result = weak_result;
+    } else {
+        result = emit_c_lowering_temporary(ctx, result);
+    }
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    ctx->this_live = 0;
+    return emit_c_lowering_owned_result(ctx, result, NULL);
+}
+
+static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver, Type expected) {
+    Function *method = resolve_method(e, receiver);
+    if (method->generic_template)
+        method = infer_generic_method(e, method, expected, 1);
+    const char *result = NULL, *present = NULL;
+    if (method->type != VOID) {
+        result = emit_c_format("vo_method_result_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    %s %s = {0};\n", emit_c_type(method->type), result);
+        if (method->type == WEAK)
+            emit_c_lowering_track_weak(ctx, result);
+        if (e->weak_access && method->type != WEAK) {
+            present = emit_c_format("vo_method_present_%d", ++ctx->temporary_id);
+            fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
+        }
+    }
+    const char *outer = emit_c_lowering_cleanup_mark(ctx);
+    const char *handle = emit_c_lowering_acquire_weak(ctx, e->left, receiver->class_type, 0);
+    Value held = emit_c_lowering_temporary(ctx, (Value){handle, WEAK});
+    emit_c_lowering_track_weak(ctx, held.code);
+    if (e->weak_access)
+        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
+    const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
+    const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, held.code);
+    if (e->weak_access)
+        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
+    if (present)
+        fprintf(ctx->output, "    %s = 1;\n", present);
+    if (result)
+        fprintf(ctx->output, "    %s = ", result);
+    else
+        fputs("    ", ctx->output);
+    fprintf(ctx->output, "%s(%s);\n",
+            method->virtual_root ? emit_c_dispatch_name(method->virtual_root) : emit_c_function_name(method),
+            arguments);
+    if (e->weak_access)
+        fputs("    }\n", ctx->output);
+    emit_c_lowering_cleanup_to(ctx, argument_scope);
+    if (e->weak_access)
+        fputs("    }\n", ctx->output);
+    emit_c_lowering_cleanup_to(ctx, outer);
+    ctx->this_live = 0;
+    return emit_c_lowering_owned_result(ctx, (Value){result ? result : "(void)0", method->type}, present);
+}
+
+Value emit_c_lower_index(EmitCContext *ctx, Expression *e) {
+    Binding *binding = resolve_list_receiver(e);
+    if (binding->list_type == LIST_UTF8_DECODER || binding->list_type == LIST_CHILD_PROCESS ||
+        binding->list_type == LIST_NATIVE_RESOURCE || binding->list_type == LIST_NATIVE_BUFFER)
+        return emit_c_builtin_receiver(ctx, e, binding);
+    return emit_c_lowering_collection_operation(ctx, e, binding);
+}
+
+Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type result_context) {
+    if (equal(e->token.text, "create") && e->left->kind == FIELD) {
+        Binding *field = resolve_field(e->left);
+        if (field->callable_signature) {
+            if (e->type_arguments)
+                fail("method '%s' is not generic", e->token.text);
+            return emit_c_lower_embedded_closure_create(ctx, e, field);
+        }
+    }
+    if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
+        Class *class_type = find_class(e->left->token);
+        if (class_type)
+            return lower_class_static_method(ctx, e, class_type, result_context);
+        StructType *enumeration = find_struct(e->left->token);
+        if (enumeration && enumeration->enum_type) {
+            if (e->type_arguments)
+                fail("method '%s' is not generic", e->token.text);
+            return lower_enum_static_method(ctx, e, enumeration);
+        }
+    }
+    Type receiver_type = hint(e->left);
+    if (receiver_type == TEXT) {
+        if (e->type_arguments)
+            fail("method '%s' is not generic", e->token.text);
+        return emit_c_lower_string_method(ctx, e);
+    }
+    if ((receiver_type == INTEGER || receiver_type == FLOAT || receiver_type == FLOAT32 ||
+         receiver_type == BOOL || receiver_type == INVALID) &&
+        (equal(e->token.text, "toFloat64") || equal(e->token.text, "toFloat32") ||
+         equal(e->token.text, "tryToFloat32") || equal(e->token.text, "toInt64") ||
+         equal(e->token.text, "tryToInt64") || equal(e->token.text, "toString"))) {
+        if (e->type_arguments)
+            fail("method '%s' is not generic", e->token.text);
+        if (e->weak_access || e->arguments)
+            fail("numeric conversion '%s' uses '.' and takes no arguments", e->token.text);
+        if (equal(e->token.text, "toString")) {
+            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_lower(ctx, e->left, INVALID));
+            if (emit_c_lowering_nullable(receiver) || (receiver.type != INTEGER && receiver.type != FLOAT &&
+                                       receiver.type != FLOAT32 && receiver.type != BOOL))
+                fail("toString requires a non-null numeric or bool value");
+            Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+            if (receiver.type == INTEGER)
+                fprintf(ctx->output, "    vo_string_append_int(&%s, %s);\n", result.code, receiver.code);
+            else if (receiver.type == BOOL)
+                fprintf(ctx->output, "    vo_string_append(&%s, vo_string_literal(%s ? \"true\" : \"false\"));\n",
+                        result.code, receiver.code);
+            else
+                fprintf(ctx->output, "    vo_string_append_float(&%s, %s, %d);\n", result.code,
+                        receiver.code, receiver.type == FLOAT32 ? 9 : 17);
+            return result;
+        }
+        if (equal(e->token.text, "toFloat64")) {
+            Type source = receiver_type == FLOAT32 ? FLOAT32 : INTEGER;
+            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
+            return emit_c_lowering_temporary(ctx, (Value){source == INTEGER ?
+                emit_c_format("vo_int64_to_float64(%s)", receiver.code) :
+                emit_c_format("(double)%s", receiver.code), FLOAT});
+        }
+        if (equal(e->token.text, "toFloat32") &&
+            (receiver_type == INTEGER || (receiver_type == INVALID && !has_fractional_literal(e->left)))) {
+            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, INTEGER));
+            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_int64_to_float32(%s)", receiver.code), FLOAT32});
+        }
+        int to_float = equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32");
+        Type source = !to_float && receiver_type == FLOAT32 ? FLOAT32 : FLOAT;
+        Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
+        const char *present = emit_c_format("vo_conversion_present_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
+        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s, &%s)",
+            to_float ? "vo_float64_try_float32" : "vo_float64_try_int64",
+            receiver.code, present), to_float ? FLOAT32 : INTEGER});
+        if (equal(e->token.text, "tryToFloat32") || equal(e->token.text, "tryToInt64"))
+            result.present = present;
+        else
+            emit_c_conversion_failure(ctx, e, present);
+        return result;
+    }
+    StructType *structure = struct_for_type(receiver_type);
+    if (structure && structure->enum_type) {
+        if (e->type_arguments)
+            fail("method '%s' is not generic", e->token.text);
+        for (Function *method = structure->methods; method; method = method->next) {
+            if (!method->static_method && equal(method->name.text, e->token.text))
+                return lower_struct_method(ctx, e, structure, result_context);
+        }
+        if (structure->flags_type && equal(e->token.text, "has")) {
+            if (e->weak_access || !e->arguments || e->arguments->next ||
+                e->arguments->argument_label)
+                fail("flags has expects one positional flags argument");
+            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, structure->type));
+            Value requested = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, structure->type));
+            return (Value){emit_c_format("((%s & %s) == %s)",
+                                  receiver.code, requested.code, requested.code), BOOL};
+        }
+        if (e->weak_access || e->arguments)
+            fail("enum value methods do not accept weak access or arguments");
+        Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, structure->type));
+        if (equal(e->token.text, "toInt64")) {
+            if (emit_c_enum_backing_unsigned(structure->enum_backing))
+                fprintf(ctx->output, "    if ((uint64_t)%s > (uint64_t)INT64_MAX) {\n"
+                                "        fputs(\"VO4 enum value does not fit int64\\n\", stderr);\n"
+                                "        vo_cleanup_and_exit();\n"
+                                "    }\n", receiver.code);
+            return (Value){emit_c_format("(int64_t)%s", receiver.code), INTEGER};
+        }
+        if (equal(e->token.text, "name")) {
+            if (structure->flags_type)
+                fail("flags values do not support name()");
+            const char *name = emit_c_format("vo_enum_name_%s_%u",
+                                      emit_c_name("", structure->name.text), (unsigned)++ctx->temporary_id);
+            fprintf(ctx->output, "    const char *%s = NULL;\n", name);
+            for (EnumMember *member = structure->enum_members; member; member = member->next) {
+                fprintf(ctx->output, "    if ((%s) == %s) %s = %s;\n",
+                        receiver.code, emit_c_enum_member(structure, member), name,
+                        emit_c_quoted_text(member->name.text,
+                                    member->name.text + strlen(member->name.text)));
+            }
+            fprintf(ctx->output, "    if (!%s) {\n"
+                            "        fputs(\"VO4 invalid enum value for %s\\n\", stderr);\n"
+                            "        vo_cleanup_and_exit();\n"
+                            "    }\n", name, structure->name.text);
+            return emit_c_lowering_text_temporary(ctx, emit_c_format("vo_string_literal(%s)", name), NULL);
+        }
+        fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);
+    }
+    if (structure)
+        return lower_struct_method(ctx, e, structure, result_context);
+    Binding *receiver = object_binding(e->left);
+    if (receiver->list_type && e->type_arguments)
+        fail("method '%s' is not generic", e->token.text);
+    return receiver->list_type ? emit_c_lower_index(ctx, e) : lower_method(ctx, e, receiver, result_context);
+}
+
