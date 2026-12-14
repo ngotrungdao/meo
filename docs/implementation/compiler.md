@@ -70,7 +70,8 @@ loading, native validation, generated-file publication, and backend invocation
 live under the Linux host implementation.
 
 The existing target descriptions identify OS, CPU, ABI, executable image format
-and suffix, and select native-library and object inspection. The host build
+and suffix, and select native-library and object inspection and native executable
+verification where implemented. The host build
 chooses its current target; there is no target selector or cross-compilation
 support yet. Toolchain descriptions centralize C-backend discovery, C standard
 selection, ordinary executable and header commands, and Windows runtime file
@@ -91,8 +92,9 @@ need further separation.
    described; native-link commands and SDK integration remain.
 5. Move native-format logic behind those boundaries, preserving static-provider
    verification and normal Linux shared-library behavior. **In progress:**
-   library and object inspection are routed through targets; Linux executable
-   provider verification still lives in its existing host linking flow.
+   library and object inspection and Linux executable provider and dependency
+   verification are routed through targets; witness creation and native-link
+   orchestration remain in the Linux host linking flow.
 6. Add new targets one at a time, with their SDK, runtime profile, and hardware
    or emulator tests. **Deferred** until the existing-target refactor is ready.
 

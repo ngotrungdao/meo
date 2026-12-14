@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "host/linux/native_linux_libraries.h"
 #include "native/elf-x64/native_linux_origin.h"
+#include "target/target.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -18,6 +19,7 @@ static unsigned allocations, opens, closes, reads, forks, waits, fail_at;
 static const char *failure;
 static FILE *memory_stream;
 static char **memory_text;
+static unsigned marks, provider_checks, dependency_checks;
 
 static void track_pointer(void *pointer) {
     if (!pointer)
@@ -90,10 +92,38 @@ static int probe_fclose(FILE *file) {
 
 static int probe_mark(const unsigned char *data, size_t size, NativeSymbol *symbols,
                       const char *prefix, unsigned char **result, size_t *result_size) {
+    ++marks;
+    if (!strcmp(failure, "mark"))
+        return 0;
     int ok = native_mark_linux_origins(data, size, symbols, prefix, result, result_size);
     if (ok)
         track_pointer(*result);
     return ok;
+}
+
+static int probe_verify_providers(const unsigned char *data, size_t size,
+                                  const unsigned char *marker, size_t count) {
+    ++provider_checks;
+    if (!strcmp(failure, "providers"))
+        return 0;
+    return native_verify_linux_origins(data, size, marker, count);
+}
+
+static int probe_verify_dependencies(const unsigned char *data, size_t size,
+                                     const char *const *required, size_t count) {
+    ++dependency_checks;
+    if (!strcmp(failure, "dependencies"))
+        return 0;
+    return native_verify_linux_needed(data, size, required, count);
+}
+
+static const Vo4Target *probe_target(void) {
+    static Vo4Target target;
+    target = *vo4_current_target();
+    target.mark_static_providers = strcmp(failure, "missing-mark") ? probe_mark : NULL;
+    target.verify_static_providers = strcmp(failure, "missing-providers") ? probe_verify_providers : NULL;
+    target.verify_dynamic_dependencies = strcmp(failure, "missing-dependencies") ? probe_verify_dependencies : NULL;
+    return &target;
 }
 
 static int probe_seal(const unsigned char *data, size_t size) {
@@ -201,7 +231,7 @@ static int probe_rmdir(const char *path) {
 #define free probe_free
 #define open_memstream probe_open_memstream
 #define fclose probe_fclose
-#define native_mark_linux_origins probe_mark
+#define vo4_current_target probe_target
 #define vo4_seal_linux_buffer probe_seal
 #define open probe_open
 #define close probe_close
@@ -223,7 +253,7 @@ static int probe_rmdir(const char *path) {
 #undef close
 #undef open
 #undef vo4_seal_linux_buffer
-#undef native_mark_linux_origins
+#undef vo4_current_target
 #undef fclose
 #undef open_memstream
 #undef free
@@ -243,6 +273,10 @@ int main(int argc, char **argv) {
     failure = argv[4];
     fail_at = (unsigned)strtoul(argv[5], NULL, 10);
     int ok = vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
+    if (ok && (marks != 1 || provider_checks != 1 || dependency_checks != 1)) {
+        fputs("native target verification callbacks were not called\n", stderr);
+        return 98;
+    }
     int released = vo4_release_linux_snapshots(snapshots);
     int closed = fclose(symbols);
     if (!released || closed)

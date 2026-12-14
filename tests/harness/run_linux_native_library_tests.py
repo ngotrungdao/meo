@@ -80,6 +80,7 @@ def main():
         run(tcc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_library_probe.c",
             ROOT / "compiler" / "src" / "driver" / "target" / "linux_x64.c",
+            ROOT / "compiler" / "src" / "driver" / "native" / "elf-x64" / "native_linux_origin.c",
             ROOT / "compiler" / "src" / "driver" / "native" / "elf-x64" / "native_header_object.c")
         succeeded, attempts = map(int, run(probe, good, 0, "none").stdout.split())
         if not succeeded or not attempts:
@@ -161,6 +162,7 @@ def main():
             driver / "native" / "elf-x64" / "native_linux_shared.c",
             driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c",
             driver / "native" / "elf-x64" / "native_elf_object.c", driver / "target" / "linux_x64.c",
+            driver / "native" / "elf-x64" / "native_linux_origin.c",
             driver / "native" / "elf-x64" / "native_header_object.c")
         caller, linked = root / "snapshot-caller.c", root / "snapshot-linked"
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\nint other(void);\n"
@@ -237,6 +239,13 @@ def main():
                     raise RuntimeError(f"Native link {kind} failure {attempt} was not propagated")
                 if not result.stderr:
                     raise RuntimeError(f"Native link {kind} failure {attempt} was not reported")
+        for kind in ("missing-mark", "missing-providers", "missing-dependencies",
+                     "mark", "providers", "dependencies"):
+            result = run(failure_probe, caller, good, linked, kind, 0)
+            if int(result.stdout.split()[0]) or not result.stderr:
+                raise RuntimeError(f"Native target {kind} failure was not reported")
+            if list(tmp.iterdir()):
+                raise RuntimeError(f"Native target {kind} failure left temporary files")
         run(link_probe, caller, good, linked, "add")
         run(linked)
         shared_env = dict(env, LD_LIBRARY_PATH=str(root), LD_PRELOAD="")

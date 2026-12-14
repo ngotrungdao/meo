@@ -1,7 +1,6 @@
 #define _GNU_SOURCE
 #include "../../native/archive/native_archive.h"
 #include "native_linux_link.h"
-#include "../../native/elf-x64/native_linux_origin.h"
 #include "../../toolchain/tcc_linux.h"
 #include "../../target/target.h"
 #include <errno.h>
@@ -232,7 +231,13 @@ static int random_marker(unsigned char marker[32]) {
 int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
                           const LinuxNativeSnapshots *snapshots) {
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    const Vo4Target *target = vo4_current_target();
     const char *backend = toolchain.executable;
+    if (!target->mark_static_providers || !target->verify_static_providers ||
+        !target->verify_dynamic_dependencies) {
+        fputs("target does not support native provider verification\n", stderr);
+        return 0;
+    }
     const char *temp = getenv("TMPDIR");
     if (!temp || !*temp)
         temp = "/tmp";
@@ -350,7 +355,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     compile[n++] = (char *)source;
     compile[n] = NULL;
     if (run_backend(compile, NULL, 0, NULL, NULL) != 1 || !read_file(object, &data, &size) ||
-        !vo4_current_target()->inspect_object(data, size, symbols, VO4_OBJECT_GENERATED))
+        !target->inspect_object(data, size, symbols, VO4_OBJECT_GENERATED))
         goto cleanup;
     generated_fd = vo4_seal_linux_buffer(data, size);
     free(data);
@@ -429,7 +434,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     int inputs[] = {generated_fd, anchor_fd};
     if (run_backend(arguments, inputs, 2, snapshots, NULL) != 1 ||
         !read_file(partial, &data, &size) ||
-        !native_mark_linux_origins(data, size, symbols, prefix, &marked, &marked_size))
+        !target->mark_static_providers(data, size, symbols, prefix, &marked, &marked_size))
         goto cleanup;
     free(data);
     data = NULL;
@@ -499,11 +504,11 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     arguments[n] = NULL;
     int final_inputs[] = {marked_fd, witness_fd};
     if (run_backend(arguments, final_inputs, 2, snapshots, NULL) != 1 || !read_file(output, &data, &size) ||
-        !native_verify_linux_origins(data, size, marker, symbol_count)) {
+        !target->verify_static_providers(data, size, marker, symbol_count)) {
         fputs("could not verify native symbol providers in linked executable\n", stderr);
         goto cleanup;
     }
-    if (!native_verify_linux_needed(data, size, required, required_count)) {
+    if (!target->verify_dynamic_dependencies(data, size, required, required_count)) {
         fputs("could not verify native executable dependencies\n", stderr);
         goto cleanup;
     }

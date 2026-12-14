@@ -46,6 +46,10 @@ typedef struct {
     int (*inspect_object)(const unsigned char *, size_t, NativeSymbol *, Vo4TargetObjectPurpose);
     int (*inspect_runtime_archive)(const unsigned char *, size_t, NativeSymbol *);
     int (*inspect_executable_imports)(const unsigned char *, size_t, NativeSymbol *);
+    int (*mark_static_providers)(const unsigned char *, size_t, NativeSymbol *, const char *,
+                                 unsigned char **, size_t *);
+    int (*verify_static_providers)(const unsigned char *, size_t, const unsigned char *, size_t);
+    int (*verify_dynamic_dependencies)(const unsigned char *, size_t, const char *const *, size_t);
 } Vo4Target;
 
 const Vo4Target *vo4_current_target(void);

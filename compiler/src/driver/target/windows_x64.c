@@ -20,7 +20,7 @@ const Vo4Target *vo4_current_target(void) {
     static const Vo4Target target = {
         VO4_TARGET_WINDOWS, VO4_TARGET_X86_64, VO4_ABI_WINDOWS_X64, VO4_IMAGE_PE,
         "Windows x64 TCC", ".exe", L".exe", inspect_library, inspect_object,
-        native_inspect_archive, native_inspect_executable_imports
+        native_inspect_archive, native_inspect_executable_imports, NULL, NULL, NULL
     };
     return &target;
 }
