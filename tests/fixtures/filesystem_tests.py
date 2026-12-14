@@ -93,6 +93,8 @@ def main():
         (user_builtin / "main.vo4").write_text(
             "module builtin; public int64 value() { return 1; }", encoding="utf-8"
         )
+        output, probe = build((FIXTURES / "filesystem_callables.vo4").read_text(encoding="utf-8"))
+        execute(probe, "hello\nhello\n2\nsaved\nopen")
         output, probe = build(data["program"], direct=True)
         execute(probe, data["expected"])
         status, text = run_command([root / "direct.exe"], root, env)

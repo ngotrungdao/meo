@@ -19,7 +19,8 @@ enum {
     VO4_DISABLE_WEAK_MAP_KEYS = 2u,
     VO4_DISABLE_FILESYSTEM = 4u,
     VO4_DISABLE_PROCESS = 8u,
-    VO4_DISABLE_FILESYSTEM_CALLABLES = 16u
+    VO4_DISABLE_FILESYSTEM_CALLABLES = 16u,
+    VO4_DISABLE_PROCESS_CHILDREN = 32u
 };
 
 int vo4_generate(const char *path, const char *source, FILE *output, int require_main);

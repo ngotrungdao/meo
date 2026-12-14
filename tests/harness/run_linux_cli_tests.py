@@ -2,6 +2,8 @@
 """Test the experimental Linux source-file CLI with a separate TinyCC."""
 
 import argparse
+import errno
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -95,12 +97,49 @@ def main():
         if list(app.glob("*.vo4-*")):
             raise RuntimeError("Temporary output was not removed")
 
-        source.write_text("module app; import builtin.process; void main() {}", encoding="utf-8")
-        run([compiler, source], status=1, contains="builtin.process is not supported")
-        source.write_text("module app; import builtin.filesystem { createDirectory }; "
-                          "alias Action = void Function(string); "
-                          "void main() { Action v_action = createDirectory; }", encoding="utf-8")
-        run([compiler, source], status=1, contains="filesystem functions are not supported as callables")
+        process_cases = json.loads((ROOT / "tests" / "fixtures" / "process_arguments_cases.json")
+                                   .read_text(encoding="utf-8"))
+        source.write_text(process_cases["programs"]["arguments"], encoding="utf-8")
+        run([compiler, source])
+        prefix = "count:0\ntrue\ntrue\ntrue\n"
+        if run([executable]).stdout != prefix:
+            raise RuntimeError("Empty process arguments were incorrect")
+        if run([executable, "alpha", "", "two words", "café"]).stdout != (
+                "count:4\ntrue\ntrue\ntrue\narg:alpha\narg:\narg:two words\narg:café\n"):
+            raise RuntimeError("Process arguments were incorrect")
+        invalid = subprocess.run([os.fsencode(executable), b"first", b"\xff"], cwd=root, env=env,
+                                 capture_output=True, timeout=30)
+        if invalid.returncode != 0 or invalid.stdout != (
+                f"count:2\ntrue\ntrue\ntrue\narg:first\nerror:encoding:{errno.EILSEQ}\n".encode()):
+            raise RuntimeError(f"Invalid argument encoding was not reported: {invalid.stdout!r} {invalid.stderr!r}")
+        source.write_text(process_cases["programs"]["allocation"], encoding="utf-8")
+        run([compiler, "--emit-c", source, root / "program.c"])
+        probe = root / "process-allocation"
+        run([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+             "-I", root, "-o", probe, ROOT / "tests" / "fixtures" / "allocation_probe.c"])
+        for failure in range(1, 33):
+            result = subprocess.run([str(probe), str(failure), "payload"], cwd=root, env=env,
+                                    capture_output=True, text=True, timeout=30)
+            if result.returncode == 0 and result.stdout == "true\n" and not result.stderr:
+                if failure == 1:
+                    raise RuntimeError("Process argument allocation sweep exercised no failures")
+                break
+            if (result.returncode != 1 or "VO4 string allocation failed" not in result.stderr or
+                    "live allocation at exit" in result.stderr or "allocation accounting mismatch" in result.stderr):
+                raise RuntimeError(f"Process argument allocation failure {failure} leaked: {result.stderr}")
+        else:
+            raise RuntimeError("Process argument allocation sweep exceeded its limit")
+        source.write_text("module app; import builtin.process as p; void main() { "
+                          "p.setExitCode(41); try { p.setExitCode(-1); } "
+                          "catch (p.ProcessError v_error) { print(v_error.v_operation); } "
+                          "p.setExitCode(300); }", encoding="utf-8")
+        run([compiler, source])
+        if run([executable], status=44).stdout != "exitCode\n":
+            raise RuntimeError("Process exit code or invalid-code handling was incorrect")
+        source.write_text("module app; import builtin.process as p; void main() { "
+                          "List<string> s_args = new List<string>(); "
+                          "p.ChildProcess s_child = new p.ChildProcess(\"/bin/true\", s_args); }", encoding="utf-8")
+        run([compiler, source], status=1, contains="child processes are not supported")
         source.write_text('extern "C" int64 external_function(); void main() {}', encoding="utf-8")
         run([compiler, source], status=1, contains="native interoperability is not supported")
         source.write_text("class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }",

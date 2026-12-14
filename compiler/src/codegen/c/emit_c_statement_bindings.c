@@ -1,3 +1,4 @@
+#include "compiler.h"
 #include "emit_c_statement_internal.h"
 #include "emit_c_builtin.h"
 #include "emit_c_callable.h"
@@ -30,6 +31,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         return;
     }
     if (s->list_type == LIST_CHILD_PROCESS) {
+        if (vo4_disabled_features & VO4_DISABLE_PROCESS_CHILDREN)
+            fail("child processes are not supported by the Linux driver yet");
         Expression *executable = s->value->arguments;
         Expression *arguments = executable ? executable->next : NULL;
         if (s->list_constructor != LIST_CHILD_PROCESS ||

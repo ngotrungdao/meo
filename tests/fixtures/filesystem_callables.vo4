@@ -1,0 +1,39 @@
+module app;
+import builtin.filesystem { FileInfo, FileError, PathKind, createFile, createDirectory, truncateFile,
+    info, readText, writeText, saveText, rename, removeFile, removeDirectory };
+
+alias PathAction = void Function(string);
+alias TextAction = void Function(string, string);
+alias Resize = void Function(string, int64);
+alias Read = string Function(string);
+alias ReadLimit = string Function(string, int64);
+alias Stat = FileInfo Function(string);
+
+void main() {
+    PathAction v_mkdir = createDirectory;
+    PathAction v_create = createFile;
+    Resize v_truncate = truncateFile;
+    TextAction v_write = writeText;
+    TextAction v_save = saveText;
+    TextAction v_rename = rename;
+    Read v_read = readText;
+    ReadLimit v_limited = readText;
+    Stat v_info = info;
+    PathAction v_remove = removeFile;
+    PathAction v_rmdir = removeDirectory;
+    v_mkdir("callable-dir");
+    v_create("callable-dir/file");
+    v_write("callable-dir/file", "hello");
+    print(v_read("callable-dir/file") ?? "missing");
+    print(v_limited("callable-dir/file", 10) ?? "missing");
+    v_truncate("callable-dir/file", 2);
+    FileInfo v_file = v_info("callable-dir/file") ?? FileInfo(false, PathKind.Missing, 0);
+    print(v_file.v_size);
+    v_save("callable-dir/file", "saved");
+    v_rename("callable-dir/file", "callable-dir/moved");
+    print(v_read("callable-dir/moved") ?? "missing");
+    v_remove("callable-dir/moved");
+    v_rmdir("callable-dir");
+    try { v_read("missing-callable"); }
+    catch (FileError v_error) { print(v_error.v_operation); }
+}

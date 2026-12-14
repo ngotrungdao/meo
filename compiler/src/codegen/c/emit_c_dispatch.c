@@ -27,6 +27,12 @@ const char *emit_c_parameter_name(Binding *parameter) {
 
 static void named_signature(FILE *output, Function *function, const char *name) {
     if (emit_c_is_entry(function)) {
+        for (Function *candidate = functions; candidate; candidate = candidate->next)
+            if (candidate->builtin_process) {
+                fputs("#ifdef __linux__\nint main(int vo_argc, char **vo_argv)\n"
+                      "#else\nint main(void)\n#endif\n", output);
+                return;
+            }
         fputs("int main(void)", output);
         return;
     }

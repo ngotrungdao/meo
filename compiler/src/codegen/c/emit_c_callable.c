@@ -74,6 +74,48 @@ void emit_c_callable_wrappers(FILE *output, CallableWrapper *wrappers) {
              parameter; parameter = parameter->next)
             fprintf(output, ", %s vo_callable_arg_%u", emit_c_type(parameter->type), index++);
         fputs(") {\n    (void)vo_context;\n", output);
+        if (function->builtin_file) {
+            int operation = function->builtin_file;
+            int read_text = operation == BUILTIN_FILE_READ_TEXT || operation == BUILTIN_FILE_READ_TEXT_ALL;
+            Token name = {NAME, "FileError", 0, NULL, NULL, token_module(function->name)};
+            StructType *error = find_struct(name);
+            if (!error || !error->exception_type)
+                fail("missing filesystem FileError type");
+            if (read_text) {
+                fprintf(output, "    VoFileTextResult text = vo_file_read_text(vo_callable_arg_0, %s);\n"
+                                "    VoFileResult result = text.file;\n",
+                        operation == BUILTIN_FILE_READ_TEXT_ALL ? "INT64_MAX" : "vo_callable_arg_1");
+            } else {
+                const char *expression;
+                switch (operation) {
+                    case BUILTIN_FILE_CREATE: expression = "vo_file_create(vo_callable_arg_0)"; break;
+                    case BUILTIN_FILE_TRUNCATE: expression = "vo_file_truncate(vo_callable_arg_0, vo_callable_arg_1)"; break;
+                    case BUILTIN_FILE_INFO: expression = "vo_file_info(vo_callable_arg_0)"; break;
+                    case BUILTIN_DIRECTORY_CREATE: expression = "vo_directory_create(vo_callable_arg_0)"; break;
+                    case BUILTIN_FILE_REMOVE: expression = "vo_path_remove(vo_callable_arg_0, 0)"; break;
+                    case BUILTIN_DIRECTORY_REMOVE: expression = "vo_path_remove(vo_callable_arg_0, 1)"; break;
+                    case BUILTIN_PATH_RENAME: expression = "vo_path_rename(vo_callable_arg_0, vo_callable_arg_1)"; break;
+                    case BUILTIN_FILE_WRITE_TEXT: expression = "vo_file_write_text(vo_callable_arg_0, vo_callable_arg_1)"; break;
+                    case BUILTIN_FILE_SAVE_TEXT: expression = "vo_file_save_text(vo_callable_arg_0, vo_callable_arg_1)"; break;
+                    default: fail("filesystem '%s' cannot be used as a callable", function->name.text);
+                }
+                fprintf(output, "    VoFileResult result = %s;\n", expression);
+            }
+            fprintf(output, "    if (result.operation) %s((%s){vo_string_literal(result.operation), "
+                            "(int64_t)result.code, (uint8_t)result.close_failed, (int64_t)result.close_code}, %s, %d);\n",
+                    emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+                    emit_c_quoted_source_path(function->name.path), function->name.line);
+            if (read_text)
+                fputs("    return text.text;\n}\n\n", output);
+            else if (operation == BUILTIN_FILE_INFO) {
+                StructType *info = struct_for_type(function->type);
+                fprintf(output, "    return (%s){.%s = (uint8_t)result.exists, .%s = result.kind, .%s = result.size};\n}\n\n",
+                        emit_c_type(info->type), emit_c_name("vo_field_", "v_exists"),
+                        emit_c_name("vo_field_", "v_kind"), emit_c_name("vo_field_", "v_size"));
+            } else
+                fputs("    return;\n}\n\n", output);
+            continue;
+        }
         if (function->builtin_console) {
             int writing = function->builtin_console != BUILTIN_CONSOLE_READ_LINE;
             Token name = {NAME, "ConsoleError", 0, NULL, NULL, token_module(function->name)};

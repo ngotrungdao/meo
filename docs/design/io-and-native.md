@@ -1,8 +1,9 @@
 # I/O and native interoperability
 
 **Scope:** console, filesystem, process arguments and child streams, and
-native C interoperability. Current backends and native ABI support are
-Windows-specific; broader platform and asynchronous support remain planned.
+native C interoperability. Filesystem and process argument support also have
+experimental Linux backends; child streams and native ABI support are
+Windows-specific. Broader platform and asynchronous support remain planned.
 
 ## Design and syntax
 

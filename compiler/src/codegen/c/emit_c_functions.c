@@ -20,11 +20,17 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     ctx->this_live = function->owner && !constructing && !function->static_method;
     emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
-    if (emit_c_is_entry(function))
+    if (emit_c_is_entry(function)) {
+        for (Function *candidate = functions; candidate; candidate = candidate->next)
+            if (candidate->builtin_process) {
+                fputs("#ifdef __linux__\n    vo_process_init(vo_argc, vo_argv);\n#endif\n", ctx->output);
+                break;
+            }
         fputs("    if (atexit(vo_cleanup_statics) != 0) {\n"
               "        fputs(\"VO4 could not register static cleanup\\n\", stderr);\n"
               "        vo_cleanup_and_exit();\n"
               "    }\n", ctx->output);
+    }
     fputs(
           "    VoOwner *vo_function_scope = vo_owners;\n"
           "    VoExceptionFrame vo_function_exception;\n"

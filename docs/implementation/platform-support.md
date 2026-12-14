@@ -8,9 +8,10 @@ Linux source-file driver is available, but does not establish full Linux support
   allocation failures, and compiler arena cleanup. The Linux filesystem backend
   supports file and directory operations, including staged saves. No-replace
   rename requires kernel and filesystem support for `renameat2`; otherwise it
-  reports an error without a non-atomic fallback. The driver rejects filesystem
-  callables, package builds, native interoperability, and `builtin.process`;
-  those remain future work.
+  reports an error without a non-atomic fallback. Filesystem functions with
+  value-only signatures can be used as callables. Process arguments and exit
+  status are supported; child processes, package builds, and native
+  interoperability are rejected and remain future work.
   Run the tests with an independently installed Linux TinyCC:
 
   ```sh

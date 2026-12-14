@@ -868,7 +868,7 @@ For a complete interactive example including integer parsing, invalid-input retr
 
 ### Built-in process arguments
 
-On Windows, `import builtin.process as process;` provides:
+On Windows and experimental Linux, `import builtin.process as process;` provides:
 
 | Function | Result |
 | --- | --- |
@@ -876,7 +876,7 @@ On Windows, `import builtin.process as process;` provides:
 | `process.argumentAt(index)` | Argument at the zero-based `int64` index as `string?`, or `null` if the index is negative or out of range. |
 | `process.setExitCode(code)` | Set the exit status to return when `main` finishes. |
 
-Empty arguments are empty strings, not `null`. Arguments are parsed from the process command line using Windows `CommandLineToArgvW` rules; quoting and any shell expansion happen before the program reads them. Each retrieved argument is copied to an independent UTF-8 string. A malformed UTF-16 argument throws `process.ProcessError` with `v_operation` set to `encoding` and `v_code` set to the Windows error code. Other Windows failures use operation `arguments` and the Windows error code. The count does not decode argument contents. Out-of-memory remains a fatal runtime failure with cleanup. Argument access on non-Windows backends reports `ProcessError` with operation `unsupported` and code `0`.
+Empty arguments are empty strings, not `null`. Windows uses `CommandLineToArgvW` rules; Linux receives the OS argument vector. Quoting and shell expansion happen before the program reads arguments. Each retrieved argument is copied to an independent UTF-8 string. A malformed UTF-16 argument on Windows or invalid UTF-8 argument on Linux throws `process.ProcessError` with operation `encoding` and the OS error code (`EILSEQ` on Linux). Other Windows failures use operation `arguments` and the Windows error code. The count does not decode argument contents. Out-of-memory remains a fatal runtime failure with cleanup. Other backends report `ProcessError` with operation `unsupported` and code `0`.
 
 The exit code defaults to zero. `setExitCode` accepts an `int64` in the Windows unsigned 32-bit range `0`–`4294967295`; invalid values throw `ProcessError` with operation `exitCode` and code `0`, without changing the prior status. It does not terminate execution: normal returns, scope cleanup, and `finally` blocks still run, and the last valid value set before `main` returns wins. Uncaught exceptions and fatal runtime failures retain their failure status instead. Windows exposes all 32 bits; other operating systems may expose only the low 8 bits, so use `0`–`255` for portable scripts.
 
@@ -905,7 +905,7 @@ NativeBuffer s_bytes = new NativeBuffer(4096);
 
 Read and write operations require a strong local `NativeBuffer`, a nonnegative buffer offset, and a positive length within the buffer. Transfers can be partial; callers must retain unsent data and retry. The runtime does not retain the caller's buffer after a method returns. `StreamReady` flags are `Stdout`, `Stderr`, `Stdin`, and `Exit`. A timeout of `-1` waits indefinitely; `0` polls; finite timeouts are milliseconds through `4294967294`. EOF counts as read readiness. Wait only reports requested interests, so omit stdin when waiting only for output. Service both output streams and stdin as needed: an ignored full output pipe can block the child, including when waiting for exit.
 
-Failures throw `process.ProcessError` with an operation and Windows error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. On non-Windows backends child-process operations report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Pending I/O is canceled and observed complete before its storage is freed. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
+Failures throw `process.ProcessError` with an operation and Windows error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. The Linux driver rejects child-process construction; other non-Windows backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Pending I/O is canceled and observed complete before its storage is freed. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
 
 On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
 
@@ -915,7 +915,7 @@ See [80_cli_status](../../examples/80_cli_status/app/main.vo4) for stderr and ex
 
 ### Built-in filesystem
 
-The Windows x64 compiler and experimental Linux driver provide synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory operations. Filesystem functions as callables are rejected by the Linux driver.
+The Windows x64 compiler and experimental Linux driver provide synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory operations. Functions with value-only signatures may also be used as callables.
 
 ```vo4
 module app;

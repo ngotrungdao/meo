@@ -284,7 +284,11 @@ int main(int argc, char **argv) {
 #elif defined(MANAGED_STRUCT_PROBE)
     return probe_managed_struct_copy();
 #else
+#if defined(PROCESS_ARGUMENT_PROBE) && defined(__linux__)
+    int status = sample_main(argc, argv);
+#else
     int status = sample_main();
+#endif
 #ifdef UTF8_STREAM_BOUND_PROBE
     if (!status && peak_live_bytes > 2048) {
         fprintf(stderr, "streaming UTF-8 exceeded bounded memory: %zu bytes\n", peak_live_bytes);

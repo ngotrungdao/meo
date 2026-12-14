@@ -60,6 +60,40 @@ def main():
             (root / name).mkdir()
             (root / name / "main.vo4").write_text(contents, encoding="utf-8")
 
+        build((FIXTURES / "filesystem_callables.vo4").read_text(encoding="utf-8"))
+        run([probe], "hello\nhello\n2\nsaved\nopen")
+        run([compiler, source])
+        run([source.with_suffix("")], "hello\nhello\n2\nsaved\nopen")
+        build("""\
+module app; import builtin.filesystem { readText, FileError };
+alias Read = string Function(string);
+void main() {
+    Read v_read = readText;
+    try { string v_text = v_read("large.txt") ?? ""; print(v_text.byteLength()); }
+    catch (FileError v_error) {
+        print(v_error.v_operation); print(v_error.v_code);
+        print(v_error.v_closeFailed); print(v_error.v_closeCode);
+    }
+}
+""")
+        run([probe], "9000")
+        run([probe], "read\n5\ntrue\n5", fault="read-close")
+        sweep_env = os.environ.copy()
+        sweep_env.pop("VO4_FS_FAULT", None)
+        for failure in range(1, 128):
+            result = subprocess.run([str(probe), str(failure)], cwd=root, env=sweep_env,
+                                    capture_output=True, text=True, timeout=30)
+            if result.returncode == 0 and result.stdout.rstrip("\r\n") == "9000":
+                if failure == 1:
+                    raise RuntimeError("Callable allocation sweep exercised no failures")
+                break
+            if result.returncode != 1 or not re.search(
+                    r"VO4 (string allocation|object allocation|exception storage) failed", result.stderr):
+                raise RuntimeError(f"Callable allocation failure {failure} leaked or failed unexpectedly:\n"
+                                   f"{result.stdout}{result.stderr}")
+        else:
+            raise RuntimeError("Callable allocation sweep exceeded its limit")
+
         build(data["program"])
         run([probe], data["expected"])
         build(data["textProgram"])
@@ -111,8 +145,6 @@ void main() {
         run([probe], "read\n5\ntrue\n5", fault="read-close")
         run([probe], "close\n5\ntrue\n5", fault="close")
         run([probe], "open\n13\nfalse\n0", fault="open")
-        sweep_env = os.environ.copy()
-        sweep_env.pop("VO4_FS_FAULT", None)
         for failure in range(1, 128):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=sweep_env,
                                     capture_output=True, text=True, timeout=30)
