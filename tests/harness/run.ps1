@@ -9,16 +9,18 @@ if ($focused -and (!$TestCase -or @($TestCase | Where-Object { [string]::IsNullO
 }
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$fixtureRoot = Join-Path $root 'language_synx_sample\tests'
+$fixtureRoot = Join-Path $root 'tests\fixtures'
+$exampleRoot = Join-Path $root 'examples'
 $weakReturnRoot = Join-Path $root 'tests\runtime\weak_returns'
 $weakLifetimeRoot = Join-Path $root 'tests\runtime\weak_lifetime'
 $weakReturnRejections = 'reject_weak_return_mismatch', 'reject_weak_return_callable_mismatch', 'reject_weak_return_override'
-$compiler = Join-Path $root 'transpiler/dist/executable/vo4c.exe'
-$tcc = Join-Path $root 'transpiler/dist/executable/tcc/tcc.exe'
+$compiler = Join-Path $root 'dist\vo4c.exe'
+$tcc = Join-Path $root 'dist\tcc\tcc.exe'
 $compilerSource = Join-Path $root 'compiler\src'
 $codegenUnits = @(& (Join-Path $root 'scripts\compiler_codegen_sources.ps1'))
 $frontendUnits = @(& (Join-Path $root 'scripts\compiler_frontend_sources.ps1'))
 $semaUnits = @(& (Join-Path $root 'scripts\compiler_sema_sources.ps1'))
+$coreUnits = @(& (Join-Path $root 'scripts\compiler_core_sources.ps1'))
 $compilerIncludes = 'compiler\include', 'compiler\src', 'compiler\src\driver', 'compiler\runtime', 'third_party\tomlc17' |
     ForEach-Object { '-I'; Join-Path $root $_ }
 $scratch = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("vo4-tests-" + [guid]::NewGuid()))
@@ -74,7 +76,7 @@ try {
                 throw "Package manifest probe failed: $($manifestResult.Text)"
             }
             Write-Output 'PASS package manifest schema'
-            $scopeUnits = @((Join-Path $compilerSource 'compiler.c')) + $semaUnits + $frontendUnits + $codegenUnits
+            $scopeUnits = @((Join-Path $compilerSource 'compiler.c')) + $coreUnits + $semaUnits + $frontendUnits + $codegenUnits
             $probeFiles += 'package-scope-probe.exe', 'package-scope.exe', 'package-scope.c'
             & $tcc '-std=c99' @compilerIncludes -o package-scope-probe.exe (Join-Path $fixtureRoot 'package_scope_probe.c') @scopeUnits
             if ($LASTEXITCODE) { throw 'Package scope probe build failed' }
@@ -141,6 +143,12 @@ try {
             & (Join-Path $fixtureRoot 'example_tests.ps1') -Compiler $compiler -Tcc $tcc
             & (Join-Path $fixtureRoot 'test_selection_tests.ps1')
             & (Join-Path $fixtureRoot 'unicode_generator_tests.ps1')
+            & python -B (Join-Path $fixtureRoot 'test_generate_unicode_case.py')
+            if ($LASTEXITCODE) { throw 'Python Unicode generator tests failed' }
+            Write-Output 'PASS Python Unicode generator tests'
+            & python -B (Join-Path $fixtureRoot 'test_build_tinycc.py')
+            if ($LASTEXITCODE) { throw 'TinyCC builder tests failed' }
+            Write-Output 'PASS TinyCC builder tests'
         }
         $cases = @(
             @{ Name = 'unsafe_blocks'; Status = 0; Output = "true`ntrue`n42`ntrue`n2"; RuntimeValidation = $true },
@@ -355,7 +363,7 @@ try {
             @{ Name = 'managed_struct_scope_continue'; Sources = @('managed_struct_scope/continue.vo4', 'managed_struct_scope/types.vo4'); Status = 0; Output = 'true'; EmptyBeforeCallocAfter = 3 },
             @{ Name = 'managed_struct_scope_early_return'; Sources = @('managed_struct_scope/early_return.vo4', 'managed_struct_scope/types.vo4'); Status = 0; Output = 'true'; EmptyBeforeCallocAfter = 3 },
             @{ Name = 'generic_structs'; Status = 0; Output = ((@('true') * 11) -join "`n") },
-            @{ Name = 'generic_struct_copy'; Sources = @('../47_generic_structs/main.vo4'); Status = 0; Output = "3`n42"; NoAllocations = $true },
+            @{ Name = 'generic_struct_copy'; FixtureRoot = $exampleRoot; Sources = @('47_generic_structs\main.vo4'); Status = 0; Output = "3`n42"; NoAllocations = $true },
             @{ Name = 'generic_embedded_classes'; Status = 0; Output = ((@('true') * 5) -join "`n") },
             @{ Name = 'generic_embedded_scope'; Status = 0; Output = 'true'; EmptyBeforeCallocAfter = 3 },
             @{ Name = 'generic_embedded_child_fault'; Status = 1; Output = 'VO4 integer arithmetic error'; SweepFaults = $true },
@@ -583,7 +591,7 @@ try {
         Write-Output 'PASS managed struct copy rollback preserves source and destination at both allocation failures'
 
         Copy-Item -LiteralPath (Join-Path $fixtureRoot 'compiler_cleanup_probe.h') -Destination 'compiler_cleanup_probe.h'
-        $units = $semaUnits + $frontendUnits + $codegenUnits
+        $units = $coreUnits + $semaUnits + $frontendUnits + $codegenUnits
         $probeFiles += 'compiler-probe.exe'
         & $tcc '-Wl,--dynamicbase' -DCOMPILER_PROBE @compilerIncludes -o compiler-probe.exe probe.c @units
         if ($LASTEXITCODE) { throw 'Compiler cleanup probe build failed' }
@@ -938,7 +946,7 @@ try {
             Write-Output "PASS $name"
         }
         $badLibrary = Join-Path $fixtureRoot 'multifile/bad_library.vo4'
-        $goodFile = Join-Path $fixtureRoot '../01_hello/main.vo4'
+        $goodFile = Join-Path $exampleRoot '01_hello\main.vo4'
         $result = Invoke-Captured $compiler @('--emit-c', $goodFile, $badLibrary, 'rejected.c')
         if ($result.Status -ne 1 -or !$result.Text.Contains("${badLibrary}:2:") -or
             (Test-Path -LiteralPath rejected.c)) {

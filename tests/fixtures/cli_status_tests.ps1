@@ -1,6 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Compiler, [Parameter(Mandatory=$true)][string]$Tcc)
 
 $ErrorActionPreference = 'Stop'
+$examples = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'examples'
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('vo4-cli-tests-' + [guid]::NewGuid())
 $app = Join-Path $dir 'app'
 $source = Join-Path $app 'main.vo4'
@@ -126,7 +127,7 @@ void main() {
         if ($failure -eq 1 -or $failure -gt 32) { throw "CLI allocation failure sweep failed ($mode)" }
     }
 
-    $example = Join-Path (Split-Path -Parent $PSScriptRoot) '80_cli_status\app\main.vo4'
+    $example = Join-Path $examples '80_cli_status\app\main.vo4'
     [IO.File]::WriteAllText($source, [IO.File]::ReadAllText($example, [Text.UTF8Encoding]::new($false)),
                           [Text.UTF8Encoding]::new($false))
     $output = & $Compiler $source 2>&1
@@ -141,7 +142,7 @@ void main() {
         throw "CLI success example failed: $($result.Status) $($result.Output) $($result.Error)"
     }
 
-    $example = Join-Path (Split-Path -Parent $PSScriptRoot) '88_text_copy\app\main.vo4'
+    $example = Join-Path $examples '88_text_copy\app\main.vo4'
     Copy-Item -LiteralPath $example -Destination $source -Force
     $output = & $Compiler $source 2>&1
     if ($LASTEXITCODE) { throw "Text copy example build failed: $($output -join "`n")" }

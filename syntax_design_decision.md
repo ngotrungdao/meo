@@ -186,7 +186,7 @@ Both floating-point types support `tryToInt64()` and `toInt64()`. These truncate
 
 NaN and infinity retain the host's formatting and are rejected by the strict float parsers. String formatting can allocate. Other numeric conversions do not allocate unless an exception must be raised. Receivers must be non-null and are evaluated once.
 
-Parenthesize an integer literal before calling a method, for example `(42).toFloat64()`, because a decimal point immediately following its digits begins a floating-point literal. See [81_numeric_conversion](language_synx_sample/81_numeric_conversion/main.vo4) and [82_conversion_matrix](language_synx_sample/82_conversion_matrix/main.vo4).
+Parenthesize an integer literal before calling a method, for example `(42).toFloat64()`, because a decimal point immediately following its digits begins a floating-point literal. See [81_numeric_conversion](examples/81_numeric_conversion/main.vo4) and [82_conversion_matrix](examples/82_conversion_matrix/main.vo4).
 
 ## Control flow
 
@@ -288,7 +288,7 @@ void main() {
 
 Lists start empty. Create them with `new List<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe an existing list.
 
-Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.s_names.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Vo4 fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](language_synx_sample/91_static_collections/main.vo4).
+Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.s_names.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Vo4 fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](examples/91_static_collections/main.vo4).
 
 Removing or replacing an embedded object in a static collection destroys that object and automatically removes all entries observing it from weak sets and weak-key or weak-value maps, whether those collections are static or local. Removing a weak entry alone does not destroy its target. This is based on object identity; equal fields or corresponding map keys do not link different objects. A weak map entry's removal also destroys any embedded object that entry owns, so cleanup can cascade.
 
@@ -296,7 +296,7 @@ An object-constrained generic type parameter can be used as a weak or embedded c
 
 Generic functions and methods, including static methods, can accept these collection types as weak parameters. Type arguments can be inferred from compatible collection arguments or supplied explicitly. Collection element types and ownership must match; a null argument alone cannot determine a type argument. Passing a collection weakly does not extend its lifetime.
 
-Lists and map values support nullable value types, including structs. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. A nullable struct is hashable when its underlying struct is hashable. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](language_synx_sample/92_nullable_collections/main.vo4).
+Lists and map values support nullable value types, including structs. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. A nullable struct is hashable when its underlying struct is hashable. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](examples/92_nullable_collections/main.vo4).
 
 All lists support `count()`, `isEmpty()`, and `clear()`. The first two return `int64` and `bool`, respectively. `count()` includes null value entries. Use `?.` on weak and embedded lists. An absent receiver yields null for both queries and skips `clear()`.
 
@@ -637,7 +637,7 @@ weak T observe<T : object>(T w_value) { return w_value; }
 alias Finder<T : object> = weak T Function(weak T);
 ```
 
-The result is a non-owning weak handle, including when returned from a strong local or embedded child. It can be null or expire when the target's owner is destroyed or replaces the child; returning a function-local owner therefore produces an expired reference after the function exits. Generic arguments can be inferred from parameters or an expected weak result type, or supplied explicitly. Function, method, and callable signatures must agree on the result's class or interface. Cleanup also applies on exceptions and runtime failures. See [52_callbacks](language_synx_sample/52_callbacks/main.vo4).
+The result is a non-owning weak handle, including when returned from a strong local or embedded child. It can be null or expire when the target's owner is destroyed or replaces the child; returning a function-local owner therefore produces an expired reference after the function exits. Generic arguments can be inferred from parameters or an expected weak result type, or supplied explicitly. Function, method, and callable signatures must agree on the result's class or interface. Cleanup also applies on exceptions and runtime failures. See [52_callbacks](examples/52_callbacks/main.vo4).
 
 ## Object casts
 
@@ -717,7 +717,7 @@ void showReassignment(Animal w_animal, Cat w_cat) {
 
 Conditional assignment on either branch also invalidates the smart cast afterward. Assignments inside loops, switches, and try/catch/finally conservatively invalidate an existing smart cast for that construct.
 
-Smart casts do not currently propagate through compound conditions or into closure captures, and do not apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](language_synx_sample/83_object_casts/main.vo4).
+Smart casts do not currently propagate through compound conditions or into closure captures, and do not apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](examples/83_object_casts/main.vo4).
 
 ## Nullability
 
@@ -864,7 +864,7 @@ On a Windows console, Ctrl+Z followed by Enter signals EOF; subsequent reads als
 
 `writeError(string)` has the same UTF-8 validation, newline, flushing, partial-write, and error behavior, but writes to standard error. Output and flush failures use operation `writeError`; encoding errors use operation `encoding`. It does not write to standard output.
 
-For a complete interactive example including integer parsing, invalid-input retry, and EOF handling, see [78_console_input](language_synx_sample/78_console_input/app/main.vo4).
+For a complete interactive example including integer parsing, invalid-input retry, and EOF handling, see [78_console_input](examples/78_console_input/app/main.vo4).
 
 ### Built-in process arguments
 
@@ -880,7 +880,7 @@ Empty arguments are empty strings, not `null`. Arguments are parsed from the pro
 
 The exit code defaults to zero. `setExitCode` accepts an `int64` in the Windows unsigned 32-bit range `0`–`4294967295`; invalid values throw `ProcessError` with operation `exitCode` and code `0`, without changing the prior status. It does not terminate execution: normal returns, scope cleanup, and `finally` blocks still run, and the last valid value set before `main` returns wins. Uncaught exceptions and fatal runtime failures retain their failure status instead. Windows exposes all 32 bits; other operating systems may expose only the low 8 bits, so use `0`–`255` for portable scripts.
 
-See [79_process_arguments](language_synx_sample/79_process_arguments/app/main.vo4) for a runnable example.
+See [79_process_arguments](examples/79_process_arguments/app/main.vo4) for a runnable example.
 
 #### Streaming child processes
 
@@ -909,9 +909,9 @@ Failures throw `process.ProcessError` with an operation and Windows error code. 
 
 On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
 
-See [89_process_streams](language_synx_sample/89_process_streams/app/main.vo4) for a runnable example that closes stdin and prints stdout and stderr bytes.
-See [90_process_utf8](language_synx_sample/90_process_utf8/app/main.vo4) for a full-duplex example with explicit UTF-8 conversion. Child output is not necessarily UTF-8; use the binary API when its encoding is unknown.
-See [80_cli_status](language_synx_sample/80_cli_status/app/main.vo4) for stderr and exit-code handling.
+See [89_process_streams](examples/89_process_streams/app/main.vo4) for a runnable example that closes stdin and prints stdout and stderr bytes.
+See [90_process_utf8](examples/90_process_utf8/app/main.vo4) for a full-duplex example with explicit UTF-8 conversion. Child output is not necessarily UTF-8; use the binary API when its encoding is unknown.
+See [80_cli_status](examples/80_cli_status/app/main.vo4) for stderr and exit-code handling.
 
 ### Built-in filesystem
 
@@ -1461,11 +1461,11 @@ class Labels {
 }
 ```
 
-Each specialization is a concrete callable type; `Transform<string>` is distinct from `Transform<int64>`. Generic alias parameters support the same constraints as generic functions. Aliases can be used in functions, static and instance methods, callable fields and local variables, and imported through modules. A generic function can infer type arguments from a typed generic callable argument. Callable ownership and capture rules remain unchanged: strong closure owners are local or embedded, while copied callable handles do not extend their lifetime. This does not make an individual closure polymorphic. See [52_callbacks](language_synx_sample/52_callbacks/main.vo4).
+Each specialization is a concrete callable type; `Transform<string>` is distinct from `Transform<int64>`. Generic alias parameters support the same constraints as generic functions. Aliases can be used in functions, static and instance methods, callable fields and local variables, and imported through modules. A generic function can infer type arguments from a typed generic callable argument. Callable ownership and capture rules remain unchanged: strong closure owners are local or embedded, while copied callable handles do not extend their lifetime. This does not make an individual closure polymorphic. See [52_callbacks](examples/52_callbacks/main.vo4).
 
 Closures may be nested. Values referenced only by an inner closure are carried through the enclosing closures as needed: each closure snapshots its values when it is created, while captured weak references remain weak. An inner closure cannot capture an outer strong owner or embedded object, even indirectly. An embedded inner closure may outlive the invocation that created it; a copied callable handle, including one in a static field, does not keep its owner alive.
 
-Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. Callable arguments are evaluated before the availability check, as with other callable values. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](language_synx_sample/52_callbacks/main.vo4).
+Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. Callable arguments are evaluated before the availability check, as with other callable values. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](examples/52_callbacks/main.vo4).
 
 ```vo4
 T identity<T : value>(T v_input) {

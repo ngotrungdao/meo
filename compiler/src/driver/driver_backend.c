@@ -1,0 +1,158 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <wchar.h>
+#include "driver_internal.h"
+#include "native_headers.h"
+
+int driver_save_c(FILE *generated, const wchar_t *path) {
+    char bytes[8192];
+    size_t count;
+    int ok = 1;
+    FILE *file = _wfopen(path, L"wb");
+    if (!file)
+        return 0;
+    rewind(generated);
+    while ((count = fread(bytes, 1, sizeof(bytes), generated)) != 0) {
+        if (fwrite(bytes, 1, count, file) != count) {
+            ok = 0;
+            break;
+        }
+    }
+    if (ferror(generated))
+        ok = 0;
+    if (fclose(file))
+        ok = 0;
+    return ok;
+}
+
+int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *exe_path,
+                                        Vo4NativeSnapshots *snapshots) {
+    static wchar_t backend[32768];
+    static wchar_t command[32768];
+    wchar_t directory[MAX_PATH], input[MAX_PATH], binary[MAX_PATH], replacement[MAX_PATH] = L"";
+    wchar_t destination[32768];
+    const wchar_t *input_leaf, *binary_leaf;
+    wchar_t *leaf;
+    DWORD length = GetModuleFileNameW(NULL, backend, sizeof(backend) / sizeof(*backend));
+    STARTUPINFOW startup = {0};
+    PROCESS_INFORMATION child;
+    DWORD status = 1;
+    int ok = 0;
+    if (!length || length >= sizeof(backend) / sizeof(*backend))
+        return 0;
+    leaf = wcsrchr(backend, L'\\');
+    if (!leaf || (size_t)(leaf - backend) + 13 >= sizeof(backend) / sizeof(*backend))
+        return 0;
+    wcscpy(leaf + 1, L"tcc\\tcc.exe");
+    length = GetTempPathW(MAX_PATH, directory);
+    if (!length || length >= MAX_PATH || !GetTempFileNameW(directory, L"voc", 0, input))
+        return 0;
+    if (!GetTempFileNameW(directory, L"vox", 0, binary)) {
+        DeleteFileW(input);
+        return 0;
+    }
+    input_leaf = wcsrchr(input, L'\\') + 1;
+    binary_leaf = wcsrchr(binary, L'\\') + 1;
+    if (!CopyFileW(c_path, input, FALSE))
+        goto cleanup;
+    int used = _swprintf_c(command, sizeof(command) / sizeof(*command),
+                           L"\"%ls\" -std=c99 -Wl,--dynamicbase %ls-o \"%ls\" -x c \"%ls\"",
+                           backend, snapshots ? L"-nostdlib " : L"", binary_leaf, input_leaf);
+    if (used < 0)
+        goto command_too_long;
+    if (snapshots) {
+        const wchar_t **arguments = vo4_snapshot_arguments(snapshots);
+        const wchar_t **runtime = vo4_native_runtime_arguments(snapshots);
+        int added = _swprintf_c(command + used, 32768 - (size_t)used, L" -x none");
+        if (added < 0)
+            goto command_too_long;
+        used += added;
+        for (size_t i = 0; i < vo4_snapshot_count(snapshots); i++) {
+            added = _swprintf_c(command + used, 32768 - (size_t)used, L" \"%ls\"", arguments[i]);
+            if (added < 0)
+                goto command_too_long;
+            used += added;
+        }
+        added = _swprintf_c(command + used, 32768 - (size_t)used,
+                            L" \"%ls\" \"%ls\" \"%ls\" \"%ls\"",
+                            runtime[0], runtime[3], runtime[1], runtime[2]);
+        if (added < 0)
+            goto command_too_long;
+    }
+    startup.cb = sizeof(startup);
+    if (!CreateProcessW(backend, command, NULL, NULL, FALSE, 0, NULL, directory, &startup, &child)) {
+        fprintf(stderr, "could not start bundled TCC (Windows error %lu)\n", GetLastError());
+        goto cleanup;
+    }
+    if (WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0)
+        GetExitCodeProcess(child.hProcess, &status);
+    CloseHandle(child.hThread);
+    CloseHandle(child.hProcess);
+    if (status != 0 || (snapshots && !vo4_verify_native_link(snapshots, binary)))
+        goto cleanup;
+    length = GetFullPathNameW(exe_path, 32768, destination, NULL);
+    if (!length || length >= 32768 || !(leaf = wcsrchr(destination, L'\\')))
+        goto cleanup;
+    if (leaf == destination + 2 && destination[1] == L':')
+        leaf[1] = 0;
+    else
+        *leaf = 0;
+    if (!GetTempFileNameW(destination, L"vob", 0, replacement) ||
+        !CopyFileW(binary, replacement, FALSE) ||
+        !MoveFileExW(replacement, exe_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        fprintf(stderr, "could not save executable (Windows error %lu)\n", GetLastError());
+        goto cleanup;
+    }
+    ok = 1;
+    goto cleanup;
+command_too_long:
+    fputs("native linker command exceeds the Windows command-line limit\n", stderr);
+cleanup:
+    DeleteFileW(input);
+    DeleteFileW(binary);
+    if (*replacement)
+        DeleteFileW(replacement);
+    return ok;
+}
+
+int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+    NativeValidation *native = context;
+    int has_native;
+    (void)generated;
+    if (!vo4_validate_native_headers(declarations, symbols, native->generated,
+                                     native->headers, native->header_count, &has_native))
+        return 0;
+    const wchar_t **libraries = native->libraries;
+    size_t library_count = native->library_count;
+    if (!native->emit_only && library_count) {
+        if (!vo4_snapshot_native_libraries(libraries, library_count, &native->snapshots))
+            return 0;
+        libraries = vo4_snapshot_paths(native->snapshots);
+        library_count = vo4_snapshot_count(native->snapshots);
+    }
+    if (!vo4_validate_native_libraries(symbols, libraries, library_count,
+                                       has_native && (!native->emit_only || native->library_count),
+                                       native->snapshots))
+        return 0;
+    if (native->snapshots && !vo4_prepare_native_runtime(native->snapshots, symbols))
+        return 0;
+    return 1;
+}
+
+int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
+                                FILE *declarations, FILE *symbols,
+                                const wchar_t **headers, size_t header_count,
+                                const wchar_t **libraries, size_t library_count) {
+    NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL};
+    int ok = driver_validate_native_output(&native, NULL, declarations, symbols);
+    if (ok && !driver_build_executable_with_native(c_path, exe_path, native.snapshots)) {
+        fputs("backend failed to build package\n", stderr);
+        ok = 0;
+    }
+    vo4_release_native_snapshots(native.snapshots);
+    return ok;
+}

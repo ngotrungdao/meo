@@ -1,6 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Compiler, [Parameter(Mandatory=$true)][string]$Tcc)
 
 $ErrorActionPreference = 'Stop'
+$examples = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'examples'
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('vo4-process-tests-' + [guid]::NewGuid())
 $app = Join-Path $dir 'app'
 $source = Join-Path $app 'main.vo4'
@@ -107,7 +108,7 @@ void main() { print(process.argumentAt("wrong")); }
         throw "Process argument type was not rejected: $($result.Output) $($result.Error)"
     }
 
-    $example = Join-Path (Split-Path -Parent $PSScriptRoot) '79_process_arguments\app\main.vo4'
+    $example = Join-Path $examples '79_process_arguments\app\main.vo4'
     [IO.File]::WriteAllText($source, [IO.File]::ReadAllText($example, [Text.UTF8Encoding]::new($false)),
                           [Text.UTF8Encoding]::new($false))
     $output = & $Compiler $source 2>&1
@@ -291,7 +292,7 @@ void main() {
     if ($failure -le 1 -or $failure -gt 32) { throw 'Redirected child allocation sweep failed' }
     Write-Output "PASS redirected child failure cleanup ($($failure - 1) allocation failures)"
 
-    $streamExample = Join-Path (Split-Path -Parent $PSScriptRoot) '89_process_streams\app\main.vo4'
+    $streamExample = Join-Path $examples '89_process_streams\app\main.vo4'
     [IO.File]::WriteAllText($source, [IO.File]::ReadAllText($streamExample, [Text.UTF8Encoding]::new($false)),
                           [Text.UTF8Encoding]::new($false))
     $output = & $Compiler $source 2>&1
@@ -303,7 +304,7 @@ void main() {
     if ($result.Status -ne 0 -or ($actual -join "`n") -cne ($expected -join "`n") -or $result.Error) {
         throw "Streaming example failed: $($result.Status) $($result.Output) $($result.Error)"
     }
-    $utf8Example = Join-Path (Split-Path -Parent $PSScriptRoot) '90_process_utf8\app\main.vo4'
+    $utf8Example = Join-Path $examples '90_process_utf8\app\main.vo4'
     $utf8App = Join-Path $dir 'utf8\app'
     New-Item -ItemType Directory -Path $utf8App -Force | Out-Null
     $utf8Source = Join-Path $utf8App 'main.vo4'

@@ -1,6 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$Compiler, [Parameter(Mandatory=$true)][string]$Tcc)
 
-$samples = Split-Path -Parent $PSScriptRoot
+$samples = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'examples'
 $dir = Join-Path (Get-Location) 'example-tests'
 
 function Copy-Sample($relative) {

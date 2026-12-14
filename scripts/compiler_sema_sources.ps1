@@ -1,5 +1,3 @@
-$root = Split-Path -Parent $PSScriptRoot
-$sema = Join-Path $root 'compiler\src\sema'
-
-'sema.c', 'sema_classes.c', 'sema_expressions.c', 'sema_lookup.c',
-    'sema_structs.c', 'sema_types.c' | ForEach-Object { Join-Path $sema $_ }
+$ErrorActionPreference = 'Stop'
+& python -B (Join-Path $PSScriptRoot 'compiler_sources.py') sema
+if ($LASTEXITCODE -ne 0) { throw 'Could not list semantic compiler sources' }

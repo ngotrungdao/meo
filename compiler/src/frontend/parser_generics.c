@@ -12,6 +12,7 @@ int same_collection_referent(Token left, Token right) {
         if (a->class_type && b->class_type) {
             if (a->class_type != b->class_type)
                 return 0;
+                
         } else if (a->class_type || b->class_type) {
             Class *resolved = a->class_type ? a->class_type : b->class_type;
             Token name = a->class_type ? b->unresolved_name : a->unresolved_name;

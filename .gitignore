@@ -2,9 +2,9 @@
 /tinycc/
 /tinycc-smoke/
 /dist/
-/transpiler/dist/executable/
 *.exe
 *.dll
 *.obj
 *.o
-/language_synx_sample/*/main.c
+__pycache__/
+/examples/*/main.c

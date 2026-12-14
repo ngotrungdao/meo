@@ -1,6 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Compiler, [Parameter(Mandatory=$true)][string]$Tcc)
 
 $ErrorActionPreference = 'Stop'
+$examples = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'examples'
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('vo4-console-tests-' + [guid]::NewGuid())
 $app = Join-Path $dir 'app'
 $source = Join-Path $app 'main.vo4'
@@ -265,7 +266,7 @@ void main() {
         }
     }
 
-    $exampleSource = Join-Path (Split-Path -Parent $PSScriptRoot) '78_console_input\app\main.vo4'
+    $exampleSource = Join-Path $examples '78_console_input\app\main.vo4'
     Build-Program ([IO.File]::ReadAllText($exampleSource, [Text.UTF8Encoding]::new($false)))
     $exampleCases = @(
         @{ Input = [Text.Encoding]::UTF8.GetBytes("  +42  `n"); Expected = "Enter an integer: You entered: 42`r`n" },
