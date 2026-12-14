@@ -4,6 +4,7 @@
 #include <windows.h>
 #include "../../native/archive/native_archive.h"
 #include "../../native/pe-x64/native_pe.h"
+#include "../../toolchain/tcc_windows.h"
 #include "native_libraries.h"
 
 typedef struct LibraryIdentity {
@@ -22,8 +23,8 @@ struct Vo4NativeSnapshots {
     HANDLE root_handle;
     int root_created;
     wchar_t **paths, **arguments;
-    wchar_t *runtime_paths[4], *runtime_arguments[4];
-    HANDLE runtime_handles[4];
+    wchar_t *runtime_paths[VO4_WINDOWS_RUNTIME_COUNT], *runtime_arguments[VO4_WINDOWS_RUNTIME_COUNT];
+    HANDLE runtime_handles[VO4_WINDOWS_RUNTIME_COUNT];
     NativeSymbol *symbols;
     SnapshotItem *items;
     size_t count;

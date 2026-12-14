@@ -34,6 +34,38 @@ def main():
     compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-header-tests-") as directory:
         root = Path(directory)
+        repository = Path(__file__).resolve().parents[2]
+        probe = root / "source-build-probe.exe"
+        status, text = run_command(
+            [tcc, "-std=c99", "-I", repository / "compiler" / "include",
+             "-I", repository / "compiler" / "src" / "driver", "-o", probe,
+             repository / "tests" / "fixtures" / "source_build_probe.c",
+             repository / "compiler" / "src" / "driver" / "common" / "source_build.c"], root)
+        if status:
+            raise RuntimeError(f"Could not build source coordination probe: {text}")
+        status, text = run_command([probe], root)
+        if status:
+            raise RuntimeError(f"Source coordination probe failed: {text}")
+        if os.name == "nt":
+            toolchain_probe = root / "toolchain-probe.exe"
+            status, text = run_command(
+                [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                 "-o", toolchain_probe, repository / "tests" / "fixtures" / "windows_toolchain_probe.c",
+                 repository / "compiler" / "src" / "driver" / "toolchain" / "tcc_windows.c"], root)
+            if status:
+                raise RuntimeError(f"Could not build Windows toolchain probe: {text}")
+            status, text = run_command([toolchain_probe], root)
+            if status:
+                raise RuntimeError(f"Windows toolchain probe failed: {text}")
+            temp_probe = root / "source-temp-probe.exe"
+            status, text = run_command(
+                [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                 "-o", temp_probe, repository / "tests" / "fixtures" / "windows_source_temp_probe.c"], root)
+            if status:
+                raise RuntimeError(f"Could not build Windows temporary-file probe: {text}")
+            status, text = run_command([temp_probe], root)
+            if status:
+                raise RuntimeError(f"Windows temporary-file probe failed: {text}")
         nested = root / "headers \u5934"
         nested.mkdir()
         source = root / "program.vo4"

@@ -19,7 +19,7 @@ static wchar_t *copy_wide(const wchar_t *text) {
 void vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
     if (!snapshots)
         return;
-    for (size_t i = 0; i < 4; i++) {
+    for (size_t i = 0; i < VO4_WINDOWS_RUNTIME_COUNT; i++) {
         if (snapshots->runtime_handles[i] && !CloseHandle(snapshots->runtime_handles[i]))
             fputs("could not close staged TCC runtime file\n", stderr);
         if (snapshots->runtime_handles[i] && !DeleteFileW(snapshots->runtime_paths[i]))
@@ -106,23 +106,20 @@ static int check_runtime_conflicts(const wchar_t *path, NativeSymbol *symbols, i
 }
 
 int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file) {
-    static const wchar_t *names[] = {L"crt1.o", L"msvcrt.def", L"kernel32.def", L"libtcc1.a"};
     NativeSymbol *symbols = NULL;
     wchar_t backend[32768], path[MAX_PATH], argument[MAX_PATH];
-    DWORD length = GetModuleFileNameW(NULL, backend, 32768);
     int ok = 0;
-    if (!native_read_symbols(symbol_file, &symbols) || !length || length >= 32768)
+    if (!native_read_symbols(symbol_file, &symbols))
         goto cleanup;
-    wchar_t *leaf = wcsrchr(backend, L'\\');
     const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
-    if (!leaf || !root_leaf || (size_t)(leaf - backend) + 32 >= 32768)
+    if (!root_leaf)
         goto cleanup;
     root_leaf++;
-    for (size_t i = 0; i < 4; i++) {
-        if (_swprintf_c(leaf + 1, 32768 - (size_t)(leaf + 1 - backend),
-                        L"tcc\\lib\\%ls", names[i]) < 0 ||
-            _swprintf_c(path, MAX_PATH, L"%ls\\%ls", snapshots->root, names[i]) < 0 ||
-            _swprintf_c(argument, MAX_PATH, L"%ls\\%ls", root_leaf, names[i]) < 0 ||
+    for (size_t i = 0; i < VO4_WINDOWS_RUNTIME_COUNT; i++) {
+        const wchar_t *name = vo4_windows_runtime_name((Vo4WindowsRuntimeFile)i);
+        if (!name || !vo4_windows_runtime_path(backend, 32768, (Vo4WindowsRuntimeFile)i) ||
+            _swprintf_c(path, MAX_PATH, L"%ls\\%ls", snapshots->root, name) < 0 ||
+            _swprintf_c(argument, MAX_PATH, L"%ls\\%ls", root_leaf, name) < 0 ||
             !(snapshots->runtime_paths[i] = copy_wide(path)) ||
             !(snapshots->runtime_arguments[i] = copy_wide(argument)))
             goto cleanup;
@@ -137,7 +134,7 @@ int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file)
         }
         snapshots->runtime_handles[i] = output;
         int copied = 1;
-        if (!i || i == 3) {
+        if (i == VO4_WINDOWS_RUNTIME_CRT1 || i == VO4_WINDOWS_RUNTIME_LIBTCC1) {
             unsigned char buffer[8192];
             size_t count;
             while ((count = fread(buffer, 1, sizeof(buffer), input)) != 0)
@@ -181,8 +178,8 @@ int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file)
         if (!copied)
             goto cleanup;
     }
-    if (!check_runtime_conflicts(snapshots->runtime_paths[0], symbols, 0) ||
-        !check_runtime_conflicts(snapshots->runtime_paths[3], symbols, 1))
+    if (!check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_CRT1], symbols, 0) ||
+        !check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_LIBTCC1], symbols, 1))
         goto cleanup;
     ok = 1;
 cleanup:

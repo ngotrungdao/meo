@@ -7,9 +7,11 @@
 #include <string.h>
 #include <wchar.h>
 #include "../host/windows/driver_internal.h"
+#include "../host/windows/driver_windows_temp.h"
 #include "../host/windows/native_headers.h"
 #include "../host/windows/native_libraries.h"
 #include "../common/package_build.h"
+#include "../common/source_build.h"
 #include "../target/target.h"
 
 static wchar_t *with_extension(const wchar_t *path, const wchar_t *extension) {
@@ -33,9 +35,7 @@ static int compile_file(int argc, wchar_t **argv) {
     Vo4Source *sources = NULL;
     ProjectSources project = {0};
     wchar_t full_path[32768];
-    wchar_t temp_directory[MAX_PATH], temp_path[MAX_PATH] = L"";
-    wchar_t declaration_path[MAX_PATH] = L"", symbol_path[MAX_PATH] = L"";
-    FILE *generated = NULL, *declarations = NULL, *symbols = NULL;
+    WindowsSourceFiles files = {0};
     inputs = calloc((size_t)argc, sizeof(*inputs));
     headers = calloc((size_t)argc, sizeof(*headers));
     libraries = calloc((size_t)argc, sizeof(*libraries));
@@ -96,46 +96,26 @@ static int compile_file(int argc, wchar_t **argv) {
     }
     c_path = with_extension(inputs[0], L".c");
     exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix_wide);
-    DWORD length = GetTempPathW(MAX_PATH, temp_directory);
-    if (length && length < MAX_PATH && GetTempFileNameW(temp_directory, L"vo4", 0, temp_path) &&
-        GetTempFileNameW(temp_directory, L"vod", 0, declaration_path) &&
-        GetTempFileNameW(temp_directory, L"vos", 0, symbol_path)) {
-        generated = _wfopen(temp_path, L"w+b");
-        declarations = _wfopen(declaration_path, L"w+b");
-        symbols = _wfopen(symbol_path, L"w+b");
-    }
+    int files_open = driver_windows_open_source_files(&files);
     if (!destination)
         destination = c_path;
-    if (!generated || !declarations || !symbols || !destination || (!emit_only && !exe_path)) {
+    if (!files_open || !destination || (!emit_only && !exe_path)) {
         fprintf(stderr, "%s: could not prepare compiler output\n", sources[0].path);
     } else {
-        NativeValidation native = {temp_path, headers, (size_t)header_count,
+        NativeValidation native = {files.generated_path, headers, (size_t)header_count,
                                    libraries, (size_t)library_count, emit_only, NULL};
-        if (vo4_generate_native_project_with_options(sources, (size_t)source_count, generated, !emit_only,
-                                        driver_load_project_module, &project, declarations, symbols,
-                                        driver_validate_native_output, &native, disabled_features)) {
-            if (!driver_save_c(generated, destination))
-                fputs("could not save the generated C file\n", stderr);
-            else if (emit_only || driver_build_executable_with_native(destination, exe_path, native.snapshots))
-                status = 0;
-            else
-                fputs("TCC failed to build the executable. The generated C file was retained.\n", stderr);
-        }
+        WindowsSourceOutput output = {destination, exe_path, &native};
+        Vo4SourceBuild build = {sources, (size_t)source_count, files.generated, files.declarations, files.symbols,
+                                emit_only, disabled_features, driver_load_project_module, &project,
+                                driver_validate_native_output, &native, driver_save_source_output,
+                                driver_link_source_output, &output};
+        if (driver_run_source_build(&build))
+            status = 0;
         vo4_release_native_snapshots(native.snapshots);
     }
 cleanup:
-    if (generated)
-        fclose(generated);
-    if (declarations)
-        fclose(declarations);
-    if (symbols)
-        fclose(symbols);
-    if (*temp_path)
-        DeleteFileW(temp_path);
-    if (*declaration_path)
-        DeleteFileW(declaration_path);
-    if (*symbol_path)
-        DeleteFileW(symbol_path);
+    if (!driver_windows_close_source_files(&files))
+        status = 1;
     if (sources)
         driver_release_sources(sources, (size_t)source_count);
     while (project.loaded) {

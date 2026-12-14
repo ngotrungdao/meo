@@ -60,6 +60,7 @@ static int run_compile(const char *source, const char *object, int strict,
                        const char *diagnostics, int *status) {
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
     const char *backend = toolchain.executable;
+    Vo4LinuxCCommand command = vo4_linux_header_command(&toolchain, source, object, strict);
     int captured = -1;
     if (diagnostics) {
         captured = open(diagnostics, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
@@ -73,12 +74,7 @@ static int run_compile(const char *source, const char *object, int strict,
             fputs("could not prepare C validation process\n", stderr);
             _exit(127);
         }
-        if (strict)
-            execlp(backend, backend, toolchain.c_standard, "-Werror", "-c", "-x", "c",
-                   source, "-o", object, (char *)NULL);
-        else
-            execlp(backend, backend, toolchain.c_standard, "-c", "-x", "c",
-                   source, "-o", object, (char *)NULL);
+        execvp(backend, command.arguments);
         fprintf(stderr, "could not start C validation backend '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }

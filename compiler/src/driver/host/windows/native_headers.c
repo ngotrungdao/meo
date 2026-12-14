@@ -70,9 +70,7 @@ static int run_compile(const wchar_t *directory, const wchar_t *source, const wc
     const wchar_t *source_leaf = wcsrchr(source, L'\\');
     const wchar_t *object_leaf = wcsrchr(object, L'\\');
     if (!source_leaf || !object_leaf ||
-        _swprintf_c(command, 32768, L"\"%ls\" %ls %ls-c -x c \"%ls\" -o \"%ls\"",
-                    toolchain.executable, toolchain.c_standard, strict ? L"-Werror " : L"",
-                    source_leaf + 1, object_leaf + 1) < 0)
+        !vo4_windows_header_command(&toolchain, command, 32768, source_leaf + 1, object_leaf + 1, strict))
         return 0;
     STARTUPINFOW startup = {0};
     PROCESS_INFORMATION child;

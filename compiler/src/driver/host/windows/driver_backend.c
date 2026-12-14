@@ -30,6 +30,22 @@ int driver_save_c(FILE *generated, const wchar_t *path) {
     return ok;
 }
 
+int driver_save_source_output(void *context, FILE *generated) {
+    WindowsSourceOutput *output = context;
+    if (driver_save_c(generated, output->destination))
+        return 1;
+    fputs("could not save the generated C file\n", stderr);
+    return 0;
+}
+
+int driver_link_source_output(void *context) {
+    WindowsSourceOutput *output = context;
+    if (driver_build_executable_with_native(output->destination, output->executable, output->native->snapshots))
+        return 1;
+    fputs("TCC failed to build the executable. The generated C file was retained.\n", stderr);
+    return 0;
+}
+
 int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *exe_path,
                                         Vo4NativeSnapshots *snapshots) {
     static wchar_t backend[32768];
@@ -57,31 +73,11 @@ int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *ex
     binary_leaf = wcsrchr(binary, L'\\') + 1;
     if (!CopyFileW(c_path, input, FALSE))
         goto cleanup;
-    int used = _swprintf_c(command, sizeof(command) / sizeof(*command),
-                           L"\"%ls\" %ls -Wl,--dynamicbase %ls-o \"%ls\" -x c \"%ls\"",
-                           toolchain.executable, toolchain.c_standard,
-                           snapshots ? L"-nostdlib " : L"", binary_leaf, input_leaf);
-    if (used < 0)
+    if (!vo4_windows_executable_command(&toolchain, command, sizeof(command) / sizeof(*command),
+            input_leaf, binary_leaf, snapshots ? vo4_snapshot_arguments(snapshots) : NULL,
+            snapshots ? vo4_snapshot_count(snapshots) : 0,
+            snapshots ? vo4_native_runtime_arguments(snapshots) : NULL, snapshots != NULL))
         goto command_too_long;
-    if (snapshots) {
-        const wchar_t **arguments = vo4_snapshot_arguments(snapshots);
-        const wchar_t **runtime = vo4_native_runtime_arguments(snapshots);
-        int added = _swprintf_c(command + used, 32768 - (size_t)used, L" -x none");
-        if (added < 0)
-            goto command_too_long;
-        used += added;
-        for (size_t i = 0; i < vo4_snapshot_count(snapshots); i++) {
-            added = _swprintf_c(command + used, 32768 - (size_t)used, L" \"%ls\"", arguments[i]);
-            if (added < 0)
-                goto command_too_long;
-            used += added;
-        }
-        added = _swprintf_c(command + used, 32768 - (size_t)used,
-                            L" \"%ls\" \"%ls\" \"%ls\" \"%ls\"",
-                            runtime[0], runtime[3], runtime[1], runtime[2]);
-        if (added < 0)
-            goto command_too_long;
-    }
     startup.cb = sizeof(startup);
     if (!CreateProcessW(backend, command, NULL, NULL, FALSE, 0, NULL, directory, &startup, &child)) {
         fprintf(stderr, "could not start bundled TCC (Windows error %lu)\n", GetLastError());

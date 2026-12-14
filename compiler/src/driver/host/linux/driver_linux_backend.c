@@ -35,6 +35,19 @@ static mode_t output_mode(mode_t desired) {
     return desired & ~mask;
 }
 
+int driver_linux_save_source_output(void *context, FILE *generated) {
+    LinuxSourceOutput *output = context;
+    return driver_linux_save_generated(generated, output->destination);
+}
+
+int driver_linux_link_source_output(void *context) {
+    LinuxSourceOutput *output = context;
+    return output->native->snapshots
+        ? driver_linux_build_native_executable(output->destination, output->executable,
+                                              output->symbols, &output->native->snapshots)
+        : driver_linux_build_executable(output->destination, output->executable);
+}
+
 int driver_linux_save_generated(FILE *generated, const char *destination) {
     int fd = -1, ok = 0;
     char *path = temporary_path(destination, &fd);
@@ -73,6 +86,7 @@ int driver_linux_build_executable(const char *source, const char *destination) {
     char *path = temporary_path(destination, &fd);
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
     const char *backend = toolchain.executable;
+    Vo4LinuxCCommand command = vo4_linux_executable_command(&toolchain, source, path);
     if (!path)
         goto cleanup;
     if (fchmod(fd, output_mode(0777))) {
@@ -85,7 +99,7 @@ int driver_linux_build_executable(const char *source, const char *destination) {
     if (child < 0)
         goto cleanup;
     if (!child) {
-        execlp(backend, backend, toolchain.c_standard, "-o", path, source, "-lm", (char *)NULL);
+        execvp(backend, command.arguments);
         fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }

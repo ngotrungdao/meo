@@ -143,6 +143,24 @@ def main():
         env = os.environ.copy()
         env.update(VO4_NATIVE_TEST_BACKEND=str(tcc), VO4_NATIVE_TEST_LIBRARY=str(probe_dll),
                    VO4_NATIVE_TEST_MARKER=str(probe_marker))
+        scratch = root / "runtime-failure-temp"
+        scratch.mkdir()
+        failure_env = dict(env, TMP=str(scratch), TEMP=str(scratch))
+        for name in ("crt1.o", "msvcrt.def", "kernel32.def", "libtcc1.a"):
+            runtime = probe_lib / name
+            held = probe_lib / (name + ".held")
+            runtime.rename(held)
+            try:
+                write(exe, "previous executable")
+                status, text = run(probe_compiler, ["--c-header", header, "--native-lib", archive, source],
+                                   env=failure_env)
+                if (status == 0 or "could not prepare bundled TCC runtime" not in text or
+                        exe.read_text(encoding="utf-8") != "previous executable"):
+                    raise RuntimeError(f"Missing runtime {name} did not preserve the executable: {text}")
+                if list(scratch.iterdir()):
+                    raise RuntimeError(f"Missing runtime {name} left temporary files: {list(scratch.iterdir())}")
+            finally:
+                held.rename(runtime)
         require(probe_compiler, ["--c-header", header, "--native-lib", probe_dll, source], env=env)
         if not probe_marker.exists() or probe_marker.read_text(encoding="utf-8") != "locked" or probe_dll.read_text(encoding="utf-8") != "changed":
             raise RuntimeError("Native snapshot was not protected during linking")

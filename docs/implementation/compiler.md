@@ -42,7 +42,7 @@ driver/
     windows/           Windows filesystem, processes, and build integration
     linux/             Linux filesystem, processes, and build integration
   target/              Existing Windows/Linux x86-64 target descriptions
-  toolchain/           Host C-backend discovery
+  toolchain/           Host C-backend discovery and command construction
   native/
     archive/           Archive inspection
     elf-x64/           Current x86-64 ELF inspection and verification
@@ -62,18 +62,20 @@ inspection, and the PE inspector uses Windows APIs. Extract shared
 interfaces only as their behavior is verified on existing hosts. Preserve
 Windows Unicode paths, Linux snapshot and provider semantics, failure cleanup,
 and existing executables on failed builds.
-Package graph preparation, generation coordination, collision checking, and
-lockfile format and comparison are shared; lockfile filesystem operations,
-output publication, and native linking remain host-specific. Linux source
+Package graph preparation, source-build sequencing, generation coordination,
+collision checking, and lockfile format and comparison are shared; temporary
+file ownership, lockfile filesystem operations, output publication, and native
+linking remain host-specific. Linux source
 loading, native validation, generated-file publication, and backend invocation
 live under the Linux host implementation.
 
 The existing target descriptions identify OS, CPU, ABI, executable image format
 and suffix, and select native-library and object inspection. The host build
 chooses its current target; there is no target selector or cross-compilation
-support yet. Toolchain descriptions centralize C-backend discovery and C
-standard selection, while command construction, runtime selection, and SDK
-integration still need further separation.
+support yet. Toolchain descriptions centralize C-backend discovery, C standard
+selection, ordinary executable and header commands, and Windows runtime file
+selection. Native-link command construction and future SDK integration still
+need further separation.
 
 ### Migration order
 
@@ -81,10 +83,12 @@ integration still need further separation.
 2. Extract host operations, retaining Windows Unicode-path handling. **In
    progress:** CLI orchestration and wide-path package internals remain.
 3. Share the duplicated build orchestration. **In progress:** graph preparation
-   and generation are shared; host-specific build lifecycles remain.
+   and source-build sequencing are shared; host-specific package build
+   lifecycles remain.
 4. Introduce target and toolchain descriptions using the **existing** targets
    first. **In progress:** target metadata, native inspection, backend discovery,
-   and the C standard are described; command and runtime selection remain.
+   the C standard, ordinary commands, and Windows runtime file selection are
+   described; native-link commands and SDK integration remain.
 5. Move native-format logic behind those boundaries, preserving static-provider
    verification and normal Linux shared-library behavior. **In progress:**
    library and object inspection are routed through targets; Linux executable

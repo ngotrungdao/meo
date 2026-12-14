@@ -25,6 +25,12 @@ typedef struct NativeValidation {
     Vo4NativeSnapshots *snapshots;
 } NativeValidation;
 
+typedef struct {
+    const wchar_t *destination;
+    const wchar_t *executable;
+    NativeValidation *native;
+} WindowsSourceOutput;
+
 int driver_has_extension(const wchar_t *path, const wchar_t *extension);
 char *driver_read_source(const wchar_t *path);
 char *driver_utf8_path(const wchar_t *path);
@@ -33,6 +39,8 @@ void driver_release_sources(Vo4Source *sources, size_t count);
 int driver_save_c(FILE *generated, const wchar_t *path);
 int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *exe_path,
                                         Vo4NativeSnapshots *snapshots);
+int driver_save_source_output(void *context, FILE *generated);
+int driver_link_source_output(void *context);
 int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols);
 int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *declarations, FILE *symbols,

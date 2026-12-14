@@ -32,6 +32,21 @@ def main():
         env = os.environ.copy()
         env["VO4_TCC"] = str(tcc)
 
+        probe = root / "source-build-probe"
+        subprocess.run([str(tcc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
+                        "-I", str(ROOT / "compiler" / "src" / "driver"), "-o", str(probe),
+                        str(ROOT / "tests" / "fixtures" / "source_build_probe.c"),
+                        str(ROOT / "compiler" / "src" / "driver" / "common" / "source_build.c")],
+                       check=True, cwd=root)
+        subprocess.run([str(probe)], check=True, cwd=root)
+
+        temp_probe = root / "source-temp-probe"
+        subprocess.run([str(tcc), "-std=c99", "-I", str(ROOT / "compiler" / "src" / "driver"),
+                        "-o", str(temp_probe),
+                        str(ROOT / "tests" / "fixtures" / "linux_source_temp_probe.c")],
+                       check=True, cwd=root)
+        subprocess.run([str(temp_probe)], check=True, cwd=root, capture_output=True)
+
         def run(command, status=0, contains=None, environment=env):
             result = subprocess.run([str(value) for value in command], cwd=root, env=environment,
                                     capture_output=True, text=True)

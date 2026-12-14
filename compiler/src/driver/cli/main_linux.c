@@ -2,14 +2,15 @@
 #include "compiler.h"
 #include "../host/linux/driver_linux_backend.h"
 #include "../host/linux/driver_linux_sources.h"
+#include "../host/linux/driver_linux_temp.h"
 #include "../host/linux/native_linux_headers.h"
 #include "../host/linux/native_linux_libraries.h"
 #include "../host/linux/native_linux_link.h"
 #include "../host/linux/native_linux_validation.h"
 #include "../host/linux/package_linux.h"
+#include "../common/source_build.h"
 #include "../target/target.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,7 +63,7 @@ int main(int argc, char **argv) {
     LinuxProjectSources project = {0};
     char *c_path = NULL, *exe_path = NULL;
     const char *destination = NULL;
-    FILE *generated = NULL, *declarations = NULL, *symbols = NULL;
+    LinuxSourceFiles files = {0};
     if (!inputs || !headers || !libraries) {
         fputs("could not allocate compiler arguments\n", stderr);
         goto cleanup;
@@ -122,28 +123,23 @@ int main(int argc, char **argv) {
     }
     c_path = with_extension(inputs[0], ".c");
     exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix);
-    generated = tmpfile();
-    declarations = tmpfile();
-    symbols = tmpfile();
+    int files_open = driver_linux_open_source_files(&files);
     if (!project.root || !c_path || (!emit_only && !exe_path) ||
-        !generated || !declarations || !symbols ||
-        fcntl(fileno(generated), F_SETFD, FD_CLOEXEC) ||
-        fcntl(fileno(declarations), F_SETFD, FD_CLOEXEC) ||
-        fcntl(fileno(symbols), F_SETFD, FD_CLOEXEC)) {
+        !files_open) {
         fputs("could not prepare compiler output\n", stderr);
         goto cleanup;
     }
     if (!destination)
         destination = c_path;
-    if (vo4_generate_native_project_with_options(sources, (size_t)count, generated, !emit_only,
-            driver_linux_load_module, &project, declarations, symbols,
-            emit_only ? vo4_validate_linux_native_emit :
-                (native.headers.count || native.library_count ? vo4_validate_linux_native_build : vo4_reject_linux_native),
-            (emit_only || native.headers.count || native.library_count) ? &native : NULL, disabled) &&
-        driver_linux_save_generated(generated, destination) &&
-        (emit_only || (native.snapshots
-                           ? driver_linux_build_native_executable(destination, exe_path, &symbols, &native.snapshots)
-                           : driver_linux_build_executable(destination, exe_path))))
+    LinuxSourceOutput output = {destination, exe_path, &files.symbols, &native};
+    Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
+                            emit_only, disabled, driver_linux_load_module, &project,
+                            emit_only ? vo4_validate_linux_native_emit :
+                                (native.headers.count || native.library_count
+                                    ? vo4_validate_linux_native_build : vo4_reject_linux_native),
+                            (emit_only || native.headers.count || native.library_count) ? &native : NULL,
+                            driver_linux_save_source_output, driver_linux_link_source_output, &output};
+    if (driver_run_source_build(&build))
         status = 0;
     goto cleanup;
 usage:
@@ -152,12 +148,8 @@ usage:
 cleanup:
     if (!vo4_release_linux_snapshots(native.snapshots))
         status = 1;
-    if (generated)
-        fclose(generated);
-    if (declarations)
-        fclose(declarations);
-    if (symbols)
-        fclose(symbols);
+    if (!driver_linux_close_source_files(&files))
+        status = 1;
     if (sources)
         driver_linux_release_sources(sources, (size_t)count);
     while (project.loaded) {

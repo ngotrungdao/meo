@@ -36,9 +36,10 @@ def build():
     frontend += sources("core") + sources("frontend") + sources("sema")
     drivers = [compiler.joinpath("driver", *parts) for parts in (
         ("host", "windows", "driver_sources.c"), ("host", "windows", "driver_backend.c"),
+        ("host", "windows", "driver_windows_temp.c"),
         ("host", "windows", "native_headers.c"), ("toolchain", "tcc_windows.c"),
         ("target", "windows_x64.c"),
-        ("common", "native_symbols.c"),
+        ("common", "native_symbols.c"), ("common", "source_build.c"),
         ("native", "elf-x64", "native_header_object.c"), ("host", "windows", "native_libraries.c"),
         ("native", "archive", "native_archive.c"), ("native", "elf-x64", "native_elf_object.c"),
         ("native", "pe-x64", "native_pe.c"),
@@ -77,8 +78,10 @@ def build_linux(tcc, output):
     units = [compiler / "driver" / "cli" / "main_linux.c", compiler / "compiler.c"]
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
     units += [compiler.joinpath("driver", *parts) for parts in (
-        ("common", "native_symbols.c"), ("native", "elf-x64", "native_header_object.c"),
+        ("common", "native_symbols.c"), ("common", "source_build.c"),
+        ("native", "elf-x64", "native_header_object.c"),
         ("host", "linux", "driver_linux_backend.c"), ("host", "linux", "driver_linux_sources.c"),
+        ("host", "linux", "driver_linux_temp.c"),
         ("host", "linux", "native_linux_headers.c"), ("host", "linux", "native_linux_validation.c"),
         ("toolchain", "tcc_linux.c"), ("target", "linux_x64.c"),
         ("native", "archive", "native_archive.c"), ("native", "elf-x64", "native_elf_object.c"),
