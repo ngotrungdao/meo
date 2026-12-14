@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Verify bounded binary and UTF-8 reads and their failure cleanup."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+from test_support import run_command
+
+
+FIXTURES = Path(__file__).resolve().parent
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    data = json.loads((FIXTURES / "filesystem_read_cases.json").read_text(encoding="utf-8"))
+    env = os.environ.copy()
+    env.pop("VO4_FS_FAULT", None)
+    with tempfile.TemporaryDirectory(prefix="filesystem-tests-") as directory:
+        root = Path(directory)
+        source = root / "app" / "main.vo4"
+        source.parent.mkdir()
+        build_number = 0
+
+        def build(program, direct=False):
+            nonlocal build_number
+            build_number += 1
+            include = root / f"build-{build_number}"
+            include.mkdir()
+            output, probe = include / "program.c", root / f"probe-{build_number}.exe"
+            source.write_text(program, encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", source, output], root, env)
+            if status:
+                raise RuntimeError(f"Filesystem emission failed: {text}")
+            status, text = run_command(
+                [tcc, "-DVO4_RUNTIME_VALIDATE", "-I", include, "-o", probe,
+                 FIXTURES / "filesystem_probe.c"], root, env
+            )
+            if status:
+                raise RuntimeError(f"Filesystem probe build failed: {text}")
+            if direct:
+                direct_probe = root / "direct.exe"
+                status, text = run_command(
+                    [tcc, "-DVO4_FS_DIRECT_PROBE", "-I", include, "-o", direct_probe,
+                     FIXTURES / "filesystem_probe.c"], root, env
+                )
+                if status:
+                    raise RuntimeError(f"Filesystem input probe build failed: {text}")
+            return output, probe
+
+        def execute(probe, expected, fault=None):
+            child_env = dict(env)
+            if fault:
+                child_env["VO4_FS_FAULT"] = fault
+            status, text = run_command([probe], root, child_env)
+            if status or text != expected:
+                raise RuntimeError(f"Filesystem probe failed ({fault}): {text}")
+
+        def sweep(probe, expected, limit, expression, fault=None, require_close=False):
+            child_env = dict(env)
+            if fault:
+                child_env["VO4_FS_FAULT"] = fault
+            saw_close = False
+            for failure in range(1, limit + 1):
+                status, text = run_command([probe, failure], root, child_env)
+                if status == 0 and text == expected:
+                    break
+                if status != 1 or not re.search(expression, text):
+                    raise RuntimeError(f"Filesystem allocation failure {failure} leaked or failed unexpectedly: {text}")
+                saw_close |= "VO4 file close failed: 6" in text
+            else:
+                raise RuntimeError("Filesystem allocation sweep exceeded its limit")
+            if require_close and not saw_close:
+                raise RuntimeError("Text read fatal cleanup did not report the injected close failure")
+
+        (root / "data.txt").write_text("abcde", encoding="utf-8")
+        (root / data["unicodeName"]).write_text("z", encoding="utf-8")
+        user_module, user_builtin = root / "filesystem", root / "builtin"
+        user_module.mkdir()
+        user_builtin.mkdir()
+        (user_module / "main.vo4").write_text(
+            "module filesystem; import builtin.filesystem as built; public exception FileError { int64 v_value; } public int64 value() { return 42; }",
+            encoding="utf-8"
+        )
+        (user_builtin / "main.vo4").write_text(
+            "module builtin; public int64 value() { return 1; }", encoding="utf-8"
+        )
+        output, probe = build(data["program"], direct=True)
+        execute(probe, data["expected"])
+        status, text = run_command([root / "direct.exe"], root, env)
+        if status:
+            raise RuntimeError(f"Filesystem input probe failed: {text}")
+        allocation_error = r"VO4 (object allocation|native buffer allocation|string allocation|exception storage) failed"
+        sweep(probe, data["expected"], 128, allocation_error)
+        output, probe = build(data["faultProgram"])
+        for fault in data["faults"]:
+            execute(probe, fault["Output"], fault["Name"])
+        sweep(probe, "read\n5\ntrue\n6\n123", 64, allocation_error, "read-close")
+        package = root / "package"
+        for name in ("app", "filesystem", "builtin"):
+            (package / "src" / name).mkdir(parents=True)
+        (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
+        (package / "src" / "app" / "main.vo4").write_text(data["program"], encoding="utf-8")
+        shutil.copyfile(user_module / "main.vo4", package / "src" / "filesystem" / "main.vo4")
+        shutil.copyfile(user_builtin / "main.vo4", package / "src" / "builtin" / "main.vo4")
+        status, text = run_command([compiler, "build"], package, env)
+        if status:
+            raise RuntimeError(f"Filesystem package build failed: {text}")
+        execute(package / "build" / "app.exe", data["expected"])
+        output, probe = build(data["selections"])
+        execute(probe, "1\nopen")
+        output, probe = build('module app; import builtin.filesystem; void main() { NativeBuffer s_buffer = new NativeBuffer(1); print(filesystem.readAt("data.txt", s_buffer, 0)); }')
+        execute(probe, "1")
+        for case in data["rejections"]:
+            source.write_text(
+                "module app; import builtin.filesystem as fs; void main() { NativeBuffer s_buffer = new NativeBuffer(1); "
+                + case["Call"] + "; }", encoding="utf-8"
+            )
+            status, text = run_command([compiler, "--emit-c", source, output], root, env)
+            if status == 0 or case["Error"] not in text:
+                raise RuntimeError(f"Filesystem invalid call was not rejected ({case['Error']}): {text}")
+        for name, contents in (
+            ("empty.txt", b""), ("utf8.txt", b"caf\xc3\xa9!"), ("utf8-edge.txt", b"x" * 4095 + b"\xf0\x9f\x98\x80"),
+            ("nul.txt", b"a\x00b"), ("bad.txt", b"\xc0\xaf"), ("truncated.txt", b"\xf0\x9f\x98"),
+            ("large.txt", b"x" * 9000),
+        ):
+            (root / name).write_bytes(contents)
+        output, probe = build(data["textProgram"])
+        execute(probe, data["expectedText"])
+        execute(probe, data["expectedText"], "short-read")
+        string_error = r"VO4 (string allocation|exception storage) failed"
+        sweep(probe, data["expectedText"], 128, string_error)
+        output, probe = build(data["textFaultProgram"])
+        for fault in data["textFaults"]:
+            execute(probe, fault["Output"], fault["Name"])
+        sweep(probe, "read\n5\nfalse\n0", 64, string_error, "read-after-first")
+        sweep(probe, "close\n6\ntrue\n6", 64, string_error, "close", require_close=True)
+        output, probe = build(data["textSelections"])
+        execute(probe, "abcde\nabcde\nopen")
+        output, probe = build(data["closeErrors"])
+        execute(probe, "encoding\ntrue\n6\nlimit\ntrue\n6", "close")
+        for call, error in (
+            ('fs.readText("data.txt", "bad")', "expected int64"), ("fs.readText()", "too few arguments"),
+            ('fs.readText("data.txt", 1, 2)', "too many arguments"),
+        ):
+            source.write_text("module app; import builtin.filesystem as fs; void main() { " + call + "; }",
+                              encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", source, output], root, env)
+            if status == 0 or error not in text:
+                raise RuntimeError(f"Text read invalid call was not rejected ({error}): {text}")
+        print("PASS filesystem bounded binary and UTF-8 reads, failures, and cleanup")
+
+
+if __name__ == "__main__":
+    main()

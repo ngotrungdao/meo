@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Run runtime fixtures and their allocation-failure sweeps."""
+
+import argparse
+import json
+from pathlib import Path, PureWindowsPath
+import re
+import shutil
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures"
+sys.path.insert(0, str(FIXTURES))
+from test_support import run_command
+
+
+CASES = Path(__file__).with_name("runtime_cases.json")
+SOURCE_ROOTS = {
+    "weak_returns": ROOT / "tests" / "runtime" / "weak_returns",
+    "weak_lifetime": ROOT / "tests" / "runtime" / "weak_lifetime",
+    "examples": ROOT / "examples",
+}
+ALLOCATION_FAILURE = re.compile(
+    r"^VO4 ((embedded )?object allocation|embedded list allocation|map allocation|"
+    r"set allocation|weak handle acquisition|string allocation|exception storage) failed$",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--scratch", type=Path, required=True)
+    parser.add_argument("--test-case", nargs="+")
+    args = parser.parse_args()
+    compiler, tcc, scratch = args.compiler.resolve(), args.tcc.resolve(), args.scratch.resolve()
+    cases = json.loads(CASES.read_text(encoding="utf-8"))
+    if args.test_case is not None:
+        selected = {name.casefold() for name in args.test_case}
+        unknown = selected - {case["Name"].casefold() for case in cases}
+        if unknown:
+            parser.error("Unknown test case(s): " + ", ".join(sorted(unknown)))
+        cases = [case for case in cases if case["Name"].casefold() in selected]
+
+    probes = []
+    try:
+        for case in cases:
+            name = case["Name"]
+            root = SOURCE_ROOTS[case["FixtureRoot"]] if "FixtureRoot" in case else FIXTURES
+            files = case.get("Sources", [name + ".vo4"])
+            sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
+            status, text = run_command([compiler, "--emit-c", *sources, "program.c"], scratch)
+            if status:
+                raise RuntimeError(f"VO4 compilation failed for {name}: {text}")
+            if text:
+                print(text, flush=True)
+
+            defines = []
+            if case.get("CollectionCleanupProbe"):
+                defines.append("-DCOLLECTION_CLEANUP_PROBE")
+            if case.get("CollectionReplacementProbe"):
+                shutil.copyfile(FIXTURES / "collection_replacement_probe.h",
+                                scratch / "collection_replacement_probe.h")
+                defines.append("-DCOLLECTION_REPLACEMENT_PROBE")
+            if case.get("RuntimeValidation"):
+                defines.append("-DVO4_RUNTIME_VALIDATE")
+            if case.get("EmptyBeforeCallocAfter"):
+                defines.append(f"-DEXPECT_EMPTY_BEFORE_CALLOC_AFTER={case['EmptyBeforeCallocAfter']}")
+            if case.get("OnlyOwnerBeforeWeakAfter"):
+                defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
+            probe = scratch / f"probe-{name}.exe"
+            probes.append(probe)
+            status, text = run_command([tcc, "-Wl,--dynamicbase", *defines, "-o", probe, "probe.c"], scratch)
+            if status:
+                raise RuntimeError(f"Allocation probe build failed for {name}: {text}")
+            if text:
+                print(text, flush=True)
+            status, text = run_command([probe], scratch)
+            expected = case["Output"]
+            if case.get("Unordered"):
+                actual_lines = sorted(text.split("\n"), key=str.casefold)
+                expected_lines = sorted(expected.split("\n"), key=str.casefold)
+                matches = actual_lines == expected_lines
+            else:
+                matches = text == expected
+            if status != case["Status"] or not matches:
+                raise RuntimeError(f"Unexpected status or output for {probe} ({status}): {text}")
+
+            if case["Status"] == 0 or case.get("SweepFaults"):
+                limit = case.get("AllocationLimit", 64)
+                for failure in range(1, limit + 1):
+                    status, text = run_command([probe, failure], scratch)
+                    if case["Status"] == 0 and status == 0:
+                        break
+                    if case.get("SweepFaults") and status == case["Status"] and text == expected:
+                        break
+                    if status != 1 or not ALLOCATION_FAILURE.search(text):
+                        raise RuntimeError(f"Unexpected result injecting allocation failure {failure} into {name}: {text}")
+                else:
+                    raise RuntimeError(f"Allocation sweep exceeded its limit for {name}")
+                if case.get("NoAllocations") and failure != 1:
+                    raise RuntimeError(f"Unexpected allocation in {name}")
+                print(f"PASS {name}, including {failure - 1} allocation failures", flush=True)
+            else:
+                print(f"PASS {name}", flush=True)
+    finally:
+        for probe in probes:
+            if probe.exists():
+                probe.unlink()
+
+
+if __name__ == "__main__":
+    main()

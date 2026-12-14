@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Run runtime and compiler allocation-cleanup probes."""
+
+import argparse
+from pathlib import Path
+import re
+import shutil
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures"
+sys.path.insert(0, str(FIXTURES))
+sys.path.insert(0, str(ROOT / "scripts"))
+from test_support import run_command
+from compiler_sources import sources
+
+
+COMPILER_GROUPS = (
+    ("struct_class_field", "reject_cleanup_unterminated", "reject_struct_recursive", "reject_receiver_after_call"),
+    ("generic_inferred_string_fault", "reject_generic_inference", "reject_generic_inference_conflict", "reject_generic_value_argument", "reject_generic_type_count"),
+    ("nested_closures_fault", "reject_nested_closure_owner", "reject_nested_closure_local_owner"),
+    ("bound_methods_fault", "reject_bound_method_mismatch", "reject_bound_method_weak_access", "reject_bound_method_private"),
+    ("weak_returns_fault", "reject_weak_return_mismatch", "reject_weak_return_callable_mismatch", "reject_weak_return_override"),
+    ("generic_pattern_cleanup", "reject_generic_inference", "reject_generic_type_count"),
+    ("generic_contract_cleanup", "reject_generic_interface_generic_method"),
+    ("generic_weak_fault", "reject_generic_object_value", "reject_generic_object_conflict"),
+    ("generic_interface_compiler_cleanup", "reject_generic_interface_invariant", "reject_generic_interface_signature", "reject_generic_interface_constraint"),
+    ("generic_interface_method_cleanup", "reject_generic_method_constraints", "reject_generic_method_type_pattern", "reject_generic_method_named_constraint", "reject_generic_method_type_argument"),
+    ("generic_inheritance_compiler_cleanup", "reject_generic_inheritance_cycle", "reject_generic_inheritance_override", "reject_generic_inheritance_constraint"),
+    ("abstract_generic_compiler_cleanup", "reject_abstract_generic_new", "reject_abstract_generic_missing_override", "reject_abstract_generic_bad_override"),
+    ("generic_constraint_compiler_cleanup", "reject_constraint_numeric_string", "reject_constraint_integer_float", "reject_constraint_unmanaged_struct", "reject_constraint_unmanaged_inferred"),
+    ("generic_named_constraint_cleanup", "reject_named_constraint_base", "reject_named_constraint_interface", "reject_named_constraint_dependent", "reject_named_constraint_unused"),
+    ("generic_multiple_constraint_cleanup", "reject_multiple_constraint_base", "reject_multiple_constraint_interface", "reject_multiple_constraint_managed", "reject_multiple_constraint_contradiction"),
+    ("generic_hashable_cleanup", "reject_hashable_float", "reject_hashable_nested", "reject_hashable_late", "reject_hashable_recursive", "reject_hashable_conflict"),
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--scratch", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, tcc, scratch = args.compiler.resolve(), args.tcc.resolve(), args.scratch.resolve()
+    created = []
+
+    def copy(name):
+        destination = scratch / name
+        shutil.copyfile(FIXTURES / name, destination)
+        created.append(destination)
+
+    def checked(command, message, expected=None):
+        status, text = run_command(command, scratch)
+        if status or (expected is not None and text != expected):
+            raise RuntimeError(f"{message} ({status}): {text}")
+        return text
+
+    def emit(source):
+        checked([compiler, "--emit-c", FIXTURES / source, "program.c"], f"VO4 compilation failed for {source}")
+
+    def build(name, flags, source="probe.c", extra=()):
+        exe = scratch / (name + ".exe")
+        created.append(exe)
+        checked([tcc, "-Wl,--dynamicbase", *flags, "-o", exe, source, *extra], f"{name} build failed")
+        return exe
+
+    try:
+        copy("embedded_probe.h")
+        probe = build("embedded-probe", ["-DEMBEDDED_PROBE"])
+        checked([probe], "Embedded runtime probe failed", "")
+        print("PASS list runtime cleanup, including clear and target expiration", flush=True)
+
+        emit("value_maps.vo4")
+        copy("map_probe.h")
+        probe = build("map-probe", ["-DMAP_PROBE"])
+        text = checked([probe], "Map runtime probe failed")
+        if not re.fullmatch(r"PASS 768 forced-collision map operations, \d+ entry allocation failures, and \d+ growth failures\nPASS 1024 forced-collision set operations and \d+ aliased set-operation allocation failures", text):
+            raise RuntimeError(f"Map runtime probe failed: {text}")
+        print(text, flush=True)
+        print("PASS map collisions, ordered rehash, allocation rollback, and cleanup", flush=True)
+
+        for source, header, name, define, message in (
+            ("weak_sets.vo4", "weak_set_probe.h", "weak-set-probe", "WEAK_SET_PROBE",
+             "PASS weak set bounded churn and aliased union allocation rollback"),
+            ("embedded_set_algebra.vo4", "embedded_set_algebra_probe.h", "embedded-set-algebra-probe", "EMBEDDED_SET_ALGEBRA_PROBE",
+             "PASS embedded set algebra allocation rollback and target expiration"),
+            ("weak_key_map_probe.vo4", "weak_key_map_probe.h", "weak-key-map-probe", "WEAK_KEY_MAP_PROBE",
+             "PASS weak key map randomized lifetime model, bounded churn, and allocation rollback"),
+        ):
+            emit(source)
+            copy(header)
+            probe = build(name, ["-DVO4_RUNTIME_VALIDATE", "-D" + define])
+            checked([probe], f"{name} failed", "")
+            print(message, flush=True)
+        copy("deep_weak_cascade_probe.c")
+        probe = build("deep-weak-cascade-probe", [], "deep_weak_cascade_probe.c")
+        checked([probe], "Deep weak cascade probe failed", "")
+        print("PASS deep weak cascade iterative cleanup and allocation accounting", flush=True)
+        emit("weak_key_embedded_deep.vo4")
+        probe = build("deep-weak-embedded-language", ["-DLANGUAGE_CASCADE_PROBE"], "deep_weak_cascade_probe.c")
+        checked([probe], "Deep embedded-map cascade failed", "true\ntrue")
+        print("PASS deep weak-key embedded-map cascade and allocation accounting", flush=True)
+        emit("embedded_identity_nested.vo4")
+        copy("embedded_identity_stress_probe.h")
+        for name, flags in (
+            ("embedded-identity-stress", ["-DEMBEDDED_IDENTITY_STRESS"]),
+            ("embedded-identity-stress-validate", ["-DEMBEDDED_IDENTITY_STRESS", "-DVO4_RUNTIME_VALIDATE"]),
+        ):
+            probe = build(name, flags, "deep_weak_cascade_probe.c")
+            checked([probe], f"{name} failed", "")
+        print("PASS nested embedded identity churn and mixed weak/embedded cascades", flush=True)
+        emit("dual_weak_probe.vo4")
+        copy("dual_weak_probe.h")
+        probe = build("dual-weak-probe", ["-DVO4_RUNTIME_VALIDATE", "-DDUAL_WEAK_PROBE"])
+        checked([probe], "Dual weak map runtime probe failed", "")
+        print("PASS dual weak map bounded churn and allocation rollback", flush=True)
+        emit("managed_structs.vo4")
+        copy("managed_struct_probe.h")
+        probe = build("managed-struct-probe", ["-DMANAGED_STRUCT_PROBE"])
+        checked([probe], "Managed struct copy probe failed", "")
+        print("PASS managed struct copy rollback preserves source and destination at both allocation failures", flush=True)
+
+        copy("compiler_cleanup_probe.h")
+        includes = []
+        for path in ("compiler/include", "compiler/src", "compiler/src/driver", "compiler/runtime", "third_party/tomlc17"):
+            includes.extend(["-I", ROOT.joinpath(*path.split("/"))])
+        units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
+        probe = build("compiler-probe", ["-DCOMPILER_PROBE", *includes], extra=units)
+        contract = None
+        for index, group in enumerate(COMPILER_GROUPS):
+            if index == 6:
+                contract = build("generic-contract-probe", ["-DCOMPILER_PROBE", "-DGENERIC_CONTRACT_PROBE", *includes], extra=units)
+            selected = contract if index == 6 else probe
+            root = ROOT / "tests" / "runtime" / "weak_returns" if index == 4 else FIXTURES
+            text = checked([selected, *(root / (name + ".vo4") for name in group)],
+                           f"Compiler cleanup probe {group[0]} failed")
+            if text:
+                print(text, flush=True)
+    finally:
+        for path in reversed(created):
+            if path.exists():
+                path.unlink()
+
+
+if __name__ == "__main__":
+    main()

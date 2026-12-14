@@ -1,0 +1,274 @@
+﻿{
+    "cases":  [
+                  {
+                      "expected":  "42\nInvalid quantity:\n-1\nFinished",
+                      "name":  "49_exceptions",
+                      "sweep":  false,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "Working\n2\nPending\nRunning\nDone\nUnknown status",
+                      "name":  "50_enums_and_switch",
+                      "sweep":  false,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "42\n42\n2",
+                      "name":  "51_static_members",
+                      "sweep":  false,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "42\n21\nOrder: tea\nOrder: tea ready\nMenu: coffee\nMenu: tea\nunavailable\ntrue",
+                      "name":  "52_callbacks",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "true\nfalse\n4\ntrue",
+                      "name":  "64_flags",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "order-42\nHanoi",
+                      "name":  "68_nested_patterns",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "Item: tea\nQuantity: 3\nPaid: true",
+                      "name":  "69_generic_methods",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "tea: 3\nProduct 42, quantity 3",
+                      "name":  "70_generic_type_methods",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "3 units\n3 boxes\nProduct: tea",
+                      "name":  "71_generic_interfaces",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "Store: tea\nShelf: coffee",
+                      "name":  "72_generic_inheritance",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "tea: in stock\ncoffee: reorder",
+                      "name":  "73_abstract_generic_classes",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "8\n14\n4",
+                      "name":  "74_generic_constraints",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "tea\nProduct: tea",
+                      "name":  "75_generic_named_constraints",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "42: tea",
+                      "name":  "76_multiple_constraints",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "true\ntrue",
+                      "name":  "77_hashable_constraint",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "42\n23\nOut of range",
+                      "name":  "81_numeric_conversion",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "42\n42\n42\n1.5\n2\ntrue\nInvalid number\nCaught conversion error\ntrue",
+                      "name":  "82_conversion_matrix",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "Smart local: Rex\nSmart parameter: Rex\nExplicit cast: Rex\nInterface: Rex\ntrue\nInvalid cast\nAfter removal: expired\nRetested: cat\nCat: not a dog",
+                      "name":  "83_object_casts",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "tea: 12\ntrue\ncoffee: true\nCounts: 1, 1\nRemoved observation: true",
+                      "name":  "91_static_collections",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "Static null key: true\nStatic null element: true\nLocal null key: 12\nLocal null element: true\nOptional address absent: true\nOptional address: Hanoi",
+                      "name":  "92_nullable_collections",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "Stock:\ntea\n3\ncoffee\n5\nReorder:\ntea\nRejected delivery:\n-1",
+                      "name":  "59_inventory_report",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "tea\n500\ncoffee\n375\nSubtotal in cents:\n875\nTotal in cents:\n1000\nInvalid order line:\ninvalid",
+                      "name":  "60_order_invoice",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  ""
+                  },
+                  {
+                      "expected":  "true\nfalse",
+                      "name":  "67_filesystem_cleanup",
+                      "sweep":  false,
+                      "reset":  "",
+                      "module":  "demo"
+                  },
+                  {
+                      "expected":  "true\ntrue",
+                      "name":  "66_filesystem_directory",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  "demo"
+                  },
+                  {
+                      "expected":  "4\n86\n33\ntrue\n0",
+                      "name":  "61_filesystem_read",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  "reader"
+                  },
+                  {
+                      "expected":  "Hello, Vo4!\ntrue\nlimit",
+                      "name":  "84_filesystem_text",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  "demo"
+                  },
+                  {
+                      "expected":  "Hello, Vo4!",
+                      "name":  "85_filesystem_write_text",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  "demo"
+                  },
+                  {
+                      "expected":  "Saved safely",
+                      "name":  "87_filesystem_save_text",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  "demo"
+                  },
+                  {
+                      "expected":  "4\n4\n0\n255\n65\n128",
+                      "name":  "86_binary_files",
+                      "sweep":  true,
+                      "reset":  "vo4-binary-example.bin",
+                      "module":  "demo"
+                  },
+                  {
+                      "expected":  "0\nopen\nfalse\noffset\ntype",
+                      "name":  "62_filesystem_errors",
+                      "sweep":  true,
+                      "reset":  "",
+                      "module":  "errors"
+                  }
+              ],
+    "files":  [
+                  "49_exceptions\\main.vo4",
+                  "50_enums_and_switch\\main.vo4",
+                  "51_static_members\\main.vo4",
+                  "52_callbacks\\main.vo4",
+                  "53_local_packages\\app\\vo4.toml",
+                  "53_local_packages\\app\\src\\demo\\main.vo4",
+                  "53_local_packages\\mathlib\\vo4.toml",
+                  "53_local_packages\\mathlib\\src\\mathlib\\main.vo4",
+                  "54_native_interop\\main.vo4",
+                  "54_native_interop\\api.h",
+                  "54_native_interop\\api.c",
+                  "55_native_package\\app\\vo4.toml",
+                  "55_native_package\\app\\src\\nativeapp\\main.vo4",
+                  "55_native_package\\native_math\\vo4.toml",
+                  "55_native_package\\native_math\\src\\native_math\\main.vo4",
+                  "55_native_package\\native_math\\native\\api.h",
+                  "55_native_package\\native_math\\native\\api.c",
+                  "56_sensor_report\\main.vo4",
+                  "56_sensor_report\\api.h",
+                  "56_sensor_report\\api.c",
+                  "57_native_utf8\\main.vo4",
+                  "57_native_utf8\\api.h",
+                  "57_native_utf8\\api.c",
+                  "58_native_resource_lifetime\\main.vo4",
+                  "58_native_resource_lifetime\\api.h",
+                  "58_native_resource_lifetime\\api.c",
+                  "59_inventory_report\\main.vo4",
+                  "60_order_invoice\\main.vo4",
+                  "61_filesystem_read\\reader\\main.vo4",
+                  "61_filesystem_read\\message.txt",
+                  "62_filesystem_errors\\errors\\main.vo4",
+                  "63_owned_native_string\\native_demo\\main.vo4",
+                  "63_owned_native_string\\api.h",
+                  "63_owned_native_string\\api.c",
+                  "64_flags\\main.vo4",
+                  "65_filesystem_create\\create\\main.vo4",
+                  "66_filesystem_directory\\demo\\main.vo4",
+                  "67_filesystem_cleanup\\demo\\main.vo4",
+                  "68_nested_patterns\\main.vo4",
+                  "69_generic_methods\\main.vo4",
+                  "70_generic_type_methods\\main.vo4",
+                  "71_generic_interfaces\\main.vo4",
+                  "72_generic_inheritance\\main.vo4",
+                  "73_abstract_generic_classes\\main.vo4",
+                  "74_generic_constraints\\main.vo4",
+                  "75_generic_named_constraints\\main.vo4",
+                  "76_multiple_constraints\\main.vo4",
+                  "77_hashable_constraint\\main.vo4",
+                  "81_numeric_conversion\\main.vo4",
+                  "82_conversion_matrix\\main.vo4",
+                  "83_object_casts\\main.vo4",
+                  "91_static_collections\\main.vo4",
+                  "92_nullable_collections\\main.vo4",
+                  "84_filesystem_text\\demo\\main.vo4",
+                  "84_filesystem_text\\message.txt",
+                  "85_filesystem_write_text\\demo\\main.vo4",
+                  "86_binary_files\\demo\\main.vo4",
+                  "87_filesystem_save_text\\demo\\main.vo4"
+              ]
+}

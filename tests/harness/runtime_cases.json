@@ -1,0 +1,1765 @@
+[
+    {
+        "Output":  "true\ntrue\n42\ntrue\n2",
+        "Status":  0,
+        "Name":  "unsafe_blocks",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n3\n3\ntrue\ntrue\nReady\n8\n42\ntrue\ntrue\ncaught conversion\ntrue",
+        "Status":  0,
+        "Name":  "enums_basic"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\n11\n12\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ninvalid\ntrue",
+        "Status":  0,
+        "Name":  "flags_basic"
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "enums_exception"
+    },
+    {
+        "Output":  "true\nsubject evaluated once\ntrue\ngreen\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "switch_basic"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nmismatch\nnull\ntrue\ntrue\nindex\ntrue\ntrue\nexpired\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "object_casts",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nindex\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "object_type_tests",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "object_type_test_noalloc",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "dog\ndog\ndog\ndog\ndog\ndog\nother\ndog\ndog\ndog\ntrue\ntrue\nexpired\ntrue",
+        "Status":  0,
+        "Name":  "smart_casts",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "order:42\nchanged\nhome",
+        "Status":  0,
+        "Name":  "switch_nested"
+    },
+    {
+        "Output":  "7\nproblem\nfinally",
+        "Status":  0,
+        "Name":  "exception_basic"
+    },
+    {
+        "Output":  "universal catch",
+        "Status":  0,
+        "Name":  "exception_catch_all"
+    },
+    {
+        "Output":  "9\ntrue",
+        "Status":  0,
+        "Name":  "exception_cleanup"
+    },
+    {
+        "Output":  "normal body\nnormal finally\nreturn body\nreturn finally\n4\nexception finally",
+        "Status":  0,
+        "Name":  "exception_finally"
+    },
+    {
+        "Output":  "return finally\nreturned",
+        "Status":  0,
+        "Name":  "exception_finally_managed_return"
+    },
+    {
+        "Output":  "VO4 secondary exception in finally: Failure\n1",
+        "Status":  0,
+        "Name":  "exception_finally_throw",
+        "Unordered":  true
+    },
+    {
+        "Output":  "inner finally\n15\nouter finally",
+        "Status":  0,
+        "Name":  "exception_nested_finally"
+    },
+    {
+        "Output":  "12",
+        "Status":  0,
+        "Name":  "exception_rethrow"
+    },
+    {
+        "Output":  "42\n42\n30\n30\n-1\n11\n-1\n12",
+        "Status":  0,
+        "Name":  "callable_values",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nested_closures",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "nested_closures_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "bound_methods",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "bound_methods_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Name":  "weak_returns",
+        "FixtureRoot":  "weak_returns",
+        "AllocationLimit":  256,
+        "Status":  0,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "weak_returns_fault",
+        "FixtureRoot":  "weak_returns",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Name":  "weak_return_modules",
+        "Sources":  [
+                        "modules\\weak_return_app\\main.vo4"
+                    ],
+        "FixtureRoot":  "weak_returns",
+        "AllocationLimit":  128,
+        "Status":  0,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "root\nroot!\n41\n41\n2\n1\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "static_members",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "static_collections",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "static_collection_relationships",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  512
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "static_collection_relationships_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "static_collections_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  64,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_static_collection_ownership",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  512
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "generic_static_collections_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_collection_parameters",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_collection_keys",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  512
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_structs",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "Name":  "nullable_struct_callable",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_callable_aliases",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "generic_callable_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_struct_weak_callable",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_struct_generic",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "Name":  "nullable_struct_forward",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_struct_switch",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_struct_nested_switch",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  512
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_struct_static_collections",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "nullable_struct_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Name":  "nullable_collection_keys_fault",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "VO4 duplicate map key",
+        "Name":  "nullable_map_duplicate",
+        "SweepFaults":  true,
+        "AllocationLimit":  128,
+        "Status":  1,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "generic_hashable_nullable",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "generic_hashable_nullable_enum",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "generic_hashable_nullable_struct",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue",
+        "Name":  "static_collection_modules",
+        "Sources":  [
+                        "static_collection_modules\\app\\main.vo4"
+                    ],
+        "AllocationLimit":  64,
+        "Status":  0,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "VO4 static property initialization cycle: Registry.s_root",
+        "Status":  1,
+        "Name":  "static_initializer_cycle"
+    },
+    {
+        "Output":  "13\nVO4 static property initialization previously failed: Registry.s_root",
+        "Status":  1,
+        "Name":  "static_initializer_failure",
+        "Unordered":  true
+    },
+    {
+        "Output":  "10\n10\nnull\ntrue\n99\n10",
+        "FixtureRoot":  "weak_lifetime",
+        "Name":  "weak_lifetime",
+        "Status":  0
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "FixtureRoot":  "weak_lifetime",
+        "Name":  "weak_reference_accounting",
+        "Status":  0,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true",
+        "FixtureRoot":  "weak_lifetime",
+        "Name":  "weak_scope_release",
+        "Status":  0,
+        "EmptyBeforeCallocAfter":  2
+    },
+    {
+        "Output":  "42\n42\n42",
+        "FixtureRoot":  "weak_lifetime",
+        "Name":  "weak_scope_live_owner",
+        "Status":  0,
+        "OnlyOwnerBeforeWeakAfter":  2
+    },
+    {
+        "Output":  "true\ntrue\n2\ntrue\n3\n0",
+        "FixtureRoot":  "weak_lifetime",
+        "Name":  "weak_cleanup",
+        "Status":  0
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "strong_scope_cleanup",
+        "EmptyBeforeCallocAfter":  37
+    },
+    {
+        "Output":  "true\n7\ntrue\n12\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_lifetime"
+    },
+    {
+        "Output":  "41\ntrue\n42\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_list"
+    },
+    {
+        "Output":  "1\ntrue\n17\ntrue\n103\ntrue\n20261210\ntrue\n2147483646\ntrue",
+        "Status":  0,
+        "Name":  "memory_lifetime_randomized",
+        "AllocationLimit":  4096
+    },
+    {
+        "Output":  "5\n7\n5\n7\ntrue\n5\ntrue",
+        "Status":  0,
+        "Name":  "list_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_iteration_mutation"
+    },
+    {
+        "Output":  "1\nVO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_iteration_append",
+        "Unordered":  true
+    },
+    {
+        "Output":  "9\n7\n9\n9\nmissing\nnone\nentry:7\nentry:7\nname:1\nchanged:2\nexpired\nexpired",
+        "Status":  0,
+        "Name":  "value_lists"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_join"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_clear"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_clear_value_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_clear_weak_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_clear_embedded_iteration"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_insert"
+    },
+    {
+        "Output":  "VO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "list_insert_bounds"
+    },
+    {
+        "Output":  "VO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "list_insert_revalidate"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_insert_iteration"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_list_insert"
+    },
+    {
+        "Output":  "VO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "embedded_list_insert_bounds"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "embedded_list_insert_iteration"
+    },
+    {
+        "Output":  "staged:value:child\nVO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "embedded_list_insert_commit_fault",
+        "Unordered":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_replace"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_replace_iteration"
+    },
+    {
+        "Output":  "child:allocated\nVO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "list_replace_commit_fault",
+        "Unordered":  true
+    },
+    {
+        "Output":  "VO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "list_replace_bounds"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_reserve"
+    },
+    {
+        "Output":  "VO4 list limit exceeded",
+        "Status":  1,
+        "Name":  "list_reserve_negative"
+    },
+    {
+        "Output":  "VO4 list limit exceeded",
+        "Status":  1,
+        "Name":  "list_reserve_overflow"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_search"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_identity_search"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_remove"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_remove_value_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_remove_weak_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_remove_embedded_iteration"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_last_index"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_remove_all"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_remove_all_value_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_remove_all_weak_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_remove_all_embedded_iteration"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_stress_shared_targets"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_stress_value_aliases"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_stress_nested_owners",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_stress_cross_subtrees",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "list_stress_nested_iteration"
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a list during iteration",
+        "Status":  1,
+        "Name":  "list_stress_nested_iteration_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "list_stress_constructor_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "list_stress_revalidated_index_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "list_stress_reserved_index_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "value_maps",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 duplicate map key",
+        "Status":  1,
+        "Name":  "value_map_duplicate",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Status":  1,
+        "Name":  "value_map_iteration_mutation",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "weak_maps",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "weak_key_maps",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "weak_key_embedded_maps",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_key_embedded_argument_expired",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_key_embedded_constructor_expired",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during element construction",
+        "Status":  1,
+        "Name":  "weak_key_embedded_reentrant_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_key_embedded_null_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 duplicate map key",
+        "Status":  1,
+        "Name":  "weak_key_embedded_duplicate_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 map key does not exist",
+        "Status":  1,
+        "Name":  "weak_key_embedded_missing_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_identity_collections",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "VO4 map key does not exist",
+        "Status":  1,
+        "Name":  "embedded_identity_missing_update",
+        "RuntimeValidation":  true,
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_identity_nested",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "Name":  "embedded_identity_ancestor_expiration",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "embedded_identity_ancestor_replace",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_identity_weak_update",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_identity_exceptions",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_identity_randomized",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  1024
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_set_algebra",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "embedded_set_algebra_generic",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Status":  1,
+        "Name":  "embedded_set_algebra_iteration_fault",
+        "RuntimeValidation":  true,
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during element construction",
+        "Status":  1,
+        "Name":  "embedded_identity_reentrant_fault",
+        "RuntimeValidation":  true,
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a set during element construction",
+        "Status":  1,
+        "Name":  "embedded_identity_set_reentrant_fault",
+        "RuntimeValidation":  true,
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Status":  1,
+        "Name":  "embedded_identity_set_iteration_fault",
+        "RuntimeValidation":  true,
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 map key does not exist",
+        "Status":  1,
+        "Name":  "embedded_identity_update_expired_fault",
+        "RuntimeValidation":  true,
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 map key does not exist",
+        "Status":  1,
+        "Name":  "embedded_identity_replace_expired_fault",
+        "RuntimeValidation":  true,
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "weak_key_nested_lifetime",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "weak_key_maps_generic",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_key_map_null_insert",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_key_map_expired_assignment",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_key_map_revalidate",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Status":  1,
+        "Name":  "weak_key_map_iteration_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 duplicate map key",
+        "Status":  1,
+        "Name":  "weak_key_map_duplicate",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "Name":  "weak_key_map_exception",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "dual_weak_maps",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "dual_weak_maps_generic",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "dual_weak_null_key",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "dual_weak_null_value",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "dual_weak_expired_key",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "dual_weak_expired_value",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Status":  1,
+        "Name":  "dual_weak_iteration_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "weak_map_prune_iteration"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "weak_expiration_nested_iteration",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_list_null_insert",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_map_null_insert",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_list_expired_insert",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_map_expired_insert",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_maps",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "embedded_map_constructor_exception",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "embedded_map_constructor_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during element construction",
+        "Status":  1,
+        "Name":  "embedded_map_reentrant_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 duplicate map key",
+        "Status":  1,
+        "Name":  "embedded_map_duplicate",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 map key does not exist",
+        "Status":  1,
+        "Name":  "embedded_map_missing",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Status":  1,
+        "Name":  "embedded_map_replace_iteration",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "map_pair_values"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "map_pair_weak"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "map_pair_embedded"
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "map_pair_values_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "map_pair_weak_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Status":  1,
+        "Name":  "map_pair_embedded_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "map_stress_order_churn",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "map_stress_shared_collections",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a map during iteration",
+        "Status":  1,
+        "Name":  "map_stress_shared_collections_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_values",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_inference",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "5\ntrue\ntrue\ntrue\ntrue\ntrue\n12\n14\n7\n-1\n8\n8\ntrue\ntrue\ntrue\ntrue\ntrue\nitem:9\n9\n8\n20\n11\n11",
+        "Status":  0,
+        "Name":  "generic_constraints",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "9\n9\n7\n9\n9\n9\n7\n9\n9\n-1\ntrue\n12",
+        "Status":  0,
+        "Name":  "generic_named_constraints",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "failed:8:item:7",
+        "Status":  0,
+        "Name":  "generic_named_constraint_exception",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "16\n16\nitem:4\n9\n9\n9\n9\n-2\n12\ntrue\n14",
+        "Status":  0,
+        "Name":  "generic_multiple_constraints",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "failed:8:item:7",
+        "Status":  0,
+        "Name":  "generic_multiple_constraint_exception",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\n42\nname:5\n6\n16\ntrue\nitem:1\nname:5\n7\n1",
+        "Status":  0,
+        "Name":  "generic_hashable",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "failed:8",
+        "Status":  0,
+        "Name":  "generic_hashable_exception",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "42\nitem:7\nstatic\ntrue\nnamed\ntrue\ntrue\ntrue\nstatic:12\n9\n-1\nfixed\nrecursive:2\n-1\ninherited\n3\nvalue:4\nafter\n8\nswitch\n9\nswitch",
+        "Status":  0,
+        "Name":  "generic_methods"
+    },
+    {
+        "Output":  "original:1\nreplacement\nvalue:2\nupdated",
+        "Status":  0,
+        "Name":  "generic_method_receivers"
+    },
+    {
+        "Output":  "failed:item:7",
+        "Status":  0,
+        "Name":  "generic_method_exception"
+    },
+    {
+        "Output":  "first:1\n2\n7\n9\n9\n7\nstatic\n3\ninitialized\nvalue\n4\n10\ntrue\ntrue\ndone:5\nupdated\n17\npair\ntrue\noriginal:6\nreplacement",
+        "Status":  0,
+        "Name":  "generic_type_methods"
+    },
+    {
+        "Output":  "failed:item:7\njob:item:8",
+        "Status":  0,
+        "Name":  "generic_type_method_exception"
+    },
+    {
+        "Output":  "42\nitem:7\nitem:7\nnote:8\nnote:8\nnote:8\nmapped:12\nlabel:5\nitem:7\nitem:7\ntrue\nexpired\nlate:9",
+        "Status":  0,
+        "Name":  "generic_interfaces",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "failed:item:7",
+        "Status":  0,
+        "Name":  "generic_interface_exception",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "3\n8\n5\nitem:6\nlabel:5\n12\n1\n11\n13\n15\n14\n17\n3\ntrue\ntrue\n21\nlate:9\n-1\n0\n-1\ntrue",
+        "Status":  0,
+        "Name":  "generic_interface_methods",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "failed:item:7",
+        "Status":  0,
+        "Name":  "generic_interface_method_exception",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "note:3\nnote:3\nvalue:4\nleaf:box:5:5\n6\n103\ntrue\n10\nready\nleaf:box:8:9",
+        "Status":  0,
+        "Name":  "generic_inheritance",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "child:item:7",
+        "Status":  0,
+        "Name":  "generic_inheritance_exception",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "tea\ntrue\nnote:base:tea:view\n3\nvalue:4\ngeneric:base:coffee:view\ntrue\ngeneric:base:late:view",
+        "Status":  0,
+        "Name":  "abstract_generic_classes",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "child:item:7",
+        "Status":  0,
+        "Name":  "abstract_generic_exception",
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "generic_inferred_string_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_weak"
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "generic_weak_scope",
+        "EmptyBeforeCallocAfter":  2
+    },
+    {
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "Name":  "generic_weak_temporary",
+        "OnlyOwnerBeforeWeakAfter":  2
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "generic_weak_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_weak_fields"
+    },
+    {
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "Name":  "generic_weak_field_owner_first",
+        "OnlyOwnerBeforeWeakAfter":  3
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "generic_weak_field_target_first",
+        "EmptyBeforeCallocAfter":  3
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "generic_weak_field_constructor_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "managed_structs",
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "managed_struct_collections",
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "AllocationLimit":  256,
+        "Name":  "managed_nested_collection_cleanup",
+        "CollectionCleanupProbe":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "managed_nested_collection_replacement",
+        "CollectionReplacementProbe":  true
+    },
+    {
+        "Sources":  [
+                        "managed_struct_scope/fallthrough.vo4",
+                        "managed_struct_scope/types.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "managed_struct_scope_fallthrough",
+        "EmptyBeforeCallocAfter":  3,
+        "Output":  "true"
+    },
+    {
+        "Sources":  [
+                        "managed_struct_scope/break.vo4",
+                        "managed_struct_scope/types.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "managed_struct_scope_break",
+        "EmptyBeforeCallocAfter":  3,
+        "Output":  "true"
+    },
+    {
+        "Sources":  [
+                        "managed_struct_scope/continue.vo4",
+                        "managed_struct_scope/types.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "managed_struct_scope_continue",
+        "EmptyBeforeCallocAfter":  3,
+        "Output":  "true"
+    },
+    {
+        "Sources":  [
+                        "managed_struct_scope/early_return.vo4",
+                        "managed_struct_scope/types.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "managed_struct_scope_early_return",
+        "EmptyBeforeCallocAfter":  3,
+        "Output":  "true"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_structs"
+    },
+    {
+        "Output":  "3\n42",
+        "Name":  "generic_struct_copy",
+        "Sources":  [
+                        "47_generic_structs\\main.vo4"
+                    ],
+        "FixtureRoot":  "examples",
+        "NoAllocations":  true,
+        "Status":  0
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "generic_embedded_classes"
+    },
+    {
+        "Output":  "true",
+        "Status":  0,
+        "Name":  "generic_embedded_scope",
+        "EmptyBeforeCallocAfter":  3
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "generic_embedded_child_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "generic_embedded_owner_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "generic_string_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Sources":  [
+                        "modules/generic_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "generic_modules",
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue"
+    },
+    {
+        "Output":  "true\ntrue",
+        "Name":  "generic_collection_modules",
+        "Sources":  [
+                        "modules\\generic_collection_app\\main.vo4"
+                    ],
+        "AllocationLimit":  128,
+        "Status":  0,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue",
+        "Name":  "nullable_struct_modules",
+        "Sources":  [
+                        "modules\\nullable_struct_app\\main.vo4"
+                    ],
+        "AllocationLimit":  128,
+        "Status":  0,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Name":  "generic_callable_modules",
+        "Sources":  [
+                        "modules\\generic_callable_app\\main.vo4"
+                    ],
+        "AllocationLimit":  128,
+        "Status":  0,
+        "RuntimeValidation":  true
+    },
+    {
+        "Sources":  [
+                        "modules/generic_method_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "generic_method_modules",
+        "Output":  "module\n7\nitem:8\ngeneric\n9\nstruct"
+    },
+    {
+        "Sources":  [
+                        "modules/generic_constraint_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "generic_constraint_modules",
+        "RuntimeValidation":  true,
+        "Output":  "5\ntrue\n14"
+    },
+    {
+        "Sources":  [
+                        "modules/generic_named_bound_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "generic_named_bound_modules",
+        "RuntimeValidation":  true,
+        "Output":  "item:7\n5"
+    },
+    {
+        "Sources":  [
+                        "modules/multiple_constraint_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "multiple_constraint_modules",
+        "RuntimeValidation":  true,
+        "Output":  "item:7"
+    },
+    {
+        "Sources":  [
+                        "modules/generic_hashable_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "generic_hashable_modules",
+        "RuntimeValidation":  true,
+        "Output":  "true"
+    },
+    {
+        "Sources":  [
+                        "modules/generic_interface_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "generic_interface_modules",
+        "RuntimeValidation":  true,
+        "Output":  "package:7\nmodule\ncross:2\ntrue"
+    },
+    {
+        "Sources":  [
+                        "modules/generic_inheritance_app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "generic_inheritance_modules",
+        "RuntimeValidation":  true,
+        "Output":  "custom:tea:1\ndecorated:coffee\nlabel:sugar"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "sets",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "weak_sets",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  256
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "weak_sets_generic",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_set_null_insert",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot insert a null or expired weak reference",
+        "Status":  1,
+        "Name":  "weak_set_expired_insert",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Status":  1,
+        "Name":  "weak_set_iteration_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Status":  1,
+        "Name":  "set_iteration_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "VO4 cannot structurally modify a set during iteration",
+        "Status":  1,
+        "Name":  "set_destination_iteration_fault",
+        "SweepFaults":  true
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "set_stress_union_aliases",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "set_stress_intersection_aliases",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "set_stress_difference_aliases",
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "4\ntrue\n8\n8\n0\n8\n8\n0\n8",
+        "Status":  0,
+        "Name":  "weak_lists"
+    },
+    {
+        "Output":  "true\n9\n2\n9\n1\n0\n9\n0",
+        "Status":  0,
+        "Name":  "weak_list_auto_cleanup"
+    },
+    {
+        "Output":  "true\nold:5|new:7\nold:5\nnew:7\ngone\n1234567890123456789012345678901old:5true\nfalse",
+        "Status":  0,
+        "Name":  "string_values"
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "string_fault"
+    },
+    {
+        "Output":  "Chào Bình\ntrue\ntrue\ntrue\nfalse\n5\n4\n2\n4\n1\ntrue\ntrue\ntrue\n0\n0\nHello\ntrue\nbba\n|B|ì|n|h|\nx\nkeep\ntrim\n117\nChào Bình!!!\ntrue\ntrue\n4",
+        "Status":  0,
+        "Name":  "string_operations"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\n5\n4",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "string_queries"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "string_parse_int64"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "string_parse_int64_temporary"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "numeric_conversions"
+    },
+    {
+        "Output":  "number\ntrue\nmeasurement\ntrue",
+        "Status":  0,
+        "Name":  "numeric_conversion_temporary"
+    },
+    {
+        "Output":  "input evaluated\ntrue\nvalue evaluated\ntrue\ntrue\ntrue\ninteger error\ntrue\ntrue\ntrue\nboolean error\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfloat error\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nnarrowing error\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "conversion_matrix"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "conversion_parse_noalloc"
+    },
+    {
+        "Output":  "1.40129846e-45\n1.40129846e-45\n1.40129846e-45\ntrue\n1.7976931348623157e+308\n1.7976931348623157e+308\n1.7976931348623157e+308\ntrue\ntrue\ntrue\n-0\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "float_formatting"
+    },
+    {
+        "Output":  "1\n7\n-1\n-1\n0\n11\ntrue\nfalse\nfalse\ntrue\nfalse\nfalse\n12\n2\n1\n-1\n1\n0\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nbbaa\naaaa\nbbbb\ntrue\ntrue\n|\ntrue\ntrue\n12\n24",
+        "Status":  0,
+        "Name":  "string_search_and_transform"
+    },
+    {
+        "Output":  "VO4 string repeat count must be nonnegative",
+        "Status":  1,
+        "Name":  "string_repeat_fault"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "unicode_case"
+    },
+    {
+        "Output":  "true\ntrue\ntrue",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "unicode_case_queries"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "string_slice"
+    },
+    {
+        "Output":  "VO4 string slice bounds out of range",
+        "Status":  1,
+        "Name":  "string_slice_negative"
+    },
+    {
+        "Output":  "VO4 string slice bounds out of range",
+        "Status":  1,
+        "Name":  "string_slice_reversed"
+    },
+    {
+        "Output":  "VO4 string slice bounds out of range",
+        "Status":  1,
+        "Name":  "string_slice_past_end"
+    },
+    {
+        "Output":  "VO4 string slice bounds out of range",
+        "Status":  1,
+        "Name":  "string_slice_empty_past_end"
+    },
+    {
+        "Output":  "node:5\nchild:7\ntrue\nskipped\nrevalidated",
+        "Status":  0,
+        "Name":  "class_methods"
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "method_fault"
+    },
+    {
+        "Output":  "dog:root\ndog:child\ntrue\ndog:new\ntrue\ndog:child",
+        "Status":  0,
+        "Name":  "constructors"
+    },
+    {
+        "Output":  "dog:1\nVO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "constructor_fault",
+        "Unordered":  true
+    },
+    {
+        "Output":  "8\nbase:3\nleaf:3\nchild:4\ntrue",
+        "Status":  0,
+        "Name":  "inheritance"
+    },
+    {
+        "Output":  "derived:base:ok\nVO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "inheritance_fault",
+        "Unordered":  true
+    },
+    {
+        "Output":  "base:Rex:live\ndog:base:Rex:source:Dot:weak\ncat:sibling\nexpired",
+        "Status":  0,
+        "Name":  "virtual_methods"
+    },
+    {
+        "Output":  "P:2\nP:2\npup:P:2:base\npup:P:2:argument\nskipped\ntrue\nplain:argument",
+        "Status":  0,
+        "Name":  "abstract_interfaces"
+    },
+    {
+        "Output":  "node:4\n5\nnode:4\nexpired\ntrue",
+        "Status":  0,
+        "Name":  "receiver_lifetime"
+    },
+    {
+        "Output":  "true\ntrue\n9\nfalse\n2.5\n1.5\ntrue\ntrue\ntrue\nname:4\nname:4\ntrue\ntrue\nentry:5\n0\ntrue\nexpired",
+        "Status":  0,
+        "Name":  "nullable_values"
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "nullable_string_fault"
+    },
+    {
+        "Output":  "true\ntrue\ntrue\n7\n4\ntrue\ntrue\ntrue\n1",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "struct_values"
+    },
+    {
+        "Output":  "6\n7\ntrue",
+        "Status":  0,
+        "Name":  "struct_class_field"
+    },
+    {
+        "Output":  "0\n12\n10\n12\ntrue\n7",
+        "Status":  0,
+        "NoAllocations":  true,
+        "Name":  "struct_methods"
+    },
+    {
+        "Output":  "6\n52",
+        "Status":  0,
+        "Name":  "struct_method_snapshot"
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "struct_constructor_fault"
+    },
+    {
+        "Sources":  [
+                        "multifile/main.vo4",
+                        "multifile/library.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "multifile",
+        "Output":  "4\n9\n4\n3\n2\n123\ntrue\nfalse\n10\n10"
+    },
+    {
+        "Sources":  [
+                        "modules/app/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "modules",
+        "Output":  "42\n11\n20\n9\n42\ntrue\ntrue\nvalue:8"
+    },
+    {
+        "Sources":  [
+                        "modules/import_styles/main.vo4"
+                    ],
+        "Status":  0,
+        "Name":  "import_styles",
+        "Output":  "19\n42\n42\n8\nvalue:10\n30"
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "Status":  1,
+        "Name":  "recursive_cleanup"
+    },
+    {
+        "Output":  "VO4 list index out of bounds",
+        "Status":  1,
+        "Name":  "list_bounds_fault"
+    },
+    {
+        "Output":  "VO4 integer arithmetic error",
+        "FixtureRoot":  "weak_lifetime",
+        "Name":  "weak_fault",
+        "Status":  1
+    },
+    {
+        "Output":  "true\n17",
+        "Status":  0,
+        "Name":  "cleanup_discard_weak_rhs"
+    },
+    {
+        "Output":  "child:0\ntrue",
+        "Status":  0,
+        "Name":  "cleanup_discard_list_constructor"
+    }
+]

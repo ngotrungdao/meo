@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Verify native pointers, C strings, and their failure cleanup."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import tempfile
+
+from test_support import run_command
+
+
+FIXTURES = Path(__file__).resolve().parent
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    data = json.loads((FIXTURES / "native_pointer_cases.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="native-pointer-tests-") as directory:
+        root = Path(directory)
+        source, output, exe = root / "program.vo4", root / "program.c", root / "program.exe"
+        header, provider = root / "api.h", root / "api.c"
+        obj, archive, dll = root / "api.o", root / "api.a", root / "api.dll"
+        probe, nul_probe = root / "allocation.exe", root / "nul-probe.exe"
+
+        def require_tcc(arguments):
+            status, text = run_command([tcc, *arguments], root)
+            if status:
+                raise RuntimeError(f"TCC pointer fixture failed: {text}")
+
+        source.write_text(data["program"], encoding="utf-8")
+        header.write_text(data["header"], encoding="utf-8")
+        provider.write_text(data["provider"], encoding="utf-8")
+        require_tcc(["-c", "-o", obj, provider])
+        require_tcc(["-ar", "rcs", archive, obj])
+        require_tcc(["-DVO4_TEST_DLL", "-shared", "-o", dll, provider])
+        for library in (archive, dll):
+            status, text = run_command([compiler, "--c-header", header, "--native-lib", library, source], root)
+            if status:
+                raise RuntimeError(f"Pointer executable failed to build: {text}")
+            status, text = run_command([exe], root)
+            if status or text != data["expected"]:
+                raise RuntimeError(f"Pointer executable returned unexpected output: {text}")
+
+        status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+        if status:
+            raise RuntimeError(f"Pointer C emission failed: {text}")
+        require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                     FIXTURES / "allocation_probe.c", archive])
+        status, text = run_command([probe], root)
+        if status or text != data["expected"]:
+            raise RuntimeError(f"Pointer allocation probe failed: {text}")
+        for failure in range(1, 33):
+            status, text = run_command([probe, failure], root)
+            if status == 0 and text == data["expected"]:
+                break
+            if status != 1 or not re.search(r"^VO4 (string allocation|exception storage) failed$", text, re.MULTILINE):
+                raise RuntimeError(f"Pointer allocation failure {failure} was not cleaned up: {text}")
+        else:
+            raise RuntimeError("Pointer allocation failure sweep exceeded its limit")
+
+        require_tcc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", archive])
+        status, text = run_command([nul_probe], root)
+        if status != 1 or text != "VO4 C string contains NUL":
+            raise RuntimeError(f"Embedded NUL was not rejected with cleanup: {text}")
+        for case in data["cases"]:
+            source.write_text(case["Source"], encoding="utf-8")
+            output.write_text("preserved", encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+            if status == 0 or case["Error"] not in text or output.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError(f"Expected pointer rejection '{case['Error']}': {text}")
+
+        for program, header_text, message in (
+            ('extern "C" int64 native_bytes(cstring v_text); void main() { unsafe { native_bytes("x"); } }',
+             "#include <stdint.h>\nint64_t native_bytes(char *);", "Mutable C-string header was not rejected"),
+            ('extern "C" int64 native_check(NativePtr v_pointer); void main() { unsafe { native_check(null); } }',
+             "#include <stdint.h>\nint64_t native_check(int64_t);", "Native pointer header mismatch was not rejected"),
+        ):
+            source.write_text(program, encoding="utf-8")
+            header.write_text(header_text, encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+            if status == 0 or "C header signature validation failed" not in text:
+                raise RuntimeError(f"{message}: {text}")
+        print(f"PASS native pointers and C strings (including {failure - 1} allocation failures)")
+
+
+if __name__ == "__main__":
+    main()

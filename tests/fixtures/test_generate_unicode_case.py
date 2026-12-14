@@ -1,5 +1,8 @@
 import importlib.util
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -12,6 +15,30 @@ spec.loader.exec_module(generator)
 
 
 class UnicodeGeneratorTests(unittest.TestCase):
+    def test_command_writes_runtime_header(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "scripts"
+            runtime = root / "compiler" / "runtime"
+            data = root / "data"
+            scripts.mkdir()
+            runtime.mkdir(parents=True)
+            data.mkdir()
+            script = scripts / SCRIPT.name
+            shutil.copy2(SCRIPT, script)
+            (data / "UnicodeData.txt").write_text(
+                "0041;LATIN CAPITAL LETTER A;Lu;0;L;;;;;N;;;;0061;\n", encoding="utf-8"
+            )
+            (data / "SpecialCasing.txt").write_text("", encoding="utf-8")
+            (data / "CaseFolding.txt").write_text("0041; C; 0061;\n", encoding="utf-8")
+            (data / "DerivedCoreProperties.txt").write_text("0041; Cased\n", encoding="utf-8")
+            (data / "license.txt").write_text("Test fixture\n", encoding="utf-8")
+
+            subprocess.run([sys.executable, "-B", str(script), str(data)], check=True)
+
+            output = (runtime / "unicode_case_data.h").read_text(encoding="utf-8")
+            self.assertIn("{0x41, 0x41, {0x61}, 1}", output)
+
     def test_generates_ranges_expansions_and_ignores_conditional_cases(self):
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory)
