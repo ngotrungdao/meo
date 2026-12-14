@@ -1,5 +1,10 @@
 # Memory Management — Strong, Weak, and Embedded
 
+> Historical overview: this document predates the approved class static strong
+> root exception. Use the [ownership topic guide](../design/ownership.md) and
+> [corrected specification](../design/ownership.md#3-ownership-and-lifetime)
+> for current design and supersession; the text below is retained for context.
+
 ## 1. Fundamental ownership model
 
 The language uses single ownership and deterministic memory management. Every managed class object has exactly one owner. There is no tracing garbage collector, ARC-based object ownership, ownership transfer, or need for ownership-cycle detection.

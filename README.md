@@ -6,25 +6,25 @@ VO4 is an experimental programming language. The compiler is written in C and tr
 
 The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, and a subset of generics. Examples under `examples/` and tests under `tests/` show the implemented surface.
 
-The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented for Windows x64 with the bundled TCC backend. Coroutines and tasks, isolates and channels, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](docs/language-design-v1-corrected.md#16-implementation-roadmap) and [syntax decisions](docs/syntax_design_decision.md).
+The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented for Windows x64 with the bundled TCC backend. Coroutines and tasks, isolates and channels, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](docs/roadmap.md#16-implementation-roadmap) and [syntax decisions](docs/design/syntax.md).
 
-Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/syntax_design_decision.md#initial-c-interoperability-milestone).
+Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
-On Windows, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. `saveText` writes a temporary file before replacing the destination. The API is designed for portability, but non-Windows backends are not yet implemented; see the [filesystem syntax and error contract](docs/syntax_design_decision.md#built-in-filesystem).
+On Windows, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. `saveText` writes a temporary file before replacing the destination. The API is designed for portability, but non-Windows backends are not yet implemented; see the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
 
-`import builtin.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/syntax_design_decision.md#built-in-console-input).
+`import builtin.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/design/syntax.md#built-in-console-input).
 
 Use `tryParseInt64()`, `tryParseFloat32()`, `tryParseFloat64()`, and `tryParseBool()` for nullable parsing, or their `parse...()` counterparts to throw `ConversionError` on failure. Use `trim()` first when surrounding whitespace should be accepted.
 
-Explicit numeric conversions and numeric/boolean `toString()` are available; checked `try...` conversions return `null`, while strict conversions throw `ConversionError`. Finite float formatting is locale-independent and round-trips through its parser. See the [numeric conversion contract](docs/syntax_design_decision.md#numeric-conversions).
+Explicit numeric conversions and numeric/boolean `toString()` are available; checked `try...` conversions return `null`, while strict conversions throw `ConversionError`. Finite float formatting is locale-independent and round-trips through its parser. See the [numeric conversion contract](docs/design/syntax.md#numeric-conversions).
 
-On Windows, `import builtin.process as process;` provides command-line argument access, exit status, and owned child processes with bounded binary streaming; see the [process contract](docs/syntax_design_decision.md#built-in-process-arguments) and [streaming contract](docs/syntax_design_decision.md#streaming-child-processes).
+On Windows, `import builtin.process as process;` provides command-line argument access, exit status, and owned child processes with bounded binary streaming; see the [process contract](docs/design/syntax.md#built-in-process-arguments) and [streaming contract](docs/design/syntax.md#streaming-child-processes).
 
-An owned `NativeResource` can copy a bounded, NUL-terminated UTF-8 string using `copyUtf8Z` inside `unsafe`. The bound must be the actual readable extent; see the [native string contract](docs/syntax_design_decision.md#owned-native-strings).
+An owned `NativeResource` can copy a bounded, NUL-terminated UTF-8 string using `copyUtf8Z` inside `unsafe`. The bound must be the actual readable extent; see the [native string contract](docs/design/syntax.md#owned-native-strings).
 
-`NativeBuffer.resize(size)` preserves the retained bytes and zero-initializes growth. Native access must not overlap resizing; see the [native buffer contract](docs/syntax_design_decision.md#initial-c-interoperability-milestone).
+`NativeBuffer.resize(size)` preserves the retained bytes and zero-initializes growth. Native access must not overlap resizing; see the [native buffer contract](docs/design/syntax.md#initial-c-interoperability-milestone).
 
-For explicitly UTF-8 streams, `native.Utf8Decoder` incrementally decodes bounded `NativeBuffer` slices, while `NativeBuffer.writeUtf8` copies text bytes into a buffer. Use separate decoders for separate streams and call `finish()` at EOF; see the [streaming UTF-8 contract](docs/syntax_design_decision.md#streaming-utf-8).
+For explicitly UTF-8 streams, `native.Utf8Decoder` incrementally decodes bounded `NativeBuffer` slices, while `NativeBuffer.writeUtf8` copies text bytes into a buffer. Use separate decoders for separate streams and call `finish()` at EOF; see the [streaming UTF-8 contract](docs/design/syntax.md#streaming-utf-8).
 
 The allocation-probe tests track live allocation blocks and requested bytes, reject unknown/double frees, and require all tracked allocations to be released at process exit. They also sweep injected allocation failures and self-test leak detection. This is stronger regression evidence, not a formal memory-safety proof.
 
@@ -224,7 +224,7 @@ try {
 } finally { Pop-Location }
 ```
 
-Native calls are unsafe: C must respect buffer bounds and the lifetime and ownership contracts described in the [native interoperability syntax](docs/syntax_design_decision.md#initial-c-interoperability-milestone).
+Native calls are unsafe: C must respect buffer bounds and the lifetime and ownership contracts described in the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
 To run examples 56–58, use the same commands as example 54, replacing `54_native_interop` with the desired example directory. In example 57, the buffer contains raw UTF-8 bytes, not a NUL-terminated string; byte-limited copies can split a character. Example 58's final two values show that no handles remain active and two were released.
 
@@ -289,7 +289,7 @@ try {
 } finally { Pop-Location }
 ```
 
-See the [ASCII and binary code examples](docs/syntax_design_decision.md#ascii-text-files) for complete programs and details about partial I/O.
+See the [ASCII and binary code examples](docs/design/syntax.md#ascii-text-files) for complete programs and details about partial I/O.
 
 Example 87 creates or replaces `vo4-save-text-example.txt` using a staged save:
 
@@ -301,7 +301,7 @@ try {
 } finally { Pop-Location }
 ```
 
-See the [staged save contract](docs/syntax_design_decision.md#staged-text-saves) for close errors, cleanup failures, metadata, and durability limitations.
+See the [staged save contract](docs/design/syntax.md#staged-text-saves) for close errors, cleanup failures, metadata, and durability limitations.
 
 Example 88 reads a whole UTF-8 file and creates or **replaces** the destination:
 
@@ -336,4 +336,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Native archive failed' }
 if ($LASTEXITCODE -eq 0) { & "$native\native_demo\main.exe" }
 ```
 
-See the [design documentation](docs), including [syntax decisions](docs/syntax_design_decision.md) and [language design decisions](docs/language-design-decisions.md), and the [examples](examples).
+Start with the [documentation index](docs/README.md) to find design, implementation, and historical details by topic. See also the [examples](examples).

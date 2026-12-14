@@ -1,0 +1,77 @@
+# Roadmap and open issues
+
+The following sections retain implemented, partial, and planned features from
+the corrected specification. Status is a snapshot, not a release guarantee;
+verify implementation details against current code and tests. Incomplete
+designs and approval gates are retained for future work.
+
+## 16. Implementation roadmap
+
+Status labels describe the current compiler implementation, not the completeness of the design or a release guarantee. The examples and tests under `examples/` and `tests/` define the behavior currently exercised.
+
+1. **Implemented:** Lexer, parser, AST, C generator and TCC compile/run pipeline.
+2. **Implemented:** Primitive types, variables, functions, control flow, checked lowering and native executable output.
+3. **Implemented:** Structs, strings, V1 enums and flags.
+4. **Implemented:** Classes, single ownership, weak references and embedding.
+5. **Partial:** Automatic scope cleanup and allocation-failure behavior have test coverage. The allocation probe tracks live blocks and requested bytes, rejects unknown/double frees, checks for zero tracked allocations at process exit, and self-tests leak detection. Custom exception values, typed/universal catches, rethrow, cleanup during unwinding, and `finally` are implemented; built-in runtime faults and out-of-memory remain uncatchable. This is not a formal memory-safety proof.
+6. **Partial:** Collections, generics, interfaces, inheritance, and documented switch patterns are implemented. Generic functions and methods support `value`, `object`, `unmanaged`, `numeric`, `integer`, `hashable`, and named class/interface constraints within the documented type subset; constraints can be combined with `&`. Generic methods work on classes, structs, and interfaces, including generic types; class generic methods cannot be declared virtual, abstract, or override. Generic interfaces support invariant `value`, `hashable`, `object`, and named class/interface specializations, and classes can extend specialized generic classes, including abstract ones. Static `List`, `Map`, and `Set` roots support normal collection operations and shutdown cleanup, with allocation-failure tests. Direct inheritance from a type parameter and collection/extractor patterns remain unsupported.
+7. **Not implemented:** Stackful coroutines and atomic blocks.
+8. **Not implemented:** Isolates and channels.
+9. **Partial:** C interoperability supports source-file and package builds on Windows x64 with the bundled TCC backend. Async I/O and native library/shared-library output remain unimplemented.
+10. **Partial:** A Windows build and test workflow exists. A standard library, package/build system and broader developer tooling remain future work.
+11. **Partial:** Numeric conversion methods, nullable and strict string parsing, checked or nullable enum and flags conversions, weak upcasts, `switch` type patterns, `is` type tests, nullable or checked weak object casts, and direct-`if` smart casts are implemented. Further numeric conversions and broader smart-cast flow remain planned; follow the design in §5 and §8. Continue testing numeric boundaries, invalid casts, expired references, and cleanup.
+
+**Long-term tooling follow-up (planned):** Add a compiler command that generates a basic CLI project template. Implement the command itself in Vo4 and generate a project with Vo4 source. The command syntax and template details will be designed later.
+
+**Project refactoring (in progress):** Reorganize the growing compiler, runtime, tests, examples, and documentation incrementally, preserving language behavior, build workflows, and memory-safety and failure-path test coverage. Compiler sources, emitted runtime fragments, scripts, vendored dependencies, and test runners now have top-level homes. Compiler core units separate module loading and built-in registration from compilation orchestration, and the command-line driver separates source loading and backend handling. Package building separates graph discovery, source loading, lockfiles, native paths, and path helpers. Native library handling separates archive and PE inspection from staging and provider validation. The frontend separates names, types, expressions, statements, switches, declarations, module and import headers, external declarations, enum numeric parsing, generic specialization, argument validation, and constraint comparison. Semantic analysis separates types, lookup, expression hints, class validation, and struct validation. C code generation now separates expression lowering, call arguments and construction, strings, methods, operators, built-in operations, callables and closures, assignments, field access, function bodies, statement control flow, bindings, jumps and exception cleanup, static properties, generic inference, dispatch, class, struct and map type emission, stored-list operations, embedded-map construction, other map/set and list operations, switch lowering and validation, runtime fragments, and shared formatting and value helpers. Lowering shares an explicit context, although the existing inference callback still uses compiler-wide state. Weak-return and weak-reference lifetime fixtures have moved to `tests/runtime/weak_returns` and `tests/runtime/weak_lifetime`, and named runtime cases can be run with their allocation-failure sweeps. Further compiler decomposition and test fixture, example, and documentation reorganization remain planned.
+
+**Weak-reference returns:** Functions, methods, and callable values can return weak object references, including generic object type parameters. The returned reference remains non-owning and expires when its target is destroyed or replaced. Null and expired targets, cleanup, and allocation failures have test coverage.
+
+**Closure follow-up:** Nested closures are implemented with the same capture and ownership rules as other closures. Static callable storage retains only a weak handle and does not extend a closure's lifetime. A single closure callable polymorphically with different type arguments remains a separate future design decision.
+
+Generic callable aliases use concrete specializations:
+
+```vo4
+alias Transform<T : value> = T Function(T);
+
+class Labels {
+    static string apply(Transform<string> v_transform, string v_input) {
+        return v_transform(v_input) ?? "unavailable";
+    }
+}
+
+void main() {
+    string v_prefix = "Order: ";
+    Transform<string> s_label = (string v_name) {
+        return `${v_prefix}${v_name}`;
+    };
+    print(Labels.apply(s_label, "tea"));
+}
+```
+
+Each specialization has a concrete signature. The closure captures `v_prefix` by value; passing its callable handle to the static method does not transfer or extend the closure owner's lifetime.
+
+**Cross-platform follow-up (planned):** Linux and macOS support remains future work, subject to TCC and runtime feasibility:
+
+- **TinyCC builds:** Validate `scripts/build_tinycc.py` on Linux, macOS, and supported BSD hosts and architectures, including compiler prerequisites, fresh builds, installed headers and libraries, executable generation, and failure recovery. The Windows MSVC path has been exercised; Unix-like paths and the Windows MinGW path still need validation. Add platform-specific build and regression coverage before claiming support.
+- **Compiler and tooling:** Build and test tooling now uses Python to prepare for cross-platform support. Port and validate the bundled TCC toolchain, source and package builds, executable generation, module and path handling, and build/test workflows on other platforms. Python entry points alone do not provide non-Windows compiler or runtime support.
+- **Filesystem:** Implement non-Windows backends for the existing file and directory APIs, including UTF-8 paths, bounded I/O, staged saves, errors, and handle cleanup. Account for platform-specific path and filesystem semantics.
+- **Process:** Implement command-line argument access and child-process streaming on non-Windows platforms. Preserve bounded stdin, stdout, and stderr I/O, readiness, EOF, error reporting, and deterministic cleanup of child processes, pending I/O, buffers, and OS handles.
+- **Native interoperability:** Support and validate each platform's C ABI, native library discovery and inspection, linking, headers, and resource cleanup.
+- **Runtime validation:** Exercise generated C and core language behavior, console input/output, UTF-8 handling, static initialization, exceptions, and cleanup on each target. Portable-looking code is not yet a claim of tested platform support. Include partial transfers, backpressure, timeouts, OS errors, and allocation-failure tests where applicable.
+
+Continue to review the open object-identity collection details listed in §17. The current compiler supports weak and embedded object-identity keys and set elements, including embedded set algebra and automatic expiration of weak entries; see the [collection rules](design/collections.md#6-strings-and-collections) and current tests.
+
+Continue to validate each feature with focused tests before expanding the language. This snapshot should be revised as implementation and test coverage change.
+
+## 17. Open issues and approval gates
+
+- Validate TCC/libtcc integration, C99 lowering, target ABI, native executable/shared-library generation, runtime atomics and platform support. No LLVM substitution without designer approval.
+- Allocation-free iterative destruction metadata/layout; compact header feasibility.
+- Exact grammar, module resolution, file extension, generic ABI and ownership-qualified syntax, overload ranking, protected receiver/override visibility, compound computed properties and readonly embedding.
+- Object-identity collection details: identity representation and address reuse, embedded set operations, automatic expiration and iteration, reentrancy, construction sequencing, argument revalidation, and failure cleanup.
+- Exact finally ordering, cancellation checkpoints/budgets, bare async behavior, task/isolate result API spelling, stack overflow recovery and platform ABI/TLS migration.
+- Channel rendezvous reservation/status/limits, event cursor complexity, timer active cancellation/exception API.
+- Native indefinite calls, callback and release contracts, safe buffer access without new syntax, platform-specific ABI details.
+- Benchmarking and implementation verification remain outstanding. Any new language mechanism or syntax must be approved before adoption. Earlier speculative syntax is not automatic approval.
+
