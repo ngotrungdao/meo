@@ -35,7 +35,7 @@ Provide a Windows TinyCC distribution under the repository's `tiny/` directory. 
 ```powershell
 python .\scripts\build.py
 & .\dist\vo4c.exe .\examples\23_string_operations\main.vo4
-& .\tests\harness\run.ps1
+python .\tests\harness\run.py
 ```
 
 The regression suite includes a deterministic, five-seed lifetime stress test and sweeps the allocation points it exercises. For optional use-after-free checks, run `python .\tests\harness\run_asan_tests.py` after building VO4. It runs the same stress case and ownership/cleanup fixtures with MSVC AddressSanitizer, only to instrument generated C in temporary test executables; the VO4 compiler and normal executable pipeline continue to use TinyCC exclusively.
@@ -43,10 +43,10 @@ The regression suite includes a deterministic, five-seed lifetime stress test an
 For a focused run of named runtime cases, including their configured allocation-failure sweeps:
 
 ```powershell
-& .\tests\harness\run.ps1 -TestCase @('weak_returns', 'weak_returns_fault')
+python .\tests\harness\run.py --test-case weak_returns weak_returns_fault
 ```
 
-Case names are the `Name` entries in `tests\harness\runtime_cases.json`. The PowerShell harness delegates runtime cases, cleanup probes, rejection checks, and most integration suites to Python; package-build and native-library tests still require PowerShell. Focused runs also self-test allocation accounting, but do not run the separate rejection, compiler-probe, example, or integration suites. Omitting `-TestCase` runs the full suite.
+Case names are the `Name` entries in `tests\harness\runtime_cases.json`. The Python harness runs runtime cases, cleanup probes, rejection checks, and integration suites. Focused runs also self-test allocation accounting, but do not run the separate rejection, compiler-probe, example, or integration suites. Omitting `--test-case` runs the full suite.
 Most fixtures and individual test suites are under `tests\fixtures`; weak-return fixtures are under `tests\runtime\weak_returns`, and weak-reference lifetime and cleanup fixtures are under `tests\runtime\weak_lifetime`.
 
 The ASan lane enables `VO4_RUNTIME_VALIDATE`, which checks weak-reference counts against live weak locals, inherited object fields, and weak collection entries at stable statement boundaries. These debug checks and their type visitors are excluded from normal generated executables.

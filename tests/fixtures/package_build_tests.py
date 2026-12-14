@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Exercise package builds, lockfiles, native dependencies, and failure handling."""
+
+import argparse
+from contextlib import contextmanager
+import ctypes
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+from test_support import run_command
+
+
+FIXTURES = Path(__file__).resolve().parent
+
+
+@contextmanager
+def exclusive_file(path):
+    if os.name != "nt":
+        raise RuntimeError("The package build lock test requires Windows")
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                   wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+    handle = kernel.CreateFileW(str(path), 0xC0000000, 0, None, 4, 0x80, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        if not kernel.CloseHandle(handle):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
+@contextmanager
+def junction(path, target):
+    if os.name != "nt":
+        raise RuntimeError("The package junction tests require Windows")
+    status, text = run_command([os.environ["COMSPEC"], "/c", "mklink", "/J", path, target], path.parent)
+    if status:
+        raise RuntimeError(f"Could not create junction {path}: {text}")
+    try:
+        yield
+    finally:
+        os.rmdir(path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    args = parser.parse_args()
+    compiler = args.compiler.resolve()
+    tcc = compiler.parent / "tcc" / "tcc.exe"
+    data = json.loads((FIXTURES / "package_build_cases.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="vo4-packages-") as directory:
+        root = Path(directory)
+
+        def write(relative, text):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("w", encoding="utf-8", newline="\n") as stream:
+                stream.write(text)
+
+        def manifest(name, kind="library", deps=None, extra=""):
+            text = f"[package]\nname = '{name}'\nkind = '{kind}'\n"
+            if deps:
+                text += "[dependencies]\n" + "".join(f"{key} = {{ path = '{value}' }}\n" for key, value in deps)
+            return text + extra
+
+        def command(package, *arguments):
+            return run_command([compiler, *arguments], root / package)
+
+        def success(result, message):
+            status, text = result
+            if status:
+                raise RuntimeError(f"{message}: {text}")
+            return text
+
+        def failure(result, expected):
+            status, text = result
+            if status == 0 or expected not in text:
+                raise RuntimeError(f"Expected build failure containing {expected!r}: {text}")
+
+        def output(exe, expected):
+            status, text = run_command([exe], root)
+            if status or text != expected:
+                raise RuntimeError(f"Unexpected output for {exe} ({status}): {text}")
+
+        def build_output(package, exe, expected, *arguments):
+            success(command(package, "build", *arguments), f"{package} build failed")
+            output(exe, expected)
+
+        app_manifest = manifest("app", "application")
+        lib_manifest = manifest("lib")
+        app_source = "module app; import lib; void main() { print(lib.value()); }"
+        graph_source = "module app; import a; import b; void main() { print(a.value() + b.value()); }"
+        app_file = "app/src/app/main.vo4"
+        write("app/vo4.toml", manifest("app", "application", [("lib", "../lib")]))
+        write(app_file, app_source)
+        write("lib/vo4.toml", lib_manifest)
+        write("lib/src/lib/main.vo4", "module lib; public int64 value() { return 42; }")
+        exe = root / "app" / "build" / "app.exe"
+        text = success(command("app", "build"), "Application build failed")
+        if not exe.exists() or str(exe) not in text:
+            raise RuntimeError(f"Application build did not report its executable: {text}")
+        output(exe, "42")
+        old = exe.read_bytes()
+        write(app_file, 'module app; extern "C" int64 native(); void main() {}')
+        failure(command("app", "build"), "external functions require at least one --c-header")
+        write(app_file, "module app; void main() { invalid; }")
+        failure(command("app", "build"), "previous executable preserved")
+        if exe.read_bytes() != old:
+            raise RuntimeError("Failed build modified the previous executable")
+        write(app_file, app_source)
+        write("lib/src/app/other.vo4", "module app;")
+        failure(command("app", "build"), "module 'app' is visible")
+        (root / "lib" / "src" / "app" / "other.vo4").unlink()
+        write("lib/vo4.toml", manifest("lib", deps=[("app", "../app")]))
+        failure(command("app", "build"), "dependency cycle")
+        write("lib/vo4.toml", lib_manifest)
+        failure(command("lib", "build"), "standalone library")
+        write("app/vo4.toml", app_manifest + "entry = '../lib/src/lib/main.vo4'\n")
+        failure(command("app", "build"), "entry must be")
+        write("app/vo4.toml", app_manifest)
+        lock_path = root / "app" / "build" / ".vo4-build.lock"
+        with exclusive_file(lock_path):
+            failure(command("app", "build"), "cannot lock package build")
+        if lock_path.exists():
+            lock_path.unlink()
+        write("app/vo4.toml", app_manifest + "entry = 'src/alternate/start.vo4'\n")
+        write("app/src/alternate/start.vo4", "module alternate; void main() { print(7); }")
+        build_output("app", exe, "7")
+        write("app/src/alternate/aa.vo4", "module alternate; #")
+        write("app/src/alternate/start.vo4", "module alternate; @")
+        failure(command("app", "build"), "aa.vo4")
+        (root / "app" / "src" / "alternate" / "aa.vo4").unlink()
+        write("app/src/alternate/start.vo4", "void main() { print(7); }")
+        failure(command("app", "build"), "package source requires a module declaration")
+        write("app/vo4.toml", manifest("app", "application", [("lib", r"C:\absolute")]))
+        failure(command("app", "build"), "must have a relative path")
+        write("app/vo4.toml", manifest("app", "application", [("wrong", "../lib")]))
+        failure(command("app", "build"), "must match a library package name")
+        previous = exe.read_bytes()
+        write("app/vo4.toml", app_manifest + "[dependencies]\nlib = { git = 'https://example.test/lib.git', tag = 'v1' }\n")
+        failure(command("app", "build"), "Git dependencies are not yet supported")
+        if exe.read_bytes() != previous:
+            raise RuntimeError("Unsupported Git dependency modified the previous executable")
+        write("app/vo4.toml", "[package]\nname = 'app'\nname = 'again'\nkind = 'application'\n")
+        failure(command("app", "build"), "invalid TOML")
+        write("app/vo4.toml", manifest("app", "application", [("a", "../a"), ("b", "../b")]))
+        write(app_file, graph_source)
+        a_manifest = manifest("a", deps=[("first", "../first")])
+        b_manifest = manifest("b", deps=[("second", "../second")])
+        write("a/vo4.toml", a_manifest)
+        write("b/vo4.toml", b_manifest)
+        write("first/vo4.toml", manifest("first"))
+        write("second/vo4.toml", manifest("second"))
+        helper_source = "import helpers; public int64 value() { return helpers.number(); }"
+        write("a/src/a/a.vo4", "module a; " + helper_source)
+        write("b/src/b/b.vo4", "module b; " + helper_source)
+        write("first/src/helpers/main.vo4", "module helpers; public int64 number() { return 40; }")
+        write("second/src/helpers/main.vo4", "module helpers; public int64 number() { return 2; }")
+        build_output("app", exe, "42")
+        write(app_file, "module app; import helpers; void main() { print(helpers.number()); }")
+        failure(command("app", "build"), "could not resolve module 'helpers'")
+        write("common/vo4.toml", manifest("common"))
+        write("common/src/helpers/main.vo4", "module helpers; public int64 number() { return 21; }")
+        with junction(root / "common_alias", root / "common"):
+            write("a/vo4.toml", manifest("a", deps=[("common", "../common")]))
+            write("b/vo4.toml", manifest("b", deps=[("common", "../common_alias")]))
+            write(app_file, graph_source)
+            build_output("app", exe, "42")
+            write("one/vo4.toml", manifest("one"))
+            write("two/vo4.toml", manifest("two"))
+            with junction(root / "one" / "src", root / "common" / "src"), \
+                    junction(root / "two" / "src", root / "common" / "src"):
+                write("a/vo4.toml", manifest("a", deps=[("one", "../one")]))
+                write("b/vo4.toml", manifest("b", deps=[("two", "../two")]))
+                build_output("app", exe, "42")
+        write("a/vo4.toml", a_manifest)
+        write("b/vo4.toml", b_manifest)
+        write(app_file, graph_source)
+        write("outside/hidden.vo4", "module escape; public int64 value() { return 1; }")
+        with junction(root / "app" / "src" / "escape", root / "outside"):
+            write(app_file, "module app; import escape; void main() { print(escape.value()); }")
+            failure(command("app", "build"), "escapes src")
+        unicode = "m\u00e8o"
+        write("unicode/vo4.toml", manifest(unicode, "application"))
+        write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; void main() {{ print(9); }}")
+        build_output("unicode", root / "unicode" / "build" / (unicode + ".exe"), "9")
+        write(app_file, graph_source)
+        failure(command("app", "build", "--locked"), "vo4.lock is missing")
+        success(command("app", "update"), "Local graph update failed")
+        lockfile = root / "app" / "vo4.lock"
+        locked = lockfile.read_text(encoding="utf-8")
+        build_output("app", exe, "42", "--locked", "--offline")
+        reordered = locked.replace('name = "app"\nkind = "application"', 'kind = "application"\nname = "app"')
+        if reordered == locked:
+            raise RuntimeError("Could not reorder lockfile test fields")
+        write("app/vo4.lock", reordered)
+        success(command("app", "build", "--locked"), "Equivalent TOML lockfile was rejected")
+        write("app/vo4.lock", locked)
+        write("a/src/a/a.vo4", "module a; " + helper_source + " ")
+        success(command("app", "build", "--locked"), "Local source edit failed")
+        if lockfile.read_text(encoding="utf-8") != locked:
+            raise RuntimeError("Local source edit changed the lockfile")
+        a_updated = manifest("a", deps=[("first", "../first"), ("empty", "../empty")])
+        write("a/vo4.toml", a_updated)
+        write("empty/vo4.toml", manifest("empty"))
+        (root / "empty" / "src").mkdir()
+        failure(command("app", "build", "--locked"), "vo4.lock is stale")
+        if lockfile.read_text(encoding="utf-8") != locked:
+            raise RuntimeError("Stale build changed the lockfile")
+        success(command("app", "update"), "Updating changed graph failed")
+        updated = lockfile.read_text(encoding="utf-8")
+        failure(command("app", "update", "a.first"), "targeted dependency updates are not yet supported")
+        if lockfile.read_text(encoding="utf-8") != updated:
+            raise RuntimeError("Targeted update modified the lockfile")
+        success(command("app", "update"), "Repeated local update failed")
+        if lockfile.read_text(encoding="utf-8") != updated:
+            raise RuntimeError("Repeated local update was not deterministic")
+        write("a/vo4.toml", manifest("a", deps=[("missing", "../missing")]))
+        failure(command("app", "update"), "cannot access package directory")
+        if lockfile.read_text(encoding="utf-8") != updated:
+            raise RuntimeError("Failed update changed the lockfile")
+        write("a/vo4.toml", a_updated)
+        write("app/vo4.lock", "format = 1\nformat = 2\n")
+        failure(command("app", "build", "--locked"), "invalid vo4.lock")
+
+        native_app = manifest("nativeapp", "application", [("a", "../nativea"), ("b", "../nativeb")])
+        native_extra = "[native]\nheaders = ['native/api.h']\nlibraries = ['native/code.a']\n"
+        native_a = manifest("a", deps=[("common", "../nativecommon")], extra=native_extra)
+        native_b = manifest("b", deps=[("common", "../nativecommon")], extra=native_extra)
+        native_common = manifest("common", extra="[native]\nlibraries = ['native/code.a']\n")
+        for package, text in (("nativeapp", native_app), ("nativea", native_a),
+                              ("nativeb", native_b), ("nativecommon", native_common)):
+            write(package + "/vo4.toml", text)
+        write("nativeapp/src/nativeapp/main.vo4", "module nativeapp; import a; import b; void main() { print(a.value() + b.value()); }")
+        for name in ("a", "b"):
+            write(f"native{name}/src/{name}/main.vo4",
+                  f'module {name}; extern "C" int64 native_{name}(); public int64 value() {{ unsafe {{ return native_{name}(); }} }}')
+            write(f"native{name}/native/api.h", f"#include <stdint.h>\nint64_t native_{name}(void);\n")
+        (root / "nativecommon" / "src").mkdir()
+        for package, code in (("nativea", data["archiveA"]), ("nativeb", data["archiveB"]),
+                              ("nativecommon", data["archiveCommon"])):
+            folder = root / package / "native"
+            write(package + "/native/code.c", code)
+            success(run_command([tcc, "-c", "-o", folder / "code.o", folder / "code.c"], root), "Native fixture compile failed")
+            success(run_command([tcc, "-ar", "rcs", folder / "code.a", folder / "code.o"], root), "Native fixture archive failed")
+        native_exe = root / "nativeapp" / "build" / "nativeapp.exe"
+        build_output("nativeapp", native_exe, "42")
+        success(command("nativeapp", "update"), "Native package lockfile update failed")
+        write("nativea/vo4.toml", native_a.replace("libraries = ['native/code.a']", "libraries = ['native/code.a', 'native/code.a']"))
+        build_output("nativeapp", native_exe, "42", "--locked")
+        write("nativea/vo4.toml", native_a)
+        native_old = native_exe.read_bytes()
+        write("nativeb/src/b/main.vo4", 'module b; extern "C" float64 native_a(); public int64 value() { return 1; }')
+        failure(command("nativeapp", "build"), "conflicting external declarations for 'native_a'")
+        write("nativeb/src/b/main.vo4", 'module b; extern "C" int64 native_b(); public int64 value() { unsafe { return native_b(); } }')
+        write("nativeb/native/api.h", "#include <stdint.h>\ndouble native_b(void);\n")
+        failure(command("nativeapp", "build"), "C header signature validation failed")
+        if native_exe.read_bytes() != native_old:
+            raise RuntimeError("Failed native package build modified the previous executable")
+        write("nativeb/native/api.h", "#include <stdint.h>\nint64_t native_b(void);\n")
+        for old_path, new_path in (
+            ("native/code.a", "../nativecommon/native/code.a"),
+            ("native/code.a", str(root / "nativea" / "native" / "code.a")),
+            ("native/api.h", "native/missing.h"),
+        ):
+            write("nativea/vo4.toml", native_a.replace(old_path, new_path))
+            failure(command("nativeapp", "build"), "must name a file inside the package")
+        with junction(root / "nativea" / "external", root / "nativecommon" / "native"):
+            write("nativea/vo4.toml", native_a.replace("native/code.a", "external/code.a"))
+            failure(command("nativeapp", "build"), "must name a file inside the package")
+        write("nativea/vo4.toml", native_a)
+        write("nativeb/vo4.toml", native_b.replace("libraries = ['native/code.a']", "libraries = []"))
+        failure(command("nativeapp", "build"), "no explicitly supplied native library provides")
+        write("nativeb/vo4.toml", native_b)
+        shutil.copyfile(root / "nativea" / "native" / "code.a", root / "nativea" / "native" / "duplicate.a")
+        write("nativea/vo4.toml", native_a.replace("libraries = ['native/code.a']", "libraries = ['native/code.a', 'native/duplicate.a']"))
+        failure(command("nativeapp", "build"), "multiple explicitly supplied native libraries")
+        write("nativea/vo4.toml", native_a)
+
+        write("nativedll/vo4.toml", manifest("nativedll", "application", extra="[native]\nheaders = ['native/api.h']\nlibraries = ['native/api.dll']\n"))
+        write("nativedll/src/nativedll/main.vo4", data["dllSource"])
+        write("nativedll/native/api.h", data["dllHeader"])
+        write("nativedll/native/api.c", data["dllProvider"])
+        dll = root / "nativedll" / "native" / "api.dll"
+        success(run_command([tcc, "-shared", "-o", dll, dll.with_suffix(".c")], root), "DLL fixture failed")
+        success(command("nativedll", "build"), "DLL package build failed")
+        deployed = root / "nativedll" / "build" / "api.dll"
+        if deployed.exists():
+            raise RuntimeError("DLL was unexpectedly deployed by package build")
+        shutil.copyfile(dll, deployed)
+        output(root / "nativedll" / "build" / "nativedll.exe", "5\n1\n66\n42\n77\n1\n66")
+        print("PASS package builds and failure handling", flush=True)
+
+
+if __name__ == "__main__":
+    main()

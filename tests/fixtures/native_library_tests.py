@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Verify native archive and DLL provider validation and linking."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import struct
+import tempfile
+
+from package_build_tests import exclusive_file
+from test_support import run_command
+
+
+FIXTURES = Path(__file__).resolve().parent
+
+
+def rva_offset(data, pe, rva):
+    count = struct.unpack_from("<H", data, pe + 6)[0]
+    section = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
+    for index in range(count):
+        base = section + 40 * index
+        address, size = struct.unpack_from("<II", data, base + 12)
+        if address <= rva < address + size:
+            return struct.unpack_from("<I", data, base + 20)[0] + rva - address
+    raise RuntimeError(f"RVA not found in fixture: {rva}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    with tempfile.TemporaryDirectory(prefix="native-library-tests-") as directory:
+        root = Path(directory)
+        libs = root / "libs \u5934"
+        libs.mkdir()
+        source, output, exe = root / "program.vo4", root / "program.c", root / "program.exe"
+        header, provider, obj = root / "api.h", root / "provider.c", root / "provider.o"
+        archive, dll, marker = root / "provider.a", root / "provider.dll", root / "loaded-marker"
+        unicode_dll = libs / "provider.dll"
+        emit = ["--emit-c", "--c-header", header, source, output]
+        add_source = 'extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }'
+        add_header = "#include <stdint.h>\nint64_t add(int64_t, int64_t);"
+
+        def write(path, text):
+            path.write_text(text, encoding="utf-8")
+
+        def run(executable, arguments=(), env=None):
+            return run_command([executable, *arguments], root, env)
+
+        def require(executable, arguments=(), expected=None, env=None):
+            status, text = run(executable, arguments, env)
+            if status or (expected is not None and text != expected):
+                raise RuntimeError(f"{executable} failed ({status}): {text}")
+            return text
+
+        def tcc_run(*arguments):
+            require(tcc, arguments)
+
+        def reject(arguments, expected):
+            write(output, "preserved")
+            status, text = run(compiler, arguments)
+            if status == 0 or expected not in text or output.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError(f"Expected native provider failure {expected!r}: {text}")
+
+        def reject_executable(arguments, expected=None):
+            status, text = run(compiler, arguments)
+            if (status == 0 or (expected is not None and expected not in text)
+                    or exe.read_text(encoding="utf-8") != "previous executable"):
+                raise RuntimeError(f"Executable failure did not preserve the previous output: {text}")
+
+        write(source, add_source)
+        write(header, add_header)
+        escaped_marker = str(marker).replace("\\", "\\\\")
+        write(provider, "#include <stdint.h>\n#include <windows.h>\n"
+              "__declspec(dllexport) int64_t add(int64_t a, int64_t b) { return a + b; }\n"
+              "BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) { if (reason == DLL_PROCESS_ATTACH) { "
+              f'HANDLE f = CreateFileA("{escaped_marker}", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL); '
+              "if (f != INVALID_HANDLE_VALUE) CloseHandle(f); } return 1; }")
+        tcc_run("-std=c99", "-c", "-o", obj, provider)
+        tcc_run("-ar", "rcs", archive, obj)
+        tcc_run("-shared", "-o", dll, provider)
+        loader_source, loader = root / "loader.c", root / "loader.exe"
+        escaped_dll = str(dll).replace("\\", "\\\\")
+        write(loader_source, f'#include <windows.h>\nint main(void) {{ HMODULE h = LoadLibraryA("{escaped_dll}"); '
+              "if (!h) return 1; FreeLibrary(h); return 0; }")
+        tcc_run("-o", loader, loader_source)
+        require(loader)
+        if not marker.exists():
+            raise RuntimeError("DLL load detector did not fire")
+        marker.unlink()
+        shutil.copyfile(dll, unicode_dll)
+        require(compiler, [*emit, "--native-lib", unicode_dll])
+        if marker.exists():
+            raise RuntimeError("DLL provider inspection loaded the DLL")
+        dll.unlink()
+        require(compiler, ["--c-header", header, "--native-lib", unicode_dll, source])
+        if marker.exists() or dll.exists():
+            raise RuntimeError("DLL executable build loaded or copied the DLL")
+        shutil.copyfile(unicode_dll, dll)
+        require(exe, expected="3")
+        if not marker.exists():
+            raise RuntimeError("DLL executable did not load the provider")
+        marker.unlink()
+        require(compiler, [*emit, "--native-lib", archive, "--native-lib", archive])
+        hard_link = root / "alias.a"
+        os.link(archive, hard_link)
+        require(compiler, [*emit, "--native-lib", archive, "--native-lib", hard_link])
+        require(compiler, ["--c-header", header, "--native-lib", archive, "--native-lib", hard_link, source])
+        require(exe, expected="3")
+        reject([*emit, "--native-lib", archive, "--native-lib", dll], "multiple explicitly supplied native libraries provide")
+        reject(["--c-header", header, source], "no explicitly supplied native library provides 'add'")
+        reject([*emit, "--native-lib", root / "missing.a"], "could not open native library")
+        reject([*emit, "--native-lib", provider], "malformed, unsupported, or incompatible")
+        renamed, deployed = libs / "renamed.dll", root / "renamed.dll"
+        shutil.copyfile(dll, renamed)
+        require(compiler, ["--c-header", header, "--native-lib", renamed, source])
+        if deployed.exists() or marker.exists():
+            raise RuntimeError("Renamed DLL build loaded or copied the DLL")
+        shutil.copyfile(renamed, deployed)
+        require(exe, expected="3")
+        if not marker.exists():
+            raise RuntimeError("Renamed DLL import did not load the provider")
+        marker.unlink()
+        extensionless = libs / "native"
+        shutil.copyfile(dll, extensionless)
+        write(exe, "previous executable")
+        reject_executable(["--c-header", header, "--native-lib", extensionless, source], "must have a filename extension")
+        reject_executable(["--c-header", header, "--native-lib", unicode_dll, "--native-lib", dll, source], "same DLL name")
+
+        probe_dir = root / "link-probe"
+        probe_lib = probe_dir / "tcc" / "lib"
+        probe_lib.mkdir(parents=True)
+        probe_compiler, probe_tcc = probe_dir / "vo4c.exe", probe_dir / "tcc" / "tcc.exe"
+        probe_dll, probe_marker = probe_dir / "snapshot.dll", probe_dir / "marker"
+        shutil.copyfile(compiler, probe_compiler)
+        for name in ("crt1.o", "libtcc1.a", "msvcrt.def", "kernel32.def"):
+            shutil.copyfile(tcc.parent / "lib" / name, probe_lib / name)
+        tcc_run("-o", probe_tcc, FIXTURES / "native_link_backend_probe.c", "-lshell32")
+        shutil.copyfile(dll, probe_dll)
+        env = os.environ.copy()
+        env.update(VO4_NATIVE_TEST_BACKEND=str(tcc), VO4_NATIVE_TEST_LIBRARY=str(probe_dll),
+                   VO4_NATIVE_TEST_MARKER=str(probe_marker))
+        require(probe_compiler, ["--c-header", header, "--native-lib", probe_dll, source], env=env)
+        if not probe_marker.exists() or probe_marker.read_text(encoding="utf-8") != "locked" or probe_dll.read_text(encoding="utf-8") != "changed":
+            raise RuntimeError("Native snapshot was not protected during linking")
+        shutil.copyfile(dll, root / "snapshot.dll")
+        require(exe, expected="3")
+        marker.unlink()
+        unicode_source = libs / "unicode app.vo4"
+        shutil.copyfile(source, unicode_source)
+        require(compiler, ["--c-header", header, "--native-lib", archive, unicode_source])
+        require(libs / "unicode app.exe", expected="3")
+
+        first, second = root / "first.a", root / "second.a"
+        write(provider, "#include <stdint.h>\nextern int64_t helper(void); int64_t add(int64_t a, int64_t b) { return a + b + helper(); }")
+        tcc_run("-c", "-o", obj, provider)
+        tcc_run("-ar", "rcs", first, obj)
+        write(provider, "#include <stdint.h>\nint64_t helper(void) { return 4; }")
+        tcc_run("-c", "-o", obj, provider)
+        tcc_run("-ar", "rcs", second, obj)
+        require(compiler, ["--c-header", header, "--native-lib", first, "--native-lib", second, source])
+        require(exe, expected="7")
+        write(exe, "previous executable")
+        reject_executable(["--c-header", header, "--native-lib", first, source])
+        with exclusive_file(exe):
+            status, text = run(compiler, ["--c-header", header, "--native-lib", archive, source])
+            if status == 0 or "could not save executable" not in text:
+                raise RuntimeError(f"Locked executable was unexpectedly replaced: {text}")
+        if exe.read_text(encoding="utf-8") != "previous executable":
+            raise RuntimeError("Failed executable replacement changed the existing executable")
+        weak = root / "weak.a"
+        write(provider, "#include <stdint.h>\n__attribute__((weak)) int64_t add(int64_t a, int64_t b) { return a + b; }")
+        tcc_run("-c", "-o", obj, provider)
+        tcc_run("-ar", "rcs", weak, obj)
+        require(compiler, [*emit, "--native-lib", weak])
+
+        modules = [root / name for name in ("app", "a", "b")]
+        for folder in modules:
+            folder.mkdir()
+        module_files = [folder / "main.vo4" for folder in modules]
+        write(module_files[0], "module app; import a; import b; void main() { print(a.value() + b.value()); }")
+        write(module_files[1], 'module a; extern "C" int64 add(int64 v_x, int64 v_y); public int64 value() { unsafe { return add(1, 2); } }')
+        write(module_files[2], 'module b; extern "C" int64 add(int64 v_a, int64 v_b); public int64 value() { unsafe { return add(3, 4); } }')
+        require(compiler, ["--emit-c", "--c-header", header, "--native-lib", archive, module_files[0], output])
+        require(compiler, ["--c-header", header, "--native-lib", archive, module_files[0]])
+        require(modules[0] / "main.exe", expected="10")
+        shutil.copyfile(dll, modules[0] / "provider.dll")
+        require(compiler, ["--c-header", header, "--native-lib", dll, module_files[0]])
+        if marker.exists():
+            raise RuntimeError("Module DLL executable loaded provider during link")
+        require(modules[0] / "main.exe", expected="10")
+        if not marker.exists():
+            raise RuntimeError("Module DLL executable did not load provider")
+        marker.unlink()
+
+        write(header, "double cos(double);")
+        write(source, 'extern "C" float64 cos(float64 v_x); void main() { unsafe { print(cos(0.0)); } }')
+        reject([*emit, "--native-lib", archive], "no explicitly supplied native library provides 'cos'")
+        collision_dll, collision_archive = root / "collision.dll", root / "collision.a"
+        write(provider, "__declspec(dllexport) double cos(double x) { return 123.0; }")
+        tcc_run("-shared", "-o", collision_dll, provider)
+        write(provider, "__attribute__((weak)) double cos(double x) { return 123.0; }")
+        tcc_run("-c", "-o", obj, provider)
+        tcc_run("-ar", "rcs", collision_archive, obj)
+        for library in (collision_dll, collision_archive):
+            require(compiler, [*emit, "--native-lib", library])
+            write(exe, "previous executable")
+            require(compiler, ["--c-header", header, "--native-lib", library, source])
+            require(exe, expected="123")
+        write(header, "#include <stdint.h>\nint64_t _start(void);")
+        write(source, 'extern "C" int64 _start(); void main() { unsafe { print(_start()); } }')
+        write(provider, "#include <stdint.h>\n__attribute__((weak)) int64_t _start(void) { return 123; }")
+        runtime = root / "runtime-collision.a"
+        tcc_run("-c", "-o", obj, provider)
+        tcc_run("-ar", "rcs", runtime, obj)
+        write(exe, "previous executable")
+        reject_executable(["--c-header", header, "--native-lib", runtime, source], "conflicts with the bundled TCC runtime")
+        write(header, add_header)
+        write(source, "void main() {}")
+        require(compiler, ["--c-header", header, "--native-lib", archive, source])
+        write(source, add_source)
+        data_dll, data_archive = root / "data.dll", root / "data.a"
+        write(provider, "#include <stdint.h>\n__declspec(dllexport) int64_t add = 1;")
+        tcc_run("-shared", "-o", data_dll, provider)
+        tcc_run("-c", "-o", obj, provider)
+        tcc_run("-ar", "rcs", data_archive, obj)
+        for library in (data_dll, data_archive):
+            reject([*emit, "--native-lib", library], "native symbol 'add' is not a function")
+        write(provider, "#include <stdint.h>\nstatic int64_t add(int64_t a, int64_t b) { return a + b; } int another(void) { return 1; }")
+        tcc_run("-c", "-o", obj, provider)
+        missing = root / "missing.a"
+        tcc_run("-ar", "rcs", missing, obj)
+        reject([*emit, "--native-lib", missing], "no explicitly supplied native library provides 'add'")
+
+        dll_bytes = bytearray(dll.read_bytes())
+        pe = struct.unpack_from("<I", dll_bytes, 60)[0]
+        dll_bytes[pe + 4:pe + 6] = b"\x4c\x01"
+        wrong_arch = root / "wrong-arch.dll"
+        wrong_arch.write_bytes(dll_bytes)
+        reject([*emit, "--native-lib", wrong_arch], "malformed, unsupported, or incompatible")
+        dll_bytes = bytearray(dll.read_bytes())
+        export_rva = struct.unpack_from("<I", dll_bytes, pe + 24 + 112)[0]
+        export = rva_offset(dll_bytes, pe, export_rva)
+        function_rva = struct.unpack_from("<I", dll_bytes, export + 28)[0]
+        function = rva_offset(dll_bytes, pe, function_rva)
+        struct.pack_into("<I", dll_bytes, function, export_rva)
+        forward = root / "forward.dll"
+        forward.write_bytes(dll_bytes)
+        reject([*emit, "--native-lib", forward], "forwarded DLL export")
+
+        archive_bytes = bytearray(archive.read_bytes())
+        index_size = int(archive_bytes[56:66].decode("ascii").strip())
+        next_member = 68 + index_size + index_size % 2
+        long_name = b"a_long_native_object_filename.o/\n"
+        long_header = (f'{"//":<16}{0:<12}{0:<6}{0:<6}{"100644":<8}{len(long_name):<10}`\n').encode("ascii")
+        extra = long_header + long_name + (b"\n" if len(long_name) % 2 else b"")
+        long_bytes = archive_bytes[:next_member] + extra + archive_bytes[next_member:]
+        index_entries = struct.unpack_from(">I", long_bytes, 68)[0]
+        for index in range(index_entries):
+            position = 72 + 4 * index
+            struct.pack_into(">I", long_bytes, position, struct.unpack_from(">I", long_bytes, position)[0] + len(extra))
+        long_bytes[next_member + len(extra):next_member + len(extra) + 16] = b"/0".ljust(16, b" ")
+        long_archive = root / "long.a"
+        long_archive.write_bytes(long_bytes)
+        require(compiler, [*emit, "--native-lib", long_archive])
+        tcc_run("-o", exe, output, long_archive)
+        require(exe, expected="3")
+        long_bytes[next_member + len(extra) + 1] = ord("9")
+        bad_long = root / "bad-long.a"
+        bad_long.write_bytes(long_bytes)
+        reject([*emit, "--native-lib", bad_long], "malformed, unsupported, or incompatible")
+        wrong_object = archive_bytes[:]
+        wrong_object[next_member + 60 + 18:next_member + 60 + 20] = b"\x03\x00"
+        wrong_archive = root / "wrong-arch.a"
+        wrong_archive.write_bytes(wrong_object)
+        reject([*emit, "--native-lib", wrong_archive], "malformed, unsupported, or incompatible")
+        unindexed = root / "unindexed.a"
+        unindexed.write_bytes(archive_bytes[:8] + archive_bytes[next_member:])
+        reject([*emit, "--native-lib", unindexed], "malformed, unsupported, or incompatible")
+        archive_bytes[72:76] = b"\x00\x00\x00\x01"
+        broken = root / "broken.a"
+        broken.write_bytes(archive_bytes)
+        reject([*emit, "--native-lib", broken], "malformed, unsupported, or incompatible")
+        if marker.exists():
+            raise RuntimeError("A native DLL ran during validation")
+        print("PASS native library provider validation", flush=True)
+
+
+if __name__ == "__main__":
+    main()
