@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "compiler.h"
+#include "native_linux_headers.h"
 #include "package_linux.h"
 #include <dirent.h>
 #include <errno.h>
@@ -308,12 +309,14 @@ int main(int argc, char **argv) {
         return vo4_build_linux_package(locked, update, target, disabled, build_executable, reject_native);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
+    const char **headers = calloc((size_t)argc, sizeof(*headers));
+    LinuxNativeHeaders native = {headers, 0};
     Vo4Source *sources = NULL;
     Project project = {0};
     char *c_path = NULL, *exe_path = NULL;
     const char *destination = NULL;
     FILE *generated = NULL, *declarations = NULL, *symbols = NULL;
-    if (!inputs) {
+    if (!inputs || !headers) {
         fputs("could not allocate compiler arguments\n", stderr);
         goto cleanup;
     }
@@ -327,13 +330,21 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "build") || !strcmp(argv[i], "update")) {
             fputs("package commands must be the first argument\n", stderr);
             goto cleanup;
-        } else if (!strcmp(argv[i], "--c-header") || !strcmp(argv[i], "--native-lib")) {
+        } else if (!strcmp(argv[i], "--c-header")) {
+            if (++i == argc)
+                goto usage;
+            headers[native.count++] = argv[i];
+        } else if (!strcmp(argv[i], "--native-lib")) {
             fputs("native interoperability is not supported by the Linux driver\n", stderr);
             goto cleanup;
         } else if (argv[i][0] == '-')
             goto usage;
         else
             inputs[count++] = argv[i];
+    }
+    if (native.count && !emit_only) {
+        fputs("native executable builds are not supported by the Linux driver\n", stderr);
+        goto cleanup;
     }
     if (emit_only && count > 1 && has_extension(inputs[count - 1], ".c"))
         destination = inputs[--count];
@@ -381,13 +392,14 @@ int main(int argc, char **argv) {
     if (!destination)
         destination = c_path;
     if (vo4_generate_native_project_with_options(sources, (size_t)count, generated, !emit_only,
-            load_module, &project, declarations, symbols, reject_native, NULL, disabled) &&
+            load_module, &project, declarations, symbols,
+            emit_only ? vo4_validate_linux_headers : reject_native, emit_only ? &native : NULL, disabled) &&
         save_generated(generated, destination) &&
         (emit_only || build_executable(destination, exe_path)))
         status = 0;
     goto cleanup;
 usage:
-    fputs("usage: vo4c [--emit-c] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    fputs("usage: vo4c [--emit-c] [--c-header path] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
     if (generated)
@@ -407,6 +419,7 @@ cleanup:
     free(project.root);
     free(c_path);
     free(exe_path);
+    free(headers);
     free(inputs);
     return status;
 }

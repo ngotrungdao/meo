@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Verify Linux emit-only native header validation and cleanup."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    with tempfile.TemporaryDirectory(prefix="vo4-linux-native-headers-") as directory:
+        root = Path(directory)
+        tmp = root / "temp"
+        tmp.mkdir()
+        nested = root / "headers café"
+        nested.mkdir()
+        header, other = nested / "api.h", nested / "extra.h"
+        source, output = root / "program.vo4", root / "program.c"
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
+        env = dict(os.environ, VO4_TCC=str(tcc), TMPDIR=str(tmp))
+
+        def run(*arguments, status=0, contains=None, environment=env):
+            result = subprocess.run([str(x) for x in arguments], cwd=root, env=environment,
+                                    capture_output=True, text=True, timeout=60)
+            combined = result.stdout + result.stderr
+            if result.returncode != status or (contains and contains not in combined) or "LeakSanitizer" in combined:
+                raise RuntimeError(f"{arguments}: exit {result.returncode}\n{combined}")
+            leftovers = list(tmp.iterdir())
+            if leftovers:
+                raise RuntimeError(f"Native header validation left temporary files: {leftovers}")
+            return result
+
+        command = [compiler, "--emit-c", "--c-header", header, source, output]
+        for name, declaration in (
+            ("missing", "#include <stdint.h>"),
+            ("return", "#include <stdint.h>\ndouble add(int64_t, int64_t);"),
+            ("argument", "#include <stdint.h>\nint64_t add(int64_t, double);"),
+            ("arity", "#include <stdint.h>\nint64_t add(int64_t);"),
+            ("variadic", "#include <stdint.h>\nint64_t add(int64_t, ...);"),
+            ("variable", "#include <stdint.h>\nextern int64_t add;"),
+            ("static", "#include <stdint.h>\nstatic int64_t add(int64_t, int64_t);"),
+            ("inline", "#include <stdint.h>\nstatic inline int64_t add(int64_t a, int64_t b) { return a+b; }"),
+            ("definition", "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }"),
+            ("macro", "#include <stdint.h>\n#define add(a,b) ((a)+(b))"),
+        ):
+            header.write_text(declaration, encoding="utf-8")
+            output.write_text("preserved", encoding="utf-8")
+            run(*command, status=1, contains="C header")
+            if output.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError(f"{name} header failure modified output")
+        header.write_text("#include <stdint.h>\nint64_t add();", encoding="utf-8")
+        run(*command, status=1, contains="fixed-arity prototype")
+        run(compiler, "--emit-c", source, output, status=1, contains="require at least one --c-header")
+        run(compiler, "--c-header", header, source, status=1, contains="native executable builds are not supported")
+        header.write_text('#include "extra.h"\nint64_t add(int64_t, int64_t);', encoding="utf-8")
+        other.write_text("#include <stdint.h>\n", encoding="utf-8")
+        run(compiler, "--emit-c", "--c-header", header, "--c-header", other, source, output)
+        probe = root / "header-allocation-probe"
+        run(tcc, "-std=c99", "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+            ROOT / "tests" / "fixtures" / "linux_native_header_probe.c")
+        succeeded, attempts = map(int, run(probe, header, 0).stdout.split())
+        if not succeeded or not attempts:
+            raise RuntimeError("Header allocation probe did not exercise a successful validation")
+        for failure in range(1, attempts + 1):
+            succeeded, _ = map(int, run(probe, header, failure).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Header allocation failure {failure} was not propagated")
+        provider, executable = root / "provider.c", root / "program"
+        provider.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }",
+                            encoding="utf-8")
+        run(tcc, "-std=c99", "-o", executable, output, provider, "-lm")
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Validated generated C did not execute correctly")
+        source.write_text('extern "C" int64 inspect(const nativebuffer v_data, c_size_t v_size, '
+                          'cstring v_text, c_int v_number); void main() {}', encoding="utf-8")
+        header.write_text("#include <stdint.h>\n#include <stddef.h>\n"
+                          "int64_t inspect(const void *, size_t, const char *, int);\n", encoding="utf-8")
+        run(*command)
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
+        header.write_text('#include "extra.h"\nint64_t add(int64_t, int64_t);', encoding="utf-8")
+        output.write_text("preserved", encoding="utf-8")
+        bad_env = dict(env, VO4_TCC=str(root / "missing-backend"))
+        run(*command, status=1, contains="C header signature validation failed", environment=bad_env)
+        if output.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("Missing validation backend modified output")
+        bad_env = dict(env, TMPDIR=str(root / "missing-directory"))
+        run(*command, status=1, contains="could not prepare C header validation directory", environment=bad_env)
+        if output.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("Failed temporary directory creation modified output")
+        header.unlink()
+        run(*command, status=1, contains="could not read supplied C header")
+        print(f"PASS Linux native header validation and {attempts} allocation failures")
+
+
+if __name__ == "__main__":
+    main()

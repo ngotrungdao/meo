@@ -72,6 +72,7 @@ VO4_TCC="$tcc" /tmp/vo4c-linux "$HOME/vo4-linux-test/main.vo4"
 "$HOME/vo4-linux-test/main"
 python3 tests/harness/run_linux_cli_tests.py --tcc "$tcc"
 python3 tests/harness/run_linux_package_tests.py --compiler /tmp/vo4c-linux --tcc "$tcc"
+python3 tests/harness/run_linux_native_header_tests.py --compiler /tmp/vo4c-linux --tcc "$tcc"
 ```
 
 The TinyCC builder refuses an existing explicit destination; choose a different
@@ -83,9 +84,11 @@ are available. The filesystem built-in supports file and directory operations,
 and process arguments, exit status, and child streams are supported on tested
 Linux systems. Local application packages can be built with `vo4c build` from
 the package directory; `vo4c update` writes the local dependency lockfile, and
-`--locked` and `--offline` are supported. Git dependencies, targeted updates,
-and C interoperability remain unsupported. A failed package build preserves
-the previous executable.
+`--locked` and `--offline` are supported. On Linux x86-64, `--emit-c --c-header`
+validates external declarations and emits C for separate compilation. Native
+executable linking, package native inputs, Git dependencies, and targeted
+updates remain unsupported. A failed package build preserves the previous
+executable.
 This limited workflow is not a general Linux support claim; see
 [platform support](docs/implementation/platform-support.md).
 

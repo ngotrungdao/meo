@@ -2,7 +2,8 @@
 
 **Scope:** console, filesystem, process arguments and child streams, and
 native C interoperability. Filesystem and process argument support also have
-experimental Linux backends, as do child streams. Native ABI support remains
+experimental Linux backends, as do child streams. Linux x86-64 supports native
+header validation for emit-only source builds; native executable linking remains
 Windows-specific. Broader platform and asynchronous support remain planned.
 
 ## Design and syntax
@@ -28,6 +29,8 @@ Windows-specific. Broader platform and asynchronous support remain planned.
   [console](../../tests/fixtures/console_input_tests.py),
   [process](../../tests/fixtures/process_arguments_tests.py), and
   [native libraries](../../tests/fixtures/native_library_tests.py).
+  Linux emit-only header validation has a separate
+  [test harness](../../tests/harness/run_linux_native_header_tests.py).
 - Native code is an explicit safety boundary: it can violate ownership
   contracts, corrupt memory, leak, or block indefinitely.
 

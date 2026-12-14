@@ -35,7 +35,8 @@ def build():
     frontend = [compiler / "driver" / "main.c", compiler / "compiler.c"]
     frontend += sources("core") + sources("frontend") + sources("sema")
     drivers = [compiler / "driver" / name for name in (
-        "driver_sources.c", "driver_backend.c", "native_headers.c", "native_libraries.c",
+        "driver_sources.c", "driver_backend.c", "native_headers.c", "native_symbols.c",
+        "native_header_object.c", "native_libraries.c",
         "native_archive.c", "native_pe.c", "native_snapshots.c", "package_manifest.c",
         "package_build.c", "package_graph.c", "package_sources.c", "package_lock.c",
         "package_native.c", "package_paths.c",
@@ -68,6 +69,7 @@ def build_linux(tcc, output):
     units = [compiler / "driver" / "main_linux.c", compiler / "compiler.c"]
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
     units += [compiler / "driver" / name for name in (
+        "native_symbols.c", "native_header_object.c", "native_linux_headers.c",
         "package_graph.c", "package_manifest.c", "package_lock.c", "package_linux.c",
         "package_linux_paths.c", "package_linux_sources.c",
     )]

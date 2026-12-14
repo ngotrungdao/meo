@@ -9,79 +9,6 @@
 #include "native_headers.h"
 #include "native_internal.h"
 
-void native_free_symbols(NativeSymbol *symbols) {
-    while (symbols) {
-        NativeSymbol *next = symbols->next;
-        free(symbols->name);
-        free(symbols);
-        symbols = next;
-    }
-}
-
-int native_read_symbols(FILE *input, NativeSymbol **symbols) {
-    NativeSymbol **tail = symbols;
-    rewind(input);
-    for (;;) {
-        size_t used = 0, capacity = 128;
-        char *line = malloc(capacity);
-        int c;
-        if (!line)
-            return 0;
-        while ((c = fgetc(input)) != EOF && c != '\n') {
-            if (used + 1 == capacity) {
-                if (capacity > SIZE_MAX / 2) {
-                    free(line);
-                    return 0;
-                }
-                capacity *= 2;
-                char *grown = realloc(line, capacity);
-                if (!grown) {
-                    free(line);
-                    return 0;
-                }
-                line = grown;
-            }
-            line[used++] = (char)c;
-        }
-        if (!used && c == EOF) {
-            free(line);
-            return !ferror(input);
-        }
-        line[used] = 0;
-        char *called = strrchr(line, ' '), *end;
-        if (!called || called == line) {
-            free(line);
-            return 0;
-        }
-        *called++ = 0;
-        if ((strcmp(called, "0") && strcmp(called, "1"))) {
-            free(line);
-            return 0;
-        }
-        char *separator = strrchr(line, ' ');
-        if (!separator || separator == line) {
-            free(line);
-            return 0;
-        }
-        *separator++ = 0;
-        unsigned long arity = strtoul(separator, &end, 10);
-        if (!*separator || *end || arity >= UINT_MAX) {
-            free(line);
-            return 0;
-        }
-        NativeSymbol *symbol = calloc(1, sizeof(*symbol));
-        if (!symbol) {
-            free(line);
-            return 0;
-        }
-        symbol->name = line;
-        symbol->arity = (unsigned)arity;
-        symbol->called = (unsigned)(called[0] - '0');
-        *tail = symbol;
-        tail = &symbol->next;
-    }
-}
-
 static int write_headers(FILE *output, const wchar_t **headers, size_t count) {
     for (size_t i = 0; i < count; i++) {
         wchar_t full[32768], short_path[32768];
@@ -202,56 +129,7 @@ static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols) {
     data = malloc((size_t)length);
     if (!data || fread(data, 1, (size_t)length, file) != (size_t)length)
         goto cleanup;
-    size_t size = (size_t)length;
-    if (memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
-        native_u16(data + 16) != 1 || native_u16(data + 18) != 62)
-        goto cleanup;
-    uint64_t table = native_u64(data + 40);
-    uint16_t entry_size = native_u16(data + 58), section_count = native_u16(data + 60);
-    if (entry_size < 64 || !section_count ||
-        !native_in_range(size, table, (uint64_t)entry_size * section_count))
-        goto cleanup;
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
-        int found = 0, defined = 0;
-        for (unsigned i = 0; i < section_count; i++) {
-            const unsigned char *section = data + (size_t)table + (size_t)i * entry_size;
-            if (native_u32(section + 4) != 2)
-                continue;
-            uint64_t offset = native_u64(section + 24), bytes = native_u64(section + 32);
-            uint64_t stride = native_u64(section + 56);
-            uint32_t strings_index = native_u32(section + 40);
-            if (strings_index >= section_count || stride < 24 || bytes % stride ||
-                !native_in_range(size, offset, bytes))
-                goto cleanup;
-            const unsigned char *strings = data + (size_t)table + (size_t)strings_index * entry_size;
-            uint64_t strings_offset = native_u64(strings + 24), strings_size = native_u64(strings + 32);
-            if (native_u32(strings + 4) != 3 || !native_in_range(size, strings_offset, strings_size))
-                goto cleanup;
-            for (uint64_t pos = 0; pos < bytes; pos += stride) {
-                const unsigned char *entry = data + (size_t)(offset + pos);
-                uint32_t name_offset = native_u32(entry);
-                if (name_offset >= strings_size)
-                    goto cleanup;
-                const char *name = (const char *)(data + (size_t)strings_offset + name_offset);
-                size_t remaining = (size_t)(strings_size - name_offset);
-                if (!memchr(name, 0, remaining))
-                    goto cleanup;
-                if (!strcmp(name, symbol->name)) {
-                    unsigned binding = entry[4] >> 4, type = entry[4] & 15;
-                    if (native_u16(entry + 6) != 0)
-                        defined = 1;
-                    else if (binding == 1 && type == 2)
-                        found = 1;
-                }
-            }
-        }
-        if (!found || defined) {
-            fprintf(stderr, "C header must declare '%s' as an external function, not define it inline or locally\n",
-                    symbol->name);
-            goto cleanup;
-        }
-    }
-    ok = 1;
+    ok = native_inspect_header_object(data, (size_t)length, symbols, 0);
 cleanup:
     free(data);
     fclose(file);
