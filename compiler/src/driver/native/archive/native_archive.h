@@ -1,7 +1,7 @@
 #ifndef VO4_NATIVE_ARCHIVE_H
 #define VO4_NATIVE_ARCHIVE_H
 
-#include "native_internal.h"
+#include "../../common/native_internal.h"
 
 int native_matches_symbol(NativeSymbol *symbols, const char *name);
 int native_record_definition(NativeSymbol *symbols, const char *name, int function);

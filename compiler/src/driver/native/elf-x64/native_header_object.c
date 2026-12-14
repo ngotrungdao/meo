@@ -1,5 +1,5 @@
 #include <string.h>
-#include "native_internal.h"
+#include "../../common/native_internal.h"
 
 int native_inspect_header_object(const unsigned char *data, size_t size,
                                  NativeSymbol *symbols, int allow_notype) {

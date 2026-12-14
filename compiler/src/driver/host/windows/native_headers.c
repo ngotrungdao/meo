@@ -7,7 +7,7 @@
 #include <wchar.h>
 #include <limits.h>
 #include "native_headers.h"
-#include "native_internal.h"
+#include "../../common/native_internal.h"
 
 static int write_headers(FILE *output, const wchar_t **headers, size_t count) {
     for (size_t i = 0; i < count; i++) {

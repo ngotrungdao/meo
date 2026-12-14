@@ -1,4 +1,4 @@
-#include "package_manifest.h"
+#include "common/package_manifest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

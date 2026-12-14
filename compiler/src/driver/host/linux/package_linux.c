@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "package_build_internal.h"
+#include "../../common/package_build_internal.h"
 #include "native_linux_link.h"
 #include "package_linux.h"
 #include <errno.h>

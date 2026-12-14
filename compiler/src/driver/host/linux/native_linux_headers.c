@@ -1,5 +1,5 @@
 #define _XOPEN_SOURCE 700
-#include "native_internal.h"
+#include "../../common/native_internal.h"
 #include "native_linux_headers.h"
 #include <errno.h>
 #include <fcntl.h>

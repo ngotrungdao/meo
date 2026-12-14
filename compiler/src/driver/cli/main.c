@@ -6,10 +6,10 @@
 #include <stdint.h>
 #include <string.h>
 #include <wchar.h>
-#include "driver_internal.h"
-#include "native_headers.h"
-#include "native_libraries.h"
-#include "package_build.h"
+#include "../host/windows/driver_internal.h"
+#include "../host/windows/native_headers.h"
+#include "../host/windows/native_libraries.h"
+#include "../common/package_build.h"
 
 static wchar_t *with_extension(const wchar_t *path, const wchar_t *extension) {
     size_t base = wcslen(path) - 4;

@@ -2,7 +2,7 @@
 #define VO4_NATIVE_LIBRARY_INTERNAL_H
 
 #include <windows.h>
-#include "native_archive.h"
+#include "../../native/archive/native_archive.h"
 #include "native_libraries.h"
 
 typedef struct LibraryIdentity {

@@ -29,6 +29,39 @@ files and local application packages. Native interoperability and other platform
 backends still require platform-specific work and validation.
 Allocation-failure and sanitizer tests are evidence, not formal proofs.
 
+## Driver layout
+
+The driver is being organized around separate host, target, toolchain, and
+native-format responsibilities:
+
+```text
+driver/
+  cli/                 Command-line entry points
+  common/              Shared package, symbol, and build coordination
+  host/
+    windows/           Windows filesystem, processes, and build integration
+    linux/             Linux filesystem, processes, and build integration
+  target/              Planned: target CPU, OS, ABI, and output configuration
+  toolchain/           Planned: TCC and external compiler/SDK integration
+  native/
+    archive/           Archive inspection
+    elf-x64/           Current x86-64 ELF inspection and verification
+    pe-x64/            Current x86-64 PE inspection and verification
+```
+
+Only directories with existing implementations are created. Mach-O and targets
+such as ESP32, Raspberry Pi Pico, Android, iOS, and macOS are future work, not
+supported merely because they fit this layout. A compiler's host and output
+target are separate choices; for example, an embedded target may have no OS or
+dynamic loader and may require its board SDK.
+
+This is an incremental reorganization, not a finished portability abstraction.
+The CLI still contains platform-specific orchestration, package internals still
+use wide paths, archive inspection includes both ELF and COFF logic, and the PE
+inspector uses Windows APIs. Extract shared interfaces only as their behavior is
+verified on existing hosts. Preserve Windows Unicode paths, Linux snapshot and
+provider semantics, failure cleanup, and existing executables on failed builds.
+
 ## 15. Compiler, runtime and tooling decisions
 
 ### 15.1 Required compiler backend: TCC, not LLVM

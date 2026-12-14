@@ -241,9 +241,9 @@ static off_t probe_lseek(int fd, off_t offset, int whence) {
 #define calloc probe_calloc
 #define realloc probe_realloc
 #define free probe_free
-#include "native_symbols.c"
-#include "native_archive.c"
-#include "native_linux_shared.c"
+#include "common/native_symbols.c"
+#include "native/archive/native_archive.c"
+#include "native/elf-x64/native_linux_shared.c"
 #define open probe_open
 #define fstat probe_fstat
 #define read probe_read
@@ -253,7 +253,7 @@ static off_t probe_lseek(int fd, off_t offset, int whence) {
 #define fcntl probe_fcntl
 #define lseek probe_lseek
 #define pread probe_pread
-#include "native_linux_libraries.c"
+#include "host/linux/native_linux_libraries.c"
 #undef pread
 #undef lseek
 #undef fcntl

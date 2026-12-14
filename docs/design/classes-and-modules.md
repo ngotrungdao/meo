@@ -20,7 +20,8 @@ visibility, modules, package builds, and dependencies.
 
 - [Generic lowering](../../compiler/src/codegen/c/emit_c_inference.c),
   [module loading](../../compiler/src/compiler_modules.c), and
-  [package builds](../../compiler/src/driver/package_build.c).
+  package builds on [Windows](../../compiler/src/driver/host/windows/package_build.c)
+  and [Linux](../../compiler/src/driver/host/linux/package_linux.c).
 - [Generic package tests](../../tests/fixtures/generic_package_tests.py),
   [package build tests](../../tests/fixtures/package_build_tests.py), and
   [compiler cleanup probes](../../tests/harness/run_probes.py).

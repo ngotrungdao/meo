@@ -143,8 +143,9 @@ def main():
         driver = ROOT / "compiler" / "src" / "driver"
         run(tcc, "-std=c99", "-I", driver, "-o", snapshot_probe,
             ROOT / "tests" / "fixtures" / "linux_native_snapshot_probe.c",
-            driver / "native_linux_libraries.c", driver / "native_linux_shared.c",
-            driver / "native_symbols.c", driver / "native_archive.c")
+            driver / "host" / "linux" / "native_linux_libraries.c",
+            driver / "native" / "elf-x64" / "native_linux_shared.c",
+            driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c")
         caller, linked = root / "snapshot-caller.c", root / "snapshot-linked"
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\nint other(void);\n"
                           "int main(void) { return add(21, 21) != 42 || other() != 1; }\n",
@@ -190,16 +191,20 @@ def main():
         link_probe = root / "link-probe"
         run(tcc, "-std=c99", "-I", driver, "-o", link_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_probe.c",
-            driver / "native_linux_link.c", driver / "native_linux_origin.c",
-            driver / "native_linux_libraries.c", driver / "native_linux_shared.c",
-            driver / "native_symbols.c", driver / "native_archive.c")
+            driver / "host" / "linux" / "native_linux_link.c",
+            driver / "native" / "elf-x64" / "native_linux_origin.c",
+            driver / "host" / "linux" / "native_linux_libraries.c",
+            driver / "native" / "elf-x64" / "native_linux_shared.c",
+            driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c")
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
                           "int main(void) { return add(21, 21) != 42; }\n", encoding="utf-8")
         failure_probe = root / "link-failure-probe"
         run(tcc, "-std=c99", *flags, "-I", driver, "-o", failure_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_failure_probe.c",
-            driver / "native_linux_origin.c", driver / "native_linux_libraries.c", driver / "native_linux_shared.c",
-            driver / "native_symbols.c", driver / "native_archive.c")
+            driver / "native" / "elf-x64" / "native_linux_origin.c",
+            driver / "host" / "linux" / "native_linux_libraries.c",
+            driver / "native" / "elf-x64" / "native_linux_shared.c",
+            driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c")
         counts = list(map(int, run(failure_probe, caller, good, linked, "none", 0).stdout.split()))
         if counts[0] != 1 or len(counts) != 7 or not all(counts[1:]):
             raise RuntimeError(f"Native link failure probe did not exercise its paths: {counts}")

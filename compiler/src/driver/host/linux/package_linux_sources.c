@@ -1,5 +1,5 @@
 #define _XOPEN_SOURCE 700
-#include "package_build_internal.h"
+#include "../../common/package_build_internal.h"
 #include <dirent.h>
 #include <errno.h>
 #include <stdint.h>

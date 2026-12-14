@@ -6,7 +6,7 @@
 #include <wchar.h>
 #include <stdint.h>
 #include <limits.h>
-#include "package_build_internal.h"
+#include "../../common/package_build_internal.h"
 
 static int reserved_output_name(const wchar_t *name) {
     if (!_wcsicmp(name, L"CON") || !_wcsicmp(name, L"PRN") ||

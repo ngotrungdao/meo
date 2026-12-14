@@ -1,7 +1,7 @@
 #ifndef VO4_NATIVE_LINUX_ORIGIN_H
 #define VO4_NATIVE_LINUX_ORIGIN_H
 
-#include "native_internal.h"
+#include "../../common/native_internal.h"
 #include <stddef.h>
 
 int native_mark_linux_origins(const unsigned char *data, size_t size,

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include "native_library_internal.h"
+#include "../../host/windows/native_library_internal.h"
 
 static int rva_data(const unsigned char *data, size_t size, size_t sections, unsigned count,
                     uint32_t rva, uint64_t needed, const unsigned char **result,

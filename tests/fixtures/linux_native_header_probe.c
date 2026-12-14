@@ -82,9 +82,9 @@ static char *probe_realpath(const char *path, char *resolved) {
 #define realloc probe_realloc
 #define free probe_free
 #define realpath probe_realpath
-#include "native_symbols.c"
-#include "native_header_object.c"
-#include "native_linux_headers.c"
+#include "common/native_symbols.c"
+#include "native/elf-x64/native_header_object.c"
+#include "host/linux/native_linux_headers.c"
 #undef realpath
 #undef free
 #undef realloc

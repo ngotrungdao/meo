@@ -6,7 +6,7 @@
 #include <wchar.h>
 #include <stdint.h>
 #include <limits.h>
-#include "package_build_internal.h"
+#include "../../common/package_build_internal.h"
 
 #ifndef WC_ERR_INVALID_CHARS
 #define WC_ERR_INVALID_CHARS 0x00000080

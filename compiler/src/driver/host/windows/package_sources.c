@@ -6,7 +6,7 @@
 #include <wchar.h>
 #include <stdint.h>
 #include <limits.h>
-#include "package_build_internal.h"
+#include "../../common/package_build_internal.h"
 
 static int has_vo4(const wchar_t *s) {
     size_t n = wcslen(s);

@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
-#include "native_linux_libraries.h"
-#include "native_linux_origin.h"
+#include "host/linux/native_linux_libraries.h"
+#include "native/elf-x64/native_linux_origin.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -212,7 +212,7 @@ static int probe_rmdir(const char *path) {
 #define symlink probe_symlink
 #define unlink probe_unlink
 #define rmdir probe_rmdir
-#include "native_linux_link.c"
+#include "host/linux/native_linux_link.c"
 #undef rmdir
 #undef unlink
 #undef symlink

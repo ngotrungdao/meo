@@ -59,7 +59,7 @@ def main():
         if not focused:
             manifest = scratch / "package-manifest-probe.exe"
             checked([tcc, "-std=c99", *includes, "-o", manifest, FIXTURES / "package_manifest_probe.c",
-                     ROOT / "compiler" / "src" / "driver" / "package_manifest.c",
+                     ROOT / "compiler" / "src" / "driver" / "common" / "package_manifest.c",
                      ROOT / "third_party" / "tomlc17" / "tomlc17.c"])
             text = checked([manifest])
             if "PASS package manifest schema" not in text:

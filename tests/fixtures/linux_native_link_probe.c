@@ -1,5 +1,5 @@
-#include "native_linux_libraries.h"
-#include "native_linux_link.h"
+#include "host/linux/native_linux_libraries.h"
+#include "host/linux/native_linux_link.h"
 #include <stdio.h>
 #include <string.h>
 

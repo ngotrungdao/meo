@@ -1,9 +1,9 @@
 #define _XOPEN_SOURCE 700
 #include "compiler.h"
-#include "native_linux_headers.h"
-#include "native_linux_libraries.h"
-#include "native_linux_link.h"
-#include "package_linux.h"
+#include "../host/linux/native_linux_headers.h"
+#include "../host/linux/native_linux_libraries.h"
+#include "../host/linux/native_linux_link.h"
+#include "../host/linux/package_linux.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>

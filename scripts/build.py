@@ -32,14 +32,17 @@ def build():
         shutil.copy2(Path(directory) / "crt1.o", backend / "lib" / "crt1.o")
 
     compiler = ROOT / "compiler" / "src"
-    frontend = [compiler / "driver" / "main.c", compiler / "compiler.c"]
+    frontend = [compiler / "driver" / "cli" / "main.c", compiler / "compiler.c"]
     frontend += sources("core") + sources("frontend") + sources("sema")
-    drivers = [compiler / "driver" / name for name in (
-        "driver_sources.c", "driver_backend.c", "native_headers.c", "native_symbols.c",
-        "native_header_object.c", "native_libraries.c",
-        "native_archive.c", "native_pe.c", "native_snapshots.c", "package_manifest.c",
-        "package_build.c", "package_graph.c", "package_sources.c", "package_lock.c",
-        "package_native.c", "package_paths.c",
+    drivers = [compiler.joinpath("driver", *parts) for parts in (
+        ("host", "windows", "driver_sources.c"), ("host", "windows", "driver_backend.c"),
+        ("host", "windows", "native_headers.c"), ("common", "native_symbols.c"),
+        ("native", "elf-x64", "native_header_object.c"), ("host", "windows", "native_libraries.c"),
+        ("native", "archive", "native_archive.c"), ("native", "pe-x64", "native_pe.c"),
+        ("host", "windows", "native_snapshots.c"), ("common", "package_manifest.c"),
+        ("host", "windows", "package_build.c"), ("common", "package_graph.c"),
+        ("host", "windows", "package_sources.c"), ("common", "package_lock.c"),
+        ("common", "package_native.c"), ("host", "windows", "package_paths.c"),
     )]
     units = frontend + sources("codegen") + drivers + [ROOT / "third_party" / "tomlc17" / "tomlc17.c"]
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",
@@ -66,14 +69,16 @@ def build_linux(tcc, output):
     if not output.parent.is_dir():
         raise RuntimeError(f"Output directory does not exist: {output.parent}")
     compiler = ROOT / "compiler" / "src"
-    units = [compiler / "driver" / "main_linux.c", compiler / "compiler.c"]
+    units = [compiler / "driver" / "cli" / "main_linux.c", compiler / "compiler.c"]
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
-    units += [compiler / "driver" / name for name in (
-        "native_symbols.c", "native_header_object.c", "native_linux_headers.c",
-        "native_archive.c", "native_linux_shared.c", "native_linux_libraries.c",
-        "native_linux_origin.c", "native_linux_link.c",
-        "package_graph.c", "package_manifest.c", "package_lock.c", "package_native.c", "package_linux.c",
-        "package_linux_paths.c", "package_linux_sources.c",
+    units += [compiler.joinpath("driver", *parts) for parts in (
+        ("common", "native_symbols.c"), ("native", "elf-x64", "native_header_object.c"),
+        ("host", "linux", "native_linux_headers.c"), ("native", "archive", "native_archive.c"),
+        ("native", "elf-x64", "native_linux_shared.c"), ("host", "linux", "native_linux_libraries.c"),
+        ("native", "elf-x64", "native_linux_origin.c"), ("host", "linux", "native_linux_link.c"),
+        ("common", "package_graph.c"), ("common", "package_manifest.c"), ("common", "package_lock.c"),
+        ("common", "package_native.c"), ("host", "linux", "package_linux.c"),
+        ("host", "linux", "package_linux_paths.c"), ("host", "linux", "package_linux_sources.c"),
     )]
     units.append(ROOT / "third_party" / "tomlc17" / "tomlc17.c")
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",

@@ -70,8 +70,8 @@ static char *probe_realpath(const char *path, char *resolved) {
 #define realloc probe_realloc
 #define free probe_free
 #define realpath probe_realpath
-#include "package_linux_paths.c"
-#include "package_native.c"
+#include "host/linux/package_linux_paths.c"
+#include "common/package_native.c"
 #undef realpath
 #undef free
 #undef realloc
