@@ -1,6 +1,6 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows it uses TinyCC to produce an executable.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. It uses TinyCC to produce an executable on Windows and in the experimental Linux source-file workflow.
 
 ## Current implementation status
 
@@ -10,7 +10,7 @@ The implementation is a subset of the broader design. Custom exceptions, typed a
 
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
-On Windows, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. `saveText` writes a temporary file before replacing the destination. The API is designed for portability, but non-Windows backends are not yet implemented; see the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
+On Windows, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. The experimental Linux driver supports text and binary reads and writes, file creation and truncation, and metadata; staged saves and directory and path mutation operations remain unavailable. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. See the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
 
 `import builtin.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/design/syntax.md#built-in-console-input).
 
@@ -30,7 +30,7 @@ The allocation-probe tests track live allocation blocks and requested bytes, rej
 
 ## Build on Windows
 
-Provide a Windows TinyCC distribution under the repository's `tiny/` directory. The build expects `tcc.exe`, `libtcc.dll`, `include/`, `lib/`, and `COPYING` there. The Python scripts require Python 3.8 or newer. To clone and build the latest TinyCC for the host, run `python .\scripts\build_tinycc.py` first. The script requires Git and either MSVC C++ build tools or MinGW GCC on Windows, or a C compiler and make on Unix-like systems. It tests the new compiler before replacing `tiny/`; each fresh source checkout is retained in the system temporary directory for manual cleanup. On Unix-like systems the distribution uses the standard `bin/`, `lib/`, and `include/` layout; this does not make the Vo4 build cross-platform.
+Provide a Windows TinyCC distribution under the repository's `tiny/` directory. The build expects `tcc.exe`, `libtcc.dll`, `include/`, `lib/`, and `COPYING` there. The Python scripts require Python 3.8 or newer. To clone and build the latest TinyCC for the host, run `python .\scripts\build_tinycc.py` first. The script requires Git and either MSVC C++ build tools or MinGW GCC on Windows, or a C compiler and make on Unix-like systems. It tests the new compiler before replacing `tiny/`; each fresh source checkout is retained in the system temporary directory for manual cleanup. On Unix-like systems the distribution uses the standard `bin/`, `lib/`, and `include/` layout; this alone does not provide full platform support.
 
 ```powershell
 python .\scripts\build.py
@@ -55,6 +55,35 @@ The ASan lane also includes negative self-tests that intentionally duplicate a t
 
 The compiler and its bundled local backend are built under `dist/`. The sample executable is written beside its source.
 To regenerate Unicode case data, run `python .\scripts\generate_unicode_case.py <data-directory>` with the Unicode 16.0.0 UCD files and license.
+
+## Experimental Linux source builds
+
+On Linux x86-64, use a separately installed Linux TinyCC; do not run the TinyCC
+builder with the Windows `tiny/` as its destination. From the repository root
+in Linux, for example, build into a **new** directory:
+
+```sh
+python3 scripts/build_tinycc.py --output "$HOME/vo4-linux-tiny"
+tcc="$HOME/vo4-linux-tiny/bin/tcc"
+python3 scripts/build.py --tcc "$tcc" --output /tmp/vo4c-linux
+mkdir -p "$HOME/vo4-linux-test"
+cp tests/fixtures/struct_class_field.vo4 "$HOME/vo4-linux-test/main.vo4"
+VO4_TCC="$tcc" /tmp/vo4c-linux "$HOME/vo4-linux-test/main.vo4"
+"$HOME/vo4-linux-test/main"
+python3 tests/harness/run_linux_cli_tests.py --tcc "$tcc"
+```
+
+The TinyCC builder refuses an existing explicit destination; choose a different
+new directory for another installation.
+The compiler emits `main.c` and an executable named `main` next to the source.
+`VO4_TCC` selects the backend; otherwise `tcc` is found on `PATH`. `--emit-c`,
+multiple source files, local module imports, and the weak-collection switches
+are available. The filesystem built-in supports text and binary reads and
+writes, file creation, truncation, and metadata. Package builds, C interoperability,
+the process built-in, and other filesystem operations are not yet supported and
+are rejected.
+This limited workflow is not a general Linux support claim; see
+[platform support](docs/implementation/platform-support.md).
 
 ### Compiler layout
 

@@ -14,7 +14,13 @@ typedef int (*Vo4LoadScopedModule)(void *context, const void *package, const cha
                                    const Vo4Source **sources, size_t *count);
 typedef int (*Vo4ValidateNative)(void *context, FILE *generated, FILE *declarations, FILE *symbols);
 
-enum { VO4_DISABLE_WEAK_SETS = 1u, VO4_DISABLE_WEAK_MAP_KEYS = 2u };
+enum {
+    VO4_DISABLE_WEAK_SETS = 1u,
+    VO4_DISABLE_WEAK_MAP_KEYS = 2u,
+    VO4_DISABLE_FILESYSTEM = 4u,
+    VO4_DISABLE_PROCESS = 8u,
+    VO4_PARTIAL_LINUX_FILESYSTEM = 16u
+};
 
 int vo4_generate(const char *path, const char *source, FILE *output, int require_main);
 int vo4_generate_sources(const Vo4Source *sources, size_t count, FILE *output, int require_main);

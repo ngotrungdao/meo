@@ -45,6 +45,11 @@ Module *module_import(Token name) {
 
 Module *module_builtin(Token name) {
     const void *package;
+    if ((equal(name.text, "filesystem") && (vo4_disabled_features & VO4_DISABLE_FILESYSTEM)) ||
+        (equal(name.text, "process") && (vo4_disabled_features & VO4_DISABLE_PROCESS))) {
+        locate(name);
+        fail("builtin.%s is not supported on this platform", name.text);
+    }
     if (equal(name.text, "filesystem"))
         package = &filesystem_package;
     else if (equal(name.text, "native"))

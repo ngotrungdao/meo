@@ -1,3 +1,4 @@
+#include "compiler.h"
 #include "emit_c_callable.h"
 #include "emit_c_lowering.h"
 #include "emit_c_values.h"
@@ -46,6 +47,10 @@ static const char *callable_wrapper_name(StructType *callable, Function *functio
 }
 
 const char *emit_c_register_callable_wrapper(CallableWrapper **wrappers, StructType *callable, Function *function) {
+    if (function->builtin_file && (vo4_disabled_features & VO4_PARTIAL_LINUX_FILESYSTEM)) {
+        locate(function->name);
+        fail("filesystem functions are not supported as callables on Linux yet");
+    }
     for (CallableWrapper *wrapper = *wrappers; wrapper; wrapper = wrapper->next)
         if (wrapper->callable == callable && wrapper->function == function)
             return callable_wrapper_name(callable, function);

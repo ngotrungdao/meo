@@ -1,12 +1,15 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
-#ifdef COMPILER_PROBE
+#if defined(COMPILER_PROBE) && defined(_WIN32)
 #include <process.h>
 #define probe_exit _exit
-#else
+#elif defined(_WIN32)
 #include <windows.h>
 #define probe_exit ExitProcess
+#else
+#include <unistd.h>
+#define probe_exit _exit
 #endif
 
 static void *live[2048];
@@ -61,7 +64,7 @@ static void *probe_malloc(size_t size) {
 #ifdef EXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER
     if (attempts == EXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER && live_count != 1) {
         fputs("old weak block survived scope exit\n", stderr);
-        ExitProcess(95);
+        probe_exit(95);
     }
 #endif
     if (++attempts == fail_at)
@@ -81,7 +84,7 @@ static void *probe_calloc(size_t count, size_t size) {
         if (live_count || live_bytes) {
             fprintf(stderr, "live allocations after scope exit: %zu blocks, %zu bytes\n",
                     live_count, live_bytes);
-            ExitProcess(95);
+            probe_exit(95);
         }
         scope_checkpoint_seen = 1;
     }

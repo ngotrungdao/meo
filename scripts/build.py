@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build the Vo4 compiler with the Windows TinyCC distribution."""
+"""Build the Vo4 compiler with TinyCC."""
 
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -51,9 +52,45 @@ def build():
     subprocess.run(command, cwd=ROOT, check=True)
 
 
+def build_linux(tcc, output):
+    tcc = tcc.resolve()
+    output = output.parent.resolve() / output.name
+    if not tcc.is_file() or not os.access(tcc, os.X_OK):
+        raise RuntimeError(f"Linux TinyCC is not executable: {tcc}")
+    if output == tcc:
+        raise RuntimeError("Linux compiler output cannot replace TinyCC")
+    if any(output == directory or directory in output.parents
+           for directory in (ROOT / "dist", ROOT / "tiny")):
+        raise RuntimeError("Linux output must be outside the Windows dist and tiny directories")
+    if not output.parent.is_dir():
+        raise RuntimeError(f"Output directory does not exist: {output.parent}")
+    compiler = ROOT / "compiler" / "src"
+    units = [compiler / "driver" / "main_linux.c", compiler / "compiler.c"]
+    units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
+    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime"]
+    with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
+        built = Path(directory) / "vo4c"
+        command = [str(tcc), "-std=c99", "-Wall", "-o", str(built)]
+        for include in includes:
+            command.extend(["-I", str(include)])
+        command.extend(str(unit) for unit in units)
+        command.append("-lm")
+        subprocess.run(command, cwd=ROOT, check=True)
+        os.replace(built, output)
+
+
 if __name__ == "__main__":
     try:
-        build()
+        if sys.platform.startswith("linux"):
+            parser = argparse.ArgumentParser(description=__doc__)
+            parser.add_argument("--tcc", type=Path, required=True, help="Path to a separate Linux TinyCC")
+            parser.add_argument("--output", type=Path, required=True, help="Path for the Linux compiler")
+            args = parser.parse_args()
+            build_linux(args.tcc, args.output)
+        else:
+            if len(sys.argv) != 1:
+                raise RuntimeError("The Windows build does not accept arguments")
+            build()
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Vo4 build failed: {error}", file=sys.stderr)
         sys.exit(1)

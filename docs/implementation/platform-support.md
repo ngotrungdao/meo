@@ -1,9 +1,27 @@
 # Platform support
 
-The current Vo4 build and executable pipeline target Windows. Python build
-and test scripts prepare for portability but do not by themselves port the
-compiler, runtime, native ABI, or tests.
+The primary Vo4 build and executable pipeline target Windows. An experimental
+Linux source-file driver is available, but does not establish full Linux support.
 
+- Linux x86-64 on Ubuntu WSL2 has exercised source-file compilation with local
+  modules, the compiler API, generated C, allocation accounting, runtime
+  allocation failures, and compiler arena cleanup. The Linux filesystem backend
+  supports text and binary reads and writes, file creation and truncation, and
+  metadata. The driver rejects staged saves, directory and path mutation,
+  filesystem callables, package builds, native interoperability, and
+  `builtin.process`; those remain future work.
+  Run the tests with an independently installed Linux TinyCC:
+
+  ```sh
+  python3 tests/harness/run_linux_cli_tests.py --tcc /path/to/linux/tcc
+  python3 tests/harness/run_linux_core_tests.py --tcc /path/to/linux/tcc
+  python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
+  ```
+
+  The TinyCC builder requires a new, explicit output directory on Linux, so
+  the Windows `tiny/` distribution need not be replaced. The Linux compiler
+  build requires an explicit output outside `dist/` and `tiny/`.
+- [Experimental Linux build commands](../../README.md#experimental-linux-source-builds).
 - [Build and test commands](../../README.md#build-on-windows).
 - [Planned cross-platform work](../roadmap.md#16-implementation-roadmap):
   TinyCC, compiler and tooling, filesystem, process, native interop, and

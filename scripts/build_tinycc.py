@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Clone and build TinyCC for the current host."""
 
+import argparse
 import os
 from pathlib import Path
 import platform
@@ -71,7 +72,7 @@ def unix_build(source, stage, destination, system):
     make = "gmake" if system in ("FreeBSD", "OpenBSD", "NetBSD") else "make"
     if not shutil.which(make):
         raise RuntimeError(f"{make} is required to build TinyCC")
-    run([source / "configure", f"--prefix={destination}"], source)
+    run(["./configure", f"--prefix={destination}"], source)
     run([make, f"-j{min(os.cpu_count() or 1, 8)}"], source)
     install_root = stage / "install"
     run([make, "install", f"DESTDIR={install_root}"], source)
@@ -91,9 +92,11 @@ def check_compiler(compiler, flags, stage):
         raise RuntimeError(f"TinyCC smoke test produced unexpected output: {result.stdout!r}")
 
 
-def install_distribution(distribution, destination):
+def install_distribution(distribution, destination, replace_existing=True):
     backup = None
     if destination.exists() or destination.is_symlink():
+        if not replace_existing:
+            raise RuntimeError(f"Refusing to replace existing explicit destination: {destination}")
         if destination.is_symlink() or not destination.is_dir() or (destination / ".git").exists():
             raise RuntimeError(f"Refusing to replace non-directory, symlink, or Git repository: {destination}")
         backup = Path(tempfile.mkdtemp(prefix=".tiny-backup-", dir=destination.parent))
@@ -109,19 +112,31 @@ def install_distribution(distribution, destination):
         shutil.rmtree(backup)
 
 
-def main():
+def main(output=None):
     system = platform.system()
     if system not in ("Windows", "Linux", "Darwin", "FreeBSD", "OpenBSD", "NetBSD"):
         raise RuntimeError(f"Unsupported platform: {system}")
+    if output is None:
+        if system != "Windows":
+            raise RuntimeError("Specify a new, separate --output directory on Unix-like systems")
+        destination = ROOT / "tiny"
+    else:
+        output = Path(output).expanduser()
+        if not output.name:
+            raise RuntimeError("TinyCC output must name a new directory")
+        destination = output.parent.resolve() / output.name
+        if not destination.parent.is_dir():
+            raise RuntimeError(f"TinyCC output parent does not exist: {destination.parent}")
+        if destination.exists() or destination.is_symlink():
+            raise RuntimeError(f"Refusing to replace existing explicit destination: {destination}")
     if not shutil.which("git"):
         raise RuntimeError("Git is required to clone TinyCC")
-    destination = ROOT / "tiny"
     checkout_parent = Path(tempfile.mkdtemp(prefix="vo4-tinycc-source-"))
     source = checkout_parent / "tinycc"
     print(f"TinyCC checkout will be retained at: {source}", flush=True)
     run(["git", "clone", "--depth", "1", REPOSITORY, source], ROOT)
 
-    stage = Path(tempfile.mkdtemp(prefix=".tiny-stage-", dir=ROOT))
+    stage = Path(tempfile.mkdtemp(prefix=".tiny-stage-", dir=destination.parent))
     try:
         if system == "Windows":
             distribution = stage / "distribution"
@@ -131,7 +146,7 @@ def main():
             compiler, flags = unix_build(source, stage, destination, system)
             distribution = compiler.parent.parent
         check_compiler(compiler, flags, stage)
-        install_distribution(distribution, destination)
+        install_distribution(distribution, destination, replace_existing=output is None)
     finally:
         shutil.rmtree(stage)
     print(f"TinyCC installed in {destination}")
@@ -139,7 +154,10 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--output", type=Path, help="New directory for a separate TinyCC installation")
+        args = parser.parse_args()
+        main(args.output)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"TinyCC build failed: {error}", file=sys.stderr)
         sys.exit(1)
