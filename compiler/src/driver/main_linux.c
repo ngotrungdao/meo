@@ -189,12 +189,6 @@ static int validate_native_build(void *context, FILE *generated, FILE *declarati
     }
     if (!vo4_stage_linux_libraries(symbols, native->libraries, native->library_count, &native->snapshots))
         return 0;
-    const LinuxNativeSnapshotKind *kinds = vo4_linux_snapshot_kinds(native->snapshots);
-    for (size_t i = 0; i < vo4_linux_snapshot_count(native->snapshots); ++i)
-        if (kinds[i] == VO4_LINUX_NATIVE_SHARED) {
-            fputs("Linux shared libraries are supported only for emit-only inspection\n", stderr);
-            return 0;
-        }
     return 1;
 }
 

@@ -51,6 +51,36 @@ def main():
             actual = inspect(library)
             if actual != expected:
                 raise RuntimeError(f"{name}: expected {expected}, got {actual}")
+        named = shared("named", "long add(long a,long b) { return a+b; }\n",
+                       "-Wl,-soname=libnamed.so")
+        named_data = named.read_bytes()
+        named_phoff = struct.unpack_from("<Q", named_data, 32)[0]
+        named_stride, named_count = struct.unpack_from("<HH", named_data, 54)
+        named_dynamic = next(struct.unpack_from("<Q", named_data, named_phoff + i * named_stride + 8)[0]
+                             for i in range(named_count)
+                             if struct.unpack_from("<I", named_data, named_phoff + i * named_stride)[0] == 2)
+        named_tags = {}
+        for pos in range(named_dynamic, len(named_data) - 15, 16):
+            tag = struct.unpack_from("<Q", named_data, pos)[0]
+            if not tag:
+                break
+            named_tags[tag] = pos
+        if 14 not in named_tags or 10 not in named_tags:
+            raise RuntimeError("Named shared fixture is missing SONAME metadata")
+        damaged = bytearray(named_data)
+        struct.pack_into("<Q", damaged, named_tags[14] + 8,
+                         struct.unpack_from("<Q", named_data, named_tags[10] + 8)[0])
+        bad_soname = root / "bad-soname.so"
+        bad_soname.write_bytes(damaged)
+        if inspect(bad_soname)[0]:
+            raise RuntimeError("Out-of-range shared SONAME was accepted")
+        candidate = next(pos for tag, pos in named_tags.items() if tag not in
+                         (4, 5, 6, 10, 11, 14, 0x6ffffef5, 0x6ffffff0, 0x6ffffffc, 0x6ffffffd))
+        damaged = bytearray(named_data)
+        struct.pack_into("<Q", damaged, candidate, 14)
+        bad_soname.write_bytes(damaged)
+        if inspect(bad_soname)[0]:
+            raise RuntimeError("Duplicate shared SONAME was accepted")
         many = shared("many", "".join(f"long function_{i}(void) {{ return {i}; }}\n" for i in range(100)))
         for symbol in ("function_0", "function_49", "function_99"):
             if inspect(many, symbol) != (1, 1):

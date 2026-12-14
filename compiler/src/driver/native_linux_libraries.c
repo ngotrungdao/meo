@@ -22,6 +22,9 @@ typedef struct {
 struct LinuxNativeSnapshots {
     int *fds;
     LinuxNativeSnapshotKind *kinds;
+    char **sonames;
+    unsigned char *unnamed;
+    NativeSymbol *symbols;
     size_t count;
 };
 
@@ -35,6 +38,26 @@ const int *vo4_linux_snapshot_fds(const LinuxNativeSnapshots *snapshots) {
 
 const LinuxNativeSnapshotKind *vo4_linux_snapshot_kinds(const LinuxNativeSnapshots *snapshots) {
     return snapshots ? snapshots->kinds : NULL;
+}
+
+const char *vo4_linux_snapshot_link_name(const LinuxNativeSnapshots *snapshots, size_t index) {
+    return snapshots && index < snapshots->count ? snapshots->sonames[index] : NULL;
+}
+
+const unsigned char *vo4_linux_snapshot_unnamed(const LinuxNativeSnapshots *snapshots) {
+    return snapshots ? snapshots->unnamed : NULL;
+}
+
+int vo4_linux_snapshot_provider(const LinuxNativeSnapshots *snapshots, const char *name,
+                                size_t *index) {
+    if (!snapshots || !name || !index)
+        return 0;
+    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next)
+        if (!strcmp(symbol->name, name) && symbol->providers == 1) {
+            *index = symbol->linux_provider;
+            return *index < snapshots->count;
+        }
+    return 0;
 }
 
 int vo4_inherit_linux_snapshots(const LinuxNativeSnapshots *snapshots) {
@@ -66,13 +89,18 @@ int vo4_release_linux_snapshots(LinuxNativeSnapshots *snapshots) {
     int ok = 1;
     if (!snapshots)
         return 1;
-    for (size_t i = 0; i < snapshots->count; ++i)
+    for (size_t i = 0; i < snapshots->count; ++i) {
         if (close(snapshots->fds[i])) {
             fputs("could not close staged native library\n", stderr);
             ok = 0;
         }
+        free(snapshots->sonames[i]);
+    }
     free(snapshots->fds);
     free(snapshots->kinds);
+    free(snapshots->sonames);
+    free(snapshots->unnamed);
+    native_free_symbols(snapshots->symbols);
     free(snapshots);
     return ok;
 }
@@ -154,8 +182,11 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         snapshots = calloc(1, sizeof(*snapshots));
         if (!snapshots || count > SIZE_MAX / sizeof(*snapshots->fds) ||
             count > SIZE_MAX / sizeof(*snapshots->kinds) ||
+            count > SIZE_MAX / sizeof(*snapshots->sonames) ||
             !(snapshots->fds = malloc(count * sizeof(*snapshots->fds))) ||
-            !(snapshots->kinds = malloc(count * sizeof(*snapshots->kinds)))) {
+            !(snapshots->kinds = malloc(count * sizeof(*snapshots->kinds))) ||
+            !(snapshots->sonames = calloc(count, sizeof(*snapshots->sonames))) ||
+            !(snapshots->unnamed = calloc(count, sizeof(*snapshots->unnamed)))) {
             fputs("could not allocate native library snapshots\n", stderr);
             goto cleanup;
         }
@@ -225,24 +256,51 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
         int shared = size >= 18 && !memcmp(data, "\177ELF", 4) && native_u16(data + 16) == 3;
-        int valid = shared ? native_inspect_linux_shared(data, size, symbols) :
+        const char *soname = NULL;
+        int valid = shared ? native_inspect_linux_shared_soname(data, size, symbols, &soname) :
                              native_inspect_archive(data, size, symbols);
         if (!valid) {
             fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with Linux x86-64\n", i + 1);
             goto cleanup;
         }
         if (snapshots) {
+            char *soname_copy = NULL;
+            int unnamed = shared && !soname;
+            if (unnamed) {
+                soname = strrchr(libraries[i], '/');
+                soname = soname ? soname + 1 : libraries[i];
+                if (!*soname) {
+                    fputs("could not determine shared library filename\n", stderr);
+                    goto cleanup;
+                }
+            }
+            if (soname) {
+                size_t length = strlen(soname) + 1;
+                soname_copy = malloc(length);
+                if (!soname_copy) {
+                    fputs("could not allocate native library SONAME\n", stderr);
+                    goto cleanup;
+                }
+                memcpy(soname_copy, soname, length);
+            }
             int snapshot = vo4_seal_linux_buffer(data, size);
-            if (snapshot < 0)
+            if (snapshot < 0) {
+                free(soname_copy);
                 goto cleanup;
+            }
             snapshots->fds[snapshots->count] = snapshot;
-            snapshots->kinds[snapshots->count++] = shared ? VO4_LINUX_NATIVE_SHARED : VO4_LINUX_NATIVE_ARCHIVE;
+            snapshots->kinds[snapshots->count] = shared ? VO4_LINUX_NATIVE_SHARED : VO4_LINUX_NATIVE_ARCHIVE;
+            snapshots->sonames[snapshots->count] = soname_copy;
+            snapshots->unnamed[snapshots->count++] = (unsigned char)unnamed;
         }
         free(data);
         data = NULL;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-            if (symbol->local_definitions)
+            if (symbol->local_definitions) {
                 ++symbol->providers;
+                if (snapshots)
+                    symbol->linux_provider = snapshots->count - 1;
+            }
     }
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
         if (!symbol->providers) {
@@ -262,12 +320,14 @@ cleanup:
     }
     free(data);
     free(identities);
-    native_free_symbols(symbols);
     if (ok && result) {
+        snapshots->symbols = symbols;
+        symbols = NULL;
         *result = snapshots;
     } else if (!vo4_release_linux_snapshots(snapshots)) {
         ok = 0;
     }
+    native_free_symbols(symbols);
     return ok;
 }
 

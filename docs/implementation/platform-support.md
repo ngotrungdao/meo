@@ -18,18 +18,19 @@ Linux driver is available, but does not establish full Linux support.
   `--emit-c --c-header` validates native declarations for separate C
   compilation, and optional `--native-lib` inputs can inspect ELF shared-object
   providers without loading them. Source-file and local package executable builds
-  can link indexed x86-64 ELF static archives, requiring exactly one explicit
-  provider per declaration.
-  The driver links sealed snapshots and checks final provider addresses, rejecting
-  startup or runtime overrides. GCC and TinyCC have been tested. Linking requires
+  can link indexed x86-64 ELF static archives and shared objects, requiring
+  exactly one explicit provider per declaration. The driver links sealed
+  snapshots. For static providers it checks final addresses, rejecting startup
+  or runtime overrides. Shared providers instead use normal Linux dynamic-loader
+  search and interposition, so the runtime library can differ from the inspected
+  snapshot. Deploy each shared object under its SONAME, or under its input
+  basename if it has no SONAME. Distinct shared inputs cannot use the same
+  dependency name. GCC and TinyCC have been tested. Linking requires
   `memfd_create` sealing, `/proc/self/fd`, a backend supporting relocatable links
   and assembler input, and supported ELF dynamic relocations; unsupported formats,
   including RELR, fail validation. Final executable dependency names are checked
   for malformed entries and `/proc/self/fd/` or `/dev/fd/` paths. These checks do
-  not establish which shared object provides a symbol at runtime. Internal tests
-  also stage shared-object snapshots and exercise GCC and TinyCC linking with a
-  SONAME; the Vo4 driver still rejects shared-object executable linking pending
-  provider verification.
+  not establish which shared object provides a symbol at runtime.
   Run the tests with an independently installed Linux TinyCC
   (or GCC for the native tests):
 

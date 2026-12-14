@@ -46,8 +46,9 @@ def main():
                 raise RuntimeError(f"Package build left temporary files: {leftovers}")
             return result
 
-        def output(path, expected):
-            result = subprocess.run([str(path)], cwd=root, capture_output=True, text=True, timeout=30)
+        def output(path, expected, environment=None):
+            result = subprocess.run([str(path)], cwd=root, env=environment,
+                                    capture_output=True, text=True, timeout=30)
             if result.returncode or result.stdout != expected:
                 raise RuntimeError(f"Unexpected package output: {result.stdout}{result.stderr}")
 
@@ -254,7 +255,9 @@ def main():
         subprocess.run([str(tcc), "-shared", "-o", str(shared_library), str(shared_source)],
                        check=True, capture_output=True, timeout=60)
         write("nativeapp/vo4.toml", native_app + "[native]\nlibraries = ['provider.so']\n")
-        native_failure("supported only for emit-only inspection")
+        run("nativeapp", "build", environment=native_env)
+        output(native_exe, "3\n", dict(env, LD_LIBRARY_PATH=str(root / "nativeapp"), LD_PRELOAD=""))
+        original_native = native_exe.read_bytes()
         write("nativeapp/vo4.toml", native_app)
         write("left/vo4.toml", left_manifest)
         write("nativecommon/api.h", "#include <stdint.h>\ndouble add(int64_t, int64_t);\n")

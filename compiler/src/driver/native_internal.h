@@ -10,7 +10,8 @@ typedef struct NativeSymbol {
     unsigned arity;
     unsigned providers;
     unsigned local_definitions;
-    unsigned called, linked_import;
+    unsigned called, linked_import, linux_shared;
+    size_t linux_provider;
     int provider_is_dll;
     const wchar_t *provider_path;
     struct NativeSymbol *next;

@@ -90,11 +90,23 @@ the package directory; `vo4c update` writes the local dependency lockfile, and
 `--locked` and `--offline` are supported. On Linux x86-64, `--emit-c --c-header`
 validates external declarations; optional `--native-lib` inputs check static
 archives or ELF shared objects before emitting C for separate compilation.
-Source builds can also link indexed x86-64 static archives with `--c-header` and `--native-lib`;
-local packages can configure the same inputs in their manifests. Linking uses
-sealed snapshots and final provider verification; GCC and TinyCC are tested
-backends. Linking shared libraries, Git dependencies, and targeted updates
-remain unsupported. Failed builds preserve the previous executable.
+Source builds can also link indexed x86-64 static archives and ELF shared
+objects with `--c-header` and `--native-lib`; local packages can configure the
+same inputs in their manifests. The driver links sealed snapshots and verifies
+static providers. Shared objects follow normal Linux loader search and
+interposition rules: the runtime library may differ from the inspected snapshot.
+Install each shared dependency where the loader can find its SONAME, or its
+input filename when it has no SONAME. For example, with matching declarations
+in `example.h` and `main.vo4`:
+
+```sh
+gcc -shared -fPIC -o libexample.so example.c
+vo4c --c-header example.h --native-lib ./libexample.so main.vo4
+LD_LIBRARY_PATH="$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./main
+```
+
+GCC and TinyCC are tested backends. Git dependencies and targeted updates remain
+unsupported. Failed builds preserve the previous executable.
 This limited workflow is not a general Linux support claim; see
 [platform support](docs/implementation/platform-support.md).
 

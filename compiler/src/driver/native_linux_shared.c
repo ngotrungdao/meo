@@ -258,7 +258,10 @@ static int lookup(const SharedSymbols *shared, NativeSymbol *wanted) {
     return index == 0;
 }
 
-int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+int native_inspect_linux_shared_soname(const unsigned char *data, size_t size,
+                                       NativeSymbol *symbols, const char **soname) {
+    if (soname)
+        *soname = NULL;
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
         data[6] != 1 || native_u16(data + 16) != 3 || native_u16(data + 18) != 62 ||
         native_u32(data + 20) != 1 || native_u16(data + 52) < 64)
@@ -288,6 +291,7 @@ int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSy
         dynamic != dynamic_offset)
         return 0;
     uint64_t symaddr = 0, straddr = 0, strsize = 0, syment = 0, sysv = 0, gnu = 0, versions = 0;
+    uint64_t soname_offset = 0;
     unsigned seen = 0;
     int ended = 0;
     for (uint64_t pos = 0; pos < dynamic_size; pos += 16) {
@@ -296,7 +300,8 @@ int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSy
         if (!tag) { ended = 1; break; }
         unsigned bit = tag == 6 ? 1 : tag == 5 ? 2 : tag == 10 ? 4 : tag == 11 ? 8 :
                        tag == 4 ? 16 : tag == 0x6ffffef5 ? 32 : tag == 0x6ffffff0 ? 64 :
-                       tag == 0x6ffffffc ? 128 : tag == 0x6ffffffd ? 256 : 0;
+                       tag == 0x6ffffffc ? 128 : tag == 0x6ffffffd ? 256 :
+                       tag == 14 ? 512 : 0;
         if (bit && (seen & bit))
             return 0;
         seen |= bit;
@@ -309,13 +314,22 @@ int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSy
         else if (tag == 0x6ffffff0) versions = value;
         else if (tag == 0x6ffffffc) shared.verdef = value;
         else if (tag == 0x6ffffffd) shared.verdef_count = value;
+        else if (tag == 14) soname_offset = value;
         else if (tag == 0x6ffffffb && (value & 0x08000000))
             return 0;
     }
     if (!ended || (seen & 15) != 15 || !(seen & 48) ||
         (!!(seen & 128) != !!(seen & 256)) || syment != 24 || !strsize ||
-        !mapped(elf, straddr, strsize, 4, &shared.strings))
+        !mapped(elf, straddr, strsize, 4, &shared.strings) || data[shared.strings] != 0)
         return 0;
+    if (seen & 512) {
+        if (soname_offset >= strsize || !data[shared.strings + (size_t)soname_offset] ||
+            !memchr(data + shared.strings + (size_t)soname_offset, 0,
+                    (size_t)(strsize - soname_offset)))
+            return 0;
+        if (soname)
+            *soname = (const char *)data + shared.strings + (size_t)soname_offset;
+    }
     shared.gnu = !!(seen & 32);
     shared.hash = shared.gnu ? gnu : sysv;
     if (!shared_symbol_count(elf, symaddr, shared.hash, shared.gnu, &shared.symbol_count) ||
@@ -330,4 +344,8 @@ int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSy
         if (!lookup(&shared, symbol))
             return 0;
     return 1;
+}
+
+int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+    return native_inspect_linux_shared_soname(data, size, symbols, NULL);
 }

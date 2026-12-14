@@ -238,13 +238,16 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     char *directory = join_path(temp, "vo4-native-link-XXXXXX");
     char *object = NULL, *partial = NULL, *probe = NULL, *diagnostics = NULL;
     unsigned char *data = NULL, *marked = NULL;
-    size_t size = 0, marked_size = 0, symbol_count = 0;
-    NativeSymbol *symbols = NULL;
+    size_t size = 0, marked_size = 0, symbol_count = 0, required_count = 0, library_count = 0;
+    NativeSymbol *symbols = NULL, *shared_symbols = NULL;
     int generated_fd = -1, anchor_fd = -1, marked_fd = -1, witness_fd = -1;
     char (*paths)[48] = NULL;
     char **arguments = NULL, **defines = NULL, **compile = NULL;
+    char **shared_links = NULL, **shared_options = NULL, *shared_dir = NULL;
+    const char **required = NULL;
+    unsigned char *used = NULL;
     size_t define_count = 0;
-    int created = 0, ok = 0;
+    int created = 0, shared_dir_created = 0, ok = 0;
     if (!directory || !mkdtemp(directory))
         goto cleanup;
     created = 1;
@@ -270,12 +273,41 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         fputs("external functions require explicitly supplied native libraries\n", stderr);
         goto cleanup;
     }
+    library_count = vo4_linux_snapshot_count(snapshots);
     const LinuxNativeSnapshotKind *kinds = vo4_linux_snapshot_kinds(snapshots);
-    for (size_t i = 0; i < vo4_linux_snapshot_count(snapshots); ++i)
-        if (kinds[i] != VO4_LINUX_NATIVE_ARCHIVE) {
-            fputs("Linux shared-library executable linking is not supported\n", stderr);
+    const unsigned char *unnamed = vo4_linux_snapshot_unnamed(snapshots);
+    if (library_count > SIZE_MAX / sizeof(*required) ||
+        !(required = calloc(library_count ? library_count : 1, sizeof(*required))) ||
+        !(used = calloc(library_count ? library_count : 1, sizeof(*used))))
+        goto cleanup;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        size_t provider;
+        if (!vo4_linux_snapshot_provider(snapshots, symbol->name, &provider)) {
+            fprintf(stderr, "could not identify native provider for '%s'\n", symbol->name);
             goto cleanup;
         }
+        if (kinds[provider] == VO4_LINUX_NATIVE_SHARED) {
+            symbol->linux_shared = 1;
+            used[provider] = 1;
+        }
+    }
+    for (size_t i = 0; i < library_count; ++i) {
+        if (kinds[i] != VO4_LINUX_NATIVE_SHARED)
+            continue;
+        const char *name = vo4_linux_snapshot_link_name(snapshots, i);
+        if (!name) {
+            fputs("could not identify shared library dependency name\n", stderr);
+            goto cleanup;
+        }
+        for (size_t j = 0; j < i; ++j)
+            if (kinds[j] == VO4_LINUX_NATIVE_SHARED &&
+                !strcmp(name, vo4_linux_snapshot_link_name(snapshots, j))) {
+                fprintf(stderr, "multiple native shared libraries have dependency name '%s'\n", name);
+                goto cleanup;
+            }
+        if (used[i])
+            required[required_count++] = name;
+    }
     unsigned char marker[32];
     if (!random_marker(marker))
         goto cleanup;
@@ -345,12 +377,28 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     anchor_fd = make_assembly(symbols, prefix, marker, 0);
     if (anchor_fd < 0)
         goto cleanup;
-    size_t library_count = vo4_linux_snapshot_count(snapshots);
+    /* Only static providers can be witnessed by final executable addresses. */
+    NativeSymbol **shared_cursor = &shared_symbols;
+    cursor = &symbols;
+    symbol_count = 0;
+    while (*cursor) {
+        NativeSymbol *symbol = *cursor;
+        if (symbol->linux_shared) {
+            *cursor = symbol->next;
+            symbol->next = NULL;
+            *shared_cursor = symbol;
+            shared_cursor = &symbol->next;
+        } else {
+            ++symbol_count;
+            cursor = &symbol->next;
+        }
+    }
     if (library_count > (SIZE_MAX / sizeof(*paths)) - 2 ||
-        library_count > (SIZE_MAX / sizeof(*arguments)) - 16)
+        library_count > ((SIZE_MAX / sizeof(*arguments)) - 20) / 3 ||
+        library_count > SIZE_MAX / sizeof(*shared_links))
         goto cleanup;
     paths = calloc(library_count + 2, sizeof(*paths));
-    arguments = calloc(library_count + 16, sizeof(*arguments));
+    arguments = calloc(library_count * 3 + 20, sizeof(*arguments));
     if (!paths || !arguments)
         goto cleanup;
     const int *library_fds = vo4_linux_snapshot_fds(snapshots);
@@ -371,7 +419,8 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     arguments[n++] = mode;
     for (size_t i = 0; i < library_count; ++i) {
         snprintf(paths[i + 2], sizeof(paths[i + 2]), "/proc/self/fd/%d", library_fds[i]);
-        arguments[n++] = paths[i + 2];
+        if (kinds[i] == VO4_LINUX_NATIVE_ARCHIVE)
+            arguments[n++] = paths[i + 2];
     }
     arguments[n++] = "-x";
     arguments[n++] = "none";
@@ -391,18 +440,69 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     witness_fd = make_assembly(symbols, prefix, marker, 1);
     if (witness_fd < 0)
         goto cleanup;
+    for (size_t i = 0; i < library_count; ++i) {
+        if (kinds[i] != VO4_LINUX_NATIVE_SHARED || !unnamed[i])
+            continue;
+        const char *name = vo4_linux_snapshot_link_name(snapshots, i);
+        if (!shared_dir) {
+            shared_dir = join_path(directory, "shared");
+            shared_links = calloc(library_count, sizeof(*shared_links));
+            shared_options = calloc(library_count, sizeof(*shared_options));
+            if (!shared_dir || !shared_links || !shared_options || mkdir(shared_dir, 0700)) {
+                fputs("could not prepare unnamed shared-library snapshots\n", stderr);
+                goto cleanup;
+            }
+            shared_dir_created = 1;
+        }
+        shared_links[i] = join_path(shared_dir, name);
+        size_t length = strlen(name);
+        if (!shared_links[i] || length > SIZE_MAX - 4 ||
+            !(shared_options[i] = malloc(length + 4))) {
+            fputs("could not prepare unnamed shared-library snapshot path\n", stderr);
+            goto cleanup;
+        }
+        /* -l: records the basename while the private symlink targets the sealed fd. */
+        sprintf(shared_options[i], "-l:%s", name);
+        if (symlink(paths[i + 2], shared_links[i])) {
+            fprintf(stderr, "could not stage unnamed shared library '%s': %s\n", name, strerror(errno));
+            goto cleanup;
+        }
+    }
     char marked_path[48], witness_path[48];
     snprintf(marked_path, sizeof(marked_path), "/proc/self/fd/%d", marked_fd);
     snprintf(witness_path, sizeof(witness_path), "/proc/self/fd/%d", witness_fd);
-    char *link[] = {(char *)backend, "-o", (char *)output, "-x", mode, marked_path,
-                    "-x", "assembler", witness_path, "-x", "none", "-lm", NULL};
+    n = 0;
+    arguments[n++] = (char *)backend;
+    arguments[n++] = "-o";
+    arguments[n++] = (char *)output;
+    arguments[n++] = "-x";
+    arguments[n++] = mode;
+    arguments[n++] = marked_path;
+    arguments[n++] = "-x";
+    arguments[n++] = "assembler";
+    arguments[n++] = witness_path;
+    if (shared_dir) {
+        arguments[n++] = "-L";
+        arguments[n++] = shared_dir;
+    }
+    for (size_t i = 0; i < library_count; ++i) {
+        if (kinds[i] != VO4_LINUX_NATIVE_SHARED)
+            continue;
+        arguments[n++] = "-x";
+        arguments[n++] = unnamed[i] ? "none" : mode;
+        arguments[n++] = unnamed[i] ? shared_options[i] : paths[i + 2];
+    }
+    arguments[n++] = "-x";
+    arguments[n++] = "none";
+    arguments[n++] = "-lm";
+    arguments[n] = NULL;
     int final_inputs[] = {marked_fd, witness_fd};
-    if (run_backend(link, final_inputs, 2, NULL, NULL) != 1 || !read_file(output, &data, &size) ||
+    if (run_backend(arguments, final_inputs, 2, snapshots, NULL) != 1 || !read_file(output, &data, &size) ||
         !native_verify_linux_origins(data, size, marker, symbol_count)) {
         fputs("could not verify native symbol providers in linked executable\n", stderr);
         goto cleanup;
     }
-    if (!native_verify_linux_needed(data, size, NULL, 0)) {
+    if (!native_verify_linux_needed(data, size, required, required_count)) {
         fputs("could not verify native executable dependencies\n", stderr);
         goto cleanup;
     }
@@ -420,7 +520,22 @@ cleanup:
     free(compile);
     free(arguments);
     free(paths);
+    free(used);
+    free(required);
     native_free_symbols(symbols);
+    native_free_symbols(shared_symbols);
+    for (size_t i = 0; i < library_count; ++i) {
+        if (shared_links && !remove_file(shared_links[i])) ok = 0;
+        if (shared_links) free(shared_links[i]);
+        if (shared_options) free(shared_options[i]);
+    }
+    free(shared_links);
+    free(shared_options);
+    if (shared_dir_created && rmdir(shared_dir)) {
+        fputs("could not remove unnamed shared-library snapshot directory\n", stderr);
+        ok = 0;
+    }
+    free(shared_dir);
     if (created) {
         if (!remove_file(object)) ok = 0;
         if (!remove_file(partial)) ok = 0;

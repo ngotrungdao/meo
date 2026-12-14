@@ -4,6 +4,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -211,11 +212,9 @@ def main():
                     raise RuntimeError(f"Native link {kind} failure {attempt} was not reported")
         run(link_probe, caller, good, linked, "add")
         run(linked)
-        previous_linked = linked.read_bytes()
-        run(link_probe, caller, shared, linked, "add", status=1,
-            contains="shared-library executable linking is not supported")
-        if linked.read_bytes() != previous_linked:
-            raise RuntimeError("Shared snapshot reached the static-only linker")
+        shared_env = dict(env, LD_LIBRARY_PATH=str(root), LD_PRELOAD="")
+        run(link_probe, caller, shared, linked, "add")
+        run(linked, environment=shared_env)
         caller.write_text("#include <math.h>\nint main(void) { volatile double x = 0.25; "
                           "return cos(x) != 73.0; }\n", encoding="utf-8")
         run(link_probe, caller, weak_math, linked, "cos")
@@ -354,11 +353,107 @@ def main():
         shared_variable = root / "variable-provider.so"
         run(tcc, "-shared", "-o", shared_variable, root / "variable.c")
         fail("not a function definition", shared_variable)
-        previous_executable = executable.read_bytes()
-        run(compiler, "--c-header", header, "--native-lib", shared, source, status=1,
-            contains="supported only for emit-only inspection")
-        if executable.read_bytes() != previous_executable:
-            raise RuntimeError("Unsupported shared linking modified an existing executable")
+        run(compiler, "--c-header", header, "--native-lib", shared, source)
+        if run(executable, environment=shared_env).stdout.strip() != "3":
+            raise RuntimeError("Shared native provider was not called")
+        dependencies = run("readelf", "-d", executable).stdout
+        if "[libsnapshot.so]" not in dependencies or "/proc/self/fd/" in dependencies:
+            raise RuntimeError("Shared native executable has an invalid dependency")
+        override_source = root / "override.c"
+        override_source.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) "
+                                   "{ (void)a; (void)b; return 99; }\n"
+                                   "int64_t sub(int64_t a, int64_t b) "
+                                   "{ (void)a; (void)b; return 88; }\n", encoding="utf-8")
+        override = root / "override.so"
+        run(tcc, "-shared", "-o", override, override_source)
+        if run(executable, environment=dict(shared_env, LD_PRELOAD=str(override))).stdout.strip() != "99":
+            raise RuntimeError("Shared provider did not follow Linux interposition semantics")
+        missing_env = dict(env, LD_LIBRARY_PATH=str(root / "missing-directory"), LD_PRELOAD="")
+        missing = subprocess.run([str(executable)], cwd=root, env=missing_env,
+                                 capture_output=True, text=True, timeout=30)
+        if missing.returncode == 0 or "libsnapshot.so" not in missing.stderr:
+            raise RuntimeError("Missing runtime shared library was not reported by the loader")
+        run(compiler, "--c-header", header, "--native-lib", constructor_library, source)
+        if marker.exists():
+            raise RuntimeError("Shared constructor ran during executable build")
+        if run(executable, environment=shared_env).stdout.strip() != "3" or not marker.exists():
+            raise RuntimeError("Shared constructor did not run at executable startup")
+        no_soname = root / "no-soname.so"
+        run(tcc, "-shared", "-o", no_soname, root / "good.c")
+        run(compiler, "--c-header", header, "--native-lib", no_soname, source)
+        if run(executable, environment=shared_env).stdout.strip() != "3":
+            raise RuntimeError("Unnamed shared native provider was not called")
+        dependencies = run("readelf", "-d", executable).stdout
+        if "[no-soname.so]" not in dependencies or "/proc/self/fd/" in dependencies:
+            raise RuntimeError("Unnamed shared native executable has an invalid dependency")
+        unusual = root / "-name space.so"
+        unusual.write_bytes(no_soname.read_bytes())
+        run(compiler, "--c-header", header, "--native-lib", unusual, source)
+        if run(executable, environment=shared_env).stdout.strip() != "3":
+            raise RuntimeError("Unnamed shared provider with an unusual filename was not called")
+        unnamed_staged, unnamed_attempts = map(int, run(probe, no_soname, 0, "none", "stage").stdout.split())
+        if not unnamed_staged:
+            raise RuntimeError("Unnamed shared snapshot staging failed")
+        for failure in range(1, unnamed_attempts + 1):
+            if int(run(probe, no_soname, failure, "none", "stage").stdout.split()[0]):
+                raise RuntimeError(f"Unnamed snapshot allocation failure {failure} was not propagated")
+        caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
+                          "int main(void) { return add(21, 21) != 42; }\n", encoding="utf-8")
+        changed_library = root / "changed.so"
+        changed_library.write_bytes(no_soname.read_bytes())
+        run(link_probe, caller, changed_library, linked, "add", "--mutate")
+        if changed_library.read_bytes() != b"changed":
+            raise RuntimeError("Unnamed provider mutation was not exercised")
+        changed_library.write_bytes(no_soname.read_bytes())
+        run(linked, environment=shared_env)
+        shared_counts = list(map(int, run(failure_probe, caller, no_soname, linked, "none", 0).stdout.split()))
+        if shared_counts[0] != 1 or len(shared_counts) != 7:
+            raise RuntimeError(f"Unnamed shared link probe failed: {shared_counts}")
+        for kind, count in zip(("allocation", "open", "close", "read", "fork", "wait"), shared_counts[1:]):
+            for attempt in range(1, count + 1):
+                result = run(failure_probe, caller, no_soname, linked, kind, attempt)
+                if int(result.stdout.split()[0]) or not result.stderr:
+                    raise RuntimeError(f"Unnamed shared link {kind} failure {attempt} was not propagated")
+        for kind in ("mkdir", "symlink", "unlink-shared", "rmdir-shared"):
+            result = run(failure_probe, caller, no_soname, linked, kind, 1)
+            if int(result.stdout.split()[0]) or not result.stderr:
+                raise RuntimeError(f"Unnamed shared link {kind} failure was not propagated")
+        gcc = shutil.which("gcc")
+        if gcc:
+            advanced = root / "advanced.c"
+            advanced_library = root / "libadvanced.so"
+            advanced.write_text("static long impl(long a,long b) { return a+b+3; }\n"
+                                "static void *resolve(void) { return impl; }\n"
+                                'long add(long,long) __attribute__((ifunc("resolve")));\n',
+                                encoding="utf-8")
+            run(gcc, "-shared", "-fPIC", "-Wl,-soname=libadvanced.so",
+                "-o", advanced_library, advanced)
+            run(compiler, "--c-header", header, "--native-lib", advanced_library, source)
+            if run(executable, environment=shared_env).stdout.strip() != "6":
+                raise RuntimeError("Shared indirect-function provider was not called")
+            versions = root / "versions.map"
+            versions.write_text("OLD {};\nNEW {} OLD;\n", encoding="utf-8")
+            advanced.write_text("long old_add(long a,long b) { return a+b+100; }\n"
+                                "long new_add(long a,long b) { return a+b+10; }\n"
+                                '__asm__(".symver old_add,add@OLD");\n'
+                                '__asm__(".symver new_add,add@@NEW");\n', encoding="utf-8")
+            run(gcc, "-shared", "-fPIC", "-Wl,-soname=libadvanced.so",
+                f"-Wl,--version-script={versions}", "-o", advanced_library, advanced)
+            run(compiler, "--c-header", header, "--native-lib", advanced_library, source)
+            if run(executable, environment=shared_env).stdout.strip() != "13":
+                raise RuntimeError("Shared default-version provider was not called")
+        needs_helper = make_archive("needs_helper", "#include <stdint.h>\nint64_t helper(void);\n"
+                                    "int64_t add(int64_t a,int64_t b) { return a+b+helper(); }\n")
+        helper_source = root / "helper.c"
+        helper_source.write_text("#include <stdint.h>\nint64_t helper(void) { return 5; }\n",
+                                 encoding="utf-8")
+        helper_library = root / "helper.so"
+        run(tcc, "-shared", "-o", helper_library, helper_source)
+        for libraries in ((needs_helper, helper_library), (helper_library, needs_helper)):
+            run(compiler, "--c-header", header, "--native-lib", libraries[0],
+                "--native-lib", libraries[1], source)
+            if run(executable, environment=shared_env).stdout.strip() != "8":
+                raise RuntimeError("Static provider could not use a shared dependency")
         subtract = make_archive("subtract", "#include <stdint.h>\nint64_t sub(int64_t a, int64_t b) { return a-b; }\n")
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'extern "C" int64 sub(int64 v_a, int64 v_b); void main() {}', encoding="utf-8")
@@ -373,6 +468,47 @@ def main():
         run(compiler, "--c-header", header, "--native-lib", good, "--native-lib", subtract, source)
         if run(executable).stdout.splitlines() != ["3", "-1"]:
             raise RuntimeError("Multiple native providers were not linked correctly")
+        for libraries in ((shared, subtract), (subtract, shared)):
+            run(compiler, "--c-header", header, "--native-lib", libraries[0],
+                "--native-lib", libraries[1], source)
+            if run(executable, environment=shared_env).stdout.splitlines() != ["3", "-1"]:
+                raise RuntimeError("Mixed shared and static native providers were not linked correctly")
+            if run(executable, environment=dict(shared_env, LD_PRELOAD=str(override))).stdout.splitlines() != ["99", "-1"]:
+                raise RuntimeError("Shared interposition changed a verified static provider")
+        shared_sub = root / "shared-sub.so"
+        run(tcc, "-shared", "-o", shared_sub, root / "subtract.c")
+        for libraries in ((shared, shared_sub), (shared_sub, shared)):
+            run(compiler, "--c-header", header, "--native-lib", libraries[0],
+                "--native-lib", libraries[1], source)
+            if run(executable, environment=shared_env).stdout.splitlines() != ["3", "-1"]:
+                raise RuntimeError("Multiple shared providers were not linked correctly")
+        colliding_add = root / "collision-add.so"
+        colliding_sub = root / "collision-sub.so"
+        run(tcc, "-shared", "-Wl,-soname=collision.so", "-o", colliding_add, root / "good.c")
+        run(tcc, "-shared", "-Wl,-soname=collision.so", "-o", colliding_sub, root / "subtract.c")
+        previous_executable = executable.read_bytes()
+        run(compiler, "--c-header", header, "--native-lib", colliding_add,
+            "--native-lib", colliding_sub, source, status=1, contains="dependency name 'collision.so'")
+        if executable.read_bytes() != previous_executable:
+            raise RuntimeError("Colliding shared dependencies modified the executable")
+        first_dir, second_dir = root / "first", root / "second"
+        first_dir.mkdir()
+        second_dir.mkdir()
+        run(tcc, "-shared", "-o", first_dir / "same.so", root / "good.c")
+        run(tcc, "-shared", "-o", second_dir / "same.so", root / "subtract.c")
+        run(compiler, "--c-header", header, "--native-lib", first_dir / "same.so",
+            "--native-lib", second_dir / "same.so", source, status=1,
+            contains="dependency name 'same.so'")
+        if executable.read_bytes() != previous_executable:
+            raise RuntimeError("Colliding unnamed dependencies modified the executable")
+        shared_builtin = root / "libbuiltin.so"
+        run(tcc, "-shared", "-Wl,-soname=libbuiltin.so", "-o", shared_builtin, root / "builtin.c")
+        source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
+                          'void main() { unsafe { print(__builtin_cos(0.25)); } }', encoding="utf-8")
+        header.write_text("double __builtin_cos(double);\n", encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", shared_builtin, source)
+        if float(run(executable, environment=shared_env).stdout.strip()) != 74.0:
+            raise RuntimeError("Shared explicitly named builtin did not use its provider")
         source.write_text("void main() {}", encoding="utf-8")
         run(compiler, "--emit-c", "--native-lib", good, source, output)
         fail("malformed, unsupported", corrupt)

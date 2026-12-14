@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -159,6 +160,42 @@ static pid_t probe_waitpid(pid_t pid, int *status, int options) {
     return waitpid(pid, status, options);
 }
 
+static int probe_mkdir(const char *path, mode_t mode) {
+    if (!strcmp(failure, "mkdir")) {
+        errno = EIO;
+        return -1;
+    }
+    return mkdir(path, mode);
+}
+
+static int probe_symlink(const char *target, const char *path) {
+    if (!strcmp(failure, "symlink")) {
+        errno = EIO;
+        return -1;
+    }
+    return symlink(target, path);
+}
+
+static int probe_unlink(const char *path) {
+    int status = unlink(path);
+    if (!status && !strcmp(failure, "unlink-shared") && strstr(path, "/shared/")) {
+        errno = EIO;
+        return -1;
+    }
+    return status;
+}
+
+static int probe_rmdir(const char *path) {
+    int status = rmdir(path);
+    size_t length = strlen(path);
+    if (!status && !strcmp(failure, "rmdir-shared") && length >= 7 &&
+        !strcmp(path + length - 7, "/shared")) {
+        errno = EIO;
+        return -1;
+    }
+    return status;
+}
+
 #define malloc probe_malloc
 #define calloc probe_calloc
 #define free probe_free
@@ -171,7 +208,15 @@ static pid_t probe_waitpid(pid_t pid, int *status, int options) {
 #define read probe_read
 #define fork probe_fork
 #define waitpid probe_waitpid
+#define mkdir probe_mkdir
+#define symlink probe_symlink
+#define unlink probe_unlink
+#define rmdir probe_rmdir
 #include "native_linux_link.c"
+#undef rmdir
+#undef unlink
+#undef symlink
+#undef mkdir
 #undef waitpid
 #undef fork
 #undef read

@@ -1,9 +1,10 @@
 #include "native_linux_libraries.h"
 #include "native_linux_link.h"
 #include <stdio.h>
+#include <string.h>
 
 int main(int argc, char **argv) {
-    if (argc != 5)
+    if ((argc != 5 && argc != 6) || (argc == 6 && strcmp(argv[5], "--mutate")))
         return 2;
     FILE *symbols = tmpfile();
     if (!symbols)
@@ -15,6 +16,18 @@ int main(int argc, char **argv) {
     const char *libraries[] = {argv[2]};
     LinuxNativeSnapshots *snapshots = NULL;
     int ok = vo4_stage_linux_libraries(symbols, libraries, 1, &snapshots);
+    if (ok && argc == 6) {
+        FILE *input = fopen(argv[2], "wb");
+        if (!input) {
+            ok = 0;
+        } else {
+            int written = fputs("changed", input) != EOF;
+            if (fclose(input))
+                written = 0;
+            if (!written)
+                ok = 0;
+        }
+    }
     if (ok)
         ok = vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
     if (!vo4_release_linux_snapshots(snapshots))
