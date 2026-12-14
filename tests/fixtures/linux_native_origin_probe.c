@@ -36,9 +36,10 @@ static void probe_free(void *pointer) {
 
 int main(int argc, char **argv) {
     int verify = argc == 4 && !strcmp(argv[1], "--verify");
-    if (!verify && argc != 6)
+    int needed = argc >= 3 && argc <= 6 && !strcmp(argv[1], "--needed");
+    if (!verify && !needed && argc != 6)
         return 2;
-    FILE *input = fopen(argv[verify ? 2 : 1], "rb");
+    FILE *input = fopen(argv[verify || needed ? 2 : 1], "rb");
     long length;
     if (!input)
         return 2;
@@ -53,6 +54,15 @@ int main(int argc, char **argv) {
     if (!read_ok) {
         free(data);
         return 2;
+    }
+    if (needed) {
+        const char *names[3] = {NULL, NULL, NULL};
+        for (int i = 3; i < argc; ++i)
+            names[i - 3] = argv[i];
+        int ok = native_verify_linux_needed(data, (size_t)length, names, (size_t)(argc - 3));
+        free(data);
+        printf("%d\n", ok);
+        return 0;
     }
     if (verify) {
         if (strlen(argv[3]) != 32)

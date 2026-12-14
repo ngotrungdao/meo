@@ -287,6 +287,33 @@ def main():
             contains="forced-link-failure", environment=failing_env)
         if executable.read_bytes() != b"preserved":
             raise RuntimeError("Backend failure modified an existing executable")
+        mutation = root / "mutate-needed.py"
+        mutation.write_text(
+            "from pathlib import Path\nimport sys\n"
+            "path = Path(sys.argv[1])\ndata = path.read_bytes()\n"
+            "old = b'libc.so.6\\0'\nnew = b'/dev/fd/7\\0'\n"
+            "if old not in data: sys.exit('missing libc dependency')\n"
+            "path.write_bytes(data.replace(old, new))\n",
+            encoding="utf-8")
+        corrupt_backend = root / "corrupt-dependency"
+        corrupt_backend.write_text(
+            "#!/bin/sh\n"
+            "previous=; output=; final=\n"
+            "for arg in \"$@\"; do\n"
+            "  if [ \"$previous\" = -o ]; then output=$arg; fi\n"
+            "  if [ \"$arg\" = -lm ]; then final=yes; fi\n"
+            "  previous=$arg\n"
+            "done\n"
+            "\"$VO4_REAL_BACKEND\" \"$@\" || exit $?\n"
+            "if [ \"$final\" = yes ]; then python3 \"$VO4_MUTATE_SCRIPT\" \"$output\"; fi\n",
+            encoding="utf-8")
+        corrupt_backend.chmod(0o700)
+        corrupt_env = dict(env, VO4_TCC=str(corrupt_backend), VO4_REAL_BACKEND=str(tcc),
+                           VO4_MUTATE_SCRIPT=str(mutation))
+        run(compiler, "--c-header", header, "--native-lib", good, source, status=1,
+            contains="could not verify native executable dependencies", environment=corrupt_env)
+        if executable.read_bytes() != b"preserved":
+            raise RuntimeError("Dependency verification failure modified an existing executable")
         source.write_text('extern "C" void _start(); void main() { unsafe { _start(); } }',
                           encoding="utf-8")
         header.write_text("void _start(void);\n", encoding="utf-8")

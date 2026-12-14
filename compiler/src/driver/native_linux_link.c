@@ -402,6 +402,10 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         fputs("could not verify native symbol providers in linked executable\n", stderr);
         goto cleanup;
     }
+    if (!native_verify_linux_needed(data, size, NULL, 0)) {
+        fputs("could not verify native executable dependencies\n", stderr);
+        goto cleanup;
+    }
     ok = 1;
 cleanup:
     if (!close_fd(&witness_fd)) ok = 0;

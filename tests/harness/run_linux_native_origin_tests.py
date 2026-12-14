@@ -2,6 +2,7 @@
 """Verify Linux relocatable provider-origin witnesses."""
 
 import argparse
+import os
 from pathlib import Path
 import random
 import struct
@@ -120,6 +121,141 @@ def main():
             truncated.write_bytes(partial.read_bytes()[:64])
             if int(run(probe, truncated, marked, symbol, alias, 0).stdout.split()[0]):
                 raise RuntimeError("Truncated origin object was accepted")
+        first = "libabcdefghijklmno.so"
+        second = "libsecondprovider.so"
+        (root / "first.c").write_text("int foo(void) { return 42; }\nint force_a(void) { return 1; }\n")
+        (root / "second.c").write_text("int bar(void) { return 2; }\n")
+        (root / "caller.c").write_text(
+            "int force_a(void); int bar(void);\n"
+            "int foo(void) { return 111; }\n"
+            "int main(void) { return foo() != 111 || force_a() != 1 || bar() != 2; }\n"
+        )
+        for source, name in (("first.c", first), ("second.c", second)):
+            run(cc, "-shared", "-fPIC", f"-Wl,-soname={name}",
+                "-o", root / name, root / source)
+        linked = root / "needed"
+        run(cc, "-o", linked, root / "caller.c", root / first, root / second)
+        subprocess.run([str(linked)], check=True, cwd=root,
+                       env=dict(os.environ, LD_LIBRARY_PATH=str(root)), timeout=30)
+
+        def check_needed(path, names, expected):
+            actual = int(run(probe, "--needed", path, *names).stdout)
+            if actual != expected:
+                raise RuntimeError(f"Incorrect dependency verification for {names}: {actual}")
+
+        check_needed(linked, [], 1)
+        check_needed(linked, [first, second], 1)
+        check_needed(linked, [first, "missing.so"], 0)
+        check_needed(linked, [first, first], 0)
+
+        def dependency_layout(image):
+            phoff = struct.unpack_from("<Q", image, 32)[0]
+            stride, phnum = struct.unpack_from("<HH", image, 54)
+            headers = [phoff + i * stride for i in range(phnum)]
+            dynamic = next(h for h in headers if struct.unpack_from("<I", image, h)[0] == 2)
+            dynamic_offset = struct.unpack_from("<Q", image, dynamic + 8)[0]
+            dynamic_size = struct.unpack_from("<Q", image, dynamic + 32)[0]
+            entries = []
+            for pos in range(dynamic_offset, dynamic_offset + dynamic_size, 16):
+                tag, value = struct.unpack_from("<QQ", image, pos)
+                if not tag:
+                    break
+                entries.append((pos, tag, value))
+            straddr = next(value for _, tag, value in entries if tag == 5)
+            strsize = next(value for _, tag, value in entries if tag == 10)
+            load = next(h for h in headers if struct.unpack_from("<I", image, h)[0] == 1
+                        and struct.unpack_from("<Q", image, h + 16)[0] <= straddr
+                        and straddr + strsize <= struct.unpack_from("<Q", image, h + 16)[0]
+                        + struct.unpack_from("<Q", image, h + 32)[0])
+            strings = (struct.unpack_from("<Q", image, load + 8)[0] + straddr
+                       - struct.unpack_from("<Q", image, load + 16)[0])
+            return headers, dynamic, entries, straddr, strsize, strings
+
+        no_soname = root / "no-soname.so"
+        no_soname_caller = root / "no-soname-caller.c"
+        no_soname_caller.write_text("int foo(void); int main(void) { return foo() != 42; }\n")
+        run(cc, "-shared", "-fPIC", "-o", no_soname, root / "first.c")
+        descriptor = os.open(no_soname, os.O_RDONLY)
+        try:
+            no_soname_linked = root / "no-soname-linked"
+            mode = "binary" if cc.name == "tcc" else "none"
+            subprocess.run([str(cc), "-o", str(no_soname_linked), str(no_soname_caller),
+                            "-x", mode, f"/proc/self/fd/{descriptor}", "-x", "none"],
+                           check=True, cwd=root, pass_fds=(descriptor,),
+                           capture_output=True, text=True, timeout=30)
+            no_soname_image = no_soname_linked.read_bytes()
+            _, _, entries, _, _, strings = dependency_layout(no_soname_image)
+            names = [no_soname_image[strings + value:
+                                     no_soname_image.index(b"\0", strings + value)]
+                     for _, tag, value in entries if tag == 1]
+            transient = any(name.startswith((b"/proc/self/fd/", b"/dev/fd/")) for name in names)
+            check_needed(no_soname_linked, [], int(not transient))
+            check_needed(no_soname_linked, [f"/proc/self/fd/{descriptor}"], 0)
+        finally:
+            os.close(descriptor)
+        image = linked.read_bytes()
+        headers, dynamic, entries, straddr, strsize, strings = dependency_layout(image)
+        needed_entries = [(pos, value) for pos, tag, value in entries if tag == 1]
+        first_entry = next(pos for pos, value in needed_entries
+                           if image[strings + value:strings + value + len(first) + 1]
+                           == first.encode() + b"\0")
+        second_entry = next(pos for pos, value in needed_entries
+                            if image[strings + value:strings + value + len(second) + 1]
+                            == second.encode() + b"\0")
+        first_offset = struct.unpack_from("<Q", image, first_entry + 8)[0]
+        damaged = root / "damaged-needed"
+
+        def check_mutation(data, names=()):
+            damaged.write_bytes(data)
+            check_needed(damaged, names, 0)
+
+        sectionless = bytearray(image)
+        struct.pack_into("<Q", sectionless, 40, 0)
+        struct.pack_into("<HHH", sectionless, 58, 0, 0, 0)
+        damaged.write_bytes(sectionless)
+        check_needed(damaged, [first, second], 1)
+        for name in (b"/proc/self/fd/7\0", b"/dev/fd/7\0"):
+            mutated = bytearray(image)
+            mutated[strings + first_offset:strings + first_offset + len(name)] = name
+            check_mutation(mutated)
+        mutated = bytearray(image)
+        struct.pack_into("<Q", mutated, first_entry + 8, strsize)
+        check_mutation(mutated)
+        mutated = bytearray(image)
+        struct.pack_into("<Q", mutated, first_entry + 8, strsize - 1)
+        mutated[strings + strsize - 1] = 65
+        check_mutation(mutated)
+        mutated = bytearray(image)
+        struct.pack_into("<Q", mutated, second_entry + 8, first_offset)
+        check_mutation(mutated, [first])
+        mutated = bytearray(image)
+        struct.pack_into("<Q", mutated, first_entry, 5)
+        check_mutation(mutated)
+        mutated = bytearray(image)
+        strsize_entry = next(pos for pos, tag, _ in entries if tag == 10)
+        struct.pack_into("<Q", mutated, strsize_entry, 2)
+        check_mutation(mutated)
+        mutated = bytearray(image)
+        dynamic_offset = struct.unpack_from("<Q", image, dynamic + 8)[0]
+        dynamic_size = struct.unpack_from("<Q", image, dynamic + 32)[0]
+        for pos in range(dynamic_offset, dynamic_offset + dynamic_size, 16):
+            if struct.unpack_from("<Q", mutated, pos)[0] == 0:
+                struct.pack_into("<Q", mutated, pos, 21)
+        check_mutation(mutated)
+        mutated = bytearray(image)
+        replacement = next(h for h in headers if struct.unpack_from("<I", image, h)[0] not in (1, 2, 3))
+        struct.pack_into("<I", mutated, replacement, 1)
+        struct.pack_into("<Q", mutated, replacement + 8, 0)
+        struct.pack_into("<Q", mutated, replacement + 16, straddr + 1)
+        struct.pack_into("<Q", mutated, replacement + 32, 1)
+        struct.pack_into("<Q", mutated, replacement + 40, 1)
+        check_mutation(mutated)
+        mutated = bytearray(image)
+        mutated[replacement:replacement + 56] = image[dynamic:dynamic + 56]
+        check_mutation(mutated)
+        mutated = bytearray(image)
+        struct.pack_into("<I", mutated, dynamic, 0)
+        check_mutation(mutated)
         print("PASS Linux provider-origin witnesses and allocation failures")
 
 

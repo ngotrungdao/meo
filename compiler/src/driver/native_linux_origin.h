@@ -9,5 +9,7 @@ int native_mark_linux_origins(const unsigned char *data, size_t size,
                               unsigned char **result, size_t *result_size);
 int native_verify_linux_origins(const unsigned char *data, size_t size,
                                 const unsigned char marker[32], size_t count);
+int native_verify_linux_needed(const unsigned char *data, size_t size,
+                               const char *const *required, size_t count);
 
 #endif

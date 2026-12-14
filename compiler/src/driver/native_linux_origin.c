@@ -16,21 +16,136 @@ static void put64(unsigned char *p, uint64_t value) {
 static int virtual_file_range(const unsigned char *data, size_t size, uint64_t programs,
                               unsigned stride, unsigned count, uint64_t address,
                               uint64_t bytes, size_t *result) {
+    if (!bytes || bytes > UINT64_MAX - address)
+        return 0;
     unsigned matches = 0;
     for (unsigned i = 0; i < count; ++i) {
         const unsigned char *program = data + (size_t)programs + (size_t)i * stride;
         if (native_u32(program) != 1)
             continue;
         uint64_t offset = native_u64(program + 8), start = native_u64(program + 16);
-        uint64_t length = native_u64(program + 32);
-        if (!native_in_range(size, offset, length))
+        uint64_t length = native_u64(program + 32), memory = native_u64(program + 40);
+        if (!native_in_range(size, offset, length) || length > memory ||
+            memory > UINT64_MAX - start)
             return 0;
-        if (address >= start && address - start <= length && bytes <= length - (address - start)) {
+        if (address < start + memory && start < address + bytes) {
+            if (address < start || address - start > length ||
+                bytes > length - (address - start))
+                return 0;
             *result = (size_t)(offset + address - start);
             ++matches;
         }
     }
     return matches == 1;
+}
+
+int native_verify_linux_needed(const unsigned char *data, size_t size,
+                               const char *const *required, size_t count) {
+    if (!data || (count && !required) || size < 64 || memcmp(data, "\177ELF", 4) ||
+        data[4] != 2 || data[5] != 1 || data[6] != 1 ||
+        (native_u16(data + 16) != 2 && native_u16(data + 16) != 3) ||
+        native_u16(data + 18) != 62 || native_u32(data + 20) != 1 ||
+        native_u16(data + 52) < 64)
+        return 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!required[i] || !*required[i])
+            return 0;
+        for (size_t j = 0; j < i; ++j)
+            if (!strcmp(required[i], required[j]))
+                return 0;
+    }
+    uint64_t programs = native_u64(data + 32);
+    uint16_t stride = native_u16(data + 54), program_count = native_u16(data + 56);
+    if (stride < 56 || !program_count ||
+        !native_in_range(size, programs, (uint64_t)stride * program_count))
+        return 0;
+    uint64_t dynamic_addr = 0, dynamic_offset = 0, dynamic_size = 0;
+    unsigned dynamic_count = 0, load_count = 0, interpreter_count = 0;
+    for (unsigned i = 0; i < program_count; ++i) {
+        const unsigned char *program = data + (size_t)programs + (size_t)i * stride;
+        if (native_u32(program) == 3 && ++interpreter_count > 1)
+            return 0;
+        if (native_u32(program) == 1) {
+            uint64_t address = native_u64(program + 16), file_size = native_u64(program + 32);
+            uint64_t memory_size = native_u64(program + 40);
+            if (!native_in_range(size, native_u64(program + 8), file_size) ||
+                file_size > memory_size || memory_size > UINT64_MAX - address)
+                return 0;
+            ++load_count;
+        }
+        if (native_u32(program) != 2)
+            continue;
+        dynamic_offset = native_u64(program + 8);
+        dynamic_addr = native_u64(program + 16);
+        dynamic_size = native_u64(program + 32);
+        if (++dynamic_count > 1 || !dynamic_size || dynamic_size % 16 ||
+            dynamic_size > native_u64(program + 40) ||
+            !native_in_range(size, dynamic_offset, dynamic_size))
+            return 0;
+    }
+    if (!load_count)
+        return 0;
+    if (!dynamic_count)
+        return !interpreter_count && count == 0;
+    size_t dynamic;
+    if (!virtual_file_range(data, size, programs, stride, program_count,
+                            dynamic_addr, dynamic_size, &dynamic) ||
+        dynamic != dynamic_offset)
+        return 0;
+    uint64_t straddr = 0, strsize = 0, end = 0;
+    unsigned seen = 0;
+    size_t needed = 0;
+    for (uint64_t pos = 0; pos < dynamic_size; pos += 16) {
+        const unsigned char *entry = data + dynamic + (size_t)pos;
+        uint64_t tag = native_u64(entry), value = native_u64(entry + 8);
+        if (!tag) {
+            end = pos + 16;
+            break;
+        }
+        if (tag == 1)
+            ++needed;
+        else if (tag == 5 || tag == 10) {
+            unsigned bit = tag == 5 ? 1 : 2;
+            if (seen & bit)
+                return 0;
+            seen |= bit;
+            if (tag == 5) straddr = value;
+            else strsize = value;
+        }
+    }
+    if (!end)
+        return 0;
+    if (!needed)
+        return count == 0;
+    size_t strings;
+    if (seen != 3 || !strsize ||
+        !virtual_file_range(data, size, programs, stride, program_count, straddr, strsize, &strings) ||
+        data[strings] != 0)
+        return 0;
+    for (uint64_t pos = 0; pos < end; pos += 16) {
+        const unsigned char *entry = data + dynamic + (size_t)pos;
+        if (native_u64(entry) != 1)
+            continue;
+        uint64_t offset = native_u64(entry + 8);
+        if (offset >= strsize)
+            return 0;
+        const char *name = (const char *)data + strings + (size_t)offset;
+        if (!*name || !memchr(name, 0, (size_t)(strsize - offset)) ||
+            !strncmp(name, "/proc/self/fd/", 14) || !strncmp(name, "/dev/fd/", 8))
+            return 0;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        size_t matches = 0;
+        for (uint64_t pos = 0; pos < end; pos += 16) {
+            const unsigned char *entry = data + dynamic + (size_t)pos;
+            if (native_u64(entry) == 1 &&
+                !strcmp((const char *)data + strings + (size_t)native_u64(entry + 8), required[i]))
+                ++matches;
+        }
+        if (matches != 1)
+            return 0;
+    }
+    return 1;
 }
 
 int native_mark_linux_origins(const unsigned char *data, size_t size,
