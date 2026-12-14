@@ -2,6 +2,9 @@
 #define VO4_OBJECT_RUNTIME_H
 
 static const char vo4_object_runtime[] =
+    "#if defined(__linux__) && !defined(_POSIX_C_SOURCE)\n"
+    "#define _POSIX_C_SOURCE 200809L\n"
+    "#endif\n"
     "#include <stdint.h>\n"
     "#include <stdio.h>\n"
     "#include <stdlib.h>\n\n"

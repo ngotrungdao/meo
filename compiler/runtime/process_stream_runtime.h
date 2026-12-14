@@ -238,7 +238,7 @@ static const char vo4_process_stream_runtime[] =
     "            fprintf(stderr, \"VO4 child cleanup: I/O event close failed (code %lu)\\n\", (unsigned long)vo_process_error_code());\n"
     "    }\n"
     "}\n"
-    "#else\n"
+    "#elif !defined(__linux__)\n"
     "static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoString executable, VoEmbeddedList *arguments) {\n"
     "    (void)child; (void)executable; (void)arguments; return vo_process_count();\n"
     "}\n"

@@ -258,7 +258,10 @@ static void check_collection_cleanup_checkpoint(size_t count, size_t size) {
 #include "collection_replacement_probe.h"
 #endif
 
-int main(int argc, char **argv) {
+#ifndef VO4_ALLOCATION_PROBE_ENTRY
+#define VO4_ALLOCATION_PROBE_ENTRY main
+#endif
+int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
 #ifdef ASAN_RUN
     if (setvbuf(stdout, NULL, _IONBF, 0))
         return 101;

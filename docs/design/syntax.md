@@ -884,7 +884,7 @@ See [79_process_arguments](../../examples/79_process_arguments/app/main.vo4) for
 
 #### Streaming child processes
 
-On Windows, `builtin.process` also supports owned children with separate arguments and binary streaming:
+On Windows and experimental Linux, `builtin.process` also supports owned children with separate arguments and binary streaming:
 
 ```dart
 List<string> s_arguments = new List<string>();
@@ -893,7 +893,7 @@ process.ChildProcess s_child = new process.ChildProcess("program", s_arguments);
 NativeBuffer s_bytes = new NativeBuffer(4096);
 ```
 
-`ChildProcess` is a strong local and cannot be copied, returned, captured, or stored in fields or collections. The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. An absolute path is used directly; a bare name is looked up with Windows `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently.
+`ChildProcess` is a strong local and cannot be copied, returned, captured, or stored in fields or collections. The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. Executable and argument strings must be UTF-8 and contain no NUL.
 
 | Method | Result |
 | --- | --- |
@@ -901,11 +901,11 @@ NativeBuffer s_bytes = new NativeBuffer(4096);
 | `writeStdin(buffer, offset, length)` | Bytes accepted into bounded runtime storage, or `0` if busy. Acceptance does not guarantee delivery; a later operation can report a write failure. |
 | `closeStdin()` | `true` when closed (including an already-closed stdin), or `false` while a write is pending. |
 | `wait(interests, timeoutMs)` | A `process.StreamReady` flags value with the requested ready streams and/or `Exit`; `none` on timeout. |
-| `exitCode()` | `int64?`: `null` while running, otherwise the Windows unsigned 32-bit exit status. |
+| `exitCode()` | `int64?`: `null` while running, otherwise the exit status. Windows returns the unsigned 32-bit status; Linux returns `128 + signal` for signal termination. |
 
 Read and write operations require a strong local `NativeBuffer`, a nonnegative buffer offset, and a positive length within the buffer. Transfers can be partial; callers must retain unsent data and retry. The runtime does not retain the caller's buffer after a method returns. `StreamReady` flags are `Stdout`, `Stderr`, `Stdin`, and `Exit`. A timeout of `-1` waits indefinitely; `0` polls; finite timeouts are milliseconds through `4294967294`. EOF counts as read readiness. Wait only reports requested interests, so omit stdin when waiting only for output. Service both output streams and stdin as needed: an ignored full output pipe can block the child, including when waiting for exit.
 
-Failures throw `process.ProcessError` with an operation and Windows error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. The Linux driver rejects child-process construction; other non-Windows backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Pending I/O is canceled and observed complete before its storage is freed. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
+Failures throw `process.ProcessError` with an operation and OS error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. Other backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Windows cancels pending I/O and observes completion before freeing its storage. Linux uses nonblocking pipes, reports bytes actually written without retaining a pending write, and polls child exit at up to 20 ms intervals. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
 
 On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
 

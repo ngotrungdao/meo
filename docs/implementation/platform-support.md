@@ -9,15 +9,18 @@ Linux source-file driver is available, but does not establish full Linux support
   supports file and directory operations, including staged saves. No-replace
   rename requires kernel and filesystem support for `renameat2`; otherwise it
   reports an error without a non-atomic fallback. Filesystem functions with
-  value-only signatures can be used as callables. Process arguments and exit
-  status are supported; child processes, package builds, and native
-  interoperability are rejected and remain future work.
+  value-only signatures can be used as callables. Process arguments, exit
+  status, and child streams have been exercised on Ubuntu WSL2. Child launch
+  requires `posix_spawn_file_actions_addclosefrom_np` and reports a platform
+  error if unavailable. Package builds and native interoperability are rejected
+  and remain future work.
   Run the tests with an independently installed Linux TinyCC:
 
   ```sh
   python3 tests/harness/run_linux_cli_tests.py --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_core_tests.py --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
+  python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   ```
 
   The TinyCC builder requires a new, explicit output directory on Linux, so

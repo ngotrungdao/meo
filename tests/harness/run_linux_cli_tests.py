@@ -136,10 +136,6 @@ def main():
         run([compiler, source])
         if run([executable], status=44).stdout != "exitCode\n":
             raise RuntimeError("Process exit code or invalid-code handling was incorrect")
-        source.write_text("module app; import builtin.process as p; void main() { "
-                          "List<string> s_args = new List<string>(); "
-                          "p.ChildProcess s_child = new p.ChildProcess(\"/bin/true\", s_args); }", encoding="utf-8")
-        run([compiler, source], status=1, contains="child processes are not supported")
         source.write_text('extern "C" int64 external_function(); void main() {}', encoding="utf-8")
         run([compiler, source], status=1, contains="native interoperability is not supported")
         source.write_text("class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }",

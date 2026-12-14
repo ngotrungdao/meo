@@ -2,7 +2,7 @@
 
 **Scope:** console, filesystem, process arguments and child streams, and
 native C interoperability. Filesystem and process argument support also have
-experimental Linux backends; child streams and native ABI support are
+experimental Linux backends, as do child streams. Native ABI support remains
 Windows-specific. Broader platform and asynchronous support remain planned.
 
 ## Design and syntax
@@ -39,7 +39,7 @@ Windows-specific. Broader platform and asynchronous support remain planned.
 - Timers single-owner function-local strong or embedded, one-shot/repeating, monotonic clock, fixed delay default, fixed rate skips missed ticks, no overlap/unbounded queue, callbacks owning isolate may suspend. Nonowning registration, auto stop callback destruction, idempotent stop/restart, generation guards stale events, prompt removal, no dedicated thread, indexed min heap proposed. Running callback safe completion; exact cancellation/exception API pending.
 - Async I/O suspends current coroutine, OS epoll/IOCP/kqueue etc and bounded blocking worker pool. Limits/backpressure for pending ops/buffers/network. Outgoing snapshot, incoming native buffer, no native pointer into managed heap across async. Revalidate destination/bounds, discard expired, no suspension final commit, cancel prevents later mutation, native buffers reclaimed only when access ends. No zero-copy V1 or suspending I/O in atomic.
 - Implemented initial filesystem milestone: Windows x64 and experimental Linux support UTF-8 `readText` with an optional byte limit, create-or-replace `writeText`, staged `saveText`, bounded `readAt` and existing-file `writeAt`, exclusive `createFile`, existing-file `truncateFile`, metadata, directory creation and bounded listing, file and empty-directory removal, and rename without replacement. The module-qualified `FileError` reports the primary operation and OS code, plus any close failure. Linux no-replace rename requires `renameat2` support. See the [filesystem syntax and cleanup contract](syntax.md#built-in-filesystem). Other encodings, additional platform backends, async I/O, flushing and persistent handles remain future work.
-- Initial Windows child-process streaming is implemented: a strong child local starts a program with separate arguments, performs bounded `NativeBuffer` I/O for stdin, stdout, and stderr, and terminates a still-running direct child during scope cleanup. Readiness flags allow multiplexing, and pending I/O is observed complete before reclamation. Other backends and relative executable paths are future work. See the [streaming contract](syntax.md#streaming-child-processes).
+- Initial Windows and experimental Linux child-process streaming is implemented: a strong child local starts a program with separate arguments, performs bounded `NativeBuffer` I/O for stdin, stdout, and stderr, and terminates a still-running direct child during scope cleanup. Readiness flags allow multiplexing. Windows waits for pending I/O to complete before reclamation; Linux uses nonblocking pipes without retaining pending I/O. Other backends and Windows relative executable paths are future work. See the [streaming contract](syntax.md#streaming-child-processes).
 - External resources single owner, automatic runtime cleanup, idempotent explicit close, immediate logical invalidation and tracked deferred physical release, no cross-isolate/native handles exposed in safe code, no guaranteed flush on destruction.
 
 ## 13. Native interoperability (FFI)

@@ -283,7 +283,7 @@ cleanup:
 
 int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
-    unsigned disabled = VO4_DISABLE_PROCESS_CHILDREN;
+    unsigned disabled = 0;
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     Vo4Source *sources = NULL;
     Project project = {0};

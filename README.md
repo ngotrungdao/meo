@@ -79,8 +79,9 @@ The compiler emits `main.c` and an executable named `main` next to the source.
 `VO4_TCC` selects the backend; otherwise `tcc` is found on `PATH`. `--emit-c`,
 multiple source files, local module imports, and the weak-collection switches
 are available. The filesystem built-in supports file and directory operations,
-and process argument access and exit status are supported. Child processes,
-package builds, and C interoperability are not yet supported and are rejected.
+and process arguments, exit status, and child streams are supported on tested
+Linux systems. Package builds and C interoperability are not yet supported and
+are rejected.
 This limited workflow is not a general Linux support claim; see
 [platform support](docs/implementation/platform-support.md).
 

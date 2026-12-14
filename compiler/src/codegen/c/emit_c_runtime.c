@@ -7,6 +7,7 @@
 #include "console_runtime.h"
 #include "process_runtime.h"
 #include "process_stream_runtime.h"
+#include "process_linux_runtime.h"
 #include "string_runtime.h"
 #include "numeric_parse_runtime.h"
 #include "unicode_case_data.h"
@@ -39,6 +40,7 @@ void emit_c_runtime_after_types(FILE *output) {
         if (function->builtin_process) {
             fputs(vo4_process_runtime, output);
             fputs(vo4_process_stream_runtime, output);
+            fputs(vo4_process_linux_runtime, output);
             break;
         }
     if (map_types)
