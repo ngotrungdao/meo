@@ -80,6 +80,71 @@ def main():
         for behavior in ("eintr", "short"):
             if not int(run(probe, good, 0, behavior).stdout.split()[0]):
                 raise RuntimeError(f"Native library read did not handle {behavior}")
+        staged, stage_attempts = map(int, run(probe, good, 0, "none", "stage", absent).stdout.split())
+        if not staged or stage_attempts <= attempts:
+            raise RuntimeError("Snapshot allocation probe did not exercise staging")
+        for failure in range(1, stage_attempts + 1):
+            staged, _ = map(int, run(probe, good, failure, "none", "stage", absent).stdout.split())
+            if staged:
+                raise RuntimeError(f"Snapshot allocation failure {failure} was not propagated")
+        for failure in ("memfd", "write", "zero-write", "seal", "seek", "snapshot-stat", "pread", "pread-eof",
+                        "corrupt-before-seal", "extend-before-seal", "snapshot-close"):
+            staged, _ = map(int, run(probe, good, 0, failure, "stage").stdout.split())
+            if staged:
+                raise RuntimeError(f"Snapshot {failure} failure was not propagated")
+        for failure in ("second-write", "first-snapshot-close", "child-fcntl-get",
+                        "child-fcntl-set", "child-fcntl-set-second"):
+            if int(run(probe, good, 0, failure, "stage", absent).stdout.split()[0]):
+                raise RuntimeError(f"Snapshot {failure} failure was not propagated")
+        for behavior in ("child-fcntl-get-eintr", "child-fcntl-set-eintr"):
+            if not int(run(probe, good, 0, behavior, "stage", absent).stdout.split()[0]):
+                raise RuntimeError(f"Snapshot child preparation did not handle {behavior}")
+        combined = run(probe, good, 0, "seal-close", "stage")
+        if (int(combined.stdout.split()[0]) or "could not seal native library snapshot" not in combined.stderr or
+                "could not close native library snapshot" not in combined.stderr):
+            raise RuntimeError("Combined snapshot seal and close failures were not reported")
+        for behavior in ("write-eintr", "write-short", "pread-eintr", "pread-short"):
+            if not int(run(probe, good, 0, behavior, "stage").stdout.split()[0]):
+                raise RuntimeError(f"Native library staging did not handle {behavior}")
+        snapshot_probe = root / "snapshot-probe"
+        driver = ROOT / "compiler" / "src" / "driver"
+        run(tcc, "-std=c99", "-I", driver, "-o", snapshot_probe,
+            ROOT / "tests" / "fixtures" / "linux_native_snapshot_probe.c",
+            driver / "native_linux_libraries.c", driver / "native_symbols.c", driver / "native_archive.c")
+        caller, linked = root / "snapshot-caller.c", root / "snapshot-linked"
+        caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\nint other(void);\n"
+                          "int main(void) { return add(21, 21) != 42 || other() != 1; }\n",
+                          encoding="utf-8")
+        probe_link = subprocess.run([str(tcc), "-std=c99", "-o", str(linked), str(caller),
+                                     "-x", "binary", str(good), str(absent), "-x", "none", "-lm"],
+                                    cwd=root, env=env, capture_output=True, text=True, timeout=60)
+        mode = "binary" if probe_link.returncode == 0 else "auto"
+        if mode == "auto":
+            run(tcc, "-std=c99", "-o", linked, caller, good, absent, "-lm")
+        run(linked)
+        linked.unlink()
+
+        def link_snapshots(name, first, symbol):
+            snapshot_input, snapshot_alias = root / f"{name}.a", root / f"{name}-alias.a"
+            baseline, second_input = root / f"{name}-baseline.a", root / f"{name}-second.a"
+            second_baseline = root / f"{name}-second-baseline.a"
+            snapshot_input.write_bytes(first.read_bytes())
+            os.link(snapshot_input, snapshot_alias)
+            baseline.write_bytes(first.read_bytes())
+            second_input.write_bytes(absent.read_bytes())
+            second_baseline.write_bytes(absent.read_bytes())
+            run(snapshot_probe, snapshot_input, snapshot_alias, baseline, second_input, second_baseline,
+                tcc, caller, linked, mode, symbol)
+            run(linked)
+            linked.unlink()
+
+        link_snapshots("snapshot", good, "add 2 1")
+        weak_math = make_archive("weak_math", "__attribute__((weak)) double cos(double x) "
+                                 "{ (void)x; return 73.0; }\n")
+        caller.write_text("#include <math.h>\nint other(void);\n"
+                          "int main(void) { volatile double x = 0.25; "
+                          "return cos(x) != 73.0 || other() != 1; }\n", encoding="utf-8")
+        link_snapshots("snapshot-math", weak_math, "cos 1 1")
         hardlink = root / "same.a"
         os.link(good, hardlink)
         run(*base, "--native-lib", good, "--native-lib", good, "--native-lib", hardlink)
@@ -109,7 +174,7 @@ def main():
         source.write_text("void main() {}", encoding="utf-8")
         run(compiler, "--emit-c", "--native-lib", good, source, output)
         fail("malformed, unsupported", corrupt)
-        print(f"PASS Linux static library inspection and {attempts} allocation failures")
+        print(f"PASS Linux static library inspection and {attempts + stage_attempts} allocation failures")
 
 
 if __name__ == "__main__":

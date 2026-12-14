@@ -1,12 +1,14 @@
-#define _XOPEN_SOURCE 700
+#define _GNU_SOURCE
 #include "native_archive.h"
 #include "native_linux_libraries.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/memfd.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -16,14 +18,128 @@ typedef struct {
     const char *path;
 } LibraryIdentity;
 
-int vo4_validate_linux_libraries(FILE *symbol_file, const char **libraries, size_t count) {
+struct LinuxNativeSnapshots {
+    int *fds;
+    size_t count;
+};
+
+size_t vo4_linux_snapshot_count(const LinuxNativeSnapshots *snapshots) {
+    return snapshots ? snapshots->count : 0;
+}
+
+const int *vo4_linux_snapshot_fds(const LinuxNativeSnapshots *snapshots) {
+    return snapshots ? snapshots->fds : NULL;
+}
+
+int vo4_inherit_linux_snapshots(const LinuxNativeSnapshots *snapshots) {
+    if (!snapshots)
+        return 1;
+    for (size_t i = 0; i < snapshots->count; ++i) {
+        int flags, status;
+        do {
+            flags = fcntl(snapshots->fds[i], F_GETFD);
+        } while (flags < 0 && errno == EINTR);
+        if (flags < 0)
+            goto failure;
+        do {
+            status = fcntl(snapshots->fds[i], F_SETFD, flags & ~FD_CLOEXEC);
+        } while (status < 0 && errno == EINTR);
+        if (status < 0)
+            goto failure;
+    }
+    return 1;
+failure:
+    {
+        static const char message[] = "could not pass native library snapshots to linker\n";
+        (void)write(STDERR_FILENO, message, sizeof(message) - 1);
+    }
+    return 0;
+}
+
+int vo4_release_linux_snapshots(LinuxNativeSnapshots *snapshots) {
+    int ok = 1;
+    if (!snapshots)
+        return 1;
+    for (size_t i = 0; i < snapshots->count; ++i)
+        if (close(snapshots->fds[i])) {
+            fputs("could not close staged native library\n", stderr);
+            ok = 0;
+        }
+    free(snapshots->fds);
+    free(snapshots);
+    return ok;
+}
+
+static int stage_library(const unsigned char *data, size_t size) {
+    int fd = (int)syscall(SYS_memfd_create, "vo4-native-library", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    if (fd < 0) {
+        fprintf(stderr, "could not create native library snapshot: %s\n", strerror(errno));
+        return -1;
+    }
+    size_t offset = 0;
+    while (offset < size) {
+        size_t chunk = size - offset > 1048576 ? 1048576 : size - offset;
+        ssize_t written = write(fd, data + offset, chunk);
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0) {
+            fputs("could not write native library snapshot\n", stderr);
+            goto failure;
+        }
+        offset += (size_t)written;
+    }
+    int seals = F_SEAL_WRITE | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL;
+    if (fcntl(fd, F_ADD_SEALS, seals) || lseek(fd, 0, SEEK_SET) < 0) {
+        fputs("could not seal native library snapshot\n", stderr);
+        goto failure;
+    }
+    /* Verify after sealing: another process could have accessed the unsealed fd. */
+    struct stat snapshot_info;
+    if (fstat(fd, &snapshot_info) || snapshot_info.st_size < 0 ||
+        (uintmax_t)snapshot_info.st_size != (uintmax_t)size) {
+        fputs("native library snapshot does not match inspected data\n", stderr);
+        goto failure;
+    }
+    unsigned char check[8192];
+    offset = 0;
+    while (offset < size) {
+        size_t chunk = size - offset > sizeof(check) ? sizeof(check) : size - offset;
+        ssize_t read_size = pread(fd, check, chunk, (off_t)offset);
+        if (read_size < 0 && errno == EINTR)
+            continue;
+        if (read_size <= 0 || memcmp(check, data + offset, (size_t)read_size)) {
+            fputs("native library snapshot does not match inspected data\n", stderr);
+            goto failure;
+        }
+        offset += (size_t)read_size;
+    }
+    return fd;
+failure:
+    if (close(fd))
+        fputs("could not close native library snapshot\n", stderr);
+    return -1;
+}
+
+static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t count,
+                             LinuxNativeSnapshots **result) {
     NativeSymbol *symbols = NULL;
     LibraryIdentity *identities = NULL;
+    LinuxNativeSnapshots *snapshots = NULL;
     size_t identity_count = 0;
     int fd = -1, ok = 0;
     unsigned char *data = NULL;
+    if (result)
+        *result = NULL;
     if (!count)
         return 1;
+    if (result) {
+        snapshots = calloc(1, sizeof(*snapshots));
+        if (!snapshots || count > SIZE_MAX / sizeof(*snapshots->fds) ||
+            !(snapshots->fds = malloc(count * sizeof(*snapshots->fds)))) {
+            fputs("could not allocate native library snapshots\n", stderr);
+            goto cleanup;
+        }
+    }
     if (!native_read_symbols(symbol_file, &symbols)) {
         fputs("could not read external declaration metadata\n", stderr);
         goto cleanup;
@@ -89,12 +205,18 @@ int vo4_validate_linux_libraries(FILE *symbol_file, const char **libraries, size
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
         int valid = native_inspect_archive(data, size, symbols);
-        free(data);
-        data = NULL;
         if (!valid) {
             fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with Linux x86-64\n", i + 1);
             goto cleanup;
         }
+        if (snapshots) {
+            int snapshot = stage_library(data, size);
+            if (snapshot < 0)
+                goto cleanup;
+            snapshots->fds[snapshots->count++] = snapshot;
+        }
+        free(data);
+        data = NULL;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             if (symbol->local_definitions)
                 ++symbol->providers;
@@ -118,5 +240,23 @@ cleanup:
     free(data);
     free(identities);
     native_free_symbols(symbols);
+    if (ok && result) {
+        *result = snapshots;
+    } else if (!vo4_release_linux_snapshots(snapshots)) {
+        ok = 0;
+    }
     return ok;
+}
+
+int vo4_validate_linux_libraries(FILE *symbols, const char **libraries, size_t count) {
+    return inspect_libraries(symbols, libraries, count, NULL);
+}
+
+int vo4_stage_linux_libraries(FILE *symbols, const char **libraries, size_t count,
+                              LinuxNativeSnapshots **result) {
+    if (!result) {
+        fputs("invalid native snapshot output\n", stderr);
+        return 0;
+    }
+    return inspect_libraries(symbols, libraries, count, result);
 }

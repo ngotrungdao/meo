@@ -19,7 +19,10 @@ Linux driver is available, but does not establish full Linux support.
   compilation. Optional `--native-lib` inputs inspect indexed x86-64 ELF
   archives and require exactly one explicit provider per declaration. Shared
   library inspection, native executable linking, and package native inputs
-  remain unsupported.
+  remain unsupported. Internal tests exercise sealed archive snapshots and
+  child descriptor handoff with GCC and TinyCC; TinyCC needs binary input mode
+  for descriptor paths. These tests do not establish safe provider selection
+  against startup and compiler runtime symbols.
   Run the tests with an independently installed Linux TinyCC:
 
   ```sh
