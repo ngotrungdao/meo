@@ -16,13 +16,15 @@ Linux driver is available, but does not establish full Linux support.
   dependencies, lockfiles, `update`, `--locked`, and `--offline`. Git
   dependencies and targeted updates remain unsupported. On Linux x86-64,
   `--emit-c --c-header` validates native declarations for separate C
-  compilation. Source-file and local package executable builds can link indexed
-  x86-64 ELF static archives, requiring exactly one explicit provider per declaration.
+  compilation, and optional `--native-lib` inputs can inspect ELF shared-object
+  providers without loading them. Source-file and local package executable builds
+  can link indexed x86-64 ELF static archives, requiring exactly one explicit
+  provider per declaration.
   The driver links sealed snapshots and checks final provider addresses, rejecting
   startup or runtime overrides. GCC and TinyCC have been tested. Linking requires
   `memfd_create` sealing, `/proc/self/fd`, a backend supporting relocatable links
   and assembler input, and supported ELF dynamic relocations; unsupported formats,
-  including RELR, fail validation. Shared libraries remain unsupported.
+  including RELR, fail validation. Shared-object executable linking remains unsupported.
   Run the tests with an independently installed Linux TinyCC
   (or GCC for the native tests):
 
@@ -34,11 +36,12 @@ Linux driver is available, but does not establish full Linux support.
   python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_archive_tests.py --cc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_origin_tests.py --cc /path/to/linux/tcc
+  python3 tests/harness/run_linux_native_shared_tests.py --cc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
   ```
 
-  GCC's `--asan` option on the package, native archive, origin, and library test
+  GCC's `--asan` option on the package, native archive, shared, origin, and library test
   harnesses enables AddressSanitizer for their respective probes.
   The TinyCC builder requires a new, explicit output directory on Linux, so
   the Windows `tiny/` distribution need not be replaced. The Linux compiler

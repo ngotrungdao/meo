@@ -63,6 +63,7 @@ static void probe_free(void *pointer) {
 #define calloc probe_calloc
 #define free probe_free
 #include "native_archive.c"
+#include "native_linux_shared.c"
 #undef free
 #undef calloc
 #undef realloc
@@ -96,7 +97,9 @@ int main(int argc, char **argv) {
     symbol.name = argv[2];
     int ok = !strcmp(argv[3], "object")
         ? native_inspect_runtime_object(data, (size_t)length, &symbol)
-        : native_inspect_archive(data, (size_t)length, &symbol);
+        : !strcmp(argv[3], "shared")
+            ? native_inspect_linux_shared(data, (size_t)length, &symbol)
+            : native_inspect_archive(data, (size_t)length, &symbol);
     free(data);
     for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
         if (live[i]) {

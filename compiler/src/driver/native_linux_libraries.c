@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "native_archive.h"
 #include "native_linux_libraries.h"
+#include "native_linux_shared.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/memfd.h>
@@ -215,7 +216,13 @@ static int inspect_libraries(FILE *symbol_file, const char **libraries, size_t c
         fd = -1;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
-        int valid = native_inspect_archive(data, size, symbols);
+        int shared = size >= 18 && !memcmp(data, "\177ELF", 4) && native_u16(data + 16) == 3;
+        if (shared && snapshots) {
+            fputs("Linux shared libraries are supported only for emit-only inspection\n", stderr);
+            goto cleanup;
+        }
+        int valid = shared ? native_inspect_linux_shared(data, size, symbols) :
+                             native_inspect_archive(data, size, symbols);
         if (!valid) {
             fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with Linux x86-64\n", i + 1);
             goto cleanup;

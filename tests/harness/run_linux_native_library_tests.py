@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Linux static library inspection, native linking, and cleanup."""
+"""Verify Linux native library inspection, static linking, and cleanup."""
 
 import argparse
 import os
@@ -117,7 +117,8 @@ def main():
         driver = ROOT / "compiler" / "src" / "driver"
         run(tcc, "-std=c99", "-I", driver, "-o", snapshot_probe,
             ROOT / "tests" / "fixtures" / "linux_native_snapshot_probe.c",
-            driver / "native_linux_libraries.c", driver / "native_symbols.c", driver / "native_archive.c")
+            driver / "native_linux_libraries.c", driver / "native_linux_shared.c",
+            driver / "native_symbols.c", driver / "native_archive.c")
         caller, linked = root / "snapshot-caller.c", root / "snapshot-linked"
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\nint other(void);\n"
                           "int main(void) { return add(21, 21) != 42 || other() != 1; }\n",
@@ -156,14 +157,15 @@ def main():
         run(tcc, "-std=c99", "-I", driver, "-o", link_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_probe.c",
             driver / "native_linux_link.c", driver / "native_linux_origin.c",
-            driver / "native_linux_libraries.c", driver / "native_symbols.c", driver / "native_archive.c")
+            driver / "native_linux_libraries.c", driver / "native_linux_shared.c",
+            driver / "native_symbols.c", driver / "native_archive.c")
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
                           "int main(void) { return add(21, 21) != 42; }\n", encoding="utf-8")
         failure_probe = root / "link-failure-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         run(tcc, "-std=c99", *flags, "-I", driver, "-o", failure_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_failure_probe.c",
-            driver / "native_linux_origin.c", driver / "native_linux_libraries.c",
+            driver / "native_linux_origin.c", driver / "native_linux_libraries.c", driver / "native_linux_shared.c",
             driver / "native_symbols.c", driver / "native_archive.c")
         counts = list(map(int, run(failure_probe, caller, good, linked, "none", 0).stdout.split()))
         if counts[0] != 1 or len(counts) != 7 or not all(counts[1:]):
@@ -279,7 +281,22 @@ def main():
         fail("malformed, unsupported", corrupt)
         shared = root / "provider.so"
         run(tcc, "-shared", "-o", shared, root / "good.c")
-        fail("malformed, unsupported", shared)
+        run(*base, "--native-lib", shared)
+        shared_alias = root / "provider-alias.so"
+        os.link(shared, shared_alias)
+        run(*base, "--native-lib", shared, "--native-lib", shared_alias)
+        fail("multiple explicitly supplied native libraries provide", shared, good)
+        shared_missing = root / "missing-provider.so"
+        run(tcc, "-shared", "-o", shared_missing, root / "absent.c")
+        fail("no explicitly supplied native library provides", shared_missing)
+        shared_variable = root / "variable-provider.so"
+        run(tcc, "-shared", "-o", shared_variable, root / "variable.c")
+        fail("not a function definition", shared_variable)
+        previous_executable = executable.read_bytes()
+        run(compiler, "--c-header", header, "--native-lib", shared, source, status=1,
+            contains="supported only for emit-only inspection")
+        if executable.read_bytes() != previous_executable:
+            raise RuntimeError("Unsupported shared linking modified an existing executable")
         subtract = make_archive("subtract", "#include <stdint.h>\nint64_t sub(int64_t a, int64_t b) { return a-b; }\n")
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'extern "C" int64 sub(int64 v_a, int64 v_b); void main() {}', encoding="utf-8")
@@ -297,7 +314,7 @@ def main():
         source.write_text("void main() {}", encoding="utf-8")
         run(compiler, "--emit-c", "--native-lib", good, source, output)
         fail("malformed, unsupported", corrupt)
-        print(f"PASS Linux static library inspection and {attempts + stage_attempts} allocation failures")
+        print(f"PASS Linux native library inspection and {attempts + stage_attempts} allocation failures")
 
 
 if __name__ == "__main__":
