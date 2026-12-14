@@ -21,6 +21,9 @@ def main():
     env = dict(os.environ, VO4_TCC=str(tcc))
     with tempfile.TemporaryDirectory(prefix="vo4-linux-package-") as directory:
         root = Path(directory)
+        temporary = root / "temp"
+        temporary.mkdir()
+        env["TMPDIR"] = str(temporary)
         compile_probe = root / "package-compile-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         subprocess.run([str(tcc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
@@ -52,6 +55,7 @@ def main():
             leftovers = list((root / package / "build").glob(".vo4-c-*.c"))
             leftovers += list((root / package / "build").glob("*.vo4-??????"))
             leftovers += list((root / package).glob("vo4.lock.tmp-*"))
+            leftovers += list(Path(environment["TMPDIR"]).iterdir())
             if leftovers:
                 raise RuntimeError(f"Package build left temporary files: {leftovers}")
             return result

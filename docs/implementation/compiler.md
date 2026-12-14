@@ -62,10 +62,10 @@ inspection, and the PE inspector uses Windows APIs. Extract shared
 interfaces only as their behavior is verified on existing hosts. Preserve
 Windows Unicode paths, Linux snapshot and provider semantics, failure cleanup,
 and existing executables on failed builds.
-Package graph preparation, source-build sequencing, generation coordination,
-collision checking, and lockfile format and comparison are shared; temporary
-file ownership, lockfile filesystem operations, output publication, and native
-linking remain host-specific. Linux source
+Package graph preparation, source and package build sequencing, generation
+coordination, collision checking, and lockfile format and comparison are
+shared; temporary file ownership, lockfile filesystem operations, output
+publication, and native process execution remain host-specific. Linux source
 loading, native validation, generated-file publication, and backend invocation
 live under the Linux host implementation.
 
@@ -74,9 +74,9 @@ and suffix, and select native-library and object inspection and native executabl
 verification where implemented. The host build
 chooses its current target; there is no target selector or cross-compilation
 support yet. Toolchain descriptions centralize C-backend discovery, C standard
-selection, ordinary executable and header commands, and Windows runtime file
-selection. Native-link command construction and future SDK integration still
-need further separation.
+selection, executable and header commands, Linux native-link commands, and
+Windows runtime file selection. Future SDK integration still needs design and
+implementation.
 
 ### Migration order
 
@@ -84,12 +84,12 @@ need further separation.
 2. Extract host operations, retaining Windows Unicode-path handling. **In
    progress:** CLI orchestration and wide-path package internals remain.
 3. Share the duplicated build orchestration. **In progress:** graph preparation
-   and source-build sequencing are shared; host-specific package build
-   lifecycles remain.
+   and source and package compilation sequencing are shared; host-specific
+   locking, staging, linking execution, and publication remain.
 4. Introduce target and toolchain descriptions using the **existing** targets
    first. **In progress:** target metadata, native inspection, backend discovery,
-   the C standard, ordinary commands, and Windows runtime file selection are
-   described; native-link commands and SDK integration remain.
+   the C standard, native and ordinary commands, and Windows runtime file
+   selection are described; future SDK integration remains.
 5. Move native-format logic behind those boundaries, preserving static-provider
    verification and normal Linux shared-library behavior. **In progress:**
    library and object inspection and Linux executable provider and dependency

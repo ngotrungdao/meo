@@ -22,3 +22,17 @@ int package_generate_build(Graph *graph, Package *package, const Vo4Source *entr
     }
     return 1;
 }
+
+int package_run_build(PackageBuild *build) {
+    const Vo4Source *entry = NULL;
+    size_t entry_count = 0;
+    if (!package_entry_sources(build->graph, build->package, &entry, &entry_count) ||
+        !package_collect_native_paths(build->graph, build->package, build->paths) ||
+        !build->prepare(build))
+        return 0;
+    if (!package_generate_build(build->graph, build->package, entry, entry_count,
+                                &build->generated, &build->declarations, build->symbols,
+                                build->validate_native, build->native_context, build->disabled_features))
+        return 0;
+    return build->finish(build);
+}

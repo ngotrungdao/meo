@@ -60,6 +60,9 @@ def main():
     data = json.loads((FIXTURES / "package_build_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="vo4-packages-") as directory:
         root = Path(directory)
+        temporary = root / "temp"
+        temporary.mkdir()
+        build_env = dict(os.environ, TEMP=str(temporary), TMP=str(temporary))
         repository = FIXTURES.parent.parent
         probe = root / "package-compile-probe.exe"
         status, text = run_command(
@@ -87,7 +90,12 @@ def main():
             return text + extra
 
         def command(package, *arguments):
-            return run_command([compiler, *arguments], root / package)
+            result = run_command([compiler, *arguments], root / package, env=build_env)
+            leftovers = list(temporary.iterdir())
+            leftovers += list((root / package / "build").glob("vox*.tmp"))
+            if leftovers:
+                raise RuntimeError(f"Package build left temporary files: {leftovers}")
+            return result
 
         def success(result, message):
             status, text = result

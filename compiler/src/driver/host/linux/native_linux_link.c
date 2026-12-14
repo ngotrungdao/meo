@@ -232,7 +232,6 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
                           const LinuxNativeSnapshots *snapshots) {
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
     const Vo4Target *target = vo4_current_target();
-    const char *backend = toolchain.executable;
     if (!target->mark_static_providers || !target->verify_static_providers ||
         !target->verify_dynamic_dependencies) {
         fputs("target does not support native provider verification\n", stderr);
@@ -247,7 +246,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     size_t size = 0, marked_size = 0, symbol_count = 0, required_count = 0, library_count = 0;
     NativeSymbol *symbols = NULL, *shared_symbols = NULL;
     int generated_fd = -1, anchor_fd = -1, marked_fd = -1, witness_fd = -1;
-    char (*paths)[48] = NULL;
+    Vo4LinuxNativeInput *native_inputs = NULL;
     char **arguments = NULL, **defines = NULL, **compile = NULL;
     char **shared_links = NULL, **shared_options = NULL, *shared_dir = NULL;
     const char **required = NULL;
@@ -333,10 +332,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     compile = calloc(symbol_count + 8, sizeof(*compile));
     if (!defines || !compile)
         goto cleanup;
-    size_t n = 0, index = 0;
-    compile[n++] = (char *)backend;
-    compile[n++] = (char *)toolchain.c_standard;
-    compile[n++] = "-fno-builtin";
+    size_t index = 0;
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
         if (strncmp(symbol->name, "__builtin_", 10))
             continue;
@@ -346,14 +342,20 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         defines[define_count] = malloc(length + strlen(prefix) + 48);
         if (!defines[define_count])
             goto cleanup;
-        sprintf(defines[define_count], "-D%s=%swrap_%zu", symbol->name, prefix, index);
-        compile[n++] = defines[define_count++];
+        if (!vo4_linux_native_builtin_define(defines[define_count], length + strlen(prefix) + 48,
+                                              symbol->name, prefix, index)) {
+            fputs("could not construct native builtin option\n", stderr);
+            free(defines[define_count]);
+            defines[define_count] = NULL;
+            goto cleanup;
+        }
+        ++define_count;
     }
-    compile[n++] = "-c";
-    compile[n++] = "-o";
-    compile[n++] = object;
-    compile[n++] = (char *)source;
-    compile[n] = NULL;
+    if (!vo4_linux_native_compile_command(&toolchain, compile, symbol_count + 8, source, object,
+                                           defines, define_count)) {
+        fputs("could not construct native compilation command\n", stderr);
+        goto cleanup;
+    }
     if (run_backend(compile, NULL, 0, NULL, NULL) != 1 || !read_file(object, &data, &size) ||
         !target->inspect_object(data, size, symbols, VO4_OBJECT_GENERATED))
         goto cleanup;
@@ -364,17 +366,17 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         goto cleanup;
     char generated_path[48];
     snprintf(generated_path, sizeof(generated_path), "/proc/self/fd/%d", generated_fd);
-    char *mode = "binary";
-    char *check[] = {(char *)backend, "-r", "-o", probe, "-x", mode, generated_path, "-x", "none", NULL};
-    int mode_result = run_backend(check, &generated_fd, 1, NULL, diagnostics);
+    const char *mode = "binary";
+    Vo4LinuxCCommand check = vo4_linux_native_probe_command(&toolchain, probe, mode, generated_path);
+    int mode_result = run_backend(check.arguments, &generated_fd, 1, NULL, diagnostics);
     if (mode_result < 0)
         goto cleanup;
     if (!mode_result) {
         if (!remove_file(probe))
             goto cleanup;
         mode = "none";
-        check[5] = mode;
-        if (run_backend(check, &generated_fd, 1, NULL, NULL) != 1) {
+        check = vo4_linux_native_probe_command(&toolchain, probe, mode, generated_path);
+        if (run_backend(check.arguments, &generated_fd, 1, NULL, NULL) != 1) {
             report_file(diagnostics);
             fputs("native backend cannot link sealed object files\n", stderr);
             goto cleanup;
@@ -399,38 +401,27 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
             cursor = &symbol->next;
         }
     }
-    if (library_count > (SIZE_MAX / sizeof(*paths)) - 2 ||
+    if (library_count > SIZE_MAX / sizeof(*native_inputs) ||
         library_count > ((SIZE_MAX / sizeof(*arguments)) - 20) / 3 ||
         library_count > SIZE_MAX / sizeof(*shared_links))
         goto cleanup;
-    paths = calloc(library_count + 2, sizeof(*paths));
+    native_inputs = calloc(library_count ? library_count : 1, sizeof(*native_inputs));
     arguments = calloc(library_count * 3 + 20, sizeof(*arguments));
-    if (!paths || !arguments)
+    if (!native_inputs || !arguments)
         goto cleanup;
     const int *library_fds = vo4_linux_snapshot_fds(snapshots);
-    snprintf(paths[0], sizeof(paths[0]), "/proc/self/fd/%d", generated_fd);
-    snprintf(paths[1], sizeof(paths[1]), "/proc/self/fd/%d", anchor_fd);
-    n = 0;
-    arguments[n++] = (char *)backend;
-    arguments[n++] = "-r";
-    arguments[n++] = "-o";
-    arguments[n++] = partial;
-    arguments[n++] = "-x";
-    arguments[n++] = mode;
-    arguments[n++] = paths[0];
-    arguments[n++] = "-x";
-    arguments[n++] = "assembler";
-    arguments[n++] = paths[1];
-    arguments[n++] = "-x";
-    arguments[n++] = mode;
+    char anchor_path[48];
+    snprintf(anchor_path, sizeof(anchor_path), "/proc/self/fd/%d", anchor_fd);
     for (size_t i = 0; i < library_count; ++i) {
-        snprintf(paths[i + 2], sizeof(paths[i + 2]), "/proc/self/fd/%d", library_fds[i]);
-        if (kinds[i] == VO4_LINUX_NATIVE_ARCHIVE)
-            arguments[n++] = paths[i + 2];
+        snprintf(native_inputs[i].path, sizeof(native_inputs[i].path), "/proc/self/fd/%d", library_fds[i]);
+        native_inputs[i].shared = kinds[i] == VO4_LINUX_NATIVE_SHARED;
     }
-    arguments[n++] = "-x";
-    arguments[n++] = "none";
-    arguments[n] = NULL;
+    size_t argument_capacity = library_count * 3 + 20;
+    if (!vo4_linux_native_partial_command(&toolchain, arguments, argument_capacity, partial, mode,
+                                          generated_path, anchor_path, native_inputs, library_count)) {
+        fputs("could not construct native partial-link command\n", stderr);
+        goto cleanup;
+    }
     int inputs[] = {generated_fd, anchor_fd};
     if (run_backend(arguments, inputs, 2, snapshots, NULL) != 1 ||
         !read_file(partial, &data, &size) ||
@@ -468,8 +459,12 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
             goto cleanup;
         }
         /* -l: records the basename while the private symlink targets the sealed fd. */
-        sprintf(shared_options[i], "-l:%s", name);
-        if (symlink(paths[i + 2], shared_links[i])) {
+        if (!vo4_linux_native_shared_option(shared_options[i], length + 4, name)) {
+            fputs("could not construct native shared-library option\n", stderr);
+            goto cleanup;
+        }
+        native_inputs[i].link_option = shared_options[i];
+        if (symlink(native_inputs[i].path, shared_links[i])) {
             fprintf(stderr, "could not stage unnamed shared library '%s': %s\n", name, strerror(errno));
             goto cleanup;
         }
@@ -477,31 +472,11 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     char marked_path[48], witness_path[48];
     snprintf(marked_path, sizeof(marked_path), "/proc/self/fd/%d", marked_fd);
     snprintf(witness_path, sizeof(witness_path), "/proc/self/fd/%d", witness_fd);
-    n = 0;
-    arguments[n++] = (char *)backend;
-    arguments[n++] = "-o";
-    arguments[n++] = (char *)output;
-    arguments[n++] = "-x";
-    arguments[n++] = mode;
-    arguments[n++] = marked_path;
-    arguments[n++] = "-x";
-    arguments[n++] = "assembler";
-    arguments[n++] = witness_path;
-    if (shared_dir) {
-        arguments[n++] = "-L";
-        arguments[n++] = shared_dir;
+    if (!vo4_linux_native_final_command(&toolchain, arguments, argument_capacity, output, mode,
+                                        marked_path, witness_path, shared_dir, native_inputs, library_count)) {
+        fputs("could not construct native final-link command\n", stderr);
+        goto cleanup;
     }
-    for (size_t i = 0; i < library_count; ++i) {
-        if (kinds[i] != VO4_LINUX_NATIVE_SHARED)
-            continue;
-        arguments[n++] = "-x";
-        arguments[n++] = unnamed[i] ? "none" : mode;
-        arguments[n++] = unnamed[i] ? shared_options[i] : paths[i + 2];
-    }
-    arguments[n++] = "-x";
-    arguments[n++] = "none";
-    arguments[n++] = "-lm";
-    arguments[n] = NULL;
     int final_inputs[] = {marked_fd, witness_fd};
     if (run_backend(arguments, final_inputs, 2, snapshots, NULL) != 1 || !read_file(output, &data, &size) ||
         !target->verify_static_providers(data, size, marker, symbol_count)) {
@@ -525,7 +500,7 @@ cleanup:
     free(defines);
     free(compile);
     free(arguments);
-    free(paths);
+    free(native_inputs);
     free(used);
     free(required);
     native_free_symbols(symbols);

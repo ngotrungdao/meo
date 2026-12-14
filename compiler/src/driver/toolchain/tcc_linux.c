@@ -1,4 +1,5 @@
 #include "tcc_linux.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 Vo4LinuxCToolchain vo4_linux_c_toolchain(void) {
@@ -31,4 +32,106 @@ Vo4LinuxCCommand vo4_linux_header_command(const Vo4LinuxCToolchain *toolchain,
     command.arguments[index++] = (char *)output;
     command.arguments[index] = NULL;
     return command;
+}
+
+static int append(char **arguments, size_t capacity, size_t *count, const char *value) {
+    if (*count >= capacity)
+        return 0;
+    arguments[(*count)++] = (char *)value;
+    return 1;
+}
+
+int vo4_linux_native_builtin_define(char *output, size_t capacity, const char *name,
+                                    const char *prefix, size_t index) {
+    int written = snprintf(output, capacity, "-D%s=%swrap_%zu", name, prefix, index);
+    return written >= 0 && (size_t)written < capacity;
+}
+
+int vo4_linux_native_shared_option(char *output, size_t capacity, const char *name) {
+    int written = snprintf(output, capacity, "-l:%s", name);
+    return written >= 0 && (size_t)written < capacity;
+}
+
+int vo4_linux_native_compile_command(const Vo4LinuxCToolchain *toolchain, char **arguments,
+                                     size_t capacity, const char *source, const char *output,
+                                     char *const *defines, size_t define_count) {
+    size_t n = 0;
+    if (!append(arguments, capacity, &n, toolchain->executable) ||
+        !append(arguments, capacity, &n, toolchain->c_standard) ||
+        !append(arguments, capacity, &n, "-fno-builtin"))
+        return 0;
+    for (size_t i = 0; i < define_count; ++i)
+        if (!append(arguments, capacity, &n, defines[i]))
+            return 0;
+    return append(arguments, capacity, &n, "-c") &&
+           append(arguments, capacity, &n, "-o") &&
+           append(arguments, capacity, &n, output) &&
+           append(arguments, capacity, &n, source) &&
+           append(arguments, capacity, &n, NULL);
+}
+
+Vo4LinuxCCommand vo4_linux_native_probe_command(const Vo4LinuxCToolchain *toolchain,
+                                                const char *output, const char *mode,
+                                                const char *object) {
+    Vo4LinuxCCommand command = {{(char *)toolchain->executable, "-r", "-o", (char *)output,
+                                 "-x", (char *)mode, (char *)object, "-x", "none", NULL}};
+    return command;
+}
+
+int vo4_linux_native_partial_command(const Vo4LinuxCToolchain *toolchain, char **arguments,
+                                     size_t capacity, const char *output, const char *mode,
+                                     const char *object, const char *anchor,
+                                     const Vo4LinuxNativeInput *inputs, size_t count) {
+    size_t n = 0;
+    if (!append(arguments, capacity, &n, toolchain->executable) ||
+        !append(arguments, capacity, &n, "-r") ||
+        !append(arguments, capacity, &n, "-o") ||
+        !append(arguments, capacity, &n, output) ||
+        !append(arguments, capacity, &n, "-x") ||
+        !append(arguments, capacity, &n, mode) ||
+        !append(arguments, capacity, &n, object) ||
+        !append(arguments, capacity, &n, "-x") ||
+        !append(arguments, capacity, &n, "assembler") ||
+        !append(arguments, capacity, &n, anchor) ||
+        !append(arguments, capacity, &n, "-x") ||
+        !append(arguments, capacity, &n, mode))
+        return 0;
+    for (size_t i = 0; i < count; ++i)
+        if (!inputs[i].shared && !append(arguments, capacity, &n, inputs[i].path))
+            return 0;
+    return append(arguments, capacity, &n, "-x") &&
+           append(arguments, capacity, &n, "none") &&
+           append(arguments, capacity, &n, NULL);
+}
+
+int vo4_linux_native_final_command(const Vo4LinuxCToolchain *toolchain, char **arguments,
+                                   size_t capacity, const char *output, const char *mode,
+                                   const char *object, const char *witness, const char *shared_dir,
+                                   const Vo4LinuxNativeInput *inputs, size_t count) {
+    size_t n = 0;
+    if (!append(arguments, capacity, &n, toolchain->executable) ||
+        !append(arguments, capacity, &n, "-o") ||
+        !append(arguments, capacity, &n, output) ||
+        !append(arguments, capacity, &n, "-x") ||
+        !append(arguments, capacity, &n, mode) ||
+        !append(arguments, capacity, &n, object) ||
+        !append(arguments, capacity, &n, "-x") ||
+        !append(arguments, capacity, &n, "assembler") ||
+        !append(arguments, capacity, &n, witness))
+        return 0;
+    if (shared_dir && (!append(arguments, capacity, &n, "-L") ||
+                       !append(arguments, capacity, &n, shared_dir)))
+        return 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!inputs[i].shared)
+            continue;
+        if (!append(arguments, capacity, &n, "-x") ||
+            !append(arguments, capacity, &n, inputs[i].link_option ? "none" : mode) ||
+            !append(arguments, capacity, &n, inputs[i].link_option ? inputs[i].link_option : inputs[i].path))
+            return 0;
+    }
+    return append(arguments, capacity, &n, "-x") &&
+           append(arguments, capacity, &n, "none") &&
+           append(arguments, capacity, &n, "-lm") &&
+           append(arguments, capacity, &n, NULL);
 }

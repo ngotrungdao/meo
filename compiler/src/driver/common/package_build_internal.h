@@ -34,6 +34,20 @@ typedef struct {
     size_t header_count, library_count;
 } NativePaths;
 
+typedef struct PackageBuild PackageBuild;
+struct PackageBuild {
+    Graph *graph;
+    Package *package;
+    NativePaths *paths;
+    FILE *generated, *declarations, *symbols;
+    Vo4ValidateNative validate_native;
+    void *native_context;
+    unsigned disabled_features;
+    void *host;
+    int (*prepare)(PackageBuild *);
+    int (*finish)(PackageBuild *);
+};
+
 wchar_t *package_join(const wchar_t *a, const wchar_t *b);
 wchar_t *package_wide(const char *s);
 char *package_utf8(const wchar_t *s);
@@ -51,6 +65,7 @@ int package_generate_build(Graph *graph, Package *package, const Vo4Source *entr
                            FILE **generated, FILE **declarations, FILE *symbols,
                            Vo4ValidateNative validate_native, void *native_context,
                            unsigned disabled_features);
+int package_run_build(PackageBuild *build);
 void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);
 int package_load_module(void *context, const void *owner, const char *name,

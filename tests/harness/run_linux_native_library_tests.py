@@ -45,6 +45,12 @@ def main():
             run("ar", "rcs", archive, obj)
             return archive
 
+        driver = ROOT / "compiler" / "src" / "driver"
+        toolchain_probe = root / "toolchain-probe"
+        run(tcc, "-std=c99", "-I", driver, "-o", toolchain_probe,
+            ROOT / "tests" / "fixtures" / "linux_toolchain_probe.c", driver / "toolchain" / "tcc_linux.c")
+        run(toolchain_probe)
+
         good = make_archive("good", "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n")
         weak = make_archive("weak", "#include <stdint.h>\n__attribute__((weak)) int64_t add(int64_t a, int64_t b) { return a+b; }\n")
         absent = make_archive("absent", "int other(void) { return 1; }\n")
