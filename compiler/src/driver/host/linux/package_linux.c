@@ -50,20 +50,8 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
         fprintf(stderr, "cannot lock package build: %s\n", strerror(errno));
         goto cleanup;
     }
-    Package *package = package_load(&graph, wide_root);
+    Package *package = package_prepare_build(&graph, wide_root, update, target != NULL, locked);
     if (!package)
-        goto cleanup;
-    if (strcmp(package->manifest.kind, "application")) {
-        fprintf(stderr, "%s: standalone library builds are not supported\n", package->manifest_path);
-        goto cleanup;
-    }
-    if (!package_check_collisions(&graph))
-        goto cleanup;
-    if (update && target) {
-        fputs("targeted dependency updates are not yet supported\n", stderr);
-        goto cleanup;
-    }
-    if (!package_local_lock(&graph, package, update, locked))
         goto cleanup;
     if (update) {
         status = 0;

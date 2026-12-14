@@ -57,10 +57,25 @@ dynamic loader and may require its board SDK.
 
 This is an incremental reorganization, not a finished portability abstraction.
 The CLI still contains platform-specific orchestration, package internals still
-use wide paths, archive inspection includes both ELF and COFF logic, and the PE
-inspector uses Windows APIs. Extract shared interfaces only as their behavior is
-verified on existing hosts. Preserve Windows Unicode paths, Linux snapshot and
-provider semantics, failure cleanup, and existing executables on failed builds.
+use wide paths, archive inspection currently relies on x86-64 ELF object
+inspection, and the PE inspector uses Windows APIs. Extract shared
+interfaces only as their behavior is verified on existing hosts. Preserve
+Windows Unicode paths, Linux snapshot and provider semantics, failure cleanup,
+and existing executables on failed builds.
+Package graph preparation, collision checking, and lockfile format and
+comparison are shared; lockfile filesystem operations, output publication, and
+native linking remain host-specific. Linux source loading, native validation,
+generated-file publication, and backend invocation live under the Linux host
+implementation.
+
+### Migration order
+
+1. Preserve existing behavior with Windows/Linux regression and cleanup tests.
+2. Extract host operations, retaining Windows Unicode-path handling.
+3. Share the duplicated build orchestration.
+4. Introduce target and toolchain descriptions using the **existing** targets first.
+5. Move native-format logic behind those boundaries, preserving static-provider verification and normal Linux shared-library behavior.
+6. Add new targets one at a time, with their SDK, runtime profile, and hardware or emulator tests.
 
 ## 15. Compiler, runtime and tooling decisions
 

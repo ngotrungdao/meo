@@ -243,6 +243,7 @@ static off_t probe_lseek(int fd, off_t offset, int whence) {
 #define free probe_free
 #include "common/native_symbols.c"
 #include "native/archive/native_archive.c"
+#include "native/elf-x64/native_elf_object.c"
 #include "native/elf-x64/native_linux_shared.c"
 #define open probe_open
 #define fstat probe_fstat

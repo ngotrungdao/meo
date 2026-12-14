@@ -38,10 +38,12 @@ def build():
         ("host", "windows", "driver_sources.c"), ("host", "windows", "driver_backend.c"),
         ("host", "windows", "native_headers.c"), ("common", "native_symbols.c"),
         ("native", "elf-x64", "native_header_object.c"), ("host", "windows", "native_libraries.c"),
-        ("native", "archive", "native_archive.c"), ("native", "pe-x64", "native_pe.c"),
+        ("native", "archive", "native_archive.c"), ("native", "elf-x64", "native_elf_object.c"),
+        ("native", "pe-x64", "native_pe.c"),
         ("host", "windows", "native_snapshots.c"), ("common", "package_manifest.c"),
         ("host", "windows", "package_build.c"), ("common", "package_graph.c"),
         ("host", "windows", "package_sources.c"), ("common", "package_lock.c"),
+        ("host", "windows", "package_windows_lock.c"),
         ("common", "package_native.c"), ("host", "windows", "package_paths.c"),
     )]
     units = frontend + sources("codegen") + drivers + [ROOT / "third_party" / "tomlc17" / "tomlc17.c"]
@@ -73,10 +75,13 @@ def build_linux(tcc, output):
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
     units += [compiler.joinpath("driver", *parts) for parts in (
         ("common", "native_symbols.c"), ("native", "elf-x64", "native_header_object.c"),
-        ("host", "linux", "native_linux_headers.c"), ("native", "archive", "native_archive.c"),
+        ("host", "linux", "driver_linux_backend.c"), ("host", "linux", "driver_linux_sources.c"),
+        ("host", "linux", "native_linux_headers.c"), ("host", "linux", "native_linux_validation.c"),
+        ("native", "archive", "native_archive.c"), ("native", "elf-x64", "native_elf_object.c"),
         ("native", "elf-x64", "native_linux_shared.c"), ("host", "linux", "native_linux_libraries.c"),
         ("native", "elf-x64", "native_linux_origin.c"), ("host", "linux", "native_linux_link.c"),
         ("common", "package_graph.c"), ("common", "package_manifest.c"), ("common", "package_lock.c"),
+        ("host", "linux", "package_linux_lock.c"),
         ("common", "package_native.c"), ("host", "linux", "package_linux.c"),
         ("host", "linux", "package_linux_paths.c"), ("host", "linux", "package_linux_sources.c"),
     )]

@@ -45,12 +45,16 @@ int package_relative_path(const wchar_t *path);
 int package_discover_modules(Package *package);
 Package *package_load(Graph *graph, const wchar_t *path);
 int package_check_collisions(Graph *graph);
+Package *package_prepare_build(Graph *graph, const wchar_t *root, int update,
+                               int targeted_update, int locked);
 void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);
 int package_load_module(void *context, const void *owner, const char *name,
                         const Vo4Source **files, size_t *count);
 int package_entry_sources(Graph *graph, Package *package,
                           const Vo4Source **files, size_t *count);
+int package_write_local_lock(FILE *file, Graph *graph, Package *root);
+int package_lock_equal(toml_datum_t a, toml_datum_t b);
 int package_local_lock(Graph *graph, Package *root, int update, int locked);
 int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
 void package_free_native_paths(NativePaths *paths);

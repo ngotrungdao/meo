@@ -1,0 +1,163 @@
+#define _XOPEN_SOURCE 700
+#include "driver_linux_backend.h"
+#include "native_linux_link.h"
+#include <errno.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static char *temporary_path(const char *destination, int *fd) {
+    size_t length = strlen(destination);
+    static const char suffix[] = ".vo4-XXXXXX";
+    if (length > SIZE_MAX - sizeof(suffix))
+        return NULL;
+    char *path = malloc(length + sizeof(suffix));
+    if (!path)
+        return NULL;
+    memcpy(path, destination, length);
+    memcpy(path + length, suffix, sizeof(suffix));
+    *fd = mkstemp(path);
+    if (*fd < 0) {
+        free(path);
+        return NULL;
+    }
+    return path;
+}
+
+static mode_t output_mode(mode_t desired) {
+    mode_t mask = umask(0);
+    umask(mask);
+    return desired & ~mask;
+}
+
+int driver_linux_save_generated(FILE *generated, const char *destination) {
+    int fd = -1, ok = 0;
+    char *path = temporary_path(destination, &fd);
+    FILE *file = path ? fdopen(fd, "wb") : NULL;
+    if (!file) {
+        if (fd >= 0)
+            close(fd);
+        goto cleanup;
+    }
+    char buffer[8192];
+    size_t count;
+    int copied = !fflush(generated) && !fseek(generated, 0, SEEK_SET);
+    while (copied && (count = fread(buffer, 1, sizeof(buffer), generated)) != 0)
+        if (fwrite(buffer, 1, count, file) != count) {
+            copied = 0;
+            break;
+        }
+    ok = copied && !ferror(generated) && !ferror(file) && !fchmod(fd, output_mode(0666));
+    if (fclose(file))
+        ok = 0;
+    if (ok && rename(path, destination))
+        ok = 0;
+cleanup:
+    if (path) {
+        if (!ok)
+            unlink(path);
+        free(path);
+    }
+    if (!ok)
+        fprintf(stderr, "could not save generated C file '%s'\n", destination);
+    return ok;
+}
+
+int driver_linux_build_executable(const char *source, const char *destination) {
+    int fd = -1, status, ok = 0;
+    char *path = temporary_path(destination, &fd);
+    const char *backend = getenv("VO4_TCC");
+    if (!backend || !*backend)
+        backend = "tcc";
+    if (!path)
+        goto cleanup;
+    if (fchmod(fd, output_mode(0777))) {
+        close(fd);
+        goto cleanup;
+    }
+    if (close(fd))
+        goto cleanup;
+    pid_t child = fork();
+    if (child < 0)
+        goto cleanup;
+    if (!child) {
+        execlp(backend, backend, "-std=c99", "-o", path, source, "-lm", (char *)NULL);
+        fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
+        _exit(127);
+    }
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status))
+        goto cleanup;
+    struct stat info;
+    if (stat(path, &info) || !S_ISREG(info.st_mode) || !info.st_size) {
+        fputs("TinyCC did not produce an executable\n", stderr);
+        goto cleanup;
+    }
+    if (rename(path, destination))
+        goto cleanup;
+    ok = 1;
+cleanup:
+    if (path) {
+        if (!ok)
+            unlink(path);
+        free(path);
+    }
+    if (!ok)
+        fputs("TinyCC failed to build the executable; generated C was retained\n", stderr);
+    return ok;
+}
+
+int driver_linux_build_native_executable(const char *source, const char *destination, FILE **symbols,
+                                          LinuxNativeSnapshots **snapshots) {
+    int fd = -1, ok = 0;
+    char *path = temporary_path(destination, &fd);
+    if (!path)
+        goto cleanup;
+    if (fchmod(fd, output_mode(0777)))
+        goto cleanup;
+    if (close(fd)) {
+        fd = -1;
+        goto cleanup;
+    }
+    fd = -1;
+    if (!vo4_link_linux_native(source, path, *symbols, *snapshots))
+        goto cleanup;
+    int closed = fclose(*symbols);
+    *symbols = NULL;
+    if (closed) {
+        fputs("could not close native symbol metadata\n", stderr);
+        goto cleanup;
+    }
+    if (!vo4_release_linux_snapshots(*snapshots)) {
+        *snapshots = NULL;
+        goto cleanup;
+    }
+    *snapshots = NULL;
+    if (rename(path, destination))
+        goto cleanup;
+    ok = 1;
+cleanup:
+    if (fd >= 0 && close(fd))
+        fputs("could not close native executable output\n", stderr);
+    if (*snapshots) {
+        if (!vo4_release_linux_snapshots(*snapshots))
+            ok = 0;
+        *snapshots = NULL;
+    }
+    if (path) {
+        if (!ok && unlink(path) && errno != ENOENT)
+            fprintf(stderr, "could not remove temporary native executable '%s'\n", path);
+        free(path);
+    }
+    if (!ok)
+        fputs("native executable build failed\n", stderr);
+    return ok;
+}
+

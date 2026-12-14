@@ -63,6 +63,7 @@ static void probe_free(void *pointer) {
 #define calloc probe_calloc
 #define free probe_free
 #include "native/archive/native_archive.c"
+#include "native/elf-x64/native_elf_object.c"
 #include "native/elf-x64/native_linux_shared.c"
 #undef free
 #undef calloc

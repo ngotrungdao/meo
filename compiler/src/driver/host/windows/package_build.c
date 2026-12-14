@@ -61,20 +61,8 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
                 GetLastError());
         goto cleanup;
     }
-    Package *p = package_load(&graph, root);
+    Package *p = package_prepare_build(&graph, root, update, target != NULL, locked);
     if (!p)
-        goto cleanup;
-    if (strcmp(p->manifest.kind, "application")) {
-        fprintf(stderr, "%s: standalone library builds are not supported\n", p->manifest_path);
-        goto cleanup;
-    }
-    if (!package_check_collisions(&graph))
-        goto cleanup;
-    if (update && target) {
-        fputs("targeted dependency updates are not yet supported\n", stderr);
-        goto cleanup;
-    }
-    if (!package_local_lock(&graph, p, update, locked))
         goto cleanup;
     if (update) {
         status = 0;

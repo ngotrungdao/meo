@@ -164,6 +164,26 @@ int package_check_collisions(Graph *g) {
     return 1;
 }
 
+Package *package_prepare_build(Graph *graph, const wchar_t *root, int update,
+                               int targeted_update, int locked) {
+    Package *package = package_load(graph, root);
+    if (!package)
+        return NULL;
+    if (strcmp(package->manifest.kind, "application")) {
+        fprintf(stderr, "%s: standalone library builds are not supported\n", package->manifest_path);
+        return NULL;
+    }
+    if (!package_check_collisions(graph))
+        return NULL;
+    if (update && targeted_update) {
+        fputs("targeted dependency updates are not yet supported\n", stderr);
+        return NULL;
+    }
+    if (!package_local_lock(graph, package, update, locked))
+        return NULL;
+    return package;
+}
+
 void package_free_graph(Graph *g) {
     while (g->packages) {
         Package *p = g->packages;
