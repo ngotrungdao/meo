@@ -1,0 +1,77 @@
+plugins {
+    id 'com.android.application'
+}
+
+def vo4Abi = providers.gradleProperty('vo4Abi').getOrElse('x86_64')
+def targets = ['x86_64': 'x86_64', 'arm64-v8a': 'aarch64']
+if (!targets.containsKey(vo4Abi)) {
+    throw new GradleException("Unsupported vo4Abi: ${vo4Abi}")
+}
+def generatedJni = layout.buildDirectory.dir("generated/vo4/${vo4Abi}/jniLibs")
+def outputDir = generatedJni.map { it.dir(vo4Abi) }
+
+android {
+    namespace 'org.vo4.calculator'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId 'org.vo4.calculator'
+        minSdk 35
+        targetSdk 35
+        ndk {
+            abiFilters vo4Abi
+        }
+    }
+    sourceSets.main.jniLibs.srcDir(generatedJni.get().asFile)
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+}
+
+tasks.register('buildVo4Jni', Exec) {
+    def bundleProperty = providers.gradleProperty('vo4Bundle')
+    def ndkProperty = providers.gradleProperty('vo4Ndk')
+        .orElse(providers.environmentVariable('ANDROID_NDK_HOME'))
+    inputs.file(layout.projectDirectory.file('src/main/cpp/calculator_jni.c'))
+    outputs.dir(outputDir)
+    // The external bundle can change without changing its path.
+    outputs.upToDateWhen { false }
+    doFirst {
+        if (!bundleProperty.present || !ndkProperty.present) {
+            throw new GradleException('Set -Pvo4Bundle and -Pvo4Ndk (or ANDROID_NDK_HOME)')
+        }
+        def bundle = file(bundleProperty.get())
+        def header = new File(bundle, 'calculator.h')
+        def library = new File(bundle, 'libcalculator.so')
+        if (!header.isFile() || !library.isFile()) {
+            throw new GradleException("Calculator bundle is incomplete: ${bundle}")
+        }
+        def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+        def host = os.contains('windows') ? 'windows-x86_64' :
+                   os.contains('linux') ? 'linux-x86_64' : null
+        if (host == null) {
+            throw new GradleException("Unsupported NDK host: ${os}")
+        }
+        def clang = new File(ndkProperty.get(),
+            "toolchains/llvm/prebuilt/${host}/bin/clang${os.contains('windows') ? '.exe' : ''}")
+        if (!clang.isFile()) {
+            throw new GradleException("NDK clang not found: ${clang}")
+        }
+        def destination = outputDir.get().asFile
+        destination.mkdirs()
+        commandLine clang, "--target=${targets[vo4Abi]}-linux-android35",
+            '-std=c99', '-shared', '-fPIC', '-I', bundle,
+            file('src/main/cpp/calculator_jni.c'), '-L', bundle, '-lcalculator',
+            '-o', new File(destination, 'libvo4example.so')
+    }
+    doLast {
+        copy {
+            from new File(file(bundleProperty.get()), 'libcalculator.so')
+            into outputDir
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('buildVo4Jni')
+}

@@ -1,5 +1,8 @@
 #include <stdint.h>
 #include <stdio.h>
+#ifdef VO4_TEST_HEADER
+#include VO4_TEST_HEADER
+#endif
 #ifdef _WIN32
 #include <windows.h>
 typedef HMODULE Library;
@@ -15,6 +18,9 @@ static int close_library(Library library) { return dlclose(library) == 0; }
 #endif
 
 typedef struct VoLibraryContext VoLibraryContext;
+#ifdef VO4_TEST_HEADER
+typedef uint32_t (*Version)(void);
+#endif
 typedef int32_t (*Create)(VoLibraryContext **);
 typedef int32_t (*Destroy)(VoLibraryContext *);
 typedef int32_t (*Binary)(VoLibraryContext *, int64_t, int64_t, int64_t *);
@@ -32,6 +38,13 @@ int main(int argc, char **argv) {
     Library library = open_library(argv[1]);
     if (!library)
         return 1;
+#ifdef VO4_TEST_HEADER
+    Version version = (Version)load_symbol(library, "vo4_p7_exports_abi_version");
+    if (!version || !vo4_abi_compatible(version(), vo4_p7_exports_ABI_VERSION)) {
+        fprintf(stderr, "missing or incompatible C ABI version\n");
+        return close_library(library) ? 2 : 1;
+    }
+#endif
     LOAD(Create, create, "vo4_p7_exports_context_create")
     LOAD(Destroy, destroy, "vo4_p7_exports_context_destroy")
     LOAD(Binary, add, "vo4_p7_exports_add")

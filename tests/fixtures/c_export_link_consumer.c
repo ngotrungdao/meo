@@ -16,6 +16,12 @@ int main(void) {
     size_t required = 0;
     const unsigned char embedded[] = {'a', 0, 'b'};
     const unsigned char unicode[] = {0xf0, 0x9f, 0x8c, 0x8d};
+    uint32_t version = vo4_p7_exports_abi_version();
+    if (!vo4_abi_compatible(version, vo4_p7_exports_ABI_VERSION) ||
+        !vo4_abi_compatible(UINT32_C(0x00010002), UINT32_C(0x00010001)) ||
+        vo4_abi_compatible(UINT32_C(0x00010000), UINT32_C(0x00010001)) ||
+        vo4_abi_compatible(UINT32_C(0x00020000), UINT32_C(0x00010000)))
+        return 2;
     if (vo4_p7_exports_context_create(&context) != VO4_OK ||
         vo4_p7_exports_add(context, 19, 23, &value) != VO4_OK || value != 42 ||
         vo4_p7_exports_invert(context, 0, &flag) != VO4_OK || flag != 1 ||

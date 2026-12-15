@@ -54,6 +54,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                  equal(function->name.text, emit_c_format("%scontext_destroy", prefix)) ||
                  equal(function->name.text, emit_c_format("%slast_error", prefix)) ||
                  equal(function->name.text, emit_c_format("%slast_error_message", prefix)) ||
+                 equal(function->name.text, emit_c_format("%sabi_version", prefix)) ||
                  equal(function->name.text, emit_c_format("%sbuffer_release", prefix)))) {
                 locate(function->name);
                 fail("external declaration conflicts with a C library lifecycle export");
@@ -73,6 +74,18 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 }
         }
         fputs("#include <stdint.h>\n#include <stddef.h>\n"
+              "#if defined(VO4_ABI_VERSION_MAJOR) && VO4_ABI_VERSION_MAJOR != 1\n"
+              "#error Incompatible Vo4 C ABI headers\n"
+              "#endif\n"
+              "#ifndef VO4_ABI_VERSION_MAJOR\n"
+              "#define VO4_ABI_VERSION_MAJOR 1\n"
+              "#endif\n"
+              "#ifndef VO4_C_ABI_COMPAT_DEFINED\n"
+              "#define VO4_C_ABI_COMPAT_DEFINED\n"
+              "static inline int vo4_abi_compatible(uint32_t actual, uint32_t required) {\n"
+              "    return (actual >> 16) == (required >> 16) && (actual & 0xffffu) >= (required & 0xffffu);\n"
+              "}\n"
+              "#endif\n"
               "#ifndef VO4_C_ABI_TYPES_DEFINED\n"
               "#define VO4_C_ABI_TYPES_DEFINED\n"
               "typedef struct VoLibraryContext vo4_context;\n"
@@ -83,12 +96,14 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "       VO4_FAILED, VO4_PLATFORM_ERROR, VO4_EXCEPTION, VO4_FATAL, VO4_BUFFER_TOO_SMALL };\n"
               "#endif\n"
               "#ifdef __cplusplus\nextern \"C\" {\n#endif\n", header);
-        fprintf(header, "vo4_status %scontext_create(vo4_context **result);\n"
+        fprintf(header, "#define %sABI_VERSION UINT32_C(0x00010000)\n"
+                        "uint32_t %sabi_version(void);\n"
+                        "vo4_status %scontext_create(vo4_context **result);\n"
                         "vo4_status %scontext_destroy(vo4_context *context);\n"
                         "vo4_status %slast_error(vo4_context *context, vo4_error *result);\n"
                         "vo4_status %slast_error_message(vo4_context *context, char *buffer, size_t capacity, size_t *required);\n"
                         "vo4_status %sbuffer_release(vo4_buffer *buffer);\n",
-                        prefix, prefix, prefix, prefix, prefix);
+                        prefix, prefix, prefix, prefix, prefix, prefix, prefix);
         for (Function *function = functions; function; function = function->next) {
             if (!library_export(function))
                 continue;
@@ -116,7 +131,10 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "#else\n"
           "#define VO4_LIBRARY_EXPORT __attribute__((visibility(\"default\")))\n"
           "#endif\n", output);
-    fprintf(output, "VO4_LIBRARY_EXPORT int32_t %scontext_create(VoLibraryContext **result) {\n"
+    fprintf(output, "VO4_LIBRARY_EXPORT uint32_t %sabi_version(void) {\n"
+          "    return UINT32_C(0x00010000);\n"
+          "}\n"
+          "VO4_LIBRARY_EXPORT int32_t %scontext_create(VoLibraryContext **result) {\n"
           "    return vo_library_context_create(result);\n"
           "}\n"
           "VO4_LIBRARY_EXPORT int32_t %scontext_destroy(VoLibraryContext *context) {\n"
@@ -130,7 +148,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "}\n"
           "VO4_LIBRARY_EXPORT int32_t %sbuffer_release(VoLibraryBuffer *buffer) {\n"
           "    return vo_library_buffer_release(buffer);\n"
-          "}\n", prefix, prefix, prefix, prefix, prefix);
+          "}\n", prefix, prefix, prefix, prefix, prefix, prefix);
     for (Function *function = functions; function; function = function->next) {
         if (!library_export(function))
             continue;

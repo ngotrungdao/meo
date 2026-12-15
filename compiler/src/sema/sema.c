@@ -128,7 +128,7 @@ void validate_functions(int require_main) {
             if (equal(function->name.text, "main") || equal(function->name.text, "context_create") ||
                 equal(function->name.text, "context_destroy") ||
                 equal(function->name.text, "last_error") || equal(function->name.text, "last_error_message") ||
-                equal(function->name.text, "buffer_release"))
+                equal(function->name.text, "buffer_release") || equal(function->name.text, "abi_version"))
                 fail("reserved C export name '%s'", function->name.text);
             if (function->type != VOID && function->type != INTEGER && function->type != FLOAT &&
                 function->type != FLOAT32 && function->type != BOOL && function->type != TEXT)

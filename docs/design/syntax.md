@@ -1179,7 +1179,7 @@ export "C" int64 add(int64 v_left, int64 v_right) {
 `public` is independent of `export "C"`: it controls Vo4 module visibility,
 not C exports. C export names must be portable C identifiers and must be unique
 within the package; `main`, `context_create`, and `context_destroy` are
-reserved, as are `last_error`, `last_error_message`, and `buffer_release`. Parameters support
+reserved, as are `abi_version`, `last_error`, `last_error_message`, and `buffer_release`. Parameters support
 `int64`, `float32`, `float64`, `bool`, `string`, and `NativeBuffer`; results also support
 `void`. Numeric values correspond to `int64_t`, `float`, `double`, and
 `uint8_t` in C; boolean arguments must be 0 or 1. Other managed values,
@@ -1190,6 +1190,16 @@ declarations rather than bypassing native-link verification.
 The generated header is authoritative for names and signatures. For example,
 package `calculator` exports `vo4_p10_calculator_add` and matching
 `vo4_p10_calculator_context_create` and `vo4_p10_calculator_context_destroy`.
+It also declares `vo4_p10_calculator_abi_version()` and the required version
+`vo4_p10_calculator_ABI_VERSION`. Versions encode a 16-bit major in the upper
+half and a 16-bit minor in the lower half. Before using a dynamically loaded
+library, callers should resolve the version function and compare its result
+with their header's version using `vo4_abi_compatible(actual, required)`.
+The helper accepts matching majors and an actual minor at least as large as
+required. A missing version symbol or incompatible version must be treated as
+an error. ABI versioning does not check that individual package exports are
+present or compatible. This ABI is still experimental; incompatible changes
+must increment the major, while additive compatible changes increment the minor.
 The prefix includes the package name's UTF-8 byte length; ASCII letters and
 digits remain unchanged, and each other byte is encoded as an underscore and
 two lowercase hexadecimal digits. This separates names belonging to differently

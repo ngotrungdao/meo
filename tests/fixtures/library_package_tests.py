@@ -126,7 +126,7 @@ def main():
         header = bundle / "exports.h"
         original = library.read_bytes(), header.read_bytes()
         names = {"vo4_p7_exports_" + name for name in
-                 ("context_create", "context_destroy", "last_error", "last_error_message", "buffer_release",
+                 ("abi_version", "context_create", "context_destroy", "last_error", "last_error_message", "buffer_release",
                   "add", "next", "clear", "invert", "throw_error", "divide", "greet", "echo", "fail_text",
                   "transform", "two_buffers", "fail_buffer", "call_transform", "label_buffer")}
         if windows:
@@ -139,10 +139,28 @@ def main():
         for fixture in ("c_export_consumer.c", "c_export_threads_consumer.c"):
             executable = root / (fixture + (".exe" if windows else ".out"))
             flags = [] if windows else ["-ldl", "-pthread"]
-            run([backend, "-std=c99", "-o", executable, FIXTURES / fixture, *flags])
+            version = ['-DVO4_TEST_HEADER="exports.h"'] if fixture == "c_export_consumer.c" else []
+            run([backend, "-std=c99", *version, "-I", bundle, "-o", executable, FIXTURES / fixture, *flags])
             result = run([executable, library])
             if "PASS C consumer:" not in result.stdout:
                 raise RuntimeError(f"Unexpected C consumer output: {result.stdout}{result.stderr}")
+        version_consumer = root / ("c_export_consumer.c.exe" if windows else "c_export_consumer.c.out")
+        for version in (None, 0x00020000):
+            fake = root / "fake.c"
+            fake.write_text(
+                "#include <stdint.h>\n"
+                "#ifdef _WIN32\n#define EXPORT __declspec(dllexport)\n"
+                "#else\n#define EXPORT __attribute__((visibility(\"default\")))\n#endif\n"
+                + ("EXPORT uint32_t vo4_p7_exports_abi_version(void) "
+                   f"{{ return {version}u; }}\n" if version is not None
+                   else "EXPORT int unrelated(void) { return 0; }\n"),
+                encoding="utf-8")
+            fake_library = root / ("fake.dll" if windows else "libfake.so")
+            run([backend, "-std=c99", "-shared", *([] if windows else ["-fPIC"]),
+                 "-o", fake_library, fake])
+            result = run([version_consumer, fake_library], expect=2)
+            if "missing or incompatible C ABI version" not in result.stderr:
+                raise RuntimeError(f"ABI version rejection failed: {result.stderr}")
         linked = root / ("linked.exe" if windows else "linked")
         if windows:
             shutil.copyfile(library, root / library.name)
@@ -175,6 +193,20 @@ int main(void) {
 ''', encoding="utf-8")
         run([backend, "-std=c99", "-I", bundle, "-I", other, "-o", linked, pair, library, other_library])
         run([linked])
+        incompatible = root / "incompatible.h"
+        incompatible.write_text(
+            (other / "second.h").read_text(encoding="utf-8")
+            .replace("VO4_ABI_VERSION_MAJOR != 1", "VO4_ABI_VERSION_MAJOR != 2")
+            .replace("#define VO4_ABI_VERSION_MAJOR 1", "#define VO4_ABI_VERSION_MAJOR 2"),
+            encoding="utf-8")
+        for first_header, second_header in (("exports.h", "incompatible.h"),
+                                             ("incompatible.h", "exports.h")):
+            pair.write_text(f'#include "{first_header}"\n#include "{second_header}"\n'
+                            'int main(void) { return 0; }\n', encoding="utf-8")
+            result = run([backend, "-std=c99", "-I", bundle, "-I", root, "-c", pair,
+                          "-o", root / "pair.o"], expect=1)
+            if "Incompatible Vo4 C ABI headers" not in result.stderr:
+                raise RuntimeError(f"Conflicting C ABI headers were not rejected: {result.stderr}")
 
         dependency = package("dep", 'module dep; public export "C" int64 internal() { return 7; }')
         scoped = package("scoped", 'module scoped; import dep; export "C" int64 value() '
@@ -184,7 +216,7 @@ int main(void) {
         scoped_bundle = build(scoped)
         scoped_library = scoped_bundle / ("scoped.dll" if windows else "libscoped.so")
         scoped_names = pe_exports(scoped_library) if windows else elf_exports(scoped_library)
-        if scoped_names != {"vo4_p6_scoped_context_create", "vo4_p6_scoped_context_destroy",
+        if scoped_names != {"vo4_p6_scoped_abi_version", "vo4_p6_scoped_context_create", "vo4_p6_scoped_context_destroy",
                             "vo4_p6_scoped_last_error", "vo4_p6_scoped_last_error_message", "vo4_p6_scoped_buffer_release",
                             "vo4_p6_scoped_value"}:
             raise RuntimeError(f"Dependency exports leaked into the library ABI: {scoped_names}")
@@ -192,7 +224,7 @@ int main(void) {
         unicode_bundle = build(unicode)
         unicode_library = unicode_bundle / ("mèo_test.dll" if windows else "libmèo_test.so")
         unicode_names = pe_exports(unicode_library) if windows else elf_exports(unicode_library)
-        if unicode_names != {"vo4_p9_m_c3_a8o_5ftest_context_create",
+        if unicode_names != {"vo4_p9_m_c3_a8o_5ftest_abi_version", "vo4_p9_m_c3_a8o_5ftest_context_create",
                              "vo4_p9_m_c3_a8o_5ftest_context_destroy",
                              "vo4_p9_m_c3_a8o_5ftest_last_error",
                              "vo4_p9_m_c3_a8o_5ftest_last_error_message",
@@ -262,6 +294,7 @@ sys.exit(1)
             ('export "C" NativePtr bad() { return null; }', "C export result must be"),
             ('export "C" int64 bad(NativePtr v_value) { return 1; }', "C export parameters must be"),
             ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
+            ('export "C" int64 abi_version() { return 1; }', "reserved C export name"),
             ('export "C" int64 last_error_message() { return 1; }', "reserved C export name"),
             ('export "C" void bad(NativeBuffer w_buffer) {}', "requires an s_ name"),
         ):
