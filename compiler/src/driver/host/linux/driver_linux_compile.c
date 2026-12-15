@@ -38,6 +38,10 @@ int driver_linux_compile_sources(const char **inputs, size_t count, const char *
         fputs("could not prepare compiler output\n", stderr);
         goto cleanup;
     }
+    if (!vo4_write_linux_target_preamble(files.generated)) {
+        fputs("could not write target preamble\n", stderr);
+        goto cleanup;
+    }
     if (!destination)
         destination = c_path;
     LinuxSourceOutput output = {destination, exe_path, &files.symbols, &native};

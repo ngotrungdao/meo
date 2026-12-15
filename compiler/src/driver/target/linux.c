@@ -6,7 +6,7 @@
 #include "../native/elf64/native_linux_shared.h"
 #include <string.h>
 
-#define DEFINE_LINUX_TARGET(tag, machine, arch, abi_kind, label) \
+#define DEFINE_LINUX_TARGET(tag, machine, os_kind, arch, abi_kind, label) \
 static int inspect_member_##tag(const unsigned char *data, size_t size, size_t offset, \
                                 const NativeArchiveIndex *index, size_t count, NativeSymbol *symbols) { \
     return native_inspect_elf_object_for_machine(data, size, offset, index, count, symbols, 0, machine); \
@@ -50,21 +50,35 @@ static int assembly_##tag(FILE *output, NativeSymbol *symbols, const char *prefi
     return native_write_linux_provider_assembly_for_machine(output, symbols, prefix, marker, witness, machine); \
 } \
 static const Vo4Target target_##tag = { \
-    VO4_TARGET_LINUX, arch, abi_kind, VO4_IMAGE_ELF, label, "", \
+    os_kind, arch, abi_kind, VO4_IMAGE_ELF, label, "", \
     inspect_library_##tag, inspect_object_##tag, inspect_archive_##tag, NULL, \
     mark_##tag, verify_##tag, needed_##tag, assembly_##tag \
 }
 
-DEFINE_LINUX_TARGET(x86_64, VO4_ELF_X86_64, VO4_TARGET_X86_64, VO4_ABI_SYSV_X86_64, "Linux x86-64");
-DEFINE_LINUX_TARGET(arm64, VO4_ELF_AARCH64, VO4_TARGET_ARM64, VO4_ABI_AAPCS64, "Linux ARM64");
+DEFINE_LINUX_TARGET(x86_64, VO4_ELF_X86_64, VO4_TARGET_LINUX, VO4_TARGET_X86_64, VO4_ABI_SYSV_X86_64, "Linux x86-64");
+DEFINE_LINUX_TARGET(arm64, VO4_ELF_AARCH64, VO4_TARGET_LINUX, VO4_TARGET_ARM64, VO4_ABI_AAPCS64, "Linux ARM64");
+DEFINE_LINUX_TARGET(android_x86_64, VO4_ELF_X86_64, VO4_TARGET_ANDROID, VO4_TARGET_X86_64, VO4_ABI_SYSV_X86_64, "Android API 35 x86-64");
+DEFINE_LINUX_TARGET(android_arm64, VO4_ELF_AARCH64, VO4_TARGET_ANDROID, VO4_TARGET_ARM64, VO4_ABI_AAPCS64, "Android API 35 ARM64");
 
 static const Vo4Target *selected_target;
+
+int vo4_write_linux_target_preamble(FILE *output) {
+    if (vo4_current_target()->os != VO4_TARGET_ANDROID)
+        return 1;
+    return fputs("#if !defined(__ANDROID__) || !defined(__ANDROID_API__) || __ANDROID_API__ != 35\n"
+                 "#error Android target requires an Android NDK API 35 backend\n"
+                 "#endif\n", output) != EOF;
+}
 
 int vo4_select_linux_target(const char *name) {
     if (!strcmp(name, "linux-x86_64"))
         selected_target = &target_x86_64;
     else if (!strcmp(name, "linux-arm64"))
         selected_target = &target_arm64;
+    else if (!strcmp(name, "android-x86_64"))
+        selected_target = &target_android_x86_64;
+    else if (!strcmp(name, "android-arm64"))
+        selected_target = &target_android_arm64;
     else
         return 0;
     return 1;

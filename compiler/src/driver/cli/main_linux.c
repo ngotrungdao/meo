@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: vo4c build [--target linux-x86_64|linux-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                fputs("usage: vo4c build [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
                       "       vo4c update [dependency.path]\n", stderr);
                 return 2;
             }
@@ -91,7 +91,7 @@ int main(int argc, char **argv) {
                                           libraries, library_count, destination, emit_only, disabled);
     goto cleanup;
 usage:
-    fputs("usage: vo4c [--target linux-x86_64|linux-arm64] [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    fputs("usage: vo4c [--target linux-x86_64|linux-arm64|android-x86_64|android-arm64] [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
     free(libraries);

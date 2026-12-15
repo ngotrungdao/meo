@@ -445,6 +445,18 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         fputs("could not construct native final-link command\n", stderr);
         goto cleanup;
     }
+    /* NDK LLD defaults to Android RELR, which the origin verifier cannot inspect. */
+    if (target->os == VO4_TARGET_ANDROID) {
+        size_t count = 0;
+        while (count < argument_capacity && arguments[count])
+            ++count;
+        if (count + 1 >= argument_capacity) {
+            fputs("could not construct Android relocation option\n", stderr);
+            goto cleanup;
+        }
+        arguments[count] = "-Wl,--pack-dyn-relocs=none";
+        arguments[count + 1] = NULL;
+    }
     int final_inputs[] = {marked_fd, witness_fd};
     if (run_backend(arguments, final_inputs, 2, snapshots, NULL) != 1 || !read_file(output, &data, &size) ||
         !target->verify_static_providers(data, size, marker, symbol_count)) {

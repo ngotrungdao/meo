@@ -37,18 +37,51 @@ static mode_t output_mode(mode_t desired) {
     return desired & ~mask;
 }
 
-static int matches_target_executable(const char *path, Vo4TargetArchitecture architecture) {
+static int matches_android_interpreter(FILE *file, const unsigned char header[64]) {
+    static const char interpreter[] = "/system/bin/linker64";
+    struct stat info;
+    if (header[6] != 1 || fstat(fileno(file), &info) || info.st_size < 0 ||
+        native_u16(header + 52) < 64)
+        return 0;
+    uint64_t size = (uint64_t)info.st_size, offset = native_u64(header + 32);
+    uint16_t stride = native_u16(header + 54), count = native_u16(header + 56);
+    if (stride < 56 || !count || offset > size || (uint64_t)count > (size - offset) / stride)
+        return 0;
+    unsigned matches = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned char program[56];
+        uint64_t position = offset + (uint64_t)i * stride;
+        if (fseeko(file, (off_t)position, SEEK_SET) || fread(program, 1, sizeof(program), file) != sizeof(program))
+            return 0;
+        if (native_u32(program) != 3)
+            continue;
+        uint64_t start = native_u64(program + 8), length = native_u64(program + 32);
+        char value[sizeof(interpreter)];
+        if (++matches != 1 || length != sizeof(interpreter) || start > size ||
+            length > size - start || fseeko(file, (off_t)start, SEEK_SET) ||
+            fread(value, 1, sizeof(value), file) != sizeof(value) ||
+            memcmp(value, interpreter, sizeof(value)))
+            return 0;
+    }
+    return matches == 1;
+}
+
+static int matches_target_executable(const char *path, const Vo4Target *target) {
+    Vo4TargetArchitecture architecture = target->architecture;
     if (architecture != VO4_TARGET_ARM64 && architecture != VO4_TARGET_X86_64)
         return 0;
-    unsigned char header[20];
+    unsigned char header[64];
     FILE *file = fopen(path, "rb");
     if (!file)
         return 0;
-    int ok = fread(header, 1, sizeof(header), file) == sizeof(header) &&
+    size_t header_size = target->os == VO4_TARGET_ANDROID ? sizeof(header) : 20;
+    int ok = fread(header, 1, header_size, file) == header_size &&
              !memcmp(header, "\177ELF", 4) && header[4] == 2 && header[5] == 1 &&
              (native_u16(header + 16) == 2 || native_u16(header + 16) == 3) &&
              native_u16(header + 18) == (architecture == VO4_TARGET_ARM64
                                          ? VO4_ELF_AARCH64 : VO4_ELF_X86_64);
+    if (ok && target->os == VO4_TARGET_ANDROID)
+        ok = matches_android_interpreter(file, header);
     if (fclose(file))
         ok = 0;
     return ok;
@@ -134,8 +167,9 @@ int driver_linux_build_executable(const char *source, const char *destination) {
         goto cleanup;
     }
     const Vo4Target *target = vo4_current_target();
-    if (!matches_target_executable(path, target->architecture)) {
-        fprintf(stderr, "C backend did not produce a %s executable\n", target->description);
+    if (!matches_target_executable(path, target)) {
+        fprintf(stderr, "C backend did not produce %s %s executable\n",
+                target->os == VO4_TARGET_ANDROID ? "an" : "a", target->description);
         goto cleanup;
     }
     if (rename(path, destination))
@@ -167,6 +201,11 @@ int driver_linux_build_native_executable(const char *source, const char *destina
     fd = -1;
     if (!vo4_link_linux_native(source, path, *symbols, *snapshots))
         goto cleanup;
+    const Vo4Target *target = vo4_current_target();
+    if (target->os == VO4_TARGET_ANDROID && !matches_target_executable(path, target)) {
+        fprintf(stderr, "C backend did not produce an %s executable\n", target->description);
+        goto cleanup;
+    }
     int closed = fclose(*symbols);
     *symbols = NULL;
     if (closed) {

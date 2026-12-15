@@ -2,6 +2,7 @@
 #include "../../common/package_build_internal.h"
 #include "native_linux_link.h"
 #include "package_linux.h"
+#include "../../target/target.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -44,6 +45,10 @@ static int prepare_package_output(PackageBuild *build) {
         return 0;
     }
     host->fd = -1;
+    if (!vo4_write_linux_target_preamble(build->generated)) {
+        fputs("cannot write target preamble\n", stderr);
+        return 0;
+    }
     build->declarations = tmpfile();
     build->symbols = tmpfile();
     if (!build->declarations || !build->symbols ||

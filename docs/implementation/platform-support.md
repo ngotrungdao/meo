@@ -12,12 +12,37 @@ target sysroot are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. An experimental
 Linux driver is available, but does not establish full Linux support.
 
-## Android feasibility
+## Experimental Android targets
 
-Android is not a supported target. Its NDK uses Clang with an Android target
+Android is not a production-supported target. The Linux-hosted experimental
+driver accepts `--target android-x86_64` and `--target android-arm64` for
+source and local application package builds. Set `VO4_TCC` to the corresponding
+Linux NDK wrapper `x86_64-linux-android35-clang` or
+`aarch64-linux-android35-clang`. API 35 is currently required. The driver
+checks the generated executable's architecture and Android interpreter, and
+rejects an incompatible backend without replacing the existing executable.
+These outputs are standalone Android executables, not reusable shared
+libraries or APKs.
+
+The NDK uses Clang with an Android target
 triple and minimum API level; Android's ARM64 ABI uses ELF but reserves register
 x18. See the [NDK toolchain guide](https://developer.android.com/ndk/guides/other_build_systems)
 and [ABI reference](https://developer.android.com/ndk/guides/abis).
+
+The experimental driver builds both architectures with static and shared
+native providers; source and package executables have run on an x86-64
+emulator. Provider-linked executables disable the NDK's default packed
+dynamic relocations so the existing origin verifier can inspect them.
+Shared providers still use normal dynamic-loader resolution and must be
+deployed separately; validation does not prevent runtime interposition.
+Run the driver tests on a Linux host with:
+
+```sh
+python3 tests/harness/run_android_driver_tests.py --compiler /path/to/vo4c --ndk /path/to/linux-ndk
+```
+
+Add `--adb /path/to/adb --serial DEVICE` to execute target binaries on a
+connected Android device or emulator.
 
 The Android feasibility workflow has compiled generated C with the NDK for
 API 35 ARM64 and x86-64, including static and shared C providers. An x86-64
@@ -30,8 +55,8 @@ The same app also passed with an ARM64 library through the emulator's native
 translation bridge. This is translated execution on an x86-64 Android OS, not
 an ARM64 device or an ARM64 operating system. This wrapper
 calls the generated executable entry point once; it is not a Vo4 C export or a
-supported reusable library interface. Neither probe establishes Android target
-support or native ARM64 device behavior.
+supported reusable library interface. Neither probe establishes production
+Android support or native ARM64 device behavior.
 
 The existing Linux driver seals snapshots with `memfd_create` and passes
 `/proc/self/fd` paths to its linker; these are host-side requirements and must
@@ -39,7 +64,7 @@ be evaluated independently for each future compiler host. Generated Linux
 process code for non-Android Linux requires `posix_spawn_file_actions_addclosefrom_np`
 and reports a platform error if unavailable. Android API levels, app sandbox and
 linker behavior, executable and shared-library packaging, native-provider
-verification, and cleanup need separate tests before selecting an Android target.
+verification, and cleanup need further testing across Android devices.
 
 Android's `POSIX_SPAWN_CLOEXEC_DEFAULT` is not a drop-in replacement for the
 existing isolation contract: Bionic's fallback on kernels without

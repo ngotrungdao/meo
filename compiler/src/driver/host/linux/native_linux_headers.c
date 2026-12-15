@@ -171,7 +171,8 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
     if (!source || !object || !diagnostics)
         goto io_error;
     file = fopen(source, "wb");
-    if (!file || fputs("#include <stdint.h>\n#include <stddef.h>\n", file) == EOF ||
+    if (!file || !vo4_write_linux_target_preamble(file) ||
+        fputs("#include <stdint.h>\n#include <stddef.h>\n", file) == EOF ||
         !copy_stream(declarations, file) || !write_headers(file, headers) || !finish_source(&file))
         goto io_error;
     if (!run_compile(source, object, 1, NULL, &status) || status) {

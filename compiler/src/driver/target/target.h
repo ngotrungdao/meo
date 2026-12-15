@@ -11,7 +11,8 @@ typedef struct {
 
 typedef enum {
     VO4_TARGET_WINDOWS,
-    VO4_TARGET_LINUX
+    VO4_TARGET_LINUX,
+    VO4_TARGET_ANDROID
 } Vo4TargetOS;
 
 typedef enum {
@@ -57,5 +58,6 @@ typedef struct {
 
 const Vo4Target *vo4_current_target(void);
 int vo4_select_linux_target(const char *name);
+int vo4_write_linux_target_preamble(FILE *output);
 
 #endif
