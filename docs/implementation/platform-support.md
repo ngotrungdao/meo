@@ -30,9 +30,15 @@ TinyCC object and TinyCC rejected the Clang object. On both architectures, a
 separate scalar probe reproduced this: TinyCC produced ELF objects, while
 Clang produced Mach-O objects. A separate scalar test using Mach-O shared
 libraries passed across TinyCC and Apple Clang in both directions on both
-architectures. This does not establish general shared-library or struct ABI
-compatibility. The initial workflow dispatch was cancelled because its
-`macos-14` runner was no longer supported.
+architectures. On Intel, the shared-library mixed `int64_t`/`double` struct
+probe failed across the two compilers in both directions; both same-compiler
+combinations passed. The same shared struct probe passed all four compiler
+pairings on Apple Silicon. On both architectures, a separate C-only pointer
+bridge around the mixed struct call passed both cross-compiler shared-library
+directions, including aliased pointers. These checks do not establish Vo4 struct
+interop, general shared-library compatibility, or Apple ABI compatibility. The
+initial workflow dispatch was cancelled because its `macos-14` runner was
+no longer supported.
 
 ## Linux x86-64 C struct ABI probe
 

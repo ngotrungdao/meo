@@ -1,0 +1,244 @@
+#define _XOPEN_SOURCE 700
+#include "compiler.h"
+#include "../common/source_build.h"
+#include "../host/linux/driver_linux_sources.h"
+#include "../host/linux/driver_linux_temp.h"
+#include <errno.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+typedef struct {
+    const char *destination;
+    const char *executable;
+} MacOutput;
+
+static char *with_extension(const char *path, const char *extension) {
+    size_t base = strlen(path) - 4, suffix = strlen(extension);
+    if (base > SIZE_MAX - suffix - 1)
+        return NULL;
+    char *result = malloc(base + suffix + 1);
+    if (result) {
+        memcpy(result, path, base);
+        memcpy(result + base, extension, suffix + 1);
+    }
+    return result;
+}
+
+static char *temporary_path(const char *destination, int *fd) {
+    static const char suffix[] = ".vo4-XXXXXX";
+    size_t length = strlen(destination);
+    if (length > SIZE_MAX - sizeof(suffix))
+        return NULL;
+    char *path = malloc(length + sizeof(suffix));
+    if (!path)
+        return NULL;
+    memcpy(path, destination, length);
+    memcpy(path + length, suffix, sizeof(suffix));
+    *fd = mkstemp(path);
+    if (*fd < 0) {
+        free(path);
+        return NULL;
+    }
+    return path;
+}
+
+static mode_t output_mode(mode_t desired) {
+    mode_t mask = umask(0);
+    umask(mask);
+    return desired & ~mask;
+}
+
+static int remove_temporary(const char *path) {
+    if (unlink(path) && errno != ENOENT) {
+        fprintf(stderr, "could not remove temporary output '%s': %s\n", path, strerror(errno));
+        return 0;
+    }
+    return 1;
+}
+
+static int reject_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+    (void)context;
+    (void)generated;
+    if (fflush(declarations) || fseek(declarations, 0, SEEK_END) ||
+        fflush(symbols) || fseek(symbols, 0, SEEK_END)) {
+        fputs("could not inspect native declarations\n", stderr);
+        return 0;
+    }
+    long declaration_size = ftell(declarations), symbol_size = ftell(symbols);
+    if (declaration_size < 0 || symbol_size < 0) {
+        fputs("could not inspect native declarations\n", stderr);
+        return 0;
+    }
+    if (declaration_size || symbol_size) {
+        fputs("native interoperability is not yet supported by the macOS driver\n", stderr);
+        return 0;
+    }
+    return 1;
+}
+
+static int save_generated(void *context, FILE *generated) {
+    MacOutput *output = context;
+    int fd = -1, ok = 0;
+    char *path = temporary_path(output->destination, &fd);
+    FILE *file = path ? fdopen(fd, "wb") : NULL;
+    if (!file) {
+        if (fd >= 0 && close(fd))
+            fputs("could not close temporary C output\n", stderr);
+        goto cleanup;
+    }
+    char buffer[8192];
+    size_t count;
+    int copied = !fflush(generated) && !fseek(generated, 0, SEEK_SET);
+    while (copied && (count = fread(buffer, 1, sizeof(buffer), generated)) != 0)
+        if (fwrite(buffer, 1, count, file) != count)
+            copied = 0;
+    ok = copied && !ferror(generated) && !ferror(file) && !fchmod(fd, output_mode(0666));
+    if (fclose(file))
+        ok = 0;
+    if (ok && rename(path, output->destination))
+        ok = 0;
+cleanup:
+    if (path) {
+        if (!ok && !remove_temporary(path))
+            ok = 0;
+        free(path);
+    }
+    if (!ok)
+        fprintf(stderr, "could not save generated C file '%s'\n", output->destination);
+    return ok;
+}
+
+static int is_native_executable(const char *path) {
+#if defined(__aarch64__) || defined(__arm64__)
+    const unsigned char cpu[4] = {0x0c, 0, 0, 1};
+#elif defined(__x86_64__)
+    const unsigned char cpu[4] = {0x07, 0, 0, 1};
+#else
+    return 0;
+#endif
+    const unsigned char magic[4] = {0xcf, 0xfa, 0xed, 0xfe};
+    const unsigned char executable[4] = {2, 0, 0, 0};
+    unsigned char header[16];
+    FILE *file = fopen(path, "rb");
+    int ok = file && fread(header, 1, sizeof(header), file) == sizeof(header) &&
+             !memcmp(header, magic, 4) && !memcmp(header + 4, cpu, 4) &&
+             !memcmp(header + 12, executable, 4);
+    if (file && fclose(file))
+        ok = 0;
+    return ok;
+}
+
+static int build_executable(void *context) {
+    MacOutput *output = context;
+    const char *backend = getenv("VO4_TCC");
+    if (!backend || !*backend)
+        backend = "tcc";
+    int fd = -1, ok = 0, status;
+    char *path = temporary_path(output->executable, &fd);
+    if (!path)
+        goto cleanup;
+    if (fchmod(fd, output_mode(0777))) {
+        if (close(fd))
+            fputs("could not close temporary executable\n", stderr);
+        goto cleanup;
+    }
+    if (close(fd))
+        goto cleanup;
+    pid_t child = fork();
+    if (child < 0)
+        goto cleanup;
+    if (!child) {
+        execlp(backend, backend, "-std=c99", "-o", path, output->destination, "-lm", (char *)NULL);
+        fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
+        _exit(127);
+    }
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status))
+        goto cleanup;
+    if (!is_native_executable(path)) {
+        fputs("C backend did not produce a native macOS executable\n", stderr);
+        goto cleanup;
+    }
+    if (rename(path, output->executable))
+        goto cleanup;
+    ok = 1;
+cleanup:
+    if (path) {
+        if (!ok && !remove_temporary(path))
+            ok = 0;
+        free(path);
+    }
+    if (!ok)
+        fputs("TinyCC failed to build the executable; generated C was retained\n", stderr);
+    return ok;
+}
+
+int main(int argc, char **argv) {
+    int emit_only = 0, count = 0, status = 1;
+    unsigned disabled = 0;
+    const char **inputs = calloc((size_t)argc, sizeof(*inputs));
+    const char *destination = NULL;
+    Vo4Source *sources = NULL;
+    LinuxProjectSources project = {0};
+    LinuxSourceFiles files = {0};
+    char *c_path = NULL, *exe_path = NULL;
+    if (!inputs) {
+        fputs("could not allocate compiler arguments\n", stderr);
+        goto cleanup;
+    }
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--emit-c") && !emit_only)
+            emit_only = 1;
+        else if (!strcmp(argv[i], "--no-weak-sets") && !(disabled & VO4_DISABLE_WEAK_SETS))
+            disabled |= VO4_DISABLE_WEAK_SETS;
+        else if (!strcmp(argv[i], "--no-weak-map-keys") && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
+            disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
+        else if (argv[i][0] == '-')
+            goto usage;
+        else
+            inputs[count++] = argv[i];
+    }
+    if (emit_only && count > 1 && driver_linux_has_extension(inputs[count - 1], ".c"))
+        destination = inputs[--count];
+    if (!count)
+        goto usage;
+    for (int i = 0; i < count; ++i)
+        if (!driver_linux_has_extension(inputs[i], ".vo4"))
+            goto usage;
+    if (!driver_linux_prepare_sources(inputs, (size_t)count, &sources, &project))
+        goto cleanup;
+    c_path = with_extension(inputs[0], ".c");
+    exe_path = emit_only ? NULL : with_extension(inputs[0], "");
+    if (!project.root || !c_path || (!emit_only && !exe_path) || !driver_linux_open_source_files(&files)) {
+        fputs("could not prepare compiler output\n", stderr);
+        goto cleanup;
+    }
+    MacOutput output = {destination ? destination : c_path, exe_path};
+    Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
+                            emit_only, disabled, driver_linux_load_module, &project, reject_native, NULL,
+                            save_generated, build_executable, &output};
+    if (driver_run_source_build(&build))
+        status = 0;
+    goto cleanup;
+usage:
+    fputs("usage: vo4c [--emit-c] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    status = 2;
+cleanup:
+    if (!driver_linux_close_source_files(&files))
+        status = 1;
+    if (sources)
+        driver_linux_release_sources(sources, (size_t)count);
+    driver_linux_release_project_sources(&project);
+    free(exe_path);
+    free(c_path);
+    free(inputs);
+    return status;
+}

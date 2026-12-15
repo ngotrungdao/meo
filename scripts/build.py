@@ -110,14 +110,48 @@ def build_linux(tcc, output):
         os.replace(built, output)
 
 
+def build_macos(tcc, output):
+    tcc = tcc.resolve()
+    output = output.parent.resolve() / output.name
+    if not tcc.is_file() or not os.access(tcc, os.X_OK):
+        raise RuntimeError(f"macOS TinyCC is not executable: {tcc}")
+    if output == tcc:
+        raise RuntimeError("macOS compiler output cannot replace TinyCC")
+    if any(output == directory or directory in output.parents
+           for directory in (ROOT / "dist", ROOT / "tiny")):
+        raise RuntimeError("macOS output must be outside the Windows dist and tiny directories")
+    if not output.parent.is_dir():
+        raise RuntimeError(f"Output directory does not exist: {output.parent}")
+    compiler = ROOT / "compiler" / "src"
+    units = [compiler / "driver" / "cli" / "main_macos.c", compiler / "compiler.c"]
+    units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
+    units += [compiler.joinpath("driver", *parts) for parts in (
+        ("common", "source_build.c"), ("host", "linux", "driver_linux_sources.c"),
+        ("host", "linux", "driver_linux_temp.c"),
+    )]
+    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime"]
+    with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
+        built = Path(directory) / "vo4c"
+        command = [str(tcc), "-std=c99", "-Wall", "-o", str(built)]
+        for include in includes:
+            command.extend(["-I", str(include)])
+        command.extend(str(unit) for unit in units)
+        command.append("-lm")
+        subprocess.run(command, cwd=ROOT, check=True)
+        os.replace(built, output)
+
+
 if __name__ == "__main__":
     try:
-        if sys.platform.startswith("linux"):
+        if sys.platform.startswith("linux") or sys.platform == "darwin":
             parser = argparse.ArgumentParser(description=__doc__)
-            parser.add_argument("--tcc", type=Path, required=True, help="Path to a separate Linux TinyCC")
-            parser.add_argument("--output", type=Path, required=True, help="Path for the Linux compiler")
+            parser.add_argument("--tcc", type=Path, required=True, help="Path to a separate TinyCC")
+            parser.add_argument("--output", type=Path, required=True, help="Path for the compiler")
             args = parser.parse_args()
-            build_linux(args.tcc, args.output)
+            if sys.platform == "darwin":
+                build_macos(args.tcc, args.output)
+            else:
+                build_linux(args.tcc, args.output)
         else:
             if len(sys.argv) != 1:
                 raise RuntimeError("The Windows build does not accept arguments")
