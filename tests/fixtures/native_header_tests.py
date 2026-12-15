@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, windows_clang_environment
 
 
 CASES = (
@@ -30,7 +30,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path)
+    parser.add_argument("--sysroot", type=Path)
     args = parser.parse_args()
+    if bool(args.clang) != bool(args.sysroot):
+        parser.error("--clang and --sysroot must be supplied together")
+    if args.clang and os.name != "nt":
+        parser.error("--clang command tests require Windows")
     compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-header-tests-") as directory:
         root = Path(directory)
@@ -66,12 +72,56 @@ def main():
             status, text = run_command(
                 [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
                  "-o", toolchain_probe, repository / "tests" / "fixtures" / "windows_toolchain_probe.c",
-                 repository / "compiler" / "src" / "driver" / "toolchain" / "tcc_windows.c"], root)
+                 repository / "compiler" / "src" / "driver" / "toolchain" / "tcc_windows.c",
+                 repository / "compiler" / "src" / "driver" / "toolchain" / "clang_windows.c"], root)
             if status:
                 raise RuntimeError(f"Could not build Windows toolchain probe: {text}")
             status, text = run_command([toolchain_probe], root)
             if status:
                 raise RuntimeError(f"Windows toolchain probe failed: {text}")
+            if args.clang:
+                clang = args.clang.resolve()
+                clang_env = windows_clang_environment(clang)
+                clang_dir = root / "clang \u5934"
+                clang_dir.mkdir()
+                clang_source = clang_dir / "input.c"
+                clang_source.write_text("#include <stdint.h>\nint main(void) { return 0; }\n", encoding="utf-8")
+                clang_env.update(VO4_TEST_CLANG=str(clang), VO4_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
+                                 VO4_TEST_SYSROOT=str(args.sysroot.resolve()), VO4_TEST_SOURCE=str(clang_source),
+                                 VO4_TEST_OBJECT=str(clang_dir / "output.o"),
+                                 VO4_TEST_EXECUTABLE=str(clang_dir / "output.exe"))
+                hostile_include = root / "hostile-include"
+                hostile_include.mkdir()
+                (hostile_include / "stdint.h").write_text("#error hostile CPATH was used\n", encoding="utf-8")
+                clang_env["CPATH"] = str(hostile_include)
+                status, text = run_command(
+                    [clang, "--no-default-config", "--target=x86_64-w64-windows-gnu",
+                     f"--sysroot={args.sysroot.resolve()}", "-c", clang_source,
+                     "-o", clang_dir / "unisolated.o"], root, clang_env)
+                if status == 0 or "hostile CPATH was used" not in text:
+                    raise RuntimeError(f"Clang CPATH isolation test is not effective: {text}")
+                clang_env["LIBRARY_PATH"] = str(root / "hostile-library-path")
+                status, text = run_command(
+                    [clang, "--no-default-config", "--target=x86_64-w64-windows-gnu",
+                     f"--sysroot={args.sysroot.resolve()}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
+                     "-rtlib=libgcc", "-static", "-###", clang_source, "-o", clang_dir / "unisolated.exe"],
+                    root, clang_env)
+                if status or "hostile-library-path" not in text:
+                    raise RuntimeError(f"Clang LIBRARY_PATH isolation test is not effective: {text}")
+                status, text = run_command([toolchain_probe, "--run-clang"], root, clang_env)
+                if status:
+                    raise RuntimeError(f"Clang toolchain execution probe failed: {text}")
+                missing_system_root = {key: value for key, value in clang_env.items()
+                                       if key.upper() != "SYSTEMROOT"}
+                status, text = run_command([toolchain_probe, "--run-clang"], root, missing_system_root)
+                if status == 0 or "could not prepare isolated Clang environment" not in text:
+                    raise RuntimeError(f"Missing SystemRoot was not rejected: {text}")
+                clang_exe = clang_dir / "output.exe"
+                previous = clang_exe.read_bytes()
+                clang_source.write_text("int main( {\n", encoding="utf-8")
+                status, text = run_command([toolchain_probe, "--run-clang"], root, clang_env)
+                if status == 0 or clang_exe.read_bytes() != previous:
+                    raise RuntimeError(f"Clang compile failure did not preserve the executable: {text}")
             temp_probe = root / "source-temp-probe.exe"
             status, text = run_command(
                 [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",

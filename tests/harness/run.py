@@ -96,7 +96,7 @@ def main():
             for name in ("native_header", "native_library", "native_pointer", "native_buffer", "native_integer",
                          "native_resource", "native_string", "utf8_streaming"):
                 arguments = ["--compiler", compiler, "--tcc", tcc]
-                if name == "native_library" and args.clang:
+                if name in ("native_header", "native_library") and args.clang:
                     arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
                 python(FIXTURES / (name + "_tests.py"), *arguments)
             python(FIXTURES / "flags_tests.py", "--compiler", compiler)

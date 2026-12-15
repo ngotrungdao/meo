@@ -105,6 +105,27 @@ static int coff_archive_sections_safe(const CoffObject *object) {
     return 1;
 }
 
+static int coff_function_definition(const CoffObject *object, const CoffSymbol *symbol) {
+    if (symbol->storage != 2 || symbol->section <= 0)
+        return 0;
+    const unsigned char *section = object->data + 20 + (size_t)(symbol->section - 1) * 40;
+    unsigned flags = native_u32(section + 36);
+    return native_u32(section + 20) && (symbol->type & 0x30) == 0x20 && (flags & 0x20) &&
+           (flags & 0x20000000u) && symbol->value < native_u32(section + 16);
+}
+
+static int coff_primary_function(const CoffObject *object, uint32_t position) {
+    for (uint32_t i = 0; i < object->count;) {
+        CoffSymbol entry;
+        if (!coff_symbol(object, i, &entry))
+            return 0;
+        if (i == position)
+            return coff_function_definition(object, &entry);
+        i += 1 + entry.auxiliary;
+    }
+    return 0;
+}
+
 int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSymbol *symbols) {
     CoffObject object;
     if (!coff_open(&object, data, size))
@@ -142,19 +163,23 @@ int native_inspect_coff_archive_member(const unsigned char *data, size_t size, s
         CoffSymbol entry;
         if (!coff_symbol(&object, i, &entry))
             return 0;
+        uint32_t position = i;
         i += 1 + entry.auxiliary;
-        if (entry.storage != 2 || (!entry.section && !entry.value) ||
-            !native_matches_symbol(symbols, entry.name))
-            continue;
-        int function = 0;
-        if (entry.section > 0) {
-            const unsigned char *section = data + 20 + (size_t)(entry.section - 1) * 40;
-            unsigned flags = native_u32(section + 36);
-            function = native_u32(section + 20) && (entry.type & 0x30) == 0x20 && (flags & 0x20) &&
-                       (flags & 0x20000000u) && entry.value < native_u32(section + 16);
+        if (entry.storage == 105 && native_matches_symbol(symbols, entry.name)) {
+            const unsigned char *auxiliary = data + object.offset + (size_t)(position + 1) * 18;
+            if (entry.section || entry.value || entry.auxiliary != 1 ||
+                native_u32(auxiliary + 4) != 3 ||
+                !coff_primary_function(&object, native_u32(auxiliary))) {
+                fprintf(stderr, "native symbol '%s' has an unsupported COFF weak alias\n", entry.name);
+                return 0;
+            }
+        } else {
+            if (entry.storage != 2 || (!entry.section && !entry.value) ||
+                !native_matches_symbol(symbols, entry.name))
+                continue;
+            if (!coff_function_definition(&object, &entry))
+                return native_record_definition(symbols, entry.name, 0);
         }
-        if (!function)
-            return native_record_definition(symbols, entry.name, 0);
         if (!native_archive_indexed(index, index_count, entry.name, member)) {
             fprintf(stderr, "native archive index does not expose '%s'\n", entry.name);
             return 0;

@@ -40,6 +40,7 @@ def build():
         ("host", "windows", "driver_compile.c"),
         ("host", "windows", "driver_windows_temp.c"),
         ("host", "windows", "native_headers.c"), ("toolchain", "tcc_windows.c"),
+        ("toolchain", "clang_windows.c"),
         ("target", "windows_x64.c"),
         ("common", "native_symbols.c"), ("common", "source_build.c"),
         ("native", "elf64", "native_header_object.c"), ("host", "windows", "native_libraries.c"),

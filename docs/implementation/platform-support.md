@@ -15,9 +15,13 @@ Linux and macOS drivers do not establish full platform support.
 The LLVM migration is in progress. Windows native-header object inspection can
 recognize x86-64 COFF declarations as well as the current TinyCC ELF objects.
 A separately tested COFF archive inspector handles GNU and Microsoft linker
-indexes and rejects embedded linker directives, but is not yet connected to
-the production target. This does not establish COFF native-library linking
-support. TinyCC remains the current backend until the replacement is validated.
+indexes, counts supported weak function aliases as providers, and rejects
+embedded linker directives. Windows Clang command construction has been tested
+with bundled LLD and a MinGW sysroot, including paths with spaces and Unicode.
+A test-only isolated child environment excludes compiler search-path variables.
+These pieces are not yet connected to the production target. This does not establish
+COFF native-library linking support. TinyCC remains the current backend until
+the replacement is validated.
 
 ## macOS TinyCC feasibility probe
 

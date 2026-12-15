@@ -54,7 +54,7 @@ To exercise generated runtime code with a Windows Clang/LLD and MinGW sysroot:
 python .\tests\harness\run.py --clang C:\path\to\llvm\bin\clang.exe --sysroot C:\path\to\mingw --test-case weak_returns static_collections
 ```
 
-This selects Clang for the runtime cases; the Vo4 driver and other test probes still use the current TinyCC backend. An unfiltered run also checks Clang-produced COFF archives against the inspector and LLD.
+This selects Clang for the runtime cases; the Vo4 driver and other test probes still use the current TinyCC backend. An unfiltered run also checks Clang command construction and COFF archives against LLD.
 Most fixtures and individual test suites are under `tests\fixtures`; weak-return fixtures are under `tests\runtime\weak_returns`, and weak-reference lifetime and cleanup fixtures are under `tests\runtime\weak_lifetime`.
 
 The ASan lane enables `VO4_RUNTIME_VALIDATE`, which checks weak-reference counts against live weak locals, inherited object fields, and weak collection entries at stable statement boundaries. These debug checks and their type visitors are excluded from normal generated executables.

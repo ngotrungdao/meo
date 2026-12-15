@@ -64,6 +64,16 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
         struct.pack_into("<I", data, 56, 0x600000A0)
         return bytes(data)
 
+    def weak_alias(target=2):
+        data = bytearray(object_file())
+        data[79:79] = bytes(36)
+        struct.pack_into("<I", data, 12, 3)
+        struct.pack_into("<IhHBB", data, 69, 0, 0, 0, 105, 1)
+        struct.pack_into("<II", data, 79, target, 3)
+        data[97:102] = b".weak"
+        struct.pack_into("<IhHBB", data, 105, 0, 1, 0x20, 2, 0)
+        return bytes(data)
+
     def member(name, content):
         header = (f"{name:<16}{'0':<12}{'0':<6}{'0':<6}{'0':<8}{len(content):<10}`\n").encode("ascii")
         return header + content + (b"\n" if len(content) & 1 else b"")
@@ -105,6 +115,10 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
         ("long-ordinary-section", archive(section_object(b".allowed", long_name=True)), True),
         ("uninitialized-data", archive(uninitialized_object()), True),
         ("uninitialized-function", archive(uninitialized_function()), False),
+        ("weak-function-provider", archive(weak_alias()), True),
+        ("weak-alias-to-auxiliary", archive(weak_alias(target=1)), False),
+        ("weak-alias-out-of-range", archive(weak_alias(target=3)), False),
+        ("weak-alias-not-indexed", archive(weak_alias(), index_name=b"bar"), False),
         ("linker-directives", archive(section_object(b".drectve")), False),
         ("long-linker-directives", archive(section_object(b".drectve", long_name=True)), False),
         ("coff-two-indexes", coff_archive(), True),
@@ -170,6 +184,50 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
                 status, text = run_command([executable], root)
                 if status:
                     raise RuntimeError(f"Real COFF archive executable failed: {text}")
+
+        source.write_text("__attribute__((weak)) int foo(void) { return 99; } "
+                          "int force(void) { return 7; }", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile COFF weak alias fixture: {text}")
+        path = root / "real-coff-weak-alias.a"
+        path.write_bytes(archive(obj.read_bytes()))
+        status, text = run_command([probe, path, "foo"], root)
+        if status:
+            raise RuntimeError(f"Clang COFF weak provider was not recognized: {text}")
+        status, text = run_command([probe, path, "foo", "no-provider"], root)
+        if status == 0:
+            raise RuntimeError(f"Clang COFF weak alias was ignored as a provider: {text}")
+        provider_probe = root / "coff-provider-probe.exe"
+        status, text = run_command(
+            [tcc, "-std=c99", "-I", driver, "-o", provider_probe,
+             FIXTURES / "windows_coff_provider_probe.c", driver / "host" / "windows" / "native_libraries.c",
+             driver / "native" / "pe-x64" / "native_pe.c", driver / "native" / "archive" / "native_archive.c",
+             driver / "common" / "native_symbols.c"], root)
+        if status:
+            raise RuntimeError(f"Could not build COFF provider accounting probe: {text}")
+        symbols = root / "coff-symbols.txt"
+        symbols.write_bytes(b"foo 0 1\n")
+        provider_env = dict(os.environ)
+        provider_env.update(VO4_TEST_COFF_FIRST=str(path), VO4_TEST_COFF_SYMBOLS=str(symbols))
+        provider_env.pop("VO4_TEST_COFF_SECOND", None)
+        status, text = run_command([provider_probe], root, provider_env)
+        if status:
+            raise RuntimeError(f"Single weak COFF provider was not accepted: {text}")
+        provider_env["VO4_TEST_COFF_SECOND"] = str(root / "real-coff-uninitialized-data.lib")
+        status, text = run_command([provider_probe], root, provider_env)
+        if status == 0 or "multiple explicitly supplied native libraries provide 'foo'" not in text:
+            raise RuntimeError(f"Conflicting weak COFF provider was not rejected: {text}")
+        main, executable = root / "coff-weak-main.c", root / "coff-weak-main.exe"
+        main.write_text("extern int foo(void); int main(void) { return foo() != 99; }", encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", main, path, "-o", executable], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link Clang COFF weak provider: {text}")
+        status, text = run_command([executable], root)
+        if status:
+            raise RuntimeError(f"Clang COFF weak provider execution failed: {text}")
 
 
 def rva_offset(data, pe, rva):

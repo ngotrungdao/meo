@@ -1,9 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "../../compiler/src/driver/native/pe-x64/native_pe.h"
 
 int main(int argc, char **argv) {
-    if (argc != 3)
+    if (argc != 3 && (argc != 4 || strcmp(argv[3], "no-provider")))
         return 2;
     FILE *file = fopen(argv[1], "rb");
     if (!file)
@@ -24,7 +25,7 @@ int main(int argc, char **argv) {
     symbol.name = argv[2];
     int valid = read_ok && close_ok &&
                 native_inspect_coff_archive(data, (size_t)length, &symbol, native_inspect_coff_archive_member) &&
-                symbol.local_definitions == 1;
+                symbol.local_definitions == (unsigned)(argc == 3);
     free(data);
     return valid ? 0 : 1;
 }
