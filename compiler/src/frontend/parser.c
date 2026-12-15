@@ -45,6 +45,11 @@ void parse_program(Parser *p) {
         if (take(p, "extern")) {
             if (exported)
                 fail("external functions are private to their module");
+            Parser probe = *p;
+            if (take(&probe, "\"C\"") && equal(probe.token.text, "struct")) {
+                parser_native_struct(p);
+                continue;
+            }
             *tail = parser_external(p);
             tail = &(*tail)->next;
             continue;

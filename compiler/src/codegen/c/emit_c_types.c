@@ -65,7 +65,7 @@ const char *emit_c_struct_default(StructType *structure) {
         const char *value = emit_c_value_default(field->type);
         if (value)
             fields = emit_c_format("%s%s.%s = %s", fields, *fields ? ", " : "",
-                                   emit_c_name("vo_field_", field->name), value);
+                                   emit_c_field_name(field), value);
     }
     return emit_c_format("(%s){%s}", emit_c_type(structure->type), *fields ? fields : "0");
 }

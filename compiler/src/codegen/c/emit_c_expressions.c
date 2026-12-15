@@ -81,7 +81,13 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
             fail("too few fields for '%s(...)'", structure->name.text);
         Value value = emit_c_lowering_expect(ctx, argument, field->type);
         Value stored = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(value, field->type, 0), field->type});
-        values = emit_c_format("%s%s%s", values, *values ? ", " : "", stored.code);
+        const char *code = field->native_field_type == C_INT ?
+                           emit_c_format("vo_native_int_field(%s)", stored.code) : stored.code;
+        if (structure->native_struct)
+            values = emit_c_format("%s%s.%s = %s", values, *values ? ", " : "",
+                                   emit_c_field_name(field), code);
+        else
+            values = emit_c_format("%s%s%s", values, *values ? ", " : "", code);
         argument = argument->next;
     }
     if (argument)

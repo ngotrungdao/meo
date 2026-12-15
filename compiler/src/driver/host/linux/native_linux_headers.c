@@ -56,6 +56,12 @@ static int write_headers(FILE *output, const LinuxNativeHeaders *headers) {
     return !ferror(output);
 }
 
+static int write_struct_headers(FILE *output, const void *context) {
+    return fputs("#pragma pack(push)\n", output) != EOF &&
+           write_headers(output, context) &&
+           fputs("#pragma pack(pop)\n", output) != EOF;
+}
+
 static int run_compile(const char *source, const char *object, int strict,
                        const char *diagnostics, int *status) {
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
@@ -143,17 +149,25 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
     NativeSymbol *symbols = NULL;
     char *directory = NULL, *source = NULL, *object = NULL, *diagnostics = NULL;
     FILE *file = NULL;
-    int status = 1, ok = 0, created = 0;
+    int status = 1, ok = 0, created = 0, needs_struct_headers = 0;
+    if (!native_needs_struct_headers(declarations, &needs_struct_headers)) {
+        fputs("could not inspect C struct declarations\n", stderr);
+        goto cleanup;
+    }
     if (!native_read_symbols(symbol_file, &symbols)) {
         fputs("could not read external declaration metadata\n", stderr);
         goto cleanup;
     }
-    if (!symbols && !headers->count) {
+    if (!symbols && !needs_struct_headers && !headers->count) {
         ok = 1;
         goto cleanup;
     }
-    if (symbols && !headers->count) {
+    if ((symbols || needs_struct_headers) && !headers->count) {
         fputs("external functions require at least one --c-header\n", stderr);
+        goto cleanup;
+    }
+    if (needs_struct_headers && !native_inject_struct_headers(generated, write_struct_headers, headers)) {
+        fputs("could not include C struct headers in generated C\n", stderr);
         goto cleanup;
     }
     const char *temp = getenv("TMPDIR");
@@ -173,13 +187,19 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
     file = fopen(source, "wb");
     if (!file || !vo4_write_linux_target_preamble(file) ||
         fputs("#include <stdint.h>\n#include <stddef.h>\n", file) == EOF ||
-        !copy_stream(declarations, file) || !write_headers(file, headers) || !finish_source(&file))
+        !copy_stream(declarations, file) ||
+        !(needs_struct_headers ? write_struct_headers(file, headers) : write_headers(file, headers)) ||
+        (needs_struct_headers &&
+         (fputs("#define VO4_NATIVE_STRUCT_CHECKS 1\n", file) == EOF ||
+          !copy_stream(declarations, file))) || !finish_source(&file))
         goto io_error;
     if (!run_compile(source, object, 1, NULL, &status) || status) {
         fputs("C header signature validation failed\n", stderr);
         goto cleanup;
     }
     if (!symbols) {
+        if (needs_struct_headers)
+            goto validate_generated;
         ok = 1;
         goto cleanup;
     }
@@ -248,6 +268,7 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
             goto cleanup;
         }
     }
+validate_generated:
     file = fopen(source, "wb");
     if (!file || !copy_stream(generated, file) || !finish_source(&file))
         goto io_error;

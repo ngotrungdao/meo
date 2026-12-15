@@ -1309,7 +1309,7 @@ Run `vo4c app/main.vo4` from the project root, or pass the path to the entry fil
 
 ## Initial C interoperability milestone
 
-This milestone is **partially implemented**. The compiler parses external declarations, checks unsafe calls, validates supplied headers and native-library providers, emits C, and links native executables with the bundled Windows x64 TCC backend. Opaque native pointers, call-scoped C strings, native buffers and local owned native resources are supported in source-file and package builds. It is the first step toward writing Vo4 tooling in Vo4; direct C string returns, callbacks, structs, additional platform-specific C types and broader resource ownership remain later work.
+This milestone is **partially implemented**. The compiler parses external declarations, checks unsafe calls, validates supplied headers and native-library providers, emits C, and links native executables on Windows and experimental Linux targets. Opaque native pointers, call-scoped C strings, native buffers, local owned native resources, and scoped pointers to a limited set of C structs are supported in source-file and package builds. Direct C string returns, callbacks, C struct-by-value calls, additional platform-specific C types and broader resource ownership remain later work.
 
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
@@ -1329,6 +1329,51 @@ External declarations are module-private, non-generic, fixed-arity top-level fun
 Argument and result types include `int64` as C `int64_t`, `float32` as C `float`, `float64` as C `double`, and `NativePtr` as C `void *`; `void` is allowed as a result. External parameters may also use `cstring` for C `const char *`, `nativebuffer` for C `void *`, or `const nativebuffer` for C `const void *`. `bool` is deferred until its ABI is defined. Calls are direct and positional only, with no default arguments or callable values. Arguments evaluate left to right. Native calls are synchronous on the calling thread; bounded-worker integration is later work.
 
 External parameters and results may also use `c_int` for C `int` and `c_size_t` for C `size_t`. Both use `int64` values in Vo4 and are not ordinary Vo4 types. Arguments are checked before the native call: `c_int` must fit C `int`, and `c_size_t` must be nonnegative and fit C `size_t`. C `int` results convert to `int64`; a `size_t` result above `INT64_MAX` fails after the call, so native side effects are not undone. Conversion failures terminate explicitly with normal cleanup. Other platform-specific C types and full filesystem bindings remain future work.
+
+### Scoped pointers to C structs
+
+```vo4
+// C header: struct CPoint { int x; };
+extern "C" struct CPoint {
+    c_int v_x as "x";
+}
+extern "C" void read_point(c_in CPoint v_point);
+extern "C" void move_point(c_inout CPoint v_point);
+
+void main() {
+    CPoint v_point = CPoint(40);
+    unsafe {
+        move_point(v_point);
+        read_point(v_point);
+    }
+}
+```
+
+The private declaration names a C struct tag and maps each Vo4 field to an
+explicit C member name. Initial fields are `c_int`/C `int`, `int64`/`int64_t`,
+`float32`/`float`, and `float64`/`double`. A `c_int` field is an `int64` value
+in Vo4; construction and assignment fail with normal cleanup if it does not
+fit C `int`. Struct tags must be unique across the program. C structs cannot
+declare Vo4 methods or constructors in this milestone.
+
+`c_in` passes `const struct CPoint *`; `c_inout` passes `struct CPoint *`.
+Arguments must be matching, non-null local values, and calls require `unsafe`.
+The actual local is borrowed without copying, so repeated arguments alias and
+other arguments are evaluated before the call as usual. C may mutate through
+`c_inout` but not through a `c_in` pointer. Native code must not free or
+retain either pointer, return it for later use, or access it after the call.
+These are native-code obligations, not guarantees the compiler can enforce.
+
+The supplied header's actual struct definition is used in generated C.
+Validation checks declared field types, offsets, total size and alignment
+against a naturally laid-out declaration. All fields must be described in C
+order; the compiler cannot detect every omitted member, including a member
+that fits in padding or a flexible array. The binding author must ensure the
+header contains no such omitted fields or unsupported ownership. Packed
+layouts, bitfields, unions, flexible arrays, nested structs, pointer fields
+and managed values are not supported. The emitted C includes the supplied
+headers by resolved path; recompiling it elsewhere requires those headers at
+the recorded paths. C struct-by-value parameters and results are not supported.
 
 `NativePtr` is an inherently nullable, opaque, non-owning native address. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in fields or collections, used as a generic type argument, or captured by a closure. Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
 

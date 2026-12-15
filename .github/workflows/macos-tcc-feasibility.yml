@@ -1,0 +1,47 @@
+name: macOS TinyCC feasibility
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate C on a supported host
+        run: |
+          python3 scripts/build.py --tcc /usr/bin/gcc --output "$RUNNER_TEMP/vo4c"
+          VO4_TCC=/usr/bin/gcc "$RUNNER_TEMP/vo4c" --emit-c \
+            --c-header tests/fixtures/apple_ffi_smoke.h \
+            tests/fixtures/apple_ffi_smoke.vo4 "$RUNNER_TEMP/apple-ffi-smoke.c"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-ffi-smoke-c
+          path: ${{ runner.temp }}/apple-ffi-smoke.c
+          if-no-files-found: error
+  macos-tcc:
+    needs: generate
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: apple-ffi-smoke-c
+          path: ${{ runner.temp }}
+      - name: Build native TinyCC
+        run: python3 scripts/build_tinycc.py --output "$RUNNER_TEMP/tiny"
+      - name: Compile and run generated C with TinyCC
+        run: |
+          python3 tests/harness/run_apple_tcc_smoke.py \
+            --generated-c "$RUNNER_TEMP/apple-ffi-smoke.c" \
+            --tcc "$RUNNER_TEMP/tiny/bin/tcc" \
+            --reference-cc /usr/bin/clang

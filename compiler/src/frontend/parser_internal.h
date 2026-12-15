@@ -61,6 +61,7 @@ struct GenericClass *parser_find_generic_class(Token name);
 void parser_generic_class(Parser *p, Token name, int exported, int interface_type,
                           int abstract_class);
 void parser_struct(Parser *p, int exported);
+void parser_native_struct(Parser *p);
 void parser_callable_alias(Parser *p, int exported);
 Function *parser_external(Parser *p);
 int parser_portable_c_name(const char *name);

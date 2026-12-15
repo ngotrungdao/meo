@@ -51,7 +51,7 @@ int driver_save_source_output(void *context, FILE *generated);
 int driver_link_source_output(void *context);
 int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols);
 int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
-                                FILE *declarations, FILE *symbols,
+                                FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
                                 const wchar_t **libraries, size_t library_count);
 

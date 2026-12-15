@@ -12,6 +12,42 @@ target sysroot are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. An experimental
 Linux driver is available, but does not establish full Linux support.
 
+## macOS TinyCC feasibility probe
+
+The manually dispatched macOS TinyCC feasibility workflow generates C on a
+Linux host, builds TinyCC on a macOS runner, then uses that TinyCC to compile,
+link, and execute the generated code with a C provider. The probe checks the
+output and the current runner's Mach-O architecture. It also checks C struct
+layout and calls across TinyCC and Apple Clang in both directions; this is a C
+compiler ABI test, not Vo4 struct interop. It does not build the Vo4 driver on
+macOS, validate the Apple SDK or iOS, or establish platform support.
+The workflow has not yet been run on macOS.
+
+## Linux x86-64 C struct ABI probe
+
+On Ubuntu WSL2 x86-64, TinyCC 0.9.28rc `mob@6b8bc7f` and GCC 15.2.0
+each passed the C-only struct probe when used for both caller and provider.
+However, passing a struct containing `int64_t` and `double` by value failed
+when the caller and provider used different compilers, in both directions.
+An isolated probe observed the TinyCC provider receiving the wrong floating
+field from a GCC caller. This is a demonstrated blocker for that by-value
+interop combination, not proof that TinyCC is unsuitable for all targets.
+
+The [probe](../../tests/harness/run_apple_tcc_smoke.py) also checks struct
+alignment, pointer aliasing, and other by-value layouts; it tests C callers and
+providers, not Vo4 struct interop. Vo4 does not currently expose structs by
+value, so this finding is not a regression in the supported FFI. Investigate a
+TinyCC fix or another bundled backend before enabling the affected ABI. Apple
+architectures and compilers require separate testing.
+
+The checked-out current upstream revision was `6b8bc7f`, the same TinyCC
+revision used in the test. Its x86-64 System V argument classifier merges the
+classes of all struct fields into one class, rather than representing the two
+eightbyte classes independently. A correct fix needs to account for mixed
+register classes in arguments, returns, register exhaustion, and variadic
+calls; fixing only the tested round trip would not establish ABI correctness.
+The probe separately checks arguments and results as well as round trips.
+
 ## Experimental Android targets
 
 Android is not a production-supported target. The Linux-hosted experimental

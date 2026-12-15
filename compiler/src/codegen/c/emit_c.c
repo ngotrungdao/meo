@@ -284,6 +284,16 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     bodies = open_function_output();
     ctx->output = bodies;
     emit_c_lower_program_functions(ctx);
+    int has_native_structs = 0;
+    for (StructType *structure = structs; structure; structure = structure->next)
+        if (structure->native_struct) {
+            if (!external_declarations)
+                fail("C structs require native header validation");
+            if (!has_native_structs)
+                fputs("#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
+            has_native_structs = 1;
+            fprintf(external_declarations, "struct %s;\n", structure->name.text);
+        }
     for (Function *function = functions; function; function = function->next) {
         if (function->external && !external_declarations) {
             locate(function->name);
@@ -297,6 +307,38 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             fprintf(external_symbols, "%s %u %d\n", function->name.text,
                     parameter_count(function), function->external_called);
         }
+    }
+    if (has_native_structs) {
+        fputs("#ifdef VO4_NATIVE_STRUCT_CHECKS\n", external_declarations);
+        for (StructType *structure = structs; structure; structure = structure->next) {
+            if (!structure->native_struct)
+                continue;
+            const char *tag = structure->name.text;
+            fprintf(external_declarations, "struct __vo4_shadow_%s {\n", tag);
+            for (Binding *field = structure->fields; field; field = field->next)
+                fprintf(external_declarations, "    %s %s;\n",
+                        emit_c_type(field->native_field_type), field->native_field_name);
+            fprintf(external_declarations,
+                    "};\nstruct __vo4_align_native_%s { char c; struct %s value; };\n"
+                    "struct __vo4_align_shadow_%s { char c; struct __vo4_shadow_%s value; };\n"
+                    "typedef char __vo4_size_%s[(sizeof(struct %s) == sizeof(struct __vo4_shadow_%s)) ? 1 : -1];\n"
+                    "typedef char __vo4_align_%s[(offsetof(struct __vo4_align_native_%s, value) == "
+                    "offsetof(struct __vo4_align_shadow_%s, value)) ? 1 : -1];\n",
+                    tag, tag, tag, tag, tag, tag, tag, tag, tag, tag);
+            unsigned index = 0;
+            for (Binding *field = structure->fields; field; field = field->next, ++index)
+                fprintf(external_declarations,
+                        "typedef char __vo4_offset_%s_%u[(offsetof(struct %s, %s) == "
+                        "offsetof(struct __vo4_shadow_%s, %s)) ? 1 : -1];\n",
+                        tag, index, tag, field->native_field_name, tag, field->native_field_name);
+            fprintf(external_declarations, "static void __vo4_fields_%s(void) {\n", tag);
+            index = 0;
+            for (Binding *field = structure->fields; field; field = field->next, ++index)
+                fprintf(external_declarations, "    %s *p%u = &((struct %s *)0)->%s; (void)p%u;\n",
+                        emit_c_type(field->native_field_type), index, tag, field->native_field_name, index);
+            fputs("}\n", external_declarations);
+        }
+        fputs("#endif\n", external_declarations);
     }
     if (external_declarations && (fflush(external_declarations) || ferror(external_declarations) ||
                                   fflush(external_symbols) || ferror(external_symbols)))
@@ -321,6 +363,9 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     }
     fputc('\n', ctx->output);
     emit_c_runtime_after_types(ctx->output);
+    if (has_native_structs)
+        fputs("/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
+              "#error C struct headers must be supplied by the Vo4 driver\n#endif\n", ctx->output);
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
         emit_c_struct(ctx->output, structure);
         if (structure->exception_type)

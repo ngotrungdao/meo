@@ -217,7 +217,7 @@ static const char *struct_pattern_condition(SwitchPattern *pattern, StructType *
     for (; field && binding; field = field->next, binding = binding->next) {
         if (!binding->nested)
             continue;
-        const char *member = emit_c_format("(%s).%s", value, emit_c_name("vo_field_", field->name));
+        const char *member = emit_c_format("(%s).%s", value, emit_c_field_name(field));
         if (has_nullable_storage(field->type)) {
             condition = emit_c_format("(%s && (%s).present)", condition, member);
             member = emit_c_format("(%s).value", member);
@@ -267,7 +267,7 @@ static void emit_struct_pattern_bindings(EmitCContext *ctx, SwitchPattern *patte
     Binding *field = structure->fields;
     SwitchBinding *binding = pattern->bindings;
     for (; field && binding; field = field->next, binding = binding->next) {
-        const char *field_code = emit_c_format("(%s).%s", value, emit_c_name("vo_field_", field->name));
+        const char *field_code = emit_c_format("(%s).%s", value, emit_c_field_name(field));
         if (binding->nested) {
             if (has_nullable_storage(field->type))
                 field_code = emit_c_format("(%s).value", field_code);

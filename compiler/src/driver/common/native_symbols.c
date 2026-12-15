@@ -2,6 +2,68 @@
 #include <stdlib.h>
 #include <string.h>
 #include "native_internal.h"
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+int native_needs_struct_headers(FILE *declarations, int *needed) {
+    char line[80];
+    *needed = 0;
+    if (fflush(declarations) || fseek(declarations, 0, SEEK_SET))
+        return 0;
+    if (fgets(line, sizeof(line), declarations))
+        *needed = !strcmp(line, "#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\n");
+    return !ferror(declarations);
+}
+
+int native_inject_struct_headers(FILE *generated, int (*write_headers)(FILE *, const void *), const void *context) {
+    char buffer[4096];
+    int found = 0, ok = 0;
+    FILE *staged = NULL;
+#ifdef _WIN32
+    wchar_t directory[MAX_PATH], path[MAX_PATH] = L"";
+    DWORD length = GetTempPathW(MAX_PATH, directory);
+    if (length && length < MAX_PATH && GetTempFileNameW(directory, L"vcs", 0, path))
+        staged = _wfopen(path, L"w+b");
+#else
+    staged = tmpfile();
+#endif
+    if (!generated || !staged)
+        goto cleanup;
+    if (fflush(generated) || fseek(generated, 0, SEEK_SET))
+        goto cleanup;
+    while (fgets(buffer, sizeof(buffer), generated)) {
+        if (!strcmp(buffer, "/* VO4_NATIVE_HEADER_INCLUDES */\n")) {
+            if (found || !write_headers(staged, context) ||
+                fputs("#define VO4_NATIVE_HEADERS_INCLUDED 1\n", staged) == EOF)
+                goto cleanup;
+            found = 1;
+        } else if (fputs(buffer, staged) == EOF) {
+            goto cleanup;
+        }
+    }
+    if (!found || ferror(generated) || fflush(staged) || fseek(staged, 0, SEEK_SET) ||
+        fseek(generated, 0, SEEK_SET))
+        goto cleanup;
+    size_t count;
+    while ((count = fread(buffer, 1, sizeof(buffer), staged)) != 0)
+        if (fwrite(buffer, 1, count, generated) != count)
+            goto cleanup;
+    if (ferror(staged) || fflush(generated))
+        goto cleanup;
+    ok = 1;
+cleanup:
+    if (staged && fclose(staged))
+        ok = 0;
+#ifdef _WIN32
+    if (*path && !DeleteFileW(path)) {
+        fprintf(stderr, "cannot remove temporary C struct file (Windows error %lu)\n", GetLastError());
+        ok = 0;
+    }
+#endif
+    return ok;
+}
 
 int native_matches_symbol(NativeSymbol *symbols, const char *name) {
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)

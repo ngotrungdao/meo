@@ -16,6 +16,10 @@ void validate_structs(void) {
             fail("catch type '%s' is not an exception", structure->name.text);
         if (!structure->defined)
             fail("unknown struct '%s'", structure->name.text);
+        if (structure->native_struct)
+            for (StructType *other = structs; other != structure; other = other->next)
+                if (other->native_struct && equal(other->name.text, structure->name.text))
+                    fail("duplicate C struct tag '%s'", structure->name.text);
         if (structure->external_use.text)
             require_visible(structure->external_use, structure->exported);
         if (find_class(structure->name) || generic_class_export(structure->name) >= 0 ||

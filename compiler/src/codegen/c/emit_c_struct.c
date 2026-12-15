@@ -111,12 +111,16 @@ void emit_c_struct(FILE *output, StructType *structure) {
         emit_callable_type(output, structure, name);
         return;
     }
-    fprintf(output, "typedef struct %s {\n", name);
-    if (!structure->fields)
-        fputs("    uint8_t empty;\n", output);
-    for (Binding *field = structure->fields; field; field = field->next)
-        fprintf(output, "    %s %s;\n", emit_c_type(field->type), emit_c_name("vo_field_", field->name));
-    fprintf(output, "} %s;\n", name);
+    if (structure->native_struct) {
+        fprintf(output, "typedef struct %s %s;\n", structure->name.text, name);
+    } else {
+        fprintf(output, "typedef struct %s {\n", name);
+        if (!structure->fields)
+            fputs("    uint8_t empty;\n", output);
+        for (Binding *field = structure->fields; field; field = field->next)
+            fprintf(output, "    %s %s;\n", emit_c_type(field->type), emit_c_name("vo_field_", field->name));
+        fprintf(output, "} %s;\n", name);
+    }
     Type optional = nullable_type(structure->type);
     if (optional)
         fprintf(output, "typedef struct { uint8_t present; %s value; } %s;\n",
@@ -161,7 +165,7 @@ void emit_c_struct(FILE *output, StructType *structure) {
     fprintf(output, "static int %s(%s left, %s right) {\n",
             emit_c_symbol("vo_struct_equal_", structure->name), name, name);
     for (Binding *field = structure->fields; field; field = field->next) {
-        const char *member = emit_c_name("vo_field_", field->name);
+        const char *member = emit_c_field_name(field);
         Value left = emit_c_unpack_storage((Value){emit_c_format("left.%s", member), field->type}, NULL);
         Value right = emit_c_unpack_storage((Value){emit_c_format("right.%s", member), field->type}, NULL);
         fprintf(output, "    if (!(%s)) return 0;\n", emit_c_value_equality(left, right));
@@ -171,7 +175,7 @@ void emit_c_struct(FILE *output, StructType *structure) {
         fprintf(output, "static uint64_t %s(%s key, uint64_t seed) {\n",
                 emit_c_symbol("vo_struct_hash_", structure->name), name);
         for (Binding *field = structure->fields; field; field = field->next) {
-            const char *member = emit_c_format("key.%s", emit_c_name("vo_field_", field->name));
+            const char *member = emit_c_format("key.%s", emit_c_field_name(field));
             fprintf(output, "    seed = %s;\n", emit_c_map_hash_code(field->type, member, "seed"));
         }
         fputs("    return seed;\n}\n\n", output);

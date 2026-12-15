@@ -264,8 +264,7 @@ cleanup:
 int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     NativeValidation *native = context;
     int has_native;
-    (void)generated;
-    if (!vo4_validate_native_headers(declarations, symbols, native->generated,
+    if (!vo4_validate_native_headers(declarations, symbols, generated, native->generated,
                                      native->headers, native->header_count, &has_native))
         return 0;
     const wchar_t **libraries = native->libraries;
@@ -286,11 +285,11 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
 }
 
 int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
-                                FILE *declarations, FILE *symbols,
+                                FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
                                 const wchar_t **libraries, size_t library_count) {
     NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL};
-    int ok = driver_validate_native_output(&native, NULL, declarations, symbols);
+    int ok = driver_validate_native_output(&native, generated, declarations, symbols);
     if (ok && !driver_build_executable_with_native(c_path, exe_path, native.snapshots)) {
         fputs("backend failed to build package\n", stderr);
         ok = 0;

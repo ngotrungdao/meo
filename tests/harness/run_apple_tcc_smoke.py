@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Compile and execute Vo4-generated C with a native C backend.
+
+Generate the input on a supported Vo4 host using --emit-c and
+tests/fixtures/apple_ffi_smoke.h. A macOS run tests only the current host
+architecture; running this script elsewhere does not establish Apple support.
+"""
+
+import argparse
+from pathlib import Path
+import platform
+import subprocess
+import tempfile
+
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def run(command, cwd):
+    result = subprocess.run([str(value) for value in command], cwd=cwd,
+                            capture_output=True, text=True, encoding="utf-8",
+                            errors="replace", timeout=120)
+    if result.returncode:
+        raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
+    return result.stdout
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--generated-c", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--reference-cc", type=Path,
+                        help="Also test struct calls across this independent C compiler")
+    args = parser.parse_args()
+    generated, compiler = args.generated_c.resolve(), args.tcc.resolve()
+    if not generated.is_file() or not compiler.is_file():
+        parser.error("generated C and compiler must be existing files")
+
+    with tempfile.TemporaryDirectory(prefix="vo4-apple-tcc-smoke-") as directory:
+        root = Path(directory)
+        executable = root / ("probe.exe" if platform.system() == "Windows" else "probe")
+        run([compiler, "-std=c99", "-I", FIXTURES, generated,
+             FIXTURES / "apple_ffi_smoke.c", "-o", executable], root)
+        if platform.system() == "Darwin":
+            image = executable.read_bytes()[:8]
+            cpu = {"arm64": 0x0100000C, "x86_64": 0x01000007}.get(platform.machine().lower())
+            if not cpu or image[:4] != b"\xcf\xfa\xed\xfe" or int.from_bytes(image[4:], "little") != cpu:
+                raise RuntimeError(f"Expected a native 64-bit Mach-O executable, got {image.hex()}")
+        output = run([executable], root)
+        if output.strip() != "42":
+            raise RuntimeError(f"Unexpected smoke test output: {output!r}")
+        print(f"PASS generated C and native provider on {platform.system()} {platform.machine()}")
+        pairs = [(compiler, compiler)]
+        if args.reference_cc:
+            reference = args.reference_cc.resolve()
+            if not reference.is_file():
+                parser.error("reference C compiler must be an existing file")
+            pairs += [(compiler, reference), (reference, compiler), (reference, reference)]
+        failures = []
+        for index, (provider_cc, caller_cc) in enumerate(pairs):
+            provider = root / f"abi-provider-{index}.o"
+            executable = root / (f"abi-{index}.exe" if platform.system() == "Windows" else f"abi-{index}")
+            pair = f"{provider_cc.name} -> {caller_cc.name}"
+            try:
+                run([provider_cc, "-std=c99", "-I", FIXTURES, "-c",
+                     FIXTURES / "apple_abi_smoke_provider.c", "-o", provider], root)
+                run([caller_cc, "-std=c99", "-I", FIXTURES,
+                     FIXTURES / "apple_abi_smoke_consumer.c", provider, "-o", executable], root)
+                run([executable], root)
+            except RuntimeError as error:
+                failures.append(f"{pair}: {error}")
+                print(f"FAIL C struct ABI: {pair}")
+            else:
+                print(f"PASS C struct layout, pointer aliasing and mixed-size by-value calls: {pair}")
+        if failures:
+            raise RuntimeError("C struct ABI probes failed:\n" + "\n".join(failures))
+
+
+if __name__ == "__main__":
+    main()

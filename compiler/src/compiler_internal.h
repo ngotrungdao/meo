@@ -178,6 +178,9 @@ typedef struct Binding {
     int exception_value;
     int static_member;
     int closure_owner;
+    int native_pointer;
+    Type native_field_type;
+    const char *native_field_name;
     unsigned type_parameter;
     TypePattern *type_pattern;
 } Binding;
@@ -187,6 +190,7 @@ struct StructType {
     Type type;
     int defined, ordered;
     int managed;
+    int native_struct;
     int exception_type;
     int enum_type, flags_type;
     int enum_backing;

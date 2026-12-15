@@ -141,8 +141,11 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         Value staged = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(value, binding->type, 1), binding->type});
         emit_c_drop_storage(ctx->output, slot, binding->type);
         fprintf(ctx->output, "    %s = %s;\n", slot, staged.code);
-    } else
-        fprintf(ctx->output, "    %s = %s;\n", slot, emit_c_lowering_storage_code(value, binding->type, 1));
+    } else {
+        const char *code = emit_c_lowering_storage_code(value, binding->type, 1);
+        fprintf(ctx->output, "    %s = %s;\n", slot,
+                binding->native_field_type == C_INT ? emit_c_format("vo_native_int_field(%s)", code) : code);
+    }
     if (held) {
         fputs("    }", ctx->output);
         if (binding->type == WEAK)

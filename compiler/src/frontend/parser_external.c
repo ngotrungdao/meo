@@ -1,4 +1,5 @@
 #include "parser_internal.h"
+#include <string.h>
 
 int parser_portable_c_name(const char *name) {
     static const char *keywords[] = {
@@ -16,6 +17,57 @@ int parser_portable_c_name(const char *name) {
         if (equal(name, keywords[i]))
             return 0;
     return 1;
+}
+
+void parser_native_struct(Parser *p) {
+    require(p, "\"C\"");
+    require(p, "struct");
+    Token name = parser_name(p, 0);
+    if (!parser_portable_c_name(name.text))
+        fail("C struct tag must be a portable C identifier");
+    StructType *structure = intern_struct(name);
+    if (structure->defined)
+        fail("duplicate struct '%s'", name.text);
+    structure->name = name;
+    structure->defined = 1;
+    structure->native_struct = 1;
+    require(p, "{");
+    Binding **tail = &structure->fields;
+    while (!take(p, "}")) {
+        Binding *field = allocate(sizeof(*field));
+        if (take(p, "c_int")) {
+            field->type = INTEGER;
+            field->native_field_type = C_INT;
+        } else {
+            Type type = type_of(p->token.text);
+            if (type != INTEGER && type != FLOAT && type != FLOAT32)
+                fail("C struct fields must be c_int, int64, float32, or float64");
+            field->type = field->native_field_type = type;
+            advance(p);
+        }
+        field->name = parser_name(p, 1).text;
+        require(p, "as");
+        if (p->token.kind != STRING)
+            fail("C struct field mapping requires a quoted C identifier");
+        size_t length = strlen(p->token.text);
+        char *native = allocate(length - 1);
+        memcpy(native, p->token.text + 1, length - 2);
+        native[length - 2] = 0;
+        if (!((*native >= 'a' && *native <= 'z') || (*native >= 'A' && *native <= 'Z') ||
+              *native == '_') || !parser_portable_c_name(native))
+            fail("C struct field mapping must be a portable C identifier");
+        field->native_field_name = native;
+        advance(p);
+        require(p, ";");
+        for (Binding *previous = structure->fields; previous; previous = previous->next)
+            if (equal(previous->name, field->name) ||
+                equal(previous->native_field_name, field->native_field_name))
+                fail("duplicate C struct field");
+        *tail = field;
+        tail = &field->next;
+    }
+    if (!structure->fields)
+        fail("C struct must have at least one field");
 }
 
 static Type parse_external_type(Parser *p, int result) {
@@ -64,7 +116,16 @@ Function *parser_external(Parser *p) {
     if (!take(p, ")")) {
         for (;;) {
             *parameter = allocate(sizeof(**parameter));
-            (*parameter)->type = parse_external_type(p, 0);
+            if (take(p, "c_in"))
+                (*parameter)->native_pointer = 1;
+            else if (take(p, "c_inout"))
+                (*parameter)->native_pointer = 2;
+            if ((*parameter)->native_pointer) {
+                Token name = parser_named_type(p);
+                (*parameter)->type = intern_struct(name)->type;
+            } else {
+                (*parameter)->type = parse_external_type(p, 0);
+            }
             (*parameter)->name = parser_name(p, 1).text;
             parameter = &(*parameter)->next;
             if (take(p, ")"))

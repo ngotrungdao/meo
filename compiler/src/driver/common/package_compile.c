@@ -3,11 +3,16 @@
 
 static int validate_library_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     PackageBuild *build = context;
+    if (fflush(declarations) || fseek(declarations, 0, SEEK_END) || ftell(declarations) < 0) {
+        fputs("cannot inspect library C declarations\n", stderr);
+        return 0;
+    }
+    long declaration_size = ftell(declarations);
     if (fflush(symbols) || fseek(symbols, 0, SEEK_END) || ftell(symbols) < 0) {
         fputs("cannot inspect library native declarations\n", stderr);
         return 0;
     }
-    if (!ftell(symbols) && !build->paths->header_count && !build->paths->library_count)
+    if (!declaration_size && !ftell(symbols) && !build->paths->header_count && !build->paths->library_count)
         return 1;
     return build->validate_native(build->native_context, generated, declarations, symbols);
 }

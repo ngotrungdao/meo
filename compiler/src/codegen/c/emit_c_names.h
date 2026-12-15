@@ -6,5 +6,6 @@
 const char *emit_c_format(const char *pattern, ...);
 const char *emit_c_name(const char *prefix, const char *name);
 const char *emit_c_symbol(const char *prefix, Token name);
+const char *emit_c_field_name(Binding *field);
 
 #endif

@@ -10,7 +10,14 @@ const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, F
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
         Value value;
-        if (parameter->type == CSTRING) {
+        if (parameter->native_pointer) {
+            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!local || local->type != parameter->type || local->exception_value ||
+                equal(local->name, "this"))
+                fail("C struct pointer argument requires a matching non-null local");
+            values[bound[order].index] = emit_c_format("&%s", emit_c_name("vo_v_", local->name));
+            continue;
+        } else if (parameter->type == CSTRING) {
             Value source = emit_c_lowering_expect(ctx, input, TEXT);
             Value copy = emit_c_lowering_text_temporary(ctx, emit_c_format("vo_native_cstring(%s)", source.code), NULL);
             values[bound[order].index] = emit_c_format("%s.bytes", copy.code);

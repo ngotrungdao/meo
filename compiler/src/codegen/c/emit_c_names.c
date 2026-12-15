@@ -32,6 +32,10 @@ const char *emit_c_name(const char *prefix, const char *name) {
     return result;
 }
 
+const char *emit_c_field_name(Binding *field) {
+    return field->native_field_name ? field->native_field_name : emit_c_name("vo_field_", field->name);
+}
+
 const char *emit_c_symbol(const char *prefix, Token name) {
     Module *module = token_module(name);
     if (module && module->scope_id)

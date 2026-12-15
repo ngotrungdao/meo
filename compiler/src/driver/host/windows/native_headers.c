@@ -51,6 +51,18 @@ static int write_headers(FILE *output, const wchar_t **headers, size_t count) {
     return !ferror(output);
 }
 
+typedef struct {
+    const wchar_t **headers;
+    size_t count;
+} StructHeaders;
+
+static int write_struct_headers(FILE *output, const void *context) {
+    const StructHeaders *headers = context;
+    return fputs("#pragma pack(push)\n", output) != EOF &&
+           write_headers(output, headers->headers, headers->count) &&
+           fputs("#pragma pack(pop)\n", output) != EOF;
+}
+
 static int copy_stream(FILE *input, FILE *output) {
     char buffer[4096];
     size_t count;
@@ -140,25 +152,35 @@ static int close_source(FILE *file) {
     return ok;
 }
 
-int vo4_validate_native_headers(FILE *declarations, FILE *symbol_file, const wchar_t *generated,
+int vo4_validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *generated_file, const wchar_t *generated,
                                 const wchar_t **headers, size_t header_count, int *has_native) {
     NativeSymbol *symbols = NULL;
     wchar_t directory[MAX_PATH], source[MAX_PATH] = L"", object[MAX_PATH] = L"", diagnostics[MAX_PATH] = L"";
     FILE *file = NULL;
     DWORD status = 1;
-    int ok = 0;
+    int ok = 0, needs_struct_headers = 0;
     *has_native = 0;
+    if (!native_needs_struct_headers(declarations, &needs_struct_headers)) {
+        fputs("could not inspect C struct declarations\n", stderr);
+        goto cleanup;
+    }
     if (!native_read_symbols(symbol_file, &symbols)) {
         fputs("could not read external declaration metadata\n", stderr);
         goto cleanup;
     }
-    if (!symbols && !header_count) {
+    if (!symbols && !needs_struct_headers && !header_count) {
         ok = 1;
         goto cleanup;
     }
     *has_native = symbols != NULL;
-    if (symbols && !header_count) {
+    if ((symbols || needs_struct_headers) && !header_count) {
         fputs("external functions require at least one --c-header\n", stderr);
+        goto cleanup;
+    }
+    StructHeaders struct_headers = {headers, header_count};
+    if (needs_struct_headers &&
+        !native_inject_struct_headers(generated_file, write_struct_headers, &struct_headers)) {
+        fputs("could not include C struct headers in generated C\n", stderr);
         goto cleanup;
     }
     DWORD length = GetTempPathW(MAX_PATH, directory);
@@ -172,7 +194,12 @@ int vo4_validate_native_headers(FILE *declarations, FILE *symbol_file, const wch
     if (!file)
         goto io_error;
     fputs("#include <stdint.h>\n#include <stddef.h>\n", file);
-    if (!copy_stream(declarations, file) || !write_headers(file, headers, header_count))
+    if (!copy_stream(declarations, file) ||
+        !(needs_struct_headers ? write_struct_headers(file, &struct_headers) :
+                                 write_headers(file, headers, header_count)) ||
+        (needs_struct_headers &&
+         (fputs("#define VO4_NATIVE_STRUCT_CHECKS 1\n", file) == EOF ||
+          !copy_stream(declarations, file))))
         goto io_error;
     if (!close_source(file)) {
         file = NULL;
@@ -184,6 +211,8 @@ int vo4_validate_native_headers(FILE *declarations, FILE *symbol_file, const wch
         goto cleanup;
     }
     if (!symbols) {
+        if (needs_struct_headers)
+            goto validate_generated;
         ok = 1;
         goto cleanup;
     }
@@ -239,6 +268,7 @@ int vo4_validate_native_headers(FILE *declarations, FILE *symbol_file, const wch
             goto cleanup;
         }
     }
+validate_generated:
     if (!run_compile(directory, generated, object, 0, NULL, &status) || status) {
         fputs("generated C compile-only validation failed\n", stderr);
         goto cleanup;

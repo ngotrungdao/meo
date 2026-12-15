@@ -1,16 +1,21 @@
 #include "native_linux_validation.h"
 #include "native_linux_link.h"
+#include "../../common/native_internal.h"
 
 int vo4_reject_linux_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     (void)context;
     (void)generated;
-    (void)declarations;
+    int needs_struct_headers = 0;
+    if (!native_needs_struct_headers(declarations, &needs_struct_headers)) {
+        fputs("could not inspect C struct declarations\n", stderr);
+        return 0;
+    }
     long size = ftell(symbols);
     if (size < 0) {
         fputs("could not inspect external declarations\n", stderr);
         return 0;
     }
-    if (size) {
+    if (size || needs_struct_headers) {
         fputs("native interoperability is not supported by the Linux driver\n", stderr);
         return 0;
     }

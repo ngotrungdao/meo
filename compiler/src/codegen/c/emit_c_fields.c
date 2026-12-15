@@ -94,7 +94,7 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
         if (emit_c_lowering_nullable(parent))
             fail("use a fallback before accessing a field of a nullable struct result");
         return emit_c_lowering_read_storage(ctx, field->type, emit_c_format("(%s).%s", parent.code,
-                                                emit_c_name("vo_field_", field->name)));
+                                                emit_c_field_name(field)));
     }
     if (!e->weak_access) {
         Binding *local = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
@@ -149,6 +149,6 @@ const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *e, int r
         fail("struct field assignment requires a mutable local or a field reached without '?.'");
     if (resolve_field(e)->declaring_class)
         return emit_c_lowering_field_code(e, emit_c_name("vo_v_", e->left->token.text));
-    return emit_c_format("(%s).%s", emit_c_lowering_struct_place(ctx, e->left, 1), emit_c_name("vo_field_", e->token.text));
+    return emit_c_format("(%s).%s", emit_c_lowering_struct_place(ctx, e->left, 1), emit_c_field_name(resolve_field(e)));
 }
 

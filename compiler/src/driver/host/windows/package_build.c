@@ -28,8 +28,7 @@ typedef struct {
 
 static int validate_and_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     PackageNativeBuild *build = context;
-    (void)generated;
-    return build->build(build->c_path, build->exe_path, declarations, symbols,
+    return build->build(build->c_path, build->exe_path, generated, declarations, symbols,
                         build->paths->headers, build->paths->header_count,
                         build->paths->libraries, build->paths->library_count);
 }

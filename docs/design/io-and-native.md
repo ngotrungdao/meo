@@ -3,8 +3,7 @@
 **Scope:** console, filesystem, process arguments and child streams, and
 native C interoperability. Filesystem and process argument support also have
 experimental Linux backends, as do child streams. Linux x86-64 supports native
-header and static archive provider validation for emit-only source builds;
-native executable linking remains Windows-specific. Broader platform and
+header and native provider validation and executable linking. Broader platform and
 asynchronous support remain planned.
 
 ## Design and syntax
@@ -64,9 +63,10 @@ asynchronous support remain planned.
 - Initial milestone, partially implemented: Windows bundled-TCC source-file and package builds use module-private `extern "C"` declarations and explicit `unsafe` blocks for fixed-arity, direct, positional native calls. ABI values include `int64`/`int64_t`, checked `c_int`/C `int` and `c_size_t`/C `size_t` (both represented as Vo4 `int64`), `float32`/`float`, `float64`/`double`, opaque nullable non-owning `NativePtr`/`void *`, call-scoped `cstring`/`const char *`, `nativebuffer`/`void *` and `const nativebuffer`/`const void *` parameters, and `void` returns. Zero-initialized `NativeBuffer` strong locals support checked byte access, resizing and synchronous native calls. Calls are synchronous; normal Vo4 checks and cleanup remain active. Broader native resource ownership, direct C string returns, `bool`, callbacks, variadics and other platform-specific C types are later work.
 - Local native resource milestone: `NativeResource` strong locals own a handle acquired by a direct external factory and released by a specified `void (NativePtr)` external function. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open handles synchronously. Unsafe native code must honor the unique-ownership and non-retention contracts. Broader ownership, release errors and asynchronous access remain later work.
 - Owned native strings: `NativeResource.copyUtf8Z` performs an unsafe bounded UTF-8 copy to an independent Vo4 string; conversion errors are catchable as `builtin.native.NativeStringError`. The caller must guarantee the readable bound. Borrowed returned strings and direct `char *` returns remain deferred; see the [native string contract](syntax.md#owned-native-strings).
+- Scoped native structs: `extern "C" struct` defines a limited header-backed value, and `c_in`/`c_inout` borrow matching locals for synchronous calls. Field conversions are checked, and repeated borrows preserve aliasing. See the [implemented contract and limits](syntax.md#scoped-pointers-to-c-structs).
 - Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
 - Compiling C sources included in packages is deferred; consider explicit opt-in support later, after defining toolchain, reproducibility and trust rules.
-- C ABI V1, static linking, C-compatible structs and additional platform-specific C types (c_long, c_char etc). C++ ABI deferred.
+- C ABI V1, broader C-compatible structs and additional platform-specific C types (c_long, c_char etc) remain future work. C++ ABI deferred.
 - Explicit unsafe boundary for unverified native operations, safe library wrappers preferred. No direct managed class/weak/embed exposure or native pointer conversion to managed references. Strings converted, collections via buffers, structs/primitive ABI values.
 - Nonblocking calls direct, blocking calls bounded worker pool, thread-affine calls appropriate thread, async completion notifications. Native workers never access managed heap directly. Async callback adapters validate registration/lifetime and enqueue to owning isolate; synchronous callbacks deferred.
 - NativeBuffer and NativeResource use existing single ownership and automatic matching release; NativePtr is a nonowning unsafe address. NativeBuffer supports bounded byte access and resizing with preserved prefix and zero-initialized growth. Allocation failure preserves the old buffer until fatal cleanup. Native calls are synchronous; asynchronous access, busy exceptions and custom alignment remain future work.
@@ -74,4 +74,153 @@ asynchronous support remain planned.
 - Async native access tracked internally, public invalidation immediate, physical reclaim only after native access ends. No second strong owner. Matching release contract includes dependencies, failure and affinity. Restricted native finalizer is not a user destructor.
 - General native ownership transfer prohibited; narrowly trusted bindings may implement explicit native API transfer contract (success/failure, invalidation, final cleanup). No ordinary detach. Manual malloc/free unsafe only. Native diagnostics track registered allocations/handles/borrows/pending releases; arbitrary C internals may be untracked.
 - Native code can violate contracts, corrupt memory, leak or block indefinitely. No safe forced thread kill. This remains an explicit safety boundary and unresolved reclamation limitation.
+
+### C ABI expansion: design and validation plan
+
+Except for the initial scoped struct pointers described above and in
+[syntax](syntax.md#scoped-pointers-to-c-structs), the following is a design
+target, not an implemented or stable ABI. Additional declaration syntax and
+interactions with ordinary Vo4 values remain to be specified and approved.
+
+**Target scalars and enums.** C types are selected for the *target*, not the
+compiler host. Map C `char`, `signed char`, `unsigned char`, `short`,
+`unsigned short`, `int`, `unsigned int`, `long`, `unsigned long`, `long long`,
+`unsigned long long`, `_Bool`, `size_t`, `ptrdiff_t`, `intptr_t`, and
+`uintptr_t` to their actual target C types. Plain `char` has the target's
+signedness and represents a C byte, not the Unicode scalar `char4`. Preserve
+the current checked `c_int` and `c_size_t` conversions; specify conversions
+and range failures for each new type, including unsigned values above
+`INT64_MAX`, before implementing it. C `long`, pointers, `size_t`, and
+`ptrdiff_t` cannot be assumed to have the same width on every target. Validate
+the C header declaration and target compiler's actual types, including `_Bool`,
+rather than inferring ABI compatibility from equal size alone.
+
+For an initial checked scalar interface, signed C values convert to and from
+Vo4 `int64` only when representable; unsigned C values likewise require a
+nonnegative input and must fit the receiving Vo4 type on return. A returned
+`uintptr_t` or other unsigned value above `INT64_MAX` must not be truncated or
+treated as negative. Full-range unsigned values require a suitable Vo4 value
+representation, not an implicit narrowing conversion. `_Bool` maps to Vo4
+`bool` using the target C compiler's `_Bool` ABI, not an assumed `uint8_t`
+signature. For pointer-sized integers, preserve target width and reject
+unrepresentable conversions. Conversion failures must be explicit and follow
+normal cleanup; a result conversion failure occurs after native side effects.
+
+C enums must use an explicitly described target C representation and must be
+checked against the actual header and toolchain. A Vo4 enum's chosen integer
+backing does not by itself prove compatibility with a C `enum`; C enum
+representation is compiler- and ABI-dependent. Reject mismatches and values
+not representable in the selected representation. Specify how unknown C enum
+values are handled without silently converting them to a valid member.
+
+**Pointers and structures.** The first C-struct pointer milestone uses
+call-scoped borrows of Vo4-owned C-layout values. A `const` pointer permits
+read-only C access; a mutable pointer supports out and in/out use. Native code
+must not retain, free, or use these pointers after the call or mutate through a
+const alias. Such native behavior remains an unsafe contract, not something
+Vo4 can enforce. Non-null and nullable pointers must be distinguished
+explicitly; null is never implicitly a valid reference to a struct. Longer-lived
+native pointers, arbitrary dereferencing, and ownership transfer require a
+separate lifetime and ownership design. Existing `NativePtr` remains non-owning,
+and `NativeResource` retains its existing unique-owner and release contract.
+For returned native strings, specify borrowed versus owned storage, nullability,
+length or terminator bounds, encoding, and the matching release operation
+explicitly. Borrowed strings are copied while their native storage is known to
+remain valid; owned strings must be released exactly once on success and all
+error paths. Native memory is never implicitly freed with an unrelated allocator.
+
+Ordinary Vo4 struct layout is not automatically a C ABI promise. C-layout
+declarations must describe supported fields and their C types, declaration
+order, nesting, target alignment, size and padding, and must be checked against
+the supplied C header for the target compiler. Field representation and offsets
+must agree, not just total size. Do not assume that separately declared C
+struct types can be freely aliased; use an ABI-correct representation and
+conversion strategy. Managed references, nullable Vo4 representations, packed
+fields, bitfields, unions, flexible arrays, and compiler-specific attributes
+are not automatically C-compatible. Support and validate pointer arguments
+first; struct-by-value arguments and results require separate calling-convention
+tests on each supported target and backend, including both directions. Reject
+unsupported or unverified combinations rather than emitting guessed layouts.
+The [Linux x86-64 probe](../implementation/platform-support.md#linux-x86-64-c-struct-abi-probe)
+has already found a TinyCC/GCC mismatch for one mixed struct passed by value.
+This does not affect the current Vo4 FFI, which cannot pass structs by value.
+
+Equal size, alignment, and mapped field offsets still cannot prove that two C
+struct definitions are compatible: a header can contain an additional member
+in what the other declaration treats as padding. The implementation must not
+rely on those measurements as proof of compatible declarations. Using the
+header's actual struct definition in generated C is one possible approach,
+but needs a design for header dependencies in source, package, and emitted-C
+builds. Any field conversion must also reject out-of-range values before
+writing native-width storage, and borrowing the same local twice must preserve
+its identity rather than producing separate copies.
+
+The implemented subset instead stores the actual header-defined C struct and
+passes the local's address directly. This preserves aliasing without staging or
+copy-back. Field type, offset, size, and alignment checks do not prove that the
+header contains no omitted members; the binding author must supply a complete,
+supported declaration and honor the native lifetime contract.
+
+The initial scoped pointer binding uses this syntax:
+
+```vo4
+// C header: struct CPoint { int x; };
+extern "C" struct CPoint {
+    c_int v_x as "x";
+}
+extern "C" void read_point(c_in CPoint v_point);
+extern "C" void move_point(c_inout CPoint v_point);
+```
+
+`as "x"` names the corresponding C field; `c_in` is a read-only pointer and
+`c_inout` is a mutable pointer for the duration of the call. Arguments must be
+matching non-null locals; multiple borrows of one local alias. Nullable
+pointers, out-only behavior, nested structures, and additional field types
+remain future work.
+
+**Callback design.** A Vo4 callable is not a C function pointer. Initial
+support requires an explicit signature and an adapter conforming to the target
+C ABI. The callback's registration owns or otherwise tracks its adapter and
+state until native unregistration has completed and all in-flight calls have
+finished; failed registration and partial construction must release everything
+exactly once. The native API must provide a contract that makes unregistration
+and callback quiescence possible. Never free callback state while native code
+can still call it, and do not assume C prevents calls after unregistration.
+
+Define separate synchronous and retained-callback contracts before implementing
+either. Synchronous callbacks must specify reentrancy and the enclosing
+context; retained callbacks must specify foreign threads, dispatch to the
+owning context or isolate, shutdown, and a non-deadlocking unregistration
+protocol. No Vo4 exception or runtime unwind may cross C frames: adapters need
+an explicit error result/reporting contract appropriate to the C signature.
+Arbitrary C code can violate these contracts, so callback use requires an
+unsafe boundary. Callback syntax, thread attachment, error mapping, and APIs
+without a user-data pointer remain open design decisions.
+
+**Proposed first callback milestone, not implemented:** begin with synchronous
+callbacks for native APIs that promise to invoke the callback only on the
+calling thread, before the enclosing native call returns, and never retain the
+function pointer or its user-data pointer. The adapter and state are borrowed
+for that call; their Vo4 owner must remain alive through all invocations. A
+callback that expires must not be dereferenced. Reentrancy into a runtime
+context must be explicitly permitted and tested before it is allowed.
+
+The binding must specify how a callback reports failure to its particular C
+API. An adapter catches Vo4 errors before returning across C, records the error,
+and returns a documented C error value when the API supports one. For a `void`
+callback, reporting the recorded error after the enclosing call returns is
+only valid if the API contract permits the native operation to continue. C may
+already have performed side effects. If no safe failure behavior is specified,
+do not expose that callback signature.
+
+Retained callbacks need a separate registration object and native API contract.
+Unregistration must prevent new invocations and establish that all invocations
+which could access adapter state have completed before that state is released;
+a counter alone cannot close a race with a callback that has not entered yet.
+Registration failure, immediate callbacks during registration, concurrent
+unregistration, callbacks attempting to unregister themselves, and shutdown
+all need defined behavior and tests. Foreign-thread dispatch must not access
+the Vo4 heap directly; any queued design needs bounded capacity, explicit
+overflow and error behavior, and cleanup when its owning context shuts down.
+APIs that cannot establish quiescence cannot use this retained-callback design.
 

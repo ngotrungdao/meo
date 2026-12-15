@@ -102,7 +102,7 @@ static int same_external_signature(Function *left, Function *right) {
     if (left->external_result != right->external_result)
         return 0;
     for (; a && b; a = a->next, b = b->next)
-        if (a->type != b->type)
+        if (a->type != b->type || a->native_pointer != b->native_pointer)
             return 0;
     return !a && !b;
 }
@@ -144,10 +144,16 @@ void validate_functions(int require_main) {
                 fail("entry point 'main' cannot be external");
             if (generic_function_export(function->name) >= 0)
                 fail("external function '%s' cannot be overloaded", function->name.text);
-            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+                if (parameter->native_pointer) {
+                    StructType *structure = struct_for_type(parameter->type);
+                    if (!structure || !structure->native_struct)
+                        fail("C pointer parameter '%s' requires a C struct type", parameter->name);
+                }
                 for (Binding *previous = function->parameters; previous != parameter; previous = previous->next)
                     if (equal(parameter->name, previous->name))
                         fail("duplicate parameter '%s'", parameter->name);
+            }
         }
         for (Function *other = functions; other != function; other = other->next) {
             if (other->specialization_id || function->specialization_id ||

@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Exercise call-scoped native struct pointers and header checks."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+DECLARATIONS = """\
+extern "C" struct CPoint {
+    c_int v_x as "x";
+    int64 v_y as "y";
+}
+extern "C" c_int point_read(c_in CPoint v_point);
+extern "C" void point_update(c_inout CPoint v_point, c_in CPoint v_alias);
+extern "C" c_int point_increment(c_inout CPoint v_point);
+extern "C" c_int point_order(c_in CPoint v_point, c_int v_number);
+"""
+HEADER = """\
+#include <stdint.h>
+struct CPoint { int x; int64_t y; };
+int point_read(const struct CPoint *);
+void point_update(struct CPoint *, const struct CPoint *);
+int point_increment(struct CPoint *);
+int point_order(const struct CPoint *, int);
+"""
+PROVIDER = """\
+#include "api.h"
+int point_read(const struct CPoint *point) { return point->x; }
+void point_update(struct CPoint *point, const struct CPoint *alias) {
+    point->x += 2;
+    point->y = alias->x;
+}
+int point_increment(struct CPoint *point) { return ++point->x; }
+int point_order(const struct CPoint *point, int number) { return point->x + number; }
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--provider-cc", type=Path)
+    args = parser.parse_args()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    provider_cc = args.provider_cc.resolve() if args.provider_cc else cc
+    with tempfile.TemporaryDirectory(prefix="vo4-native-struct-") as directory:
+        root = Path(directory)
+        header_dir = root / "headers café"
+        header_dir.mkdir()
+        source, header, generated = root / "program.vo4", header_dir / "api.h", root / "program.c"
+        provider, obj, archive = root / "provider.c", root / "provider.o", root / "provider.a"
+        executable = root / ("program.exe" if os.name == "nt" else "program")
+        env = dict(os.environ, VO4_TCC=str(cc), TMPDIR=str(root), TMP=str(root), TEMP=str(root))
+
+        def run(*command, success=True, contains=None, cwd=root, status=None):
+            result = subprocess.run([str(x) for x in command], cwd=cwd, env=env, text=True,
+                                    capture_output=True, timeout=120)
+            text = result.stdout + result.stderr
+            if ((status is not None and result.returncode != status) or
+                (status is None and (result.returncode == 0) != success) or
+                (contains and contains not in text)):
+                raise RuntimeError(f"{command}: exit {result.returncode}\n{text}")
+            if command[0] == compiler and list(root.glob("vcs*.tmp")):
+                raise RuntimeError("native struct validation left a temporary staging file")
+            return text
+
+        header.write_text(HEADER, encoding="utf-8")
+        provider.write_text(PROVIDER, encoding="utf-8")
+        source.write_text(DECLARATIONS + """\
+void main() {
+    CPoint v_point = CPoint(40, 100);
+    unsafe {
+        point_update(v_point, v_point);
+        print(point_read(v_point));
+    }
+    print(v_point.v_y);
+    v_point.v_x = -7;
+    unsafe { print(point_read(v_point)); }
+    unsafe { print(point_order(v_point, point_increment(v_point))); }
+    print(v_point == CPoint(-6, 42));
+    CPoint v_default;
+    print(v_default == CPoint(0, 0));
+}
+""", encoding="utf-8")
+        run(compiler, "--emit-c", "--c-header", header, source, generated)
+        run(provider_cc, "-std=c99", "-I", header_dir, "-c", "-o", obj, provider)
+        command = [cc, "-std=c99", "-I", root, "-o", executable, generated, obj]
+        if os.name != "nt":
+            command.append("-lm")
+        run(*command)
+        expected = "42\n42\n-7\n-12\ntrue\ntrue"
+        if run(executable).strip() != expected:
+            raise RuntimeError("native struct mutation or aliasing produced the wrong result")
+        archiver = [cc, "-ar"] if os.name == "nt" else [shutil.which("ar")]
+        if not archiver[0]:
+            raise RuntimeError("ar is required for native struct executable tests")
+        run(*archiver, "rcs", archive, obj)
+        run(compiler, "--c-header", header, "--native-lib", archive, source)
+        if run(executable).strip() != expected:
+            raise RuntimeError("native struct source build produced the wrong result")
+        for name, kind in (("app", "application"), ("lib", "library")):
+            package = root / name
+            module = package / "src" / name
+            module.mkdir(parents=True)
+            shutil.copyfile(header, package / "api.h")
+            shutil.copyfile(archive, package / "provider.a")
+            (package / "vo4.toml").write_text(
+                f"[package]\nname = '{name}'\nkind = '{kind}'\n"
+                "[native]\nheaders = ['api.h']\nlibraries = ['provider.a']\n", encoding="utf-8")
+            if kind == "application":
+                program = ("module app; import builtin.process as process;\n" +
+                           source.read_text(encoding="utf-8").replace(
+                               "void main() {", "void main() { print(process.argumentCount());", 1))
+            else:
+                program = ("module lib; " + DECLARATIONS +
+                           'export "C" int64 value() { CPoint v_point = CPoint(40, 0); '
+                           "unsafe { point_update(v_point, v_point); } return v_point.v_y; }")
+            (module / "main.vo4").write_text(program, encoding="utf-8")
+            run(compiler, "build", cwd=package)
+            if kind == "application":
+                app = package / "build" / ("app.exe" if os.name == "nt" else "app")
+                if run(app).strip() != "0\n" + expected:
+                    raise RuntimeError("native struct application package produced the wrong result")
+            else:
+                bundles = list((package / "build").glob("*.vo4lib"))
+                if len(bundles) != 1:
+                    raise RuntimeError("native struct library bundle was not created")
+                library = bundles[0] / ("lib.dll" if os.name == "nt" else "liblib.so")
+                check = """\
+import ctypes, sys
+lib = ctypes.CDLL(sys.argv[1])
+context = ctypes.c_void_p()
+value = ctypes.c_int64()
+if lib.vo4_p3_lib_context_create(ctypes.byref(context)): sys.exit(1)
+if lib.vo4_p3_lib_value(context, ctypes.byref(value)) or value.value != 42: sys.exit(2)
+if lib.vo4_p3_lib_context_destroy(context): sys.exit(3)
+"""
+                run(sys.executable, "-c", check, library)
+
+        for invalid in (
+            HEADER.replace("int x;", "float x;"),
+            HEADER.replace("int x;", "int z;"),
+            HEADER.replace("int x; int64_t y;", "int64_t y; int x;"),
+            HEADER.replace("const struct CPoint *);", "struct CPoint *);", 1),
+            HEADER.replace("struct CPoint {", "struct __attribute__((packed)) CPoint {"),
+            HEADER.replace("struct CPoint { int x; int64_t y; };",
+                           "#pragma pack(push, 1)\nstruct CPoint { int x; int64_t y; };\n#pragma pack(pop)"),
+        ):
+            header.write_text(invalid, encoding="utf-8")
+            generated.write_text("preserved", encoding="utf-8")
+            run(compiler, "--emit-c", "--c-header", header, source, generated,
+                success=False, contains="C header signature validation failed")
+            if generated.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError("invalid native struct header modified output")
+        header.write_text(HEADER, encoding="utf-8")
+        generated.write_text("preserved", encoding="utf-8")
+        run(compiler, "--emit-c", "--c-header", header_dir / "missing.h", source, generated,
+            success=False, contains="could not read supplied C header")
+        if generated.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("missing native struct header modified output")
+        for statement in (
+            "CPoint v_point = CPoint(2147483648, 0);",
+            "CPoint v_point = CPoint(0, 0); v_point.v_x = -2147483649;",
+            "Holder v_holder = Holder(CPoint(0, 0)); v_holder.v_point.v_x = 2147483648;",
+        ):
+            source.write_text(DECLARATIONS + "struct Holder { CPoint v_point; } "
+                              "void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+                              + statement + " }", encoding="utf-8")
+            run(compiler, "--emit-c", "--c-header", header, source, generated)
+            allocation_probe = Path(__file__).resolve().parent / "allocation_probe.c"
+            probe = root / ("probe.exe" if os.name == "nt" else "probe")
+            probe_command = [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+                             "-o", probe, allocation_probe, obj]
+            if os.name != "nt":
+                probe_command.append("-lm")
+            run(*probe_command)
+            run(probe, status=1, contains="c_int field out of range")
+
+        for program, diagnostic in (
+            (DECLARATIONS + "void main() { unsafe { point_read(CPoint(1, 2)); } }",
+             "requires a matching non-null local"),
+            (DECLARATIONS + "void main() { unsafe { point_read(null); } }",
+             "requires a matching non-null local"),
+            (DECLARATIONS + "void main() { CPoint? v_point = null; unsafe { point_read(v_point); } }",
+             "requires a matching non-null local"),
+            (DECLARATIONS.replace('int64 v_y as "y";', 'int64 v_y as "x";') + "void main() {}",
+             "duplicate C struct field"),
+            (DECLARATIONS.replace('c_int v_x as "x";', 'c_int v_x as "1x";') + "void main() {}",
+             "portable C identifier"),
+            ('struct Point { int64 v_x; } extern "C" void f(c_in Point v_point); void main() {}',
+             "requires a C struct type"),
+            ('extern "C" struct CPoint { c_int v_x as "x"; } '
+             'extern "C" CPoint point_make(); void main() {}',
+             "external result type must be"),
+            ('extern "C" struct CPoint { c_int v_x as "x"; } '
+             'extern "C" void point_value(CPoint v_point); void main() {}',
+             "external parameter type must be"),
+        ):
+            source.write_text(program, encoding="utf-8")
+            run(compiler, "--emit-c", "--c-header", header, source, generated,
+                success=False, contains=diagnostic)
+        source.write_text('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
+                          'void main() {}', encoding="utf-8")
+        run(compiler, "--emit-c", source, generated, success=False, contains="require at least one --c-header")
+        run(compiler, "--emit-c", "--c-header", header, source, generated)
+        print("PASS scoped native structs")
+
+
+if __name__ == "__main__":
+    main()

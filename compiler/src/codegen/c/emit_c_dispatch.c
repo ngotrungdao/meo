@@ -57,6 +57,12 @@ static void named_signature(FILE *output, Function *function, const char *name) 
     else if (!function->parameters)
         fputs("void", output);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+        if (parameter->native_pointer) {
+            StructType *structure = struct_for_type(parameter->type);
+            fprintf(output, "%sstruct %s *%s%s", parameter->native_pointer == 1 ? "const " : "",
+                    structure->name.text, emit_c_parameter_name(parameter), parameter->next ? ", " : "");
+            continue;
+        }
         const char *type = parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER ?
                            "VoNativeBuffer *" : emit_c_type(parameter->type);
         fprintf(output, "%s %s%s", type,
