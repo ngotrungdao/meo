@@ -26,6 +26,18 @@ def main():
                                   capture_output=True, text=True, timeout=30)
 
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
+        boundary = root / "archive-boundary"
+        driver = ROOT / "compiler" / "src" / "driver"
+        run(cc, "-std=c99", *flags, "-I", driver, "-o", boundary,
+            ROOT / "tests" / "fixtures" / "native_archive_boundary_probe.c",
+            driver / "native" / "archive" / "native_archive.c")
+        run(boundary)
+        pe_boundary = root / "pe-boundary"
+        run(cc, "-std=c99", *flags, "-I", driver, "-o", pe_boundary,
+            ROOT / "tests" / "fixtures" / "native_pe_boundary_probe.c",
+            driver / "native" / "pe-x64" / "native_pe.c",
+            driver / "common" / "native_symbols.c")
+        run(pe_boundary)
         run(cc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_archive_probe.c")
 

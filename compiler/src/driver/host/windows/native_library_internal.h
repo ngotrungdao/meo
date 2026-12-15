@@ -3,7 +3,6 @@
 
 #include <windows.h>
 #include "../../native/archive/native_archive.h"
-#include "../../native/pe-x64/native_pe.h"
 #include "../../toolchain/tcc_windows.h"
 #include "native_libraries.h"
 

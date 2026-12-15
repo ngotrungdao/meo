@@ -1,11 +1,7 @@
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
-#include "../../host/windows/native_library_internal.h"
+#include "native_pe.h"
 
 static int rva_data(const unsigned char *data, size_t size, size_t sections, unsigned count,
                     uint32_t rva, uint64_t needed, const unsigned char **result,
@@ -101,23 +97,8 @@ int native_inspect_dll(const unsigned char *data, size_t size, NativeSymbol *sym
     return 1;
 }
 
-static int matches_provider_name(const wchar_t *path, const char *name) {
-    const wchar_t *leaf = wcsrchr(path, L'\\');
-    UINT codepage = GetACP();
-    BOOL used_default = FALSE;
-    BOOL *used = codepage == CP_UTF8 ? NULL : &used_default;
-    DWORD flags = codepage == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS;
-    leaf = leaf ? leaf + 1 : path;
-    int length = WideCharToMultiByte(codepage, flags, leaf, -1, NULL, 0, NULL, used);
-    char *encoded = length ? malloc((size_t)length) : NULL;
-    int matches = encoded && !used_default &&
-                  WideCharToMultiByte(codepage, flags, leaf, -1, encoded, length, NULL, used) &&
-                  !used_default && !_stricmp(encoded, name);
-    free(encoded);
-    return matches;
-}
-
-int native_inspect_executable_imports(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+int native_inspect_executable_imports(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                                      NativeImportProviderMatcher matches_provider) {
     if (size < 64 || memcmp(data, "MZ", 2))
         return 0;
     uint32_t pe = native_u32(data + 60);
@@ -181,8 +162,8 @@ int native_inspect_executable_imports(const unsigned char *data, size_t size, Na
                 for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
                     if (strcmp(symbol->name, (const char *)name))
                         continue;
-                    if (!symbol->provider_is_dll || !symbol->provider_path ||
-                        !matches_provider_name(symbol->provider_path, (const char *)library)) {
+                    if (!symbol->provider_is_dll || !matches_provider ||
+                        !matches_provider(symbol, (const char *)library)) {
                         fprintf(stderr, "native symbol '%s' was linked from an unexpected DLL\n", symbol->name);
                         return 0;
                     }

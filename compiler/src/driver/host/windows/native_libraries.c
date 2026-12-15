@@ -91,7 +91,7 @@ int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, 
             if (symbol->local_definitions) {
                 symbol->providers++;
                 symbol->provider_is_dll = library.dynamic;
-                symbol->provider_path = libraries[i];
+                symbol->provider_context = libraries[i];
             }
     }
     if (require_providers)
@@ -116,6 +116,25 @@ cleanup:
     return ok;
 }
 
+static int matches_provider_name(const NativeSymbol *symbol, const char *name) {
+    const wchar_t *path = symbol->provider_context;
+    if (!path)
+        return 0;
+    const wchar_t *leaf = wcsrchr(path, L'\\');
+    UINT codepage = GetACP();
+    BOOL used_default = FALSE;
+    BOOL *used = codepage == CP_UTF8 ? NULL : &used_default;
+    DWORD flags = codepage == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS;
+    leaf = leaf ? leaf + 1 : path;
+    int length = WideCharToMultiByte(codepage, flags, leaf, -1, NULL, 0, NULL, used);
+    char *encoded = length ? malloc((size_t)length) : NULL;
+    int matches = encoded && !used_default &&
+                  WideCharToMultiByte(codepage, flags, leaf, -1, encoded, length, NULL, used) &&
+                  !used_default && !_stricmp(encoded, name);
+    free(encoded);
+    return matches;
+}
+
 int vo4_verify_native_link(Vo4NativeSnapshots *snapshots, const wchar_t *executable) {
     const Vo4Target *target = vo4_current_target();
     FILE *file = _wfopen(executable, L"rb");
@@ -126,7 +145,8 @@ int vo4_verify_native_link(Vo4NativeSnapshots *snapshots, const wchar_t *executa
         !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
         fread(data, 1, (size_t)length, file) == (size_t)length)
         ok = target->inspect_executable_imports &&
-             target->inspect_executable_imports(data, (size_t)length, snapshots->symbols);
+             target->inspect_executable_imports(data, (size_t)length, snapshots->symbols,
+                                                matches_provider_name);
     if (file && fclose(file))
         ok = 0;
     free(data);

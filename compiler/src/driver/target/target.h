@@ -2,6 +2,7 @@
 #define VO4_DRIVER_TARGET_H
 
 #include "../common/native_internal.h"
+#include <wchar.h>
 
 typedef struct {
     int dynamic;
@@ -45,7 +46,8 @@ typedef struct {
     int (*inspect_library)(const unsigned char *, size_t, NativeSymbol *, Vo4NativeLibraryInfo *);
     int (*inspect_object)(const unsigned char *, size_t, NativeSymbol *, Vo4TargetObjectPurpose);
     int (*inspect_runtime_archive)(const unsigned char *, size_t, NativeSymbol *);
-    int (*inspect_executable_imports)(const unsigned char *, size_t, NativeSymbol *);
+    int (*inspect_executable_imports)(const unsigned char *, size_t, NativeSymbol *,
+                                      NativeImportProviderMatcher);
     int (*mark_static_providers)(const unsigned char *, size_t, NativeSymbol *, const char *,
                                  unsigned char **, size_t *);
     int (*verify_static_providers)(const unsigned char *, size_t, const unsigned char *, size_t);

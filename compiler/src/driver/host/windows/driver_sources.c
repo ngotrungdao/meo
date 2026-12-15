@@ -45,6 +45,47 @@ char *driver_utf8_path(const wchar_t *path) {
     return result;
 }
 
+int driver_prepare_sources(const wchar_t **inputs, size_t count, Vo4Source **sources, ProjectSources *project) {
+    wchar_t full_path[32768];
+    *sources = calloc(count, sizeof(**sources));
+    if (!*sources) {
+        fputs("could not allocate input list\n", stderr);
+        return 0;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        Vo4Source *source = &(*sources)[i];
+        DWORD size = GetFullPathNameW(inputs[i], 32768, full_path, NULL);
+        if (size && size < 32768) {
+            source->path = driver_utf8_path(full_path);
+            source->text = driver_read_source(full_path);
+        }
+        if (!source->path || !source->text) {
+            fprintf(stderr, "%s: could not read source\n", source->path ? source->path : "<source>");
+            return 0;
+        }
+        if (i == 0) {
+            wcscpy(project->root, full_path);
+            wchar_t *end = wcsrchr(project->root, L'\\');
+            if (end) {
+                *end = 0;
+                end = wcsrchr(project->root, L'\\');
+                if (end)
+                    *end = 0;
+            }
+        }
+    }
+    return 1;
+}
+
+void driver_release_project_sources(ProjectSources *project) {
+    while (project->loaded) {
+        LoadedModule *batch = project->loaded;
+        project->loaded = batch->next;
+        driver_release_sources(batch->files, batch->count);
+        free(batch);
+    }
+}
+
 static int compare_source_paths(const void *left, const void *right) {
     return strcmp(((const Vo4Source *)left)->path, ((const Vo4Source *)right)->path);
 }

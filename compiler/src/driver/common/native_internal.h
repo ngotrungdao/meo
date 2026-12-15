@@ -3,7 +3,6 @@
 
 #include <stdint.h>
 #include <stdio.h>
-#include <wchar.h>
 
 typedef struct NativeSymbol {
     char *name;
@@ -13,9 +12,13 @@ typedef struct NativeSymbol {
     unsigned called, linked_import, linux_shared;
     size_t linux_provider;
     int provider_is_dll;
-    const wchar_t *provider_path;
+    const void *provider_context;
     struct NativeSymbol *next;
 } NativeSymbol;
+
+typedef int (*NativeImportProviderMatcher)(const NativeSymbol *, const char *);
+int native_matches_symbol(NativeSymbol *symbols, const char *name);
+int native_record_definition(NativeSymbol *symbols, const char *name, int function);
 
 int native_read_symbols(FILE *input, NativeSymbol **symbols);
 void native_free_symbols(NativeSymbol *symbols);

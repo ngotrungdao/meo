@@ -34,7 +34,6 @@ static int compile_file(int argc, wchar_t **argv) {
     const wchar_t **inputs = NULL, **headers = NULL, **libraries = NULL;
     Vo4Source *sources = NULL;
     ProjectSources project = {0};
-    wchar_t full_path[32768];
     WindowsSourceFiles files = {0};
     inputs = calloc((size_t)argc, sizeof(*inputs));
     headers = calloc((size_t)argc, sizeof(*headers));
@@ -67,33 +66,8 @@ static int compile_file(int argc, wchar_t **argv) {
     for (int i = 0; i < source_count; ++i)
         if (!driver_has_extension(inputs[i], L".vo4"))
             goto usage;
-    sources = calloc((size_t)source_count, sizeof(*sources));
-    if (!sources) {
-        fputs("could not allocate input list\n", stderr);
+    if (!driver_prepare_sources(inputs, (size_t)source_count, &sources, &project))
         goto cleanup;
-    }
-    for (int i = 0; i < source_count; ++i) {
-        Vo4Source *source = &sources[i];
-        DWORD size = GetFullPathNameW(inputs[i], 32768, full_path, NULL);
-        if (size && size < 32768) {
-            source->path = driver_utf8_path(full_path);
-            source->text = driver_read_source(full_path);
-        }
-        if (!source->path || !source->text) {
-            fprintf(stderr, "%s: could not read source\n", source->path ? source->path : "<source>");
-            goto cleanup;
-        }
-        if (i == 0) {
-            wcscpy(project.root, full_path);
-            wchar_t *end = wcsrchr(project.root, L'\\');
-            if (end) {
-                *end = 0;
-                end = wcsrchr(project.root, L'\\');
-                if (end)
-                    *end = 0;
-            }
-        }
-    }
     c_path = with_extension(inputs[0], L".c");
     exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix_wide);
     int files_open = driver_windows_open_source_files(&files);
@@ -118,12 +92,7 @@ cleanup:
         status = 1;
     if (sources)
         driver_release_sources(sources, (size_t)source_count);
-    while (project.loaded) {
-        LoadedModule *batch = project.loaded;
-        project.loaded = batch->next;
-        driver_release_sources(batch->files, batch->count);
-        free(batch);
-    }
+    driver_release_project_sources(&project);
     free(c_path);
     free(exe_path);
     free(inputs);

@@ -49,6 +49,44 @@ char *driver_linux_read_source(const char *path) {
     return text;
 }
 
+int driver_linux_prepare_sources(const char **inputs, size_t count, Vo4Source **sources, LinuxProjectSources *project) {
+    *sources = calloc(count, sizeof(**sources));
+    if (!*sources) {
+        fputs("could not allocate input list\n", stderr);
+        return 0;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        (*sources)[i].path = realpath(inputs[i], NULL);
+        (*sources)[i].text = (*sources)[i].path ? driver_linux_read_source((*sources)[i].path) : NULL;
+        if (!(*sources)[i].path || !(*sources)[i].text) {
+            fprintf(stderr, "%s: could not read source\n", inputs[i]);
+            return 0;
+        }
+    }
+    project->root = strdup((*sources)[0].path);
+    if (project->root) {
+        char *end = strrchr(project->root, '/');
+        if (end) {
+            *end = 0;
+            end = strrchr(project->root, '/');
+            if (end)
+                end[end == project->root ? 1 : 0] = 0;
+        }
+    }
+    return 1;
+}
+
+void driver_linux_release_project_sources(LinuxProjectSources *project) {
+    while (project->loaded) {
+        LinuxLoadedModule *next = project->loaded->next;
+        driver_linux_release_sources(project->loaded->sources, project->loaded->count);
+        free(project->loaded);
+        project->loaded = next;
+    }
+    free(project->root);
+    project->root = NULL;
+}
+
 void driver_linux_release_sources(Vo4Source *sources, size_t count) {
     for (size_t i = 0; i < count; ++i) {
         free((void *)sources[i].path);

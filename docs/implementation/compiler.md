@@ -56,10 +56,13 @@ target are separate choices; for example, an embedded target may have no OS or
 dynamic loader and may require its board SDK.
 
 This is an incremental reorganization, not a finished portability abstraction.
-The CLI still contains platform-specific orchestration, archive inspection
-currently relies on x86-64 ELF object inspection, and the PE inspector uses
-Windows APIs. Shared package code uses host-native path types: Windows keeps
-wide paths and Linux keeps validated UTF-8 paths. Extract shared
+The CLI still contains platform-specific argument and output orchestration,
+while source loading and path handling reside in the host implementations.
+The archive parser delegates member inspection to the target; both existing
+targets select x86-64 ELF archive members. PE parsing is host-independent;
+Windows performs DLL provider-name matching using its native path and encoding
+APIs. Shared package code uses host-native path types: Windows keeps wide
+paths and Linux keeps validated UTF-8 paths. Extract shared
 interfaces only as their behavior is verified on existing hosts. Preserve
 Windows Unicode paths, Linux snapshot and provider semantics, failure cleanup,
 and existing executables on failed builds.
@@ -82,9 +85,9 @@ implementation.
 ### Migration order
 
 1. Preserve existing behavior with Windows/Linux regression and cleanup tests.
-2. Extract host operations, retaining Windows Unicode-path handling. **In
-   progress:** CLI orchestration remains host-specific; shared package paths
-   use the appropriate host representation.
+2. Extract host operations, retaining Windows Unicode-path handling. Source
+   loading, paths, filesystem and process operations are host-specific;
+   CLI entry points retain platform-specific argument and output orchestration.
 3. Share the duplicated build orchestration. **In progress:** graph preparation
    and source and package compilation sequencing are shared; host-specific
    locking, staging, linking execution, and publication remain.
@@ -93,10 +96,12 @@ implementation.
    the C standard, native and ordinary commands, and Windows runtime file
    selection are described; future SDK integration remains.
 5. Move native-format logic behind those boundaries, preserving static-provider
-   verification and normal Linux shared-library behavior. **In progress:**
-   library and object inspection, Linux provider witness generation, and
-   executable provider and dependency verification are routed through targets;
-   native-link orchestration remains in the Linux host linking flow.
+   verification and normal Linux shared-library behavior. Library and object
+   inspection, Linux provider witness generation, and executable provider and
+   dependency verification are routed through targets. Archive parsing is
+   independent of member format, and PE inspection delegates Windows
+   provider-name matching to the host. Native-link orchestration remains in
+   the Linux host linking flow.
 6. Add new targets one at a time, with their SDK, runtime profile, and hardware
    or emulator tests. **Deferred** until the existing-target refactor is ready.
 

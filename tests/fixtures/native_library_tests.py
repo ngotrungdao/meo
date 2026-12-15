@@ -43,6 +43,21 @@ def main():
         emit = ["--emit-c", "--c-header", header, source, output]
         add_source = 'extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }'
         add_header = "#include <stdint.h>\nint64_t add(int64_t, int64_t);"
+        driver = FIXTURES.parent.parent / "compiler" / "src" / "driver"
+        for name, sources in (
+            ("archive-boundary", (FIXTURES / "native_archive_boundary_probe.c",
+                                  driver / "native" / "archive" / "native_archive.c")),
+            ("pe-boundary", (FIXTURES / "native_pe_boundary_probe.c",
+                             driver / "native" / "pe-x64" / "native_pe.c",
+                             driver / "common" / "native_symbols.c")),
+        ):
+            probe = root / (name + ".exe")
+            status, text = run_command([tcc, "-std=c99", "-I", driver, "-o", probe, *sources], root)
+            if status:
+                raise RuntimeError(f"Could not build {name} probe: {text}")
+            status, text = run_command([probe], root)
+            if status:
+                raise RuntimeError(f"{name} probe failed: {text}")
 
         def write(path, text):
             path.write_text(text, encoding="utf-8")

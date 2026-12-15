@@ -98,29 +98,8 @@ int main(int argc, char **argv) {
     for (int i = 0; i < count; ++i)
         if (!driver_linux_has_extension(inputs[i], ".vo4"))
             goto usage;
-    sources = calloc((size_t)count, sizeof(*sources));
-    if (!sources) {
-        fputs("could not allocate input list\n", stderr);
+    if (!driver_linux_prepare_sources(inputs, (size_t)count, &sources, &project))
         goto cleanup;
-    }
-    for (int i = 0; i < count; ++i) {
-        sources[i].path = realpath(inputs[i], NULL);
-        sources[i].text = sources[i].path ? driver_linux_read_source(sources[i].path) : NULL;
-        if (!sources[i].path || !sources[i].text) {
-            fprintf(stderr, "%s: could not read source\n", inputs[i]);
-            goto cleanup;
-        }
-    }
-    project.root = strdup(sources[0].path);
-    if (project.root) {
-        char *end = strrchr(project.root, '/');
-        if (end) {
-            *end = 0;
-            end = strrchr(project.root, '/');
-            if (end)
-                end[end == project.root ? 1 : 0] = 0;
-        }
-    }
     c_path = with_extension(inputs[0], ".c");
     exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix);
     int files_open = driver_linux_open_source_files(&files);
@@ -152,13 +131,7 @@ cleanup:
         status = 1;
     if (sources)
         driver_linux_release_sources(sources, (size_t)count);
-    while (project.loaded) {
-        LinuxLoadedModule *next = project.loaded->next;
-        driver_linux_release_sources(project.loaded->sources, project.loaded->count);
-        free(project.loaded);
-        project.loaded = next;
-    }
-    free(project.root);
+    driver_linux_release_project_sources(&project);
     free(c_path);
     free(exe_path);
     free(libraries);

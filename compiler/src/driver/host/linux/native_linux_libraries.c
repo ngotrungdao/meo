@@ -1,8 +1,6 @@
 #define _GNU_SOURCE
-#include "../../native/archive/native_archive.h"
 #include "native_linux_libraries.h"
 #include "../../target/target.h"
-#include "../../native/elf-x64/native_linux_shared.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/memfd.h>

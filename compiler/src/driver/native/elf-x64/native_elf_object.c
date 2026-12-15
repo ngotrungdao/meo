@@ -1,5 +1,4 @@
 #include "native_elf_object.h"
-#include "../archive/native_archive.h"
 #include <string.h>
 
 static int indexed(const NativeArchiveIndex *index, size_t count, const char *name, size_t member) {

@@ -3,30 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "native_archive.h"
-#include "../elf-x64/native_elf_object.h"
-
-int native_matches_symbol(NativeSymbol *symbols, const char *name) {
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-        if (!strcmp(symbol->name, name))
-            return 1;
-    return 0;
-}
-
-int native_record_definition(NativeSymbol *symbols, const char *name, int function) {
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
-        if (strcmp(symbol->name, name))
-            continue;
-        if (!function) {
-            fprintf(stderr, "native symbol '%s' is not a function definition\n", name);
-            return 0;
-        }
-        if (++symbol->local_definitions > 1) {
-            fprintf(stderr, "native library has multiple definitions of '%s'\n", name);
-            return 0;
-        }
-    }
-    return 1;
-}
 
 typedef struct ArchiveMember {
     size_t header, offset, size, long_name;
@@ -56,13 +32,14 @@ static int archive_size(const unsigned char *field, uint64_t *result) {
     return digits;
 }
 
-int native_inspect_archive(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+int native_inspect_archive(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                           NativeArchiveMemberInspector inspect_member) {
     ArchiveMember *members = NULL;
     NativeArchiveIndex *index = NULL;
     size_t member_count = 0, member_capacity = 0, index_count = 0, index_offset = 0, index_size = 0;
     size_t names_offset = 0, names_size = 0;
     int ok = 0;
-    if (size < 8 || memcmp(data, "!<arch>\n", 8))
+    if (!inspect_member || size < 8 || memcmp(data, "!<arch>\n", 8))
         return 0;
     for (size_t pos = 8; pos < size;) {
         if (!native_in_range(size, pos, 60) || data[pos + 58] != '`' || data[pos + 59] != '\n')
@@ -160,8 +137,8 @@ int native_inspect_archive(const unsigned char *data, size_t size, NativeSymbol 
         cursor = (size_t)(end - table) + 1;
     }
     for (size_t i = 0; i < member_count; i++)
-        if (!native_inspect_elf_object(data + members[i].offset, members[i].size, members[i].header,
-                         index, index_count, symbols, 0))
+        if (!inspect_member(data + members[i].offset, members[i].size, members[i].header,
+                            index, index_count, symbols))
             goto cleanup;
     ok = 1;
 cleanup:

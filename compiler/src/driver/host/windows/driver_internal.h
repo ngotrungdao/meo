@@ -34,6 +34,8 @@ typedef struct {
 int driver_has_extension(const wchar_t *path, const wchar_t *extension);
 char *driver_read_source(const wchar_t *path);
 char *driver_utf8_path(const wchar_t *path);
+int driver_prepare_sources(const wchar_t **inputs, size_t count, Vo4Source **sources, ProjectSources *project);
+void driver_release_project_sources(ProjectSources *project);
 int driver_load_project_module(void *context, const char *name, const Vo4Source **result, size_t *count);
 void driver_release_sources(Vo4Source *sources, size_t count);
 int driver_save_c(FILE *generated, const wchar_t *path);
