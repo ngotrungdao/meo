@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
@@ -43,12 +44,19 @@ int main(int argc, char **argv) {
             return 9;
         return 0;
     }
-    if (vo_library_context_create(&context) != VO4_LIBRARY_OK)
+    int create_status = vo_library_context_create(&context);
+    if (create_status != VO4_LIBRARY_OK) {
+        fprintf(stderr, "context_create failed: %d\n", create_status);
         return 2;
+    }
     fail_set = 1;
     if (vo_library_context_enter(context) != VO4_LIBRARY_PLATFORM_ERROR ||
         vo_library_context_enter(context) != VO4_LIBRARY_OK)
         return 3;
+    VoLibraryContext *reentrant = &sentinel;
+    if (vo_library_context_create(&reentrant) != VO4_LIBRARY_REENTRANT ||
+        reentrant != &sentinel)
+        return 10;
     vo_library_context_leave(context);
     pid_t child = fork();
     if (child < 0)

@@ -112,8 +112,14 @@ def main():
         def build(path):
             result = run([compiler, "build"], cwd=path)
             bundle = Path(result.stdout.strip())
-            if not bundle.is_dir() or bundle.parent != path / "build":
-                raise RuntimeError(f"Unexpected library bundle path: {result.stdout}{result.stderr}")
+            expected_parent = path / "build"
+            if not bundle.is_dir() or not bundle.parent.samefile(expected_parent):
+                entries = sorted(item.name for item in expected_parent.iterdir()) if expected_parent.is_dir() else []
+                raise RuntimeError(
+                    f"Unexpected library bundle path: {result.stdout}{result.stderr}"
+                    f"(exists={bundle.exists()}, is_dir={bundle.is_dir()}, "
+                    f"parent={bundle.parent!s}, expected_parent={expected_parent!s}, "
+                    f"build_entries={entries})")
             return bundle
 
         bundle = build(first)
