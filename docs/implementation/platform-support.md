@@ -1,9 +1,9 @@
 # Platform support
 
 Experimental Linux ARM64 builds have been exercised with GCC under QEMU
-user-mode emulation and on a native ARM64 CI runner, including source and package
-builds, ARM64 static and shared providers, loader interposition, and injected
-cleanup failures. ARM64 TinyCC has passed the native source-build CLI tests. Linux source
+user-mode emulation and with GCC and TinyCC on a native ARM64 CI runner,
+including source and package builds, ARM64 static and shared providers, loader
+interposition, and injected cleanup failures. Linux source
 and package builds can select `--target linux-x86_64` or `--target linux-arm64`;
 the default is the compiler's build architecture. A matching backend and
 target sysroot are the user's responsibility. See the

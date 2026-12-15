@@ -106,9 +106,9 @@ LD_LIBRARY_PATH="$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./main
 ```
 
 GCC and TinyCC are tested backends on x86-64. The experimental Linux ARM64
-driver is tested with GCC under QEMU and on a native ARM64 CI runner: it supports
-source and local package builds, ARM64 static archives and shared libraries.
-ARM64 TinyCC has passed the native source-build CLI tests. On an ARM64 Linux host,
+driver is tested with GCC under QEMU and with GCC and TinyCC on a native ARM64
+CI runner, including source and package builds, static archives, shared libraries,
+and cleanup failures. On an ARM64 Linux host,
 build with `python3 scripts/build.py --tcc /usr/bin/gcc --output /tmp/vo4c-arm64`
 and set `VO4_TCC=/usr/bin/gcc` when invoking it. The selected backend must
 produce ARM64 executables. On Linux, `--target linux-x86_64` or `--target linux-arm64`

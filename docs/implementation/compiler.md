@@ -104,9 +104,8 @@ implementation.
    provider-name matching to the host. Native-link orchestration remains in
    the Linux host linking flow.
 6. Add new targets one at a time, with their SDK, runtime profile, and hardware
-   or emulator tests. Experimental Linux ARM64 is tested under QEMU and on a
-   native ARM64 CI runner with GCC; ARM64 TinyCC source builds also pass there.
-   Other future targets remain.
+   or emulator tests. Experimental Linux ARM64 is tested with GCC under QEMU
+   and with GCC and TinyCC on a native ARM64 CI runner. Other future targets remain.
 
 ## 15. Compiler, runtime and tooling decisions
 
