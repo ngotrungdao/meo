@@ -895,6 +895,12 @@ NativeBuffer s_bytes = new NativeBuffer(4096);
 
 `ChildProcess` is a strong local and cannot be copied, returned, captured, or stored in fields or collections. The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. Executable and argument strings must be UTF-8 and contain no NUL.
 
+For Android feasibility testing, generated C uses a separate child-launch path
+that requires kernel and sandbox support for `close_range` with
+`CLOSE_RANGE_CLOEXEC`; syscall errors report a `start` error. A sandbox that
+terminates the child for a forbidden syscall can instead expose a signal exit
+status. This does not yet make Android a supported compiler target.
+
 | Method | Result |
 | --- | --- |
 | `readStdout(buffer, offset, length)`, `readStderr(buffer, offset, length)` | Bytes copied, `0` for no progress, or `-1` for EOF. |

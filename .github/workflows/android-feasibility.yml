@@ -7,6 +7,7 @@ on:
       - .github/workflows/android-feasibility.yml
       - tests/harness/run_android_feasibility.py
       - tests/harness/run_android_sandbox_probe.py
+      - tests/fixtures/linux_process_probe.c
       - compiler/runtime/**
 
 permissions:
@@ -64,3 +65,12 @@ jobs:
           python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/vo4c" \
             --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
             --adb "$adb" --serial emulator-5554
+          abis="$("$adb" -s emulator-5554 shell getprop ro.product.cpu.abilist | tr -d '\r')"
+          case ",$abis," in
+            *,arm64-v8a,*)
+              python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/vo4c" \
+                --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
+                --adb "$adb" --serial emulator-5554 --abi arm64-v8a
+              ;;
+            *) echo "::warning::Android emulator does not advertise ARM64 translation; ARM64 execution was not tested" ;;
+          esac

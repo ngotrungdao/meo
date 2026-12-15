@@ -22,20 +22,22 @@ and [ABI reference](https://developer.android.com/ndk/guides/abis).
 The Android feasibility workflow has compiled generated C with the NDK for
 API 35 ARM64 and x86-64, including static and shared C providers. An x86-64
 emulator ran both provider variants and a filesystem read/write example.
-The process example reported `platform: ENOSYS`: the current Linux child-process
-implementation requires `posix_spawn_file_actions_addclosefrom_np`. These
-executables ran as the adb shell user, not inside an application sandbox.
+It also ran child-process launch, error, descriptor-isolation and cleanup
+probes as the adb shell user.
 Separately, a disposable x86-64 emulator app loaded generated Vo4 code through
-a test-only JNI wrapper and exercised its private filesystem. This wrapper
+a test-only JNI wrapper, exercised its private filesystem and launched a child.
+The same app also passed with an ARM64 library through the emulator's native
+translation bridge. This is translated execution on an x86-64 Android OS, not
+an ARM64 device or an ARM64 operating system. This wrapper
 calls the generated executable entry point once; it is not a Vo4 C export or a
 supported reusable library interface. Neither probe establishes Android target
-support or validates ARM64 execution.
+support or native ARM64 device behavior.
 
 The existing Linux driver seals snapshots with `memfd_create` and passes
 `/proc/self/fd` paths to its linker; these are host-side requirements and must
 be evaluated independently for each future compiler host. Generated Linux
-process code also requires `posix_spawn_file_actions_addclosefrom_np` and
-reports a platform error if unavailable. Android API levels, app sandbox and
+process code for non-Android Linux requires `posix_spawn_file_actions_addclosefrom_np`
+and reports a platform error if unavailable. Android API levels, app sandbox and
 linker behavior, executable and shared-library packaging, native-provider
 verification, and cleanup need separate tests before selecting an Android target.
 
@@ -43,8 +45,12 @@ Android's `POSIX_SPAWN_CLOEXEC_DEFAULT` is not a drop-in replacement for the
 existing isolation contract: Bionic's fallback on kernels without
 `close_range` can miss descriptors above a lowered file-descriptor limit.
 Bionic also reports some child setup and exec failures as exit status 127
-rather than a launch error. A replacement must address both descriptor
-isolation and failure reporting rather than silently accepting either behavior.
+rather than a launch error. The generated Android process code uses a
+close-on-exec error pipe and `close_range` instead; syscall errors are reported.
+A sandbox that terminates the child for a forbidden syscall can instead expose
+a signal exit status. The x86-64 emulator tests cover
+descriptors above a lowered limit and injected setup and allocation failures.
+They do not establish support on all Android kernels or devices.
 See the [Android 15 Bionic spawn implementation](https://android.googlesource.com/platform/bionic/+/android-15.0.0_r1/libc/bionic/spawn.cpp).
 
 ## Linux

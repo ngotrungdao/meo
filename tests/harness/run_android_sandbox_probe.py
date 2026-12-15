@@ -20,6 +20,7 @@ def main():
         parser.add_argument("--" + argument, required=True)
     parser.add_argument("--build-tools-version", default="36.0.0")
     parser.add_argument("--platform", default="android-35")
+    parser.add_argument("--abi", choices=("x86_64", "arm64-v8a"))
     args = parser.parse_args()
     sdk, ndk, java = Path(args.sdk).resolve(), Path(args.ndk).resolve(), Path(args.java_home).resolve()
     compiler, adb = Path(args.compiler).resolve(), Path(args.adb).resolve()
@@ -40,7 +41,11 @@ def main():
         return result.stdout.strip()
 
     device = (adb, "-s", args.serial)
-    abi = run(*device, "shell", "getprop", "ro.product.cpu.abi")
+    primary_abi = run(*device, "shell", "getprop", "ro.product.cpu.abi")
+    supported_abis = run(*device, "shell", "getprop", "ro.product.cpu.abilist").split(",")
+    abi = args.abi or primary_abi
+    if abi not in supported_abis:
+        raise RuntimeError(f"Android device does not advertise ABI {abi}: {supported_abis}")
     arch = {"x86_64": "x86_64", "arm64-v8a": "aarch64"}.get(abi)
     if arch is None:
         raise RuntimeError(f"Unsupported Android device ABI: {abi}")
@@ -94,10 +99,31 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
 }}
 """, encoding="utf-8")
         generated, library = root / "program.c", root / "libvo4sandbox.so"
-        fixture = ROOT / "examples" / "85_filesystem_write_text" / "demo" / "main.vo4"
+        app = root / "app"
+        app.mkdir()
+        fixture = app / "main.vo4"
+        fixture.write_text("""\
+module app; import builtin.filesystem as fs; import builtin.process as p;
+void main() {
+    fs.writeText("vo4-write-text-example.txt", "Hello, Vo4!");
+    try {
+        List<string> s_args = new List<string>();
+        p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", s_args);
+        s_child.wait(p.StreamReady.Exit, -1);
+        if ((s_child.exitCode() ?? -1) == 0) { fs.writeText("child-status", "ok"); }
+        else { fs.writeText("child-status", "nonzero"); }
+    } catch (p.ProcessError v_error) {
+        fs.writeText("child-status", `error:${v_error.v_operation}:${v_error.v_code}`);
+    }
+}
+""", encoding="utf-8")
         run(compiler, "--emit-c", fixture, generated)
         run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
             "-Dmain=vo4_probe_main", generated, shim, "-lm", "-o", library)
+        image = library.read_bytes()
+        machine = 62 if arch == "x86_64" else 183
+        if image[:6] != b"\x7fELF\x02\x01" or int.from_bytes(image[18:20], "little") != machine:
+            raise RuntimeError(f"Incorrect Android sandbox library architecture: {abi}")
         classes, dex = root / "classes", root / "dex"
         classes.mkdir()
         dex.mkdir()
@@ -135,7 +161,12 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
                          "files/vo4-write-text-example.txt")
             if output != "Hello, Vo4!":
                 raise RuntimeError(f"Unexpected Android sandbox file contents: {output!r}")
-            print(f"PASS Android {abi} sandbox loaded generated Vo4 code and used private storage")
+            output = run(*device, "shell", "run-as", package, "cat", "files/child-status")
+            if output != "ok":
+                raise RuntimeError(f"Android sandbox child launch failed: {output!r}")
+            execution = "native" if abi == primary_abi else f"translated on {primary_abi}"
+            print(f"PASS Android {abi} ({execution}) sandbox loaded generated Vo4 code, "
+                  "used private storage, and launched a child")
         finally:
             run(*device, "uninstall", package)
 

@@ -8,6 +8,10 @@
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#endif
 
 extern int pipe2(int fds[2], int flags);
 
@@ -25,7 +29,8 @@ static int probe_process_pipe(int fds[2], int flags) {
     ++pipes_created;
     if ((pipes_created == 1 && process_fault("pipe1")) ||
         (pipes_created == 2 && process_fault("pipe2")) ||
-        (pipes_created == 3 && process_fault("pipe3"))) {
+        (pipes_created == 3 && process_fault("pipe3")) ||
+        (pipes_created == 4 && process_fault("report-pipe"))) {
         errno = EMFILE;
         return -1;
     }
@@ -99,12 +104,47 @@ static int probe_actions_destroy(posix_spawn_file_actions_t *actions) {
     return !status && process_fault("actions-destroy") ? EIO : status;
 }
 
+#ifdef __ANDROID__
+static pid_t probe_android_fork(void) {
+    if (process_fault("fork")) { errno = EAGAIN; return -1; }
+    return fork();
+}
+
+static long probe_android_syscall(long number, ...) {
+    if (process_fault("close-range")) { errno = ENOSYS; return -1; }
+    va_list arguments;
+    va_start(arguments, number);
+    unsigned int first = va_arg(arguments, unsigned int);
+    unsigned int last = va_arg(arguments, unsigned int);
+    unsigned int flags = va_arg(arguments, unsigned int);
+    va_end(arguments);
+    return syscall(number, first, last, flags);
+}
+
+static int probe_android_dup2(int from, int to) {
+    if (process_fault("dup2")) { errno = EIO; return -1; }
+    return dup2(from, to);
+}
+
+static ssize_t probe_android_read(int fd, void *buffer, size_t count) {
+    if (process_fault("report-read")) { errno = EIO; return -1; }
+    return read(fd, buffer, count);
+}
+#endif
+
 static void check_process_descriptors(void) {
     for (size_t i = 0; i < sizeof(tracked) / sizeof(tracked[0]); ++i)
         if (tracked[i]) {
             fputs("child pipe descriptor leaked\n", stderr);
             _exit(97);
         }
+#ifdef __ANDROID__
+    int status;
+    if (waitpid(-1, &status, WNOHANG) >= 0 || errno != ECHILD) {
+        fputs("child process was not reaped\n", stderr);
+        _exit(97);
+    }
+#endif
 }
 
 #define pipe2 probe_process_pipe
@@ -115,6 +155,12 @@ static void check_process_descriptors(void) {
 #define posix_spawn_file_actions_init probe_actions_init
 #define posix_spawn_file_actions_adddup2 probe_actions_dup
 #define posix_spawn_file_actions_destroy probe_actions_destroy
+#ifdef __ANDROID__
+#define fork probe_android_fork
+#define syscall probe_android_syscall
+#define dup2 probe_android_dup2
+#define read probe_android_read
+#endif
 #define VO4_ALLOCATION_PROBE_ENTRY process_probe_main
 #include "allocation_probe.c"
 #undef VO4_ALLOCATION_PROBE_ENTRY
@@ -122,6 +168,12 @@ static void check_process_descriptors(void) {
 #undef posix_spawn_file_actions_init
 #undef posix_spawn_file_actions_adddup2
 #undef posix_spawn_file_actions_destroy
+#ifdef __ANDROID__
+#undef fork
+#undef syscall
+#undef dup2
+#undef read
+#endif
 #undef fcntl
 #undef close
 #undef write
