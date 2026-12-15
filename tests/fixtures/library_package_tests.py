@@ -91,7 +91,7 @@ def main():
 
         def run(command, cwd=root, expect=0):
             result = subprocess.run([str(x) for x in command], cwd=cwd, env=env,
-                                    capture_output=True, text=True, timeout=120)
+                                    capture_output=True, text=True, encoding="utf-8", timeout=120)
             if result.returncode != expect:
                 raise RuntimeError(f"{command}: {result.returncode}\n{result.stdout}{result.stderr}")
             return result
