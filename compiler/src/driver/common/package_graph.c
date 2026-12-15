@@ -164,10 +164,6 @@ Package *package_prepare_build(Graph *graph, const PackagePath *root, int update
     Package *package = package_load(graph, root);
     if (!package)
         return NULL;
-    if (strcmp(package->manifest.kind, "application")) {
-        fprintf(stderr, "%s: standalone library builds are not supported\n", package->manifest_path);
-        return NULL;
-    }
     if (!package_check_collisions(graph))
         return NULL;
     if (update && targeted_update) {

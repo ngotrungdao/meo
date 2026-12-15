@@ -16,13 +16,13 @@ Linux driver is available, but does not establish full Linux support.
 
 Android is not a production-supported target. The Linux-hosted experimental
 driver accepts `--target android-x86_64` and `--target android-arm64` for
-source and local application package builds. Set `VO4_TCC` to the corresponding
+source, local application packages, and experimental standalone library package
+builds. Set `VO4_TCC` to the corresponding
 Linux NDK wrapper `x86_64-linux-android35-clang` or
 `aarch64-linux-android35-clang`. API 35 is currently required. The driver
 checks the generated executable's architecture and Android interpreter, and
 rejects an incompatible backend without replacing the existing executable.
-These outputs are standalone Android executables, not reusable shared
-libraries or APKs.
+Library packages produce shared objects and C headers, not APKs.
 
 The NDK uses Clang with an Android target
 triple and minimum API level; Android's ARM64 ABI uses ELF but reserves register
@@ -30,7 +30,7 @@ x18. See the [NDK toolchain guide](https://developer.android.com/ndk/guides/othe
 and [ABI reference](https://developer.android.com/ndk/guides/abis).
 
 The experimental driver builds both architectures with static and shared
-native providers; source and package executables have run on an x86-64
+native providers; source and package executables and C library consumers have run on an x86-64
 emulator. Provider-linked executables disable the NDK's default packed
 dynamic relocations so the existing origin verifier can inspect them.
 Shared providers still use normal dynamic-loader resolution and must be

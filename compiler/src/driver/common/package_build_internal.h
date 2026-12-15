@@ -45,7 +45,7 @@ struct PackageBuild {
     Graph *graph;
     Package *package;
     NativePaths *paths;
-    FILE *generated, *declarations, *symbols;
+    FILE *generated, *declarations, *symbols, *library_header;
     Vo4ValidateNative validate_native;
     void *native_context;
     unsigned disabled_features;

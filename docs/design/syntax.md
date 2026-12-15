@@ -1097,7 +1097,7 @@ Both operations validate the opened handle's type and close it before returning 
 
 Packages add a local-only layer over the directory-module and import rules above. Each package has a `vo4.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application or a library.
 
-The Windows compiler supports `vo4c build` for application packages and their local library dependencies. Remote dependencies and standalone library builds are deferred.
+The Windows compiler and experimental Linux driver support `vo4c build` for application packages and standalone C-library packages. Remote dependencies are deferred.
 
 For local-only applications, `vo4c update` can create or refresh a `vo4.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `vo4c build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
 
@@ -1154,11 +1154,79 @@ Normal builds reuse cached dependencies and fetch missing locked commits when ne
 
 Builds and updates for the same application cannot overlap. Operations on different applications may proceed concurrently, and shared cache entries must be populated atomically so no operation observes a partial checkout.
 
-Run `vo4c build` from the package directory to build an application and its local library dependencies. It creates `build/` if needed and writes an executable named after the package, with `.exe` on Windows. It prints the executable path on success but does not run it. A missing application entry is an error. For this milestone, running `vo4c build` on a library reports that standalone library output is not implemented. Existing compiler commands accepting source files directly remain available, as shown below.
+Run `vo4c build` from the package directory to build an application and its local library dependencies. It creates `build/` if needed and writes an executable named after the package, with `.exe` on Windows. It prints the executable path on success but does not run it. A missing application entry is an error. A standalone library build instead prints a directory containing its matching generated C header and shared library; see [C library exports](#c-library-exports). Existing compiler commands accepting source files directly remain available, as shown below.
 
 The compiler builds to a temporary output and replaces the executable only after success. On failure it reports the error, returns a nonzero exit code, cleans up temporary files, and preserves any earlier executable, noting that it is from a previous build. Generated C and other intermediate files are temporary implementation details, not promised outputs. A second concurrent build of the same package is rejected with a clear error; builds of different packages may proceed independently.
 
 Host-filesystem validation details, the remaining manifest schema and diagnostic wording are open. Incremental compilation remains a goal. Git dependencies are planned as described above; remote registries, version-range solving and package publishing are deferred.
+
+### C library exports
+
+This is an experimental ABI. A `kind = "library"` package can be built as a
+Windows DLL or, using the experimental Linux-hosted driver, a Linux or Android
+shared object. Its entry module is `src/<package-name>/` and must contain at
+least one `.vo4` file. It must not define `main`. Imported modules are compiled
+as needed. Only explicitly marked, top-level, non-generic functions in the
+library package are exported:
+
+```vo4
+module calculator;
+export "C" int64 add(int64 v_left, int64 v_right) {
+    return v_left + v_right;
+}
+```
+
+`public` is independent of `export "C"`: it controls Vo4 module visibility,
+not C exports. C export names must be portable C identifiers and must be unique
+within the package; `main`, `context_create`, and `context_destroy` are
+reserved. Parameters support `int64`, `float32`, `float64`, and `bool`; results
+also support `void`. They correspond to `int64_t`, `float`, `double`, and
+`uint8_t` in C; boolean arguments must be 0 or 1. Managed values, pointers,
+callbacks, generics and C-compatible structs are future work. Standalone
+library builds currently reject native-provider inputs and external
+declarations rather than bypassing native-link verification.
+
+The generated header is authoritative for names and signatures. For example,
+package `calculator` exports `vo4_p10_calculator_add` and matching
+`vo4_p10_calculator_context_create` and `vo4_p10_calculator_context_destroy`.
+The prefix includes the package name's UTF-8 byte length; ASCII letters and
+digits remain unchanged, and each other byte is encoded as an underscore and
+two lowercase hexadecimal digits. This separates names belonging to differently
+named packages; two independently built libraries with the same package name
+still have the same C symbol names. Functions return `vo4_status`; a non-void result is written through
+the final pointer only on `VO4_OK`. `vo4_context` is opaque.
+
+| Status | Meaning |
+| --- | --- |
+| `VO4_OK` | Operation completed. |
+| `VO4_INVALID_ARGUMENT` | Null required pointer, invalid boolean, or context from another library. |
+| `VO4_BUSY` | Another thread is already using the context. |
+| `VO4_REENTRANT` | This thread is already executing inside the same library. |
+| `VO4_FAILED` | Context creation allocation failed, or a context was poisoned by a fatal error. |
+| `VO4_PLATFORM_ERROR` | A platform synchronization operation failed. |
+| `VO4_EXCEPTION` | An uncaught Vo4 exception was cleaned up; its details are not yet exposed. |
+| `VO4_FATAL` | A fatal runtime error was cleaned up and the context is poisoned. |
+
+Create a context before calling exports and destroy it exactly once afterward.
+Separate contexts have independent statics and can run concurrently. Calls
+sharing a context are excluded, not queued; use external synchronization if
+waiting is needed. The caller must prevent all future and racing uses of a
+context before destroying it: a busy result cannot protect a stale pointer or
+a destroy-versus-new-call race. A context cannot be used with another library,
+and must be destroyed before unloading its library. After `VO4_FATAL`, only
+destruction is allowed. A failed synchronization operation during destruction
+does not free the context. Invalid non-null pointers and native violations of
+these lifetime rules are not made safe by the ABI. Fatal errors during
+mandatory cleanup abort the process instead of returning an unsafe result.
+
+Each successful build prints a new bundle directory containing
+`<package>.h` and `<package>.dll` on Windows, or `lib<package>.so` on Linux
+and Android. Bundles are immutable build outputs; rebuilds do not overwrite
+previous bundles, which can be removed when no longer used. Normally the
+complete bundle is published by a directory rename. On Linux filesystems
+without no-replace rename support, the compiler reports its unique hidden
+staging directory only after both files are complete. An interrupted build can
+leave an unreported staging directory. See the [complete C consumer example](../../examples/93_c_library/README.md).
 
 `app/main.vo4`
 

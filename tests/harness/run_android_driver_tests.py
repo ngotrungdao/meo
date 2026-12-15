@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import uuid
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -67,6 +69,29 @@ def main():
             run([compiler, "build", "--target", target], package, environment)
             check_image(package / "build" / "demo")
             shutil.copy2(package / "build" / "demo", output / "package-simple")
+
+            standalone = output / "library-package"
+            library_source = standalone / "src" / "exports"
+            library_source.mkdir(parents=True)
+            (standalone / "vo4.toml").write_text(
+                '[package]\nname = "exports"\nkind = "library"\n', encoding="utf-8")
+            shutil.copyfile(ROOT / "tests" / "fixtures" / "c_exports.vo4", library_source / "exports.vo4")
+            bundle = Path(run([compiler, "build", "--target", target], standalone, environment).stdout.strip())
+            library = bundle / "libexports.so"
+            image = library.read_bytes()
+            if image[:6] != b"\x7fELF\x02\x01" or int.from_bytes(image[18:20], "little") != machine:
+                raise RuntimeError(f"Incorrect Android shared library: {library}")
+            if "libexports.so" not in run([readelf, "-d", library], root).stdout:
+                raise RuntimeError("Android shared library is missing its SONAME")
+            shutil.copyfile(library, output / "libexports.so")
+            for name, fixture in (("export-consumer", "c_export_consumer.c"),
+                                  ("export-threads", "c_export_threads_consumer.c")):
+                run([clang, f"--target={arch}-linux-android35", "-std=c99",
+                     ROOT / "tests" / "fixtures" / fixture, "-ldl", "-o", output / name], root)
+            run([clang, f"--target={arch}-linux-android35", "-std=c99",
+                 '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
+                 ROOT / "tests" / "fixtures" / "c_export_link_consumer.c", library,
+                 "-o", output / "export-linked"], root)
 
             obj, archive, shared = output / "provider.o", output / "provider.a", output / "libprovider.so"
             ndk_target = f"--target={arch}-linux-android35"
@@ -162,16 +187,26 @@ def main():
             run([*device, "shell", "mkdir", remote], root)
             try:
                 names = ("simple", "static", "shared", "package-simple", "package-static", "package-shared")
-                for name in (*names, "libprovider.so"):
+                library_names = ("libexports.so", "export-consumer", "export-threads", "export-linked")
+                for name in (*names, "libprovider.so", *library_names):
                     run([*device, "push", products[arch] / name, remote + "/" + name], root)
-                run([*device, "shell", "chmod", "755", *[remote + "/" + name for name in names]], root)
+                run([*device, "shell", "chmod", "755", *[remote + "/" + name for name in
+                    (*names, "export-consumer", "export-threads", "export-linked")]], root)
                 for name in names:
                     command = f"LD_LIBRARY_PATH={shlex.quote(remote)} {shlex.quote(remote + '/' + name)}"
                     if run([*device, "shell", command], root).stdout.strip() != "42":
                         raise RuntimeError(f"Android {abi} {name} executable produced incorrect output")
                 print(f"PASS Android {abi} target executables on emulator", flush=True)
+                for name in ("export-consumer", "export-threads"):
+                    result = run([*device, "shell", remote + "/" + name, remote + "/libexports.so"], root)
+                    if "PASS C consumer:" not in result.stdout:
+                        raise RuntimeError(f"Android {abi} {name} failed: {result.stdout}{result.stderr}")
+                command = f"LD_LIBRARY_PATH={shlex.quote(remote)} {shlex.quote(remote + '/export-linked')}"
+                run([*device, "shell", command], root)
+                print(f"PASS Android {abi} library package C consumers", flush=True)
             finally:
-                run([*device, "shell", "rm", "-f", *[remote + "/" + name for name in (*names, "libprovider.so")]], root)
+                run([*device, "shell", "rm", "-f", *[remote + "/" + name for name in
+                    (*names, "libprovider.so", *library_names)]], root)
                 run([*device, "shell", "rmdir", remote], root)
 
 

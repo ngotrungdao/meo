@@ -3,6 +3,10 @@
 #if defined(VO4_TEST_LIFECYCLE) && !defined(_WIN32)
 #include <errno.h>
 #include <pthread.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 static int fail_mutex_init;
 static int probe_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attributes) {
     if (fail_mutex_init) {
@@ -247,6 +251,27 @@ int main(void) {
         if (vo_library_context_destroy(second) != VO4_LIBRARY_OK ||
             vo_library_context_destroy(NULL) != VO4_LIBRARY_INVALID_ARGUMENT)
             return 23;
+#ifndef _WIN32
+        pid_t child = fork();
+        if (child < 0)
+            return 25;
+        if (!child) {
+            struct rlimit no_core = {0, 0};
+            VoLibraryContext *context = NULL;
+            jmp_buf cleanup_boundary;
+            if (setrlimit(RLIMIT_CORE, &no_core) ||
+                vo_library_context_create(&context) != VO4_LIBRARY_OK ||
+                vo_library_context_enter(context) != VO4_LIBRARY_OK)
+                _exit(26);
+            context->runtime.fatal_boundary = &cleanup_boundary;
+            context->runtime.fatal_cleanup_active = 1;
+            vo_cleanup_and_exit();
+            _exit(27);
+        }
+        int status;
+        if (waitpid(child, &status, 0) != child || !WIFSIGNALED(status) || WTERMSIG(status) != SIGABRT)
+            return 28;
+#endif
     }
 #endif
     vo_active_runtime = &vo_default_runtime;

@@ -186,6 +186,8 @@ int package_load_module(void *context, const void *owner, const char *name,
 }
 
 int package_entry_sources(Graph *graph, Package *package, const Vo4Source **files, size_t *count) {
+    if (!strcmp(package->manifest.kind, "library"))
+        return package_load_module(graph, package, package->manifest.name, files, count);
     const char *entry = package->manifest.entry;
     char *default_entry = NULL, *copy = NULL, **parts = NULL;
     int ok = 0;

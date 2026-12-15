@@ -80,6 +80,7 @@ def main():
             checked([generic], "")
             print("PASS generic type patterns", flush=True)
             python(FIXTURES / "package_build_tests.py", "--compiler", compiler)
+            python(FIXTURES / "library_package_tests.py", "--compiler", compiler, "--tcc", tcc)
             python(FIXTURES / "weak_collection_switch_tests.py", "--compiler", compiler)
             switch = scratch / "weak-collection-switch-probe.exe"
             checked([tcc, "-std=c99", *includes, "-o", switch, FIXTURES / "weak_collection_switch_probe.c", *units])

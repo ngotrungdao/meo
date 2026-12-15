@@ -1,0 +1,14 @@
+module calculator;
+
+class Counter {
+    static int64 v_value = 0;
+}
+
+export "C" int64 add(int64 v_left, int64 v_right) {
+    return v_left + v_right;
+}
+
+export "C" int64 next() {
+    Counter.v_value = Counter.v_value + 1;
+    return Counter.v_value;
+}

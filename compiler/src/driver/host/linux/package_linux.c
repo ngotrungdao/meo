@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "../../common/package_build_internal.h"
 #include "native_linux_link.h"
+#include "driver_linux_backend.h"
 #include "package_linux.h"
 #include "../../target/target.h"
 #include <errno.h>
@@ -10,6 +11,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 typedef struct {
@@ -20,6 +22,8 @@ typedef struct {
     int (*backend)(const char *, const char *);
     int (*native_backend)(const char *, const char *, FILE **, LinuxNativeSnapshots **);
     Vo4ValidateNative validate_native;
+    char *stage, *header, *library, *published;
+    int library_build, committed, stage_created;
 } LinuxPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
@@ -29,6 +33,38 @@ static int prepare_package_output(PackageBuild *build) {
     host->native.library_count = paths->library_count;
     host->native.headers.headers = paths->headers;
     host->native.libraries = paths->libraries;
+    if (host->library_build) {
+        if (asprintf(&host->stage, "%s/.vo4-library-XXXXXX", host->directory) < 0) {
+            host->stage = NULL;
+            fputs("cannot allocate staged library path\n", stderr);
+            return 0;
+        }
+        if (!mkdtemp(host->stage)) {
+            fputs("cannot create staged library directory\n", stderr);
+            return 0;
+        }
+        host->stage_created = 1;
+        if (asprintf(&host->header, "%s/%s.h", host->stage, build->package->manifest.name) < 0) {
+            host->header = NULL;
+            fputs("cannot allocate staged header path\n", stderr);
+            return 0;
+        }
+        if (asprintf(&host->library, "%s/lib%s.so", host->stage, build->package->manifest.name) < 0) {
+            host->library = NULL;
+            fputs("cannot allocate staged library path\n", stderr);
+            return 0;
+        }
+        if (asprintf(&host->published, "%s/%s-%s.vo4lib", host->directory,
+                     build->package->manifest.name, host->stage + strlen(host->stage) - 6) < 0) {
+            host->published = NULL;
+            fputs("cannot allocate published library path\n", stderr);
+            return 0;
+        }
+        if (!(build->library_header = fopen(host->header, "wb"))) {
+            fputs("cannot prepare staged library output\n", stderr);
+            return 0;
+        }
+    }
     size_t length = strlen(host->directory);
     if (length > SIZE_MAX - sizeof("/.vo4-c-XXXXXX.c") ||
         !(host->temporary = malloc(length + sizeof("/.vo4-c-XXXXXX.c")))) {
@@ -64,6 +100,39 @@ static int prepare_package_output(PackageBuild *build) {
 
 static int finish_package_output(PackageBuild *build) {
     LinuxPackageBuild *host = build->host;
+    if (host->library_build) {
+        int closed = fclose(build->symbols);
+        build->symbols = NULL;
+        if (closed) {
+            fputs("cannot finish temporary symbol file\n", stderr);
+            return 0;
+        }
+        if (!driver_linux_build_library(host->temporary, host->library))
+            return 0;
+        mode_t mask = umask(0);
+        umask(mask);
+        if (chmod(host->stage, 0777 & ~mask)) {
+            fprintf(stderr, "cannot set library bundle permissions: %s\n", strerror(errno));
+            return 0;
+        }
+        if (syscall(SYS_renameat2, AT_FDCWD, host->stage, AT_FDCWD, host->published, 1)) {
+            int error = errno;
+            if (error != ENOSYS && error != EINVAL && error != EOPNOTSUPP) {
+                fprintf(stderr, "cannot publish library bundle: %s\n", strerror(error));
+                return 0;
+            }
+            /* The unique directory is complete and can be reported without renaming. */
+            char *path = strdup(host->stage);
+            if (!path) {
+                fputs("cannot allocate published library path\n", stderr);
+                return 0;
+            }
+            free(host->published);
+            host->published = path;
+        }
+        host->committed = 1;
+        return 1;
+    }
     if (host->native.snapshots)
         return host->native_backend(host->temporary, host->output,
                                     &build->symbols, &host->native.snapshots);
@@ -132,6 +201,7 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     host.backend = backend;
     host.native_backend = native_backend;
     host.validate_native = validate_native;
+    host.library_build = !strcmp(package->manifest.kind, "library");
     compilation.graph = &graph;
     compilation.package = package;
     compilation.paths = &paths;
@@ -142,8 +212,8 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     if (!package_run_build(&compilation))
         goto cleanup;
     committed = 1;
-    if (printf("%s\n", output) < 0 || fflush(stdout)) {
-        fputs("built executable but could not report success\n", stderr);
+    if (printf("%s\n", host.library_build ? host.published : output) < 0 || fflush(stdout)) {
+        fputs("built package but could not report success\n", stderr);
         goto cleanup;
     }
     status = 0;
@@ -162,6 +232,24 @@ cleanup:
         fputs("cannot close temporary symbol file\n", stderr);
         status = 1;
     }
+    if (compilation.library_header && fclose(compilation.library_header)) {
+        fputs("cannot close generated library header\n", stderr);
+        status = 1;
+    }
+    if (host.stage_created && !host.committed) {
+        if (host.library && unlink(host.library) && errno != ENOENT) {
+            fprintf(stderr, "cannot remove staged library: %s\n", strerror(errno));
+            status = 1;
+        }
+        if (host.header && unlink(host.header) && errno != ENOENT) {
+            fprintf(stderr, "cannot remove staged header: %s\n", strerror(errno));
+            status = 1;
+        }
+        if (rmdir(host.stage) && errno != ENOENT) {
+            fprintf(stderr, "cannot remove staged library directory: %s\n", strerror(errno));
+            status = 1;
+        }
+    }
     if (host.fd >= 0 && close(host.fd)) {
         fputs("cannot close temporary build descriptor\n", stderr);
         status = 1;
@@ -175,10 +263,15 @@ cleanup:
         status = 1;
     }
     if (status && !committed && !update)
-        fputs("package build failed; previous executable preserved\n", stderr);
+        fputs(host.library_build ? "library build failed; previous bundles preserved\n" :
+              "package build failed; previous executable preserved\n", stderr);
     package_free_graph(&graph);
     package_free_native_paths(&paths);
     free(host.temporary);
+    free(host.stage);
+    free(host.header);
+    free(host.library);
+    free(host.published);
     free(lock_path);
     free(output);
     free(build);

@@ -48,25 +48,25 @@ asynchronous support remain planned.
 
 ## 13. Native interoperability (FFI)
 
-- Planned outbound C interoperability: Vo4 library packages should be able to
+- Experimental outbound C interoperability: Vo4 library packages can
   produce platform-appropriate shared libraries for use by other applications.
   Functions intended for the C interface must be explicitly marked; ordinary
   public Vo4 functions are not automatically C exports. Experimental compiler
-  groundwork accepts top-level `export "C"` functions and generates C wrappers
-  and a header for primitive values, but standalone library package builds are
-  not yet supported and this is not a stable public ABI. Exported functions
+  support top-level `export "C"` functions and generate C wrappers
+  and a header for primitive values. Standalone library builds are available
+  but this is not a stable public ABI. Exported functions
   return a status code to C and write successful non-void results through an
   output parameter. The planned C API
   uses explicit runtime contexts with independent state, allowing different
   contexts to run in parallel; unsafe reentrant calls must be rejected.
-  Additional ABI types, ownership, portable symbol isolation, package builds,
-  and the complete error and concurrency contract still need work.
+  Additional ABI types, native providers, ownership and richer error details
+  remain future work; see the [current contract](syntax.md#c-library-exports).
 - Initial milestone, partially implemented: Windows bundled-TCC source-file and package builds use module-private `extern "C"` declarations and explicit `unsafe` blocks for fixed-arity, direct, positional native calls. ABI values include `int64`/`int64_t`, checked `c_int`/C `int` and `c_size_t`/C `size_t` (both represented as Vo4 `int64`), `float32`/`float`, `float64`/`double`, opaque nullable non-owning `NativePtr`/`void *`, call-scoped `cstring`/`const char *`, `nativebuffer`/`void *` and `const nativebuffer`/`const void *` parameters, and `void` returns. Zero-initialized `NativeBuffer` strong locals support checked byte access, resizing and synchronous native calls. Calls are synchronous; normal Vo4 checks and cleanup remain active. Broader native resource ownership, direct C string returns, `bool`, callbacks, variadics and other platform-specific C types are later work.
 - Local native resource milestone: `NativeResource` strong locals own a handle acquired by a direct external factory and released by a specified `void (NativePtr)` external function. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open handles synchronously. Unsafe native code must honor the unique-ownership and non-retention contracts. Broader ownership, release errors and asynchronous access remain later work.
 - Owned native strings: `NativeResource.copyUtf8Z` performs an unsafe bounded UTF-8 copy to an independent Vo4 string; conversion errors are catchable as `builtin.native.NativeStringError`. The caller must guarantee the readable bound. Borrowed returned strings and direct `char *` returns remain deferred; see the [native string contract](syntax.md#owned-native-strings).
 - Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
 - Compiling C sources included in packages is deferred; consider explicit opt-in support later, after defining toolchain, reproducibility and trust rules.
-- C ABI V1, static/dynamic linking, C-compatible structs and additional platform-specific C types (c_long, c_char etc). C++ ABI and automatic header generator deferred.
+- C ABI V1, static linking, C-compatible structs and additional platform-specific C types (c_long, c_char etc). C++ ABI deferred.
 - Explicit unsafe boundary for unverified native operations, safe library wrappers preferred. No direct managed class/weak/embed exposure or native pointer conversion to managed references. Strings converted, collections via buffers, structs/primitive ABI values.
 - Nonblocking calls direct, blocking calls bounded worker pool, thread-affine calls appropriate thread, async completion notifications. Native workers never access managed heap directly. Async callback adapters validate registration/lifetime and enqueue to owning isolate; synchronous callbacks deferred.
 - NativeBuffer and NativeResource use existing single ownership and automatic matching release; NativePtr is a nonowning unsafe address. NativeBuffer supports bounded byte access and resizing with preserved prefix and zero-initialized growth. Allocation failure preserves the old buffer until fatal cleanup. Native calls are synchronous; asynchronous access, busy exceptions and custom alignment remain future work.

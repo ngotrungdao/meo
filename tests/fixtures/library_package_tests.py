@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Exercise standalone library package builds and external C consumers."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+FIXTURES = Path(__file__).resolve().parent
+ROOT = FIXTURES.parent.parent
+
+
+def pe_exports(path):
+    data = path.read_bytes()
+    u16 = lambda offset: struct.unpack_from("<H", data, offset)[0]
+    u32 = lambda offset: struct.unpack_from("<I", data, offset)[0]
+    pe = u32(0x3c)
+    if data[pe:pe + 4] != b"PE\0\0" or u16(pe + 24) != 0x20b:
+        raise RuntimeError("Expected a 64-bit PE DLL")
+    sections = pe + 24 + u16(pe + 20)
+    count = u16(pe + 6)
+
+    def offset(rva):
+        for i in range(count):
+            section = sections + i * 40
+            start, size, raw = u32(section + 12), u32(section + 16), u32(section + 20)
+            if start <= rva < start + size:
+                return raw + rva - start
+        raise RuntimeError(f"Unmapped PE RVA: {rva}")
+
+    exports = offset(u32(pe + 24 + 112))
+    names = offset(u32(exports + 32))
+    result = set()
+    for i in range(u32(exports + 24)):
+        start = offset(u32(names + i * 4))
+        end = data.index(b"\0", start)
+        result.add(data[start:end].decode("ascii"))
+    return result
+
+
+def elf_exports(path):
+    data = path.read_bytes()
+    u16 = lambda offset: struct.unpack_from("<H", data, offset)[0]
+    u32 = lambda offset: struct.unpack_from("<I", data, offset)[0]
+    u64 = lambda offset: struct.unpack_from("<Q", data, offset)[0]
+    if data[:6] != b"\x7fELF\x02\x01":
+        raise RuntimeError("Expected a 64-bit ELF library")
+    sections, stride, count = u64(40), u16(58), u16(60)
+    result = set()
+    for i in range(count):
+        section = sections + i * stride
+        if u32(section + 4) != 11:
+            continue
+        symbols, size, entry = u64(section + 24), u64(section + 32), u64(section + 56)
+        strings = sections + u32(section + 40) * stride
+        string_offset = u64(strings + 24)
+        for symbol in range(symbols, symbols + size, entry):
+            binding, visibility = data[symbol + 4] >> 4, data[symbol + 5] & 3
+            if binding not in (1, 2) or not u16(symbol + 6) or visibility in (1, 2):
+                continue
+            start = string_offset + u32(symbol)
+            end = data.index(b"\0", start)
+            result.add(data[start:end].decode("ascii"))
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, backend = args.compiler.resolve(), args.tcc.resolve()
+    windows = os.name == "nt"
+    env = dict(os.environ)
+    if not windows:
+        env["VO4_TCC"] = str(backend)
+    with tempfile.TemporaryDirectory(prefix="vo4-library-package-") as directory:
+        root = Path(directory)
+        temporary = root / "temp"
+        temporary.mkdir()
+        if windows:
+            env["TEMP"] = env["TMP"] = str(temporary)
+        else:
+            env["TMPDIR"] = str(temporary)
+
+        def run(command, cwd=root, expect=0):
+            result = subprocess.run([str(x) for x in command], cwd=cwd, env=env,
+                                    capture_output=True, text=True, timeout=120)
+            if result.returncode != expect:
+                raise RuntimeError(f"{command}: {result.returncode}\n{result.stdout}{result.stderr}")
+            return result
+
+        def package(name, source):
+            path = root / name
+            module = path / "src" / name
+            module.mkdir(parents=True)
+            (path / "vo4.toml").write_text(f"[package]\nname = '{name}'\nkind = 'library'\n",
+                                           encoding="utf-8")
+            (module / "lib.vo4").write_text(source, encoding="utf-8")
+            return path
+
+        first = package("exports", (FIXTURES / "c_exports.vo4").read_text(encoding="utf-8"))
+        second = package("second", 'module second; export "C" int64 add(int64 v_a, int64 v_b) '
+                         '{ return v_a + v_b + 10; }')
+
+        def build(path):
+            result = run([compiler, "build"], cwd=path)
+            bundle = Path(result.stdout.strip())
+            if not bundle.is_dir() or bundle.parent != path / "build":
+                raise RuntimeError(f"Unexpected library bundle path: {result.stdout}{result.stderr}")
+            return bundle
+
+        bundle = build(first)
+        if not windows:
+            reference = root / "directory-mode"
+            reference.mkdir()
+            if stat.S_IMODE(bundle.stat().st_mode) != stat.S_IMODE(reference.stat().st_mode):
+                raise RuntimeError("Published library bundle permissions do not respect umask")
+        library = bundle / ("exports.dll" if windows else "libexports.so")
+        header = bundle / "exports.h"
+        original = library.read_bytes(), header.read_bytes()
+        names = {"vo4_p7_exports_" + name for name in
+                 ("context_create", "context_destroy", "add", "next", "clear",
+                  "invert", "throw_error", "divide")}
+        if windows:
+            exported = pe_exports(library)
+        else:
+            exported = elf_exports(library)
+        if exported != names:
+            raise RuntimeError(f"Unexpected exported symbols: {exported ^ names}")
+
+        for fixture in ("c_export_consumer.c", "c_export_threads_consumer.c"):
+            executable = root / (fixture + (".exe" if windows else ".out"))
+            flags = [] if windows else ["-ldl", "-pthread"]
+            run([backend, "-std=c99", "-o", executable, FIXTURES / fixture, *flags])
+            result = run([executable, library])
+            if "PASS C consumer:" not in result.stdout:
+                raise RuntimeError(f"Unexpected C consumer output: {result.stdout}{result.stderr}")
+        linked = root / ("linked.exe" if windows else "linked")
+        if windows:
+            shutil.copyfile(library, root / library.name)
+        else:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, (str(bundle), env.get("LD_LIBRARY_PATH"))))
+        run([backend, "-std=c99", '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
+             "-o", linked, FIXTURES / "c_export_link_consumer.c", library])
+        run([linked])
+
+        other = build(second)
+        other_library = other / ("second.dll" if windows else "libsecond.so")
+        if windows:
+            shutil.copyfile(other_library, root / other_library.name)
+        else:
+            env["LD_LIBRARY_PATH"] = str(other) + os.pathsep + env["LD_LIBRARY_PATH"]
+        pair = root / "pair.c"
+        pair.write_text('''#include "exports.h"
+#include "second.h"
+int main(void) {
+    vo4_context *a = 0, *b = 0;
+    int64_t value = 0;
+    if (vo4_p7_exports_context_create(&a) || vo4_p6_second_context_create(&b) ||
+        vo4_p7_exports_add(a, 1, 2, &value) || value != 3 ||
+        vo4_p6_second_add(b, 1, 2, &value) || value != 13 ||
+        vo4_p6_second_add(a, 1, 2, &value) != VO4_INVALID_ARGUMENT || value != 13 ||
+        vo4_p7_exports_context_destroy(a) || vo4_p6_second_context_destroy(b))
+        return 1;
+    return 0;
+}
+''', encoding="utf-8")
+        run([backend, "-std=c99", "-I", bundle, "-I", other, "-o", linked, pair, library, other_library])
+        run([linked])
+
+        dependency = package("dep", 'module dep; public export "C" int64 internal() { return 7; }')
+        scoped = package("scoped", 'module scoped; import dep; export "C" int64 value() '
+                         '{ return dep.internal(); }')
+        with (scoped / "vo4.toml").open("a", encoding="utf-8") as manifest:
+            manifest.write("[dependencies]\ndep = { path = '../dep' }\n")
+        scoped_bundle = build(scoped)
+        scoped_library = scoped_bundle / ("scoped.dll" if windows else "libscoped.so")
+        scoped_names = pe_exports(scoped_library) if windows else elf_exports(scoped_library)
+        if scoped_names != {"vo4_p6_scoped_context_create", "vo4_p6_scoped_context_destroy",
+                            "vo4_p6_scoped_value"}:
+            raise RuntimeError(f"Dependency exports leaked into the library ABI: {scoped_names}")
+        unicode = package("mèo_test", 'module mèo_test; export "C" int64 value() { return 7; }')
+        unicode_bundle = build(unicode)
+        unicode_library = unicode_bundle / ("mèo_test.dll" if windows else "libmèo_test.so")
+        unicode_names = pe_exports(unicode_library) if windows else elf_exports(unicode_library)
+        if unicode_names != {"vo4_p9_m_c3_a8o_5ftest_context_create",
+                             "vo4_p9_m_c3_a8o_5ftest_context_destroy",
+                             "vo4_p9_m_c3_a8o_5ftest_value"}:
+            raise RuntimeError(f"Unexpected encoded Unicode library symbols: {unicode_names}")
+
+        replacement = build(first)
+        if replacement == bundle or (library.read_bytes(), header.read_bytes()) != original:
+            raise RuntimeError("Rebuilding changed an existing library bundle")
+        if windows:
+            broken = root / "broken"
+            broken.mkdir()
+            broken_compiler = broken / compiler.name
+            shutil.copyfile(compiler, broken_compiler)
+        else:
+            broken_compiler = compiler
+            env["VO4_TCC"] = str(root / "missing-backend")
+        result = run([broken_compiler, "build"], cwd=first, expect=1)
+        if not windows:
+            env["VO4_TCC"] = str(backend)
+        if "previous bundles preserved" not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
+            raise RuntimeError("Backend failure did not preserve the previous library bundle")
+        if list(temporary.iterdir()):
+            raise RuntimeError("Backend failure left temporary files")
+        if not windows:
+            malformed = root / "malformed-backend"
+            malformed.write_text(f'''#!{sys.executable}
+import pathlib, struct, subprocess, sys
+args = sys.argv[1:]
+status = subprocess.call([{str(backend)!r}, *args])
+if status:
+    sys.exit(status)
+path = pathlib.Path(args[args.index("-o") + 1])
+data = bytearray(path.read_bytes())
+u16 = lambda p: struct.unpack_from("<H", data, p)[0]
+u32 = lambda p: struct.unpack_from("<I", data, p)[0]
+u64 = lambda p: struct.unpack_from("<Q", data, p)[0]
+sections, stride, count = u64(40), u16(58), u16(60)
+for index in range(count):
+    section = sections + index * stride
+    if u32(section + 4) == 11:
+        symbols, size, entry = u64(section + 24), u64(section + 32), u64(section + 56)
+        struct.pack_into("<I", data, symbols + size - entry, 0xffffffff)
+        path.write_bytes(data)
+        sys.exit(0)
+sys.exit(1)
+''', encoding="utf-8")
+            malformed.chmod(0o755)
+            env["VO4_TCC"] = str(malformed)
+            result = run([compiler, "build"], cwd=first, expect=1)
+            env["VO4_TCC"] = str(backend)
+            if "cannot isolate shared library symbols" not in result.stderr or (
+                    library.read_bytes(), header.read_bytes()) != original:
+                raise RuntimeError("Malformed backend output was published or replaced an earlier bundle")
+        source = first / "src" / "exports" / "lib.vo4"
+        source.write_text("module exports; invalid;", encoding="utf-8")
+        result = run([compiler, "build"], cwd=first, expect=1)
+        if "previous bundles preserved" not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
+            raise RuntimeError("Failed build did not preserve the previous library bundle")
+        hidden = [path for path in (first / "build").glob(".vo4-library-*")
+                  if path not in (bundle, replacement)]
+        if hidden or list((first / "build").glob("vol*.tmp")):
+            raise RuntimeError("Failed build left a staged library directory")
+
+        for declaration, diagnostic in (
+            ('export "C" string bad() { return "x"; }', "C export result must be"),
+            ('export "C" int64 bad(string v_value) { return 1; }', "C export parameters must be"),
+            ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
+        ):
+            source.write_text("module exports; " + declaration, encoding="utf-8")
+            result = run([compiler, "build"], cwd=first, expect=1)
+            if diagnostic not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
+                raise RuntimeError(f"Incorrect C export rejection: {result.stderr}")
+        source.write_text((FIXTURES / "c_exports.vo4").read_text(encoding="utf-8"), encoding="utf-8")
+        native = first / "native"
+        native.mkdir()
+        (native / "api.h").write_text("int native(void);\n", encoding="utf-8")
+        with (first / "vo4.toml").open("a", encoding="utf-8") as manifest:
+            manifest.write("[native]\nheaders = ['native/api.h']\n")
+        result = run([compiler, "build"], cwd=first, expect=1)
+        if "native providers in standalone library builds are not yet supported" not in result.stderr:
+            raise RuntimeError(f"Expected explicit native-provider rejection: {result.stderr}")
+        example = root / "example"
+        shutil.copytree(ROOT / "examples" / "93_c_library", example)
+        example_bundle = build(example)
+        example_library = example_bundle / ("calculator.dll" if windows else "libcalculator.so")
+        if windows:
+            shutil.copyfile(example_library, root / example_library.name)
+        else:
+            env["LD_LIBRARY_PATH"] = str(example_bundle) + os.pathsep + env["LD_LIBRARY_PATH"]
+        run([backend, "-std=c99", "-I", example_bundle, "-o", linked, example / "consumer.c", example_library])
+        if run([linked]).stdout.strip() != "42":
+            raise RuntimeError("C library example returned an incorrect result")
+        print("PASS standalone library bundles, consumers, symbol isolation and failure preservation", flush=True)
+
+
+if __name__ == "__main__":
+    main()

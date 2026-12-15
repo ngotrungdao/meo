@@ -157,7 +157,7 @@ def main():
         write("lib/vo4.toml", manifest("lib", deps=[("app", "../app")]))
         failure(command("app", "build"), "dependency cycle")
         write("lib/vo4.toml", lib_manifest)
-        failure(command("lib", "build"), "standalone library")
+        success(command("lib", "build"), "Library build failed")
         write("app/vo4.toml", app_manifest + "entry = '../lib/src/lib/main.vo4'\n")
         failure(command("app", "build"), "entry must be")
         write("app/vo4.toml", app_manifest)

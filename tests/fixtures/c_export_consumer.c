@@ -32,14 +32,14 @@ int main(int argc, char **argv) {
     Library library = open_library(argv[1]);
     if (!library)
         return 1;
-    LOAD(Create, create, "vo4_context_create")
-    LOAD(Destroy, destroy, "vo4_context_destroy")
-    LOAD(Binary, add, "vo4_add")
-    LOAD(Binary, divide, "vo4_divide")
-    LOAD(Next, next, "vo4_next")
-    LOAD(Next, throw_error, "vo4_throw_error")
-    LOAD(Clear, clear, "vo4_clear")
-    LOAD(Invert, invert, "vo4_invert")
+    LOAD(Create, create, "vo4_p7_exports_context_create")
+    LOAD(Destroy, destroy, "vo4_p7_exports_context_destroy")
+    LOAD(Binary, add, "vo4_p7_exports_add")
+    LOAD(Binary, divide, "vo4_p7_exports_divide")
+    LOAD(Next, next, "vo4_p7_exports_next")
+    LOAD(Next, throw_error, "vo4_p7_exports_throw_error")
+    LOAD(Clear, clear, "vo4_p7_exports_clear")
+    LOAD(Invert, invert, "vo4_p7_exports_invert")
     VoLibraryContext *first = NULL, *second = NULL;
     int64_t result = -1;
     uint8_t flag = 9;

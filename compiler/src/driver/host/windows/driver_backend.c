@@ -114,6 +114,89 @@ cleanup:
     return ok;
 }
 
+int driver_build_library(const wchar_t *c_path, const wchar_t *dll_path) {
+    wchar_t backend[32768], command[32768], temporary[MAX_PATH], directory[MAX_PATH] = L"";
+    wchar_t input[MAX_PATH] = L"", binary[MAX_PATH] = L"", definitions[MAX_PATH] = L"";
+    Vo4WindowsCToolchain toolchain;
+    STARTUPINFOW startup = {0};
+    PROCESS_INFORMATION child;
+    DWORD status = 1;
+    int ok = 0, reserved = 0, created = 0;
+    DWORD length = GetTempPathW(MAX_PATH, temporary);
+    if (!vo4_windows_c_toolchain(&toolchain, backend, sizeof(backend) / sizeof(*backend)) ||
+        !length || length >= MAX_PATH || !GetTempFileNameW(temporary, L"vld", 0, directory)) {
+        fputs("cannot prepare shared library backend files\n", stderr);
+        goto cleanup;
+    }
+    reserved = 1;
+    if (!DeleteFileW(directory)) {
+        fputs("cannot release temporary library path\n", stderr);
+        goto cleanup;
+    }
+    reserved = 0;
+    if (!CreateDirectoryW(directory, NULL)) {
+        fputs("cannot create temporary library directory\n", stderr);
+        goto cleanup;
+    }
+    created = 1;
+    if (!GetTempFileNameW(directory, L"voc", 0, input) ||
+        _swprintf_c(binary, MAX_PATH, L"%ls\\library.dll", directory) < 0 ||
+        _swprintf_c(definitions, MAX_PATH, L"%ls\\library.def", directory) < 0 ||
+        !CopyFileW(c_path, input, FALSE)) {
+        fputs("cannot prepare shared library backend files\n", stderr);
+        goto cleanup;
+    }
+    const wchar_t *input_leaf = wcsrchr(input, L'\\') + 1;
+    const wchar_t *binary_leaf = wcsrchr(binary, L'\\') + 1;
+    int written = _swprintf_c(command, sizeof(command) / sizeof(*command),
+        L"\"%ls\" %ls -shared -DVO4_LIBRARY_RUNTIME -Wl,--dynamicbase -o \"%ls\" -x c \"%ls\"",
+        toolchain.executable, toolchain.c_standard, binary_leaf, input_leaf);
+    if (written < 0 || (size_t)written >= sizeof(command) / sizeof(*command)) {
+        fputs("shared library backend command is too long\n", stderr);
+        goto cleanup;
+    }
+    startup.cb = sizeof(startup);
+    if (!CreateProcessW(backend, command, NULL, NULL, FALSE, 0, NULL, directory, &startup, &child)) {
+        fprintf(stderr, "could not start bundled TCC (Windows error %lu)\n", GetLastError());
+        goto cleanup;
+    }
+    if (WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0)
+        GetExitCodeProcess(child.hProcess, &status);
+    CloseHandle(child.hThread);
+    CloseHandle(child.hProcess);
+    if (status) {
+        fprintf(stderr, "C backend failed to build the DLL (exit %lu)\n", status);
+        goto cleanup;
+    }
+    if (!CopyFileW(binary, dll_path, TRUE)) {
+        fprintf(stderr, "could not stage DLL (Windows error %lu)\n", GetLastError());
+        goto cleanup;
+    }
+    ok = 1;
+cleanup:
+    if (*input && !DeleteFileW(input) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        fprintf(stderr, "cannot remove temporary library input (Windows error %lu)\n", GetLastError());
+        ok = 0;
+    }
+    if (*binary && !DeleteFileW(binary) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        fprintf(stderr, "cannot remove temporary library output (Windows error %lu)\n", GetLastError());
+        ok = 0;
+    }
+    if (*definitions && !DeleteFileW(definitions) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        fprintf(stderr, "cannot remove temporary library definitions (Windows error %lu)\n", GetLastError());
+        ok = 0;
+    }
+    if (created && !RemoveDirectoryW(directory)) {
+        fprintf(stderr, "cannot remove temporary library directory (Windows error %lu)\n", GetLastError());
+        ok = 0;
+    }
+    if (reserved && !DeleteFileW(directory) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        fprintf(stderr, "cannot remove temporary library reservation (Windows error %lu)\n", GetLastError());
+        ok = 0;
+    }
+    return ok;
+}
+
 int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     NativeValidation *native = context;
     int has_native;

@@ -87,6 +87,16 @@ int vo4_generate_scoped_native_project_with_options(const Vo4Source *sources, si
     return generate_ok;
 }
 
+int vo4_generate_scoped_native_library_with_options(const Vo4Source *sources, size_t count,
+        FILE *output, const void *entry_package, Vo4ResolvePackage resolve_package,
+        Vo4LoadScopedModule load_module, void *context, FILE *declarations, FILE *symbols,
+        FILE *header, Vo4ValidateNative validate, void *validation_context, unsigned disabled_features) {
+    (void)sources; (void)count; (void)output; (void)entry_package; (void)resolve_package;
+    (void)load_module; (void)context; (void)declarations; (void)symbols; (void)header;
+    (void)validate; (void)validation_context; (void)disabled_features;
+    return 0;
+}
+
 static int prepare(PackageBuild *build) {
     record('P');
     if (build->host != &host_context)
@@ -113,6 +123,7 @@ static int finish(PackageBuild *build) {
 static int check_lifecycle(int failure, const char *expected) {
     Graph graph = {0};
     Package package = {0};
+    package.manifest.kind = "application";
     NativePaths paths = {0};
     PackageBuild build = {0};
     build.graph = &graph;

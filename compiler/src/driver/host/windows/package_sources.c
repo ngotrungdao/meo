@@ -150,6 +150,8 @@ int package_load_module(void *context, const void *owner, const char *name,
 }
 
 int package_entry_sources(Graph *g, Package *p, const Vo4Source **entry_files, size_t *entry_count) {
+    if (!strcmp(p->manifest.kind, "library"))
+        return package_load_module(g, p, p->manifest.name, entry_files, entry_count);
     wchar_t *src = package_join(p->root, L"src");
     wchar_t *rel = p->manifest.entry ? package_wide(p->manifest.entry) : NULL;
     wchar_t *name = NULL, *tail = NULL;

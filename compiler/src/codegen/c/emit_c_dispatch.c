@@ -65,6 +65,8 @@ static void named_signature(FILE *output, Function *function, const char *name) 
 }
 
 void emit_c_signature(FILE *output, Function *function) {
+    if (!function->external && !emit_c_is_entry(function))
+        fputs("VO4_INTERNAL ", output);
     named_signature(output, function, emit_c_function_name(function));
 }
 
@@ -80,6 +82,7 @@ void emit_c_virtual_dispatch(FILE *output, InterfaceImplementation *implementati
     for (Binding *parameter = root->parameters; parameter; parameter = parameter->next)
         arguments = emit_c_format("%s, %s", arguments,
                            emit_c_parameter_name(parameter));
+    fputs("VO4_INTERNAL ", output);
     named_signature(output, root, emit_c_dispatch_name(root));
     fputs(" {\n"
           "    VoObject *receiver = vo_weak_target(vo_this_arg);\n"

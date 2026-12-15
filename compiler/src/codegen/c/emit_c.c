@@ -23,18 +23,37 @@ static int library_export(Function *function) {
             (function->name.unit && function->name.unit->package == entry_module->package));
 }
 
+static const char *library_prefix(void) {
+    const unsigned char *name = (const unsigned char *)(entry_module ? entry_module->name : "");
+    const char *encoded = "";
+    size_t length = 0;
+    for (const unsigned char *p = name; *p; ++p, ++length) {
+        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+            (*p >= '0' && *p <= '9'))
+            encoded = emit_c_format("%s%c", encoded, *p);
+        else
+            encoded = emit_c_format("%s_%02x", encoded, (unsigned)*p);
+    }
+    return emit_c_format("vo4_p%zu_%s_", length, encoded);
+}
+
 static void emit_library_exports(FILE *output, FILE *header) {
+    const char *prefix = library_prefix();
     if (header) {
         for (Function *function = functions; function; function = function->next) {
+            if (!function->external && emit_c_is_entry(function)) {
+                locate(function->name);
+                fail("standalone C libraries cannot define main");
+            }
             if (function->external &&
-                (equal(function->name.text, "vo4_context_create") ||
-                 equal(function->name.text, "vo4_context_destroy"))) {
+                (equal(function->name.text, emit_c_format("%scontext_create", prefix)) ||
+                 equal(function->name.text, emit_c_format("%scontext_destroy", prefix)))) {
                 locate(function->name);
                 fail("external declaration conflicts with a C library lifecycle export");
             }
             if (!library_export(function))
                 continue;
-            const char *name = emit_c_format("vo4_%s", function->name.text);
+            const char *name = emit_c_format("%s%s", prefix, function->name.text);
             for (Function *other = functions; other != function; other = other->next)
                 if (library_export(other) && equal(function->name.text, other->name.text)) {
                     locate(function->name);
@@ -54,13 +73,13 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "enum { VO4_OK, VO4_INVALID_ARGUMENT, VO4_BUSY, VO4_REENTRANT,\n"
               "       VO4_FAILED, VO4_PLATFORM_ERROR, VO4_EXCEPTION, VO4_FATAL };\n"
               "#endif\n"
-              "#ifdef __cplusplus\nextern \"C\" {\n#endif\n"
-              "vo4_status vo4_context_create(vo4_context **result);\n"
-              "vo4_status vo4_context_destroy(vo4_context *context);\n", header);
+              "#ifdef __cplusplus\nextern \"C\" {\n#endif\n", header);
+        fprintf(header, "vo4_status %scontext_create(vo4_context **result);\n"
+                        "vo4_status %scontext_destroy(vo4_context *context);\n", prefix, prefix);
         for (Function *function = functions; function; function = function->next) {
             if (!library_export(function))
                 continue;
-            fprintf(header, "vo4_status vo4_%s(vo4_context *context", function->name.text);
+            fprintf(header, "vo4_status %s%s(vo4_context *context", prefix, function->name.text);
             unsigned index = 0;
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
                 fprintf(header, ", %s argument_%u", emit_c_type(parameter->type), index++);
@@ -77,18 +96,18 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "#define VO4_LIBRARY_EXPORT __declspec(dllexport)\n"
           "#else\n"
           "#define VO4_LIBRARY_EXPORT __attribute__((visibility(\"default\")))\n"
-          "#endif\n"
-          "VO4_LIBRARY_EXPORT int32_t vo4_context_create(VoLibraryContext **result) {\n"
+          "#endif\n", output);
+    fprintf(output, "VO4_LIBRARY_EXPORT int32_t %scontext_create(VoLibraryContext **result) {\n"
           "    return vo_library_context_create(result);\n"
           "}\n"
-          "VO4_LIBRARY_EXPORT int32_t vo4_context_destroy(VoLibraryContext *context) {\n"
+          "VO4_LIBRARY_EXPORT int32_t %scontext_destroy(VoLibraryContext *context) {\n"
           "    return vo_library_context_destroy(context);\n"
-          "}\n", output);
+          "}\n", prefix, prefix);
     for (Function *function = functions; function; function = function->next) {
         if (!library_export(function))
             continue;
-        fprintf(output, "VO4_LIBRARY_EXPORT int32_t vo4_%s(VoLibraryContext *context",
-                function->name.text);
+        fprintf(output, "VO4_LIBRARY_EXPORT int32_t %s%s(VoLibraryContext *context",
+                prefix, function->name.text);
         unsigned index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
             fprintf(output, ", %s argument_%u", emit_c_type(parameter->type), index++);
@@ -176,6 +195,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         fail("could not write temporary C output");
     ctx->output = destination;
     emit_c_runtime_prefix(ctx->output);
+    fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
+          "#else\n#define VO4_INTERNAL\n#endif\n", ctx->output);
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next)
         if (structure->enum_type)
             emit_c_enum_type(ctx->output, structure);

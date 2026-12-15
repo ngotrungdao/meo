@@ -42,10 +42,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vo4-linux-core-") as directory:
         scratch = Path(directory)
 
-        def run(command, expected=None, status=0):
+        def run(command, expected=None, status=0, environment=None):
             result = subprocess.run([str(value) for value in command], cwd=scratch,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    encoding="utf-8", errors="replace")
+                                    encoding="utf-8", errors="replace", env=environment)
             output = result.stdout.rstrip("\r\n")
             if result.returncode != status or (expected is not None and output != expected):
                 raise RuntimeError(f"Command {command} failed ({result.returncode}):\n"
@@ -84,7 +84,10 @@ def main():
              "-DVO4_RUNTIME_VALIDATE", "-o", library, scratch / "library.c", "-pthread", "-lm"])
         run([tcc, "-std=c99", "-I", scratch, "-o", consumer,
              FIXTURES / "c_export_link_consumer.c", library])
-        run([consumer], expected="")
+        library_env = dict(os.environ)
+        library_env["LD_LIBRARY_PATH"] = os.pathsep.join(
+            filter(None, (str(scratch), library_env.get("LD_LIBRARY_PATH"))))
+        run([consumer], expected="", environment=library_env)
         run([tcc, "-std=c99", "-o", consumer, FIXTURES / "c_export_consumer.c", "-ldl"])
         run([consumer, library], expected="PASS C consumer: contexts, exports, exceptions and fatal cleanup")
         print("PASS generated C header and shared exports without main", flush=True)

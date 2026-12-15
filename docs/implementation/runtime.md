@@ -15,8 +15,8 @@ implementation behavior must be checked against the runtime and tests.
   independent instances, parallel execution, lifecycle exclusion, and fatal
   cleanup; the normal executable still uses one default instance. Experimental
   generated wrappers and headers have been exercised with separate C consumers
-  on Linux and Windows, but library package builds and a stable public ABI are
-  not yet supported. A caller must prevent all future or racing use of a
+  on Linux, Windows, and an Android x86-64 emulator. Standalone library package
+  builds are experimental and the ABI is not yet stable. A caller must prevent all future or racing use of a
   context pointer when destroying it; a busy result alone cannot make a
   destruction race or a stale pointer safe.
 

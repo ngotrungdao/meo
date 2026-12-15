@@ -145,6 +145,9 @@ The [runtime fragments](compiler/runtime) are C source embedded into generated p
 
 These examples cover the newer implemented features. Unless noted otherwise, output values in the table appear on separate lines.
 
+The experimental [C library example](examples/93_c_library/README.md) builds a
+shared library and calls it from a separate C program.
+
 | Example | Features | Expected output |
 | --- | --- | --- |
 | [49_exceptions](examples/49_exceptions/main.vo4) | Throw, typed catch, and finally | `42`, `Invalid quantity:`, `-1`, `Finished` |

@@ -8,6 +8,7 @@
 #include <limits.h>
 #include "../../common/package_build_internal.h"
 #include "../../target/target.h"
+#include "driver_internal.h"
 
 static int reserved_output_name(const wchar_t *name) {
     if (!_wcsicmp(name, L"CON") || !_wcsicmp(name, L"PRN") ||
@@ -38,12 +39,57 @@ typedef struct {
     wchar_t temp_c[MAX_PATH], temp_exe[MAX_PATH], temp_declarations[MAX_PATH], temp_symbols[MAX_PATH];
     PackageNativeBuild native;
     char *display;
-    int committed;
+    wchar_t stage[MAX_PATH], *header, *library, *published;
+    int committed, library_build, stage_created, stage_reserved;
 } WindowsPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
     WindowsPackageBuild *host = build->host;
     wchar_t temp_dir[MAX_PATH];
+    if (host->library_build) {
+        if (!GetTempFileNameW(host->directory, L"vol", 0, host->stage)) {
+            fputs("cannot reserve staged library path\n", stderr);
+            return 0;
+        }
+        host->stage_reserved = 1;
+        if (!DeleteFileW(host->stage)) {
+            fprintf(stderr, "cannot release staged library path (Windows error %lu)\n", GetLastError());
+            return 0;
+        }
+        host->stage_reserved = 0;
+        if (!CreateDirectoryW(host->stage, NULL)) {
+            fprintf(stderr, "cannot create staged library directory (Windows error %lu)\n", GetLastError());
+            host->stage[0] = 0;
+            return 0;
+        }
+        host->stage_created = 1;
+        wchar_t *name = package_wide(build->package->manifest.name);
+        size_t length = name ? wcslen(name) : 0;
+        wchar_t *leaf = name && length < SIZE_MAX / sizeof(*leaf) - 16 ?
+                        malloc((length + 16) * sizeof(*leaf)) : NULL;
+        if (leaf) {
+            _swprintf_c(leaf, length + 16, L"%ls.h", name);
+            host->header = package_join(host->stage, leaf);
+            _swprintf_c(leaf, length + 16, L"%ls.dll", name);
+            host->library = package_join(host->stage, leaf);
+        }
+        const wchar_t *stage_leaf = wcsrchr(host->stage, L'\\');
+        size_t stage_length = stage_leaf ? wcslen(stage_leaf + 1) : 0;
+        wchar_t *bundle = name && stage_length && length <= SIZE_MAX / sizeof(*bundle) - stage_length - 10 ?
+                          malloc((length + stage_length + 10) * sizeof(*bundle)) : NULL;
+        if (bundle) {
+            _swprintf_c(bundle, length + stage_length + 10, L"%ls-%ls.vo4lib", name, stage_leaf + 1);
+            host->published = package_join(host->directory, bundle);
+        }
+        free(bundle);
+        free(leaf);
+        free(name);
+        if (!host->header || !host->library || !host->published ||
+            !(build->library_header = _wfopen(host->header, L"wb"))) {
+            fputs("cannot prepare staged library output\n", stderr);
+            return 0;
+        }
+    }
     DWORD temp_length = GetTempPathW(MAX_PATH, temp_dir);
     if (!temp_length || temp_length >= MAX_PATH ||
         !GetTempFileNameW(temp_dir, L"voc", 0, host->temp_c) ||
@@ -71,6 +117,22 @@ static int finish_package_output(PackageBuild *build) {
     if (closed) {
         fputs("cannot finish temporary symbol file\n", stderr);
         return 0;
+    }
+    if (host->library_build) {
+        host->display = package_utf8(host->published);
+        if (!host->display) {
+            fputs("cannot display library bundle path\n", stderr);
+            return 0;
+        }
+        if (!driver_build_library(host->temp_c, host->library))
+            return 0;
+        if (!MoveFileW(host->stage, host->published)) {
+            fprintf(stderr, "cannot publish library bundle (Windows error %lu)\n", GetLastError());
+            return 0;
+        }
+        host->stage_created = 0;
+        host->committed = 1;
+        return 1;
     }
     host->display = package_utf8(host->output);
     if (!host->display) {
@@ -121,6 +183,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
         status = 0;
         goto cleanup;
     }
+    host.library_build = !strcmp(p->manifest.kind, "library");
     name = package_wide(p->manifest.name);
     if (!name || reserved_output_name(name)) {
         fprintf(stderr, "%s: package name cannot be used as an executable name on Windows\n",
@@ -144,21 +207,23 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
         goto cleanup;
     }
     WIN32_FIND_DATAW existing;
-    HANDLE found = FindFirstFileW(output, &existing);
-    if (found != INVALID_HANDLE_VALUE) {
-        const wchar_t *leaf = wcsrchr(output, L'\\');
-        int conflict = (existing.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
-                       !leaf || wcscmp(leaf + 1, existing.cFileName);
-        FindClose(found);
-        if (conflict) {
-            fprintf(stderr, "%s: executable name conflicts with an existing filesystem entry\n",
-                    p->manifest_path);
+    if (!host.library_build) {
+        HANDLE found = FindFirstFileW(output, &existing);
+        if (found != INVALID_HANDLE_VALUE) {
+            const wchar_t *leaf = wcsrchr(output, L'\\');
+            int conflict = (existing.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+                           !leaf || wcscmp(leaf + 1, existing.cFileName);
+            FindClose(found);
+            if (conflict) {
+                fprintf(stderr, "%s: executable name conflicts with an existing filesystem entry\n",
+                        p->manifest_path);
+                goto cleanup;
+            }
+        } else if (GetLastError() != ERROR_FILE_NOT_FOUND) {
+            fprintf(stderr, "%s: cannot check executable destination (Windows error %lu)\n",
+                    p->manifest_path, GetLastError());
             goto cleanup;
         }
-    } else if (GetLastError() != ERROR_FILE_NOT_FOUND) {
-        fprintf(stderr, "%s: cannot check executable destination (Windows error %lu)\n",
-                p->manifest_path, GetLastError());
-        goto cleanup;
     }
     host.directory = build;
     host.output = output;
@@ -173,7 +238,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     if (!package_run_build(&compilation))
         goto cleanup;
     if (puts(host.display) == EOF || fflush(stdout)) {
-        fputs("built executable but could not print its path\n", stderr);
+        fputs("built package but could not print its path\n", stderr);
         goto cleanup;
     }
     status = 0;
@@ -188,6 +253,28 @@ cleanup:
     }
     if (compilation.symbols && fclose(compilation.symbols)) {
         fputs("cannot close temporary symbol file\n", stderr);
+        status = 1;
+    }
+    if (compilation.library_header && fclose(compilation.library_header)) {
+        fputs("cannot close generated library header\n", stderr);
+        status = 1;
+    }
+    if (host.stage_created) {
+        if (host.library && !DeleteFileW(host.library) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+            fprintf(stderr, "cannot remove staged library (Windows error %lu)\n", GetLastError());
+            status = 1;
+        }
+        if (host.header && !DeleteFileW(host.header) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+            fprintf(stderr, "cannot remove staged header (Windows error %lu)\n", GetLastError());
+            status = 1;
+        }
+        if (!RemoveDirectoryW(host.stage)) {
+            fprintf(stderr, "cannot remove staged library directory (Windows error %lu)\n", GetLastError());
+            status = 1;
+        }
+    }
+    if (host.stage_reserved && !DeleteFileW(host.stage) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        fprintf(stderr, "cannot remove reserved library path (Windows error %lu)\n", GetLastError());
         status = 1;
     }
     if (*host.temp_c && !DeleteFileW(host.temp_c)) {
@@ -206,7 +293,9 @@ cleanup:
         fprintf(stderr, "cannot remove temporary executable (Windows error %lu)\n", GetLastError());
         status = 1;
     }
-    if (status && !host.committed && output && GetFileAttributesW(output) != INVALID_FILE_ATTRIBUTES) {
+    if (status && !host.committed && host.library_build) {
+        fputs("library build failed; previous bundles preserved\n", stderr);
+    } else if (status && !host.committed && output && GetFileAttributesW(output) != INVALID_FILE_ATTRIBUTES) {
         char *previous = package_utf8(output);
         fprintf(stderr, "previous executable preserved: %s\n", previous ? previous : "<path>");
         free(previous);
@@ -216,6 +305,9 @@ cleanup:
     if (lock != INVALID_HANDLE_VALUE)
         CloseHandle(lock);
     free(host.display);
+    free(host.header);
+    free(host.library);
+    free(host.published);
     free(name);
     free(output);
     free(lock_path);

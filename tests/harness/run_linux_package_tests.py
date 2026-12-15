@@ -6,6 +6,7 @@ import fcntl
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -122,7 +123,7 @@ def main():
         write("lib/vo4.toml", manifest("lib", deps=[("app", "../app")]))
         run("app", "build", status=1, contains="dependency cycle")
         write("lib/vo4.toml", lib_manifest)
-        run("lib", "build", status=1, contains="standalone library")
+        run("lib", "build")
         write("common/vo4.toml", manifest("common"))
         write("common/src/common/main.vo4", "module common; public int64 value() { return 42; }")
         write("lib/vo4.toml", manifest("lib", deps=[("common", "../common")]))
@@ -338,6 +339,8 @@ def main():
         run(unicode_app, "build", "--locked")
         output(unicode_exe, "42\n")
         print(f"PASS Linux package graphs, native linking, and {attempts} path allocation failures")
+        subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "library_package_tests.py"),
+                        "--compiler", str(compiler), "--tcc", str(tcc)], check=True)
 
 
 if __name__ == "__main__":
