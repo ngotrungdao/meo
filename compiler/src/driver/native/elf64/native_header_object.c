@@ -2,8 +2,8 @@
 #include "../../common/native_internal.h"
 #include "native_elf_machine.h"
 
-int native_inspect_header_object_for_machine(const unsigned char *data, size_t size,
-                                             NativeSymbol *symbols, int allow_notype, unsigned machine) {
+static int inspect_header_object(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                                 int allow_notype, unsigned machine, int leading_underscore) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
         native_u16(data + 16) != 1 || native_u16(data + 18) != machine)
         return 0;
@@ -36,6 +36,11 @@ int native_inspect_header_object_for_machine(const unsigned char *data, size_t s
                 const char *name = (const char *)(data + (size_t)strings_offset + name_offset);
                 if (!memchr(name, 0, (size_t)(strings_size - name_offset)))
                     return 0;
+                if (leading_underscore) {
+                    if (*name != '_')
+                        continue;
+                    ++name;
+                }
                 if (!strcmp(name, symbol->name)) {
                     unsigned binding = entry[4] >> 4, type = entry[4] & 15;
                     if (native_u16(entry + 6) != 0)
@@ -52,6 +57,16 @@ int native_inspect_header_object_for_machine(const unsigned char *data, size_t s
         }
     }
     return 1;
+}
+
+int native_inspect_header_object_for_machine(const unsigned char *data, size_t size,
+                                             NativeSymbol *symbols, int allow_notype, unsigned machine) {
+    return inspect_header_object(data, size, symbols, allow_notype, machine, 0);
+}
+
+int native_inspect_header_object_with_underscore(const unsigned char *data, size_t size,
+                                                 NativeSymbol *symbols, int allow_notype, unsigned machine) {
+    return inspect_header_object(data, size, symbols, allow_notype, machine, 1);
 }
 
 int native_inspect_header_object(const unsigned char *data, size_t size,

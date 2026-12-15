@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Verify macOS native header checks and a manually linked dylib bridge."""
+
+import argparse
+import os
+from pathlib import Path
+import platform
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
+from native_struct_tests import DECLARATIONS, HEADER, PROVIDER, BRIDGE
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--reference-cc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, tcc, clang = args.compiler.resolve(), args.tcc.resolve(), args.reference_cc.resolve()
+    with tempfile.TemporaryDirectory(prefix="vo4-macos-native-", dir="/tmp") as directory:
+        root = Path(directory)
+        tmp = root / "temporary files"
+        headers = root / "headers café;$(touch injected)"
+        project = root / "project café;$(touch injected)"
+        tmp.mkdir()
+        headers.mkdir()
+        project.mkdir()
+        header, source, generated = headers / "api.h", project / "program.vo4", root / "program.c"
+        executable = source.with_suffix("")
+        env = dict(os.environ, VO4_TCC=str(tcc), TMPDIR=str(tmp))
+
+        def run(*command, status=0, contains=None, environment=env):
+            result = subprocess.run([str(x) for x in command], cwd=root, env=environment,
+                                    capture_output=True, text=True, timeout=120)
+            text = result.stdout + result.stderr
+            if result.returncode != status or (contains and contains not in text):
+                raise RuntimeError(f"{command}: exit {result.returncode}\n{text}")
+            if list(tmp.iterdir()):
+                raise RuntimeError(f"Header validation left temporary files: {list(tmp.iterdir())}")
+            return result
+
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
+        command = [compiler, "--emit-c", "--c-header", header, source, generated]
+        for declaration in (
+            "#include <stdint.h>",
+            "#include <stdint.h>\ndouble add(int64_t, int64_t);",
+            "#include <stdint.h>\nint64_t add(int64_t, double);",
+            "#include <stdint.h>\nint64_t add(int64_t);",
+            "#include <stdint.h>\nint64_t add(int64_t, ...);",
+            "#include <stdint.h>\nint64_t add();",
+            "#include <stdint.h>\nextern int64_t add;",
+            "#include <stdint.h>\nstatic int64_t add(int64_t, int64_t);",
+            "#include <stdint.h>\nstatic inline int64_t add(int64_t a, int64_t b) { return a+b; }",
+            "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }",
+            "#include <stdint.h>\n#define add(a,b) ((a)+(b))",
+        ):
+            header.write_text(declaration, encoding="utf-8")
+            generated.write_text("preserved", encoding="utf-8")
+            run(*command, status=1, contains="C header")
+            if generated.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError("Invalid header replaced generated output")
+        run(compiler, "--emit-c", source, generated, status=1, contains="require at least one --c-header")
+        header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
+        run(*command)
+        other = headers / "extra.h"
+        other.write_text("#include <stdint.h>\n", encoding="utf-8")
+        header.write_text('#include "extra.h"\nint64_t add(int64_t, int64_t);', encoding="utf-8")
+        run(compiler, "--emit-c", "--c-header", header, "--c-header", other, source, generated)
+        provider_source = root / "scalar.c"
+        provider_source.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n",
+                                   encoding="utf-8")
+        providers = [headers / "clang-provider.dylib", root / "tcc-provider.dylib"]
+        run(clang, "-std=c99", "-dynamiclib", "-o", providers[0], provider_source)
+        run(tcc, "-std=c99", "-shared", "-o", providers[1], provider_source)
+        for library in providers:
+            run(compiler, "--emit-c", "--c-header", header, "--native-lib", library, source, generated)
+            run(compiler, "--c-header", header, "--native-lib", library, source)
+            if run(executable).stdout != "3\n":
+                raise RuntimeError("Native scalar source build produced incorrect output")
+        universal = root / "universal.dylib"
+        slices = []
+        for arch in ("arm64", "x86_64"):
+            thin = root / f"{arch}.dylib"
+            run(clang, "-std=c99", "-arch", arch, "-dynamiclib",
+                f"-Wl,-install_name,{universal}", "-o", thin, provider_source)
+            slices.append(thin)
+        run("/usr/bin/lipo", "-create", *slices, "-output", universal)
+        run(compiler, "--c-header", header, "--native-lib", universal, source)
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Universal dylib source build produced incorrect output")
+        other_arch = slices[1 if platform.machine().lower() == "arm64" else 0]
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", other_arch,
+            source, generated, status=1, contains="malformed, unsupported, or incompatible")
+        ambiguous = bytearray(universal.read_bytes())
+        ambiguous[28:36] = ambiguous[8:16]
+        ambiguous_library = root / "ambiguous.dylib"
+        ambiguous_library.write_bytes(ambiguous)
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", ambiguous_library,
+            source, generated, status=1, contains="malformed, unsupported, or incompatible")
+        original_provider = providers[0].read_bytes()
+        replacing_backend = root / "replacing-backend"
+        replacing_backend.write_text(
+            f"#!{sys.executable}\n"
+            "import os, pathlib, sys\n"
+            "if '-c' not in sys.argv:\n"
+            "    pathlib.Path(os.environ['VO4_TEST_PROVIDER']).write_bytes(b'replaced')\n"
+            f"os.execv({str(tcc)!r}, [{str(tcc)!r}] + sys.argv[1:])\n", encoding="utf-8")
+        replacing_backend.chmod(0o755)
+        try:
+            run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+                environment=dict(env, VO4_TCC=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
+        finally:
+            providers[0].write_bytes(original_provider)
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Snapshot link did not preserve the inspected native provider")
+        library_probe = root / "library-allocation-probe"
+        driver = ROOT / "compiler" / "src" / "driver"
+        run(tcc, "-std=c99", "-I", driver, "-o", library_probe,
+            ROOT / "tests" / "fixtures" / "macos_native_library_probe.c",
+            driver / "toolchain" / "tcc_linux.c")
+        for stage in (0, 1):
+            succeeded, attempts, os_attempts = map(
+                int, run(library_probe, providers[0], 0, stage, 0).stdout.split())
+            if not succeeded or not attempts:
+                raise RuntimeError("Library allocation probe did not exercise a successful validation")
+            for failure in range(1, attempts + 1):
+                succeeded, _, _ = map(
+                    int, run(library_probe, providers[0], failure, stage, 0).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Library allocation failure {failure} was not propagated")
+            for failure in range(1, os_attempts + 1):
+                succeeded, _, _ = map(
+                    int, run(library_probe, providers[0], 0, stage, failure).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Library staging failure {failure} was not propagated")
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", providers[0],
+            "--native-lib", providers[0], source, generated)
+        generated.write_text("preserved", encoding="utf-8")
+        previous_binary = executable.read_bytes()
+        command_offsets = {}
+        position = 32
+        for _ in range(struct.unpack_from("<I", previous_binary, 16)[0]):
+            kind, length = struct.unpack_from("<II", previous_binary, position)
+            command_offsets.setdefault(kind, []).append(position)
+            position += length
+        bad_dependency = bytearray(previous_binary)
+        expected_name = str(providers[0]).encode()
+        for position in command_offsets[0xc]:
+            offset = position + struct.unpack_from("<I", bad_dependency, position + 8)[0]
+            if bad_dependency[offset:offset + len(expected_name) + 1] == expected_name + b"\0":
+                bad_dependency[offset] ^= 1
+                break
+        else:
+            raise RuntimeError("Linked image did not record the provider install name")
+        fixup_command = command_offsets[0x80000034][0]
+        fixup_offset = struct.unpack_from("<I", previous_binary, fixup_command + 8)[0]
+        bad_import = bytearray(previous_binary)
+        imports, strings, count = struct.unpack_from("<III", bad_import, fixup_offset + 8)
+        for index in range(count):
+            entry_offset = fixup_offset + imports + index * 4
+            entry = struct.unpack_from("<I", bad_import, entry_offset)[0]
+            name_offset = fixup_offset + strings + (entry >> 9)
+            if bad_import[name_offset:name_offset + 5] == b"_add\0":
+                add_index = index
+                struct.pack_into("<I", bad_import, entry_offset, (entry & ~0xff) | 0xff)
+                break
+        else:
+            raise RuntimeError("Linked image did not record the add import")
+        bad_addend = bytearray(previous_binary)
+        starts = fixup_offset + struct.unpack_from("<I", bad_addend, fixup_offset + 4)[0]
+        found_addend = False
+        for index, segment_command in enumerate(command_offsets[0x19]):
+            segment_info = struct.unpack_from("<I", bad_addend, starts + 4 + index * 4)[0]
+            if not segment_info:
+                continue
+            info = starts + segment_info
+            page_size = struct.unpack_from("<H", bad_addend, info + 4)[0]
+            page_count = struct.unpack_from("<H", bad_addend, info + 20)[0]
+            file_offset = struct.unpack_from("<Q", bad_addend, segment_command + 40)[0]
+            for page in range(page_count):
+                start = struct.unpack_from("<H", bad_addend, info + 22 + page * 2)[0]
+                if start == 0xffff:
+                    continue
+                position = file_offset + page * page_size + start
+                while True:
+                    value = struct.unpack_from("<Q", bad_addend, position)[0]
+                    if value >> 63 and value & 0xffffff == add_index:
+                        struct.pack_into("<Q", bad_addend, position, value | (1 << 24))
+                        found_addend = True
+                        break
+                    next_offset = (value >> 51) & 0xfff
+                    if not next_offset:
+                        break
+                    position += next_offset * 4
+                if found_addend:
+                    break
+            if found_addend:
+                break
+        if not found_addend:
+            raise RuntimeError("Linked image did not bind the add import")
+        bad_segment_address = bytearray(previous_binary)
+        address = struct.unpack_from("<Q", bad_segment_address, segment_command + 24)[0]
+        struct.pack_into("<Q", bad_segment_address, segment_command + 24, address + page_size)
+        bad_segment_protection = bytearray(previous_binary)
+        struct.pack_into("<I", bad_segment_protection, segment_command + 60, 0)
+        bad_platform = bytearray(previous_binary)
+        struct.pack_into("<I", bad_platform, command_offsets[0x32][0] + 8, 2)
+        fake = root / "fake-linker"
+        fake.write_text(
+            f"#!{sys.executable}\n"
+            "import os, pathlib, shutil, sys\n"
+            f"if '-c' in sys.argv: os.execv({str(tcc)!r}, [{str(tcc)!r}] + sys.argv[1:])\n"
+            "shutil.copyfile(os.environ['VO4_TEST_IMAGE'], sys.argv[sys.argv.index('-o') + 1])\n",
+            encoding="utf-8")
+        fake.chmod(0o755)
+        for image in (bad_dependency, bad_import, bad_addend, bad_segment_address,
+                      bad_segment_protection, bad_platform):
+            forged = root / "forged-image"
+            forged.write_bytes(image)
+            run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+                status=1, contains="could not verify native imports",
+                environment=dict(env, VO4_TCC=str(fake), VO4_TEST_IMAGE=str(forged)))
+            if executable.read_bytes() != previous_binary:
+                raise RuntimeError("Invalid native executable replaced existing output")
+        fake.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            f"if '-c' in sys.argv: os.execv({str(tcc)!r}, [{str(tcc)!r}] + sys.argv[1:])\n"
+            "sys.exit(1)\n", encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            status=1, contains="ensure TinyCC supports Vo4 snapshots",
+            environment=dict(env, VO4_TCC=str(fake)))
+        if executable.read_bytes() != previous_binary:
+            raise RuntimeError("Unsupported native backend replaced executable output")
+        run(compiler, "--c-header", header, "--native-lib", providers[0],
+            "--native-lib", providers[1], source, status=1, contains="multiple explicitly supplied")
+        if executable.read_bytes() != previous_binary:
+            raise RuntimeError("Duplicate native providers replaced executable output")
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", providers[0],
+            "--native-lib", providers[1], source, generated, status=1, contains="multiple explicitly supplied")
+        missing_source, missing_library = root / "missing.c", root / "missing.dylib"
+        missing_source.write_text("void other(void) {}\n", encoding="utf-8")
+        run(clang, "-dynamiclib", "-o", missing_library, missing_source)
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", missing_library,
+            source, generated, status=1, contains="no explicitly supplied")
+        duplicate_name = root / "duplicate-name.dylib"
+        run(clang, "-dynamiclib", f"-Wl,-install_name,{providers[0]}",
+            "-o", duplicate_name, missing_source)
+        run(compiler, "--c-header", header, "--native-lib", providers[0],
+            "--native-lib", duplicate_name, source, status=1, contains="same install name")
+        if executable.read_bytes() != previous_binary:
+            raise RuntimeError("Duplicate install name replaced executable output")
+        data_source, data_library = root / "data.c", root / "data.dylib"
+        data_source.write_text("long long add = 1;\n", encoding="utf-8")
+        run(clang, "-dynamiclib", "-o", data_library, data_source)
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", data_library,
+            source, generated, status=1, contains="not a function definition")
+        reexport = root / "reexport.dylib"
+        run(clang, "-dynamiclib", f"-Wl,-reexport_library,{providers[0]}",
+            "-o", reexport, missing_source)
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", reexport,
+            source, generated, status=1, contains="malformed, unsupported, or incompatible")
+        corrupt_library = root / "corrupt.dylib"
+        data = bytearray(providers[0].read_bytes())
+        data[4:8] = b"\0\0\0\0"
+        bad_symbols = bytearray(providers[0].read_bytes())
+        position = 32
+        while struct.unpack_from("<I", bad_symbols, position)[0] != 2:
+            position += struct.unpack_from("<I", bad_symbols, position + 4)[0]
+        struct.pack_into("<I", bad_symbols, position + 8, 0xffffffff)
+        for image in (data, data[:32], bad_symbols, b"\xca\xfe\xba\xbe\0\0\0\0"):
+            corrupt_library.write_bytes(image)
+            run(compiler, "--emit-c", "--c-header", header, "--native-lib", corrupt_library,
+                source, generated, status=1, contains="malformed, unsupported, or incompatible")
+        if generated.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("Invalid native provider replaced generated output")
+        probe = root / "header-allocation-probe"
+        driver = ROOT / "compiler" / "src" / "driver"
+        run(tcc, "-std=c99", "-I", driver, "-o", probe,
+            ROOT / "tests" / "fixtures" / "linux_native_header_probe.c",
+            driver / "toolchain" / "tcc_linux.c")
+        succeeded, attempts = map(int, run(probe, header, 0).stdout.split())
+        if not succeeded or not attempts:
+            raise RuntimeError("Header allocation probe did not exercise a successful validation")
+        for failure in range(1, attempts + 1):
+            succeeded, _ = map(int, run(probe, header, failure).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Header allocation failure {failure} was not propagated")
+        run(compiler, "--c-header", header, source, status=1,
+            contains="require explicitly supplied native libraries")
+        generated.write_text("preserved", encoding="utf-8")
+        run(*command, status=1, contains="C header signature validation failed",
+            environment=dict(env, VO4_TCC=str(root / "missing-tcc")))
+        if generated.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("Missing validation backend replaced generated output")
+        for corruption in ("wrong-architecture", "truncated"):
+            backend = root / "corrupt-backend"
+            backend.write_text(
+                f"#!{sys.executable}\n"
+                "import pathlib, subprocess, sys\n"
+                f"result = subprocess.run([{str(tcc)!r}] + sys.argv[1:])\n"
+                "if result.returncode == 0 and '-c' in sys.argv:\n"
+                "    path = pathlib.Path(sys.argv[sys.argv.index('-o') + 1])\n"
+                "    data = bytearray(path.read_bytes())\n"
+                + ("    data[18:20] = b'\\x00\\x00'\n" if corruption == "wrong-architecture"
+                   else "    data = data[:32]\n")
+                + "    path.write_bytes(data)\n"
+                  "sys.exit(result.returncode)\n", encoding="utf-8")
+            backend.chmod(0o755)
+            run(*command, status=1, contains="C header external linkage validation failed",
+                environment=dict(env, VO4_TCC=str(backend)))
+            if generated.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError(f"{corruption} validation object replaced generated output")
+        run(compiler, "--emit-c", "--c-header", headers / "missing.h", source, generated,
+            status=1, contains="could not read supplied C header")
+        run(*command, status=1, contains="could not prepare",
+            environment=dict(env, TMPDIR=str(root / "missing-directory")))
+        if generated.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("Validation setup failure replaced generated output")
+
+        source.write_text(DECLARATIONS + """\
+void main() {
+    CPoint v_point = CPoint(40, 100);
+    unsafe { point_update(v_point, v_point); print(point_read(v_point)); }
+    print(v_point.v_y);
+    CMeasure v_measure = CMeasure(100, 1.0);
+    unsafe { measure_bridge(v_measure, v_measure); }
+    print(v_measure == CMeasure(103, 1.5));
+}
+""", encoding="utf-8")
+        for invalid in (
+            HEADER.replace("int x;", "float x;"),
+            HEADER.replace("int x; int64_t y;", "int64_t y; int x;"),
+            HEADER.replace("const struct CPoint *);", "struct CPoint *);", 1),
+        ):
+            header.write_text(invalid, encoding="utf-8")
+            run(*command, status=1, contains="C header signature validation failed")
+            if generated.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError("Invalid struct header replaced generated output")
+        header.write_text(HEADER, encoding="utf-8")
+        run(*command)
+        provider, bridge = root / "provider.c", root / "bridge.c"
+        library, manual = root / "provider.dylib", root / "manual"
+        provider.write_text(PROVIDER, encoding="utf-8")
+        bridge.write_text(BRIDGE, encoding="utf-8")
+        run(clang, "-std=c99", "-dynamiclib", "-I", headers, "-o", library, provider, bridge)
+        run(tcc, "-std=c99", "-o", manual, generated, library, "-lm")
+        if run(manual).stdout != "42\n42\ntrue\n":
+            raise RuntimeError("Manually linked dylib bridge produced incorrect output")
+        run(compiler, "--c-header", header, "--native-lib", library, source)
+        if run(executable).stdout != "42\n42\ntrue\n":
+            raise RuntimeError("Native dylib bridge source build produced incorrect output")
+        tiny_library = root / "tiny-bridge.dylib"
+        run(tcc, "-std=c99", "-shared", "-I", headers, "-o", tiny_library, provider, bridge)
+        run(compiler, "--c-header", header, "--native-lib", tiny_library, source)
+        if run(executable).stdout != "42\n42\ntrue\n":
+            raise RuntimeError("TinyCC dylib bridge source build produced incorrect output")
+        run(clang, "-std=c99", "-o", manual, generated, tiny_library, "-lm")
+        if run(manual).stdout != "42\n42\ntrue\n":
+            raise RuntimeError("Clang caller and TinyCC dylib bridge produced incorrect output")
+        if (root / "injected").exists():
+            raise RuntimeError("Header path was interpreted by a shell")
+        print("PASS macOS native header checks, provider validation, and dylib source builds")
+
+
+if __name__ == "__main__":
+    main()

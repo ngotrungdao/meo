@@ -1,9 +1,13 @@
+#define _DARWIN_C_SOURCE 1
 #define _XOPEN_SOURCE 700
 #include "compiler.h"
 #include "../common/source_build.h"
 #include "../host/linux/driver_linux_sources.h"
 #include "../host/linux/driver_linux_temp.h"
+#include "../host/macos/native_macos_libraries.h"
+#include "../host/macos/native_macos_image.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +19,7 @@
 typedef struct {
     const char *destination;
     const char *executable;
+    MacNativeValidation *native;
 } MacOutput;
 
 static char *with_extension(const char *path, const char *extension) {
@@ -56,26 +61,6 @@ static mode_t output_mode(mode_t desired) {
 static int remove_temporary(const char *path) {
     if (unlink(path) && errno != ENOENT) {
         fprintf(stderr, "could not remove temporary output '%s': %s\n", path, strerror(errno));
-        return 0;
-    }
-    return 1;
-}
-
-static int reject_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
-    (void)context;
-    (void)generated;
-    if (fflush(declarations) || fseek(declarations, 0, SEEK_END) ||
-        fflush(symbols) || fseek(symbols, 0, SEEK_END)) {
-        fputs("could not inspect native declarations\n", stderr);
-        return 0;
-    }
-    long declaration_size = ftell(declarations), symbol_size = ftell(symbols);
-    if (declaration_size < 0 || symbol_size < 0) {
-        fputs("could not inspect native declarations\n", stderr);
-        return 0;
-    }
-    if (declaration_size || symbol_size) {
-        fputs("native interoperability is not yet supported by the macOS driver\n", stderr);
         return 0;
     }
     return 1;
@@ -152,16 +137,55 @@ static int build_executable(void *context) {
     char directory[] = "/tmp/vo4-macos-XXXXXX";
     char built[sizeof(directory) + sizeof("/executable")];
     char *path = NULL;
+    char **arguments = NULL;
+    char (*snapshot_arguments)[96] = NULL;
     FILE *input = NULL, *destination = NULL;
+    size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
+    if (snapshot_count > SIZE_MAX / sizeof(*arguments) - 12 ||
+        !(arguments = calloc(snapshot_count + 12, sizeof(*arguments))) ||
+        (snapshot_count && !(snapshot_arguments = calloc(snapshot_count, sizeof(*snapshot_arguments))))) {
+        fputs("could not allocate native linking arguments\n", stderr);
+        goto cleanup;
+    }
     if (!mkdtemp(directory))
         goto cleanup;
     created = 1;
     snprintf(built, sizeof(built), "%s/executable", directory);
+    size_t n = 0;
+    arguments[n++] = (char *)backend;
+    arguments[n++] = "-std=c99";
+    arguments[n++] = "-o";
+    arguments[n++] = built;
+    arguments[n++] = (char *)output->destination;
+    if (snapshot_count) {
+        arguments[n++] = "-x";
+        arguments[n++] = "binary";
+        for (size_t i = 0; i < snapshot_count; ++i) {
+            int written = snprintf(snapshot_arguments[i], sizeof(snapshot_arguments[i]),
+                                   "vo4-snapshot-fd-%d-%zu.dylib",
+                                   vo4_macos_snapshot_fd(output->native->snapshots, i),
+                                   vo4_macos_snapshot_size(output->native->snapshots, i));
+            if (written < 0 || (size_t)written >= sizeof(snapshot_arguments[i]))
+                goto cleanup;
+            arguments[n++] = snapshot_arguments[i];
+        }
+        arguments[n++] = "-x";
+        arguments[n++] = "none";
+    }
+    arguments[n++] = "-lm";
     pid_t child = fork();
     if (child < 0)
         goto cleanup;
     if (!child) {
-        execlp(backend, backend, "-std=c99", "-o", built, output->destination, "-lm", (char *)NULL);
+        for (size_t i = 0; i < snapshot_count; ++i) {
+            int snapshot = vo4_macos_snapshot_fd(output->native->snapshots, i);
+            int flags = fcntl(snapshot, F_GETFD);
+            if (flags < 0 || fcntl(snapshot, F_SETFD, flags & ~FD_CLOEXEC) < 0) {
+                fputs("could not pass native library snapshot to TinyCC\n", stderr);
+                _exit(127);
+            }
+        }
+        execvp(backend, arguments);
         fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }
@@ -169,12 +193,17 @@ static int build_executable(void *context) {
     do {
         waited = waitpid(child, &status, 0);
     } while (waited < 0 && errno == EINTR);
-    if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status))
+    if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
+        if (snapshot_count)
+            fputs("native linking failed; ensure TinyCC supports Vo4 snapshots\n", stderr);
         goto cleanup;
+    }
     if (!is_native_executable(built)) {
         fputs("C backend did not produce a native macOS executable\n", stderr);
         goto cleanup;
     }
+    if (snapshot_count && !vo4_verify_macos_native_image(built, output->native->snapshots))
+        goto cleanup;
     input = fopen(built, "rb");
     path = temporary_path(output->executable, &fd);
     if (!input || !path)
@@ -211,6 +240,11 @@ static int build_executable(void *context) {
         goto cleanup;
     }
     created = 0;
+    if (!vo4_release_macos_snapshots(output->native->snapshots)) {
+        output->native->snapshots = NULL;
+        goto cleanup;
+    }
+    output->native->snapshots = NULL;
     if (rename(path, output->executable))
         goto cleanup;
     ok = 1;
@@ -233,6 +267,8 @@ cleanup:
             fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
             ok = 0;
         }
+        free(snapshot_arguments);
+        free(arguments);
     }
     if (!ok)
         fputs("TinyCC failed to build the executable; generated C was retained\n", stderr);
@@ -243,12 +279,16 @@ int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
     unsigned disabled = 0;
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
+    const char **headers = calloc((size_t)argc, sizeof(*headers));
+    const char **libraries = calloc((size_t)argc, sizeof(*libraries));
+    size_t header_count = 0, library_count = 0;
     const char *destination = NULL;
     Vo4Source *sources = NULL;
     LinuxProjectSources project = {0};
     LinuxSourceFiles files = {0};
+    MacNativeValidation native = {0};
     char *c_path = NULL, *exe_path = NULL;
-    if (!inputs) {
+    if (!inputs || !headers || !libraries) {
         fputs("could not allocate compiler arguments\n", stderr);
         goto cleanup;
     }
@@ -259,7 +299,15 @@ int main(int argc, char **argv) {
             disabled |= VO4_DISABLE_WEAK_SETS;
         else if (!strcmp(argv[i], "--no-weak-map-keys") && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
             disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
-        else if (argv[i][0] == '-')
+        else if (!strcmp(argv[i], "--c-header")) {
+            if (++i == argc)
+                goto usage;
+            headers[header_count++] = argv[i];
+        } else if (!strcmp(argv[i], "--native-lib")) {
+            if (++i == argc)
+                goto usage;
+            libraries[library_count++] = argv[i];
+        } else if (argv[i][0] == '-')
             goto usage;
         else
             inputs[count++] = argv[i];
@@ -279,17 +327,24 @@ int main(int argc, char **argv) {
         fputs("could not prepare compiler output\n", stderr);
         goto cleanup;
     }
-    MacOutput output = {destination ? destination : c_path, exe_path};
+    native.headers = (LinuxNativeHeaders){headers, header_count};
+    native.libraries = libraries;
+    native.library_count = library_count;
+    MacOutput output = {destination ? destination : c_path, exe_path, &native};
     Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
-                            emit_only, disabled, driver_linux_load_module, &project, reject_native, NULL,
+                            emit_only, disabled, driver_linux_load_module, &project,
+                            emit_only ? vo4_validate_macos_native_emit : vo4_validate_macos_native_build,
+                            &native,
                             save_generated, build_executable, &output};
     if (driver_run_source_build(&build))
         status = 0;
     goto cleanup;
 usage:
-    fputs("usage: vo4c [--emit-c] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
+    fputs("usage: vo4c [--emit-c] [--c-header path] [--native-lib path] [--no-weak-sets] [--no-weak-map-keys] source.vo4 [more.vo4 ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
+    if (!vo4_release_macos_snapshots(native.snapshots))
+        status = 1;
     if (!driver_linux_close_source_files(&files))
         status = 1;
     if (sources)
@@ -297,6 +352,8 @@ cleanup:
     driver_linux_release_project_sources(&project);
     free(exe_path);
     free(c_path);
+    free(libraries);
+    free(headers);
     free(inputs);
     return status;
 }

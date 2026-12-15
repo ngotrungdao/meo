@@ -1,8 +1,14 @@
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define _XOPEN_SOURCE 700
 #include "../../common/native_internal.h"
 #include "native_linux_headers.h"
 #include "../../toolchain/tcc_linux.h"
 #include "../../target/target.h"
+#ifdef __APPLE__
+#include "../../native/elf64/native_elf_machine.h"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -121,7 +127,12 @@ static int inspect_object(const char *path, NativeSymbol *symbols) {
     if (!fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 64 &&
         !fseek(file, 0, SEEK_SET) && (data = malloc((size_t)length)) &&
         fread(data, 1, (size_t)length, file) == (size_t)length)
-        ok = vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
+        ok =
+#ifdef __APPLE__
+            native_inspect_header_object_with_underscore(data, (size_t)length, symbols, 1, VO4_ELF_MACHINE);
+#else
+            vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
+#endif
     if (fclose(file))
         ok = 0;
     free(data);
@@ -185,7 +196,10 @@ int vo4_validate_linux_headers(void *context, FILE *generated, FILE *declaration
     if (!source || !object || !diagnostics)
         goto io_error;
     file = fopen(source, "wb");
-    if (!file || !vo4_write_linux_target_preamble(file) ||
+    if (!file ||
+#ifndef __APPLE__
+        !vo4_write_linux_target_preamble(file) ||
+#endif
         fputs("#include <stdint.h>\n#include <stddef.h>\n", file) == EOF ||
         !copy_stream(declarations, file) ||
         !(needs_struct_headers ? write_struct_headers(file, headers) : write_headers(file, headers)) ||

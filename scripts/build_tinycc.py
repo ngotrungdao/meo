@@ -16,6 +16,50 @@ ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/TinyCC/tinycc.git"
 
 
+def patch_macos_snapshot_input(source):
+    header = source / "tcc.h"
+    library = source / "libtcc.c"
+    macho = source / "tccmacho.c"
+    declaration = "ST_FUNC int macho_load_dll(TCCState *s1, int fd, const char *filename, int lev);"
+    hook = "    /* open the file */\n    fd = _tcc_open(s1, filename);"
+    replacement = """\
+#ifdef TCC_TARGET_MACHO
+    if ((flags & AFF_TYPE_BIN) && !strncmp(filename, "vo4-snapshot-fd-", 16)) {
+        const char *number = filename + 16;
+        char *end;
+        unsigned long snapshot_fd;
+        unsigned long long snapshot_size;
+        if (*number < '0' || *number > '9')
+            return tcc_error_noabort("invalid Vo4 snapshot argument"), -1;
+        errno = 0;
+        snapshot_fd = strtoul(number, &end, 10);
+        if (errno || snapshot_fd < 3 || snapshot_fd > 2147483647UL || *end != '-')
+            return tcc_error_noabort("invalid Vo4 snapshot argument"), -1;
+        number = end + 1;
+        if (*number < '0' || *number > '9')
+            return tcc_error_noabort("invalid Vo4 snapshot argument"), -1;
+        errno = 0;
+        snapshot_size = strtoull(number, &end, 10);
+        if (errno || snapshot_size > (size_t)-1 || strcmp(end, ".dylib"))
+            return tcc_error_noabort("invalid Vo4 snapshot argument"), -1;
+        return vo4_macho_load_snapshot(s1, (int)snapshot_fd, (size_t)snapshot_size);
+    }
+#endif
+    /* open the file */
+    fd = _tcc_open(s1, filename);"""
+    header_text = header.read_text(encoding="utf-8")
+    library_text = library.read_text(encoding="utf-8")
+    if header_text.count(declaration) != 1 or library_text.count(hook) != 1:
+        raise RuntimeError("TinyCC source is incompatible with the macOS snapshot patch")
+    header.write_text(header_text.replace(declaration, declaration +
+                      "\nST_FUNC int vo4_macho_load_snapshot(TCCState *s1, int fd, size_t size);"),
+                      encoding="utf-8")
+    library.write_text(library_text.replace(hook, replacement), encoding="utf-8")
+    shutil.copy2(ROOT / "scripts" / "tinycc_macos_snapshot.c", source / "vo4_macos_snapshot.c")
+    with macho.open("a", encoding="utf-8") as file:
+        file.write('\n#include "vo4_macos_snapshot.c"\n')
+
+
 def run(command, cwd):
     if isinstance(command, str):
         display = command
@@ -139,6 +183,8 @@ def main(output=None):
     source = checkout_parent / "tinycc"
     print(f"TinyCC checkout will be retained at: {source}", flush=True)
     run(["git", "clone", "--depth", "1", REPOSITORY, source], ROOT)
+    if system == "Darwin":
+        patch_macos_snapshot_input(source)
 
     stage = Path(tempfile.mkdtemp(prefix=".tiny-stage-", dir=destination.parent))
     try:

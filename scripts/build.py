@@ -126,7 +126,11 @@ def build_macos(tcc, output):
     units = [compiler / "driver" / "cli" / "main_macos.c", compiler / "compiler.c"]
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
     units += [compiler.joinpath("driver", *parts) for parts in (
-        ("common", "source_build.c"), ("host", "linux", "driver_linux_sources.c"),
+        ("common", "source_build.c"), ("common", "native_symbols.c"),
+        ("toolchain", "tcc_linux.c"), ("native", "elf64", "native_header_object.c"),
+        ("native", "macho64", "native_macho_dylib.c"),
+        ("host", "macos", "native_macos_libraries.c"), ("host", "macos", "native_macos_image.c"),
+        ("host", "linux", "native_linux_headers.c"), ("host", "linux", "driver_linux_sources.c"),
         ("host", "linux", "driver_linux_temp.c"),
     )]
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime"]

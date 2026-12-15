@@ -17,9 +17,12 @@ Linux and macOS drivers do not establish full platform support.
 The manually dispatched macOS TinyCC feasibility workflow builds TinyCC and
 the experimental source-file compiler on Apple Silicon and Intel runners. It
 tests source builds, module loading, output preservation and allocation-failure
-cleanup, then runs C-only interoperability probes. The driver accepts
-`--emit-c`, source files, and the weak-collection feature flags; packages,
-native declarations and native-library linking are not yet supported.
+cleanup, validates emitted C against native headers, then runs interoperability
+probes. The driver accepts `--emit-c`, `--c-header`, `--native-lib`, source
+files, and the weak-collection feature flags. Source-file native builds require
+matching headers and explicit dylib providers; `--emit-c` validates supplied
+headers and, when provided, libraries without linking. Packages are not yet
+supported.
 Filesystem and process support are not established. Set `VO4_TCC` to the
 backend path, or put `tcc` on `PATH`. Build a separate compiler with:
 
@@ -58,10 +61,34 @@ native TinyCC output instead identifies itself as macOS. This is not an iOS
 TinyCC cross-compilation test; no TinyCC iOS link, signing, installation, or
 device execution has been performed.
 
-Next, macOS native linking needs target-aware C header checks and Mach-O shared
-provider/export validation before the driver can accept a dylib. Normal
-dynamic-loader resolution and interposition must be documented separately from
-what can be checked at build time. An iOS target additionally needs verified
+Header validation checks declarations, types, scoped
+struct layout, external linkage, fixed arity, and the generated C using the
+selected native TinyCC. Its compile-only ELF object uses the macOS symbol prefix
+and host architecture; it is not linked with Apple Mach-O objects. Manual
+linking is outside the driver's provider checks and leaves library selection
+and deployment to the user. The driver checks host-architecture macOS
+dylibs without loading them, rejects re-exported dylibs, and requires one
+externally exported code definition for each declared function. Standard
+universal dylibs are supported when they have one compatible host slice; the
+driver snapshots that slice. Fat-64 containers and static archives are not yet
+supported.
+
+For executable builds, the driver links unlinked, private shared-memory
+snapshots of the inspected inputs and checks the resulting Mach-O dependencies
+and actual chained imports before publishing the executable. This requires the
+Vo4 snapshot-input patch applied by `scripts/build_tinycc.py`; an unpatched
+TinyCC cannot perform these builds. Distinct libraries with the same install
+name and the system runtime install name are rejected. Deploy the original
+dylibs separately using their install names. The inspected TinyCC source at revision
+`6b8bc7fc03fc49d4bbf85bf675b17a3eba4ff634` emits flat-namespace bindings for
+ordinary dynamic imports, so validating an input dylib cannot by itself
+guarantee the function selected by the runtime loader. Its dylib reader also
+follows re-exports; an untrusted input must be validated before handing it to
+that reader. The snapshot-input path rejects re-exports instead.
+
+The native driver and pointer bridge have been exercised on an Apple Silicon
+Mac; the Intel native-linking path still needs its matrix run. This does not
+establish general ABI compatibility. An iOS target additionally needs verified
 target selection, SDK and Mach-O platform settings, and a supported signing
 and deployment workflow; a successful macOS build is not sufficient.
 

@@ -1535,6 +1535,16 @@ On Linux, shared-object inspection uses the dynamic symbol and hash tables and a
 The tested Linux TinyCC 0.9.27 cannot compile the library runtime's thread-local
 storage; use GCC for Linux standalone libraries.
 
+On experimental macOS source-file builds, `--native-lib` accepts compatible
+host-architecture dylibs, including standard universal binaries, but not
+archives or fat-64 containers. Headers and
+exports are validated without loading the dylibs; re-exports are rejected.
+Executable builds require Vo4's patched TinyCC, link protected snapshots, and
+verify native dependencies and chained imports. Deploy dylibs separately under
+their install names. TinyCC uses flat-namespace binding, so the runtime loader
+can select a different definition despite build-time checks. Direct struct
+by-value calls remain unsupported.
+
 Windows with the bundled TCC backend is the primary supported target. Other targets, including iOS, require their own toolchains and ABI validation. Broader native linking, platform and asynchronous rules remain as described in the FFI design.
 
 ## Enums and switch

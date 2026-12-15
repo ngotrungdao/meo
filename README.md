@@ -58,8 +58,10 @@ To regenerate Unicode case data, run `python .\scripts\generate_unicode_case.py 
 
 ## Experimental macOS source builds
 
-The initial macOS driver supports source-file builds and local modules, but not
-packages or native interop. Build TinyCC and the compiler into separate paths:
+The experimental macOS driver supports source-file builds, local modules, and
+native calls through explicitly supplied headers and compatible host-architecture
+dylibs, including standard universal dylibs. Native linking requires the patched TinyCC built below; packages are not
+yet supported. Build TinyCC and the compiler into separate paths:
 
 ```sh
 python3 scripts/build_tinycc.py --output "$HOME/vo4-macos-tiny"
@@ -70,6 +72,7 @@ cp tests/fixtures/struct_class_field.vo4 "$HOME/vo4-macos-test/main.vo4"
 VO4_TCC="$tcc" /tmp/vo4c-macos "$HOME/vo4-macos-test/main.vo4"
 "$HOME/vo4-macos-test/main"
 python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc"
+python3 tests/harness/run_macos_native_headers_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc" --reference-cc /usr/bin/clang
 ```
 
 The TinyCC builder requires a new output directory and a bootstrap C compiler.

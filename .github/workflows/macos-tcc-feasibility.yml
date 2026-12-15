@@ -48,6 +48,9 @@ jobs:
           python3 scripts/build.py --tcc "$RUNNER_TEMP/tiny/bin/tcc" --output "$RUNNER_TEMP/vo4c"
           python3 tests/harness/run_macos_cli_tests.py \
             --compiler "$RUNNER_TEMP/vo4c" --tcc "$RUNNER_TEMP/tiny/bin/tcc"
+          python3 tests/harness/run_macos_native_headers_tests.py \
+            --compiler "$RUNNER_TEMP/vo4c" --tcc "$RUNNER_TEMP/tiny/bin/tcc" \
+            --reference-cc /usr/bin/clang
       - name: Inspect iOS SDK and TinyCC target images
         run: python3 tests/harness/run_ios_sdk_probe.py --tcc "$RUNNER_TEMP/tiny/bin/tcc"
       - name: Compile and run generated C with TinyCC

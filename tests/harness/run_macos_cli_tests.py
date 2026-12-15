@@ -81,10 +81,10 @@ def main():
         if executable.read_bytes() != binary:
             raise RuntimeError("truncated backend output replaced existing executable")
         source.write_text('extern "C" int64 external_function(); void main() {}', encoding="utf-8")
-        run(compiler, source, status=1, contains="native interoperability is not yet supported")
+        run(compiler, source, status=1, contains="require at least one --c-header")
         if executable.read_bytes() != binary:
             raise RuntimeError("rejected native declaration replaced existing executable")
-        run(compiler, "--native-lib", "missing", source, status=2, contains="usage:")
+        run(compiler, "--native-lib", "missing", source, status=1, contains="require at least one --c-header")
         if list(app.glob("*.vo4-*")):
             raise RuntimeError("temporary compiler output was not removed")
         runtime_c = root / "program.c"
@@ -108,7 +108,7 @@ def main():
         else:
             raise RuntimeError("runtime allocation sweep exceeded its limit")
         print(f"PASS runtime cleanup after {failure - 1} allocation failures")
-        print("PASS macOS source builds, module loading, output safety, and unsupported native declarations")
+        print("PASS macOS source builds, module loading, output safety, and native header requirements")
 
 
 if __name__ == "__main__":
