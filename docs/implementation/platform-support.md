@@ -28,10 +28,11 @@ Apple Clang's self-compiled struct probe also passed. Cross-compiler tests
 failed at object linking in both directions: Apple's linker rejected the
 TinyCC object and TinyCC rejected the Clang object. On both architectures, a
 separate scalar probe reproduced this: TinyCC produced ELF objects, while
-Clang produced Mach-O objects. The cross-compiler struct ABI was therefore
-not tested. This blocks linking those separately compiled native objects;
-shared-library compatibility requires separate testing. The initial workflow
-dispatch was cancelled because its `macos-14` runner was no longer supported.
+Clang produced Mach-O objects. A separate scalar test using Mach-O shared
+libraries passed across TinyCC and Apple Clang in both directions on both
+architectures. This does not establish general shared-library or struct ABI
+compatibility. The initial workflow dispatch was cancelled because its
+`macos-14` runner was no longer supported.
 
 ## Linux x86-64 C struct ABI probe
 

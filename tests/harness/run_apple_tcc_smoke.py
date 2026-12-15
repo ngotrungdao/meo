@@ -85,6 +85,10 @@ def main():
                     ("struct", [FIXTURES / "apple_abi_smoke_provider.c",
                                 FIXTURES / "apple_abi_smoke_perturb.c"],
                      FIXTURES / "apple_abi_smoke_consumer.c"),
+                    ("bridge", [FIXTURES / "apple_abi_smoke_provider.c",
+                                FIXTURES / "apple_abi_smoke_perturb.c",
+                                FIXTURES / "apple_abi_smoke_bridge.c"],
+                     FIXTURES / "apple_abi_smoke_bridge_consumer.c"),
                 ):
                     library = root / f"lib{kind}-{index}.dylib"
                     executable = root / f"shared-{kind}-{index}"
