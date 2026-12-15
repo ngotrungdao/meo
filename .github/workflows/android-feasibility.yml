@@ -1,0 +1,40 @@
+name: Android feasibility
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/android-feasibility.yml
+      - tests/harness/run_android_feasibility.py
+
+permissions:
+  contents: read
+
+jobs:
+  ndk-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build Linux compiler
+        run: python3 scripts/build.py --tcc /usr/bin/gcc --output "$RUNNER_TEMP/vo4c"
+      - name: Install Android emulator image
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name vo4-probe --package "system-images;android-35;google_apis;x86_64"
+      - name: Probe NDK and Android emulator
+        run: |
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd vo4-probe -no-window -no-audio -no-snapshot \
+            -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          adb="$ANDROID_HOME/platform-tools/adb"
+          trap '"$adb" -s emulator-5554 emu kill || kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 300 "$adb" -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until [ "$("$1" -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' _ "$adb"
+          python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/vo4c" \
+            --ndk "$ANDROID_NDK_HOME" --adb "$adb" --serial emulator-5554

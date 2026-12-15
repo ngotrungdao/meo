@@ -66,6 +66,14 @@ jobs:
           python3 tests/harness/run_linux_native_archive_tests.py --cc "$BACKEND" "${asan[@]}"
           python3 tests/harness/run_linux_native_shared_tests.py --cc "$BACKEND" "${asan[@]}"
           python3 tests/harness/run_linux_native_origin_tests.py --cc "$BACKEND" "${asan[@]}"
+      - name: Test runtime, filesystem, process and cleanup
+        run: |
+          mkdir -p "$RUNNER_TEMP/runtime"
+          cp tests/fixtures/allocation_probe.c "$RUNNER_TEMP/runtime/probe.c"
+          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND" --scratch "$RUNNER_TEMP/runtime"
+          python3 tests/harness/run_linux_core_tests.py --tcc "$BACKEND"
+          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND"
+          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND"
 
   linux-arm64:
     runs-on: ubuntu-latest
@@ -105,3 +113,14 @@ jobs:
         run: python3 tests/harness/run_linux_cli_tests.py --tcc "$RUNNER_TEMP/tiny/bin/tcc"
       - name: Test ARM64 TinyCC packages and native providers
         run: python3 tests/harness/run_linux_arm64_tests.py --cc "$RUNNER_TEMP/tiny/bin/tcc"
+      - name: Test ARM64 runtime, filesystem, process and cleanup
+        run: |
+          for backend in /usr/bin/gcc "$RUNNER_TEMP/tiny/bin/tcc"; do
+            python3 scripts/build.py --tcc "$backend" --output "$RUNNER_TEMP/vo4c-arm64"
+            mkdir -p "$RUNNER_TEMP/runtime"
+            cp tests/fixtures/allocation_probe.c "$RUNNER_TEMP/runtime/probe.c"
+            python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend" --scratch "$RUNNER_TEMP/runtime"
+            python3 tests/harness/run_linux_core_tests.py --tcc "$backend"
+            python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend"
+            python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend"
+          done

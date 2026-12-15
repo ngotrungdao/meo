@@ -35,6 +35,12 @@ def main():
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--test-case", nargs="+")
     args = parser.parse_args()
+    if sys.platform == "win32":
+        backend_flags, libraries = ["-Wl,--dynamicbase"], []
+    elif sys.platform.startswith("linux"):
+        backend_flags, libraries = ["-std=c99"], ["-lm"]
+    else:
+        parser.error("Runtime fixture testing is supported on Windows and Linux")
     compiler, tcc, scratch = args.compiler.resolve(), args.tcc.resolve(), args.scratch.resolve()
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     if args.test_case is not None:
@@ -72,7 +78,7 @@ def main():
                 defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
             probe = scratch / f"probe-{name}.exe"
             probes.append(probe)
-            status, text = run_command([tcc, "-Wl,--dynamicbase", *defines, "-o", probe, "probe.c"], scratch)
+            status, text = run_command([tcc, *backend_flags, *defines, "-o", probe, "probe.c", *libraries], scratch)
             if status:
                 raise RuntimeError(f"Allocation probe build failed for {name}: {text}")
             if text:

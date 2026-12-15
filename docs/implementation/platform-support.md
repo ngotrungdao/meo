@@ -12,6 +12,29 @@ target sysroot are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. An experimental
 Linux driver is available, but does not establish full Linux support.
 
+## Android feasibility
+
+Android is not a supported target. Its NDK uses Clang with an Android target
+triple and minimum API level; Android's ARM64 ABI uses ELF but reserves register
+x18. See the [NDK toolchain guide](https://developer.android.com/ndk/guides/other_build_systems)
+and [ABI reference](https://developer.android.com/ndk/guides/abis).
+
+The Android feasibility workflow probes generated C and NDK static/shared
+linking for ARM64 and x86-64, then exercises x86-64 binaries, filesystem I/O
+and process launch on an Android emulator. It runs executables as the adb shell
+user, not inside an application sandbox, and does not establish Android target
+support or validate ARM64 execution.
+
+The existing Linux driver seals snapshots with `memfd_create` and passes
+`/proc/self/fd` paths to its linker; these are host-side requirements and must
+be evaluated independently for each future compiler host. Generated Linux
+process code also requires `posix_spawn_file_actions_addclosefrom_np` and
+reports a platform error if unavailable. Android API levels, app sandbox and
+linker behavior, executable and shared-library packaging, native-provider
+verification, and cleanup need separate tests before selecting an Android target.
+
+## Linux
+
 - Linux x86-64 on Ubuntu WSL2 has exercised source-file compilation with local
   modules, the compiler API, generated C, allocation accounting, runtime
   allocation failures, and compiler arena cleanup. The Linux filesystem backend
