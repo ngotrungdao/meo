@@ -62,6 +62,7 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
 void parser_struct(Parser *p, int exported);
 void parser_callable_alias(Parser *p, int exported);
 Function *parser_external(Parser *p);
+int parser_portable_c_name(const char *name);
 void parser_headers(Parser *p);
 int parser_enum_backing(Parser *p);
 uint64_t parser_enum_member_value(Parser *p, int backing, int has_previous, uint64_t previous);

@@ -72,6 +72,23 @@ def main():
             raise RuntimeError(f"Package-scope rejection diagnostic missing: {error}")
         print("PASS Linux compiler API generates and runs scoped program", flush=True)
 
+        library_compiler = scratch / "library-compiler"
+        library = scratch / "libexports.so"
+        consumer = scratch / "c-consumer"
+        run([tcc, "-std=c99", *flags, "-o", library_compiler,
+             FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
+             *units, "-lm"])
+        run([library_compiler, FIXTURES / "c_exports.vo4", scratch / "library.c",
+             scratch / "generated.h", scratch / "declarations.c", scratch / "symbols.txt"])
+        run([tcc, "-std=c99", "-shared", "-fPIC", "-DVO4_LIBRARY_RUNTIME",
+             "-DVO4_RUNTIME_VALIDATE", "-o", library, scratch / "library.c", "-pthread", "-lm"])
+        run([tcc, "-std=c99", "-I", scratch, "-o", consumer,
+             FIXTURES / "c_export_link_consumer.c", library])
+        run([consumer], expected="")
+        run([tcc, "-std=c99", "-o", consumer, FIXTURES / "c_export_consumer.c", "-ldl"])
+        run([consumer, library], expected="PASS C consumer: contexts, exports, exceptions and fatal cleanup")
+        print("PASS generated C header and shared exports without main", flush=True)
+
         shutil.copyfile(FIXTURES / "compiler_cleanup_probe.h", scratch / "compiler_cleanup_probe.h")
         probes = {}
         for generic_contract in (False, True):
@@ -144,6 +161,17 @@ def main():
             if "VO4 object allocation failed" not in error:
                 raise RuntimeError(f"Fatal context probe missed the allocation diagnostic: {error}")
         print("PASS fatal context cleanup and recovery boundary", flush=True)
+        for validation in (False, True):
+            context_probe = scratch / ("lifecycle-validate" if validation else "lifecycle")
+            defines = ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_LIFECYCLE"]
+            if validation:
+                defines.append("-DVO4_RUNTIME_VALIDATE")
+            run([tcc, "-std=c99", *defines, "-I", scratch, "-o", context_probe,
+                 FIXTURES / "runtime_context_probe.c", "-lpthread", "-lm"])
+            _, error = run([context_probe], expected="")
+            if "VO4 object allocation failed" not in error:
+                raise RuntimeError(f"Lifecycle probe missed the allocation diagnostic: {error}")
+        print("PASS runtime context lifecycle, exclusion and fatal recovery", flush=True)
         for validation in (False, True):
             context_probe = scratch / ("parallel-context-validate" if validation else "parallel-context")
             defines = ["-DVO4_LIBRARY_RUNTIME"]

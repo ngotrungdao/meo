@@ -26,6 +26,22 @@ void parse_program(Parser *p) {
     parser_headers(p);
     while (p->token.kind != END) {
         int exported = take(p, "public");
+        int c_export = take(p, "export");
+        if (c_export) {
+            require(p, "\"C\"");
+            if (parser_starts_generic(p))
+                fail("C exports cannot be generic");
+            *tail = parser_function(p, NULL, 0, 0);
+            (*tail)->exported = exported;
+            (*tail)->c_export = 1;
+            if (!parser_portable_c_name((*tail)->name.text)) {
+                locate((*tail)->name);
+                fail("C export name '%s' must be a portable C identifier", (*tail)->name.text);
+            }
+            require_visible((*tail)->name, exported);
+            tail = &(*tail)->next;
+            continue;
+        }
         if (take(p, "extern")) {
             if (exported)
                 fail("external functions are private to their module");

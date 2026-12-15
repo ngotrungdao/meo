@@ -1,6 +1,6 @@
 #include "parser_internal.h"
 
-static int portable_c_name(const char *name) {
+int parser_portable_c_name(const char *name) {
     static const char *keywords[] = {
         "auto", "break", "case", "char", "const", "continue", "default", "do", "double",
         "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long",
@@ -55,7 +55,7 @@ Function *parser_external(Parser *p) {
     function->type = function->external_result == C_INT || function->external_result == C_SIZE_T ?
                      INTEGER : function->external_result;
     function->name = parser_name(p, 0);
-    if (!portable_c_name(function->name.text)) {
+    if (!parser_portable_c_name(function->name.text)) {
         locate(function->name);
         fail("external function name '%s' must be a portable C identifier", function->name.text);
     }

@@ -283,6 +283,7 @@ typedef struct Function {
     Binding *captures;
     int exported;
     int external;
+    int c_export;
     int builtin_file;
     int builtin_console;
     int builtin_process;
@@ -416,6 +417,6 @@ Class *resolve_generic_class(GenericTypeUse *use);
 void validate_late_generic_classes(void);
 void validate_selective_imports(SourceUnit *units);
 
-void emit_program(FILE *destination, FILE *external_declarations, FILE *external_symbols);
+void emit_program(FILE *destination, FILE *external_declarations, FILE *external_symbols, FILE *library_header);
 
 #endif

@@ -153,9 +153,9 @@ static void check_cleanup(void) {
 #include "compiler.c"
 #ifdef GENERIC_CONTRACT_PROBE
 #undef emit_program
-void emit_program(FILE *destination, FILE *declarations, FILE *symbols);
+void emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *library_header);
 
-void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols) {
+void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *library_header) {
     Token name = {NAME, "ContractProbe", 1, NULL};
     Class *owner = find_class(name);
     if (!owner)
@@ -172,7 +172,7 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols) {
         generic_method_constraints_relation(dependent, wider) != GENERIC_CONSTRAINTS_COMPATIBLE ||
         generic_method_constraints_relation(dependent, reader) != GENERIC_CONSTRAINTS_COMPATIBLE)
         fail("generic contract probe mismatch");
-    emit_program(destination, declarations, symbols);
+    emit_program(destination, declarations, symbols, library_header);
 }
 #endif
 #else

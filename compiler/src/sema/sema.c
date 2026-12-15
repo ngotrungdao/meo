@@ -124,6 +124,18 @@ void validate_functions(int require_main) {
         fail("a runnable program requires void main()");
     for (Function *function = functions; function; function = function->next) {
         locate(function->name);
+        if (function->c_export) {
+            if (equal(function->name.text, "main") || equal(function->name.text, "context_create") ||
+                equal(function->name.text, "context_destroy"))
+                fail("reserved C export name '%s'", function->name.text);
+            if (function->type != VOID && function->type != INTEGER && function->type != FLOAT &&
+                function->type != FLOAT32 && function->type != BOOL)
+                fail("C export result must be void, int64, float32, float64, or bool");
+            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+                if (parameter->type != INTEGER && parameter->type != FLOAT &&
+                    parameter->type != FLOAT32 && parameter->type != BOOL)
+                    fail("C export parameters must be int64, float32, float64, or bool");
+        }
         if (function->external) {
             if (equal(function->name.text, "main"))
                 fail("entry point 'main' cannot be external");

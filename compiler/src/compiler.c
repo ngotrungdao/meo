@@ -102,7 +102,8 @@ static int generate_project(const Vo4Source *sources, size_t count, FILE *destin
                             Vo4LoadModule load_module, Vo4LoadScopedModule load_scoped,
                             Vo4ResolvePackage resolve, const void *entry_package, void *context,
                             FILE *declarations, FILE *symbols,
-                            Vo4ValidateNative validate, void *validation_context, unsigned disabled_features) {
+                            Vo4ValidateNative validate, void *validation_context, unsigned disabled_features,
+                            FILE *library_header) {
     source_path = count ? sources[0].path : "<input>";
     functions = NULL;
     reset_generics();
@@ -132,7 +133,7 @@ static int generate_project(const Vo4Source *sources, size_t count, FILE *destin
                 locate(function->name);
                 fail("external functions are not supported in package builds");
             }
-    emit_program(destination, declarations, symbols);
+    emit_program(destination, declarations, symbols, library_header);
     if (validate && !validate(validation_context, destination, declarations, symbols)) {
         release_allocations();
         return 0;
@@ -144,7 +145,7 @@ static int generate_project(const Vo4Source *sources, size_t count, FILE *destin
 int vo4_generate_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
                          Vo4LoadModule load_module, void *context) {
     return generate_project(sources, count, destination, require_main, load_module, NULL, NULL, NULL, context,
-                            NULL, NULL, NULL, NULL, 0);
+                            NULL, NULL, NULL, NULL, 0, NULL);
 }
 
 int vo4_generate_native_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
@@ -165,7 +166,7 @@ int vo4_generate_native_project_with_options(const Vo4Source *sources, size_t co
         return 0;
     }
     return generate_project(sources, count, destination, require_main, load_module, NULL, NULL, NULL, context,
-                            declarations, symbols, validate, validation_context, disabled_features);
+                            declarations, symbols, validate, validation_context, disabled_features, NULL);
 }
 
 int vo4_generate_scoped_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
@@ -176,7 +177,7 @@ int vo4_generate_scoped_project(const Vo4Source *sources, size_t count, FILE *de
         return 0;
     }
     return generate_project(sources, count, destination, require_main, NULL, load_module,
-                            resolve_package, entry_package, context, NULL, NULL, NULL, NULL, 0);
+                            resolve_package, entry_package, context, NULL, NULL, NULL, NULL, 0, NULL);
 }
 
 int vo4_generate_scoped_native_project(const Vo4Source *sources, size_t count, FILE *destination, int require_main,
@@ -201,7 +202,23 @@ int vo4_generate_scoped_native_project_with_options(const Vo4Source *sources, si
     }
     return generate_project(sources, count, destination, require_main, NULL, load_module,
                             resolve_package, entry_package, context, declarations, symbols,
-                            validate, validation_context, disabled_features);
+                            validate, validation_context, disabled_features, NULL);
+}
+
+int vo4_generate_scoped_native_library_with_options(const Vo4Source *sources, size_t count, FILE *destination,
+                                                    const void *entry_package, Vo4ResolvePackage resolve_package,
+                                                    Vo4LoadScopedModule load_module, void *context,
+                                                    FILE *declarations, FILE *symbols, FILE *library_header,
+                                                    Vo4ValidateNative validate, void *validation_context,
+                                                    unsigned disabled_features) {
+    if (!entry_package || !resolve_package || !load_module || !declarations || !symbols ||
+        !library_header || !validate) {
+        fputs("invalid package-scoped library compiler input\n", stderr);
+        return 0;
+    }
+    return generate_project(sources, count, destination, 0, NULL, load_module,
+                            resolve_package, entry_package, context, declarations, symbols,
+                            validate, validation_context, disabled_features, library_header);
 }
 
 int vo4_generate_sources(const Vo4Source *sources, size_t count, FILE *output, int require_main) {

@@ -1,0 +1,35 @@
+module exports;
+
+exception Failure {
+    int64 v_code;
+}
+
+class Counter {
+    static int64 v_value = 0;
+}
+
+export "C" int64 add(int64 v_left, int64 v_right) {
+    return v_left + v_right;
+}
+
+export "C" int64 next() {
+    Counter.v_value = Counter.v_value + 1;
+    return Counter.v_value;
+}
+
+export "C" void clear() {
+    Counter.v_value = 0;
+}
+
+export "C" bool invert(bool v_value) {
+    return v_value == false;
+}
+
+export "C" int64 throw_error() {
+    throw Failure(7);
+}
+
+export "C" int64 divide(int64 v_left, int64 v_right) {
+    return v_left : v_right;
+}
+

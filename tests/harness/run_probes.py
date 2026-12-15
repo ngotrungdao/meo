@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,6 +67,37 @@ def main():
         return exe
 
     try:
+        with tempfile.TemporaryDirectory(prefix="c-library-", dir=scratch) as directory:
+            library_scratch = Path(directory)
+            probe = library_scratch / "compiler.exe"
+            generated = library_scratch / "library.c"
+            header = library_scratch / "generated.h"
+            library = library_scratch / "exports.dll"
+            includes = [ROOT / "compiler" / "include", ROOT / "compiler" / "src",
+                        ROOT / "compiler" / "runtime"]
+            flags = [value for path in includes for value in ("-I", path)]
+            units = [path for group in ("core", "sema", "frontend", "codegen")
+                     for path in sources(group)]
+            checked([tcc, "-std=c99", *flags, "-o", probe,
+                     FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
+                     *units], "C library compiler probe build failed")
+            checked([probe, FIXTURES / "c_exports.vo4", generated, header,
+                     library_scratch / "declarations.c", library_scratch / "symbols.txt"],
+                    "C library generation failed")
+            checked([tcc, "-std=c99", "-shared", "-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE",
+                     "-o", library, generated], "C library build failed")
+            linked = library_scratch / "linked.exe"
+            checked([tcc, "-std=c99", "-I", library_scratch, "-o", linked,
+                     FIXTURES / "c_export_link_consumer.c", library], "C header consumer build failed")
+            checked([linked], "C header consumer failed", "")
+            consumer = library_scratch / "consumer.exe"
+            checked([tcc, "-std=c99", "-o", consumer, FIXTURES / "c_export_consumer.c"],
+                    "C dynamic consumer build failed")
+            output = checked([consumer, library], "C dynamic consumer failed")
+            if "PASS C consumer: contexts, exports, exceptions and fatal cleanup" not in output:
+                raise RuntimeError(f"C dynamic consumer returned unexpected output: {output}")
+            print("PASS generated C header and DLL exports without main", flush=True)
+
         copy("embedded_probe.h")
         probe = build("embedded-probe", ["-DEMBEDDED_PROBE"])
         checked([probe], "Embedded runtime probe failed", "")
@@ -110,6 +142,12 @@ def main():
                           "runtime_context_probe.c")
             checked([probe], "Fatal context cleanup probe failed", "VO4 object allocation failed")
         print("PASS fatal context cleanup and recovery boundary", flush=True)
+        for flags in (["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_LIFECYCLE"],
+                      ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_LIFECYCLE", "-DVO4_RUNTIME_VALIDATE"]):
+            probe = build("lifecycle" + ("-validate" if len(flags) > 2 else ""), flags,
+                          "runtime_context_probe.c")
+            checked([probe], "Runtime context lifecycle probe failed", "VO4 object allocation failed")
+        print("PASS runtime context lifecycle, exclusion and fatal recovery", flush=True)
         copy("runtime_context_threads_probe.c")
         for flags in (["-DVO4_LIBRARY_RUNTIME"], ["-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE"]):
             probe = build("parallel-context" + ("-validate" if len(flags) > 1 else ""), flags,

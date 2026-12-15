@@ -50,6 +50,12 @@ int vo4_generate_scoped_native_project_with_options(const Vo4Source *sources, si
                                                     FILE *declarations, FILE *symbols,
                                                     Vo4ValidateNative validate, void *validation_context,
                                                     unsigned disabled_features);
+int vo4_generate_scoped_native_library_with_options(const Vo4Source *sources, size_t count, FILE *output,
+                                                    const void *entry_package, Vo4ResolvePackage resolve_package,
+                                                    Vo4LoadScopedModule load_module, void *context,
+                                                    FILE *declarations, FILE *symbols, FILE *library_header,
+                                                    Vo4ValidateNative validate, void *validation_context,
+                                                    unsigned disabled_features);
 int vo4_valid_module_name(const char *name);
 
 #endif

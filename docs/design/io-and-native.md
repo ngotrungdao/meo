@@ -51,14 +51,16 @@ asynchronous support remain planned.
 - Planned outbound C interoperability: Vo4 library packages should be able to
   produce platform-appropriate shared libraries for use by other applications.
   Functions intended for the C interface must be explicitly marked; ordinary
-  public Vo4 functions are not automatically C exports. This is not yet
-  implemented. Exported functions will return a status code to C and write
-  successful non-void results through an output parameter. The planned C API
+  public Vo4 functions are not automatically C exports. Experimental compiler
+  groundwork accepts top-level `export "C"` functions and generates C wrappers
+  and a header for primitive values, but standalone library package builds are
+  not yet supported and this is not a stable public ABI. Exported functions
+  return a status code to C and write successful non-void results through an
+  output parameter. The planned C API
   uses explicit runtime contexts with independent state, allowing different
   contexts to run in parallel; unsafe reentrant calls must be rejected.
-  Export syntax, status and error details, supported ABI types, ownership,
-  context lifetime, and the precise concurrency and reentrancy contract still
-  need to be defined and validated.
+  Additional ABI types, ownership, portable symbol isolation, package builds,
+  and the complete error and concurrency contract still need work.
 - Initial milestone, partially implemented: Windows bundled-TCC source-file and package builds use module-private `extern "C"` declarations and explicit `unsafe` blocks for fixed-arity, direct, positional native calls. ABI values include `int64`/`int64_t`, checked `c_int`/C `int` and `c_size_t`/C `size_t` (both represented as Vo4 `int64`), `float32`/`float`, `float64`/`double`, opaque nullable non-owning `NativePtr`/`void *`, call-scoped `cstring`/`const char *`, `nativebuffer`/`void *` and `const nativebuffer`/`const void *` parameters, and `void` returns. Zero-initialized `NativeBuffer` strong locals support checked byte access, resizing and synchronous native calls. Calls are synchronous; normal Vo4 checks and cleanup remain active. Broader native resource ownership, direct C string returns, `bool`, callbacks, variadics and other platform-specific C types are later work.
 - Local native resource milestone: `NativeResource` strong locals own a handle acquired by a direct external factory and released by a specified `void (NativePtr)` external function. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open handles synchronously. Unsafe native code must honor the unique-ownership and non-retention contracts. Broader ownership, release errors and asynchronous access remain later work.
 - Owned native strings: `NativeResource.copyUtf8Z` performs an unsafe bounded UTF-8 copy to an independent Vo4 string; conversion errors are catchable as `builtin.native.NativeStringError`. The caller must guarantee the readable bound. Borrowed returned strings and direct `char *` returns remain deferred; see the [native string contract](syntax.md#owned-native-strings).

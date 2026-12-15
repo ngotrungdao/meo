@@ -2,6 +2,7 @@
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
+#include "library_runtime.h"
 
 static const char *static_field_name(Binding *field) {
     return emit_c_format("%s_%s", emit_c_symbol("vo_static_", field->declaring_class->name),
@@ -58,6 +59,7 @@ void emit_c_static_declarations(EmitCContext *ctx) {
             fprintf(ctx->output, "static %s *%s(void);\n", static_field_storage_type(field),
                     emit_c_static_field_getter(field));
     fputc('\n', ctx->output);
+    fputs(vo4_library_runtime, ctx->output);
 }
 
 void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {

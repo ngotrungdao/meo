@@ -12,10 +12,13 @@ implementation behavior must be checked against the runtime and tests.
   cleanup paths; they do not prove memory safety.
 - Internal library-runtime groundwork groups ownership, exception, process,
   console and generated static state by runtime instance. Probes exercise
-  independent instances, parallel execution, and fatal cleanup; the normal
-  executable still uses one default instance. This is not a public context
-  API or a supported shared-library boundary: context lifecycle, call
-  synchronization, error reporting, and C exports remain unfinished.
+  independent instances, parallel execution, lifecycle exclusion, and fatal
+  cleanup; the normal executable still uses one default instance. Experimental
+  generated wrappers and headers have been exercised with separate C consumers
+  on Linux and Windows, but library package builds and a stable public ABI are
+  not yet supported. A caller must prevent all future or racing use of a
+  context pointer when destroying it; a busy result alone cannot make a
+  destruction race or a stale pointer safe.
 
 ## 14. Runtime memory and verification
 

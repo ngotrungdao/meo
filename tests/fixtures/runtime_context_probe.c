@@ -1,5 +1,18 @@
 #include <stdint.h>
 #include <stdlib.h>
+#if defined(VO4_TEST_LIFECYCLE) && !defined(_WIN32)
+#include <errno.h>
+#include <pthread.h>
+static int fail_mutex_init;
+static int probe_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attributes) {
+    if (fail_mutex_init) {
+        fail_mutex_init = 0;
+        return EAGAIN;
+    }
+    return pthread_mutex_init(mutex, attributes);
+}
+#define pthread_mutex_init probe_mutex_init
+#endif
 
 static size_t live_blocks;
 static int fail_next;
@@ -175,6 +188,65 @@ int main(void) {
         vo_validate_runtime(1);
 #endif
         vo_cleanup_statics();
+    }
+#endif
+#ifdef VO4_TEST_LIFECYCLE
+    {
+        static VoLibraryContext sentinel;
+        static VoLibraryContext *first, *second;
+        static jmp_buf boundary;
+        vo_active_runtime = &vo_default_runtime;
+        first = &sentinel;
+        fail_next = 1;
+        if (vo_library_context_create(&first) != VO4_LIBRARY_FAILED || first != &sentinel ||
+            vo_library_context_create(NULL) != VO4_LIBRARY_INVALID_ARGUMENT ||
+            vo_library_context_enter(&sentinel) != VO4_LIBRARY_INVALID_ARGUMENT ||
+            vo_library_context_destroy(&sentinel) != VO4_LIBRARY_INVALID_ARGUMENT)
+            return 15;
+#ifndef _WIN32
+        fail_mutex_init = 1;
+        if (vo_library_context_create(&first) != VO4_LIBRARY_PLATFORM_ERROR ||
+            first != &sentinel || fail_mutex_init || live_blocks)
+            return 24;
+#endif
+        if (vo_library_context_create(&first) != VO4_LIBRARY_OK ||
+            vo_library_context_create(&second) != VO4_LIBRARY_OK)
+            return 16;
+        if (vo_library_lock(first) != VO4_LIBRARY_OK ||
+            vo_library_context_enter(first) != VO4_LIBRARY_BUSY)
+            return 17;
+        vo_library_unlock(first);
+        if (vo_library_context_enter(first) != VO4_LIBRARY_OK ||
+            vo_library_context_enter(second) != VO4_LIBRARY_REENTRANT ||
+            vo_library_context_destroy(first) != VO4_LIBRARY_REENTRANT ||
+            vo_m_5265676973747279_method_726561645f726f6f74() != 41)
+            return 18;
+        vo_library_context_leave(first);
+        if (vo_library_context_enter(second) != VO4_LIBRARY_OK ||
+            vo_m_5265676973747279_method_726561645f636f756e74() != 0 ||
+            vo_m_5265676973747279_method_726561645f726f6f74() != 41)
+            return 19;
+        vo_library_context_leave(second);
+        if (vo_library_context_enter(first) != VO4_LIBRARY_OK ||
+            vo_m_5265676973747279_method_726561645f636f756e74() != 1)
+            return 20;
+        first->runtime.fatal_boundary = &boundary;
+        if (setjmp(boundary) == 0) {
+            fail_next = 1;
+            vo_f_7365745f74656d706f726172795f7761746368_0();
+            return 21;
+        }
+        first->runtime.fatal_boundary = NULL;
+        vo_library_context_leave(first);
+        if (vo_library_context_enter(first) != VO4_LIBRARY_FAILED ||
+            vo_library_context_destroy(first) != VO4_LIBRARY_OK ||
+            vo_library_context_enter(second) != VO4_LIBRARY_OK ||
+            vo_m_5265676973747279_method_726561645f636f756e74() != 1)
+            return 22;
+        vo_library_context_leave(second);
+        if (vo_library_context_destroy(second) != VO4_LIBRARY_OK ||
+            vo_library_context_destroy(NULL) != VO4_LIBRARY_INVALID_ARGUMENT)
+            return 23;
     }
 #endif
     vo_active_runtime = &vo_default_runtime;
