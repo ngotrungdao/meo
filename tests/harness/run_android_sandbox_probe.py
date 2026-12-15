@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Probe generated Vo4 code inside a disposable Android application sandbox."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import uuid
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for argument in ("compiler", "ndk", "sdk", "java-home", "adb", "serial"):
+        parser.add_argument("--" + argument, required=True)
+    parser.add_argument("--build-tools-version", default="36.0.0")
+    parser.add_argument("--platform", default="android-35")
+    args = parser.parse_args()
+    sdk, ndk, java = Path(args.sdk).resolve(), Path(args.ndk).resolve(), Path(args.java_home).resolve()
+    compiler, adb = Path(args.compiler).resolve(), Path(args.adb).resolve()
+    host = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
+    exe = ".exe" if os.name == "nt" else ""
+    batch = ".bat" if os.name == "nt" else ""
+    build = sdk / "build-tools" / args.build_tools_version
+    android_jar = sdk / "platforms" / args.platform / "android.jar"
+    clang = ndk / "toolchains" / "llvm" / "prebuilt" / host / "bin" / ("clang" + exe)
+    environment = dict(os.environ, JAVA_HOME=str(java))
+    environment["PATH"] = str(java / "bin") + os.pathsep + environment.get("PATH", "")
+
+    def run(*command):
+        result = subprocess.run([str(x) for x in command], env=environment,
+                                capture_output=True, text=True, timeout=120)
+        if result.returncode:
+            raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
+        return result.stdout.strip()
+
+    device = (adb, "-s", args.serial)
+    abi = run(*device, "shell", "getprop", "ro.product.cpu.abi")
+    arch = {"x86_64": "x86_64", "arm64-v8a": "aarch64"}.get(abi)
+    if arch is None:
+        raise RuntimeError(f"Unsupported Android device ABI: {abi}")
+    package = "org.vo4.probe.p" + uuid.uuid4().hex
+    jni_symbol = "Java_" + package.replace(".", "_") + "_ProbeActivity_runVo4"
+    with tempfile.TemporaryDirectory(prefix="vo4-android-app-") as directory:
+        root = Path(directory)
+        manifest, activity, shim = root / "AndroidManifest.xml", root / "ProbeActivity.java", root / "shim.c"
+        manifest.write_text(
+            f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}">'
+            '<uses-sdk android:minSdkVersion="35" android:targetSdkVersion="35"/>'
+            '<application android:debuggable="true" android:extractNativeLibs="true" '
+            'android:label="Vo4 sandbox probe">'
+            '<activity android:name=".ProbeActivity" android:exported="true"/>'
+            '</application></manifest>', encoding="utf-8")
+        activity.write_text(f"""\
+package {package};
+import android.app.Activity;
+import android.os.Bundle;
+import java.io.File;
+import java.io.FileOutputStream;
+
+public class ProbeActivity extends Activity {{
+    static {{ System.loadLibrary("vo4sandbox"); }}
+    private static native int runVo4(String directory);
+    public void onCreate(Bundle state) {{
+        super.onCreate(state);
+        try {{
+            int result = runVo4(getFilesDir().getAbsolutePath());
+            try (FileOutputStream output = new FileOutputStream(new File(getFilesDir(), "status"))) {{
+                output.write(Integer.toString(result).getBytes("UTF-8"));
+            }}
+        }} catch (Exception error) {{
+            throw new RuntimeException(error);
+        }}
+        finish();
+    }}
+}}
+""", encoding="utf-8")
+        shim.write_text(f"""\
+#include <jni.h>
+#include <unistd.h>
+int vo4_probe_main(void);
+JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory) {{
+    (void)type;
+    const char *path = (*env)->GetStringUTFChars(env, directory, 0);
+    if (!path) return -1;
+    int status = chdir(path);
+    (*env)->ReleaseStringUTFChars(env, directory, path);
+    return status ? -2 : vo4_probe_main();
+}}
+""", encoding="utf-8")
+        generated, library = root / "program.c", root / "libvo4sandbox.so"
+        fixture = ROOT / "examples" / "85_filesystem_write_text" / "demo" / "main.vo4"
+        run(compiler, "--emit-c", fixture, generated)
+        run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
+            "-Dmain=vo4_probe_main", generated, shim, "-lm", "-o", library)
+        classes, dex = root / "classes", root / "dex"
+        classes.mkdir()
+        dex.mkdir()
+        run(java / "bin" / ("javac" + exe), "-source", "8", "-target", "8",
+            "-classpath", android_jar, "-d", classes, activity)
+        class_file = classes.joinpath(*package.split("."), "ProbeActivity.class")
+        run(build / ("d8" + batch), "--min-api", "35", "--output", dex, class_file)
+        unsigned, aligned, signed = root / "unsigned.apk", root / "aligned.apk", root / "signed.apk"
+        run(build / ("aapt" + exe), "package", "-f", "-M", manifest, "-I", android_jar, "-F", unsigned)
+        with zipfile.ZipFile(unsigned, "a") as apk:
+            apk.write(dex / "classes.dex", "classes.dex")
+            apk.write(library, f"lib/{abi}/libvo4sandbox.so")
+        run(build / ("zipalign" + exe), "-f", "4", unsigned, aligned)
+        keystore = root / "debug.keystore"
+        run(java / "bin" / ("keytool" + exe), "-genkeypair", "-keystore", keystore,
+            "-storepass", "android", "-keypass", "android", "-alias", "probe",
+            "-dname", "CN=Vo4 sandbox probe", "-keyalg", "RSA", "-validity", "1")
+        run(build / ("apksigner" + batch), "sign", "--ks", keystore, "--ks-pass", "pass:android",
+            "--key-pass", "pass:android", "--out", signed, aligned)
+        run(*device, "install", signed)
+        try:
+            run(*device, "shell", "am", "start", "-n", package + "/.ProbeActivity")
+            for _ in range(60):
+                result = subprocess.run([str(x) for x in (*device, "shell", "run-as", package,
+                                                          "cat", "files/status")],
+                                        env=environment, capture_output=True, text=True, timeout=10)
+                if result.returncode == 0:
+                    if result.stdout.strip() != "0":
+                        raise RuntimeError(f"Vo4 sandbox entry returned {result.stdout!r}")
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError(f"Android sandbox probe did not finish: {result.stderr}")
+            output = run(*device, "shell", "run-as", package, "cat",
+                         "files/vo4-write-text-example.txt")
+            if output != "Hello, Vo4!":
+                raise RuntimeError(f"Unexpected Android sandbox file contents: {output!r}")
+            print(f"PASS Android {abi} sandbox loaded generated Vo4 code and used private storage")
+        finally:
+            run(*device, "uninstall", package)
+
+
+if __name__ == "__main__":
+    main()

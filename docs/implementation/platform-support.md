@@ -25,7 +25,11 @@ emulator ran both provider variants and a filesystem read/write example.
 The process example reported `platform: ENOSYS`: the current Linux child-process
 implementation requires `posix_spawn_file_actions_addclosefrom_np`. These
 executables ran as the adb shell user, not inside an application sandbox.
-This does not establish Android target support or validate ARM64 execution.
+Separately, a disposable x86-64 emulator app loaded generated Vo4 code through
+a test-only JNI wrapper and exercised its private filesystem. This wrapper
+calls the generated executable entry point once; it is not a Vo4 C export or a
+supported reusable library interface. Neither probe establishes Android target
+support or validates ARM64 execution.
 
 The existing Linux driver seals snapshots with `memfd_create` and passes
 `/proc/self/fd` paths to its linker; these are host-side requirements and must
@@ -34,6 +38,14 @@ process code also requires `posix_spawn_file_actions_addclosefrom_np` and
 reports a platform error if unavailable. Android API levels, app sandbox and
 linker behavior, executable and shared-library packaging, native-provider
 verification, and cleanup need separate tests before selecting an Android target.
+
+Android's `POSIX_SPAWN_CLOEXEC_DEFAULT` is not a drop-in replacement for the
+existing isolation contract: Bionic's fallback on kernels without
+`close_range` can miss descriptors above a lowered file-descriptor limit.
+Bionic also reports some child setup and exec failures as exit status 127
+rather than a launch error. A replacement must address both descriptor
+isolation and failure reporting rather than silently accepting either behavior.
+See the [Android 15 Bionic spawn implementation](https://android.googlesource.com/platform/bionic/+/android-15.0.0_r1/libc/bionic/spawn.cpp).
 
 ## Linux
 

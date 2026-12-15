@@ -6,5 +6,6 @@
 *.dll
 *.obj
 *.o
+/gptRealTests/
 __pycache__/
 /examples/*/main.c

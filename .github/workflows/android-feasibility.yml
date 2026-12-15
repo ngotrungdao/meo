@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/android-feasibility.yml
       - tests/harness/run_android_feasibility.py
+      - tests/harness/run_android_sandbox_probe.py
+      - compiler/runtime/**
 
 permissions:
   contents: read
@@ -19,6 +21,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Build Linux compiler
         run: python3 scripts/build.py --tcc /usr/bin/gcc --output "$RUNNER_TEMP/vo4c"
       - name: Probe NDK cross compilation
@@ -29,7 +35,8 @@ jobs:
         run: |
           export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" \
+            "platforms;android-35" "build-tools;36.0.0"
           mkdir -p "$ANDROID_AVD_HOME"
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name vo4-probe --device pixel_2 --package "system-images;android-35;google_apis;x86_64"
@@ -54,3 +61,6 @@ jobs:
           timeout 300 bash -c 'until [ "$("$1" -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' _ "$adb"
           python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/vo4c" \
             --ndk "$ANDROID_NDK_HOME" --adb "$adb" --serial emulator-5554
+          python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/vo4c" \
+            --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
+            --adb "$adb" --serial emulator-5554
