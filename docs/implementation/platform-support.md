@@ -13,10 +13,11 @@ The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
 The LLVM migration is in progress. Windows native-header object inspection can
-recognize x86-64 COFF declarations as well as the current TinyCC ELF objects;
-this alone does not integrate an LLVM backend or establish COFF native-library
-linking support. TinyCC remains the current backend until the replacement is
-validated.
+recognize x86-64 COFF declarations as well as the current TinyCC ELF objects.
+A separately tested COFF archive inspector handles GNU and Microsoft linker
+indexes and rejects embedded linker directives, but is not yet connected to
+the production target. This does not establish COFF native-library linking
+support. TinyCC remains the current backend until the replacement is validated.
 
 ## macOS TinyCC feasibility probe
 

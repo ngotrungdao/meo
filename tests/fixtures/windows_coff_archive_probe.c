@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
     NativeSymbol symbol = {0};
     symbol.name = argv[2];
     int valid = read_ok && close_ok &&
-                native_inspect_archive(data, (size_t)length, &symbol, native_inspect_coff_archive_member) &&
+                native_inspect_coff_archive(data, (size_t)length, &symbol, native_inspect_coff_archive_member) &&
                 symbol.local_definitions == 1;
     free(data);
     return valid ? 0 : 1;

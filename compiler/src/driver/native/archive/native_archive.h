@@ -25,5 +25,7 @@ static inline int native_archive_indexed(const NativeArchiveIndex *index, size_t
 
 int native_inspect_archive(const unsigned char *data, size_t size, NativeSymbol *symbols,
                            NativeArchiveMemberInspector inspect_member);
+int native_inspect_coff_archive(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                                NativeArchiveMemberInspector inspect_member);
 
 #endif

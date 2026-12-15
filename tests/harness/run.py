@@ -22,7 +22,13 @@ from test_support import run_command
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-case", nargs="*", help="Run only the named runtime cases")
+    parser.add_argument("--clang", type=Path, help="Compile runtime cases with this Windows Clang")
+    parser.add_argument("--sysroot", type=Path, help="MinGW sysroot for the Windows Clang backend")
     args = parser.parse_args()
+    if bool(args.clang) != bool(args.sysroot):
+        parser.error("--clang and --sysroot must be supplied together")
+    if args.clang and sys.platform != "win32":
+        parser.error("--clang runtime tests currently require Windows")
     focused = args.test_case is not None
     if focused and (not args.test_case or any(not name.strip() for name in args.test_case)):
         parser.error("TestCase must contain at least one non-empty case name")
@@ -89,7 +95,10 @@ def main():
             python(FIXTURES / "external_declaration_tests.py", "--compiler", compiler)
             for name in ("native_header", "native_library", "native_pointer", "native_buffer", "native_integer",
                          "native_resource", "native_string", "utf8_streaming"):
-                python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--tcc", tcc)
+                arguments = ["--compiler", compiler, "--tcc", tcc]
+                if name == "native_library" and args.clang:
+                    arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
+                python(FIXTURES / (name + "_tests.py"), *arguments)
             python(FIXTURES / "flags_tests.py", "--compiler", compiler)
             for name in ("filesystem", "console_input", "process_arguments", "cli_status"):
                 python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--tcc", tcc)
@@ -120,7 +129,11 @@ def main():
             unknown = [name for name in args.test_case if name.casefold() not in names]
             if unknown:
                 parser.error("Unknown test case(s): " + ", ".join(unknown))
-        arguments = ["--compiler", compiler, "--tcc", tcc, "--scratch", scratch]
+        arguments = ["--compiler", compiler, "--scratch", scratch]
+        if args.clang:
+            arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
+        else:
+            arguments += ["--tcc", tcc]
         if focused:
             arguments += ["--test-case", *args.test_case]
         python(HARNESS / "run_runtime_cases.py", *arguments)

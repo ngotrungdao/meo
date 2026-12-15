@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures"
 sys.path.insert(0, str(FIXTURES))
-from test_support import run_command
+from test_support import run_command, windows_clang_environment
 
 
 CASES = Path(__file__).with_name("runtime_cases.json")
@@ -31,17 +31,35 @@ ALLOCATION_FAILURE = re.compile(
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    backend = parser.add_mutually_exclusive_group(required=True)
+    backend.add_argument("--tcc", type=Path)
+    backend.add_argument("--clang", type=Path)
+    parser.add_argument("--sysroot", type=Path, help="MinGW sysroot for the Windows Clang backend")
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--test-case", nargs="+")
     args = parser.parse_args()
-    if sys.platform == "win32":
+    backend_env = None
+    if args.clang:
+        if sys.platform != "win32" or not args.sysroot:
+            parser.error("--clang currently requires Windows and --sysroot")
+        clang = args.clang.resolve()
+        backend_flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                         f"--sysroot={args.sysroot.resolve()}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
+                         "-rtlib=libgcc",
+                         "-static", "-std=c99", "-Wl,--dynamicbase"]
+        libraries = []
+        backend_env = windows_clang_environment(clang)
+    elif args.sysroot:
+        parser.error("--sysroot requires --clang")
+    elif sys.platform == "win32":
         backend_flags, libraries = ["-Wl,--dynamicbase"], []
     elif sys.platform.startswith("linux"):
         backend_flags, libraries = ["-std=c99"], ["-lm"]
     else:
         parser.error("Runtime fixture testing is supported on Windows and Linux")
-    compiler, tcc, scratch = args.compiler.resolve(), args.tcc.resolve(), args.scratch.resolve()
+    compiler = args.compiler.resolve()
+    backend = (args.clang or args.tcc).resolve()
+    scratch = args.scratch.resolve()
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     if args.test_case is not None:
         selected = {name.casefold() for name in args.test_case}
@@ -78,7 +96,8 @@ def main():
                 defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
             probe = scratch / f"probe-{name}.exe"
             probes.append(probe)
-            status, text = run_command([tcc, *backend_flags, *defines, "-o", probe, "probe.c", *libraries], scratch)
+            status, text = run_command([backend, *backend_flags, *defines, "-o", probe, "probe.c", *libraries],
+                                       scratch, backend_env)
             if status:
                 raise RuntimeError(f"Allocation probe build failed for {name}: {text}")
             if text:

@@ -9,13 +9,13 @@ import struct
 import tempfile
 
 from package_build_tests import exclusive_file
-from test_support import run_command
+from test_support import run_command, windows_clang_environment
 
 
 FIXTURES = Path(__file__).resolve().parent
 
 
-def test_coff_archives(tcc, root, driver):
+def test_coff_archives(tcc, root, driver, clang, sysroot):
     probe = root / "coff-archive-probe.exe"
     status, text = run_command(
         [tcc, "-std=c99", "-I", driver, "-o", probe,
@@ -36,6 +36,34 @@ def test_coff_archives(tcc, root, driver):
         struct.pack_into("<I", data, 79, 4)
         return bytes(data)
 
+    def section_object(name, long_name=False):
+        data = bytearray(object_file())
+        data[60:60] = bytes(40)
+        struct.pack_into("<H", data, 2, 2)
+        struct.pack_into("<I", data, 8, 101)
+        struct.pack_into("<I", data, 40, 100)
+        data[60:68] = b"/4\0\0\0\0\0\0" if long_name else name.ljust(8, b"\0")
+        if long_name:
+            struct.pack_into("<I", data, 119, 4 + len(name) + 1)
+            data.extend(name + b"\0")
+        content = b" /DEFAULTLIB:unexpected.lib"
+        struct.pack_into("<II", data, 76, len(content), len(data))
+        struct.pack_into("<I", data, 96, 0x00100A00)
+        data.extend(content)
+        return bytes(data)
+
+    def uninitialized_object():
+        data = bytearray(section_object(b".bss"))
+        struct.pack_into("<II", data, 76, 8, 0)
+        struct.pack_into("<I", data, 96, 0xC0000080)
+        return bytes(data)
+
+    def uninitialized_function():
+        data = bytearray(object_file())
+        struct.pack_into("<I", data, 40, 0)
+        struct.pack_into("<I", data, 56, 0x600000A0)
+        return bytes(data)
+
     def member(name, content):
         header = (f"{name:<16}{'0':<12}{'0':<6}{'0':<6}{'0':<8}{len(content):<10}`\n").encode("ascii")
         return header + content + (b"\n" if len(content) & 1 else b"")
@@ -44,12 +72,48 @@ def test_coff_archives(tcc, root, driver):
         table = struct.pack(">II", 1, index_offset) + index_name + b"\0"
         return b"!<arch>\n" + member("/", table) + member("obj.o/", obj)
 
+    def coff_archive(*, obj=None, second_name=b"foo", second_member=1, long_name=False):
+        names = member("//", b"long-coff-object.obj\0") if long_name else b""
+        first_size = len(member("/", struct.pack(">II", 1, 0) + b"foo\0"))
+        second_size = len(member("/", struct.pack("<IIIH", 1, 0, 1, 1) + second_name + b"\0"))
+        offset = 8 + first_size + second_size + len(names)
+        first = struct.pack(">II", 1, offset) + b"foo\0"
+        second = struct.pack("<IIIH", 1, offset, 1, second_member) + second_name + b"\0"
+        return (b"!<arch>\n" + member("/", first) + member("/", second) + names +
+                member("/0" if long_name else "obj.o/", object_file() if obj is None else obj))
+
+    def coff_two_members(second_member):
+        first_obj = member("one.o/", object_file())
+        second_data = bytearray(object_file())
+        second_data[61:64] = b"bar"
+        second_obj = member("two.o/", second_data)
+        first_size = len(member("/", struct.pack(">II", 1, 0) + b"foo\0"))
+        second_size = len(member("/", struct.pack("<IIIIH", 2, 0, 0, 1, second_member) + b"foo\0"))
+        first_offset = 8 + first_size + second_size
+        second_offset = first_offset + len(first_obj)
+        first = struct.pack(">II", 1, first_offset) + b"foo\0"
+        second = struct.pack("<IIIIH", 2, first_offset, second_offset, 1, second_member) + b"foo\0"
+        return b"!<arch>\n" + member("/", first) + member("/", second) + first_obj + second_obj
+
     cases = (
         ("valid", archive(object_file()), True),
         ("wrong-architecture", archive(object_file(machine=0xAA64)), False),
         ("data-symbol", archive(object_file(code=False, function=False)), False),
         ("wrong-index", archive(object_file(), index_name=b"bar"), False),
         ("invalid-index-offset", archive(object_file(), index_offset=81), False),
+        ("ordinary-section", archive(section_object(b".allowed")), True),
+        ("long-ordinary-section", archive(section_object(b".allowed", long_name=True)), True),
+        ("uninitialized-data", archive(uninitialized_object()), True),
+        ("uninitialized-function", archive(uninitialized_function()), False),
+        ("linker-directives", archive(section_object(b".drectve")), False),
+        ("long-linker-directives", archive(section_object(b".drectve", long_name=True)), False),
+        ("coff-two-indexes", coff_archive(), True),
+        ("coff-long-name", coff_archive(long_name=True), True),
+        ("coff-two-members", coff_two_members(1), True),
+        ("coff-wrong-provider-index", coff_two_members(2), False),
+        ("coff-mismatched-indexes", coff_archive(second_name=b"bar"), False),
+        ("coff-invalid-member-index", coff_archive(second_member=0), False),
+        ("coff-truncated-index", coff_archive()[:100], False),
         ("truncated", archive(object_file())[:-2], False),
     )
     for name, data, expected in cases:
@@ -58,6 +122,54 @@ def test_coff_archives(tcc, root, driver):
         status, text = run_command([probe, path, "foo"], root)
         if (status == 0) != expected:
             raise RuntimeError(f"COFF archive test {name!r} produced unexpected status {status}: {text}")
+
+    allocation_probe = root / "coff-allocation-probe.exe"
+    status, text = run_command(
+        [tcc, "-std=c99", "-I", driver, "-o", allocation_probe,
+         FIXTURES / "linux_native_archive_probe.c"], root)
+    if status:
+        raise RuntimeError(f"Could not build COFF allocation probe: {text}")
+    path = root / "coff-allocation.a"
+    path.write_bytes(coff_archive(long_name=True))
+    status, text = run_command([allocation_probe, path, "foo", "coff", "0"], root)
+    if status:
+        raise RuntimeError(f"COFF allocation probe failed: {text}")
+    result = tuple(map(int, text.split()))
+    if result[:2] != (1, 1) or result[2] == 0:
+        raise RuntimeError(f"COFF allocation probe did not inspect the provider: {text}")
+    for failure in range(1, result[2] + 1):
+        status, text = run_command([allocation_probe, path, "foo", "coff", str(failure)], root)
+        if status or int(text.split()[0]) != 0:
+            raise RuntimeError(f"COFF allocation failure {failure} was not cleaned up: {text}")
+
+    if clang:
+        flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu", f"--sysroot={sysroot}"]
+        clang_env = windows_clang_environment(clang)
+        source, obj = root / "coff-provider.c", root / "coff-provider.o"
+        for name, definition, expected in (
+            ("uninitialized-data", "int value; int foo(void) { return ++value; }", True),
+            ("directives", "__declspec(dllexport) int foo(void) { return 1; }", False),
+        ):
+            source.write_text(definition, encoding="utf-8")
+            status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not compile COFF {name} fixture: {text}")
+            path = root / f"real-coff-{name}.lib"
+            path.write_bytes(coff_archive(obj=obj.read_bytes(), long_name=True))
+            status, text = run_command([probe, path, "foo"], root)
+            if (status == 0) != expected:
+                raise RuntimeError(f"Real COFF {name} inspection failed: {text}")
+            if expected:
+                main, executable = root / "coff-main.c", root / "coff-main.exe"
+                main.write_text("extern int foo(void); int main(void) { return foo() != 1; }", encoding="utf-8")
+                status, text = run_command(
+                    [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                     "-static", main, path, "-o", executable], root, clang_env)
+                if status:
+                    raise RuntimeError(f"Could not link real COFF archive: {text}")
+                status, text = run_command([executable], root)
+                if status:
+                    raise RuntimeError(f"Real COFF archive executable failed: {text}")
 
 
 def rva_offset(data, pe, rva):
@@ -75,7 +187,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path)
+    parser.add_argument("--sysroot", type=Path)
     args = parser.parse_args()
+    if bool(args.clang) != bool(args.sysroot):
+        parser.error("--clang and --sysroot must be supplied together")
+    if args.clang and os.name != "nt":
+        parser.error("--clang COFF archive tests require Windows")
     compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-library-tests-") as directory:
         root = Path(directory)
@@ -104,7 +222,8 @@ def main():
             if status:
                 raise RuntimeError(f"{name} probe failed: {text}")
         if os.name == "nt":
-            test_coff_archives(tcc, root, driver)
+            test_coff_archives(tcc, root, driver, args.clang.resolve() if args.clang else None,
+                               args.sysroot.resolve() if args.sysroot else None)
 
         def write(path, text):
             path.write_text(text, encoding="utf-8")

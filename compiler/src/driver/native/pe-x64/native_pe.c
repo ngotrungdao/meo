@@ -37,6 +37,9 @@ static int coff_open(CoffObject *object, const unsigned char *data, size_t size)
     for (unsigned i = 0; i < sections; i++) {
         const unsigned char *section = data + 20 + (size_t)i * 40;
         uint32_t raw = native_u32(section + 20), bytes = native_u32(section + 16);
+        unsigned flags = native_u32(section + 36);
+        if (!raw && (flags & 0x80))
+            continue;
         if (!native_in_range(size, raw, bytes) ||
             (bytes && ((uint64_t)raw < 20 + (uint64_t)sections * 40 ||
                        ((uint64_t)raw < table_end + string_size && (uint64_t)raw + bytes > offset))))
@@ -71,6 +74,37 @@ static int coff_symbol(const CoffObject *object, uint32_t position, CoffSymbol *
            (symbol->section <= 0 || (unsigned)symbol->section <= object->sections);
 }
 
+static int coff_archive_sections_safe(const CoffObject *object) {
+    for (unsigned i = 0; i < object->sections; ++i) {
+        const unsigned char *section = object->data + 20 + (size_t)i * 40;
+        char short_name[9];
+        memcpy(short_name, section, 8);
+        short_name[8] = 0;
+        const char *name = short_name;
+        if (short_name[0] == '/') {
+            uint32_t offset = 0;
+            unsigned j = 1;
+            if (short_name[j] < '0' || short_name[j] > '9')
+                return 0;
+            for (; j < 8 && short_name[j] >= '0' && short_name[j] <= '9'; ++j)
+                offset = offset * 10 + (unsigned)(short_name[j] - '0');
+            for (; j < 8; ++j)
+                if (short_name[j] && short_name[j] != ' ')
+                    return 0;
+            if (offset < 4 || offset >= object->string_size)
+                return 0;
+            name = (const char *)object->strings + offset;
+            if (!memchr(name, 0, object->string_size - offset))
+                return 0;
+        }
+        if (!strcmp(name, ".drectve")) {
+            fputs("native COFF archive contains unsupported linker directives\n", stderr);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSymbol *symbols) {
     CoffObject object;
     if (!coff_open(&object, data, size))
@@ -102,7 +136,7 @@ int native_inspect_coff_archive_member(const unsigned char *data, size_t size, s
                                        const NativeArchiveIndex *index, size_t index_count,
                                        NativeSymbol *symbols) {
     CoffObject object;
-    if (!coff_open(&object, data, size))
+    if (!coff_open(&object, data, size) || !coff_archive_sections_safe(&object))
         return 0;
     for (uint32_t i = 0; i < object.count;) {
         CoffSymbol entry;
@@ -116,7 +150,7 @@ int native_inspect_coff_archive_member(const unsigned char *data, size_t size, s
         if (entry.section > 0) {
             const unsigned char *section = data + 20 + (size_t)(entry.section - 1) * 40;
             unsigned flags = native_u32(section + 36);
-            function = (entry.type & 0x30) == 0x20 && (flags & 0x20) &&
+            function = native_u32(section + 20) && (entry.type & 0x30) == 0x20 && (flags & 0x20) &&
                        (flags & 0x20000000u) && entry.value < native_u32(section + 16);
         }
         if (!function)

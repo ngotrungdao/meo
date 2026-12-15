@@ -66,6 +66,7 @@ static void probe_free(void *pointer) {
 #include "native/archive/native_archive.c"
 #include "native/elf64/native_elf_object.c"
 #include "native/elf64/native_linux_shared.c"
+#include "native/pe-x64/native_pe.c"
 #undef free
 #undef calloc
 #undef realloc
@@ -106,7 +107,10 @@ int main(int argc, char **argv) {
         ? native_inspect_runtime_object(data, (size_t)length, &symbol)
         : !strcmp(argv[3], "shared")
             ? native_inspect_linux_shared(data, (size_t)length, &symbol)
-            : native_inspect_archive(data, (size_t)length, &symbol, inspect_member);
+            : !strcmp(argv[3], "coff")
+                ? native_inspect_coff_archive(data, (size_t)length, &symbol,
+                                              native_inspect_coff_archive_member)
+                : native_inspect_archive(data, (size_t)length, &symbol, inspect_member);
     free(data);
     for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
         if (live[i]) {
