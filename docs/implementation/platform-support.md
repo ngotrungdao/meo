@@ -28,7 +28,8 @@ Apple Clang's self-compiled struct probe also passed. Cross-compiler tests
 failed at object linking in both directions: Apple's linker rejected the
 TinyCC object and TinyCC rejected the Clang object. The cross-compiler struct
 ABI was therefore not tested. This is a blocker for linking those separately
-compiled native objects, including pointer bridges. The initial workflow
+compiled native objects; shared-library compatibility requires separate testing.
+The initial workflow
 dispatch was cancelled because its `macos-14` runner was no longer supported.
 
 ## Linux x86-64 C struct ABI probe
