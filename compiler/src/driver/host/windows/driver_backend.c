@@ -7,6 +7,7 @@
 #include <wchar.h>
 #include "driver_internal.h"
 #include "native_headers.h"
+#include "wide_format.h"
 #include "../../toolchain/tcc_windows.h"
 #include "../../native/pe-x64/native_pe.h"
 
@@ -174,8 +175,8 @@ int driver_build_library(const wchar_t *c_path, const wchar_t *dll_path, const w
     }
     created = 1;
     if (!GetTempFileNameW(directory, L"voc", 0, input) ||
-        _swprintf_c(binary, MAX_PATH, L"%ls\\library.dll", directory) < 0 ||
-        _swprintf_c(definitions, MAX_PATH, L"%ls\\library.def", directory) < 0 ||
+        vo4_wide_format(binary, MAX_PATH, L"%ls\\library.dll", directory) < 0 ||
+        vo4_wide_format(definitions, MAX_PATH, L"%ls\\library.def", directory) < 0 ||
         !CopyFileW(c_path, input, FALSE)) {
         fputs("cannot prepare shared library backend files\n", stderr);
         goto cleanup;
@@ -183,7 +184,7 @@ int driver_build_library(const wchar_t *c_path, const wchar_t *dll_path, const w
     const wchar_t *directory_leaf = wcsrchr(directory, L'\\') + 1;
     const wchar_t *input_leaf = wcsrchr(input, L'\\') + 1;
     const wchar_t *binary_leaf = wcsrchr(binary, L'\\') + 1;
-    int written = _swprintf_c(command, sizeof(command) / sizeof(*command),
+    int written = vo4_wide_format(command, sizeof(command) / sizeof(*command),
         L"\"%ls\" %ls -shared -DVO4_LIBRARY_RUNTIME -Wl,--dynamicbase %ls-o \"%ls\\%ls\" -x c \"%ls\\%ls\"",
         toolchain.executable, toolchain.c_standard, snapshots ? L"-nostdlib " : L"",
         directory_leaf, binary_leaf, directory_leaf, input_leaf);
@@ -195,17 +196,17 @@ int driver_build_library(const wchar_t *c_path, const wchar_t *dll_path, const w
         size_t used = (size_t)written, capacity = sizeof(command) / sizeof(*command);
         const wchar_t **libraries = vo4_snapshot_arguments(snapshots);
         const wchar_t **runtime = vo4_native_runtime_arguments(snapshots);
-        int added = _swprintf_c(command + used, capacity - used, L" -x none");
+        int added = vo4_wide_format(command + used, capacity - used, L" -x none");
         if (added < 0 || (size_t)added >= capacity - used)
             goto command_too_long;
         used += (size_t)added;
         for (size_t i = 0; i < vo4_snapshot_count(snapshots); ++i) {
-            added = _swprintf_c(command + used, capacity - used, L" \"%ls\"", libraries[i]);
+            added = vo4_wide_format(command + used, capacity - used, L" \"%ls\"", libraries[i]);
             if (added < 0 || (size_t)added >= capacity - used)
                 goto command_too_long;
             used += (size_t)added;
         }
-        added = _swprintf_c(command + used, capacity - used, L" \"%ls\" \"%ls\" \"%ls\" \"%ls\"",
+        added = vo4_wide_format(command + used, capacity - used, L" \"%ls\" \"%ls\" \"%ls\" \"%ls\"",
                             runtime[VO4_WINDOWS_RUNTIME_DLLCRT1],
                             runtime[VO4_WINDOWS_RUNTIME_LIBTCC1],
                             runtime[VO4_WINDOWS_RUNTIME_MSVCRT],

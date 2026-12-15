@@ -30,6 +30,7 @@
                     "internal_app":  "\u0027geometry.internal_number\u0027 is private to module \u0027geometry\u0027"
                 },
     "rejections":  {
+                       "reject_nonnullable_coalesce":  "'??' requires a nullable value on the left",
                        "reject_nullable_struct_exception":  "functions cannot return exception values",
                        "reject_generic_inheritance_interface":  "extends requires a base class",
                        "reject_multiple_constraint_class":  "type argument \u0027Item\u0027 must implement \u0027Named\u0027",

@@ -24,7 +24,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     if (equal(text, "??")) {
         left = emit_c_lowering_lower(ctx, e->left, expected);
         if (!left.present)
-            fail("'??' requires a nullable value on the left");
+            fail("'?" "?' requires a nullable value on the left");
         Value result;
         if (emit_c_managed_struct(left.type))
             result = emit_c_lowering_owned_result(ctx, emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(left, left.type, 1), left.type}), NULL);

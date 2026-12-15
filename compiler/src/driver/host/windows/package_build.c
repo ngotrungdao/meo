@@ -9,6 +9,7 @@
 #include "../../common/package_build_internal.h"
 #include "../../target/target.h"
 #include "driver_internal.h"
+#include "wide_format.h"
 
 static int reserved_output_name(const wchar_t *name) {
     if (!_wcsicmp(name, L"CON") || !_wcsicmp(name, L"PRN") ||
@@ -68,18 +69,19 @@ static int prepare_package_output(PackageBuild *build) {
         wchar_t *leaf = name && length < SIZE_MAX / sizeof(*leaf) - 16 ?
                         malloc((length + 16) * sizeof(*leaf)) : NULL;
         if (leaf) {
-            _swprintf_c(leaf, length + 16, L"%ls.h", name);
-            host->header = package_join(host->stage, leaf);
-            _swprintf_c(leaf, length + 16, L"%ls.dll", name);
-            host->library = package_join(host->stage, leaf);
+            if (vo4_wide_format(leaf, length + 16, L"%ls.h", name) >= 0)
+                host->header = package_join(host->stage, leaf);
+            if (vo4_wide_format(leaf, length + 16, L"%ls.dll", name) >= 0)
+                host->library = package_join(host->stage, leaf);
         }
         const wchar_t *stage_leaf = wcsrchr(host->stage, L'\\');
         size_t stage_length = stage_leaf ? wcslen(stage_leaf + 1) : 0;
         wchar_t *bundle = name && stage_length && length <= SIZE_MAX / sizeof(*bundle) - stage_length - 10 ?
                           malloc((length + stage_length + 10) * sizeof(*bundle)) : NULL;
         if (bundle) {
-            _swprintf_c(bundle, length + stage_length + 10, L"%ls-%ls.vo4lib", name, stage_leaf + 1);
-            host->published = package_join(host->directory, bundle);
+            if (vo4_wide_format(bundle, length + stage_length + 10,
+                                L"%ls-%ls.vo4lib", name, stage_leaf + 1) >= 0)
+                host->published = package_join(host->directory, bundle);
         }
         free(bundle);
         free(leaf);

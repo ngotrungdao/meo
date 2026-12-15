@@ -4,7 +4,22 @@
 #include <string.h>
 #include "native_pe.h"
 
-int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+typedef struct {
+    const unsigned char *data, *strings;
+    size_t size;
+    uint32_t offset, count, string_size;
+    unsigned sections;
+} CoffObject;
+
+typedef struct {
+    char short_name[9];
+    const char *name;
+    uint32_t value;
+    int section;
+    unsigned type, storage, auxiliary;
+} CoffSymbol;
+
+static int coff_open(CoffObject *object, const unsigned char *data, size_t size) {
     if (size < 20 || native_u16(data) != 0x8664 || !native_u16(data + 2) ||
         native_u16(data + 16) != 0)
         return 0;
@@ -19,46 +34,99 @@ int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSym
     uint32_t string_size = native_u32(data + (size_t)table_end);
     if (string_size < 4 || !native_in_range(size, table_end, string_size))
         return 0;
-    const unsigned char *strings = data + (size_t)table_end;
+    for (unsigned i = 0; i < sections; i++) {
+        const unsigned char *section = data + 20 + (size_t)i * 40;
+        uint32_t raw = native_u32(section + 20), bytes = native_u32(section + 16);
+        if (!native_in_range(size, raw, bytes) ||
+            (bytes && ((uint64_t)raw < 20 + (uint64_t)sections * 40 ||
+                       ((uint64_t)raw < table_end + string_size && (uint64_t)raw + bytes > offset))))
+            return 0;
+    }
+    *object = (CoffObject){data, data + (size_t)table_end, size, offset, count, string_size, sections};
+    return 1;
+}
+
+static int coff_symbol(const CoffObject *object, uint32_t position, CoffSymbol *symbol) {
+    const unsigned char *entry = object->data + object->offset + (size_t)position * 18;
+    symbol->auxiliary = entry[17];
+    if (symbol->auxiliary > object->count - position - 1)
+        return 0;
+    if (!native_u32(entry)) {
+        uint32_t offset = native_u32(entry + 4);
+        if (offset < 4 || offset >= object->string_size)
+            return 0;
+        symbol->name = (const char *)object->strings + offset;
+        if (!memchr(symbol->name, 0, object->string_size - offset))
+            return 0;
+    } else {
+        memcpy(symbol->short_name, entry, 8);
+        symbol->short_name[8] = 0;
+        symbol->name = symbol->short_name;
+    }
+    symbol->value = native_u32(entry + 8);
+    symbol->section = (int16_t)native_u16(entry + 12);
+    symbol->type = native_u16(entry + 14);
+    symbol->storage = entry[16];
+    return symbol->section >= -2 &&
+           (symbol->section <= 0 || (unsigned)symbol->section <= object->sections);
+}
+
+int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+    CoffObject object;
+    if (!coff_open(&object, data, size))
+        return 0;
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
         int found = 0, defined = 0;
-        for (uint32_t i = 0; i < count;) {
-            const unsigned char *entry = data + offset + (size_t)i * 18;
-            unsigned auxiliary = entry[17];
-            if (auxiliary > count - i - 1)
+        for (uint32_t i = 0; i < object.count;) {
+            CoffSymbol entry;
+            if (!coff_symbol(&object, i, &entry))
                 return 0;
-            const char *name;
-            size_t name_length;
-            if (!native_u32(entry)) {
-                uint32_t name_offset = native_u32(entry + 4);
-                if (name_offset < 4 || name_offset >= string_size)
-                    return 0;
-                name = (const char *)strings + name_offset;
-                const char *end = memchr(name, 0, string_size - name_offset);
-                if (!end)
-                    return 0;
-                name_length = (size_t)(end - name);
-            } else {
-                name = (const char *)entry;
-                const char *end = memchr(name, 0, 8);
-                name_length = end ? (size_t)(end - name) : 8;
-            }
-            int section = (int16_t)native_u16(entry + 12);
-            if (section < -2 || (section > 0 && (unsigned)section > sections))
-                return 0;
-            if (strlen(symbol->name) == name_length && !memcmp(symbol->name, name, name_length)) {
-                if (section != 0 || native_u32(entry + 8) != 0)
+            if (!strcmp(symbol->name, entry.name)) {
+                if (entry.section != 0 || entry.value != 0)
                     defined = 1;
-                else if (entry[16] == 2 && !auxiliary)
+                else if (entry.storage == 2 && !entry.auxiliary)
                     found = 1;
             }
-            i += 1 + auxiliary;
+            i += 1 + entry.auxiliary;
         }
         if (!found || defined) {
             fprintf(stderr, "C header must declare '%s' as an external function, not define it inline or locally\n",
                     symbol->name);
             return 0;
         }
+    }
+    return 1;
+}
+
+int native_inspect_coff_archive_member(const unsigned char *data, size_t size, size_t member,
+                                       const NativeArchiveIndex *index, size_t index_count,
+                                       NativeSymbol *symbols) {
+    CoffObject object;
+    if (!coff_open(&object, data, size))
+        return 0;
+    for (uint32_t i = 0; i < object.count;) {
+        CoffSymbol entry;
+        if (!coff_symbol(&object, i, &entry))
+            return 0;
+        i += 1 + entry.auxiliary;
+        if (entry.storage != 2 || (!entry.section && !entry.value) ||
+            !native_matches_symbol(symbols, entry.name))
+            continue;
+        int function = 0;
+        if (entry.section > 0) {
+            const unsigned char *section = data + 20 + (size_t)(entry.section - 1) * 40;
+            unsigned flags = native_u32(section + 36);
+            function = (entry.type & 0x30) == 0x20 && (flags & 0x20) &&
+                       (flags & 0x20000000u) && entry.value < native_u32(section + 16);
+        }
+        if (!function)
+            return native_record_definition(symbols, entry.name, 0);
+        if (!native_archive_indexed(index, index_count, entry.name, member)) {
+            fprintf(stderr, "native archive index does not expose '%s'\n", entry.name);
+            return 0;
+        }
+        if (!native_record_definition(symbols, entry.name, 1))
+            return 0;
     }
     return 1;
 }

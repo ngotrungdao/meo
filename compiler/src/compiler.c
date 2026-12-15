@@ -9,7 +9,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #define FLOAT VoWindowsFloat
+#define _NO_BOOL_TYPEDEF
 #include <windows.h>
+#undef _NO_BOOL_TYPEDEF
 #undef FLOAT
 #undef BOOL
 #undef VOID

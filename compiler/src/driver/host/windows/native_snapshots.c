@@ -6,6 +6,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "native_library_internal.h"
+#include "wide_format.h"
 #include "../../target/target.h"
 
 static wchar_t *copy_wide(const wchar_t *text) {
@@ -157,8 +158,8 @@ int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file,
             continue;
         const wchar_t *name = vo4_windows_runtime_name((Vo4WindowsRuntimeFile)i);
         if (!name || !vo4_windows_runtime_path(backend, 32768, (Vo4WindowsRuntimeFile)i) ||
-            _swprintf_c(path, MAX_PATH, L"%ls\\%ls", snapshots->root, name) < 0 ||
-            _swprintf_c(argument, MAX_PATH, L"%ls\\%ls", root_leaf, name) < 0 ||
+            vo4_wide_format(path, MAX_PATH, L"%ls\\%ls", snapshots->root, name) < 0 ||
+            vo4_wide_format(argument, MAX_PATH, L"%ls\\%ls", root_leaf, name) < 0 ||
             !(snapshots->runtime_paths[i] = copy_wide(path)) ||
             !(snapshots->runtime_arguments[i] = copy_wide(argument)))
             goto cleanup;
@@ -344,9 +345,9 @@ int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
         SnapshotItem *item = &snapshots->items[index];
         item->is_dll = dll;
         identities[index] = identity;
-        if (_swprintf_c(directory, MAX_PATH, L"%ls\\d%zu", snapshots->root, index) < 0 ||
-            _swprintf_c(path, MAX_PATH, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
-            _swprintf_c(argument, MAX_PATH, L"%ls\\d%zu\\%ls", root_leaf, index,
+        if (vo4_wide_format(directory, MAX_PATH, L"%ls\\d%zu", snapshots->root, index) < 0 ||
+            vo4_wide_format(path, MAX_PATH, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
+            vo4_wide_format(argument, MAX_PATH, L"%ls\\d%zu\\%ls", root_leaf, index,
                         dll ? name : L"library.a") < 0 ||
             !(item->directory = copy_wide(directory)) ||
             !(snapshots->paths[index] = copy_wide(path)) ||

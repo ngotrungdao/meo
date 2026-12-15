@@ -1,4 +1,5 @@
 #include "toolchain/tcc_windows.h"
+#include "host/windows/wide_format.h"
 #include <stdio.h>
 #include <wchar.h>
 
@@ -12,6 +13,13 @@ int main(void) {
                               L"\"msvcrt.def\" \"kernel32.def\"";
     wchar_t command[512];
     wchar_t runtime_path[32768];
+    wchar_t small[4];
+    if (vo4_wide_format(small, 4, L"%ls", L"abc") != 3 || wcscmp(small, L"abc") ||
+        vo4_wide_format(small, 3, L"%ls", L"abc") >= 0 || small[0] != 0 ||
+        vo4_wide_format(small, 0, L"%ls", L"abc") >= 0) {
+        fputs("bounded wide formatting failed\n", stderr);
+        return 1;
+    }
     for (int i = 0; i < VO4_WINDOWS_RUNTIME_COUNT; ++i) {
         const wchar_t *name = vo4_windows_runtime_name((Vo4WindowsRuntimeFile)i);
         if (!name || !vo4_windows_runtime_path(runtime_path, 32768, (Vo4WindowsRuntimeFile)i) ||

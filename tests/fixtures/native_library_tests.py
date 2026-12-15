@@ -15,6 +15,51 @@ from test_support import run_command
 FIXTURES = Path(__file__).resolve().parent
 
 
+def test_coff_archives(tcc, root, driver):
+    probe = root / "coff-archive-probe.exe"
+    status, text = run_command(
+        [tcc, "-std=c99", "-I", driver, "-o", probe,
+         FIXTURES / "windows_coff_archive_probe.c", driver / "native" / "pe-x64" / "native_pe.c",
+         driver / "native" / "archive" / "native_archive.c", driver / "common" / "native_symbols.c"], root)
+    if status:
+        raise RuntimeError(f"Could not build COFF archive probe: {text}")
+
+    def object_file(*, machine=0x8664, code=True, function=True):
+        data = bytearray(83)
+        struct.pack_into("<HHIIIHH", data, 0, machine, 1, 0, 61, 1, 0, 0)
+        data[20:25] = b".text"
+        struct.pack_into("<II", data, 36, 1, 60)
+        struct.pack_into("<I", data, 56, 0x60000020 if code else 0xC0000040)
+        data[60] = 0xC3
+        data[61:64] = b"foo"
+        struct.pack_into("<IhHBB", data, 69, 0, 1, 0x20 if function else 0, 2, 0)
+        struct.pack_into("<I", data, 79, 4)
+        return bytes(data)
+
+    def member(name, content):
+        header = (f"{name:<16}{'0':<12}{'0':<6}{'0':<6}{'0':<8}{len(content):<10}`\n").encode("ascii")
+        return header + content + (b"\n" if len(content) & 1 else b"")
+
+    def archive(obj, *, index_name=b"foo", index_offset=80):
+        table = struct.pack(">II", 1, index_offset) + index_name + b"\0"
+        return b"!<arch>\n" + member("/", table) + member("obj.o/", obj)
+
+    cases = (
+        ("valid", archive(object_file()), True),
+        ("wrong-architecture", archive(object_file(machine=0xAA64)), False),
+        ("data-symbol", archive(object_file(code=False, function=False)), False),
+        ("wrong-index", archive(object_file(), index_name=b"bar"), False),
+        ("invalid-index-offset", archive(object_file(), index_offset=81), False),
+        ("truncated", archive(object_file())[:-2], False),
+    )
+    for name, data, expected in cases:
+        path = root / f"coff-{name}.a"
+        path.write_bytes(data)
+        status, text = run_command([probe, path, "foo"], root)
+        if (status == 0) != expected:
+            raise RuntimeError(f"COFF archive test {name!r} produced unexpected status {status}: {text}")
+
+
 def rva_offset(data, pe, rva):
     count = struct.unpack_from("<H", data, pe + 6)[0]
     section = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
@@ -58,6 +103,8 @@ def main():
             status, text = run_command([probe], root)
             if status:
                 raise RuntimeError(f"{name} probe failed: {text}")
+        if os.name == "nt":
+            test_coff_archives(tcc, root, driver)
 
         def write(path, text):
             path.write_text(text, encoding="utf-8")

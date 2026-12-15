@@ -2,16 +2,6 @@
 #include "native_elf_machine.h"
 #include <string.h>
 
-static int indexed(const NativeArchiveIndex *index, size_t count, const char *name, size_t member) {
-    unsigned matches = 0;
-    for (size_t i = 0; i < count; i++)
-        if (!strcmp(index[i].name, name)) {
-            if (index[i].member != member || ++matches > 1)
-                return 0;
-        }
-    return matches == 1;
-}
-
 int native_inspect_elf_object_for_machine(const unsigned char *data, size_t size, size_t member_offset,
                                           const NativeArchiveIndex *index, size_t index_count,
                                           NativeSymbol *symbols, int runtime_check, unsigned machine) {
@@ -66,7 +56,7 @@ int native_inspect_elf_object_for_machine(const unsigned char *data, size_t size
                            value < target_size && symbol_size <= target_size - value;
             if (!function)
                 return native_record_definition(symbols, name, 0);
-            if (!indexed(index, index_count, name, member_offset)) {
+            if (!native_archive_indexed(index, index_count, name, member_offset)) {
                 fprintf(stderr, "native archive index does not expose '%s'\n", name);
                 return 0;
             }

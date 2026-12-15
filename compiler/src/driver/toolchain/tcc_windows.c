@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include "tcc_windows.h"
+#include "../host/windows/wide_format.h"
 
 static const wchar_t *runtime_names[VO4_WINDOWS_RUNTIME_COUNT] = {
     L"crt1.o", L"msvcrt.def", L"kernel32.def", L"libtcc1.a", L"dllcrt1.o"
@@ -37,7 +38,7 @@ int vo4_windows_runtime_path(wchar_t *path, size_t capacity, Vo4WindowsRuntimeFi
     wchar_t *leaf = wcsrchr(path, L'\\');
     if (!leaf || (size_t)(leaf - path) + 32 >= capacity)
         return 0;
-    int written = _swprintf_c(leaf + 1, capacity - (size_t)(leaf + 1 - path),
+    int written = vo4_wide_format(leaf + 1, capacity - (size_t)(leaf + 1 - path),
                               L"tcc\\lib\\%ls", name);
     return written >= 0 && (size_t)written < capacity - (size_t)(leaf + 1 - path);
 }
@@ -46,7 +47,7 @@ int vo4_windows_header_command(const Vo4WindowsCToolchain *toolchain, wchar_t *c
                                const wchar_t *source, const wchar_t *object, int strict) {
     if (!capacity)
         return 0;
-    int written = _swprintf_c(command, capacity, L"\"%ls\" %ls %ls-c -x c \"%ls\" -o \"%ls\"",
+    int written = vo4_wide_format(command, capacity, L"\"%ls\" %ls %ls-c -x c \"%ls\" -o \"%ls\"",
                               toolchain->executable, toolchain->c_standard, strict ? L"-Werror " : L"",
                               source, object);
     return written >= 0 && (size_t)written < capacity;
@@ -58,23 +59,23 @@ int vo4_windows_executable_command(const Vo4WindowsCToolchain *toolchain, wchar_
                                    const wchar_t **runtime, int native) {
     if (!capacity)
         return 0;
-    int used = _swprintf_c(command, capacity, L"\"%ls\" %ls -Wl,--dynamicbase %ls-o \"%ls\" -x c \"%ls\"",
+    int used = vo4_wide_format(command, capacity, L"\"%ls\" %ls -Wl,--dynamicbase %ls-o \"%ls\" -x c \"%ls\"",
                            toolchain->executable, toolchain->c_standard, native ? L"-nostdlib " : L"",
                            output, source);
     if (used < 0 || (size_t)used >= capacity)
         return 0;
     if (native) {
-        int added = _swprintf_c(command + used, capacity - (size_t)used, L" -x none");
+        int added = vo4_wide_format(command + used, capacity - (size_t)used, L" -x none");
         if (added < 0 || (size_t)added >= capacity - (size_t)used)
             return 0;
         used += added;
         for (size_t i = 0; i < library_count; i++) {
-            added = _swprintf_c(command + used, capacity - (size_t)used, L" \"%ls\"", libraries[i]);
+            added = vo4_wide_format(command + used, capacity - (size_t)used, L" \"%ls\"", libraries[i]);
             if (added < 0 || (size_t)added >= capacity - (size_t)used)
                 return 0;
             used += added;
         }
-        added = _swprintf_c(command + used, capacity - (size_t)used, L" \"%ls\" \"%ls\" \"%ls\" \"%ls\"",
+        added = vo4_wide_format(command + used, capacity - (size_t)used, L" \"%ls\" \"%ls\" \"%ls\" \"%ls\"",
                             runtime[VO4_WINDOWS_RUNTIME_CRT1], runtime[VO4_WINDOWS_RUNTIME_LIBTCC1],
                             runtime[VO4_WINDOWS_RUNTIME_MSVCRT], runtime[VO4_WINDOWS_RUNTIME_KERNEL32]);
         if (added < 0 || (size_t)added >= capacity - (size_t)used)
