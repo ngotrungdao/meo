@@ -19,11 +19,13 @@ triple and minimum API level; Android's ARM64 ABI uses ELF but reserves register
 x18. See the [NDK toolchain guide](https://developer.android.com/ndk/guides/other_build_systems)
 and [ABI reference](https://developer.android.com/ndk/guides/abis).
 
-The Android feasibility workflow probes generated C and NDK static/shared
-linking for ARM64 and x86-64, then exercises x86-64 binaries, filesystem I/O
-and process launch on an Android emulator. It runs executables as the adb shell
-user, not inside an application sandbox, and does not establish Android target
-support or validate ARM64 execution.
+The Android feasibility workflow has compiled generated C with the NDK for
+API 35 ARM64 and x86-64, including static and shared C providers. An x86-64
+emulator ran both provider variants and a filesystem read/write example.
+The process example reported `platform: ENOSYS`: the current Linux child-process
+implementation requires `posix_spawn_file_actions_addclosefrom_np`. These
+executables ran as the adb shell user, not inside an application sandbox.
+This does not establish Android target support or validate ARM64 execution.
 
 The existing Linux driver seals snapshots with `memfd_create` and passes
 `/proc/self/fd` paths to its linker; these are host-side requirements and must
