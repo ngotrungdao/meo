@@ -103,3 +103,5 @@ jobs:
         run: python3 scripts/build_tinycc.py --output "$RUNNER_TEMP/tiny"
       - name: Test ARM64 TinyCC source builds
         run: python3 tests/harness/run_linux_cli_tests.py --tcc "$RUNNER_TEMP/tiny/bin/tcc"
+      - name: Test ARM64 TinyCC packages and native providers
+        run: python3 tests/harness/run_linux_arm64_tests.py --cc "$RUNNER_TEMP/tiny/bin/tcc"

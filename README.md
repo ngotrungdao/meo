@@ -105,13 +105,13 @@ vo4c --c-header example.h --native-lib ./libexample.so main.vo4
 LD_LIBRARY_PATH="$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./main
 ```
 
-GCC and TinyCC are tested backends on x86-64. An experimental Linux ARM64
-driver is also tested with GCC under QEMU: it supports source and local package
-builds, ARM64 static archives and shared libraries. On an ARM64 Linux host,
+GCC and TinyCC are tested backends on x86-64. The experimental Linux ARM64
+driver is tested with GCC under QEMU and on a native ARM64 CI runner: it supports
+source and local package builds, ARM64 static archives and shared libraries.
+ARM64 TinyCC has passed the native source-build CLI tests. On an ARM64 Linux host,
 build with `python3 scripts/build.py --tcc /usr/bin/gcc --output /tmp/vo4c-arm64`
 and set `VO4_TCC=/usr/bin/gcc` when invoking it. The selected backend must
-produce ARM64 executables. TinyCC on ARM64 and physical ARM64 hardware have not
-yet been validated. On Linux, `--target linux-x86_64` or `--target linux-arm64`
+produce ARM64 executables. On Linux, `--target linux-x86_64` or `--target linux-arm64`
 selects the output architecture for source builds and `vo4c build`; without it
 the compiler's own architecture is used. Set `VO4_TCC` to a matching C backend
 and provide any target-specific headers, libraries and runtime sysroot it needs.
