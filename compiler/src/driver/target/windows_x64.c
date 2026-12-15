@@ -13,6 +13,8 @@ static int inspect_library(const unsigned char *data, size_t size, NativeSymbol 
 
 static int inspect_object(const unsigned char *data, size_t size, NativeSymbol *symbols,
                           Vo4TargetObjectPurpose purpose) {
+    if (purpose == VO4_OBJECT_HEADER && size >= 2 && native_u16(data) == 0x8664)
+        return native_inspect_coff_header(data, size, symbols);
     return vo4_inspect_elf64_object(data, size, symbols, purpose, 0);
 }
 

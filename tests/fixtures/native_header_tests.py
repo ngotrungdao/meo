@@ -47,6 +47,21 @@ def main():
         if status:
             raise RuntimeError(f"Source coordination probe failed: {text}")
         if os.name == "nt":
+            coff_probe = root / "coff-header-probe.exe"
+            status, text = run_command(
+                [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                 "-o", coff_probe, repository / "tests" / "fixtures" / "windows_coff_header_probe.c",
+                 repository / "compiler" / "src" / "driver" / "target" / "windows_x64.c",
+                 repository / "compiler" / "src" / "driver" / "native" / "pe-x64" / "native_pe.c",
+                 repository / "compiler" / "src" / "driver" / "native" / "archive" / "native_archive.c",
+                 repository / "compiler" / "src" / "driver" / "native" / "elf64" / "native_elf_object.c",
+                 repository / "compiler" / "src" / "driver" / "native" / "elf64" / "native_header_object.c",
+                 repository / "compiler" / "src" / "driver" / "common" / "native_symbols.c"], root)
+            if status:
+                raise RuntimeError(f"Could not build Windows COFF header probe: {text}")
+            status, text = run_command([coff_probe], root)
+            if status:
+                raise RuntimeError(f"Windows COFF header probe failed: {text}")
             toolchain_probe = root / "toolchain-probe.exe"
             status, text = run_command(
                 [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",

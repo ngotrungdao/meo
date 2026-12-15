@@ -4,6 +4,65 @@
 #include <string.h>
 #include "native_pe.h"
 
+int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSymbol *symbols) {
+    if (size < 20 || native_u16(data) != 0x8664 || !native_u16(data + 2) ||
+        native_u16(data + 16) != 0)
+        return 0;
+    unsigned sections = native_u16(data + 2);
+    uint32_t offset = native_u32(data + 8), count = native_u32(data + 12);
+    uint64_t table_end = (uint64_t)offset + (uint64_t)count * 18;
+    if (!count || offset < 20 + (uint64_t)sections * 40 ||
+        !native_in_range(size, 20, (uint64_t)sections * 40) ||
+        !native_in_range(size, offset, (uint64_t)count * 18) ||
+        !native_in_range(size, table_end, 4))
+        return 0;
+    uint32_t string_size = native_u32(data + (size_t)table_end);
+    if (string_size < 4 || !native_in_range(size, table_end, string_size))
+        return 0;
+    const unsigned char *strings = data + (size_t)table_end;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        int found = 0, defined = 0;
+        for (uint32_t i = 0; i < count;) {
+            const unsigned char *entry = data + offset + (size_t)i * 18;
+            unsigned auxiliary = entry[17];
+            if (auxiliary > count - i - 1)
+                return 0;
+            const char *name;
+            size_t name_length;
+            if (!native_u32(entry)) {
+                uint32_t name_offset = native_u32(entry + 4);
+                if (name_offset < 4 || name_offset >= string_size)
+                    return 0;
+                name = (const char *)strings + name_offset;
+                const char *end = memchr(name, 0, string_size - name_offset);
+                if (!end)
+                    return 0;
+                name_length = (size_t)(end - name);
+            } else {
+                name = (const char *)entry;
+                const char *end = memchr(name, 0, 8);
+                name_length = end ? (size_t)(end - name) : 8;
+            }
+            int section = (int16_t)native_u16(entry + 12);
+            if (section < -2 || (section > 0 && (unsigned)section > sections))
+                return 0;
+            if (strlen(symbol->name) == name_length && !memcmp(symbol->name, name, name_length)) {
+                if (section != 0 || native_u32(entry + 8) != 0)
+                    defined = 1;
+                else if (entry[16] == 2 && !auxiliary)
+                    found = 1;
+            }
+            i += 1 + auxiliary;
+        }
+        if (!found || defined) {
+            fprintf(stderr, "C header must declare '%s' as an external function, not define it inline or locally\n",
+                    symbol->name);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int rva_data(const unsigned char *data, size_t size, size_t sections, unsigned count,
                     uint32_t rva, uint64_t needed, const unsigned char **result,
                     size_t *available, int *executable) {

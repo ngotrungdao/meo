@@ -12,6 +12,12 @@ target sysroot are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+The LLVM migration is in progress. Windows native-header object inspection can
+recognize x86-64 COFF declarations as well as the current TinyCC ELF objects;
+this alone does not integrate an LLVM backend or establish COFF native-library
+linking support. TinyCC remains the current backend until the replacement is
+validated.
+
 ## macOS TinyCC feasibility probe
 
 The manually dispatched macOS TinyCC feasibility workflow builds TinyCC and
@@ -56,11 +62,39 @@ interop, general shared-library compatibility, or Apple ABI compatibility. The
 initial workflow dispatch was cancelled because its `macos-14` runner was
 no longer supported.
 
-The iOS SDK probe cross-builds an ARM64 iOS reference library with Apple Clang
-and checks its Mach-O platform metadata. On Intel and Apple Silicon macOS, the
-native TinyCC output instead identifies itself as macOS. This is not an iOS
-TinyCC cross-compilation test; no TinyCC iOS link, signing, installation, or
-device execution has been performed.
+The [iOS SDK probe](../../tests/harness/run_ios_sdk_probe.py) cross-builds an
+ARM64 iOS reference library with Apple Clang and checks its Mach-O platform
+metadata. On an Apple Silicon Mac with Xcode 27.2 and iOS SDK 27.2, the tested
+TinyCC rejects `-target`, `-isysroot` and `--sysroot`, produces macOS images,
+and emits ELF objects that Apple's iOS linker rejects. Apple Clang compiled and
+linked generated Vo4 C as an iOS ARM64 executable; TinyCC failed to compile it with iOS-only headers,
+even with experimental compatibility feature macros. A CoreFoundation header
+also failed; TinyCC rejects the framework search option `-F`.
+
+TinyCC can read iOS SDK text stubs, but its tested parser accepted an
+x86-64 macOS-only stub for an ARM64 build; Apple Clang's iOS linker rejected
+the same stub. Its symbol list parsing does not filter stub target entries.
+Do not treat these stubs as verified iOS providers without target-aware
+validation. An isolated experiment changed the upstream TinyCC image platform
+and version constants and linked a small C program against the iOS libSystem
+stub. It produced an iOS-labeled, ad-hoc-signed image, but failed on generated
+Vo4 C with iOS-only headers. Changing metadata alone is not an iOS toolchain.
+The experiment was not integrated into Vo4. No TinyCC-generated iOS image has
+been device-signed, installed, or executed.
+
+An iOS backend needs explicit device/simulator targets, SDK header compatibility,
+target-aware stub and native-provider validation, correct ABI and runtime tests,
+and a tested signing and deployment workflow. An isolated Apple Silicon
+prototype combined Vo4, patched TinyCC, Clang and LLD 23.1.5, Clang headers,
+and the upstream Apple-platform runtime files. It measured 392.1 MB uncompressed
+and 118.6 MB as a gzip archive, excluding the separately installed Apple SDK.
+The relocated bundle built and ran a macOS Vo4 program and linked generated Vo4
+C to an iOS ARM64 executable with bundled Clang and LLD. The iOS executable was
+not signed for a device or run. The prototype supports neither iOS native
+declarations nor package builds, and is not a complete or supported iOS
+toolchain; the tested upstream distribution did not include iOS sanitizer
+runtimes. It did not change Vo4's default backend. Apple SDK and signing
+requirements are separate from whether Vo4 bundles its C compiler.
 
 Header validation checks declarations, types, scoped
 struct layout, external linkage, fixed arity, and the generated C using the
