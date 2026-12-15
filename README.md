@@ -111,8 +111,11 @@ builds, ARM64 static archives and shared libraries. On an ARM64 Linux host,
 build with `python3 scripts/build.py --tcc /usr/bin/gcc --output /tmp/vo4c-arm64`
 and set `VO4_TCC=/usr/bin/gcc` when invoking it. The selected backend must
 produce ARM64 executables. TinyCC on ARM64 and physical ARM64 hardware have not
-yet been validated. There is no cross-target selector; the driver targets the
-architecture for which it was built.
+yet been validated. On Linux, `--target linux-x86_64` or `--target linux-arm64`
+selects the output architecture for source builds and `vo4c build`; without it
+the compiler's own architecture is used. Set `VO4_TCC` to a matching C backend
+and provide any target-specific headers, libraries and runtime sysroot it needs.
+The selector does not install or configure a cross toolchain.
 
 On an x86-64 Linux host with an ARM64 GCC cross-compiler, ARM64 sysroot and
 QEMU user-mode emulator installed, run the ARM64 regression tests with:
@@ -120,7 +123,12 @@ QEMU user-mode emulator installed, run the ARM64 regression tests with:
 ```sh
 python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/aarch64-linux-gnu-gcc \
   --qemu /usr/bin/qemu-aarch64 --sysroot /usr/aarch64-linux-gnu
+python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/aarch64-linux-gnu-gcc \
+  --host-cc /usr/bin/gcc --qemu /usr/bin/qemu-aarch64 --sysroot /usr/aarch64-linux-gnu
 ```
+
+On an ARM64 Linux host, run the same suite natively with
+`python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/gcc`.
 
 Git dependencies and targeted updates remain unsupported. Failed builds
 preserve the previous executable.

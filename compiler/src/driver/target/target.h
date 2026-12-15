@@ -56,5 +56,6 @@ typedef struct {
 } Vo4Target;
 
 const Vo4Target *vo4_current_target(void);
+int vo4_select_linux_target(const char *name);
 
 #endif

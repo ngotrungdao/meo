@@ -3,6 +3,7 @@
 #include "native_linux_link.h"
 #include "../../toolchain/tcc_linux.h"
 #include "../../target/target.h"
+#include "../../native/elf64/native_elf_machine.h"
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -36,7 +37,9 @@ static mode_t output_mode(mode_t desired) {
     return desired & ~mask;
 }
 
-static int matches_arm64_executable(const char *path) {
+static int matches_target_executable(const char *path, Vo4TargetArchitecture architecture) {
+    if (architecture != VO4_TARGET_ARM64 && architecture != VO4_TARGET_X86_64)
+        return 0;
     unsigned char header[20];
     FILE *file = fopen(path, "rb");
     if (!file)
@@ -44,7 +47,8 @@ static int matches_arm64_executable(const char *path) {
     int ok = fread(header, 1, sizeof(header), file) == sizeof(header) &&
              !memcmp(header, "\177ELF", 4) && header[4] == 2 && header[5] == 1 &&
              (native_u16(header + 16) == 2 || native_u16(header + 16) == 3) &&
-             native_u16(header + 18) == 183;
+             native_u16(header + 18) == (architecture == VO4_TARGET_ARM64
+                                         ? VO4_ELF_AARCH64 : VO4_ELF_X86_64);
     if (fclose(file))
         ok = 0;
     return ok;
@@ -129,8 +133,9 @@ int driver_linux_build_executable(const char *source, const char *destination) {
         fputs("TinyCC did not produce an executable\n", stderr);
         goto cleanup;
     }
-    if (vo4_current_target()->architecture == VO4_TARGET_ARM64 && !matches_arm64_executable(path)) {
-        fputs("C backend did not produce a Linux ARM64 executable\n", stderr);
+    const Vo4Target *target = vo4_current_target();
+    if (!matches_target_executable(path, target->architecture)) {
+        fprintf(stderr, "C backend did not produce a %s executable\n", target->description);
         goto cleanup;
     }
     if (rename(path, destination))

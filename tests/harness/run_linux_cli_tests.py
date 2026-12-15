@@ -5,6 +5,7 @@ import argparse
 import errno
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -71,6 +72,17 @@ def main():
         executable = source.with_suffix("")
         if run([executable]).stdout != "42\n":
             raise RuntimeError("Module program produced incorrect output")
+        architecture = platform.machine().lower()
+        native_target = {"x86_64": "linux-x86_64", "aarch64": "linux-arm64"}.get(architecture)
+        if not native_target:
+            raise RuntimeError(f"Unsupported test host architecture: {architecture}")
+        run([compiler, "--target", native_target, source])
+        if run([executable]).stdout != "42\n":
+            raise RuntimeError("Explicit native target produced incorrect output")
+        for arguments in (["--target"], ["--target", "bogus"],
+                          ["--target", native_target, "--target", native_target]):
+            run([compiler, *arguments, source], status=2)
+            run([compiler, "build", *arguments], status=2)
         generated = source.with_suffix(".c")
         if not generated.is_file():
             raise RuntimeError("Generated C file is missing")

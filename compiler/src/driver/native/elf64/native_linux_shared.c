@@ -258,12 +258,13 @@ static int lookup(const SharedSymbols *shared, NativeSymbol *wanted) {
     return index == 0;
 }
 
-int native_inspect_linux_shared_soname(const unsigned char *data, size_t size,
-                                       NativeSymbol *symbols, const char **soname) {
+int native_inspect_linux_shared_soname_for_machine(const unsigned char *data, size_t size,
+                                                   NativeSymbol *symbols, const char **soname,
+                                                   unsigned machine) {
     if (soname)
         *soname = NULL;
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
-        data[6] != 1 || native_u16(data + 16) != 3 || native_u16(data + 18) != VO4_ELF_MACHINE ||
+        data[6] != 1 || native_u16(data + 16) != 3 || native_u16(data + 18) != machine ||
         native_u32(data + 20) != 1 || native_u16(data + 52) < 64)
         return 0;
     SharedSymbols shared = {0};
@@ -344,6 +345,11 @@ int native_inspect_linux_shared_soname(const unsigned char *data, size_t size,
         if (!lookup(&shared, symbol))
             return 0;
     return 1;
+}
+
+int native_inspect_linux_shared_soname(const unsigned char *data, size_t size,
+                                       NativeSymbol *symbols, const char **soname) {
+    return native_inspect_linux_shared_soname_for_machine(data, size, symbols, soname, VO4_ELF_MACHINE);
 }
 
 int native_inspect_linux_shared(const unsigned char *data, size_t size, NativeSymbol *symbols) {

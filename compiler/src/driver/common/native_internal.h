@@ -24,6 +24,8 @@ int native_read_symbols(FILE *input, NativeSymbol **symbols);
 void native_free_symbols(NativeSymbol *symbols);
 int native_inspect_header_object(const unsigned char *data, size_t size,
                                  NativeSymbol *symbols, int allow_notype);
+int native_inspect_header_object_for_machine(const unsigned char *data, size_t size,
+                                             NativeSymbol *symbols, int allow_notype, unsigned machine);
 
 static inline uint16_t native_u16(const unsigned char *p) {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));

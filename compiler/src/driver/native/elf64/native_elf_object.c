@@ -12,11 +12,11 @@ static int indexed(const NativeArchiveIndex *index, size_t count, const char *na
     return matches == 1;
 }
 
-int native_inspect_elf_object(const unsigned char *data, size_t size, size_t member_offset,
-                       const NativeArchiveIndex *index, size_t index_count, NativeSymbol *symbols,
-                       int runtime_check) {
+int native_inspect_elf_object_for_machine(const unsigned char *data, size_t size, size_t member_offset,
+                                          const NativeArchiveIndex *index, size_t index_count,
+                                          NativeSymbol *symbols, int runtime_check, unsigned machine) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
-        native_u16(data + 16) != 1 || native_u16(data + 18) != VO4_ELF_MACHINE)
+        native_u16(data + 16) != 1 || native_u16(data + 18) != machine)
         return 0;
     uint64_t table = native_u64(data + 40);
     uint16_t stride = native_u16(data + 58), count = native_u16(data + 60);
@@ -75,6 +75,13 @@ int native_inspect_elf_object(const unsigned char *data, size_t size, size_t mem
         }
     }
     return 1;
+}
+
+int native_inspect_elf_object(const unsigned char *data, size_t size, size_t member_offset,
+                              const NativeArchiveIndex *index, size_t index_count, NativeSymbol *symbols,
+                              int runtime_check) {
+    return native_inspect_elf_object_for_machine(data, size, member_offset, index, index_count,
+                                                  symbols, runtime_check, VO4_ELF_MACHINE);
 }
 
 int native_inspect_runtime_object(const unsigned char *data, size_t size, NativeSymbol *symbols) {

@@ -4,8 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, const char *prefix,
-                                         const unsigned char marker[32], int witness) {
+int native_write_linux_provider_assembly_for_machine(FILE *output, NativeSymbol *symbols, const char *prefix,
+                                                     const unsigned char marker[32], int witness,
+                                                     unsigned machine) {
+    if (machine != VO4_ELF_AARCH64 && machine != VO4_ELF_X86_64)
+        return 0;
     int ok = fputs(".data\n.balign 8\n", output) != EOF;
     if (witness) {
         if (fputs(".byte ", output) == EOF)
@@ -25,7 +28,7 @@ int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, co
             fprintf(output, ".text\n.globl %swrap_%zu\n.hidden %swrap_%zu\n"
                             "%swrap_%zu:\n%s %s\n.data\n",
                     prefix, index, prefix, index, prefix, index,
-                    VO4_ELF_ARM64 ? "b" : "jmp", symbol->name) < 0)
+                    machine == VO4_ELF_AARCH64 ? "b" : "jmp", symbol->name) < 0)
             ok = 0;
     }
     if (witness) {
@@ -38,6 +41,12 @@ int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, co
             ok = 0;
     }
     return ok;
+}
+
+int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, const char *prefix,
+                                         const unsigned char marker[32], int witness) {
+    return native_write_linux_provider_assembly_for_machine(output, symbols, prefix, marker, witness,
+                                                             VO4_ELF_MACHINE);
 }
 
 static void put32(unsigned char *p, uint32_t value) {
@@ -76,12 +85,12 @@ static int virtual_file_range(const unsigned char *data, size_t size, uint64_t p
     return matches == 1;
 }
 
-int native_verify_linux_needed(const unsigned char *data, size_t size,
-                               const char *const *required, size_t count) {
+int native_verify_linux_needed_for_machine(const unsigned char *data, size_t size,
+                                           const char *const *required, size_t count, unsigned machine) {
     if (!data || (count && !required) || size < 64 || memcmp(data, "\177ELF", 4) ||
         data[4] != 2 || data[5] != 1 || data[6] != 1 ||
         (native_u16(data + 16) != 2 && native_u16(data + 16) != 3) ||
-        native_u16(data + 18) != VO4_ELF_MACHINE || native_u32(data + 20) != 1 ||
+        native_u16(data + 18) != machine || native_u32(data + 20) != 1 ||
         native_u16(data + 52) < 64)
         return 0;
     for (size_t i = 0; i < count; ++i) {
@@ -185,9 +194,14 @@ int native_verify_linux_needed(const unsigned char *data, size_t size,
     return 1;
 }
 
-int native_mark_linux_origins(const unsigned char *data, size_t size,
-                              NativeSymbol *symbols, const char *prefix,
-                              unsigned char **result, size_t *result_size) {
+int native_verify_linux_needed(const unsigned char *data, size_t size,
+                               const char *const *required, size_t count) {
+    return native_verify_linux_needed_for_machine(data, size, required, count, VO4_ELF_MACHINE);
+}
+
+int native_mark_linux_origins_for_machine(const unsigned char *data, size_t size,
+                                          NativeSymbol *symbols, const char *prefix,
+                                          unsigned char **result, size_t *result_size, unsigned machine) {
     const unsigned char **definitions = NULL;
     unsigned char *output = NULL;
     size_t symbol_count = 0, name_bytes = 0;
@@ -195,7 +209,7 @@ int native_mark_linux_origins(const unsigned char *data, size_t size,
     *result = NULL;
     *result_size = 0;
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
-        data[6] != 1 || native_u16(data + 16) != 1 || native_u16(data + 18) != VO4_ELF_MACHINE ||
+        data[6] != 1 || native_u16(data + 16) != 1 || native_u16(data + 18) != machine ||
         native_u32(data + 20) != 1 || native_u16(data + 52) < 64)
         goto cleanup;
     uint64_t table = native_u64(data + 40);
@@ -319,11 +333,18 @@ cleanup:
     return ok;
 }
 
-int native_verify_linux_origins(const unsigned char *data, size_t size,
-                                const unsigned char marker[32], size_t count) {
+int native_mark_linux_origins(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                              const char *prefix, unsigned char **result, size_t *result_size) {
+    return native_mark_linux_origins_for_machine(data, size, symbols, prefix, result, result_size,
+                                                 VO4_ELF_MACHINE);
+}
+
+int native_verify_linux_origins_for_machine(const unsigned char *data, size_t size,
+                                            const unsigned char marker[32], size_t count, unsigned machine) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 || data[6] != 1 ||
         (native_u16(data + 16) != 2 && native_u16(data + 16) != 3) ||
-        native_u16(data + 18) != VO4_ELF_MACHINE || native_u32(data + 20) != 1 ||
+        (machine != VO4_ELF_AARCH64 && machine != VO4_ELF_X86_64) ||
+        native_u16(data + 18) != machine || native_u32(data + 20) != 1 ||
         native_u16(data + 52) < 64 || count > (SIZE_MAX - 64) / 16)
         return 0;
     uint16_t type = native_u16(data + 16);
@@ -453,27 +474,8 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
             uint64_t address = native_u64(entry), info = native_u64(entry + 8);
             uint32_t relocation = (uint32_t)info;
             uint64_t width;
-#if VO4_ELF_ARM64
-            switch (relocation) {
-            case 0: width = 0; break;
-            case 257: case 260: case 1025: case 1026: case 1027: case 1028:
-            case 1029: case 1030: case 1032:
-                width = 8; break;
-            case 258: case 261: width = 4; break;
-            case 259: case 262: width = 2; break;
-            case 1031: width = 16; break;
-            case 1024: {
-#else
-            switch (relocation) {
-            case 0: width = 0; break;
-            case 1: case 6: case 7: case 8: case 16: case 17: case 18: case 37: case 38:
-                width = 8; break;
-            case 2: case 10: case 11: width = 4; break;
-            case 12: case 13: width = 2; break;
-            case 14: case 15: width = 1; break;
-            case 36: width = 16; break;
-            case 5: {
-#endif
+            int arm64 = machine == VO4_ELF_AARCH64;
+            if (relocation == (arm64 ? 1024u : 5u)) {
                 uint64_t index = info >> 32;
                 size_t symbol_offset;
                 if (!index || dynamic_symbol_stride != 24 ||
@@ -482,10 +484,27 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
                                         dynamic_symbols + index * 24, 24, &symbol_offset))
                     return 0;
                 width = native_u64(data + symbol_offset + 16);
-                break;
-            }
-            default:
-                return 0;
+            } else if (arm64) {
+                switch (relocation) {
+                case 0: width = 0; break;
+                case 257: case 260: case 1025: case 1026: case 1027: case 1028:
+                case 1029: case 1030: case 1032: width = 8; break;
+                case 258: case 261: width = 4; break;
+                case 259: case 262: width = 2; break;
+                case 1031: width = 16; break;
+                default: return 0;
+                }
+            } else {
+                switch (relocation) {
+                case 0: width = 0; break;
+                case 1: case 6: case 7: case 8: case 16: case 17: case 18: case 37: case 38:
+                    width = 8; break;
+                case 2: case 10: case 11: width = 4; break;
+                case 12: case 13: width = 2; break;
+                case 14: case 15: width = 1; break;
+                case 36: width = 16; break;
+                default: return 0;
+                }
             }
             if (width > UINT64_MAX - address)
                 return 0;
@@ -493,7 +512,7 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
                 address + width <= record_address)
                 continue;
             if (address < record_address || (address - record_address) % 8 || type != 3 ||
-                relocation != (VO4_ELF_ARM64 ? 1027u : 8u) || info >> 32)
+                relocation != (arm64 ? 1027u : 8u) || info >> 32)
                 return 0;
         }
     }
@@ -520,4 +539,9 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
             return 0;
     }
     return 1;
+}
+
+int native_verify_linux_origins(const unsigned char *data, size_t size,
+                                const unsigned char marker[32], size_t count) {
+    return native_verify_linux_origins_for_machine(data, size, marker, count, VO4_ELF_MACHINE);
 }

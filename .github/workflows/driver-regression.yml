@@ -84,3 +84,22 @@ jobs:
             --cc /usr/bin/aarch64-linux-gnu-gcc \
             --qemu /usr/bin/qemu-aarch64 \
             --sysroot /usr/aarch64-linux-gnu
+          python3 tests/harness/run_linux_arm64_tests.py \
+            --cc /usr/bin/aarch64-linux-gnu-gcc \
+            --host-cc /usr/bin/gcc \
+            --qemu /usr/bin/qemu-aarch64 \
+            --sysroot /usr/aarch64-linux-gnu
+
+  linux-arm64-native:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test ARM64 driver and native providers
+        run: python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/gcc
+      - name: Build ARM64 TinyCC
+        run: python3 scripts/build_tinycc.py --output "$RUNNER_TEMP/tiny"
+      - name: Test ARM64 TinyCC source builds
+        run: python3 tests/harness/run_linux_cli_tests.py --tcc "$RUNNER_TEMP/tiny/bin/tcc"

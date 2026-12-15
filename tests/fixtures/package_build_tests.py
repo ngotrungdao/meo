@@ -139,7 +139,8 @@ def main():
         write("lib/src/lib/main.vo4", "module lib; public int64 value() { return 42; }")
         exe = root / "app" / "build" / "app.exe"
         text = success(command("app", "build"), "Application build failed")
-        if not exe.exists() or str(exe) not in text:
+        if not exe.exists() or not any(Path(line).is_file() and os.path.samefile(line, exe)
+                                       for line in text.splitlines()):
             raise RuntimeError(f"Application build did not report its executable: {text}")
         output(exe, "42")
         old = exe.read_bytes()

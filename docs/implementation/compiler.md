@@ -75,9 +75,10 @@ live under the Linux host implementation.
 
 The existing target descriptions identify OS, CPU, ABI, executable image format
 and suffix, and select native-library and object inspection and native executable
-verification where implemented. The host build
-chooses its current target; there is no target selector or cross-compilation
-support yet. Toolchain descriptions centralize C-backend discovery, C standard
+verification where implemented. Linux source and package builds can select
+`linux-x86_64` or `linux-arm64` with `--target`; the compiler's build
+architecture remains the default. Cross-target builds require a separately
+configured matching C backend and sysroot. Toolchain descriptions centralize C-backend discovery, C standard
 selection, executable and header commands, Linux native-link commands, and
 Windows runtime file selection. Future SDK integration still needs design and
 implementation.
