@@ -17,10 +17,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--ndk", type=Path, required=True)
-    parser.add_argument("--adb", type=Path, required=True)
-    parser.add_argument("--serial", required=True)
+    parser.add_argument("--adb", type=Path)
+    parser.add_argument("--serial")
+    parser.add_argument("--compile-only", action="store_true")
     args = parser.parse_args()
-    compiler, ndk, adb = args.compiler.resolve(), args.ndk.resolve(), args.adb.resolve()
+    if not args.compile_only and (not args.adb or not args.serial):
+        parser.error("--adb and --serial are required unless --compile-only is used")
+    compiler, ndk = args.compiler.resolve(), args.ndk.resolve()
     toolchain = ndk / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin"
     clang, readelf, ar = toolchain / "clang", toolchain / "llvm-readelf", toolchain / "llvm-ar"
 
@@ -31,9 +34,6 @@ def main():
             raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
         return result.stdout.strip()
 
-    device = [adb, "-s", args.serial]
-    if run(*device, "shell", "getprop", "ro.product.cpu.abi") != "x86_64":
-        raise RuntimeError("The Android feasibility probe requires an x86_64 emulator")
     remote = "/data/local/tmp/vo4-feasibility-" + uuid.uuid4().hex
     with tempfile.TemporaryDirectory(prefix="vo4-android-feasibility-") as directory:
         root = Path(directory)
@@ -78,6 +78,11 @@ def main():
             run(clang, "--target=x86_64-linux-android35", "-std=c99", generated, "-lm",
                 "-o", root / "x86_64" / name)
 
+        if args.compile_only:
+            return
+        device = [args.adb.resolve(), "-s", args.serial]
+        if run(*device, "shell", "getprop", "ro.product.cpu.abi") != "x86_64":
+            raise RuntimeError("The Android feasibility probe requires an x86_64 emulator")
         run(*device, "shell", "mkdir", remote)
         try:
             run(*device, "push", root / "x86_64" / "program", remote + "/program")
