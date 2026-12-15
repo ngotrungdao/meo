@@ -80,22 +80,28 @@ def main():
                 else:
                     print(f"PASS C {kind} probe: {pair}")
             if platform.system() == "Darwin":
-                library = root / f"libscalar-{index}.dylib"
-                executable = root / f"shared-scalar-{index}"
-                try:
-                    run([provider_cc, "-std=c99", "-shared", "-I", FIXTURES,
-                         FIXTURES / "apple_ffi_smoke.c", "-o", library], root)
-                    print(f"shared scalar provider magic ({pair}): {library.read_bytes()[:4].hex()}")
-                    run([caller_cc, "-std=c99", "-I", FIXTURES,
-                         generated, library, "-o", executable], root)
-                    output = run([executable], root)
-                    if output.strip() != "42":
-                        raise RuntimeError(f"Unexpected shared scalar output: {output!r}")
-                except RuntimeError as error:
-                    failures.append(f"shared scalar {pair}: {error}")
-                    print(f"FAIL shared scalar probe: {pair}")
-                else:
-                    print(f"PASS shared scalar probe: {pair}")
+                for kind, provider_sources, caller_source in (
+                    ("scalar", [FIXTURES / "apple_ffi_smoke.c"], generated),
+                    ("struct", [FIXTURES / "apple_abi_smoke_provider.c",
+                                FIXTURES / "apple_abi_smoke_perturb.c"],
+                     FIXTURES / "apple_abi_smoke_consumer.c"),
+                ):
+                    library = root / f"lib{kind}-{index}.dylib"
+                    executable = root / f"shared-{kind}-{index}"
+                    try:
+                        run([provider_cc, "-std=c99", "-shared", "-I", FIXTURES,
+                             *provider_sources, "-o", library], root)
+                        print(f"shared {kind} provider magic ({pair}): {library.read_bytes()[:4].hex()}")
+                        run([caller_cc, "-std=c99", "-I", FIXTURES,
+                             caller_source, library, "-o", executable], root)
+                        output = run([executable], root)
+                        if kind == "scalar" and output.strip() != "42":
+                            raise RuntimeError(f"Unexpected shared scalar output: {output!r}")
+                    except RuntimeError as error:
+                        failures.append(f"shared {kind} {pair}: {error}")
+                        print(f"FAIL shared {kind} probe: {pair}")
+                    else:
+                        print(f"PASS shared {kind} probe: {pair}")
         if failures:
             raise RuntimeError("C interoperability probes failed:\n" + "\n".join(failures))
 

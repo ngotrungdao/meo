@@ -190,9 +190,20 @@ void measure_bridge(const struct CMeasure *input, struct CMeasure *output) {
 ```
 
 Declare `measure_bridge` in the supplied header and bind it with `c_in` and
-`c_inout`. Compile the bridge with a compiler and settings compatible with the
-native library's ABI, and distribute the resulting native library for each
-target. The bridge must honor the scoped-pointer contract and the called API's
+`c_inout`:
+
+```vo4
+// C header: struct CMeasure { int64_t serial; double fraction; };
+extern "C" struct CMeasure {
+    int64 v_serial as "serial";
+    float64 v_fraction as "fraction";
+}
+extern "C" void measure_bridge(c_in CMeasure v_input, c_inout CMeasure v_output);
+```
+
+Compile the bridge with a compiler and settings compatible with the native
+library's ABI, and distribute the resulting native library for each target.
+The bridge must honor the scoped-pointer contract and the called API's
 ownership rules. This does not enable direct Vo4 struct-by-value calls or fix
 incompatible native object formats; the Vo4 backend must still be able to link
 the bridge. The Linux x86-64 regression tests exercise a GCC-built bridge and
