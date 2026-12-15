@@ -9,19 +9,61 @@ the default is the compiler's build architecture. A matching backend and
 target sysroot are the user's responsibility. See the
 [ARM64 test command](../../README.md#experimental-linux-source-builds).
 
-The primary Vo4 build and executable pipeline target Windows. An experimental
-Linux driver is available, but does not establish full Linux support.
+The primary Vo4 build and executable pipeline target Windows. Experimental
+Linux and macOS drivers do not establish full platform support.
 
 ## macOS TinyCC feasibility probe
 
-The manually dispatched macOS TinyCC feasibility workflow generates C on a
-Linux host, builds TinyCC on a macOS runner, then uses that TinyCC to compile,
-link, and execute the generated code with a C provider. The probe checks the
-output and the current runner's Mach-O architecture. It also checks C struct
-layout and calls across TinyCC and Apple Clang in both directions; this is a C
-compiler ABI test, not Vo4 struct interop. It does not build the Vo4 driver on
-macOS, validate the Apple SDK or iOS, or establish platform support.
-The workflow has not yet been run on macOS.
+The manually dispatched macOS TinyCC feasibility workflow builds TinyCC and
+the experimental source-file compiler on Apple Silicon and Intel runners. It
+tests source builds, module loading, output preservation and allocation-failure
+cleanup, then runs C-only interoperability probes. The driver accepts
+`--emit-c`, source files, and the weak-collection feature flags; packages,
+native declarations and native-library linking are not yet supported.
+Filesystem and process support are not established. Set `VO4_TCC` to the
+backend path, or put `tcc` on `PATH`. Build a separate compiler with:
+
+```sh
+python3 scripts/build.py --tcc /path/to/tcc --output /path/to/vo4c
+```
+
+The driver stages backend output under a safe fixed-prefix `/tmp` directory:
+the tested TinyCC invokes its macOS signing command through a shell without
+quoting the output path. It validates the resulting native Mach-O and copies
+it to a staged destination before publishing it. The source loader and temporary stream helpers
+are reused from the POSIX-compatible Linux implementation. Neither this driver
+nor the C-only probes establish Apple SDK or iOS support.
+
+On macOS 15 Apple Silicon and Intel runners, TinyCC built and ran generated
+Vo4 C with a scalar provider, and its self-compiled C struct probe passed.
+Apple Clang's self-compiled struct probe also passed. Cross-compiler tests
+failed at object linking in both directions: Apple's linker rejected the
+TinyCC object and TinyCC rejected the Clang object. On both architectures, a
+separate scalar probe reproduced this: TinyCC produced ELF objects, while
+Clang produced Mach-O objects. A separate scalar test using Mach-O shared
+libraries passed across TinyCC and Apple Clang in both directions on both
+architectures. On Intel, the shared-library mixed `int64_t`/`double` struct
+probe failed across the two compilers in both directions; both same-compiler
+combinations passed. The same shared struct probe passed all four compiler
+pairings on Apple Silicon. On both architectures, a separate C-only pointer
+bridge around the mixed struct call passed both cross-compiler shared-library
+directions, including aliased pointers. These checks do not establish Vo4 struct
+interop, general shared-library compatibility, or Apple ABI compatibility. The
+initial workflow dispatch was cancelled because its `macos-14` runner was
+no longer supported.
+
+The iOS SDK probe cross-builds an ARM64 iOS reference library with Apple Clang
+and checks its Mach-O platform metadata. On Intel and Apple Silicon macOS, the
+native TinyCC output instead identifies itself as macOS. This is not an iOS
+TinyCC cross-compilation test; no TinyCC iOS link, signing, installation, or
+device execution has been performed.
+
+Next, macOS native linking needs target-aware C header checks and Mach-O shared
+provider/export validation before the driver can accept a dylib. Normal
+dynamic-loader resolution and interposition must be documented separately from
+what can be checked at build time. An iOS target additionally needs verified
+target selection, SDK and Mach-O platform settings, and a supported signing
+and deployment workflow; a successful macOS build is not sufficient.
 
 ## Linux x86-64 C struct ABI probe
 

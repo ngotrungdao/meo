@@ -27,7 +27,11 @@ jobs:
           if-no-files-found: error
   macos-tcc:
     needs: generate
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,6 +43,13 @@ jobs:
           path: ${{ runner.temp }}
       - name: Build native TinyCC
         run: python3 scripts/build_tinycc.py --output "$RUNNER_TEMP/tiny"
+      - name: Build and test the experimental macOS compiler
+        run: |
+          python3 scripts/build.py --tcc "$RUNNER_TEMP/tiny/bin/tcc" --output "$RUNNER_TEMP/vo4c"
+          python3 tests/harness/run_macos_cli_tests.py \
+            --compiler "$RUNNER_TEMP/vo4c" --tcc "$RUNNER_TEMP/tiny/bin/tcc"
+      - name: Inspect iOS SDK and TinyCC target images
+        run: python3 tests/harness/run_ios_sdk_probe.py --tcc "$RUNNER_TEMP/tiny/bin/tcc"
       - name: Compile and run generated C with TinyCC
         run: |
           python3 tests/harness/run_apple_tcc_smoke.py \

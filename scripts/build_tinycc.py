@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -129,9 +130,12 @@ def main(output=None):
             raise RuntimeError(f"TinyCC output parent does not exist: {destination.parent}")
         if destination.exists() or destination.is_symlink():
             raise RuntimeError(f"Refusing to replace existing explicit destination: {destination}")
+    if system == "Darwin" and not re.fullmatch(r"/[A-Za-z0-9._/-]+", str(destination)):
+        raise RuntimeError("macOS TinyCC build output must use a path without spaces or shell metacharacters")
     if not shutil.which("git"):
         raise RuntimeError("Git is required to clone TinyCC")
-    checkout_parent = Path(tempfile.mkdtemp(prefix="vo4-tinycc-source-"))
+    checkout_parent = Path(tempfile.mkdtemp(prefix="vo4-tinycc-source-",
+                                            dir="/tmp" if system == "Darwin" else None))
     source = checkout_parent / "tinycc"
     print(f"TinyCC checkout will be retained at: {source}", flush=True)
     run(["git", "clone", "--depth", "1", REPOSITORY, source], ROOT)

@@ -178,6 +178,37 @@ matching non-null locals; multiple borrows of one local alias. Nullable
 pointers, out-only behavior, nested structures, and additional field types
 remain future work.
 
+For an API that takes or returns a struct by value, a binding author can
+provide a precompiled C bridge that calls that API and exposes only scoped
+pointers to Vo4. For example:
+
+```c
+/* The native API declares struct CMeasure and measure_by_value. */
+void measure_bridge(const struct CMeasure *input, struct CMeasure *output) {
+    *output = measure_by_value(*input);
+}
+```
+
+Declare `measure_bridge` in the supplied header and bind it with `c_in` and
+`c_inout`:
+
+```vo4
+// C header: struct CMeasure { int64_t serial; double fraction; };
+extern "C" struct CMeasure {
+    int64 v_serial as "serial";
+    float64 v_fraction as "fraction";
+}
+extern "C" void measure_bridge(c_in CMeasure v_input, c_inout CMeasure v_output);
+```
+
+Compile the bridge with a compiler and settings compatible with the native
+library's ABI, and distribute the resulting native library for each target.
+The bridge must honor the scoped-pointer contract and the called API's
+ownership rules. This does not enable direct Vo4 struct-by-value calls or fix
+incompatible native object formats; the Vo4 backend must still be able to link
+the bridge. The Linux x86-64 regression tests exercise a GCC-built bridge and
+provider with a TinyCC-built Vo4 caller, including aliased input and output.
+
 **Callback design.** A Vo4 callable is not a C function pointer. Initial
 support requires an explicit signature and an adapter conforming to the target
 C ABI. The callback's registration owns or otherwise tracks its adapter and

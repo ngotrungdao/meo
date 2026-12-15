@@ -58,22 +58,56 @@ def main():
             pairs += [(compiler, reference), (reference, compiler), (reference, reference)]
         failures = []
         for index, (provider_cc, caller_cc) in enumerate(pairs):
-            provider = root / f"abi-provider-{index}.o"
-            executable = root / (f"abi-{index}.exe" if platform.system() == "Windows" else f"abi-{index}")
             pair = f"{provider_cc.name} -> {caller_cc.name}"
-            try:
-                run([provider_cc, "-std=c99", "-I", FIXTURES, "-c",
-                     FIXTURES / "apple_abi_smoke_provider.c", "-o", provider], root)
-                run([caller_cc, "-std=c99", "-I", FIXTURES,
-                     FIXTURES / "apple_abi_smoke_consumer.c", provider, "-o", executable], root)
-                run([executable], root)
-            except RuntimeError as error:
-                failures.append(f"{pair}: {error}")
-                print(f"FAIL C struct ABI: {pair}")
-            else:
-                print(f"PASS C struct layout, pointer aliasing and mixed-size by-value calls: {pair}")
+            for kind, provider_source, caller_source in (
+                ("scalar", FIXTURES / "apple_ffi_smoke.c", generated),
+                ("struct", FIXTURES / "apple_abi_smoke_provider.c", FIXTURES / "apple_abi_smoke_consumer.c"),
+            ):
+                provider = root / f"{kind}-provider-{index}.o"
+                executable = root / (f"{kind}-{index}.exe" if platform.system() == "Windows" else f"{kind}-{index}")
+                try:
+                    run([provider_cc, "-std=c99", "-I", FIXTURES, "-c",
+                         provider_source, "-o", provider], root)
+                    print(f"{kind} provider object magic ({pair}): {provider.read_bytes()[:4].hex()}")
+                    run([caller_cc, "-std=c99", "-I", FIXTURES,
+                         caller_source, provider, "-o", executable], root)
+                    output = run([executable], root)
+                    if kind == "scalar" and output.strip() != "42":
+                        raise RuntimeError(f"Unexpected scalar smoke test output: {output!r}")
+                except RuntimeError as error:
+                    failures.append(f"{kind} {pair}: {error}")
+                    print(f"FAIL C {kind} probe: {pair}")
+                else:
+                    print(f"PASS C {kind} probe: {pair}")
+            if platform.system() == "Darwin":
+                for kind, provider_sources, caller_source in (
+                    ("scalar", [FIXTURES / "apple_ffi_smoke.c"], generated),
+                    ("struct", [FIXTURES / "apple_abi_smoke_provider.c",
+                                FIXTURES / "apple_abi_smoke_perturb.c"],
+                     FIXTURES / "apple_abi_smoke_consumer.c"),
+                    ("bridge", [FIXTURES / "apple_abi_smoke_provider.c",
+                                FIXTURES / "apple_abi_smoke_perturb.c",
+                                FIXTURES / "apple_abi_smoke_bridge.c"],
+                     FIXTURES / "apple_abi_smoke_bridge_consumer.c"),
+                ):
+                    library = root / f"lib{kind}-{index}.dylib"
+                    executable = root / f"shared-{kind}-{index}"
+                    try:
+                        run([provider_cc, "-std=c99", "-shared", "-I", FIXTURES,
+                             *provider_sources, "-o", library], root)
+                        print(f"shared {kind} provider magic ({pair}): {library.read_bytes()[:4].hex()}")
+                        run([caller_cc, "-std=c99", "-I", FIXTURES,
+                             caller_source, library, "-o", executable], root)
+                        output = run([executable], root)
+                        if kind == "scalar" and output.strip() != "42":
+                            raise RuntimeError(f"Unexpected shared scalar output: {output!r}")
+                    except RuntimeError as error:
+                        failures.append(f"shared {kind} {pair}: {error}")
+                        print(f"FAIL shared {kind} probe: {pair}")
+                    else:
+                        print(f"PASS shared {kind} probe: {pair}")
         if failures:
-            raise RuntimeError("C struct ABI probes failed:\n" + "\n".join(failures))
+            raise RuntimeError("C interoperability probes failed:\n" + "\n".join(failures))
 
 
 if __name__ == "__main__":
