@@ -5,7 +5,11 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def main():
@@ -16,7 +20,7 @@ def main():
     compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
     env = dict(os.environ, VO4_TCC=str(tcc))
 
-    with tempfile.TemporaryDirectory(prefix="vo4-macos-cli-") as directory:
+    with tempfile.TemporaryDirectory(prefix="vo4-macos-cli-", dir="/tmp") as directory:
         root = Path(directory)
         project = root / "project café;$(touch injected)"
         app, helper = project / "app", project / "helper"
@@ -38,6 +42,11 @@ def main():
             raise RuntimeError("macOS module executable produced incorrect output")
         if (root / "injected").exists():
             raise RuntimeError("backend interpreted the source path as a shell command")
+        copied_compiler = project / "vo4c"
+        run(sys.executable, ROOT / "scripts" / "build.py", "--tcc", tcc, "--output", copied_compiler)
+        run(copied_compiler, "--emit-c", source, root / "copied.c")
+        if (root / "injected").exists():
+            raise RuntimeError("compiler build interpreted the output path as a shell command")
         binary = executable.read_bytes()
         output = root / "output file.c"
         run(compiler, "--emit-c", source, output)
@@ -65,6 +74,27 @@ def main():
         run(compiler, "--native-lib", "missing", source, status=2, contains="usage:")
         if list(app.glob("*.vo4-*")):
             raise RuntimeError("temporary compiler output was not removed")
+        runtime_c = root / "program.c"
+        run(compiler, "--emit-c", ROOT / "tests" / "fixtures" / "struct_class_field.vo4", runtime_c)
+        probe = root / "runtime-probe"
+        run(tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+            ROOT / "tests" / "fixtures" / "allocation_probe.c", "-lm")
+        for failure in range(1, 65):
+            result = subprocess.run([str(probe), str(failure)], cwd=root, env=env,
+                                    capture_output=True, text=True, timeout=30)
+            if result.returncode == 0 and result.stdout == "6\n7\ntrue\n" and not result.stderr:
+                if failure == 1:
+                    raise RuntimeError("runtime allocation sweep exercised no failures")
+                break
+            errors = ("VO4 object allocation failed", "VO4 embedded object allocation failed",
+                      "VO4 weak handle acquisition failed", "VO4 string allocation failed",
+                      "VO4 exception storage failed")
+            if (result.returncode != 1 or not any(error in result.stderr for error in errors) or
+                "live allocation at exit" in result.stderr or "allocation accounting mismatch" in result.stderr):
+                raise RuntimeError(f"runtime allocation failure {failure} leaked: {result.stderr}")
+        else:
+            raise RuntimeError("runtime allocation sweep exceeded its limit")
+        print(f"PASS runtime cleanup after {failure - 1} allocation failures")
         print("PASS macOS source builds, module loading, output safety, and unsupported native declarations")
 
 
