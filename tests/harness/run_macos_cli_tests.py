@@ -4,6 +4,8 @@
 import argparse
 import os
 from pathlib import Path
+import platform
+import struct
 import subprocess
 import sys
 import tempfile
@@ -67,6 +69,15 @@ def main():
             environment=dict(env, VO4_TCC=str(fake)))
         if executable.read_bytes() != binary:
             raise RuntimeError("invalid backend output replaced existing executable")
+        cpu = {"arm64": 0x0100000C, "x86_64": 0x01000007}[platform.machine().lower()]
+        truncated = struct.pack("<IIII", 0xFEEDFACF, cpu, 0, 2)
+        fake.write_text("#!/bin/sh\nprintf '" +
+                        "".join(f"\\{byte:03o}" for byte in truncated) + "' > \"$3\"\n",
+                        encoding="utf-8")
+        run(compiler, source, status=1, contains="did not produce a native macOS executable",
+            environment=dict(env, VO4_TCC=str(fake)))
+        if executable.read_bytes() != binary:
+            raise RuntimeError("truncated backend output replaced existing executable")
         source.write_text('extern "C" int64 external_function(); void main() {}', encoding="utf-8")
         run(compiler, source, status=1, contains="native interoperability is not yet supported")
         if executable.read_bytes() != binary:

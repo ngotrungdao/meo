@@ -1,6 +1,6 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. It uses TinyCC to produce an executable on Windows and in the experimental Linux workflow.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. It uses TinyCC to produce executables on Windows and in experimental Linux and macOS workflows.
 
 ## Current implementation status
 
@@ -55,6 +55,26 @@ The ASan lane also includes negative self-tests that intentionally duplicate a t
 
 The compiler and its bundled local backend are built under `dist/`. The sample executable is written beside its source.
 To regenerate Unicode case data, run `python .\scripts\generate_unicode_case.py <data-directory>` with the Unicode 16.0.0 UCD files and license.
+
+## Experimental macOS source builds
+
+The initial macOS driver supports source-file builds and local modules, but not
+packages or native interop. Build TinyCC and the compiler into separate paths:
+
+```sh
+python3 scripts/build_tinycc.py --output "$HOME/vo4-macos-tiny"
+tcc="$HOME/vo4-macos-tiny/bin/tcc"
+python3 scripts/build.py --tcc "$tcc" --output /tmp/vo4c-macos
+mkdir -p "$HOME/vo4-macos-test"
+cp tests/fixtures/struct_class_field.vo4 "$HOME/vo4-macos-test/main.vo4"
+VO4_TCC="$tcc" /tmp/vo4c-macos "$HOME/vo4-macos-test/main.vo4"
+"$HOME/vo4-macos-test/main"
+python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc"
+```
+
+The TinyCC builder requires a new output directory and a bootstrap C compiler.
+This does not establish full macOS or iOS support; see
+[platform support](docs/implementation/platform-support.md#macos-tinycc-feasibility-probe).
 
 ## Experimental Linux source builds
 

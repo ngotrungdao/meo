@@ -123,11 +123,21 @@ static int is_native_executable(const char *path) {
 #endif
     const unsigned char magic[4] = {0xcf, 0xfa, 0xed, 0xfe};
     const unsigned char executable[4] = {2, 0, 0, 0};
-    unsigned char header[16];
+    unsigned char header[32];
+    struct stat info;
     FILE *file = fopen(path, "rb");
-    int ok = file && fread(header, 1, sizeof(header), file) == sizeof(header) &&
+    int ok = file && !fstat(fileno(file), &info) && S_ISREG(info.st_mode) &&
+             info.st_size >= (off_t)sizeof(header) &&
+             fread(header, 1, sizeof(header), file) == sizeof(header) &&
              !memcmp(header, magic, 4) && !memcmp(header + 4, cpu, 4) &&
              !memcmp(header + 12, executable, 4);
+    if (ok) {
+        uint32_t count = (uint32_t)header[16] | (uint32_t)header[17] << 8 |
+                         (uint32_t)header[18] << 16 | (uint32_t)header[19] << 24;
+        uint32_t size = (uint32_t)header[20] | (uint32_t)header[21] << 8 |
+                        (uint32_t)header[22] << 16 | (uint32_t)header[23] << 24;
+        ok = count && count <= size / 8 && (uint64_t)size <= (uint64_t)info.st_size - sizeof(header);
+    }
     if (file && fclose(file))
         ok = 0;
     return ok;
