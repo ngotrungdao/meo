@@ -18,7 +18,8 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="vo4-macos-cli-") as directory:
         root = Path(directory)
-        app, helper = root / "project café" / "app", root / "project café" / "helper"
+        project = root / "project café;$(touch injected)"
+        app, helper = project / "app", project / "helper"
         app.mkdir(parents=True)
         helper.mkdir()
         source, generated, executable = app / "main.vo4", app / "main.c", app / "main"
@@ -35,6 +36,8 @@ def main():
         run(compiler, source)
         if run(executable).stdout != "42\n" or not generated.is_file():
             raise RuntimeError("macOS module executable produced incorrect output")
+        if (root / "injected").exists():
+            raise RuntimeError("backend interpreted the source path as a shell command")
         binary = executable.read_bytes()
         output = root / "output file.c"
         run(compiler, "--emit-c", source, output)

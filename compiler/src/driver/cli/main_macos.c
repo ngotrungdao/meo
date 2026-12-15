@@ -138,22 +138,20 @@ static int build_executable(void *context) {
     const char *backend = getenv("VO4_TCC");
     if (!backend || !*backend)
         backend = "tcc";
-    int fd = -1, ok = 0, status;
-    char *path = temporary_path(output->executable, &fd);
-    if (!path)
+    int fd = -1, ok = 0, status, created = 0;
+    char directory[] = "/tmp/vo4-macos-XXXXXX";
+    char built[sizeof(directory) + sizeof("/executable")];
+    char *path = NULL;
+    FILE *input = NULL, *destination = NULL;
+    if (!mkdtemp(directory))
         goto cleanup;
-    if (fchmod(fd, output_mode(0777))) {
-        if (close(fd))
-            fputs("could not close temporary executable\n", stderr);
-        goto cleanup;
-    }
-    if (close(fd))
-        goto cleanup;
+    created = 1;
+    snprintf(built, sizeof(built), "%s/executable", directory);
     pid_t child = fork();
     if (child < 0)
         goto cleanup;
     if (!child) {
-        execlp(backend, backend, "-std=c99", "-o", path, output->destination, "-lm", (char *)NULL);
+        execlp(backend, backend, "-std=c99", "-o", built, output->destination, "-lm", (char *)NULL);
         fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }
@@ -163,18 +161,68 @@ static int build_executable(void *context) {
     } while (waited < 0 && errno == EINTR);
     if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status))
         goto cleanup;
-    if (!is_native_executable(path)) {
+    if (!is_native_executable(built)) {
         fputs("C backend did not produce a native macOS executable\n", stderr);
         goto cleanup;
     }
+    input = fopen(built, "rb");
+    path = temporary_path(output->executable, &fd);
+    if (!input || !path)
+        goto cleanup;
+    destination = fdopen(fd, "wb");
+    if (!destination)
+        goto cleanup;
+    fd = -1;
+    char buffer[8192];
+    size_t count;
+    int copied = 1;
+    while ((count = fread(buffer, 1, sizeof(buffer), input)) != 0)
+        if (fwrite(buffer, 1, count, destination) != count) {
+            copied = 0;
+            break;
+        }
+    if (!copied || ferror(input) || ferror(destination) || fflush(destination) ||
+        fchmod(fileno(destination), output_mode(0777)))
+        goto cleanup;
+    if (fclose(destination)) {
+        destination = NULL;
+        goto cleanup;
+    }
+    destination = NULL;
+    if (fclose(input)) {
+        input = NULL;
+        goto cleanup;
+    }
+    input = NULL;
+    if (!remove_temporary(built))
+        goto cleanup;
+    if (rmdir(directory)) {
+        fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
+        goto cleanup;
+    }
+    created = 0;
     if (rename(path, output->executable))
         goto cleanup;
     ok = 1;
 cleanup:
+    if (destination && fclose(destination))
+        ok = 0;
+    if (input && fclose(input))
+        ok = 0;
+    if (fd >= 0 && close(fd))
+        ok = 0;
     if (path) {
         if (!ok && !remove_temporary(path))
             ok = 0;
         free(path);
+    }
+    if (created) {
+        if (!remove_temporary(built))
+            ok = 0;
+        if (rmdir(directory)) {
+            fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
+            ok = 0;
+        }
     }
     if (!ok)
         fputs("TinyCC failed to build the executable; generated C was retained\n", stderr);
