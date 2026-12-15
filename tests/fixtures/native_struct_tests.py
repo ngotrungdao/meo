@@ -15,18 +15,26 @@ extern "C" struct CPoint {
     c_int v_x as "x";
     int64 v_y as "y";
 }
+extern "C" struct CMeasure {
+    int64 v_serial as "serial";
+    float64 v_fraction as "fraction";
+}
 extern "C" c_int point_read(c_in CPoint v_point);
 extern "C" void point_update(c_inout CPoint v_point, c_in CPoint v_alias);
 extern "C" c_int point_increment(c_inout CPoint v_point);
 extern "C" c_int point_order(c_in CPoint v_point, c_int v_number);
+extern "C" void measure_bridge(c_in CMeasure v_input, c_inout CMeasure v_output);
 """
 HEADER = """\
 #include <stdint.h>
 struct CPoint { int x; int64_t y; };
+struct CMeasure { int64_t serial; double fraction; };
 int point_read(const struct CPoint *);
 void point_update(struct CPoint *, const struct CPoint *);
 int point_increment(struct CPoint *);
 int point_order(const struct CPoint *, int);
+struct CMeasure measure_by_value(struct CMeasure);
+void measure_bridge(const struct CMeasure *, struct CMeasure *);
 """
 PROVIDER = """\
 #include "api.h"
@@ -37,6 +45,17 @@ void point_update(struct CPoint *point, const struct CPoint *alias) {
 }
 int point_increment(struct CPoint *point) { return ++point->x; }
 int point_order(const struct CPoint *point, int number) { return point->x + number; }
+struct CMeasure measure_by_value(struct CMeasure value) {
+    value.serial += 3;
+    value.fraction += 0.5;
+    return value;
+}
+"""
+BRIDGE = """\
+#include "api.h"
+void measure_bridge(const struct CMeasure *input, struct CMeasure *output) {
+    *output = measure_by_value(*input);
+}
 """
 
 
@@ -54,6 +73,7 @@ def main():
         header_dir.mkdir()
         source, header, generated = root / "program.vo4", header_dir / "api.h", root / "program.c"
         provider, obj, archive = root / "provider.c", root / "provider.o", root / "provider.a"
+        bridge, bridge_obj = root / "bridge.c", root / "bridge.o"
         executable = root / ("program.exe" if os.name == "nt" else "program")
         env = dict(os.environ, VO4_TCC=str(cc), TMPDIR=str(root), TMP=str(root), TEMP=str(root))
 
@@ -71,6 +91,7 @@ def main():
 
         header.write_text(HEADER, encoding="utf-8")
         provider.write_text(PROVIDER, encoding="utf-8")
+        bridge.write_text(BRIDGE, encoding="utf-8")
         source.write_text(DECLARATIONS + """\
 void main() {
     CPoint v_point = CPoint(40, 100);
@@ -85,21 +106,28 @@ void main() {
     print(v_point == CPoint(-6, 42));
     CPoint v_default;
     print(v_default == CPoint(0, 0));
+    CMeasure v_measure = CMeasure(100, 1.0);
+    CMeasure v_result;
+    unsafe { measure_bridge(v_measure, v_result); }
+    print(v_result == CMeasure(103, 1.5));
+    unsafe { measure_bridge(v_measure, v_measure); }
+    print(v_measure == CMeasure(103, 1.5));
 }
 """, encoding="utf-8")
         run(compiler, "--emit-c", "--c-header", header, source, generated)
         run(provider_cc, "-std=c99", "-I", header_dir, "-c", "-o", obj, provider)
-        command = [cc, "-std=c99", "-I", root, "-o", executable, generated, obj]
+        run(provider_cc, "-std=c99", "-I", header_dir, "-c", "-o", bridge_obj, bridge)
+        command = [cc, "-std=c99", "-I", root, "-o", executable, generated, obj, bridge_obj]
         if os.name != "nt":
             command.append("-lm")
         run(*command)
-        expected = "42\n42\n-7\n-12\ntrue\ntrue"
+        expected = "42\n42\n-7\n-12\ntrue\ntrue\ntrue\ntrue"
         if run(executable).strip() != expected:
             raise RuntimeError("native struct mutation or aliasing produced the wrong result")
         archiver = [cc, "-ar"] if os.name == "nt" else [shutil.which("ar")]
         if not archiver[0]:
             raise RuntimeError("ar is required for native struct executable tests")
-        run(*archiver, "rcs", archive, obj)
+        run(*archiver, "rcs", archive, obj, bridge_obj)
         run(compiler, "--c-header", header, "--native-lib", archive, source)
         if run(executable).strip() != expected:
             raise RuntimeError("native struct source build produced the wrong result")
