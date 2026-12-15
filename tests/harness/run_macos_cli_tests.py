@@ -47,6 +47,8 @@ def main():
         copied_compiler = project / "vo4c"
         run(sys.executable, ROOT / "scripts" / "build.py", "--tcc", tcc, "--output", copied_compiler)
         run(copied_compiler, "--emit-c", source, root / "copied.c")
+        run(sys.executable, ROOT / "scripts" / "build_tinycc.py", "--output", project / "tiny",
+            status=1, contains="must use a path without spaces or shell metacharacters")
         if (root / "injected").exists():
             raise RuntimeError("compiler build interpreted the output path as a shell command")
         binary = executable.read_bytes()

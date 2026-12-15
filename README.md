@@ -73,6 +73,8 @@ python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/vo4c-macos --tcc "$
 ```
 
 The TinyCC builder requires a new output directory and a bootstrap C compiler.
+On macOS its output path must not contain spaces or shell metacharacters; this
+protects the build from the current TinyCC signing command.
 This does not establish full macOS or iOS support; see
 [platform support](docs/implementation/platform-support.md#macos-tinycc-feasibility-probe).
 
