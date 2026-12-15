@@ -53,7 +53,7 @@ def main():
         witness_probe = root / "witness-probe"
         run(tcc, "-std=c99", "-I", driver, "-o", witness_probe,
             ROOT / "tests" / "fixtures" / "linux_native_witness_probe.c",
-            driver / "native" / "elf-x64" / "native_linux_origin.c")
+            driver / "native" / "elf64" / "native_linux_origin.c")
         run(witness_probe)
 
         good = make_archive("good", "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n")
@@ -90,9 +90,9 @@ def main():
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
         run(tcc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_library_probe.c",
-            ROOT / "compiler" / "src" / "driver" / "target" / "linux_x64.c",
-            ROOT / "compiler" / "src" / "driver" / "native" / "elf-x64" / "native_linux_origin.c",
-            ROOT / "compiler" / "src" / "driver" / "native" / "elf-x64" / "native_header_object.c")
+            ROOT / "compiler" / "src" / "driver" / "target" / "linux.c",
+            ROOT / "compiler" / "src" / "driver" / "native" / "elf64" / "native_linux_origin.c",
+            ROOT / "compiler" / "src" / "driver" / "native" / "elf64" / "native_header_object.c")
         succeeded, attempts = map(int, run(probe, good, 0, "none").stdout.split())
         if not succeeded or not attempts:
             raise RuntimeError("Library allocation probe did not exercise a successful validation")
@@ -170,11 +170,11 @@ def main():
         run(tcc, "-std=c99", "-I", driver, "-o", snapshot_probe,
             ROOT / "tests" / "fixtures" / "linux_native_snapshot_probe.c",
             driver / "host" / "linux" / "native_linux_libraries.c",
-            driver / "native" / "elf-x64" / "native_linux_shared.c",
+            driver / "native" / "elf64" / "native_linux_shared.c",
             driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c",
-            driver / "native" / "elf-x64" / "native_elf_object.c", driver / "target" / "linux_x64.c",
-            driver / "native" / "elf-x64" / "native_linux_origin.c",
-            driver / "native" / "elf-x64" / "native_header_object.c")
+            driver / "native" / "elf64" / "native_elf_object.c", driver / "target" / "linux.c",
+            driver / "native" / "elf64" / "native_linux_origin.c",
+            driver / "native" / "elf64" / "native_header_object.c")
         caller, linked = root / "snapshot-caller.c", root / "snapshot-linked"
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\nint other(void);\n"
                           "int main(void) { return add(21, 21) != 42 || other() != 1; }\n",
@@ -221,25 +221,25 @@ def main():
         run(tcc, "-std=c99", "-I", driver, "-o", link_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_probe.c",
             driver / "host" / "linux" / "native_linux_link.c",
-            driver / "native" / "elf-x64" / "native_linux_origin.c",
+            driver / "native" / "elf64" / "native_linux_origin.c",
             driver / "host" / "linux" / "native_linux_libraries.c",
-            driver / "native" / "elf-x64" / "native_linux_shared.c",
+            driver / "native" / "elf64" / "native_linux_shared.c",
             driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c",
-            driver / "native" / "elf-x64" / "native_elf_object.c",
-            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux_x64.c",
-            driver / "native" / "elf-x64" / "native_header_object.c")
+            driver / "native" / "elf64" / "native_elf_object.c",
+            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux.c",
+            driver / "native" / "elf64" / "native_header_object.c")
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
                           "int main(void) { return add(21, 21) != 42; }\n", encoding="utf-8")
         failure_probe = root / "link-failure-probe"
         run(tcc, "-std=c99", *flags, "-I", driver, "-o", failure_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_failure_probe.c",
-            driver / "native" / "elf-x64" / "native_linux_origin.c",
+            driver / "native" / "elf64" / "native_linux_origin.c",
             driver / "host" / "linux" / "native_linux_libraries.c",
-            driver / "native" / "elf-x64" / "native_linux_shared.c",
+            driver / "native" / "elf64" / "native_linux_shared.c",
             driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c",
-            driver / "native" / "elf-x64" / "native_elf_object.c",
-            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux_x64.c",
-            driver / "native" / "elf-x64" / "native_header_object.c")
+            driver / "native" / "elf64" / "native_elf_object.c",
+            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux.c",
+            driver / "native" / "elf64" / "native_header_object.c")
         counts = list(map(int, run(failure_probe, caller, good, linked, "none", 0).stdout.split()))
         if counts[0] != 1 or len(counts) != 7 or not all(counts[1:]):
             raise RuntimeError(f"Native link failure probe did not exercise its paths: {counts}")

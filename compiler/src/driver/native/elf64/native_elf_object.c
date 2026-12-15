@@ -1,4 +1,5 @@
 #include "native_elf_object.h"
+#include "native_elf_machine.h"
 #include <string.h>
 
 static int indexed(const NativeArchiveIndex *index, size_t count, const char *name, size_t member) {
@@ -15,7 +16,7 @@ int native_inspect_elf_object(const unsigned char *data, size_t size, size_t mem
                        const NativeArchiveIndex *index, size_t index_count, NativeSymbol *symbols,
                        int runtime_check) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
-        native_u16(data + 16) != 1 || native_u16(data + 18) != 62)
+        native_u16(data + 16) != 1 || native_u16(data + 18) != VO4_ELF_MACHINE)
         return 0;
     uint64_t table = native_u64(data + 40);
     uint16_t stride = native_u16(data + 58), count = native_u16(data + 60);

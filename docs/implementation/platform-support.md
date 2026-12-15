@@ -1,5 +1,12 @@
 # Platform support
 
+Experimental Linux ARM64 builds have been exercised with GCC under QEMU
+user-mode emulation, including source and package builds, ARM64 native static
+and shared providers, loader interposition, and injected cleanup failures.
+Physical hardware and ARM64 TinyCC have not yet been validated. The target is
+selected by the compiler's build architecture; cross-target selection is not
+implemented. See the [ARM64 test command](../../README.md#experimental-linux-source-builds).
+
 The primary Vo4 build and executable pipeline target Windows. An experimental
 Linux driver is available, but does not establish full Linux support.
 

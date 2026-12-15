@@ -31,6 +31,9 @@ typedef struct {
     NativeValidation *native;
 } WindowsSourceOutput;
 
+int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t **headers, size_t header_count,
+                           const wchar_t **libraries, size_t library_count, const wchar_t *destination,
+                           int emit_only, unsigned disabled_features);
 int driver_has_extension(const wchar_t *path, const wchar_t *extension);
 char *driver_read_source(const wchar_t *path);
 char *driver_utf8_path(const wchar_t *path);

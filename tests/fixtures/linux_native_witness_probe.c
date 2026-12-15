@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "native/elf-x64/native_linux_origin.h"
+#include "native/elf64/native_linux_origin.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>

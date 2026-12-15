@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
 #include "host/linux/native_linux_libraries.h"
-#include "native/elf-x64/native_linux_origin.h"
+#include "native/elf64/native_linux_origin.h"
 #include "target/target.h"
 #include <errno.h>
 #include <fcntl.h>

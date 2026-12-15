@@ -64,8 +64,8 @@ static void probe_free(void *pointer) {
 #define free probe_free
 #include "common/native_symbols.c"
 #include "native/archive/native_archive.c"
-#include "native/elf-x64/native_elf_object.c"
-#include "native/elf-x64/native_linux_shared.c"
+#include "native/elf64/native_elf_object.c"
+#include "native/elf64/native_linux_shared.c"
 #undef free
 #undef calloc
 #undef realloc

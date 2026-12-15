@@ -3,38 +3,18 @@
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdint.h>
 #include <string.h>
 #include <wchar.h>
 #include "../host/windows/driver_internal.h"
-#include "../host/windows/driver_windows_temp.h"
-#include "../host/windows/native_headers.h"
-#include "../host/windows/native_libraries.h"
 #include "../common/package_build.h"
-#include "../common/source_build.h"
-#include "../target/target.h"
-
-static wchar_t *with_extension(const wchar_t *path, const wchar_t *extension) {
-    size_t base = wcslen(path) - 4;
-    wchar_t *result = malloc((base + wcslen(extension) + 1) * sizeof(*result));
-    if (result) {
-        memcpy(result, path, base * sizeof(*result));
-        wcscpy(result + base, extension);
-    }
-    return result;
-}
 
 static int compile_file(int argc, wchar_t **argv) {
     int emit_only = 0;
     unsigned disabled_features = 0;
     int status = 1;
     int source_count = 0, header_count = 0, library_count = 0;
-    wchar_t *c_path = NULL, *exe_path = NULL;
     const wchar_t *destination = NULL;
     const wchar_t **inputs = NULL, **headers = NULL, **libraries = NULL;
-    Vo4Source *sources = NULL;
-    ProjectSources project = {0};
-    WindowsSourceFiles files = {0};
     inputs = calloc((size_t)argc, sizeof(*inputs));
     headers = calloc((size_t)argc, sizeof(*headers));
     libraries = calloc((size_t)argc, sizeof(*libraries));
@@ -66,35 +46,9 @@ static int compile_file(int argc, wchar_t **argv) {
     for (int i = 0; i < source_count; ++i)
         if (!driver_has_extension(inputs[i], L".vo4"))
             goto usage;
-    if (!driver_prepare_sources(inputs, (size_t)source_count, &sources, &project))
-        goto cleanup;
-    c_path = with_extension(inputs[0], L".c");
-    exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix_wide);
-    int files_open = driver_windows_open_source_files(&files);
-    if (!destination)
-        destination = c_path;
-    if (!files_open || !destination || (!emit_only && !exe_path)) {
-        fprintf(stderr, "%s: could not prepare compiler output\n", sources[0].path);
-    } else {
-        NativeValidation native = {files.generated_path, headers, (size_t)header_count,
-                                   libraries, (size_t)library_count, emit_only, NULL};
-        WindowsSourceOutput output = {destination, exe_path, &native};
-        Vo4SourceBuild build = {sources, (size_t)source_count, files.generated, files.declarations, files.symbols,
-                                emit_only, disabled_features, driver_load_project_module, &project,
-                                driver_validate_native_output, &native, driver_save_source_output,
-                                driver_link_source_output, &output};
-        if (driver_run_source_build(&build))
-            status = 0;
-        vo4_release_native_snapshots(native.snapshots);
-    }
+    status = driver_compile_sources(inputs, (size_t)source_count, headers, (size_t)header_count,
+                                    libraries, (size_t)library_count, destination, emit_only, disabled_features);
 cleanup:
-    if (!driver_windows_close_source_files(&files))
-        status = 1;
-    if (sources)
-        driver_release_sources(sources, (size_t)source_count);
-    driver_release_project_sources(&project);
-    free(c_path);
-    free(exe_path);
     free(inputs);
     free(headers);
     free(libraries);

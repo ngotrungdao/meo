@@ -2,6 +2,7 @@
 #include "driver_linux_backend.h"
 #include "native_linux_link.h"
 #include "../../toolchain/tcc_linux.h"
+#include "../../target/target.h"
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -33,6 +34,20 @@ static mode_t output_mode(mode_t desired) {
     mode_t mask = umask(0);
     umask(mask);
     return desired & ~mask;
+}
+
+static int matches_arm64_executable(const char *path) {
+    unsigned char header[20];
+    FILE *file = fopen(path, "rb");
+    if (!file)
+        return 0;
+    int ok = fread(header, 1, sizeof(header), file) == sizeof(header) &&
+             !memcmp(header, "\177ELF", 4) && header[4] == 2 && header[5] == 1 &&
+             (native_u16(header + 16) == 2 || native_u16(header + 16) == 3) &&
+             native_u16(header + 18) == 183;
+    if (fclose(file))
+        ok = 0;
+    return ok;
 }
 
 int driver_linux_save_source_output(void *context, FILE *generated) {
@@ -112,6 +127,10 @@ int driver_linux_build_executable(const char *source, const char *destination) {
     struct stat info;
     if (stat(path, &info) || !S_ISREG(info.st_mode) || !info.st_size) {
         fputs("TinyCC did not produce an executable\n", stderr);
+        goto cleanup;
+    }
+    if (vo4_current_target()->architecture == VO4_TARGET_ARM64 && !matches_arm64_executable(path)) {
+        fputs("C backend did not produce a Linux ARM64 executable\n", stderr);
         goto cleanup;
     }
     if (rename(path, destination))

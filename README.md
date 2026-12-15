@@ -105,8 +105,25 @@ vo4c --c-header example.h --native-lib ./libexample.so main.vo4
 LD_LIBRARY_PATH="$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./main
 ```
 
-GCC and TinyCC are tested backends. Git dependencies and targeted updates remain
-unsupported. Failed builds preserve the previous executable.
+GCC and TinyCC are tested backends on x86-64. An experimental Linux ARM64
+driver is also tested with GCC under QEMU: it supports source and local package
+builds, ARM64 static archives and shared libraries. On an ARM64 Linux host,
+build with `python3 scripts/build.py --tcc /usr/bin/gcc --output /tmp/vo4c-arm64`
+and set `VO4_TCC=/usr/bin/gcc` when invoking it. The selected backend must
+produce ARM64 executables. TinyCC on ARM64 and physical ARM64 hardware have not
+yet been validated. There is no cross-target selector; the driver targets the
+architecture for which it was built.
+
+On an x86-64 Linux host with an ARM64 GCC cross-compiler, ARM64 sysroot and
+QEMU user-mode emulator installed, run the ARM64 regression tests with:
+
+```sh
+python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/aarch64-linux-gnu-gcc \
+  --qemu /usr/bin/qemu-aarch64 --sysroot /usr/aarch64-linux-gnu
+```
+
+Git dependencies and targeted updates remain unsupported. Failed builds
+preserve the previous executable.
 This limited workflow is not a general Linux support claim; see
 [platform support](docs/implementation/platform-support.md).
 

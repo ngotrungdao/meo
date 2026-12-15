@@ -1,0 +1,63 @@
+#include "driver_internal.h"
+#include "driver_windows_temp.h"
+#include "../../common/source_build.h"
+#include "../../target/target.h"
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+static wchar_t *with_extension(const wchar_t *path, const char *extension) {
+    size_t base = wcslen(path) - 4;
+    int suffix = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, extension, -1, NULL, 0);
+    if (!suffix || base > SIZE_MAX / sizeof(wchar_t) - (size_t)suffix)
+        return NULL;
+    wchar_t *result = malloc((base + (size_t)suffix) * sizeof(*result));
+    if (result) {
+        memcpy(result, path, base * sizeof(*result));
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, extension, -1, result + base, suffix)) {
+            free(result);
+            return NULL;
+        }
+    }
+    return result;
+}
+
+int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t **headers, size_t header_count,
+                           const wchar_t **libraries, size_t library_count, const wchar_t *destination,
+                           int emit_only, unsigned disabled_features) {
+    int status = 1;
+    wchar_t *c_path = NULL, *exe_path = NULL;
+    Vo4Source *sources = NULL;
+    ProjectSources project = {0};
+    WindowsSourceFiles files = {0};
+    if (!driver_prepare_sources(inputs, count, &sources, &project))
+        goto cleanup;
+    c_path = with_extension(inputs[0], ".c");
+    exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix);
+    int files_open = driver_windows_open_source_files(&files);
+    if (!destination)
+        destination = c_path;
+    if (!files_open || !destination || (!emit_only && !exe_path)) {
+        fprintf(stderr, "%s: could not prepare compiler output\n", sources[0].path);
+    } else {
+        NativeValidation native = {files.generated_path, headers, header_count,
+                                   libraries, library_count, emit_only, NULL};
+        WindowsSourceOutput output = {destination, exe_path, &native};
+        Vo4SourceBuild build = {sources, count, files.generated, files.declarations, files.symbols,
+                                emit_only, disabled_features, driver_load_project_module, &project,
+                                driver_validate_native_output, &native, driver_save_source_output,
+                                driver_link_source_output, &output};
+        if (driver_run_source_build(&build))
+            status = 0;
+        vo4_release_native_snapshots(native.snapshots);
+    }
+cleanup:
+    if (!driver_windows_close_source_files(&files))
+        status = 1;
+    if (sources)
+        driver_release_sources(sources, count);
+    driver_release_project_sources(&project);
+    free(c_path);
+    free(exe_path);
+    return status;
+}

@@ -41,11 +41,11 @@ driver/
   host/
     windows/           Windows filesystem, processes, and build integration
     linux/             Linux filesystem, processes, and build integration
-  target/              Existing Windows/Linux x86-64 target descriptions
+  target/              Windows x86-64 and Linux x86-64/ARM64 target descriptions
   toolchain/           Host C-backend discovery and command construction
   native/
     archive/           Archive inspection
-    elf-x64/           Current x86-64 ELF inspection and verification
+    elf64/             ELF64 inspection and verification
     pe-x64/            Current x86-64 PE inspection and verification
 ```
 
@@ -56,10 +56,10 @@ target are separate choices; for example, an embedded target may have no OS or
 dynamic loader and may require its board SDK.
 
 This is an incremental reorganization, not a finished portability abstraction.
-The CLI still contains platform-specific argument and output orchestration,
-while source loading and path handling reside in the host implementations.
-The archive parser delegates member inspection to the target; both existing
-targets select x86-64 ELF archive members. PE parsing is host-independent;
+The CLI retains platform-specific argument handling, while source build
+orchestration, loading, and path handling reside in the host implementations.
+The archive parser delegates member inspection to the target; the existing
+targets select ELF64 members matching their architecture. PE parsing is host-independent;
 Windows performs DLL provider-name matching using its native path and encoding
 APIs. Shared package code uses host-native path types: Windows keeps wide
 paths and Linux keeps validated UTF-8 paths. Extract shared
@@ -86,8 +86,8 @@ implementation.
 
 1. Preserve existing behavior with Windows/Linux regression and cleanup tests.
 2. Extract host operations, retaining Windows Unicode-path handling. Source
-   loading, paths, filesystem and process operations are host-specific;
-   CLI entry points retain platform-specific argument and output orchestration.
+   builds, loading, paths, filesystem and process operations are host-specific;
+   CLI entry points retain platform-specific argument handling.
 3. Share the duplicated build orchestration. **In progress:** graph preparation
    and source and package compilation sequencing are shared; host-specific
    locking, staging, linking execution, and publication remain.
@@ -103,7 +103,8 @@ implementation.
    provider-name matching to the host. Native-link orchestration remains in
    the Linux host linking flow.
 6. Add new targets one at a time, with their SDK, runtime profile, and hardware
-   or emulator tests. **Deferred** until the existing-target refactor is ready.
+   or emulator tests. Experimental Linux ARM64 is tested under QEMU with GCC;
+   hardware testing and the other future targets remain.
 
 ## 15. Compiler, runtime and tooling decisions
 

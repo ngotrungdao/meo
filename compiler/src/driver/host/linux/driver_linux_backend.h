@@ -11,6 +11,9 @@ typedef struct {
     LinuxNativeValidation *native;
 } LinuxSourceOutput;
 
+int driver_linux_compile_sources(const char **inputs, size_t count, const char **headers, size_t header_count,
+                                 const char **libraries, size_t library_count, const char *destination,
+                                 int emit_only, unsigned disabled_features);
 int driver_linux_save_generated(FILE *generated, const char *destination);
 int driver_linux_build_executable(const char *source, const char *destination);
 int driver_linux_build_native_executable(const char *source, const char *destination, FILE **symbols,

@@ -69,11 +69,11 @@ def main():
         driver = ROOT / "compiler" / "src" / "driver"
         run(tcc, "-std=c99", "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_header_probe.c",
-            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux_x64.c",
+            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux.c",
             driver / "native" / "archive" / "native_archive.c",
-            driver / "native" / "elf-x64" / "native_elf_object.c",
-            driver / "native" / "elf-x64" / "native_linux_origin.c",
-            driver / "native" / "elf-x64" / "native_linux_shared.c")
+            driver / "native" / "elf64" / "native_elf_object.c",
+            driver / "native" / "elf64" / "native_linux_origin.c",
+            driver / "native" / "elf64" / "native_linux_shared.c")
         succeeded, attempts = map(int, run(probe, header, 0).stdout.split())
         if not succeeded or not attempts:
             raise RuntimeError("Header allocation probe did not exercise a successful validation")

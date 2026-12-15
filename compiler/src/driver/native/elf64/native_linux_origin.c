@@ -1,4 +1,5 @@
 #include "native_linux_origin.h"
+#include "native_elf_machine.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +23,9 @@ int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, co
             ok = 0;
         if (!witness && !strncmp(symbol->name, "__builtin_", 10) &&
             fprintf(output, ".text\n.globl %swrap_%zu\n.hidden %swrap_%zu\n"
-                            "%swrap_%zu:\njmp %s\n.data\n",
-                    prefix, index, prefix, index, prefix, index, symbol->name) < 0)
+                            "%swrap_%zu:\n%s %s\n.data\n",
+                    prefix, index, prefix, index, prefix, index,
+                    VO4_ELF_ARM64 ? "b" : "jmp", symbol->name) < 0)
             ok = 0;
     }
     if (witness) {
@@ -79,7 +81,7 @@ int native_verify_linux_needed(const unsigned char *data, size_t size,
     if (!data || (count && !required) || size < 64 || memcmp(data, "\177ELF", 4) ||
         data[4] != 2 || data[5] != 1 || data[6] != 1 ||
         (native_u16(data + 16) != 2 && native_u16(data + 16) != 3) ||
-        native_u16(data + 18) != 62 || native_u32(data + 20) != 1 ||
+        native_u16(data + 18) != VO4_ELF_MACHINE || native_u32(data + 20) != 1 ||
         native_u16(data + 52) < 64)
         return 0;
     for (size_t i = 0; i < count; ++i) {
@@ -193,7 +195,7 @@ int native_mark_linux_origins(const unsigned char *data, size_t size,
     *result = NULL;
     *result_size = 0;
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
-        data[6] != 1 || native_u16(data + 16) != 1 || native_u16(data + 18) != 62 ||
+        data[6] != 1 || native_u16(data + 16) != 1 || native_u16(data + 18) != VO4_ELF_MACHINE ||
         native_u32(data + 20) != 1 || native_u16(data + 52) < 64)
         goto cleanup;
     uint64_t table = native_u64(data + 40);
@@ -321,7 +323,7 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
                                 const unsigned char marker[32], size_t count) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 || data[6] != 1 ||
         (native_u16(data + 16) != 2 && native_u16(data + 16) != 3) ||
-        native_u16(data + 18) != 62 || native_u32(data + 20) != 1 ||
+        native_u16(data + 18) != VO4_ELF_MACHINE || native_u32(data + 20) != 1 ||
         native_u16(data + 52) < 64 || count > (SIZE_MAX - 64) / 16)
         return 0;
     uint16_t type = native_u16(data + 16);
@@ -451,6 +453,17 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
             uint64_t address = native_u64(entry), info = native_u64(entry + 8);
             uint32_t relocation = (uint32_t)info;
             uint64_t width;
+#if VO4_ELF_ARM64
+            switch (relocation) {
+            case 0: width = 0; break;
+            case 257: case 260: case 1025: case 1026: case 1027: case 1028:
+            case 1029: case 1030: case 1032:
+                width = 8; break;
+            case 258: case 261: width = 4; break;
+            case 259: case 262: width = 2; break;
+            case 1031: width = 16; break;
+            case 1024: {
+#else
             switch (relocation) {
             case 0: width = 0; break;
             case 1: case 6: case 7: case 8: case 16: case 17: case 18: case 37: case 38:
@@ -460,6 +473,7 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
             case 14: case 15: width = 1; break;
             case 36: width = 16; break;
             case 5: {
+#endif
                 uint64_t index = info >> 32;
                 size_t symbol_offset;
                 if (!index || dynamic_symbol_stride != 24 ||
@@ -479,7 +493,7 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
                 address + width <= record_address)
                 continue;
             if (address < record_address || (address - record_address) % 8 || type != 3 ||
-                relocation != 8 || info >> 32)
+                relocation != (VO4_ELF_ARM64 ? 1027u : 8u) || info >> 32)
                 return 0;
         }
     }

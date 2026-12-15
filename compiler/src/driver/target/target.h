@@ -2,7 +2,6 @@
 #define VO4_DRIVER_TARGET_H
 
 #include "../common/native_internal.h"
-#include <wchar.h>
 
 typedef struct {
     int dynamic;
@@ -16,12 +15,14 @@ typedef enum {
 } Vo4TargetOS;
 
 typedef enum {
-    VO4_TARGET_X86_64
+    VO4_TARGET_X86_64,
+    VO4_TARGET_ARM64
 } Vo4TargetArchitecture;
 
 typedef enum {
     VO4_ABI_WINDOWS_X64,
-    VO4_ABI_SYSV_X86_64
+    VO4_ABI_SYSV_X86_64,
+    VO4_ABI_AAPCS64
 } Vo4TargetABI;
 
 typedef enum {
@@ -42,7 +43,6 @@ typedef struct {
     Vo4TargetImageFormat image_format;
     const char *description;
     const char *executable_suffix;
-    const wchar_t *executable_suffix_wide;
     int (*inspect_library)(const unsigned char *, size_t, NativeSymbol *, Vo4NativeLibraryInfo *);
     int (*inspect_object)(const unsigned char *, size_t, NativeSymbol *, Vo4TargetObjectPurpose);
     int (*inspect_runtime_archive)(const unsigned char *, size_t, NativeSymbol *);

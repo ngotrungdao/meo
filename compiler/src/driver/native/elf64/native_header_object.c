@@ -1,10 +1,11 @@
 #include <string.h>
 #include "../../common/native_internal.h"
+#include "native_elf_machine.h"
 
 int native_inspect_header_object(const unsigned char *data, size_t size,
                                  NativeSymbol *symbols, int allow_notype) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
-        native_u16(data + 16) != 1 || native_u16(data + 18) != 62)
+        native_u16(data + 16) != 1 || native_u16(data + 18) != VO4_ELF_MACHINE)
         return 0;
     uint64_t table = native_u64(data + 40);
     uint16_t entry_size = native_u16(data + 58), section_count = native_u16(data + 60);

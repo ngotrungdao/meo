@@ -127,9 +127,9 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
                 p->manifest_path);
         goto cleanup;
     }
-    const wchar_t *suffix = vo4_current_target()->executable_suffix_wide;
-    size_t name_length = wcslen(name), suffix_length = wcslen(suffix);
-    wchar_t *exe_name = suffix_length < SIZE_MAX / sizeof(*exe_name) &&
+    wchar_t *suffix = package_wide(vo4_current_target()->executable_suffix);
+    size_t name_length = wcslen(name), suffix_length = suffix ? wcslen(suffix) : 0;
+    wchar_t *exe_name = suffix && suffix_length < SIZE_MAX / sizeof(*exe_name) &&
                         name_length <= SIZE_MAX / sizeof(*exe_name) - suffix_length - 1
         ? malloc((name_length + suffix_length + 1) * sizeof(*exe_name)) : NULL;
     if (exe_name) {
@@ -138,6 +138,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
         output = package_join(build, exe_name);
     }
     free(exe_name);
+    free(suffix);
     if (!output) {
         fputs("cannot prepare executable path\n", stderr);
         goto cleanup;
