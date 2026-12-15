@@ -9,6 +9,9 @@ on:
       - tests/harness/run_android_driver_tests.py
       - tests/harness/run_android_sandbox_probe.py
       - tests/fixtures/linux_process_probe.c
+      - tests/fixtures/runtime_context_probe.c
+      - tests/fixtures/runtime_context_threads_probe.c
+      - tests/fixtures/static_members.vo4
       - compiler/runtime/**
       - compiler/src/**
       - scripts/build.py

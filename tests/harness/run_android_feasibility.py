@@ -142,6 +142,17 @@ void main() {
         no_shebang = root / "no-shebang"
         no_shebang.write_text("echo should-not-run\n", encoding="ascii")
 
+        run(compiler, "--emit-c", ROOT / "tests" / "fixtures" / "static_members.vo4", root / "program.c")
+        for arch in ("x86_64", "aarch64"):
+            target = f"--target={arch}-linux-android35"
+            for name, fixture, flags in (
+                ("context_fatal", "runtime_context_probe.c", ("-DVO4_TEST_FATAL",)),
+                ("context_parallel", "runtime_context_threads_probe.c", ()),
+            ):
+                run(clang, target, "-std=c99", "-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE",
+                    *flags, "-I", root, ROOT / "tests" / "fixtures" / fixture,
+                    "-o", root / arch / name, "-lm")
+
         if args.compile_only:
             return
         device = [args.adb.resolve(), "-s", args.serial]
@@ -154,12 +165,14 @@ void main() {
             run(*device, "push", root / arch / "program", remote + "/program")
             run(*device, "push", root / arch / "static", remote + "/static")
             run(*device, "push", root / arch / "libvo4probe.so", remote + "/libvo4probe.so")
-            for name in ("filesystem", "process", "process_probe", "process_live_probe", "high_fd"):
+            for name in ("filesystem", "process", "process_probe", "process_live_probe", "high_fd",
+                         "context_fatal", "context_parallel"):
                 run(*device, "push", root / arch / name, remote + "/" + name)
             run(*device, "push", no_shebang, remote + "/no-shebang")
             run(*device, "shell", "chmod", "755", remote + "/program", remote + "/static",
                 remote + "/filesystem", remote + "/process", remote + "/process_probe",
-                remote + "/process_live_probe", remote + "/high_fd", remote + "/no-shebang")
+                remote + "/process_live_probe", remote + "/high_fd", remote + "/no-shebang",
+                remote + "/context_fatal", remote + "/context_parallel")
             command = (f"LD_LIBRARY_PATH={shlex.quote(remote)} "
                        f"{shlex.quote(remote + '/program')}")
             if run(*device, "shell", command) != "42":
@@ -170,6 +183,14 @@ void main() {
             if run(*device, "shell", f"cd {shlex.quote(remote)} && ./filesystem") != "Hello, Vo4!":
                 raise RuntimeError("Android emulator filesystem read/write produced unexpected output")
             print(f"PASS Android {abi} filesystem read/write", flush=True)
+            fatal = subprocess.run([str(x) for x in [*device, "shell", remote + "/context_fatal"]],
+                                   capture_output=True, text=True, timeout=120)
+            if fatal.returncode or "VO4 object allocation failed" not in fatal.stdout + fatal.stderr:
+                raise RuntimeError(f"Android fatal context cleanup failed: {fatal.returncode}\n"
+                                   f"{fatal.stdout}{fatal.stderr}")
+            if run(*device, "shell", remote + "/context_parallel"):
+                raise RuntimeError("Android parallel context probe produced unexpected output")
+            print(f"PASS Android {abi} fatal cleanup and parallel runtime contexts", flush=True)
             process = subprocess.run([str(x) for x in [*device, "shell", remote + "/process",
                                                       "/system/bin/true"]],
                                      capture_output=True, text=True, timeout=120)
@@ -272,7 +293,7 @@ void main() {
             run(*device, "shell", "rm", "-f", remote + "/program", remote + "/static",
                 remote + "/libvo4probe.so", remote + "/filesystem", remote + "/process",
                 remote + "/process_probe", remote + "/process_live_probe", remote + "/high_fd",
-                remote + "/no-shebang", remote + "/child.pid",
+                remote + "/context_fatal", remote + "/context_parallel", remote + "/no-shebang", remote + "/child.pid",
                 remote + "/vo4-write-text-example.txt")
             run(*device, "shell", "rmdir", remote)
 

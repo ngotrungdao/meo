@@ -3,9 +3,13 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-static const char *static_field_symbol(Binding *field) {
+static const char *static_field_name(Binding *field) {
     return emit_c_format("%s_%s", emit_c_symbol("vo_static_", field->declaring_class->name),
                   emit_c_name("", field->name));
+}
+
+static const char *static_field_symbol(Binding *field) {
+    return emit_c_format("vo_program_statics()->%s", static_field_name(field));
 }
 
 const char *emit_c_static_field_getter(Binding *field) {
@@ -32,18 +36,27 @@ static const char *static_field_storage_type(Binding *field) {
 }
 
 void emit_c_static_declarations(EmitCContext *ctx) {
+    fputs("typedef struct VoProgramStatics {\n    uint8_t reserved;\n", ctx->output);
     for (Class *class_type = classes; class_type; class_type = class_type->next) {
         for (Binding *field = class_type->static_fields; field; field = field->next) {
             const char *storage = static_field_storage_type(field);
-            fprintf(ctx->output, "static %s %s;\n"
-                            "static uint8_t %s;\n"
-                            "static %s *%s(void);\n",
-                    storage, static_field_symbol(field), static_field_state(field),
-                    storage, emit_c_static_field_getter(field));
+            const char *name = static_field_name(field);
+            fprintf(ctx->output, "    %s %s;\n    uint8_t %s_state;\n", storage, name, name);
             if (field->type == OBJECT || field->type == WEAK || emit_c_managed_value(field->type))
-                fprintf(ctx->output, "static VoOwner %s;\n", static_field_owner(field));
+                fprintf(ctx->output, "    VoOwner %s_owner;\n", name);
         }
     }
+    fputs("} VoProgramStatics;\n"
+          "static VoProgramStatics vo_default_program_statics;\n"
+          "static VoProgramStatics *vo_program_statics(void) {\n"
+          "    if (vo_active_runtime == &vo_default_runtime) return &vo_default_program_statics;\n"
+          "    if (!vo_active_runtime->program_statics) abort();\n"
+          "    return vo_active_runtime->program_statics;\n"
+          "}\n", ctx->output);
+    for (Class *class_type = classes; class_type; class_type = class_type->next)
+        for (Binding *field = class_type->static_fields; field; field = field->next)
+            fprintf(ctx->output, "static %s *%s(void);\n", static_field_storage_type(field),
+                    emit_c_static_field_getter(field));
     fputc('\n', ctx->output);
 }
 

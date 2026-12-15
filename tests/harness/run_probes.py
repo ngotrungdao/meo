@@ -93,6 +93,30 @@ def main():
             probe = build(name, ["-DVO4_RUNTIME_VALIDATE", "-D" + define])
             checked([probe], f"{name} failed", "")
             print(message, flush=True)
+        copy("runtime_context_probe.c")
+        for flags in ([], ["-DVO4_RUNTIME_VALIDATE"]):
+            probe = build("runtime-context" + ("-validate" if flags else ""), flags, "runtime_context_probe.c")
+            checked([probe], "Runtime context state probe failed", "")
+        print("PASS independent runtime state and cleanup with allocation failures", flush=True)
+        emit("static_members.vo4")
+        for flags in (["-DVO4_TEST_STATICS"], ["-DVO4_TEST_STATICS", "-DVO4_RUNTIME_VALIDATE"]):
+            probe = build("static-context" + ("-validate" if len(flags) > 1 else ""), flags,
+                          "runtime_context_probe.c")
+            checked([probe], "Static context state probe failed", "")
+        print("PASS independent class static state and cleanup", flush=True)
+        for flags in (["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_FATAL"],
+                      ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_FATAL", "-DVO4_RUNTIME_VALIDATE"]):
+            probe = build("fatal-context" + ("-validate" if len(flags) > 2 else ""), flags,
+                          "runtime_context_probe.c")
+            checked([probe], "Fatal context cleanup probe failed", "VO4 object allocation failed")
+        print("PASS fatal context cleanup and recovery boundary", flush=True)
+        copy("runtime_context_threads_probe.c")
+        for flags in (["-DVO4_LIBRARY_RUNTIME"], ["-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE"]):
+            probe = build("parallel-context" + ("-validate" if len(flags) > 1 else ""), flags,
+                          "runtime_context_threads_probe.c")
+            checked([probe], "Parallel runtime context probe failed", "")
+        print("PASS parallel independent runtime contexts", flush=True)
+        emit("weak_key_map_probe.vo4")
         copy("deep_weak_cascade_probe.c")
         probe = build("deep-weak-cascade-probe", [], "deep_weak_cascade_probe.c")
         checked([probe], "Deep weak cascade probe failed", "")

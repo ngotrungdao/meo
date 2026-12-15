@@ -10,6 +10,12 @@ implementation behavior must be checked against the runtime and tests.
   [cleanup probes](../../tests/harness/run_probes.py), and
   [ASan runner](../../tests/harness/run_asan_tests.py) exercise failure and
   cleanup paths; they do not prove memory safety.
+- Internal library-runtime groundwork groups ownership, exception, process,
+  console and generated static state by runtime instance. Probes exercise
+  independent instances, parallel execution, and fatal cleanup; the normal
+  executable still uses one default instance. This is not a public context
+  API or a supported shared-library boundary: context lifecycle, call
+  synchronization, error reporting, and C exports remain unfinished.
 
 ## 14. Runtime memory and verification
 

@@ -435,8 +435,6 @@ static const char vo4_embedded_runtime[] =
     "};\n"
     "\n"
     "#ifdef VO4_RUNTIME_VALIDATE\n"
-    "static VoWeakEntry *vo_debug_weak_entries;\n"
-    "static size_t vo_debug_live_weak_entries;\n"
     "static int vo_debug_has_weak_entry(const VoWeakEntry *candidate) {\n"
     "    size_t steps = 0;\n"
     "    for (VoWeakEntry *entry = vo_debug_weak_entries; entry; entry = entry->debug_next) {\n"
