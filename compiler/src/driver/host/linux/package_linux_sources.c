@@ -20,11 +20,9 @@ static int entry_type(DIR *dir, const char *name, int directory) {
     return directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode);
 }
 
-static int has_sources(const wchar_t *path) {
-    char *utf8 = package_utf8(path);
-    DIR *dir = utf8 ? opendir(utf8) : NULL;
+static int has_sources(const PackagePath *path) {
+    DIR *dir = opendir(path);
     int result = -1;
-    free(utf8);
     if (!dir)
         return -1;
     for (;;) {
@@ -51,10 +49,8 @@ static int has_sources(const wchar_t *path) {
 }
 
 int package_discover_modules(Package *package) {
-    char *path = package_utf8(package->src);
-    DIR *dir = path ? opendir(path) : NULL;
+    DIR *dir = opendir(package->src);
     int ok = 0;
-    free(path);
     if (!dir)
         goto done;
     for (;;) {
@@ -71,8 +67,8 @@ int package_discover_modules(Package *package) {
             break;
         if (!is_directory)
             continue;
-        wchar_t *name = package_wide(entry->d_name);
-        wchar_t *full = name ? package_join(package->src, name) : NULL;
+        PackagePath *name = package_path_from_utf8(entry->d_name);
+        PackagePath *full = name ? package_join(package->src, name) : NULL;
         free(name);
         if (!full)
             break;
@@ -120,10 +116,8 @@ int package_load_module(void *context, const void *owner, const char *name,
     if (!module)
         return 0;
     if (!module->files) {
-        char *directory = package_utf8(module->path);
-        DIR *dir = directory ? opendir(directory) : NULL;
+        DIR *dir = opendir(module->path);
         int ok = 0;
-        free(directory);
         if (!dir)
             return 0;
         for (;;) {
@@ -140,9 +134,9 @@ int package_load_module(void *context, const void *owner, const char *name,
                 break;
             if (!is_file)
                 continue;
-            wchar_t *filename = package_wide(entry->d_name);
-            wchar_t *path = filename ? package_join(module->path, filename) : NULL;
-            wchar_t *actual = path ? package_canonical(path, 0) : NULL;
+            PackagePath *filename = package_path_from_utf8(entry->d_name);
+            PackagePath *path = filename ? package_join(module->path, filename) : NULL;
+            PackagePath *actual = path ? package_canonical(path, 0) : NULL;
             free(filename);
             if (!actual || !package_inside(package->src, actual)) {
                 fprintf(stderr, "%s: source in module %s is inaccessible or escapes src\n",
@@ -164,7 +158,7 @@ int package_load_module(void *context, const void *owner, const char *name,
             }
             module->files = grown;
             Vo4Source *source = &module->files[module->count++];
-            source->path = package_utf8(path);
+            source->path = package_path_to_utf8(path);
             source->text = package_read_file(actual, NULL);
             free(path);
             free(actual);
@@ -203,12 +197,12 @@ int package_entry_sources(Graph *graph, Package *package, const Vo4Source **file
         sprintf(default_entry, "src/%s/main.vo4", package->manifest.name);
         entry = default_entry;
     }
-    wchar_t *wide = package_wide(entry);
-    if (!wide || !package_relative_path(wide)) {
-        free(wide);
+    PackagePath *entry_path = package_path_from_utf8(entry);
+    if (!entry_path || !package_relative_path(entry_path)) {
+        free(entry_path);
         goto done;
     }
-    free(wide);
+    free(entry_path);
     size_t length = strlen(entry);
     if (length > SIZE_MAX / sizeof(*parts) - 1 ||
         !(copy = strdup(entry)) || !(parts = malloc((length + 1) * sizeof(*parts))))

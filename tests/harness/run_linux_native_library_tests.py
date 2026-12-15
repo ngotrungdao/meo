@@ -50,6 +50,11 @@ def main():
         run(tcc, "-std=c99", "-I", driver, "-o", toolchain_probe,
             ROOT / "tests" / "fixtures" / "linux_toolchain_probe.c", driver / "toolchain" / "tcc_linux.c")
         run(toolchain_probe)
+        witness_probe = root / "witness-probe"
+        run(tcc, "-std=c99", "-I", driver, "-o", witness_probe,
+            ROOT / "tests" / "fixtures" / "linux_native_witness_probe.c",
+            driver / "native" / "elf-x64" / "native_linux_origin.c")
+        run(witness_probe)
 
         good = make_archive("good", "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n")
         weak = make_archive("weak", "#include <stdint.h>\n__attribute__((weak)) int64_t add(int64_t a, int64_t b) { return a+b; }\n")
@@ -245,8 +250,8 @@ def main():
                     raise RuntimeError(f"Native link {kind} failure {attempt} was not propagated")
                 if not result.stderr:
                     raise RuntimeError(f"Native link {kind} failure {attempt} was not reported")
-        for kind in ("missing-mark", "missing-providers", "missing-dependencies",
-                     "mark", "providers", "dependencies"):
+        for kind in ("missing-mark", "missing-providers", "missing-dependencies", "missing-assembly",
+                     "mark", "providers", "dependencies", "anchor", "witness"):
             result = run(failure_probe, caller, good, linked, kind, 0)
             if int(result.stdout.split()[0]) or not result.stderr:
                 raise RuntimeError(f"Native target {kind} failure was not reported")

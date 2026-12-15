@@ -76,6 +76,17 @@ def main():
         if (status or "cannot finish generated C file" not in text or
                 "cannot finish temporary declaration file" not in text):
             raise RuntimeError(f"Package compilation cleanup probe failed: {text}")
+        path_probe = root / "package-path-probe.exe"
+        status, text = run_command(
+            [tcc, "-std=c99", "-I", repository / "compiler" / "include",
+             "-I", repository / "compiler" / "src" / "driver",
+             "-I", repository / "third_party" / "tomlc17", "-o", path_probe,
+             FIXTURES / "package_path_probe.c"], root)
+        if status:
+            raise RuntimeError(f"Could not build package path probe: {text}")
+        status, text = run_command([path_probe], root)
+        if status:
+            raise RuntimeError(f"Package path probe failed: {text}")
 
         def write(relative, text):
             path = root / relative
@@ -215,6 +226,17 @@ def main():
         write("unicode/vo4.toml", manifest(unicode, "application"))
         write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; void main() {{ print(9); }}")
         build_output("unicode", root / "unicode" / "build" / (unicode + ".exe"), "9")
+        unicode_parent = "paths-\U0001f30d"
+        unicode_app = f"{unicode_parent}/app"
+        unicode_lib = f"{unicode_parent}/library-\U0001f30d"
+        write(f"{unicode_app}/vo4.toml", manifest("app", "application", [("lib", "../library-\U0001f30d")]))
+        write(f"{unicode_app}/src/app/main.vo4", app_source)
+        write(f"{unicode_lib}/vo4.toml", lib_manifest)
+        write(f"{unicode_lib}/src/lib/main.vo4", "module lib; public int64 value() { return 42; }")
+        unicode_exe = root / unicode_app / "build" / "app.exe"
+        build_output(unicode_app, unicode_exe, "42")
+        success(command(unicode_app, "update"), "Unicode package lockfile update failed")
+        build_output(unicode_app, unicode_exe, "42", "--locked")
         write(app_file, graph_source)
         failure(command("app", "build", "--locked"), "vo4.lock is missing")
         success(command("app", "update"), "Local graph update failed")

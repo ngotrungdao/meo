@@ -50,6 +50,7 @@ typedef struct {
                                  unsigned char **, size_t *);
     int (*verify_static_providers)(const unsigned char *, size_t, const unsigned char *, size_t);
     int (*verify_dynamic_dependencies)(const unsigned char *, size_t, const char *const *, size_t);
+    int (*write_provider_assembly)(FILE *, NativeSymbol *, const char *, const unsigned char *, int);
 } Vo4Target;
 
 const Vo4Target *vo4_current_target(void);

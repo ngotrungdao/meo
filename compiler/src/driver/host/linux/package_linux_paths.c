@@ -28,84 +28,63 @@ static void *convert_path(const void *source, size_t input_size, size_t output_s
     return result;
 }
 
-wchar_t *package_wide(const char *text) {
+PackagePath *package_path_from_utf8(const char *text) {
     size_t length = strlen(text);
-    if (length > SIZE_MAX / sizeof(wchar_t) - 1)
+    if (length == SIZE_MAX)
         return NULL;
-    return convert_path(text, length + 1, (length + 1) * sizeof(wchar_t), "WCHAR_T", "UTF-8");
+    return convert_path(text, length + 1, length + 1, "UTF-8", "UTF-8");
 }
 
-char *package_utf8(const wchar_t *text) {
-    size_t length = wcslen(text);
-    if (length > SIZE_MAX / 4 - 1 || length > SIZE_MAX / sizeof(wchar_t) - 1)
-        return NULL;
-    return convert_path(text, (length + 1) * sizeof(wchar_t), (length + 1) * 4, "UTF-8", "WCHAR_T");
+char *package_path_to_utf8(const PackagePath *text) {
+    return package_path_from_utf8(text);
 }
 
-void package_free_utf8_paths(const char **paths, size_t count) {
-    if (!paths)
-        return;
-    for (size_t i = 0; i < count; ++i)
-        free((void *)paths[i]);
-    free(paths);
-}
-
-const char **package_utf8_paths(const wchar_t **paths, size_t count) {
-    if (!count || count > SIZE_MAX / sizeof(char *))
-        return NULL;
-    const char **result = calloc(count, sizeof(*result));
-    if (!result)
-        return NULL;
-    for (size_t i = 0; i < count; ++i) {
-        result[i] = package_utf8(paths[i]);
-        if (!result[i]) {
-            package_free_utf8_paths(result, count);
-            return NULL;
-        }
-    }
+PackagePath *package_join_utf8(const PackagePath *a, const char *b) {
+    PackagePath *component = package_path_from_utf8(b);
+    PackagePath *result = component ? package_join(a, component) : NULL;
+    free(component);
     return result;
 }
 
-wchar_t *package_join(const wchar_t *a, const wchar_t *b) {
-    size_t n = wcslen(a), m = wcslen(b);
-    if (m > SIZE_MAX / sizeof(wchar_t) - 2 ||
-        n > SIZE_MAX / sizeof(wchar_t) - m - 2)
+int package_path_equal(const PackagePath *a, const PackagePath *b) {
+    return !strcmp(a, b);
+}
+
+PackagePath *package_join(const PackagePath *a, const PackagePath *b) {
+    size_t n = strlen(a), m = strlen(b);
+    if (m > SIZE_MAX - 2 || n > SIZE_MAX - m - 2)
         return NULL;
-    wchar_t *path = malloc((n + m + 2) * sizeof(*path));
+    PackagePath *path = malloc(n + m + 2);
     if (path) {
-        wcscpy(path, a);
-        if (n && path[n - 1] != L'/')
-            path[n++] = L'/';
-        wcscpy(path + n, b);
+        memcpy(path, a, n);
+        if (n && path[n - 1] != '/')
+            path[n++] = '/';
+        memcpy(path + n, b, m + 1);
     }
     return path;
 }
 
-wchar_t *package_canonical(const wchar_t *path, int directory) {
-    char *utf8 = package_utf8(path);
-    char *resolved = utf8 ? realpath(utf8, NULL) : NULL;
+PackagePath *package_canonical(const PackagePath *path, int directory) {
+    char *resolved = realpath(path, NULL);
     struct stat info;
-    wchar_t *result = resolved && !stat(resolved, &info) &&
-                      (directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode)) ?
-                      package_wide(resolved) : NULL;
+    PackagePath *result = resolved && !stat(resolved, &info) &&
+                          (directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode)) ?
+                          package_path_from_utf8(resolved) : NULL;
     free(resolved);
-    free(utf8);
     return result;
 }
 
-int package_inside(const wchar_t *root, const wchar_t *path) {
-    size_t length = wcslen(root);
-    if (length == 1 && root[0] == L'/')
-        return path[0] == L'/' && path[1] != 0;
-    return !wcsncmp(root, path, length) && path[length] == L'/';
+int package_inside(const PackagePath *root, const PackagePath *path) {
+    size_t length = strlen(root);
+    if (length == 1 && root[0] == '/')
+        return path[0] == '/' && path[1] != 0;
+    return !strncmp(root, path, length) && path[length] == '/';
 }
 
-char *package_read_file(const wchar_t *path, int *length) {
-    char *utf8 = package_utf8(path);
-    FILE *file = utf8 ? fopen(utf8, "rb") : NULL;
+char *package_read_file(const PackagePath *path, int *length) {
+    FILE *file = fopen(path, "rb");
     char *text = NULL;
     long size;
-    free(utf8);
     if (!file)
         return NULL;
     if (!fseek(file, 0, SEEK_END) && (size = ftell(file)) >= 0 && size <= INT_MAX - 10 &&
@@ -130,6 +109,6 @@ char *package_read_file(const wchar_t *path, int *length) {
     return text;
 }
 
-int package_relative_path(const wchar_t *path) {
-    return *path && *path != L'/' && *path != L'\\' && !wcschr(path, L':');
+int package_relative_path(const PackagePath *path) {
+    return *path && *path != '/' && *path != '\\' && !strchr(path, ':');
 }

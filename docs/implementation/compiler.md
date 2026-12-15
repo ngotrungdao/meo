@@ -56,9 +56,10 @@ target are separate choices; for example, an embedded target may have no OS or
 dynamic loader and may require its board SDK.
 
 This is an incremental reorganization, not a finished portability abstraction.
-The CLI still contains platform-specific orchestration, package internals still
-use wide paths, archive inspection currently relies on x86-64 ELF object
-inspection, and the PE inspector uses Windows APIs. Extract shared
+The CLI still contains platform-specific orchestration, archive inspection
+currently relies on x86-64 ELF object inspection, and the PE inspector uses
+Windows APIs. Shared package code uses host-native path types: Windows keeps
+wide paths and Linux keeps validated UTF-8 paths. Extract shared
 interfaces only as their behavior is verified on existing hosts. Preserve
 Windows Unicode paths, Linux snapshot and provider semantics, failure cleanup,
 and existing executables on failed builds.
@@ -82,7 +83,8 @@ implementation.
 
 1. Preserve existing behavior with Windows/Linux regression and cleanup tests.
 2. Extract host operations, retaining Windows Unicode-path handling. **In
-   progress:** CLI orchestration and wide-path package internals remain.
+   progress:** CLI orchestration remains host-specific; shared package paths
+   use the appropriate host representation.
 3. Share the duplicated build orchestration. **In progress:** graph preparation
    and source and package compilation sequencing are shared; host-specific
    locking, staging, linking execution, and publication remain.
@@ -92,9 +94,9 @@ implementation.
    selection are described; future SDK integration remains.
 5. Move native-format logic behind those boundaries, preserving static-provider
    verification and normal Linux shared-library behavior. **In progress:**
-   library and object inspection and Linux executable provider and dependency
-   verification are routed through targets; witness creation and native-link
-   orchestration remain in the Linux host linking flow.
+   library and object inspection, Linux provider witness generation, and
+   executable provider and dependency verification are routed through targets;
+   native-link orchestration remains in the Linux host linking flow.
 6. Add new targets one at a time, with their SDK, runtime profile, and hardware
    or emulator tests. **Deferred** until the existing-target refactor is ready.
 

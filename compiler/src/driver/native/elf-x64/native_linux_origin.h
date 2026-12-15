@@ -11,5 +11,7 @@ int native_verify_linux_origins(const unsigned char *data, size_t size,
                                 const unsigned char marker[32], size_t count);
 int native_verify_linux_needed(const unsigned char *data, size_t size,
                                const char *const *required, size_t count);
+int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, const char *prefix,
+                                         const unsigned char marker[32], int witness);
 
 #endif

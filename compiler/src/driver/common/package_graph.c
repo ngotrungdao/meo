@@ -1,11 +1,6 @@
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
 #include <stdint.h>
 #include <limits.h>
 #include "package_build_internal.h"
@@ -31,16 +26,16 @@ const void *package_resolve_module(void *context, const void *requester, const c
     return NULL;
 }
 
-Package *package_load(Graph *g, const wchar_t *path) {
-    wchar_t *root = package_canonical(path, 1);
+Package *package_load(Graph *g, const PackagePath *path) {
+    PackagePath *root = package_canonical(path, 1);
     if (!root) {
-        char *display = package_utf8(path);
+        char *display = package_path_to_utf8(path);
         fprintf(stderr, "cannot access package directory: %s\n", display ? display : "<path>");
         free(display);
         return NULL;
     }
     for (Package *p = g->packages; p; p = p->next) {
-        if (!wcscmp(p->root, root)) {
+        if (package_path_equal(p->root, root)) {
             free(root);
             if (p->loading) {
                 fprintf(stderr, "%s: dependency cycle\n", p->manifest_path);
@@ -61,9 +56,9 @@ Package *package_load(Graph *g, const wchar_t *path) {
     p->loading = 1;
     p->next = g->packages;
     g->packages = p;
-    wchar_t *manifest_file = package_join(root, L"vo4.toml");
-    wchar_t *src = package_join(root, L"src");
-    p->manifest_path = manifest_file ? package_utf8(manifest_file) : NULL;
+    PackagePath *manifest_file = package_join_utf8(root, "vo4.toml");
+    PackagePath *src = package_join_utf8(root, "src");
+    p->manifest_path = manifest_file ? package_path_to_utf8(manifest_file) : NULL;
     p->src = src ? package_canonical(src, 1) : NULL;
     int length = 0;
     char *text = manifest_file ? package_read_file(manifest_file, &length) : NULL;
@@ -111,8 +106,8 @@ Package *package_load(Graph *g, const wchar_t *path) {
                 free(sorted);
                 return NULL;
             }
-            wchar_t *rel = package_wide(spec.path);
-            wchar_t *dep_path = rel && package_relative_path(rel) ? package_join(root, rel) : NULL;
+            PackagePath *rel = package_path_from_utf8(spec.path);
+            PackagePath *dep_path = rel && package_relative_path(rel) ? package_join(root, rel) : NULL;
             free(rel);
             if (!dep_path) {
                 fprintf(stderr, "%s: dependency %s must have a relative path\n",
@@ -164,7 +159,7 @@ int package_check_collisions(Graph *g) {
     return 1;
 }
 
-Package *package_prepare_build(Graph *graph, const wchar_t *root, int update,
+Package *package_prepare_build(Graph *graph, const PackagePath *root, int update,
                                int targeted_update, int locked) {
     Package *package = package_load(graph, root);
     if (!package)

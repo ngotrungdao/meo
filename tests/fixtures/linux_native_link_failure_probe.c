@@ -19,7 +19,7 @@ static unsigned allocations, opens, closes, reads, forks, waits, fail_at;
 static const char *failure;
 static FILE *memory_stream;
 static char **memory_text;
-static unsigned marks, provider_checks, dependency_checks;
+static unsigned marks, provider_checks, dependency_checks, anchors, witnesses;
 
 static void track_pointer(void *pointer) {
     if (!pointer)
@@ -117,12 +117,24 @@ static int probe_verify_dependencies(const unsigned char *data, size_t size,
     return native_verify_linux_needed(data, size, required, count);
 }
 
+static int probe_assembly(FILE *output, NativeSymbol *symbols, const char *prefix,
+                          const unsigned char *marker, int witness) {
+    if (witness)
+        ++witnesses;
+    else
+        ++anchors;
+    if (!strcmp(failure, witness ? "witness" : "anchor"))
+        return 0;
+    return native_write_linux_provider_assembly(output, symbols, prefix, marker, witness);
+}
+
 static const Vo4Target *probe_target(void) {
     static Vo4Target target;
     target = *vo4_current_target();
     target.mark_static_providers = strcmp(failure, "missing-mark") ? probe_mark : NULL;
     target.verify_static_providers = strcmp(failure, "missing-providers") ? probe_verify_providers : NULL;
     target.verify_dynamic_dependencies = strcmp(failure, "missing-dependencies") ? probe_verify_dependencies : NULL;
+    target.write_provider_assembly = strcmp(failure, "missing-assembly") ? probe_assembly : NULL;
     return &target;
 }
 
@@ -273,7 +285,8 @@ int main(int argc, char **argv) {
     failure = argv[4];
     fail_at = (unsigned)strtoul(argv[5], NULL, 10);
     int ok = vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
-    if (ok && (marks != 1 || provider_checks != 1 || dependency_checks != 1)) {
+    if (ok && (marks != 1 || provider_checks != 1 || dependency_checks != 1 ||
+               anchors != 1 || witnesses != 1)) {
         fputs("native target verification callbacks were not called\n", stderr);
         return 98;
     }

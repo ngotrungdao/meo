@@ -163,7 +163,7 @@ static int remove_file(const char *path) {
     return 1;
 }
 
-static int make_assembly(NativeSymbol *symbols, const char *prefix,
+static int make_assembly(const Vo4Target *target, NativeSymbol *symbols, const char *prefix,
                          const unsigned char marker[32], int witness) {
     char *text = NULL;
     size_t length = 0;
@@ -172,38 +172,7 @@ static int make_assembly(NativeSymbol *symbols, const char *prefix,
         fputs("could not prepare native provider witnesses\n", stderr);
         return -1;
     }
-    int ok = 1;
-    if (ok && fputs(".data\n.balign 8\n", output) == EOF)
-        ok = 0;
-    if (ok && witness) {
-        if (fputs(".byte ", output) == EOF)
-            ok = 0;
-        for (unsigned i = 0; i < 32; ++i)
-            if (fprintf(output, "%s%u", i ? "," : "", marker[i]) < 0)
-                ok = 0;
-        if (fputc('\n', output) == EOF)
-            ok = 0;
-    }
-    size_t index = 0;
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
-        if (fprintf(output, ".quad %s\n", symbol->name) < 0 ||
-            (witness && fprintf(output, ".quad %s%zu\n", prefix, index) < 0))
-            ok = 0;
-        if (!witness && !strncmp(symbol->name, "__builtin_", 10) &&
-            fprintf(output, ".text\n.globl %swrap_%zu\n.hidden %swrap_%zu\n"
-                            "%swrap_%zu:\njmp %s\n.data\n",
-                    prefix, index, prefix, index, prefix, index, symbol->name) < 0)
-            ok = 0;
-    }
-    if (output && witness) {
-        if (fputs(".byte ", output) == EOF)
-            ok = 0;
-        for (unsigned i = 0; i < 32; ++i)
-            if (fprintf(output, "%s%u", i ? "," : "", marker[i] ^ 255) < 0)
-                ok = 0;
-        if (fputc('\n', output) == EOF)
-            ok = 0;
-    }
+    int ok = target->write_provider_assembly(output, symbols, prefix, marker, witness);
     if (output && fclose(output))
         ok = 0;
     int fd = ok ? vo4_seal_linux_buffer((const unsigned char *)text, length) : -1;
@@ -233,7 +202,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
     const Vo4Target *target = vo4_current_target();
     if (!target->mark_static_providers || !target->verify_static_providers ||
-        !target->verify_dynamic_dependencies) {
+        !target->verify_dynamic_dependencies || !target->write_provider_assembly) {
         fputs("target does not support native provider verification\n", stderr);
         return 0;
     }
@@ -382,7 +351,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
             goto cleanup;
         }
     }
-    anchor_fd = make_assembly(symbols, prefix, marker, 0);
+    anchor_fd = make_assembly(target, symbols, prefix, marker, 0);
     if (anchor_fd < 0)
         goto cleanup;
     /* Only static providers can be witnessed by final executable addresses. */
@@ -434,7 +403,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     marked = NULL;
     if (marked_fd < 0)
         goto cleanup;
-    witness_fd = make_assembly(symbols, prefix, marker, 1);
+    witness_fd = make_assembly(target, symbols, prefix, marker, 1);
     if (witness_fd < 0)
         goto cleanup;
     for (size_t i = 0; i < library_count; ++i) {

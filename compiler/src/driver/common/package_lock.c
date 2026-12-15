@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
 #include <stdint.h>
 #include <limits.h>
 #include "package_build_internal.h"

@@ -26,13 +26,8 @@ static int prepare_package_output(PackageBuild *build) {
     NativePaths *paths = build->paths;
     host->native.headers.count = paths->header_count;
     host->native.library_count = paths->library_count;
-    host->native.headers.headers = package_utf8_paths(paths->headers, paths->header_count);
-    host->native.libraries = package_utf8_paths(paths->libraries, paths->library_count);
-    if ((paths->header_count && !host->native.headers.headers) ||
-        (paths->library_count && !host->native.libraries)) {
-        fputs("cannot prepare package native paths\n", stderr);
-        return 0;
-    }
+    host->native.headers.headers = paths->headers;
+    host->native.libraries = paths->libraries;
     size_t length = strlen(host->directory);
     if (length > SIZE_MAX - sizeof("/.vo4-c-XXXXXX.c") ||
         !(host->temporary = malloc(length + sizeof("/.vo4-c-XXXXXX.c")))) {
@@ -85,14 +80,13 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     NativePaths paths = {0};
     LinuxPackageBuild host = {0};
     PackageBuild compilation = {0};
-    wchar_t *wide_root = NULL, *wide_build = NULL, *wide_output = NULL;
+    PackagePath *root = NULL;
     char *cwd = NULL, *build = NULL, *output = NULL, *lock_path = NULL;
     int lock = -1, status = 1, committed = 0;
     host.fd = -1;
     cwd = getcwd(NULL, 0);
-    wide_root = cwd ? package_wide(cwd) : NULL;
-    wide_build = wide_root ? package_join(wide_root, L"build") : NULL;
-    build = wide_build ? package_utf8(wide_build) : NULL;
+    root = cwd ? package_path_from_utf8(cwd) : NULL;
+    build = root ? package_join_utf8(root, "build") : NULL;
     if (!build || (mkdir(build, 0777) && errno != EEXIST)) {
         fputs("cannot prepare package build directory\n", stderr);
         goto cleanup;
@@ -114,17 +108,16 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
         fprintf(stderr, "cannot lock package build: %s\n", strerror(errno));
         goto cleanup;
     }
-    Package *package = package_prepare_build(&graph, wide_root, update, target != NULL, locked);
+    Package *package = package_prepare_build(&graph, root, update, target != NULL, locked);
     if (!package)
         goto cleanup;
     if (update) {
         status = 0;
         goto cleanup;
     }
-    wchar_t *name = package_wide(package->manifest.name);
-    wide_output = name ? package_join(wide_build, name) : NULL;
+    PackagePath *name = package_path_from_utf8(package->manifest.name);
+    output = name ? package_join(build, name) : NULL;
     free(name);
-    output = wide_output ? package_utf8(wide_output) : NULL;
     if (!output) {
         fputs("cannot prepare executable path\n", stderr);
         goto cleanup;
@@ -179,16 +172,12 @@ cleanup:
     if (status && !committed && !update)
         fputs("package build failed; previous executable preserved\n", stderr);
     package_free_graph(&graph);
-    package_free_utf8_paths(host.native.headers.headers, host.native.headers.count);
-    package_free_utf8_paths(host.native.libraries, host.native.library_count);
     package_free_native_paths(&paths);
     free(host.temporary);
     free(lock_path);
     free(output);
     free(build);
-    free(wide_output);
-    free(wide_build);
-    free(wide_root);
+    free(root);
     free(cwd);
     return status;
 }

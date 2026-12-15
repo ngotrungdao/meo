@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wchar.h>
 #include <stdint.h>
 #include <limits.h>
 #include "package_build_internal.h"
@@ -25,14 +24,14 @@ static void native_preorder(Package *p, Package **order, size_t *count) {
 }
 
 static int append_native_paths(Package *p, toml_datum_t entries, const char *field,
-                               const wchar_t ***paths, size_t *count) {
+                               const PackagePath ***paths, size_t *count) {
     if (entries.type == TOML_UNKNOWN)
         return 1;
     for (int i = 0; i < entries.u.arr.size; i++) {
         const char *item = entries.u.arr.elem[i].u.str.ptr;
-        wchar_t *rel = package_wide(item);
-        wchar_t *candidate = rel && package_relative_path(rel) ? package_join(p->root, rel) : NULL;
-        wchar_t *path = candidate ? package_canonical(candidate, 0) : NULL;
+        PackagePath *rel = package_path_from_utf8(item);
+        PackagePath *candidate = rel && package_relative_path(rel) ? package_join(p->root, rel) : NULL;
+        PackagePath *path = candidate ? package_canonical(candidate, 0) : NULL;
         free(rel);
         free(candidate);
         if (!path || !package_inside(p->root, path)) {
@@ -43,7 +42,7 @@ static int append_native_paths(Package *p, toml_datum_t entries, const char *fie
         }
         int duplicate = 0;
         for (size_t j = 0; j < *count; j++)
-            if (!wcscmp((*paths)[j], path)) {
+            if (package_path_equal((*paths)[j], path)) {
                 duplicate = 1;
                 break;
             }
@@ -56,7 +55,7 @@ static int append_native_paths(Package *p, toml_datum_t entries, const char *fie
             fputs("too many package native paths\n", stderr);
             return 0;
         }
-        const wchar_t **grown = realloc((void *)*paths, (*count + 1) * sizeof(**paths));
+        const PackagePath **grown = realloc((void *)*paths, (*count + 1) * sizeof(**paths));
         if (!grown) {
             free(path);
             fputs("out of memory collecting package native paths\n", stderr);

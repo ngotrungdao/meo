@@ -34,6 +34,12 @@ def main():
         if (result.returncode or "cannot finish generated C file" not in result.stderr or
                 "cannot finish temporary declaration file" not in result.stderr):
             raise RuntimeError(f"Package compilation cleanup probe failed: {result.stderr}")
+        path_probe = root / "package-path-probe"
+        subprocess.run([str(tcc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
+                        "-I", str(ROOT / "compiler" / "src" / "driver"),
+                        "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(path_probe),
+                        str(ROOT / "tests" / "fixtures" / "package_path_probe.c")], check=True)
+        subprocess.run([str(path_probe)], cwd=root, check=True, capture_output=True, timeout=30)
 
         def write(path, text):
             file = root / path
@@ -91,6 +97,14 @@ def main():
         run("app", "build", status=1, contains="could not start TinyCC", environment=broken_env)
         if exe.read_bytes() != original:
             raise RuntimeError("Backend failure replaced the executable")
+        invalid_directory = os.fsencode(root / "app" / "src") + b"/bad-\xff"
+        os.mkdir(invalid_directory)
+        try:
+            run("app", "build", status=1, contains="cannot discover modules")
+            if exe.read_bytes() != original:
+                raise RuntimeError("Invalid UTF-8 path replaced the executable")
+        finally:
+            os.rmdir(invalid_directory)
         lock_path = root / "app" / "build" / ".vo4-build.lock"
         with lock_path.open("r+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -309,6 +323,20 @@ def main():
         write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; void main() {{ print(9); }}")
         run("unicode", "build")
         output(root / "unicode" / "build" / unicode, "9\n")
+        unicode_parent = "paths-\U0001f30d"
+        unicode_app = f"{unicode_parent}/app"
+        unicode_lib = f"{unicode_parent}/library-\U0001f30d"
+        write(f"{unicode_app}/vo4.toml",
+              manifest("app", "application", [("lib", "../library-\U0001f30d")]))
+        write(f"{unicode_app}/src/app/main.vo4", app_source)
+        write(f"{unicode_lib}/vo4.toml", lib_manifest)
+        write(f"{unicode_lib}/src/lib/main.vo4", "module lib; public int64 value() { return 42; }")
+        unicode_exe = root / unicode_app / "build" / "app"
+        run(unicode_app, "build")
+        output(unicode_exe, "42\n")
+        run(unicode_app, "update")
+        run(unicode_app, "build", "--locked")
+        output(unicode_exe, "42\n")
         print(f"PASS Linux package graphs, native linking, and {attempts} path allocation failures")
 
 

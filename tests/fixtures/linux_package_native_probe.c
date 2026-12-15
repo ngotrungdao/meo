@@ -81,7 +81,7 @@ static char *probe_realpath(const char *path, char *resolved) {
 int main(int argc, char **argv) {
     if (argc != 3)
         return 2;
-    wchar_t *root = package_wide(argv[1]);
+    PackagePath *root = package_path_from_utf8(argv[1]);
     if (!root)
         return 2;
     toml_datum_t headers[3] = {0}, libraries[1] = {0};
@@ -106,15 +106,6 @@ int main(int argc, char **argv) {
     int ok = package_collect_native_paths(&graph, &package, &paths);
     if (ok && (paths.header_count != 2 || paths.library_count != 1))
         return 98;
-    const char **converted_headers = NULL, **converted_libraries = NULL;
-    if (ok) {
-        converted_headers = package_utf8_paths(paths.headers, paths.header_count);
-        converted_libraries = package_utf8_paths(paths.libraries, paths.library_count);
-        if (!converted_headers || !converted_libraries)
-            ok = 0;
-    }
-    package_free_utf8_paths(converted_headers, paths.header_count);
-    package_free_utf8_paths(converted_libraries, paths.library_count);
     package_free_native_paths(&paths);
     probe_free(root);
     for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)

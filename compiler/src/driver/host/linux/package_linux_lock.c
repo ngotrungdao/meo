@@ -9,8 +9,7 @@
 #include <unistd.h>
 
 int package_local_lock(Graph *graph, Package *root, int update, int locked) {
-    wchar_t *wide_path = package_join(root->root, L"vo4.lock");
-    char *path = wide_path ? package_utf8(wide_path) : NULL;
+    PackagePath *path = package_join_utf8(root->root, "vo4.lock");
     char *expected = NULL, *actual = NULL, *temporary = NULL;
     int expected_length = 0, actual_length = 0, ok = 0, fd = -1, created = 0;
     FILE *file = NULL;
@@ -82,10 +81,8 @@ int package_local_lock(Graph *graph, Package *root, int update, int locked) {
         ok = 1;
         goto cleanup;
     }
-    wchar_t *wide_temporary = package_wide(temporary);
-    expected = wide_temporary ? package_read_file(wide_temporary, &expected_length) : NULL;
-    free(wide_temporary);
-    actual = package_read_file(wide_path, &actual_length);
+    expected = package_read_file(temporary, &expected_length);
+    actual = package_read_file(path, &actual_length);
     if (!expected || !actual) {
         fputs("cannot read vo4.lock or its expected graph\n", stderr);
         goto cleanup;
@@ -119,6 +116,5 @@ cleanup:
     free(expected);
     free(actual);
     free(path);
-    free(wide_path);
     return ok;
 }

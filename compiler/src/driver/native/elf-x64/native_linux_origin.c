@@ -3,6 +3,41 @@
 #include <stdlib.h>
 #include <string.h>
 
+int native_write_linux_provider_assembly(FILE *output, NativeSymbol *symbols, const char *prefix,
+                                         const unsigned char marker[32], int witness) {
+    int ok = fputs(".data\n.balign 8\n", output) != EOF;
+    if (witness) {
+        if (fputs(".byte ", output) == EOF)
+            ok = 0;
+        for (unsigned i = 0; i < 32; ++i)
+            if (fprintf(output, "%s%u", i ? "," : "", marker[i]) < 0)
+                ok = 0;
+        if (fputc('\n', output) == EOF)
+            ok = 0;
+    }
+    size_t index = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
+        if (fprintf(output, ".quad %s\n", symbol->name) < 0 ||
+            (witness && fprintf(output, ".quad %s%zu\n", prefix, index) < 0))
+            ok = 0;
+        if (!witness && !strncmp(symbol->name, "__builtin_", 10) &&
+            fprintf(output, ".text\n.globl %swrap_%zu\n.hidden %swrap_%zu\n"
+                            "%swrap_%zu:\njmp %s\n.data\n",
+                    prefix, index, prefix, index, prefix, index, symbol->name) < 0)
+            ok = 0;
+    }
+    if (witness) {
+        if (fputs(".byte ", output) == EOF)
+            ok = 0;
+        for (unsigned i = 0; i < 32; ++i)
+            if (fprintf(output, "%s%u", i ? "," : "", marker[i] ^ 255) < 0)
+                ok = 0;
+        if (fputc('\n', output) == EOF)
+            ok = 0;
+    }
+    return ok;
+}
+
 static void put32(unsigned char *p, uint32_t value) {
     for (unsigned i = 0; i < 4; ++i)
         p[i] = (unsigned char)(value >> (i * 8));

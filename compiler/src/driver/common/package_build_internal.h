@@ -5,17 +5,23 @@
 #include "package_build.h"
 #include "package_manifest.h"
 
+#ifdef _WIN32
+typedef wchar_t PackagePath;
+#else
+typedef char PackagePath;
+#endif
+
 typedef struct Package Package;
 typedef struct ModuleDir ModuleDir;
 struct ModuleDir {
     char *name;
-    wchar_t *path;
+    PackagePath *path;
     Vo4Source *files;
     size_t count;
     ModuleDir *next;
 };
 struct Package {
-    wchar_t *root, *src;
+    PackagePath *root, *src;
     char *manifest_path;
     Vo4Manifest manifest;
     ModuleDir *modules;
@@ -30,7 +36,7 @@ typedef struct {
     Package *packages;
 } Graph;
 typedef struct {
-    const wchar_t **headers, **libraries;
+    const PackagePath **headers, **libraries;
     size_t header_count, library_count;
 } NativePaths;
 
@@ -48,18 +54,24 @@ struct PackageBuild {
     int (*finish)(PackageBuild *);
 };
 
-wchar_t *package_join(const wchar_t *a, const wchar_t *b);
+PackagePath *package_join(const PackagePath *a, const PackagePath *b);
+PackagePath *package_join_utf8(const PackagePath *a, const char *b);
+PackagePath *package_path_from_utf8(const char *s);
+char *package_path_to_utf8(const PackagePath *s);
+int package_path_equal(const PackagePath *a, const PackagePath *b);
+#ifdef _WIN32
 wchar_t *package_wide(const char *s);
 char *package_utf8(const wchar_t *s);
-wchar_t *package_canonical(const wchar_t *path, int directory);
-int package_inside(const wchar_t *root, const wchar_t *path);
-char *package_read_file(const wchar_t *path, int *length);
-int package_relative_path(const wchar_t *path);
+#endif
+PackagePath *package_canonical(const PackagePath *path, int directory);
+int package_inside(const PackagePath *root, const PackagePath *path);
+char *package_read_file(const PackagePath *path, int *length);
+int package_relative_path(const PackagePath *path);
 
 int package_discover_modules(Package *package);
-Package *package_load(Graph *graph, const wchar_t *path);
+Package *package_load(Graph *graph, const PackagePath *path);
 int package_check_collisions(Graph *graph);
-Package *package_prepare_build(Graph *graph, const wchar_t *root, int update,
+Package *package_prepare_build(Graph *graph, const PackagePath *root, int update,
                                int targeted_update, int locked);
 int package_generate_build(Graph *graph, Package *package, const Vo4Source *entry, size_t entry_count,
                            FILE **generated, FILE **declarations, FILE *symbols,
@@ -77,9 +89,4 @@ int package_lock_equal(toml_datum_t a, toml_datum_t b);
 int package_local_lock(Graph *graph, Package *root, int update, int locked);
 int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
 void package_free_native_paths(NativePaths *paths);
-#ifndef _WIN32
-const char **package_utf8_paths(const wchar_t **paths, size_t count);
-void package_free_utf8_paths(const char **paths, size_t count);
-#endif
-
 #endif

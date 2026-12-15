@@ -47,6 +47,25 @@ char *package_utf8(const wchar_t *s) {
     return p;
 }
 
+PackagePath *package_path_from_utf8(const char *s) {
+    return package_wide(s);
+}
+
+char *package_path_to_utf8(const PackagePath *s) {
+    return package_utf8(s);
+}
+
+PackagePath *package_join_utf8(const PackagePath *a, const char *b) {
+    PackagePath *component = package_path_from_utf8(b);
+    PackagePath *result = component ? package_join(a, component) : NULL;
+    free(component);
+    return result;
+}
+
+int package_path_equal(const PackagePath *a, const PackagePath *b) {
+    return !wcscmp(a, b);
+}
+
 wchar_t *package_canonical(const wchar_t *path, int directory) {
     HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
     FinalPathFn final_path = kernel ? (FinalPathFn)GetProcAddress(kernel, "GetFinalPathNameByHandleW") : NULL;
