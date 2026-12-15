@@ -56,12 +56,12 @@ The ASan lane also includes negative self-tests that intentionally duplicate a t
 The compiler and its bundled local backend are built under `dist/`. The sample executable is written beside its source.
 To regenerate Unicode case data, run `python .\scripts\generate_unicode_case.py <data-directory>` with the Unicode 16.0.0 UCD files and license.
 
-## Experimental macOS source builds
+## Experimental macOS builds
 
-The experimental macOS driver supports source-file builds, local modules, and
+The experimental macOS driver supports source-file and local application package builds, local modules, and
 native calls through explicitly supplied headers and compatible host-architecture
-dylibs, including standard universal dylibs. Native linking requires the patched TinyCC built below; packages are not
-yet supported. Build TinyCC and the compiler into separate paths:
+dylibs, including standard universal dylibs. Native linking requires the patched TinyCC built below.
+Standalone library package outputs are not yet supported. Build TinyCC and the compiler into separate paths:
 
 ```sh
 python3 scripts/build_tinycc.py --output "$HOME/vo4-macos-tiny"
@@ -73,7 +73,11 @@ VO4_TCC="$tcc" /tmp/vo4c-macos "$HOME/vo4-macos-test/main.vo4"
 "$HOME/vo4-macos-test/main"
 python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc"
 python3 tests/harness/run_macos_native_headers_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc" --reference-cc /usr/bin/clang
+python3 tests/harness/run_macos_package_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc" --reference-cc /usr/bin/clang
 ```
+
+For a local application package, run `VO4_TCC="$tcc" /tmp/vo4c-macos build`
+from its directory. Native headers and dylibs are declared in the package manifest.
 
 The TinyCC builder requires a new output directory and a bootstrap C compiler.
 On macOS its output path must not contain spaces or shell metacharacters; this

@@ -1097,7 +1097,7 @@ Both operations validate the opened handle's type and close it before returning 
 
 Packages add a local-only layer over the directory-module and import rules above. Each package has a `vo4.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application or a library.
 
-The Windows compiler and experimental Linux driver support `vo4c build` for application packages and standalone C-library packages. Remote dependencies are deferred.
+The Windows compiler and experimental Linux driver support `vo4c build` for application packages and standalone C-library packages. The experimental macOS driver supports application packages with local source dependencies, but not standalone C-library package outputs. Remote dependencies are deferred.
 
 For local-only applications, `vo4c update` can create or refresh a `vo4.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `vo4c build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
 
@@ -1535,9 +1535,10 @@ On Linux, shared-object inspection uses the dynamic symbol and hash tables and a
 The tested Linux TinyCC 0.9.27 cannot compile the library runtime's thread-local
 storage; use GCC for Linux standalone libraries.
 
-On experimental macOS source-file builds, `--native-lib` accepts compatible
+On experimental macOS source-file and application package builds, native libraries must be compatible
 host-architecture dylibs, including standard universal binaries, but not
-archives or fat-64 containers. Headers and
+archives or fat-64 containers. Source builds use `--native-lib` and `--c-header`;
+packages use their manifests. Headers and
 exports are validated without loading the dylibs; re-exports are rejected.
 Executable builds require Vo4's patched TinyCC, link protected snapshots, and
 verify native dependencies and chained imports. Deploy dylibs separately under

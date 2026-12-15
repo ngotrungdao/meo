@@ -6,6 +6,7 @@
 #include "../host/linux/driver_linux_temp.h"
 #include "../host/macos/native_macos_libraries.h"
 #include "../host/macos/native_macos_image.h"
+#include "../host/macos/package_macos.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -20,6 +21,7 @@ typedef struct {
     const char *destination;
     const char *executable;
     MacNativeValidation *native;
+    int retain_generated;
 } MacOutput;
 
 static char *with_extension(const char *path, const char *extension) {
@@ -267,17 +269,46 @@ cleanup:
             fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
             ok = 0;
         }
-        free(snapshot_arguments);
-        free(arguments);
     }
+    free(snapshot_arguments);
+    free(arguments);
     if (!ok)
-        fputs("TinyCC failed to build the executable; generated C was retained\n", stderr);
+        fputs(output->retain_generated ?
+              "TinyCC failed to build the executable; generated C was retained\n" :
+              "TinyCC failed to build the executable\n", stderr);
     return ok;
+}
+
+static int build_package_executable(const char *source, const char *destination, MacNativeValidation *native) {
+    MacOutput output = {source, destination, native, 0};
+    return build_executable(&output);
 }
 
 int main(int argc, char **argv) {
     int emit_only = 0, count = 0, status = 1;
     unsigned disabled = 0;
+    if (argc > 1 && (!strcmp(argv[1], "build") || !strcmp(argv[1], "update"))) {
+        int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
+        const char *target = NULL;
+        for (int i = 2; i < argc; ++i) {
+            if (!update && !strcmp(argv[i], "--locked") && !locked)
+                locked = 1;
+            else if (!update && !strcmp(argv[i], "--offline") && !offline)
+                offline = 1;
+            else if (!update && !strcmp(argv[i], "--no-weak-sets") && !(disabled & VO4_DISABLE_WEAK_SETS))
+                disabled |= VO4_DISABLE_WEAK_SETS;
+            else if (!update && !strcmp(argv[i], "--no-weak-map-keys") && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
+                disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
+            else if (update && !target && argv[i][0] != '-')
+                target = argv[i];
+            else {
+                fputs("usage: vo4c build [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                      "       vo4c update [dependency.path]\n", stderr);
+                return 2;
+            }
+        }
+        return vo4_build_macos_package(locked, update, target, disabled, build_package_executable);
+    }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
     const char **libraries = calloc((size_t)argc, sizeof(*libraries));
@@ -330,7 +361,7 @@ int main(int argc, char **argv) {
     native.headers = (LinuxNativeHeaders){headers, header_count};
     native.libraries = libraries;
     native.library_count = library_count;
-    MacOutput output = {destination ? destination : c_path, exe_path, &native};
+    MacOutput output = {destination ? destination : c_path, exe_path, &native, 1};
     Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
                             emit_only, disabled, driver_linux_load_module, &project,
                             emit_only ? vo4_validate_macos_native_emit : vo4_validate_macos_native_build,

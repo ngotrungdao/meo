@@ -19,10 +19,11 @@ the experimental source-file compiler on Apple Silicon and Intel runners. It
 tests source builds, module loading, output preservation and allocation-failure
 cleanup, validates emitted C against native headers, then runs interoperability
 probes. The driver accepts `--emit-c`, `--c-header`, `--native-lib`, source
-files, and the weak-collection feature flags. Source-file native builds require
+files, local application package builds, and the weak-collection feature flags. Source-file native builds require
 matching headers and explicit dylib providers; `--emit-c` validates supplied
-headers and, when provided, libraries without linking. Packages are not yet
-supported.
+headers and, when provided, libraries without linking. Application packages use
+manifest-declared native inputs and local source dependencies; standalone library
+package outputs are not yet supported.
 Filesystem and process support are not established. Set `VO4_TCC` to the
 backend path, or put `tcc` on `PATH`. Build a separate compiler with:
 

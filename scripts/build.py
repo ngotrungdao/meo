@@ -130,10 +130,17 @@ def build_macos(tcc, output):
         ("toolchain", "tcc_linux.c"), ("native", "elf64", "native_header_object.c"),
         ("native", "macho64", "native_macho_dylib.c"),
         ("host", "macos", "native_macos_libraries.c"), ("host", "macos", "native_macos_image.c"),
+        ("host", "macos", "package_macos.c"),
         ("host", "linux", "native_linux_headers.c"), ("host", "linux", "driver_linux_sources.c"),
         ("host", "linux", "driver_linux_temp.c"),
+        ("common", "package_graph.c"), ("common", "package_compile.c"),
+        ("common", "package_manifest.c"), ("common", "package_lock.c"),
+        ("common", "package_native.c"), ("host", "linux", "package_linux_lock.c"),
+        ("host", "linux", "package_linux_paths.c"), ("host", "linux", "package_linux_sources.c"),
     )]
-    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime"]
+    units.append(ROOT / "third_party" / "tomlc17" / "tomlc17.c")
+    includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",
+                ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix="vo4-build-", dir="/tmp") as directory, \
             tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as stage:
         built = Path(directory) / "vo4c"
@@ -141,7 +148,7 @@ def build_macos(tcc, output):
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
-        command.append("-lm")
+        command.extend(["-lm", "-liconv"])
         subprocess.run(command, cwd=ROOT, check=True)
         staged = Path(stage) / "vo4c"
         shutil.copy2(built, staged)
