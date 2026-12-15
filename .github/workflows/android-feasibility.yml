@@ -14,8 +14,6 @@ jobs:
   ndk-emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      ANDROID_AVD_HOME: ${{ runner.temp }}/android-avd
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,6 +27,8 @@ jobs:
             --ndk "$ANDROID_NDK_HOME" --compile-only
       - name: Install Android emulator image
         run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64"
           mkdir -p "$ANDROID_AVD_HOME"
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
