@@ -126,15 +126,18 @@ void validate_functions(int require_main) {
         locate(function->name);
         if (function->c_export) {
             if (equal(function->name.text, "main") || equal(function->name.text, "context_create") ||
-                equal(function->name.text, "context_destroy"))
+                equal(function->name.text, "context_destroy") ||
+                equal(function->name.text, "last_error") || equal(function->name.text, "last_error_message") ||
+                equal(function->name.text, "buffer_release"))
                 fail("reserved C export name '%s'", function->name.text);
             if (function->type != VOID && function->type != INTEGER && function->type != FLOAT &&
-                function->type != FLOAT32 && function->type != BOOL)
-                fail("C export result must be void, int64, float32, float64, or bool");
+                function->type != FLOAT32 && function->type != BOOL && function->type != TEXT)
+                fail("C export result must be void, int64, float32, float64, bool, or string");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
                 if (parameter->type != INTEGER && parameter->type != FLOAT &&
-                    parameter->type != FLOAT32 && parameter->type != BOOL)
-                    fail("C export parameters must be int64, float32, float64, or bool");
+                    parameter->type != FLOAT32 && parameter->type != BOOL && parameter->type != TEXT &&
+                    !(parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER))
+                    fail("C export parameters must be int64, float32, float64, bool, string, or NativeBuffer");
         }
         if (function->external) {
             if (equal(function->name.text, "main"))

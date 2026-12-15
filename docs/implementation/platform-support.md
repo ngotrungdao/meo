@@ -31,7 +31,10 @@ and [ABI reference](https://developer.android.com/ndk/guides/abis).
 
 The experimental driver builds both architectures with static and shared
 native providers; source and package executables and C library consumers have run on an x86-64
-emulator. Provider-linked executables disable the NDK's default packed
+emulator. A disposable Android application has also loaded a standalone Vo4
+library through JNI and called numeric, string, buffer, and error-reporting
+exports on that emulator.
+This does not establish native ARM64 device behavior. Provider-linked executables disable the NDK's default packed
 dynamic relocations so the existing origin verifier can inspect them.
 Shared providers still use normal dynamic-loader resolution and must be
 deployed separately; validation does not prevent runtime interposition.

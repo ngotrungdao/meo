@@ -1179,10 +1179,11 @@ export "C" int64 add(int64 v_left, int64 v_right) {
 `public` is independent of `export "C"`: it controls Vo4 module visibility,
 not C exports. C export names must be portable C identifiers and must be unique
 within the package; `main`, `context_create`, and `context_destroy` are
-reserved. Parameters support `int64`, `float32`, `float64`, and `bool`; results
-also support `void`. They correspond to `int64_t`, `float`, `double`, and
-`uint8_t` in C; boolean arguments must be 0 or 1. Managed values, pointers,
-callbacks, generics and C-compatible structs are future work. Standalone
+reserved, as are `last_error`, `last_error_message`, and `buffer_release`. Parameters support
+`int64`, `float32`, `float64`, `bool`, `string`, and `NativeBuffer`; results also support
+`void`. Numeric values correspond to `int64_t`, `float`, `double`, and
+`uint8_t` in C; boolean arguments must be 0 or 1. Other managed values,
+pointers, callbacks, generics and C-compatible structs are future work. Standalone
 library builds currently reject native-provider inputs and external
 declarations rather than bypassing native-link verification.
 
@@ -1196,16 +1197,50 @@ named packages; two independently built libraries with the same package name
 still have the same C symbol names. Functions return `vo4_status`; a non-void result is written through
 the final pointer only on `VO4_OK`. `vo4_context` is opaque.
 
+String arguments are UTF-8 bytes and an explicit `size_t` length, including
+embedded zero bytes. A null pointer is allowed only for a zero length; invalid
+UTF-8 returns `VO4_INVALID_ARGUMENT`. The library copies the input. A string
+result is a `vo4_buffer` containing bytes and length, not a NUL-terminated C
+string. The caller must release every successful result with that library's
+`buffer_release` before unloading the library; release resets the buffer.
+Only pass buffers returned by the same library (or a zero-initialized buffer)
+to its release function. Release an existing result before reusing its slot.
+
+An exported `NativeBuffer s_data` parameter is a borrowed, mutable buffer.
+Its C arguments are input bytes, input length, and a `vo4_buffer *` output.
+The library copies the input into a temporary Vo4 buffer and returns its
+final contents as a separate library-owned buffer, which must be released with
+`buffer_release`. Input length cannot exceed `INT64_MAX`; null input is valid
+only for an empty buffer. Output slots, including the function result, must
+not overlap. Multiple outputs are published only on `VO4_OK`; errors leave
+them unchanged. Vo4 callers can pass an existing strong `NativeBuffer` local
+and observe its mutations directly. `NativeBuffer` return values remain
+unsupported.
+
+After `VO4_EXCEPTION`, `last_error` copies the exception type name, source path,
+and line to a `vo4_error`; payload fields are not exposed. Its strings belong
+to the library and remain valid until it is unloaded. An accepted subsequent
+export call clears the recorded error; an invalid, busy, or reentrant call does
+not. `last_error` uses the same context exclusion rules and returns null names
+when no exception is recorded.
+`last_error_message` formats the exception type and source location into a
+caller-owned NUL-terminated buffer. Its `required` output includes the NUL.
+Pass a null buffer and zero capacity to obtain the size; insufficient capacity
+returns `VO4_BUFFER_TOO_SMALL` without modifying the buffer. With no recorded
+exception, the message is empty. The buffer and `required` must not overlap.
+Exception payload fields are not formatted.
+
 | Status | Meaning |
 | --- | --- |
 | `VO4_OK` | Operation completed. |
 | `VO4_INVALID_ARGUMENT` | Null required pointer, invalid boolean, or context from another library. |
 | `VO4_BUSY` | Another thread is already using the context. |
 | `VO4_REENTRANT` | This thread is already executing inside the same library. |
-| `VO4_FAILED` | Context creation allocation failed, or a context was poisoned by a fatal error. |
+| `VO4_FAILED` | Context creation or result allocation failed, or a context was poisoned by a fatal error. |
 | `VO4_PLATFORM_ERROR` | A platform synchronization operation failed. |
-| `VO4_EXCEPTION` | An uncaught Vo4 exception was cleaned up; its details are not yet exposed. |
+| `VO4_EXCEPTION` | An uncaught Vo4 exception was cleaned up; its type and location are available through `last_error`. |
 | `VO4_FATAL` | A fatal runtime error was cleaned up and the context is poisoned. |
+| `VO4_BUFFER_TOO_SMALL` | The error-message buffer is too small; `required` reports the needed size. |
 
 Create a context before calling exports and destroy it exactly once afterward.
 Separate contexts have independent statics and can run concurrently. Calls

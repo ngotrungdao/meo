@@ -33,3 +33,45 @@ export "C" int64 divide(int64 v_left, int64 v_right) {
     return v_left : v_right;
 }
 
+export "C" string greet(string v_name) {
+    return `Hello, ${v_name}!`;
+}
+
+export "C" string echo(string v_text) {
+    return v_text;
+}
+
+export "C" string fail_text(string v_text) {
+    throw Failure(7);
+}
+
+export "C" int64 transform(NativeBuffer s_data) {
+    if (s_data.count() > 0) { s_data[0] = 255; }
+    s_data.resize(s_data.count() + 1);
+    s_data[s_data.count() - 1] = 128;
+    return s_data.count();
+}
+
+export "C" void two_buffers(NativeBuffer s_first, NativeBuffer s_second) {
+    s_first.resize(1);
+    s_first[0] = 1;
+    s_second.resize(1);
+    s_second[0] = 2;
+}
+
+export "C" void fail_buffer(NativeBuffer s_data) {
+    s_data.resize(4);
+    throw Failure(7);
+}
+
+export "C" int64 call_transform() {
+    NativeBuffer s_data = new NativeBuffer(1);
+    return transform(s_data);
+}
+
+export "C" string label_buffer(NativeBuffer s_data) {
+    s_data.resize(1);
+    s_data[0] = 9;
+    return "buffer";
+}
+

@@ -23,6 +23,10 @@ static int library_export(Function *function) {
             (function->name.unit && function->name.unit->package == entry_module->package));
 }
 
+static int library_buffer_parameter(Binding *parameter) {
+    return parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER;
+}
+
 static const char *library_prefix(void) {
     const unsigned char *name = (const unsigned char *)(entry_module ? entry_module->name : "");
     const char *encoded = "";
@@ -47,7 +51,10 @@ static void emit_library_exports(FILE *output, FILE *header) {
             }
             if (function->external &&
                 (equal(function->name.text, emit_c_format("%scontext_create", prefix)) ||
-                 equal(function->name.text, emit_c_format("%scontext_destroy", prefix)))) {
+                 equal(function->name.text, emit_c_format("%scontext_destroy", prefix)) ||
+                 equal(function->name.text, emit_c_format("%slast_error", prefix)) ||
+                 equal(function->name.text, emit_c_format("%slast_error_message", prefix)) ||
+                 equal(function->name.text, emit_c_format("%sbuffer_release", prefix)))) {
                 locate(function->name);
                 fail("external declaration conflicts with a C library lifecycle export");
             }
@@ -65,26 +72,38 @@ static void emit_library_exports(FILE *output, FILE *header) {
                     fail("C export '%s' conflicts with an external declaration", name);
                 }
         }
-        fputs("#include <stdint.h>\n"
+        fputs("#include <stdint.h>\n#include <stddef.h>\n"
               "#ifndef VO4_C_ABI_TYPES_DEFINED\n"
               "#define VO4_C_ABI_TYPES_DEFINED\n"
               "typedef struct VoLibraryContext vo4_context;\n"
               "typedef int32_t vo4_status;\n"
+              "typedef struct { unsigned char *data; size_t length; } vo4_buffer;\n"
+              "typedef struct { const char *name, *path; int32_t line; } vo4_error;\n"
               "enum { VO4_OK, VO4_INVALID_ARGUMENT, VO4_BUSY, VO4_REENTRANT,\n"
-              "       VO4_FAILED, VO4_PLATFORM_ERROR, VO4_EXCEPTION, VO4_FATAL };\n"
+              "       VO4_FAILED, VO4_PLATFORM_ERROR, VO4_EXCEPTION, VO4_FATAL, VO4_BUFFER_TOO_SMALL };\n"
               "#endif\n"
               "#ifdef __cplusplus\nextern \"C\" {\n#endif\n", header);
         fprintf(header, "vo4_status %scontext_create(vo4_context **result);\n"
-                        "vo4_status %scontext_destroy(vo4_context *context);\n", prefix, prefix);
+                        "vo4_status %scontext_destroy(vo4_context *context);\n"
+                        "vo4_status %slast_error(vo4_context *context, vo4_error *result);\n"
+                        "vo4_status %slast_error_message(vo4_context *context, char *buffer, size_t capacity, size_t *required);\n"
+                        "vo4_status %sbuffer_release(vo4_buffer *buffer);\n",
+                        prefix, prefix, prefix, prefix, prefix);
         for (Function *function = functions; function; function = function->next) {
             if (!library_export(function))
                 continue;
             fprintf(header, "vo4_status %s%s(vo4_context *context", prefix, function->name.text);
             unsigned index = 0;
-            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-                fprintf(header, ", %s argument_%u", emit_c_type(parameter->type), index++);
+            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+                if (library_buffer_parameter(parameter))
+                    fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length, vo4_buffer *argument_%u_result",
+                            index, index, index);
+                else if (parameter->type == TEXT)
+                    fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
+                else
+                    fprintf(header, ", %s argument_%u", emit_c_type(parameter->type), index);
             if (function->type != VOID)
-                fprintf(header, ", %s *result", emit_c_type(function->type));
+                fprintf(header, ", %s *result", function->type == TEXT ? "vo4_buffer" : emit_c_type(function->type));
             fputs(");\n", header);
         }
         fputs("#ifdef __cplusplus\n}\n#endif\n", header);
@@ -102,26 +121,59 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "}\n"
           "VO4_LIBRARY_EXPORT int32_t %scontext_destroy(VoLibraryContext *context) {\n"
           "    return vo_library_context_destroy(context);\n"
-          "}\n", prefix, prefix);
+          "}\n"
+          "VO4_LIBRARY_EXPORT int32_t %slast_error(VoLibraryContext *context, VoLibraryError *result) {\n"
+          "    return vo_library_last_error(context, result);\n"
+          "}\n"
+          "VO4_LIBRARY_EXPORT int32_t %slast_error_message(VoLibraryContext *context, char *buffer, size_t capacity, size_t *required) {\n"
+          "    return vo_library_last_error_message(context, buffer, capacity, required);\n"
+          "}\n"
+          "VO4_LIBRARY_EXPORT int32_t %sbuffer_release(VoLibraryBuffer *buffer) {\n"
+          "    return vo_library_buffer_release(buffer);\n"
+          "}\n", prefix, prefix, prefix, prefix, prefix);
     for (Function *function = functions; function; function = function->next) {
         if (!library_export(function))
             continue;
         fprintf(output, "VO4_LIBRARY_EXPORT int32_t %s%s(VoLibraryContext *context",
                 prefix, function->name.text);
         unsigned index = 0;
-        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-            fprintf(output, ", %s argument_%u", emit_c_type(parameter->type), index++);
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (library_buffer_parameter(parameter))
+                fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length, VoLibraryBuffer *argument_%u_result",
+                        index, index, index);
+            else if (parameter->type == TEXT)
+                fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
+            else
+                fprintf(output, ", %s argument_%u", emit_c_type(parameter->type), index);
         if (function->type != VOID)
-            fprintf(output, ", %s *result", emit_c_type(function->type));
+            fprintf(output, ", %s *result", function->type == TEXT ? "VoLibraryBuffer" : emit_c_type(function->type));
         fputs(") {\n", output);
         if (function->type != VOID)
             fputs("    if (!result) return VO4_LIBRARY_INVALID_ARGUMENT;\n", output);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
-            if (parameter->type == BOOL)
+            if (library_buffer_parameter(parameter)) {
+                fprintf(output, "    if (!argument_%u_result || (!argument_%u && argument_%u_length) ||\n"
+                                "        argument_%u_length > INT64_MAX) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                        index, index, index, index);
+                if (function->type != VOID)
+                    fprintf(output, "    if ((void *)argument_%u_result == (void *)result) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+                unsigned previous_index = 0;
+                for (Binding *previous = function->parameters; previous != parameter; previous = previous->next, ++previous_index)
+                    if (library_buffer_parameter(previous))
+                        fprintf(output, "    if (argument_%u_result == argument_%u_result) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                index, previous_index);
+            } else if (parameter->type == BOOL)
                 fprintf(output, "    if (argument_%u > 1) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+            else if (parameter->type == TEXT)
+                fprintf(output, "    if (!argument_%u && argument_%u_length) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                                "    size_t bad_%u;\n"
+                                "    if (!vo_string_valid_utf8((VoString){(const char *)argument_%u, argument_%u_length, 0}, &bad_%u))\n"
+                                "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                        index, index, index, index, index, index);
         fputs("    int entered = vo_library_context_enter(context);\n"
               "    if (entered != VO4_LIBRARY_OK) return entered;\n"
+              "    context->error = (VoLibraryError){0};\n"
               "    volatile int status = VO4_LIBRARY_OK;\n"
               "    jmp_buf fatal_boundary;\n"
               "    context->runtime.fatal_boundary = &fatal_boundary;\n"
@@ -133,9 +185,23 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "        if (setjmp(exception.target)) {\n"
               "            vo_exception_frame_pop(&exception);\n"
               "            if (!vo_pending_exception) abort();\n"
+              "            context->error = (VoLibraryError){vo_pending_exception->name, vo_pending_exception->path, vo_pending_exception->line};\n"
               "            vo_exception_record_drop(&vo_pending_exception);\n"
               "            status = VO4_LIBRARY_EXCEPTION;\n"
               "        } else {\n", output);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (library_buffer_parameter(parameter))
+                fprintf(output, "            VoOwner owner_%u;\n"
+                                "            VoNativeBuffer *buffer_%u = vo_native_buffer_new(&owner_%u, (int64_t)argument_%u_length);\n"
+                                "            if (argument_%u_length) memcpy(buffer_%u->bytes, argument_%u, argument_%u_length);\n",
+                        index, index, index, index, index, index, index, index);
+            else if (parameter->type == TEXT)
+                fprintf(output, "            VoString text_%u = {0};\n"
+                                "            VoOwner owner_%u;\n"
+                                "            vo_track_text(&owner_%u, &text_%u);\n"
+                                "            vo_string_append(&text_%u, (VoString){(const char *)argument_%u, argument_%u_length, 0});\n",
+                        index, index, index, index, index, index, index);
         if (function->type != VOID)
             fprintf(output, "            %s value = ", emit_c_type(function->type));
         else
@@ -143,10 +209,38 @@ static void emit_library_exports(FILE *output, FILE *header) {
         fprintf(output, "%s(", emit_c_function_name(function));
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
-            fprintf(output, "%sargument_%u", index ? ", " : "", index);
+            fprintf(output, "%s%s_%u", index ? ", " : "",
+                    library_buffer_parameter(parameter) ? "buffer" : parameter->type == TEXT ? "text" : "argument", index);
         fputs(");\n            vo_exception_frame_pop(&exception);\n", output);
-        if (function->type != VOID)
-            fputs("            *result = value;\n", output);
+        if (function->type == TEXT)
+            fputs("            VoLibraryBuffer staged_result = {0};\n"
+                  "            status = vo_library_buffer_copy(&staged_result, value.bytes, value.length);\n"
+                  "            vo_string_release(&value);\n", output);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (library_buffer_parameter(parameter))
+                fprintf(output, "            VoLibraryBuffer staged_%u = {0};\n"
+                                "            if (status == VO4_LIBRARY_OK)\n"
+                                "                status = vo_library_buffer_copy(&staged_%u, buffer_%u->bytes, buffer_%u->length);\n",
+                        index, index, index, index);
+        fputs("            vo_cleanup_to(NULL);\n", output);
+        fputs("            if (status == VO4_LIBRARY_OK) {\n", output);
+        if (function->type == TEXT)
+            fputs("                *result = staged_result;\n", output);
+        else if (function->type != VOID)
+            fputs("                *result = value;\n", output);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (library_buffer_parameter(parameter))
+                fprintf(output, "                *argument_%u_result = staged_%u;\n", index, index);
+        fputs("            } else {\n", output);
+        if (function->type == TEXT)
+            fputs("                free(staged_result.data);\n", output);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (library_buffer_parameter(parameter))
+                fprintf(output, "                free(staged_%u.data);\n", index);
+        fputs("            }\n", output);
         fputs("        }\n"
               "    }\n"
               "    if (vo_owners || vo_exception_frames || vo_pending_exception ||\n"

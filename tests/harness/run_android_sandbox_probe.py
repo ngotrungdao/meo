@@ -16,14 +16,20 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for argument in ("compiler", "ndk", "sdk", "java-home", "adb", "serial"):
+    for argument in ("ndk", "sdk", "java-home", "adb", "serial"):
         parser.add_argument("--" + argument, required=True)
+    parser.add_argument("--compiler", type=Path)
     parser.add_argument("--build-tools-version", default="36.0.0")
     parser.add_argument("--platform", default="android-35")
     parser.add_argument("--abi", choices=("x86_64", "arm64-v8a"))
+    parser.add_argument("--library-bundle", type=Path,
+                        help="Use a calculator C library bundle instead of generated executable code")
     args = parser.parse_args()
+    if not args.library_bundle and not args.compiler:
+        parser.error("--compiler is required without --library-bundle")
     sdk, ndk, java = Path(args.sdk).resolve(), Path(args.ndk).resolve(), Path(args.java_home).resolve()
-    compiler, adb = Path(args.compiler).resolve(), Path(args.adb).resolve()
+    compiler = args.compiler.resolve() if args.compiler else None
+    adb = Path(args.adb).resolve()
     host = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
     exe = ".exe" if os.name == "nt" else ""
     batch = ".bat" if os.name == "nt" else ""
@@ -61,6 +67,7 @@ def main():
             'android:label="Vo4 sandbox probe">'
             '<activity android:name=".ProbeActivity" android:exported="true"/>'
             '</application></manifest>', encoding="utf-8")
+        load_library = 'System.loadLibrary("calculator"); ' if args.library_bundle else ''
         activity.write_text(f"""\
 package {package};
 import android.app.Activity;
@@ -69,7 +76,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 
 public class ProbeActivity extends Activity {{
-    static {{ System.loadLibrary("vo4sandbox"); }}
+    static {{ {load_library}System.loadLibrary("vo4sandbox"); }}
     private static native int runVo4(String directory);
     public void onCreate(Bundle state) {{
         super.onCreate(state);
@@ -117,9 +124,49 @@ void main() {
     }
 }
 """, encoding="utf-8")
-        run(compiler, "--emit-c", fixture, generated)
-        run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
-            "-Dmain=vo4_probe_main", generated, shim, "-lm", "-o", library)
+        if args.library_bundle:
+            bundle = args.library_bundle.resolve()
+            calculator = bundle / "libcalculator.so"
+            if not (bundle / "calculator.h").is_file() or not calculator.is_file():
+                raise RuntimeError(f"Missing calculator header or library in {bundle}")
+            shim.write_text(f"""\
+#include <jni.h>
+#include <string.h>
+#include "calculator.h"
+JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory) {{
+    (void)env; (void)type; (void)directory;
+    vo4_context *context = 0;
+    int64_t value = 0;
+    vo4_buffer greeting = {{0}}, bytes = {{0}};
+    const unsigned char input[] = {{0, 255}};
+    if (vo4_p10_calculator_context_create(&context) != VO4_OK) return 1;
+    vo4_status status = vo4_p10_calculator_add(context, 19, 23, &value);
+    if (status == VO4_OK)
+        status = vo4_p10_calculator_greet(context, (const unsigned char *)"Vo4", 3, &greeting);
+    if (status == VO4_OK)
+        status = vo4_p10_calculator_invert_bytes(context, input, sizeof(input), &bytes);
+    int correct = status == VO4_OK && value == 42 && greeting.length == 11 &&
+                  !memcmp(greeting.data, "Hello, Vo4!", 11) &&
+                  bytes.length == 2 && bytes.data[0] == 255 && bytes.data[1] == 0;
+    if (correct) {{
+        char message[1024];
+        size_t required = 0;
+        correct = vo4_p10_calculator_fail(context) == VO4_EXCEPTION &&
+                  vo4_p10_calculator_last_error_message(context, message, sizeof(message), &required) == VO4_OK &&
+                  strstr(message, "CalculatorError") != NULL;
+    }}
+    int released = vo4_p10_calculator_buffer_release(&greeting) == VO4_OK;
+    released = vo4_p10_calculator_buffer_release(&bytes) == VO4_OK && released;
+    int destroyed = vo4_p10_calculator_context_destroy(context) == VO4_OK;
+    return correct && released && destroyed ? 0 : 2;
+}}
+""", encoding="utf-8")
+            run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
+                "-I", bundle, shim, "-L", bundle, "-lcalculator", "-o", library)
+        else:
+            run(compiler, "--emit-c", fixture, generated)
+            run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
+                "-Dmain=vo4_probe_main", generated, shim, "-lm", "-o", library)
         image = library.read_bytes()
         machine = 62 if arch == "x86_64" else 183
         if image[:6] != b"\x7fELF\x02\x01" or int.from_bytes(image[18:20], "little") != machine:
@@ -136,6 +183,8 @@ void main() {
         with zipfile.ZipFile(unsigned, "a") as apk:
             apk.write(dex / "classes.dex", "classes.dex")
             apk.write(library, f"lib/{abi}/libvo4sandbox.so")
+            if args.library_bundle:
+                apk.write(calculator, f"lib/{abi}/libcalculator.so")
         run(build / ("zipalign" + exe), "-f", "4", unsigned, aligned)
         keystore = root / "debug.keystore"
         run(java / "bin" / ("keytool" + exe), "-genkeypair", "-keystore", keystore,
@@ -157,16 +206,19 @@ void main() {
                 time.sleep(1)
             else:
                 raise RuntimeError(f"Android sandbox probe did not finish: {result.stderr}")
-            output = run(*device, "shell", "run-as", package, "cat",
-                         "files/vo4-write-text-example.txt")
-            if output != "Hello, Vo4!":
-                raise RuntimeError(f"Unexpected Android sandbox file contents: {output!r}")
-            output = run(*device, "shell", "run-as", package, "cat", "files/child-status")
-            if output != "ok":
-                raise RuntimeError(f"Android sandbox child launch failed: {output!r}")
             execution = "native" if abi == primary_abi else f"translated on {primary_abi}"
-            print(f"PASS Android {abi} ({execution}) sandbox loaded generated Vo4 code, "
-                  "used private storage, and launched a child")
+            if args.library_bundle:
+                print(f"PASS Android {abi} ({execution}) app consumed Vo4 library exports")
+            else:
+                output = run(*device, "shell", "run-as", package, "cat",
+                             "files/vo4-write-text-example.txt")
+                if output != "Hello, Vo4!":
+                    raise RuntimeError(f"Unexpected Android sandbox file contents: {output!r}")
+                output = run(*device, "shell", "run-as", package, "cat", "files/child-status")
+                if output != "ok":
+                    raise RuntimeError(f"Android sandbox child launch failed: {output!r}")
+                print(f"PASS Android {abi} ({execution}) sandbox loaded generated Vo4 code, "
+                      "used private storage, and launched a child")
         finally:
             run(*device, "uninstall", package)
 

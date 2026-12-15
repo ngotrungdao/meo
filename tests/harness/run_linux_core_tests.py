@@ -91,6 +91,11 @@ def main():
         run([tcc, "-std=c99", "-o", consumer, FIXTURES / "c_export_consumer.c", "-ldl"])
         run([consumer, library], expected="PASS C consumer: contexts, exports, exceptions and fatal cleanup")
         print("PASS generated C header and shared exports without main", flush=True)
+        allocation = scratch / "c-export-allocation"
+        run([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-o", allocation,
+             FIXTURES / "c_export_allocation_probe.c", "-pthread", "-lm"])
+        run([allocation], expected="")
+        print("PASS C string and buffer export allocation failures and cleanup", flush=True)
 
         shutil.copyfile(FIXTURES / "compiler_cleanup_probe.h", scratch / "compiler_cleanup_probe.h")
         probes = {}

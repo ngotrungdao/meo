@@ -96,6 +96,10 @@ def main():
             output = checked([consumer, library], "C dynamic consumer failed")
             if "PASS C consumer: contexts, exports, exceptions and fatal cleanup" not in output:
                 raise RuntimeError(f"C dynamic consumer returned unexpected output: {output}")
+            allocation = library_scratch / "allocation.exe"
+            checked([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", library_scratch, "-o", allocation,
+                     FIXTURES / "c_export_allocation_probe.c"], "C export allocation probe build failed")
+            checked([allocation], "C export allocation failure cleanup failed")
             print("PASS generated C header and DLL exports without main", flush=True)
 
         copy("embedded_probe.h")

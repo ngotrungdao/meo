@@ -57,7 +57,9 @@ static void named_signature(FILE *output, Function *function, const char *name) 
     else if (!function->parameters)
         fputs("void", output);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-        fprintf(output, "%s %s%s", emit_c_type(parameter->type),
+        const char *type = parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER ?
+                           "VoNativeBuffer *" : emit_c_type(parameter->type);
+        fprintf(output, "%s %s%s", type,
                 emit_c_parameter_name(parameter),
                 parameter->next ? ", " : "");
     }

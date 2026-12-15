@@ -126,8 +126,9 @@ def main():
         header = bundle / "exports.h"
         original = library.read_bytes(), header.read_bytes()
         names = {"vo4_p7_exports_" + name for name in
-                 ("context_create", "context_destroy", "add", "next", "clear",
-                  "invert", "throw_error", "divide")}
+                 ("context_create", "context_destroy", "last_error", "last_error_message", "buffer_release",
+                  "add", "next", "clear", "invert", "throw_error", "divide", "greet", "echo", "fail_text",
+                  "transform", "two_buffers", "fail_buffer", "call_transform", "label_buffer")}
         if windows:
             exported = pe_exports(library)
         else:
@@ -184,6 +185,7 @@ int main(void) {
         scoped_library = scoped_bundle / ("scoped.dll" if windows else "libscoped.so")
         scoped_names = pe_exports(scoped_library) if windows else elf_exports(scoped_library)
         if scoped_names != {"vo4_p6_scoped_context_create", "vo4_p6_scoped_context_destroy",
+                            "vo4_p6_scoped_last_error", "vo4_p6_scoped_last_error_message", "vo4_p6_scoped_buffer_release",
                             "vo4_p6_scoped_value"}:
             raise RuntimeError(f"Dependency exports leaked into the library ABI: {scoped_names}")
         unicode = package("mèo_test", 'module mèo_test; export "C" int64 value() { return 7; }')
@@ -192,6 +194,9 @@ int main(void) {
         unicode_names = pe_exports(unicode_library) if windows else elf_exports(unicode_library)
         if unicode_names != {"vo4_p9_m_c3_a8o_5ftest_context_create",
                              "vo4_p9_m_c3_a8o_5ftest_context_destroy",
+                             "vo4_p9_m_c3_a8o_5ftest_last_error",
+                             "vo4_p9_m_c3_a8o_5ftest_last_error_message",
+                             "vo4_p9_m_c3_a8o_5ftest_buffer_release",
                              "vo4_p9_m_c3_a8o_5ftest_value"}:
             raise RuntimeError(f"Unexpected encoded Unicode library symbols: {unicode_names}")
 
@@ -254,9 +259,11 @@ sys.exit(1)
             raise RuntimeError("Failed build left a staged library directory")
 
         for declaration, diagnostic in (
-            ('export "C" string bad() { return "x"; }', "C export result must be"),
-            ('export "C" int64 bad(string v_value) { return 1; }', "C export parameters must be"),
+            ('export "C" NativePtr bad() { return null; }', "C export result must be"),
+            ('export "C" int64 bad(NativePtr v_value) { return 1; }', "C export parameters must be"),
             ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
+            ('export "C" int64 last_error_message() { return 1; }', "reserved C export name"),
+            ('export "C" void bad(NativeBuffer w_buffer) {}', "requires an s_ name"),
         ):
             source.write_text("module exports; " + declaration, encoding="utf-8")
             result = run([compiler, "build"], cwd=first, expect=1)

@@ -1,11 +1,31 @@
 module calculator;
 
+exception CalculatorError {
+    int64 v_code;
+}
+
 class Counter {
     static int64 v_value = 0;
 }
 
 export "C" int64 add(int64 v_left, int64 v_right) {
     return v_left + v_right;
+}
+
+export "C" string greet(string v_name) {
+    return `Hello, ${v_name}!`;
+}
+
+export "C" void invert_bytes(NativeBuffer s_bytes) {
+    int64 v_index = 0;
+    while (v_index < s_bytes.count()) {
+        s_bytes[v_index] = 255 - s_bytes[v_index];
+        v_index = v_index + 1;
+    }
+}
+
+export "C" void fail() {
+    throw CalculatorError(7);
 }
 
 export "C" int64 next() {

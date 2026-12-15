@@ -28,7 +28,13 @@ void parser_function_parameters(Parser *p, Function *function) {
                             collection_pattern = 1;
                 locate(p->token);
             }
-            if (collection_pattern) {
+            if (function->c_export && take(p, "NativeBuffer")) {
+                (*parameter)->type = OBJECT;
+                (*parameter)->list_type = LIST_NATIVE_BUFFER;
+                (*parameter)->name = parser_name(p, 0).text;
+                if (!parser_has_prefix((*parameter)->name, 's'))
+                    fail("NativeBuffer export parameter requires an s_ name");
+            } else if (collection_pattern) {
                 TypePattern *type = (*parameter)->type_pattern;
                 if (type->arguments->ownership == WEAK &&
                     ((equal(type->name.text, "Set") && (vo4_disabled_features & VO4_DISABLE_WEAK_SETS)) ||
@@ -74,8 +80,9 @@ void parser_function_body(Parser *p, Function *function, int abstract_method) {
         function->body = parser_block(p, 0);
 }
 
-Function *parser_function(Parser *p, Class *owner, int constructor, int abstract_method) {
+static Function *parse_function(Parser *p, Class *owner, int constructor, int abstract_method, int c_export) {
     Function *function = allocate(sizeof(*function));
+    function->c_export = c_export;
     if (constructor) {
         function->type = VOID;
         function->name = p->token;
@@ -92,6 +99,14 @@ Function *parser_function(Parser *p, Class *owner, int constructor, int abstract
     function->owner = owner;
     parser_function_body(p, function, abstract_method);
     return function;
+}
+
+Function *parser_function(Parser *p, Class *owner, int constructor, int abstract_method) {
+    return parse_function(p, owner, constructor, abstract_method, 0);
+}
+
+Function *parser_c_export_function(Parser *p) {
+    return parse_function(p, NULL, 0, 0, 1);
 }
 
 int parser_starts_method(Parser *p) {

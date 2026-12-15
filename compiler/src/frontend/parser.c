@@ -31,7 +31,7 @@ void parse_program(Parser *p) {
             require(p, "\"C\"");
             if (parser_starts_generic(p))
                 fail("C exports cannot be generic");
-            *tail = parser_function(p, NULL, 0, 0);
+            *tail = parser_c_export_function(p);
             (*tail)->exported = exported;
             (*tail)->c_export = 1;
             if (!parser_portable_c_name((*tail)->name.text)) {

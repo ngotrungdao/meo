@@ -15,11 +15,14 @@ const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, F
             Value copy = emit_c_lowering_text_temporary(ctx, emit_c_format("vo_native_cstring(%s)", source.code), NULL);
             values[bound[order].index] = emit_c_format("%s.bytes", copy.code);
             continue;
-        } else if (parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG) {
+        } else if ((parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER) ||
+                   parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG) {
             Binding *buffer = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
                 fail("%s argument requires a strong NativeBuffer local", type_name(parameter->type));
-            values[bound[order].index] = emit_c_format("%s->bytes", emit_c_name("vo_v_", buffer->name));
+            values[bound[order].index] = parameter->type == OBJECT ?
+                emit_c_name("vo_v_", buffer->name) :
+                emit_c_format("%s->bytes", emit_c_name("vo_v_", buffer->name));
             continue;
         } else if (parameter->type == NATIVE_RESOURCE_ARG) {
             Binding *resource = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
