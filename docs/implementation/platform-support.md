@@ -15,13 +15,14 @@ Linux driver is available, but does not establish full Linux support.
 ## macOS TinyCC feasibility probe
 
 The manually dispatched macOS TinyCC feasibility workflow generates C on a
-Linux host, builds TinyCC on a macOS runner, then uses that TinyCC to compile,
-link, and execute the generated code with a C provider. The probe checks the
-output and the current runner's Mach-O architecture. It also checks C struct
+Linux host, builds TinyCC on Apple Silicon and Intel macOS runners, then uses
+that TinyCC to compile, link, and execute the generated code with a C provider.
+The probe checks the output and each runner's Mach-O architecture. It also checks C struct
 layout and calls across TinyCC and Apple Clang in both directions; this is a C
 compiler ABI test, not Vo4 struct interop. It does not build the Vo4 driver on
 macOS, validate the Apple SDK or iOS, or establish platform support.
-The workflow has not yet been run on macOS.
+The first dispatch was cancelled before the macOS job started because its
+`macos-14` runner was no longer supported. Neither architecture has yet run.
 
 ## Linux x86-64 C struct ABI probe
 
