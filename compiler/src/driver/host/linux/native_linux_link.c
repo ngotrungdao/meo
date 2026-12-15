@@ -196,8 +196,8 @@ static int random_marker(unsigned char marker[32]) {
     return 1;
 }
 
-int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
-                          const LinuxNativeSnapshots *snapshots) {
+static int link_linux_native(const char *source, const char *output, FILE *symbol_file,
+                             const LinuxNativeSnapshots *snapshots, const char *soname) {
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
     const Vo4Target *target = vo4_current_target();
     if (!target->mark_static_providers || !target->verify_static_providers ||
@@ -272,6 +272,10 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
             fputs("could not identify shared library dependency name\n", stderr);
             goto cleanup;
         }
+        if (soname && !strcmp(name, soname + strlen("-Wl,-soname="))) {
+            fprintf(stderr, "native shared library dependency '%s' conflicts with the output library\n", name);
+            goto cleanup;
+        }
         for (size_t j = 0; j < i; ++j)
             if (kinds[j] == VO4_LINUX_NATIVE_SHARED &&
                 !strcmp(name, vo4_linux_snapshot_link_name(snapshots, j))) {
@@ -294,10 +298,10 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
     prefix[at++] = '_';
     prefix[at] = 0;
     if (symbol_count > SIZE_MAX / sizeof(*defines) ||
-        symbol_count > SIZE_MAX / sizeof(*compile) - 8)
+        symbol_count > SIZE_MAX / sizeof(*compile) - 10)
         goto cleanup;
     defines = calloc(symbol_count ? symbol_count : 1, sizeof(*defines));
-    compile = calloc(symbol_count + 8, sizeof(*compile));
+    compile = calloc(symbol_count + 10, sizeof(*compile));
     if (!defines || !compile)
         goto cleanup;
     size_t index = 0;
@@ -319,10 +323,18 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         }
         ++define_count;
     }
-    if (!vo4_linux_native_compile_command(&toolchain, compile, symbol_count + 8, source, object,
+    if (!vo4_linux_native_compile_command(&toolchain, compile, symbol_count + 10, source, object,
                                            defines, define_count)) {
         fputs("could not construct native compilation command\n", stderr);
         goto cleanup;
+    }
+    if (soname) {
+        size_t count = 0;
+        while (compile[count])
+            ++count;
+        compile[count++] = "-fPIC";
+        compile[count++] = "-DVO4_LIBRARY_RUNTIME";
+        compile[count] = NULL;
     }
     if (run_backend(compile, NULL, 0, NULL, NULL) != 1 || !read_file(object, &data, &size) ||
         !target->inspect_object(data, size, symbols, VO4_OBJECT_GENERATED))
@@ -370,11 +382,11 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         }
     }
     if (library_count > SIZE_MAX / sizeof(*native_inputs) ||
-        library_count > ((SIZE_MAX / sizeof(*arguments)) - 20) / 3 ||
+        library_count > ((SIZE_MAX / sizeof(*arguments)) - 26) / 3 ||
         library_count > SIZE_MAX / sizeof(*shared_links))
         goto cleanup;
     native_inputs = calloc(library_count ? library_count : 1, sizeof(*native_inputs));
-    arguments = calloc(library_count * 3 + 20, sizeof(*arguments));
+    arguments = calloc(library_count * 3 + 26, sizeof(*arguments));
     if (!native_inputs || !arguments)
         goto cleanup;
     const int *library_fds = vo4_linux_snapshot_fds(snapshots);
@@ -384,7 +396,7 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
         snprintf(native_inputs[i].path, sizeof(native_inputs[i].path), "/proc/self/fd/%d", library_fds[i]);
         native_inputs[i].shared = kinds[i] == VO4_LINUX_NATIVE_SHARED;
     }
-    size_t argument_capacity = library_count * 3 + 20;
+    size_t argument_capacity = library_count * 3 + 26;
     if (!vo4_linux_native_partial_command(&toolchain, arguments, argument_capacity, partial, mode,
                                           generated_path, anchor_path, native_inputs, library_count)) {
         fputs("could not construct native partial-link command\n", stderr);
@@ -444,6 +456,23 @@ int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_f
                                         marked_path, witness_path, shared_dir, native_inputs, library_count)) {
         fputs("could not construct native final-link command\n", stderr);
         goto cleanup;
+    }
+    if (soname) {
+        size_t count = 0;
+        while (count < argument_capacity && arguments[count])
+            ++count;
+        if (count + 6 >= argument_capacity) {
+            fputs("could not construct shared-library linker options\n", stderr);
+            goto cleanup;
+        }
+        arguments[count++] = "-shared";
+        arguments[count++] = "-fPIC";
+        arguments[count++] = "-Wl,-Bsymbolic";
+        arguments[count++] = "-Wl,-z,defs";
+        arguments[count++] = (char *)soname;
+        if (target->os != VO4_TARGET_ANDROID)
+            arguments[count++] = "-lpthread";
+        arguments[count] = NULL;
     }
     /* NDK LLD defaults to Android RELR, which the origin verifier cannot inspect. */
     if (target->os == VO4_TARGET_ANDROID) {
@@ -513,6 +542,16 @@ cleanup:
     free(object);
     free(directory);
     if (!ok)
-        fputs("native executable linking failed\n", stderr);
+        fputs(soname ? "native shared-library linking failed\n" : "native executable linking failed\n", stderr);
     return ok;
+}
+
+int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
+                          const LinuxNativeSnapshots *snapshots) {
+    return link_linux_native(source, output, symbol_file, snapshots, NULL);
+}
+
+int vo4_link_linux_native_library(const char *source, const char *output, FILE *symbol_file,
+                                  const LinuxNativeSnapshots *snapshots, const char *soname) {
+    return link_linux_native(source, output, symbol_file, snapshots, soname);
 }

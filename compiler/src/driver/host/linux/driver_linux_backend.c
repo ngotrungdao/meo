@@ -90,19 +90,22 @@ static int matches_target_executable(const char *path, const Vo4Target *target) 
     return ok;
 }
 
-static int isolate_library_symbols(const char *path, const char *soname, unsigned machine) {
+static int isolate_library_symbols(const char *path, const char *header_path, const char *soname, unsigned machine) {
     int fd = open(path, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     struct stat info;
     unsigned char *data = MAP_FAILED;
+    NativeSymbol *exports = NULL;
+    FILE *header = fopen(header_path, "rb");
     int ok = 0;
-    if (fd < 0 || fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_size < 64 ||
+    if (!header || !native_read_library_exports(header, &exports) ||
+        fd < 0 || fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_size < 64 ||
         (uint64_t)info.st_size > SIZE_MAX)
         goto cleanup;
     size_t size = (size_t)info.st_size;
     data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (data == MAP_FAILED)
         goto cleanup;
-    if (native_isolate_linux_shared_symbols(data, size, "vo4_p", soname, machine) &&
+    if (native_isolate_linux_shared_symbols(data, size, exports, soname, machine) &&
         !msync(data, size, MS_SYNC))
         ok = 1;
 cleanup:
@@ -110,12 +113,16 @@ cleanup:
         ok = 0;
     if (fd >= 0 && close(fd))
         ok = 0;
+    if (header && fclose(header))
+        ok = 0;
+    native_free_symbols(exports);
     if (!ok)
         fputs("cannot isolate shared library symbols\n", stderr);
     return ok;
 }
 
-int driver_linux_build_library(const char *source, const char *destination) {
+int driver_linux_build_library(const char *source, const char *destination, const char *header_path,
+                               FILE *symbols, LinuxNativeSnapshots *snapshots) {
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
     const Vo4Target *target = vo4_current_target();
     const char *basename = strrchr(destination, '/');
@@ -142,26 +149,33 @@ int driver_linux_build_library(const char *source, const char *destination) {
         arguments[argument_count++] = "-lpthread";
     arguments[argument_count++] = "-lm";
     arguments[argument_count] = NULL;
-    pid_t child = fork();
-    if (child < 0) {
-        fprintf(stderr, "cannot start C backend: %s\n", strerror(errno));
-        free(soname);
-        return 0;
-    }
-    if (!child) {
-        execvp(toolchain.executable, arguments);
-        fprintf(stderr, "could not start C backend '%s': %s\n", toolchain.executable, strerror(errno));
-        _exit(127);
-    }
-    int status;
-    pid_t waited;
-    do {
-        waited = waitpid(child, &status, 0);
-    } while (waited < 0 && errno == EINTR);
-    if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
-        fputs("C backend failed to build the shared library\n", stderr);
-        free(soname);
-        return 0;
+    if (snapshots) {
+        if (!vo4_link_linux_native_library(source, destination, symbols, snapshots, soname)) {
+            free(soname);
+            return 0;
+        }
+    } else {
+        pid_t child = fork();
+        if (child < 0) {
+            fprintf(stderr, "cannot start C backend: %s\n", strerror(errno));
+            free(soname);
+            return 0;
+        }
+        if (!child) {
+            execvp(toolchain.executable, arguments);
+            fprintf(stderr, "could not start C backend '%s': %s\n", toolchain.executable, strerror(errno));
+            _exit(127);
+        }
+        int status;
+        pid_t waited;
+        do {
+            waited = waitpid(child, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+        if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
+            fputs("C backend failed to build the shared library\n", stderr);
+            free(soname);
+            return 0;
+        }
     }
     free(soname);
     unsigned char header[20];
@@ -176,7 +190,7 @@ int driver_linux_build_library(const char *source, const char *destination) {
         ok = 0;
     if (!ok)
         fprintf(stderr, "C backend did not produce a %s shared library\n", target->description);
-    return ok && isolate_library_symbols(destination, basename,
+    return ok && isolate_library_symbols(destination, header_path, basename,
         target->architecture == VO4_TARGET_ARM64 ? VO4_ELF_AARCH64 : VO4_ELF_X86_64);
 }
 

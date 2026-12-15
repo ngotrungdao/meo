@@ -38,6 +38,7 @@ typedef struct {
     const wchar_t *directory, *output;
     wchar_t temp_c[MAX_PATH], temp_exe[MAX_PATH], temp_declarations[MAX_PATH], temp_symbols[MAX_PATH];
     PackageNativeBuild native;
+    NativeValidation library_native;
     char *display;
     wchar_t stage[MAX_PATH], *header, *library, *published;
     int committed, library_build, stage_created, stage_reserved;
@@ -105,8 +106,19 @@ static int prepare_package_output(PackageBuild *build) {
     host->native.c_path = host->temp_c;
     host->native.exe_path = host->temp_exe;
     host->native.paths = build->paths;
-    build->validate_native = validate_and_build;
-    build->native_context = &host->native;
+    if (host->library_build) {
+        host->library_native.generated = host->temp_c;
+        host->library_native.headers = build->paths->headers;
+        host->library_native.header_count = build->paths->header_count;
+        host->library_native.libraries = build->paths->libraries;
+        host->library_native.library_count = build->paths->library_count;
+        host->library_native.library = 1;
+        build->validate_native = driver_validate_native_output;
+        build->native_context = &host->library_native;
+    } else {
+        build->validate_native = validate_and_build;
+        build->native_context = &host->native;
+    }
     return 1;
 }
 
@@ -124,7 +136,14 @@ static int finish_package_output(PackageBuild *build) {
             fputs("cannot display library bundle path\n", stderr);
             return 0;
         }
-        if (!driver_build_library(host->temp_c, host->library))
+        if (host->library_native.snapshots &&
+            !vo4_check_native_library_names(host->library_native.snapshots, host->library))
+            return 0;
+        if (!driver_build_library(host->temp_c, host->library, host->header, host->library_native.snapshots))
+            return 0;
+        int released = vo4_release_native_snapshots(host->library_native.snapshots);
+        host->library_native.snapshots = NULL;
+        if (!released)
             return 0;
         if (!MoveFileW(host->stage, host->published)) {
             fprintf(stderr, "cannot publish library bundle (Windows error %lu)\n", GetLastError());
@@ -243,6 +262,8 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     }
     status = 0;
 cleanup:
+    if (!vo4_release_native_snapshots(host.library_native.snapshots))
+        status = 1;
     if (compilation.generated && fclose(compilation.generated)) {
         fputs("cannot close generated C file\n", stderr);
         status = 1;

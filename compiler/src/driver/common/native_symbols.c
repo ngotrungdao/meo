@@ -35,6 +35,75 @@ void native_free_symbols(NativeSymbol *symbols) {
     }
 }
 
+int native_read_library_exports(FILE *input, NativeSymbol **symbols) {
+    NativeSymbol **tail = symbols;
+    rewind(input);
+    for (;;) {
+        size_t used = 0, capacity = 128;
+        char *line = malloc(capacity);
+        int c;
+        if (!line)
+            return 0;
+        while ((c = fgetc(input)) != EOF && c != '\n') {
+            if (used + 1 == capacity) {
+                if (capacity > SIZE_MAX / 2) {
+                    free(line);
+                    return 0;
+                }
+                capacity *= 2;
+                char *grown = realloc(line, capacity);
+                if (!grown) {
+                    free(line);
+                    return 0;
+                }
+                line = grown;
+            }
+            line[used++] = (char)c;
+        }
+        if (!used && c == EOF) {
+            free(line);
+            return !ferror(input) && *symbols != NULL;
+        }
+        line[used] = 0;
+        char *name = NULL;
+        if (!strncmp(line, "vo4_status ", 11))
+            name = line + 11;
+        else if (!strncmp(line, "uint32_t ", 9))
+            name = line + 9;
+        if (name) {
+            char *end = strchr(name, '(');
+            if (!end || strncmp(name, "vo4_p", 5)) {
+                free(line);
+                return 0;
+            }
+            *end = 0;
+            for (char *p = name; *p; ++p)
+                if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+                      (*p >= '0' && *p <= '9') || *p == '_')) {
+                    free(line);
+                    return 0;
+                }
+            if (native_matches_symbol(*symbols, name)) {
+                free(line);
+                return 0;
+            }
+            NativeSymbol *symbol = calloc(1, sizeof(*symbol));
+            size_t length = strlen(name) + 1;
+            if (symbol)
+                symbol->name = malloc(length);
+            if (!symbol || !symbol->name) {
+                free(symbol);
+                free(line);
+                return 0;
+            }
+            memcpy(symbol->name, name, length);
+            *tail = symbol;
+            tail = &symbol->next;
+        }
+        free(line);
+    }
+}
+
 int native_read_symbols(FILE *input, NativeSymbol **symbols) {
     NativeSymbol **tail = symbols;
     rewind(input);

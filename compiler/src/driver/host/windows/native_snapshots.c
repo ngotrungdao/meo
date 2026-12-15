@@ -16,40 +16,58 @@ static wchar_t *copy_wide(const wchar_t *text) {
     return copy;
 }
 
-void vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
+int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
     if (!snapshots)
-        return;
+        return 1;
+    int ok = 1;
     for (size_t i = 0; i < VO4_WINDOWS_RUNTIME_COUNT; i++) {
-        if (snapshots->runtime_handles[i] && !CloseHandle(snapshots->runtime_handles[i]))
+        if (snapshots->runtime_handles[i] && !CloseHandle(snapshots->runtime_handles[i])) {
             fputs("could not close staged TCC runtime file\n", stderr);
-        if (snapshots->runtime_handles[i] && !DeleteFileW(snapshots->runtime_paths[i]))
+            ok = 0;
+        }
+        if (snapshots->runtime_handles[i] && !DeleteFileW(snapshots->runtime_paths[i])) {
             fprintf(stderr, "could not remove staged TCC runtime file (Windows error %lu)\n", GetLastError());
+            ok = 0;
+        }
         free(snapshots->runtime_paths[i]);
         free(snapshots->runtime_arguments[i]);
     }
     for (size_t i = 0; i < snapshots->count; i++) {
         SnapshotItem *item = &snapshots->items[i];
-        if (item->file_handle && !CloseHandle(item->file_handle))
+        if (item->file_handle && !CloseHandle(item->file_handle)) {
             fputs("could not close staged native library\n", stderr);
-        if (item->file_created && !DeleteFileW(snapshots->paths[i]))
+            ok = 0;
+        }
+        if (item->file_created && !DeleteFileW(snapshots->paths[i])) {
             fprintf(stderr, "could not remove staged native library (Windows error %lu)\n", GetLastError());
-        if (item->directory_handle && !CloseHandle(item->directory_handle))
+            ok = 0;
+        }
+        if (item->directory_handle && !CloseHandle(item->directory_handle)) {
             fputs("could not close native staging directory\n", stderr);
-        if (item->directory_created && !RemoveDirectoryW(item->directory))
+            ok = 0;
+        }
+        if (item->directory_created && !RemoveDirectoryW(item->directory)) {
             fprintf(stderr, "could not remove native staging directory (Windows error %lu)\n", GetLastError());
+            ok = 0;
+        }
         free(snapshots->paths[i]);
         free(snapshots->arguments[i]);
         free(item->directory);
     }
-    if (snapshots->root_handle && !CloseHandle(snapshots->root_handle))
+    if (snapshots->root_handle && !CloseHandle(snapshots->root_handle)) {
         fputs("could not close native staging root\n", stderr);
-    if (snapshots->root_created && !RemoveDirectoryW(snapshots->root))
+        ok = 0;
+    }
+    if (snapshots->root_created && !RemoveDirectoryW(snapshots->root)) {
         fprintf(stderr, "could not remove native staging root (Windows error %lu)\n", GetLastError());
+        ok = 0;
+    }
     free(snapshots->paths);
     free(snapshots->arguments);
     free(snapshots->items);
     native_free_symbols(snapshots->symbols);
     free(snapshots);
+    return ok;
 }
 
 const wchar_t **vo4_snapshot_paths(Vo4NativeSnapshots *snapshots) {
@@ -62,6 +80,25 @@ const wchar_t **vo4_snapshot_arguments(Vo4NativeSnapshots *snapshots) {
 
 size_t vo4_snapshot_count(Vo4NativeSnapshots *snapshots) {
     return snapshots ? snapshots->count : 0;
+}
+
+int vo4_check_native_library_names(Vo4NativeSnapshots *snapshots, const wchar_t *output) {
+    const wchar_t *name = wcsrchr(output, L'\\');
+    if (!name)
+        return 0;
+    ++name;
+    for (size_t i = 0; i < snapshots->count; ++i) {
+        if (!snapshots->items[i].is_dll)
+            continue;
+        const wchar_t *other = wcsrchr(snapshots->paths[i], L'\\');
+        int comparison = other ? CompareStringW(LOCALE_INVARIANT, NORM_IGNORECASE,
+                                                other + 1, -1, name, -1) : 0;
+        if (!comparison || comparison == CSTR_EQUAL) {
+            fputs("native DLL name conflicts with the output library or could not be compared\n", stderr);
+            return 0;
+        }
+    }
+    return 1;
 }
 
 const wchar_t **vo4_native_runtime_arguments(Vo4NativeSnapshots *snapshots) {
@@ -105,7 +142,7 @@ static int check_runtime_conflicts(const wchar_t *path, NativeSymbol *symbols, i
     return ok;
 }
 
-int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file) {
+int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file, int library) {
     NativeSymbol *symbols = NULL;
     wchar_t backend[32768], path[MAX_PATH], argument[MAX_PATH];
     int ok = 0;
@@ -116,6 +153,8 @@ int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file)
         goto cleanup;
     root_leaf++;
     for (size_t i = 0; i < VO4_WINDOWS_RUNTIME_COUNT; i++) {
+        if (i == VO4_WINDOWS_RUNTIME_DLLCRT1 && !library)
+            continue;
         const wchar_t *name = vo4_windows_runtime_name((Vo4WindowsRuntimeFile)i);
         if (!name || !vo4_windows_runtime_path(backend, 32768, (Vo4WindowsRuntimeFile)i) ||
             _swprintf_c(path, MAX_PATH, L"%ls\\%ls", snapshots->root, name) < 0 ||
@@ -134,7 +173,8 @@ int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file)
         }
         snapshots->runtime_handles[i] = output;
         int copied = 1;
-        if (i == VO4_WINDOWS_RUNTIME_CRT1 || i == VO4_WINDOWS_RUNTIME_LIBTCC1) {
+        if (i == VO4_WINDOWS_RUNTIME_CRT1 || i == VO4_WINDOWS_RUNTIME_LIBTCC1 ||
+            i == VO4_WINDOWS_RUNTIME_DLLCRT1) {
             unsigned char buffer[8192];
             size_t count;
             while ((count = fread(buffer, 1, sizeof(buffer), input)) != 0)
@@ -179,7 +219,8 @@ int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file)
             goto cleanup;
     }
     if (!check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_CRT1], symbols, 0) ||
-        !check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_LIBTCC1], symbols, 1))
+        !check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_LIBTCC1], symbols, 1) ||
+        (library && !check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_DLLCRT1], symbols, 0)))
         goto cleanup;
     ok = 1;
 cleanup:

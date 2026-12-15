@@ -260,7 +260,7 @@ static int lookup(const SharedSymbols *shared, NativeSymbol *wanted) {
 
 static int inspect_shared(const unsigned char *data, size_t size, NativeSymbol *symbols,
                           const char **soname, unsigned machine, unsigned char *isolate,
-                          const char *prefix, const char *expected_soname) {
+                          NativeSymbol *exports, const char *expected_soname) {
     if (soname)
         *soname = NULL;
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 ||
@@ -348,7 +348,6 @@ static int inspect_shared(const unsigned char *data, size_t size, NativeSymbol *
         if (!(seen & 512) || strcmp((const char *)data + shared.strings + (size_t)soname_offset,
                                     expected_soname))
             return 0;
-        size_t prefix_size = strlen(prefix);
         for (uint64_t i = 0; i < shared.symbol_count; ++i) {
             const unsigned char *entry = data + shared.symbols + (size_t)i * 24;
             uint32_t name_offset = native_u32(entry);
@@ -358,11 +357,26 @@ static int inspect_shared(const unsigned char *data, size_t size, NativeSymbol *
                 return 0;
         }
         for (uint64_t i = 0; i < shared.symbol_count; ++i) {
+            const unsigned char *entry = data + shared.symbols + (size_t)i * 24;
+            const char *name = (const char *)data + shared.strings + native_u32(entry);
+            for (NativeSymbol *symbol = exports; symbol; symbol = symbol->next) {
+                if (strcmp(symbol->name, name) || !native_u16(entry + 6))
+                    continue;
+                if (symbol->linked_import || (entry[4] >> 4) != 1 ||
+                    (entry[4] & 15) != 2 || (entry[5] & 3))
+                    return 0;
+                symbol->linked_import = 1;
+            }
+        }
+        for (NativeSymbol *symbol = exports; symbol; symbol = symbol->next)
+            if (!symbol->linked_import)
+                return 0;
+        for (uint64_t i = 0; i < shared.symbol_count; ++i) {
             unsigned char *entry = isolate + shared.symbols + (size_t)i * 24;
             const char *name = (const char *)data + shared.strings + native_u32(entry);
             unsigned binding = entry[4] >> 4;
             if ((binding == 1 || binding == 2) && native_u16(entry + 6) &&
-                strncmp(name, prefix, prefix_size))
+                !native_matches_symbol(exports, name))
                 entry[5] = (unsigned char)((entry[5] & ~3u) | 2u);
         }
     }
@@ -375,9 +389,9 @@ int native_inspect_linux_shared_soname_for_machine(const unsigned char *data, si
     return inspect_shared(data, size, symbols, soname, machine, NULL, NULL, NULL);
 }
 
-int native_isolate_linux_shared_symbols(unsigned char *data, size_t size, const char *prefix,
+int native_isolate_linux_shared_symbols(unsigned char *data, size_t size, NativeSymbol *exports,
                                         const char *expected_soname, unsigned machine) {
-    return inspect_shared(data, size, NULL, NULL, machine, data, prefix, expected_soname);
+    return exports && inspect_shared(data, size, NULL, NULL, machine, data, exports, expected_soname);
 }
 
 int native_inspect_linux_shared_soname(const unsigned char *data, size_t size,

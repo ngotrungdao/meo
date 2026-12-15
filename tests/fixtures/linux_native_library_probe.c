@@ -270,6 +270,31 @@ static off_t probe_lseek(int fd, off_t offset, int whence) {
 #undef malloc
 
 int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--exports")) {
+        FILE *header = tmpfile();
+        if (!header || fputs("uint32_t vo4_p1_x_abi_version(void);\n"
+                             "vo4_status vo4_p1_x_value(", header) == EOF)
+            return 2;
+        for (int i = 0; i < 256; ++i)
+            if (fputc('x', header) == EOF)
+                return 2;
+        if (fputs(");\n", header) == EOF)
+            return 2;
+        fail_at = (unsigned)strtoul(argv[2], NULL, 10);
+        NativeSymbol *exports = NULL;
+        int ok = native_read_library_exports(header, &exports);
+        if (ok && (!native_matches_symbol(exports, "vo4_p1_x_abi_version") ||
+                   !native_matches_symbol(exports, "vo4_p1_x_value")))
+            return 98;
+        native_free_symbols(exports);
+        if (fclose(header))
+            return 2;
+        for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
+            if (live[i])
+                return 98;
+        printf("%d %u\n", ok, attempts);
+        return 0;
+    }
     if (argc < 4 || argc > 7)
         return 2;
     FILE *symbols = tmpfile();

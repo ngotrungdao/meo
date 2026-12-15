@@ -13,5 +13,7 @@ typedef struct {
 
 int vo4_link_linux_native(const char *source, const char *output, FILE *symbol_file,
                           const LinuxNativeSnapshots *snapshots);
+int vo4_link_linux_native_library(const char *source, const char *output, FILE *symbol_file,
+                                  const LinuxNativeSnapshots *snapshots, const char *soname);
 
 #endif

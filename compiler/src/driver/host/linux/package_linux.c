@@ -101,13 +101,18 @@ static int prepare_package_output(PackageBuild *build) {
 static int finish_package_output(PackageBuild *build) {
     LinuxPackageBuild *host = build->host;
     if (host->library_build) {
+        if (!driver_linux_build_library(host->temporary, host->library, host->header,
+                                        build->symbols, host->native.snapshots))
+            return 0;
         int closed = fclose(build->symbols);
         build->symbols = NULL;
         if (closed) {
             fputs("cannot finish temporary symbol file\n", stderr);
             return 0;
         }
-        if (!driver_linux_build_library(host->temporary, host->library))
+        int released = vo4_release_linux_snapshots(host->native.snapshots);
+        host->native.snapshots = NULL;
+        if (!released)
             return 0;
         mode_t mask = umask(0);
         umask(mask);

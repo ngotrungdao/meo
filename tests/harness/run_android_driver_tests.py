@@ -99,6 +99,41 @@ def main():
             run([ar, "rcs", archive, obj], root)
             run([clang, ndk_target, "-shared", "-fPIC", "-Wl,-soname,libprovider.so",
                  provider, "-o", shared], root)
+            (library_source / "exports.vo4").write_text(
+                'module exports; extern "C" int64 add(int64 v_a, int64 v_b); '
+                'export "C" int64 value() { unsafe { return add(19, 23); } }\n',
+                encoding="utf-8")
+            native_consumer = root / "native-library-consumer.c"
+            native_consumer.write_text(
+                '#include "exports.h"\n'
+                'int main(void) { vo4_context *context = 0; int64_t value = 0; '
+                'if (vo4_p7_exports_context_create(&context) || '
+                'vo4_p7_exports_value(context, &value) || value != 42 || '
+                'vo4_p7_exports_context_destroy(context)) return 1; return 0; }\n',
+                encoding="utf-8")
+            for kind, library in (("static", archive), ("shared", shared)):
+                shutil.copyfile(header, standalone / "api.h")
+                shutil.copyfile(library, standalone / library.name)
+                (standalone / "vo4.toml").write_text(
+                    '[package]\nname = "exports"\nkind = "library"\n'
+                    f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n",
+                    encoding="utf-8")
+                native_bundle = Path(run([compiler, "build", "--target", target],
+                                         standalone, environment).stdout.strip())
+                library_output = native_bundle / "libexports.so"
+                image = library_output.read_bytes()
+                if image[:6] != b"\x7fELF\x02\x01" or int.from_bytes(image[18:20], "little") != machine:
+                    raise RuntimeError(f"Incorrect Android native-dependent library: {library_output}")
+                dynamic = run([readelf, "-d", library_output], root).stdout
+                if "/proc/self/fd/" in dynamic or "/dev/fd/" in dynamic:
+                    raise RuntimeError("Android library retained a transient provider path")
+                if kind == "shared" and "libprovider.so" not in dynamic:
+                    raise RuntimeError("Android library omitted its shared provider")
+                output_dir = output / f"library-{kind}"
+                output_dir.mkdir()
+                shutil.copyfile(library_output, output_dir / "libexports.so")
+                run([clang, ndk_target, "-std=c99", "-I", native_bundle, native_consumer,
+                     library_output, "-o", output_dir / "consumer"], root)
             source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                               'void main() { unsafe { print(add(19, 23)); } }\n', encoding="utf-8")
             for kind, library in (("static", archive), ("shared", shared)):
@@ -204,9 +239,19 @@ def main():
                 command = f"LD_LIBRARY_PATH={shlex.quote(remote)} {shlex.quote(remote + '/export-linked')}"
                 run([*device, "shell", command], root)
                 print(f"PASS Android {abi} library package C consumers", flush=True)
+                for kind in ("static", "shared"):
+                    run([*device, "push", products[arch] / f"library-{kind}" / "libexports.so",
+                         remote + "/libexports.so"], root)
+                    run([*device, "push", products[arch] / f"library-{kind}" / "consumer",
+                         remote + "/native-library-consumer"], root)
+                    run([*device, "shell", "chmod", "755", remote + "/native-library-consumer"], root)
+                    command = (f"LD_LIBRARY_PATH={shlex.quote(remote)} "
+                               f"{shlex.quote(remote + '/native-library-consumer')}")
+                    run([*device, "shell", command], root)
+                print(f"PASS Android {abi} libraries with static and shared providers", flush=True)
             finally:
                 run([*device, "shell", "rm", "-f", *[remote + "/" + name for name in
-                    (*names, "libprovider.so", *library_names)]], root)
+                    (*names, "libprovider.so", *library_names, "native-library-consumer")]], root)
                 run([*device, "shell", "rmdir", remote], root)
 
 

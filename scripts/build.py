@@ -30,6 +30,7 @@ def build():
         subprocess.run([str(tiny / "tcc.exe"), "-ar", "x", str(tiny / "lib" / "libtcc1.a")],
                        cwd=directory, check=True)
         shutil.copy2(Path(directory) / "crt1.o", backend / "lib" / "crt1.o")
+        shutil.copy2(Path(directory) / "dllcrt1.o", backend / "lib" / "dllcrt1.o")
 
     compiler = ROOT / "compiler" / "src"
     frontend = [compiler / "driver" / "cli" / "main.c", compiler / "compiler.c"]

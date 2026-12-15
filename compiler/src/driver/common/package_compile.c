@@ -1,19 +1,15 @@
 #include "package_build_internal.h"
 #include <string.h>
 
-static int reject_library_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
-    (void)context;
-    (void)generated;
-    (void)declarations;
+static int validate_library_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+    PackageBuild *build = context;
     if (fflush(symbols) || fseek(symbols, 0, SEEK_END) || ftell(symbols) < 0) {
         fputs("cannot inspect library native declarations\n", stderr);
         return 0;
     }
-    if (ftell(symbols)) {
-        fputs("native providers in standalone library builds are not yet supported\n", stderr);
-        return 0;
-    }
-    return 1;
+    if (!ftell(symbols) && !build->paths->header_count && !build->paths->library_count)
+        return 1;
+    return build->validate_native(build->native_context, generated, declarations, symbols);
 }
 
 int package_generate_build(Graph *graph, Package *package, const Vo4Source *entry, size_t entry_count,
@@ -47,10 +43,6 @@ int package_run_build(PackageBuild *build) {
         !build->prepare(build))
         return 0;
     if (!strcmp(build->package->manifest.kind, "library")) {
-        if (build->paths->header_count || build->paths->library_count) {
-            fputs("native providers in standalone library builds are not yet supported\n", stderr);
-            return 0;
-        }
         if (!build->library_header) {
             fputs("cannot prepare library header output\n", stderr);
             return 0;
@@ -58,7 +50,7 @@ int package_run_build(PackageBuild *build) {
         if (!vo4_generate_scoped_native_library_with_options(entry, entry_count, build->generated,
                 build->package, package_resolve_module, package_load_module, build->graph,
                 build->declarations, build->symbols, build->library_header,
-                reject_library_native, NULL, build->disabled_features))
+                validate_library_native, build, build->disabled_features))
             return 0;
         int closed = fclose(build->generated);
         build->generated = NULL;

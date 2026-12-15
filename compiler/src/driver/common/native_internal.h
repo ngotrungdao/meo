@@ -21,6 +21,7 @@ int native_matches_symbol(NativeSymbol *symbols, const char *name);
 int native_record_definition(NativeSymbol *symbols, const char *name, int function);
 
 int native_read_symbols(FILE *input, NativeSymbol **symbols);
+int native_read_library_exports(FILE *input, NativeSymbol **symbols);
 void native_free_symbols(NativeSymbol *symbols);
 int native_inspect_header_object(const unsigned char *data, size_t size,
                                  NativeSymbol *symbols, int allow_notype);

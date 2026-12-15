@@ -5,7 +5,7 @@
 #include "tcc_windows.h"
 
 static const wchar_t *runtime_names[VO4_WINDOWS_RUNTIME_COUNT] = {
-    L"crt1.o", L"msvcrt.def", L"kernel32.def", L"libtcc1.a"
+    L"crt1.o", L"msvcrt.def", L"kernel32.def", L"libtcc1.a", L"dllcrt1.o"
 };
 
 int vo4_windows_c_toolchain(Vo4WindowsCToolchain *toolchain, wchar_t *path, size_t capacity) {

@@ -49,7 +49,8 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
                                 driver_link_source_output, &output};
         if (driver_run_source_build(&build))
             status = 0;
-        vo4_release_native_snapshots(native.snapshots);
+        if (!vo4_release_native_snapshots(native.snapshots))
+            status = 1;
     }
 cleanup:
     if (!driver_windows_close_source_files(&files))

@@ -93,6 +93,12 @@ def main():
             ROOT / "compiler" / "src" / "driver" / "target" / "linux.c",
             ROOT / "compiler" / "src" / "driver" / "native" / "elf64" / "native_linux_origin.c",
             ROOT / "compiler" / "src" / "driver" / "native" / "elf64" / "native_header_object.c")
+        succeeded, export_attempts = map(int, run(probe, "--exports", 0).stdout.split())
+        if not succeeded or not export_attempts:
+            raise RuntimeError("Library export parser allocation probe did not exercise success")
+        for failure in range(1, export_attempts + 1):
+            if int(run(probe, "--exports", failure).stdout.split()[0]):
+                raise RuntimeError(f"Library export parser allocation failure {failure} was not propagated")
         succeeded, attempts = map(int, run(probe, good, 0, "none").stdout.split())
         if not succeeded or not attempts:
             raise RuntimeError("Library allocation probe did not exercise a successful validation")
@@ -257,6 +263,19 @@ def main():
                 raise RuntimeError(f"Native target {kind} failure was not reported")
             if list(tmp.iterdir()):
                 raise RuntimeError(f"Native target {kind} failure left temporary files")
+        counts = list(map(int, run(failure_probe, caller, good, linked, "none", 0, "library").stdout.split()))
+        if counts[0] != 1 or len(counts) != 7 or not all(counts[1:]):
+            raise RuntimeError(f"Native library link failure probe did not exercise its paths: {counts}")
+        for kind, count in zip(("allocation", "open", "close", "read", "fork", "wait"), counts[1:]):
+            for attempt in range(1, count + 1):
+                result = run(failure_probe, caller, good, linked, kind, attempt, "library")
+                if int(result.stdout.split()[0]) or not result.stderr:
+                    raise RuntimeError(f"Native library link {kind} failure {attempt} was not propagated")
+        for kind in ("missing-mark", "missing-providers", "missing-dependencies", "missing-assembly",
+                     "mark", "providers", "dependencies", "anchor", "witness"):
+            result = run(failure_probe, caller, good, linked, kind, 0, "library")
+            if int(result.stdout.split()[0]) or not result.stderr:
+                raise RuntimeError(f"Native library target {kind} failure was not reported")
         run(link_probe, caller, good, linked, "add")
         run(linked)
         shared_env = dict(env, LD_LIBRARY_PATH=str(root), LD_PRELOAD="")

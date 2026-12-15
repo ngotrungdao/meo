@@ -308,9 +308,158 @@ sys.exit(1)
         (native / "api.h").write_text("int native(void);\n", encoding="utf-8")
         with (first / "vo4.toml").open("a", encoding="utf-8") as manifest:
             manifest.write("[native]\nheaders = ['native/api.h']\n")
+        build(first)
+        (native / "api.h").write_text(
+            "#include <stdint.h>\nint64_t native(int64_t);\n"
+            "void *native_open(void);\nvoid native_release(void *);\nint64_t native_live(void);\n",
+            encoding="utf-8")
+        provider = native / "provider.c"
+        provider.write_text("#include <stdint.h>\n#include <stdlib.h>\n"
+                            "#ifdef _WIN32\n#define EXPORT __declspec(dllexport)\n"
+                            "#else\n#define EXPORT __attribute__((visibility(\"default\")))\n#endif\n"
+                            "static int64_t live;\n"
+                            "EXPORT int64_t native(int64_t x) { return x + 1; }\n"
+                            "EXPORT void *native_open(void) { void *p = malloc(1); if (p) ++live; return p; }\n"
+                            "EXPORT void native_release(void *p) { if (p) { --live; free(p); } }\n"
+                            "EXPORT int64_t native_live(void) { return live; }\n"
+                            "EXPORT int vo4_p7_exports_not_a_wrapper(void) { return 7; }\n",
+                            encoding="utf-8")
+        obj, archive = native / "provider.o", native / "provider.a"
+        dll = native / ("provider.dll" if windows else "libprovider.so")
+        pic = [] if windows else ["-fPIC"]
+        run([backend, "-std=c99", *pic, "-c", "-o", obj, provider])
+        run([backend, "-ar", "rcs", archive, obj] if windows else ["ar", "rcs", archive, obj])
+        run([backend, "-std=c99", "-shared", *pic, "-o", dll, provider])
+        source.write_text('module exports; exception Failure { int64 v_code; } '
+                          'extern "C" int64 native(int64 v_x); '
+                          'extern "C" NativePtr native_open(); '
+                          'extern "C" void native_release(NativePtr v_pointer); '
+                          'extern "C" int64 native_live(); '
+                          'export "C" int64 value() { unsafe { '
+                          'NativeResource s_resource = new NativeResource(native_open(), native_release); '
+                          'return native(41); } } '
+                          'export "C" int64 fail() { unsafe { '
+                          'NativeResource s_resource = new NativeResource(native_open(), native_release); '
+                          'throw Failure(7); } } '
+                          'export "C" int64 live() { unsafe { return native_live(); } }',
+                          encoding="utf-8")
+        consumer = root / "native-consumer.c"
+        consumer.write_text('#include "exports.h"\n'
+                            'int main(void) { vo4_context *c = 0; int64_t value = 0; '
+                            'if (vo4_p7_exports_context_create(&c)) return 1; '
+                            'for (int i = 0; i < 100; ++i) { '
+                            'if (vo4_p7_exports_value(c, &value) || value != 42 || '
+                            'vo4_p7_exports_live(c, &value) || value != 0 || '
+                            'vo4_p7_exports_fail(c, &value) != VO4_EXCEPTION || '
+                            'vo4_p7_exports_live(c, &value) || value != 0) return 2; } '
+                            'return vo4_p7_exports_context_destroy(c) != VO4_OK; }\n',
+                            encoding="utf-8")
+        manifest = first / "vo4.toml"
+        native_manifest = manifest.read_text(encoding="utf-8")
+        for provider_path in (archive, dll):
+            manifest.write_text(native_manifest + f"libraries = ['native/{provider_path.name}']\n",
+                                encoding="utf-8")
+            native_bundle = build(first)
+            native_library = native_bundle / ("exports.dll" if windows else "libexports.so")
+            exports = pe_exports(native_library) if windows else elf_exports(native_library)
+            if exports != {"vo4_p7_exports_" + name for name in
+                ("abi_version", "context_create", "context_destroy", "last_error",
+                 "last_error_message", "buffer_release", "value", "fail", "live")}:
+                raise RuntimeError(f"Native provider leaked exports from a standalone library: {exports}")
+            if windows:
+                shutil.copyfile(native_library, root / "exports.dll")
+                if provider_path == dll:
+                    shutil.copyfile(dll, root / dll.name)
+            else:
+                env["LD_LIBRARY_PATH"] = os.pathsep.join((str(native_bundle), str(native), env["LD_LIBRARY_PATH"]))
+            run([backend, "-std=c99", "-I", native_bundle, "-o", linked, consumer, native_library])
+            run([linked])
+            if not windows and provider_path == archive and "ASAN_OPTIONS" not in env:
+                previous_preload = env.get("LD_PRELOAD")
+                env["LD_PRELOAD"] = str(dll)
+                try:
+                    run([linked])
+                finally:
+                    if previous_preload is None:
+                        del env["LD_PRELOAD"]
+                    else:
+                        env["LD_PRELOAD"] = previous_preload
+        retained = native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()
+        collision = native / ("exports.dll" if windows else "collision.so")
+        if windows:
+            shutil.copyfile(dll, collision)
+        else:
+            run([backend, "-std=c99", "-shared", *pic, "-Wl,-soname=libexports.so",
+                 "-o", collision, provider])
+        manifest.write_text(native_manifest + f"libraries = ['native/{collision.name}']\n", encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)
-        if "native providers in standalone library builds are not yet supported" not in result.stderr:
-            raise RuntimeError(f"Expected explicit native-provider rejection: {result.stderr}")
+        if "conflicts with the output library" not in result.stderr:
+            raise RuntimeError(f"Native provider/output name collision was not rejected: {result.stderr}")
+        if (native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()) != retained:
+            raise RuntimeError("Provider name collision changed an earlier bundle")
+        broken_source, broken_object, broken_archive = (native / "broken.c", native / "broken.o",
+                                                        native / "broken.a")
+        broken_source.write_text(
+            "#include <stdint.h>\nint64_t native_missing(void);\n" +
+            provider.read_text(encoding="utf-8").replace("return x + 1;", "return x + native_missing();"),
+            encoding="utf-8")
+        run([backend, "-std=c99", *pic, "-c", "-o", broken_object, broken_source])
+        run([backend, "-ar", "rcs", broken_archive, broken_object] if windows else
+            ["ar", "rcs", broken_archive, broken_object])
+        manifest.write_text(native_manifest + "libraries = ['native/broken.a']\n", encoding="utf-8")
+        result = run([compiler, "build"], cwd=first, expect=1)
+        if "native_missing" not in result.stderr:
+            raise RuntimeError(f"Unresolved provider dependency was not reported: {result.stderr}")
+        if (native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()) != retained:
+            raise RuntimeError("Unresolved provider dependency changed an earlier bundle")
+        for libraries, diagnostic in (
+            ("", "explicitly supplied native librar"),
+            ("libraries = ['native/provider.a', 'native/" + dll.name + "']\n",
+             "multiple explicitly supplied native libraries provide"),
+        ):
+            manifest.write_text(native_manifest + libraries, encoding="utf-8")
+            result = run([compiler, "build"], cwd=first, expect=1)
+            if diagnostic not in result.stderr:
+                raise RuntimeError(f"Incorrect native provider rejection: {result.stderr}")
+            if (native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()) != retained:
+                raise RuntimeError("Rejected native provider build changed an earlier bundle")
+            if list(temporary.iterdir()) or list((first / "build").glob(".vo4-library-*")):
+                raise RuntimeError("Rejected native provider build left staging files")
+        manifest.write_text(native_manifest + "libraries = ['native/provider.a']\n", encoding="utf-8")
+        (native / "api.h").write_text("#include <stdint.h>\nint64_t native(int64_t, int64_t);\n",
+                                    encoding="utf-8")
+        result = run([compiler, "build"], cwd=first, expect=1)
+        if "header" not in result.stderr.lower():
+            raise RuntimeError(f"Incorrect native header rejection: {result.stderr}")
+        if (native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()) != retained:
+            raise RuntimeError("Rejected native header changed an earlier bundle")
+        if list(temporary.iterdir()) or list((first / "build").glob(".vo4-library-*")):
+            raise RuntimeError("Rejected native header left staging files")
+        manifest.write_text(native_manifest, encoding="utf-8")
+        dep_native = dependency / "native"
+        dep_native.mkdir()
+        shutil.copyfile(archive, dep_native / "provider.a")
+        (dep_native / "api.h").write_text(
+            "#include <stdint.h>\nint64_t native(int64_t);\n", encoding="utf-8")
+        with (dependency / "vo4.toml").open("a", encoding="utf-8") as dep_manifest:
+            dep_manifest.write("[native]\nheaders = ['native/api.h']\nlibraries = ['native/provider.a']\n")
+        (dependency / "src" / "dep" / "lib.vo4").write_text(
+            'module dep; extern "C" int64 native(int64 v_x); '
+            'public int64 internal() { unsafe { return native(41); } }', encoding="utf-8")
+        dependency_bundle = build(scoped)
+        dependency_library = dependency_bundle / ("scoped.dll" if windows else "libscoped.so")
+        consumer.write_text('#include "scoped.h"\n'
+                            'int main(void) { vo4_context *c = 0; int64_t value = 0; '
+                            'if (vo4_p6_scoped_context_create(&c) || '
+                            'vo4_p6_scoped_value(c, &value) || value != 42 || '
+                            'vo4_p6_scoped_context_destroy(c)) return 1; return 0; }\n',
+                            encoding="utf-8")
+        if windows:
+            shutil.copyfile(dependency_library, root / "scoped.dll")
+        else:
+            env["LD_LIBRARY_PATH"] = str(dependency_bundle) + os.pathsep + env["LD_LIBRARY_PATH"]
+        run([backend, "-std=c99", "-I", dependency_bundle, "-o", linked, consumer, dependency_library])
+        run([linked])
         example = root / "example"
         shutil.copytree(ROOT / "examples" / "93_c_library", example)
         example_bundle = build(example)

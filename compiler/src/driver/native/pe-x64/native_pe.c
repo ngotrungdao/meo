@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "native_pe.h"
 
@@ -27,6 +28,114 @@ static int rva_data(const unsigned char *data, size_t size, size_t sections, uns
         found = 1;
     }
     return found;
+}
+
+static void put32(unsigned char *p, uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i)
+        p[i] = (unsigned char)(value >> (i * 8));
+}
+
+static void put16(unsigned char *p, uint16_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+}
+
+static int overlaps(const unsigned char *a, size_t a_size, const unsigned char *b, size_t b_size) {
+    return a < b + b_size && b < a + a_size;
+}
+
+int native_isolate_dll_exports(unsigned char *data, size_t size, NativeSymbol *symbols) {
+    if (!symbols || size < 64 || memcmp(data, "MZ", 2))
+        return 0;
+    uint32_t pe = native_u32(data + 60);
+    if (!native_in_range(size, pe, 24) || memcmp(data + pe, "PE\0\0", 4))
+        return 0;
+    const unsigned char *coff = data + pe + 4;
+    unsigned count = native_u16(coff + 2), optional_size = native_u16(coff + 16);
+    size_t optional = (size_t)pe + 24, sections = optional + optional_size;
+    if (native_u16(coff) != 0x8664 || !(native_u16(coff + 18) & 0x2000) ||
+        !count || optional_size < 120 || !native_in_range(size, optional, optional_size) ||
+        native_u16(data + optional) != 0x20b || native_u32(data + optional + 108) < 1 ||
+        !native_in_range(size, sections, (uint64_t)count * 40))
+        return 0;
+    uint32_t export_rva = native_u32(data + optional + 112);
+    uint32_t export_size = native_u32(data + optional + 116);
+    const unsigned char *exports, *functions, *names, *ordinals;
+    if (!export_rva || export_size < 40 ||
+        !rva_data(data, size, sections, count, export_rva, export_size, &exports, NULL, NULL))
+        return 0;
+    uint32_t function_count = native_u32(exports + 20), name_count = native_u32(exports + 24);
+    if (!function_count || !name_count ||
+        !rva_data(data, size, sections, count, native_u32(exports + 28),
+                  (uint64_t)function_count * 4, &functions, NULL, NULL) ||
+        !rva_data(data, size, sections, count, native_u32(exports + 32),
+                  (uint64_t)name_count * 4, &names, NULL, NULL) ||
+        !rva_data(data, size, sections, count, native_u32(exports + 36),
+                  (uint64_t)name_count * 2, &ordinals, NULL, NULL))
+        return 0;
+    size_t functions_size = (size_t)function_count * 4;
+    size_t names_size = (size_t)name_count * 4, ordinals_size = (size_t)name_count * 2;
+    if (overlaps(exports, 40, functions, functions_size) ||
+        overlaps(exports, 40, names, names_size) || overlaps(exports, 40, ordinals, ordinals_size) ||
+        overlaps(functions, functions_size, names, names_size) ||
+        overlaps(functions, functions_size, ordinals, ordinals_size) ||
+        overlaps(names, names_size, ordinals, ordinals_size))
+        return 0;
+    unsigned char *keep = calloc(function_count, 1);
+    if (!keep)
+        return 0;
+    int ok = 0;
+    for (uint32_t i = 0; i < name_count; ++i) {
+        uint16_t ordinal = native_u16(ordinals + (size_t)i * 2);
+        const unsigned char *name;
+        size_t available;
+        if (ordinal >= function_count ||
+            !rva_data(data, size, sections, count, native_u32(names + (size_t)i * 4),
+                      1, &name, &available, NULL) || !memchr(name, 0, available))
+            goto cleanup;
+        size_t name_size = strlen((const char *)name) + 1;
+        if (overlaps(name, name_size, exports, 40) ||
+            overlaps(name, name_size, functions, functions_size) ||
+            overlaps(name, name_size, names, names_size) ||
+            overlaps(name, name_size, ordinals, ordinals_size))
+            goto cleanup;
+        for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+            if (strcmp(symbol->name, (const char *)name))
+                continue;
+            uint32_t target = native_u32(functions + (size_t)ordinal * 4);
+            int executable = 0;
+            if (symbol->linked_import || !target ||
+                ((uint64_t)target >= export_rva && (uint64_t)target < (uint64_t)export_rva + export_size) ||
+                !rva_data(data, size, sections, count, target, 1, NULL, NULL, &executable) || !executable)
+                goto cleanup;
+            symbol->linked_import = 1;
+            keep[ordinal] = 1;
+        }
+    }
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+        if (!symbol->linked_import)
+            goto cleanup;
+    uint32_t retained = 0;
+    for (uint32_t i = 0; i < name_count; ++i) {
+        const unsigned char *name;
+        size_t available;
+        if (!rva_data(data, size, sections, count, native_u32(names + (size_t)i * 4),
+                      1, &name, &available, NULL))
+            goto cleanup;
+        if (native_matches_symbol(symbols, (const char *)name)) {
+            put32(data + (names - data) + (size_t)retained * 4, native_u32(names + (size_t)i * 4));
+            put16(data + (ordinals - data) + (size_t)retained * 2, native_u16(ordinals + (size_t)i * 2));
+            ++retained;
+        }
+    }
+    for (uint32_t i = 0; i < function_count; ++i)
+        if (!keep[i])
+            put32(data + (functions - data) + (size_t)i * 4, 0);
+    put32(data + (exports - data) + 24, retained);
+    ok = 1;
+cleanup:
+    free(keep);
+    return ok;
 }
 
 int native_inspect_dll(const unsigned char *data, size_t size, NativeSymbol *symbols) {

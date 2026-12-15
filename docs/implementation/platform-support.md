@@ -34,7 +34,9 @@ native providers; source and package executables and C library consumers have ru
 emulator. A disposable Android application has also loaded a standalone Vo4
 library through JNI and called numeric, string, buffer, and error-reporting
 exports on that emulator.
-This does not establish native ARM64 device behavior. Provider-linked executables disable the NDK's default packed
+Provider-linked standalone libraries have also been cross-built for x86-64 and
+ARM64, and both provider kinds have run on an x86-64 emulator. This does not
+establish their behavior on an ARM64 device. Provider-linked outputs disable the NDK's default packed
 dynamic relocations so the existing origin verifier can inspect them.
 Shared providers still use normal dynamic-loader resolution and must be
 deployed separately; validation does not prevent runtime interposition.

@@ -273,7 +273,7 @@ static int probe_rmdir(const char *path) {
 #undef malloc
 
 int main(int argc, char **argv) {
-    if (argc != 6)
+    if (argc != 6 && (argc != 7 || strcmp(argv[6], "library")))
         return 2;
     FILE *symbols = tmpfile();
     if (!symbols || fputs("add 2 1\n", symbols) == EOF)
@@ -284,7 +284,10 @@ int main(int argc, char **argv) {
         return 2;
     failure = argv[4];
     fail_at = (unsigned)strtoul(argv[5], NULL, 10);
-    int ok = vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
+    int ok = argc == 7
+        ? vo4_link_linux_native_library(argv[1], argv[3], symbols, snapshots,
+                                        "-Wl,-soname=libfailure.so")
+        : vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
     if (ok && (marks != 1 || provider_checks != 1 || dependency_checks != 1 ||
                anchors != 1 || witnesses != 1)) {
         fputs("native target verification callbacks were not called\n", stderr);
