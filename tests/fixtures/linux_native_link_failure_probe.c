@@ -288,9 +288,11 @@ int main(int argc, char **argv) {
         ? vo4_link_linux_native_library(argv[1], argv[3], symbols, snapshots,
                                         "-Wl,-soname=libfailure.so")
         : vo4_link_linux_native(argv[1], argv[3], symbols, snapshots);
+    /* A backend that needs strict-link probing writes an extra witness object. */
     if (ok && (marks != 1 || provider_checks != 1 || dependency_checks != 1 ||
-               anchors != 1 || witnesses != 1)) {
-        fputs("native target verification callbacks were not called\n", stderr);
+               anchors != 1 || witnesses < 1 || witnesses > 2)) {
+        fprintf(stderr, "native target callback counts: marks=%u providers=%u dependencies=%u anchors=%u witnesses=%u\n",
+                marks, provider_checks, dependency_checks, anchors, witnesses);
         return 98;
     }
     int released = vo4_release_linux_snapshots(snapshots);

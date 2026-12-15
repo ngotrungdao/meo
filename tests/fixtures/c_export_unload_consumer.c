@@ -18,8 +18,11 @@ int main(int argc, char **argv) {
         Create create = (Create)dlsym(library, "vo4_p7_exports_context_create");
         Destroy destroy = (Destroy)dlsym(library, "vo4_p7_exports_context_destroy");
         Context *context = NULL;
-        if (!create || !destroy || create(&context) || destroy(context)) {
-            fprintf(stderr, "context lifecycle failed at iteration %d\n", i);
+        int create_status = create ? create(&context) : -1;
+        int destroy_status = !create_status && destroy ? destroy(context) : -1;
+        if (!create || !destroy || create_status || destroy_status) {
+            fprintf(stderr, "context lifecycle failed at iteration %d (create=%d, destroy=%d)\n",
+                    i, create_status, destroy_status);
             return 3;
         }
         if (dlclose(library)) {
