@@ -130,7 +130,8 @@ def build_macos(tcc, output):
         ("host", "linux", "driver_linux_temp.c"),
     )]
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime"]
-    with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
+    with tempfile.TemporaryDirectory(prefix="vo4-build-", dir="/tmp") as directory, \
+            tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as stage:
         built = Path(directory) / "vo4c"
         command = [str(tcc), "-std=c99", "-Wall", "-o", str(built)]
         for include in includes:
@@ -138,7 +139,9 @@ def build_macos(tcc, output):
         command.extend(str(unit) for unit in units)
         command.append("-lm")
         subprocess.run(command, cwd=ROOT, check=True)
-        os.replace(built, output)
+        staged = Path(stage) / "vo4c"
+        shutil.copy2(built, staged)
+        os.replace(staged, output)
 
 
 if __name__ == "__main__":
