@@ -93,6 +93,19 @@ def main():
                  ROOT / "tests" / "fixtures" / "c_export_link_consumer.c", library,
                  "-o", output / "export-linked"], root)
 
+            stock = output / "stock-package"
+            shutil.copytree(ROOT / "examples" / "95_stock_library", stock)
+            stock_bundle = Path(run([compiler, "build", "--target", target],
+                                    stock, environment).stdout.strip())
+            stock_library = stock_bundle / "libstock.so"
+            image = stock_library.read_bytes()
+            if image[:6] != b"\x7fELF\x02\x01" or int.from_bytes(image[18:20], "little") != machine:
+                raise RuntimeError(f"Incorrect Android stock library: {stock_library}")
+            shutil.copyfile(stock_library, output / "libstock.so")
+            run([clang, f"--target={arch}-linux-android35", "-std=c99", "-I", stock_bundle,
+                 stock / "consumer.c", stock_library, "-o", output / "stock-consumer"], root)
+            check_image(output / "stock-consumer")
+
             obj, archive, shared = output / "provider.o", output / "provider.a", output / "libprovider.so"
             ndk_target = f"--target={arch}-linux-android35"
             run([clang, ndk_target, "-fPIC", "-c", provider, "-o", obj], root)
@@ -222,11 +235,12 @@ def main():
             run([*device, "shell", "mkdir", remote], root)
             try:
                 names = ("simple", "static", "shared", "package-simple", "package-static", "package-shared")
-                library_names = ("libexports.so", "export-consumer", "export-threads", "export-linked")
+                library_names = ("libexports.so", "export-consumer", "export-threads", "export-linked",
+                                 "libstock.so", "stock-consumer")
                 for name in (*names, "libprovider.so", *library_names):
                     run([*device, "push", products[arch] / name, remote + "/" + name], root)
                 run([*device, "shell", "chmod", "755", *[remote + "/" + name for name in
-                    (*names, "export-consumer", "export-threads", "export-linked")]], root)
+                    (*names, "export-consumer", "export-threads", "export-linked", "stock-consumer")]], root)
                 for name in names:
                     command = f"LD_LIBRARY_PATH={shlex.quote(remote)} {shlex.quote(remote + '/' + name)}"
                     if run([*device, "shell", command], root).stdout.strip() != "42":
@@ -239,6 +253,10 @@ def main():
                 command = f"LD_LIBRARY_PATH={shlex.quote(remote)} {shlex.quote(remote + '/export-linked')}"
                 run([*device, "shell", command], root)
                 print(f"PASS Android {abi} library package C consumers", flush=True)
+                command = f"LD_LIBRARY_PATH={shlex.quote(remote)} {shlex.quote(remote + '/stock-consumer')}"
+                if run([*device, "shell", command], root).stdout.strip() != "widget: 5":
+                    raise RuntimeError(f"Android {abi} stock consumer produced incorrect output")
+                print(f"PASS Android {abi} stock library example", flush=True)
                 for kind in ("static", "shared"):
                     run([*device, "push", products[arch] / f"library-{kind}" / "libexports.so",
                          remote + "/libexports.so"], root)

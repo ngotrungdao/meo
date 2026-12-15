@@ -27,6 +27,7 @@ from run_probes import COMPILER_GROUPS
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tcc", type=Path, required=True, help="Path to a Linux TinyCC executable")
+    parser.add_argument("--asan", action="store_true", help="Sanitize the thread-key failure probe")
     args = parser.parse_args()
     if not sys.platform.startswith("linux"):
         parser.error("Linux is required")
@@ -97,6 +98,17 @@ def main():
         run([allocation], expected="")
         print("PASS C string and buffer export allocation failures and cleanup", flush=True)
 
+        tls_probe = scratch / "c-export-tls"
+        tls_flags = (["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-no-pie"]
+                     if args.asan else [])
+        run([tcc, "-std=c99", *tls_flags, "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-o", tls_probe,
+             FIXTURES / "c_export_tls_probe.c", "-pthread", "-lm"])
+        _, error = run([tls_probe], expected="")
+        if "VO4 runtime thread deactivation failed" not in error:
+            raise RuntimeError(f"Thread deactivation failure was not reported: {error}")
+        run([tls_probe, "key-failure"], expected="")
+        print("PASS C library thread key and activation failures", flush=True)
+
         shutil.copyfile(FIXTURES / "compiler_cleanup_probe.h", scratch / "compiler_cleanup_probe.h")
         probes = {}
         for generic_contract in (False, True):
@@ -164,7 +176,7 @@ def main():
             if validation:
                 defines.append("-DVO4_RUNTIME_VALIDATE")
             run([tcc, "-std=c99", *defines, "-I", scratch, "-o", context_probe,
-                 FIXTURES / "runtime_context_probe.c", "-lm"])
+                 FIXTURES / "runtime_context_probe.c", "-pthread", "-lm"])
             _, error = run([context_probe], expected="")
             if "VO4 object allocation failed" not in error:
                 raise RuntimeError(f"Fatal context probe missed the allocation diagnostic: {error}")

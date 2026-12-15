@@ -38,6 +38,9 @@ Provider-linked standalone libraries have also been cross-built for x86-64 and
 ARM64, and both provider kinds have run on an x86-64 emulator. This does not
 establish their behavior on an ARM64 device. Provider-linked outputs disable the NDK's default packed
 dynamic relocations so the existing origin verifier can inspect them.
+The [stock example](../../examples/95_stock_library/) has also run through JNI
+on an x86-64 emulator, both natively and through its ARM64 translation bridge,
+using NDK-built generated C. That is not native ARM64 device validation.
 Shared providers still use normal dynamic-loader resolution and must be
 deployed separately; validation does not prevent runtime interposition.
 Run the driver tests on a Linux host with:
@@ -113,6 +116,21 @@ See the [Android 15 Bionic spawn implementation](https://android.googlesource.co
   including RELR, fail validation. Final executable dependency names are checked
   for malformed entries and `/proc/self/fd/` or `/dev/fd/` paths. These checks do
   not establish which shared object provides a symbol at runtime.
+  Linux TinyCC standalone libraries use a pthread key for per-thread active
+  contexts, released when the library is unloaded. Tests exercise pre-existing
+  threads, key and activation failures, and repeated load/unload cycles.
+  Ubuntu TinyCC 0.9.27 can emit shared providers with local-only symbol version
+  entries, which the provider verifier rejects. Build those providers with a
+  backend that emits valid exported version metadata, such as GCC or current
+  upstream TinyCC. The older TinyCC also cannot link unnamed shared providers
+  because it lacks the required `-l:` option; use a provider with a SONAME or
+  a newer backend.
+  When a backend ignores strict shared-link undefined-symbol checks, native
+  library builds additionally require a successful non-executed dependency
+  check; backends without the required options fail instead of publishing an
+  unchecked library. Unresolved dynamic-symbol warnings in that check are
+  treated as errors, even when a transitive runtime dependency might resolve
+  them.
   Run the tests with an independently installed Linux TinyCC
   (or GCC for the native tests):
 

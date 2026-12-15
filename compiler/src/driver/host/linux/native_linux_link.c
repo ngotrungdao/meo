@@ -163,7 +163,7 @@ static int remove_file(const char *path) {
 }
 
 static int make_assembly(const Vo4Target *target, NativeSymbol *symbols, const char *prefix,
-                         const unsigned char marker[32], int witness) {
+                         const unsigned char marker[32], int witness, int strict) {
     char *text = NULL;
     size_t length = 0;
     FILE *output = open_memstream(&text, &length);
@@ -172,6 +172,8 @@ static int make_assembly(const Vo4Target *target, NativeSymbol *symbols, const c
         return -1;
     }
     int ok = target->write_provider_assembly(output, symbols, prefix, marker, witness);
+    if (strict && fputs(".weak _start\n_start:\n", output) == EOF)
+        ok = 0;
     if (output && fclose(output))
         ok = 0;
     int fd = ok ? vo4_seal_linux_buffer((const unsigned char *)text, length) : -1;
@@ -196,6 +198,57 @@ static int random_marker(unsigned char marker[32]) {
     return 1;
 }
 
+static int shared_link_needs_strict_probe(const Vo4LinuxCToolchain *toolchain,
+                                          const char *output, const char *diagnostics) {
+    static const char source[] =
+        "extern void vo4_strict_link_probe_missing(void);\n"
+        "void vo4_strict_link_probe(void) { vo4_strict_link_probe_missing(); }\n";
+    int fd = vo4_seal_linux_buffer((const unsigned char *)source, sizeof(source) - 1);
+    if (fd < 0)
+        return -1;
+    char path[48];
+    snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+    char *arguments[] = {(char *)toolchain->executable, "-shared", "-fPIC", "-Wl,-z,defs",
+                         "-x", "c", path, "-o", (char *)output, NULL};
+    int result = run_backend(arguments, &fd, 1, NULL, diagnostics);
+    if (!close_fd(&fd))
+        return -1;
+    if (result == 0) {
+        unsigned char *data = NULL;
+        size_t size = 0;
+        if (!read_file(diagnostics, &data, &size))
+            return -1;
+        static const char missing[] = "vo4_strict_link_probe_missing";
+        int found = 0;
+        for (size_t i = 0; i + sizeof(missing) - 1 <= size; ++i)
+            if (!memcmp(data + i, missing, sizeof(missing) - 1)) {
+                found = 1;
+                break;
+            }
+        free(data);
+        if (!found) {
+            char *fallback[] = {(char *)toolchain->executable, "-shared", "-fPIC",
+                                "-x", "c", path, "-o", (char *)output, NULL};
+            /* The descriptor is needed again when the backend rejects -z defs. */
+            fd = vo4_seal_linux_buffer((const unsigned char *)source, sizeof(source) - 1);
+            if (fd < 0)
+                return -1;
+            snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+            result = run_backend(fallback, &fd, 1, NULL, diagnostics);
+            if (!close_fd(&fd))
+                return -1;
+            if (result != 1) {
+                report_file(diagnostics);
+                fputs("could not verify strict shared-library linker behavior\n", stderr);
+                return -1;
+            }
+        }
+    }
+    if (result < 0 || !remove_file(output))
+        return -1;
+    return result;
+}
+
 static int link_linux_native(const char *source, const char *output, FILE *symbol_file,
                              const LinuxNativeSnapshots *snapshots, const char *soname) {
     Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
@@ -214,6 +267,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     size_t size = 0, marked_size = 0, symbol_count = 0, required_count = 0, library_count = 0;
     NativeSymbol *symbols = NULL, *shared_symbols = NULL;
     int generated_fd = -1, anchor_fd = -1, marked_fd = -1, witness_fd = -1;
+    int strict_fd = -1, strict_library_fd = -1;
     Vo4LinuxNativeInput *native_inputs = NULL;
     char **arguments = NULL, **defines = NULL, **compile = NULL;
     char **shared_links = NULL, **shared_options = NULL, *shared_dir = NULL;
@@ -362,7 +416,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
             goto cleanup;
         }
     }
-    anchor_fd = make_assembly(target, symbols, prefix, marker, 0);
+    anchor_fd = make_assembly(target, symbols, prefix, marker, 0, 0);
     if (anchor_fd < 0)
         goto cleanup;
     /* Only static providers can be witnessed by final executable addresses. */
@@ -414,7 +468,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     marked = NULL;
     if (marked_fd < 0)
         goto cleanup;
-    witness_fd = make_assembly(target, symbols, prefix, marker, 1);
+    witness_fd = make_assembly(target, symbols, prefix, marker, 1, 0);
     if (witness_fd < 0)
         goto cleanup;
     for (size_t i = 0; i < library_count; ++i) {
@@ -452,6 +506,13 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     char marked_path[48], witness_path[48];
     snprintf(marked_path, sizeof(marked_path), "/proc/self/fd/%d", marked_fd);
     snprintf(witness_path, sizeof(witness_path), "/proc/self/fd/%d", witness_fd);
+    int final_inputs[] = {marked_fd, witness_fd};
+    int needs_strict_probe = 0;
+    if (soname) {
+        needs_strict_probe = shared_link_needs_strict_probe(&toolchain, probe, diagnostics);
+        if (needs_strict_probe < 0)
+            goto cleanup;
+    }
     if (!vo4_linux_native_final_command(&toolchain, arguments, argument_capacity, output, mode,
                                         marked_path, witness_path, shared_dir, native_inputs, library_count)) {
         fputs("could not construct native final-link command\n", stderr);
@@ -468,7 +529,8 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         arguments[count++] = "-shared";
         arguments[count++] = "-fPIC";
         arguments[count++] = "-Wl,-Bsymbolic";
-        arguments[count++] = "-Wl,-z,defs";
+        if (!needs_strict_probe)
+            arguments[count++] = "-Wl,-z,defs";
         arguments[count++] = (char *)soname;
         if (target->os != VO4_TARGET_ANDROID)
             arguments[count++] = "-lpthread";
@@ -486,7 +548,6 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         arguments[count] = "-Wl,--pack-dyn-relocs=none";
         arguments[count + 1] = NULL;
     }
-    int final_inputs[] = {marked_fd, witness_fd};
     if (run_backend(arguments, final_inputs, 2, snapshots, NULL) != 1 || !read_file(output, &data, &size) ||
         !target->verify_static_providers(data, size, marker, symbol_count)) {
         fputs("could not verify native symbol providers in linked executable\n", stderr);
@@ -496,8 +557,62 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         fputs("could not verify native executable dependencies\n", stderr);
         goto cleanup;
     }
+    if (needs_strict_probe) {
+        /* The sealed provisional library supplies the backend's own runtime symbols. */
+        strict_fd = make_assembly(target, symbols, prefix, marker, 1, 1);
+        strict_library_fd = vo4_seal_linux_buffer(data, size);
+        if (strict_fd < 0 || strict_library_fd < 0)
+            goto cleanup;
+        char strict_path[48], strict_library_path[48];
+        snprintf(strict_path, sizeof(strict_path), "/proc/self/fd/%d", strict_fd);
+        snprintf(strict_library_path, sizeof(strict_library_path), "/proc/self/fd/%d", strict_library_fd);
+        if (!vo4_linux_native_final_command(&toolchain, arguments, argument_capacity, probe, mode,
+                                           marked_path, strict_path, shared_dir, native_inputs, library_count)) {
+            fputs("could not construct strict native dependency check\n", stderr);
+            goto cleanup;
+        }
+        size_t count = 0;
+        while (count < argument_capacity && arguments[count])
+            ++count;
+        if (count + 8 >= argument_capacity) {
+            fputs("could not construct strict native dependency check\n", stderr);
+            goto cleanup;
+        }
+        arguments[count++] = "-x";
+        arguments[count++] = (char *)mode;
+        arguments[count++] = strict_library_path;
+        arguments[count++] = "-x";
+        arguments[count++] = "none";
+        arguments[count++] = "-nostdlib";
+        arguments[count++] = "-lc";
+        arguments[count++] = "-lpthread";
+        arguments[count] = NULL;
+        int strict_inputs[] = {marked_fd, strict_fd, strict_library_fd};
+        int status = run_backend(arguments, strict_inputs, 3, snapshots, diagnostics);
+        unsigned char *diagnostic_data = NULL;
+        size_t diagnostic_size = 0;
+        if (status < 0 || !read_file(diagnostics, &diagnostic_data, &diagnostic_size))
+            goto cleanup;
+        static const char unresolved[] = "undefined dynamic symbol";
+        int unresolved_warning = 0;
+        for (size_t i = 0; i + sizeof(unresolved) - 1 <= diagnostic_size; ++i)
+            if (!memcmp(diagnostic_data + i, unresolved, sizeof(unresolved) - 1)) {
+                unresolved_warning = 1;
+                break;
+            }
+        free(diagnostic_data);
+        if (!status || unresolved_warning) {
+            report_file(diagnostics);
+            fputs("could not verify native shared-library dependencies\n", stderr);
+            goto cleanup;
+        }
+        if (!remove_file(probe))
+            goto cleanup;
+    }
     ok = 1;
 cleanup:
+    if (!close_fd(&strict_library_fd)) ok = 0;
+    if (!close_fd(&strict_fd)) ok = 0;
     if (!close_fd(&witness_fd)) ok = 0;
     if (!close_fd(&marked_fd)) ok = 0;
     if (!close_fd(&anchor_fd)) ok = 0;

@@ -121,6 +121,71 @@ def main():
             truncated.write_bytes(partial.read_bytes()[:64])
             if int(run(probe, truncated, marked, symbol, alias, 0).stdout.split()[0]):
                 raise RuntimeError("Truncated origin object was accepted")
+
+        provider, caller = root / "shared-provider.c", root / "shared-caller.c"
+        obj, archive, partial, marked, shared = (root / "shared-provider.o", root / "shared-provider.a",
+                                                  root / "shared-partial.o", root / "shared-marked.o",
+                                                  root / "origin.so")
+        provider.write_text("long foo(long x) { return x + 41; }\n", encoding="utf-8")
+        caller.write_text("extern long foo(long); long vo4_call(void) { return foo(1); }\n", encoding="utf-8")
+        run(cc, "-fPIC", "-c", "-o", obj, provider)
+        run("ar", "rcs", archive, obj)
+        run(cc, "-fPIC", "-r", "-o", partial, caller, archive)
+        if not int(run(probe, partial, marked, "foo", alias, 0).stdout.split()[0]):
+            raise RuntimeError("Could not mark shared-library provider")
+        witness.write_text(".data\n.balign 8\n.byte " + ",".join(str(x) for x in marker) +
+                           f"\n.quad foo\n.quad {alias}0\n.byte " +
+                           ",".join(str(x ^ 255) for x in marker) + "\n", encoding="utf-8")
+        run(cc, "-shared", "-fPIC", "-Wl,-Bsymbolic", "-o", shared, marked, witness)
+        if int(run(probe, "--verify", shared, marker.decode("ascii")).stdout) != 1:
+            raise RuntimeError("Could not verify shared-library provider witness")
+
+        image = bytearray(shared.read_bytes())
+        phoff = struct.unpack_from("<Q", image, 32)[0]
+        phsize, phnum = struct.unpack_from("<HH", image, 54)
+        segments = [struct.unpack_from("<IIQQQQQQ", image, phoff + i * phsize)
+                    for i in range(phnum)]
+
+        def file_offset(address, length):
+            segment = next(p for p in segments if p[0] == 1 and p[3] <= address
+                           and address + length <= p[3] + p[5])
+            return segment[2] + address - segment[3]
+
+        dynamic = next(p for p in segments if p[0] == 2)
+        entries = {}
+        for at in range(dynamic[2], dynamic[2] + dynamic[5], 16):
+            tag, value = struct.unpack_from("<QQ", image, at)
+            if not tag:
+                break
+            entries[tag] = (at, value)
+        marker_at = image.index(marker)
+        segment = next(p for p in segments if p[0] == 1 and
+                       p[2] <= marker_at and marker_at + 80 <= p[2] + p[5])
+        record_address = segment[3] + marker_at - segment[2] + 32
+        rela = file_offset(entries[7][1], entries[8][1])
+        witness_relocations = [at for at in range(rela, rela + entries[8][1], 24)
+                               if record_address <= struct.unpack_from("<Q", image, at)[0]
+                               < record_address + 16]
+        symbolic_relocations = [at for at in witness_relocations
+                                if struct.unpack_from("<Q", image, at + 8)[0] >> 32]
+        if symbolic_relocations:
+            relocation = symbolic_relocations[0]
+            symbol_index = struct.unpack_from("<Q", image, relocation + 8)[0] >> 32
+            symbols = file_offset(entries[6][1], (symbol_index + 1) * 24)
+            hash_offset = file_offset(entries[4][1], 8)
+            for name, position, fmt, value in (
+                ("symbolic flag", entries[16][0], "<Q", 0x70000000),
+                ("undefined provider", symbols + symbol_index * 24 + 6, "<H", 0),
+                ("provider address", symbols + symbol_index * 24 + 8, "<Q", 0),
+                ("symbol count", hash_offset + 4, "<I", symbol_index),
+                ("relocation addend", relocation + 16, "<Q", 1),
+            ):
+                mutated = bytearray(image)
+                struct.pack_into(fmt, mutated, position, value)
+                damaged = root / "damaged-symbolic"
+                damaged.write_bytes(mutated)
+                if int(run(probe, "--verify", damaged, marker.decode("ascii")).stdout):
+                    raise RuntimeError(f"Incorrect symbolic provider accepted with damaged {name}")
         first = "libabcdefghijklmno.so"
         second = "libsecondprovider.so"
         (root / "first.c").write_text("int foo(void) { return 42; }\nint force_a(void) { return 1; }\n")

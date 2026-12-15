@@ -1247,7 +1247,7 @@ Exception payload fields are not formatted.
 | `VO4_BUSY` | Another thread is already using the context. |
 | `VO4_REENTRANT` | This thread is already executing inside the same library. |
 | `VO4_FAILED` | Context creation or result allocation failed, or a context was poisoned by a fatal error. |
-| `VO4_PLATFORM_ERROR` | A platform synchronization operation failed. |
+| `VO4_PLATFORM_ERROR` | A platform synchronization or thread-state operation failed. |
 | `VO4_EXCEPTION` | An uncaught Vo4 exception was cleaned up; its type and location are available through `last_error`. |
 | `VO4_FATAL` | A fatal runtime error was cleaned up and the context is poisoned. |
 | `VO4_BUFFER_TOO_SMALL` | The error-message buffer is too small; `required` reports the needed size. |
@@ -1263,6 +1263,10 @@ destruction is allowed. A failed synchronization operation during destruction
 does not free the context. Invalid non-null pointers and native violations of
 these lifetime rules are not made safe by the ABI. Fatal errors during
 mandatory cleanup abort the process instead of returning an unsafe result.
+Linux TinyCC libraries use a per-library pthread key to select the active
+context; the key is released on library unload. Failure to clear a thread's
+active context during mandatory cleanup also aborts rather than leaving a
+dangling reference.
 
 Each successful build prints a new bundle directory containing
 `<package>.h` and `<package>.dll` on Windows, or `lib<package>.so` on Linux
@@ -1271,7 +1275,8 @@ previous bundles, which can be removed when no longer used. Normally the
 complete bundle is published by a directory rename. On Linux filesystems
 without no-replace rename support, the compiler reports its unique hidden
 staging directory only after both files are complete. An interrupted build can
-leave an unreported staging directory. See the [complete C consumer example](../../examples/93_c_library/README.md).
+leave an unreported staging directory. See the [C consumer example](../../examples/93_c_library/README.md)
+and the [stock library example](../../examples/95_stock_library/README.md).
 
 `app/main.vo4`
 

@@ -22,11 +22,14 @@ def main():
     parser.add_argument("--build-tools-version", default="36.0.0")
     parser.add_argument("--platform", default="android-35")
     parser.add_argument("--abi", choices=("x86_64", "arm64-v8a"))
-    parser.add_argument("--library-bundle", type=Path,
-                        help="Use a calculator C library bundle instead of generated executable code")
+    bundles = parser.add_mutually_exclusive_group()
+    bundles.add_argument("--library-bundle", type=Path,
+                         help="Use a calculator C library bundle instead of generated executable code")
+    bundles.add_argument("--stock-library-bundle", type=Path,
+                         help="Use the stock example C library bundle")
     args = parser.parse_args()
-    if not args.library_bundle and not args.compiler:
-        parser.error("--compiler is required without --library-bundle")
+    if not args.library_bundle and not args.stock_library_bundle and not args.compiler:
+        parser.error("--compiler is required without a library bundle")
     sdk, ndk, java = Path(args.sdk).resolve(), Path(args.ndk).resolve(), Path(args.java_home).resolve()
     compiler = args.compiler.resolve() if args.compiler else None
     adb = Path(args.adb).resolve()
@@ -67,7 +70,8 @@ def main():
             'android:label="Vo4 sandbox probe">'
             '<activity android:name=".ProbeActivity" android:exported="true"/>'
             '</application></manifest>', encoding="utf-8")
-        load_library = 'System.loadLibrary("calculator"); ' if args.library_bundle else ''
+        library_name = "calculator" if args.library_bundle else "stock" if args.stock_library_bundle else None
+        load_library = f'System.loadLibrary("{library_name}"); ' if library_name else ''
         activity.write_text(f"""\
 package {package};
 import android.app.Activity;
@@ -124,6 +128,7 @@ void main() {
     }
 }
 """, encoding="utf-8")
+        bundled_library = None
         if args.library_bundle:
             bundle = args.library_bundle.resolve()
             calculator = bundle / "libcalculator.so"
@@ -163,6 +168,24 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
 """, encoding="utf-8")
             run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
                 "-I", bundle, shim, "-L", bundle, "-lcalculator", "-o", library)
+            bundled_library = calculator
+        elif args.stock_library_bundle:
+            bundle = args.stock_library_bundle.resolve()
+            bundled_library = bundle / "libstock.so"
+            if not (bundle / "stock.h").is_file() or not bundled_library.is_file():
+                raise RuntimeError(f"Missing stock header or library in {bundle}")
+            shim.write_text(f"""\
+#include <jni.h>
+int vo4_probe_main(void);
+JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory) {{
+    (void)env; (void)type; (void)directory;
+    return vo4_probe_main();
+}}
+""", encoding="utf-8")
+            run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
+                "-Dmain=vo4_probe_main", "-I", bundle,
+                ROOT / "examples" / "95_stock_library" / "consumer.c", shim,
+                "-L", bundle, "-lstock", "-o", library)
         else:
             run(compiler, "--emit-c", fixture, generated)
             run(clang, f"--target={arch}-linux-android35", "-std=c99", "-shared", "-fPIC",
@@ -183,8 +206,8 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
         with zipfile.ZipFile(unsigned, "a") as apk:
             apk.write(dex / "classes.dex", "classes.dex")
             apk.write(library, f"lib/{abi}/libvo4sandbox.so")
-            if args.library_bundle:
-                apk.write(calculator, f"lib/{abi}/libcalculator.so")
+            if bundled_library:
+                apk.write(bundled_library, f"lib/{abi}/{bundled_library.name}")
         run(build / ("zipalign" + exe), "-f", "4", unsigned, aligned)
         keystore = root / "debug.keystore"
         run(java / "bin" / ("keytool" + exe), "-genkeypair", "-keystore", keystore,
@@ -207,8 +230,8 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
             else:
                 raise RuntimeError(f"Android sandbox probe did not finish: {result.stderr}")
             execution = "native" if abi == primary_abi else f"translated on {primary_abi}"
-            if args.library_bundle:
-                print(f"PASS Android {abi} ({execution}) app consumed Vo4 library exports")
+            if bundled_library:
+                print(f"PASS Android {abi} ({execution}) app consumed {library_name} library exports")
             else:
                 output = run(*device, "shell", "run-as", package, "cat",
                              "files/vo4-write-text-example.txt")

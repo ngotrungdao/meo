@@ -144,6 +144,13 @@ def main():
             result = run([executable, library])
             if "PASS C consumer:" not in result.stdout:
                 raise RuntimeError(f"Unexpected C consumer output: {result.stdout}{result.stderr}")
+        if not windows:
+            unload = root / "c-export-unload"
+            run([backend, "-std=c99", "-o", unload,
+                 FIXTURES / "c_export_unload_consumer.c", "-ldl"])
+            result = run([unload, library])
+            if "PASS C consumer: repeated library unload" not in result.stdout:
+                raise RuntimeError(f"Unexpected unload consumer output: {result.stdout}{result.stderr}")
         version_consumer = root / ("c_export_consumer.c.exe" if windows else "c_export_consumer.c.out")
         for version in (None, 0x00020000):
             fake = root / "fake.c"
@@ -385,6 +392,28 @@ sys.exit(1)
                     else:
                         env["LD_PRELOAD"] = previous_preload
         retained = native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()
+        if not windows:
+            warning_backend = root / "warning-backend"
+            warning_backend.write_text(
+                "#!/usr/bin/env python3\nimport subprocess, sys\n"
+                "args = [x for x in sys.argv[1:] if x != '-Wl,-z,defs']\n"
+                f"result = subprocess.run([{str(backend)!r}, *args], close_fds=False)\n"
+                "if '-nostdlib' in args and result.returncode == 0:\n"
+                "    print(\"tcc: warning: undefined dynamic symbol 'test_missing'\", file=sys.stderr)\n"
+                "sys.exit(result.returncode)\n", encoding="utf-8")
+            warning_backend.chmod(0o755)
+            manifest.write_text(native_manifest + "libraries = ['native/provider.a']\n", encoding="utf-8")
+            saved_backend = env["VO4_TCC"]
+            env["VO4_TCC"] = str(warning_backend)
+            try:
+                result = run([compiler, "build"], cwd=first, expect=1)
+            finally:
+                env["VO4_TCC"] = saved_backend
+            if ("undefined dynamic symbol" not in result.stderr or
+                "could not verify native shared-library dependencies" not in result.stderr):
+                raise RuntimeError(f"Unresolved linker warning was not rejected: {result.stderr}")
+            if (native_library.read_bytes(), (native_bundle / "exports.h").read_bytes()) != retained:
+                raise RuntimeError("Unresolved linker warning changed an earlier bundle")
         collision = native / ("exports.dll" if windows else "collision.so")
         if windows:
             shutil.copyfile(dll, collision)

@@ -59,6 +59,15 @@ static void probe_free(void *pointer) {
 #include "program.c"
 #undef main
 
+static void select_runtime(VoRuntimeState *runtime) {
+#ifdef VO4_LIBRARY_RUNTIME
+    if (!vo_runtime_thread_ready() || !vo_runtime_activate(runtime))
+        abort();
+#else
+    vo_active_runtime = runtime;
+#endif
+}
+
 int main(void) {
     static const VoTypeInfo type = {sizeof(VoObject)};
     VoRuntimeState contexts[2] = {{0}, {0}};
@@ -68,7 +77,7 @@ int main(void) {
     VoObject *objects[2], *statics[2];
 
     for (int i = 0; i < 2; ++i) {
-        vo_active_runtime = &contexts[i];
+        select_runtime(&contexts[i]);
         objects[i] = vo_new_owner(&owners[i], &type);
         weak[i] = vo_weak_from_owner(objects[i]);
         vo_track_weak(&weak_owners[i], &weak[i]);
@@ -88,7 +97,7 @@ int main(void) {
     }
 
     for (int i = 0; i < 2; ++i) {
-        vo_active_runtime = &contexts[i];
+        select_runtime(&contexts[i]);
         if (vo_owners != &list_owners[i] || vo_static_owners != &static_owners[i] ||
             vo_exception_frames != &frames[i] || vo_weak_target(weak[i]) != objects[i] ||
             vo_process_exit_code != (uint32_t)(i + 11))
@@ -101,7 +110,7 @@ int main(void) {
 #endif
     }
 
-    vo_active_runtime = &contexts[0];
+    select_runtime(&contexts[0]);
     vo_exception_frame_pop(&frames[0]);
     vo_release_owner();
     vo_release_owner();
@@ -110,7 +119,7 @@ int main(void) {
     if (vo_owners || vo_static_owners || live_blocks != 6)
         return 3;
 
-    vo_active_runtime = &contexts[1];
+    select_runtime(&contexts[1]);
     if (vo_static_cleanup_done || vo_weak_target(weak[1]) != objects[1] ||
         vo_static_owners != &static_owners[1] || vo_exception_frames != &frames[1])
         return 4;
@@ -128,7 +137,7 @@ int main(void) {
         VoProgramStatics class_statics[2] = {{0}, {0}};
         for (int i = 0; i < 2; ++i) {
             class_contexts[i].program_statics = &class_statics[i];
-            vo_active_runtime = &class_contexts[i];
+            select_runtime(&class_contexts[i]);
             if (vo_m_5265676973747279_method_726561645f636f756e74() != 0 ||
                 vo_m_5265676973747279_method_726561645f726f6f74() != 41 ||
                 vo_m_5265676973747279_method_726561645f636f756e74() != 1)
@@ -137,12 +146,12 @@ int main(void) {
             vo_validate_runtime(1);
 #endif
         }
-        vo_active_runtime = &class_contexts[0];
+        select_runtime(&class_contexts[0]);
         if (vo_m_5265676973747279_method_726561645f726f6f74() != 41 ||
             vo_m_5265676973747279_method_726561645f636f756e74() != 2)
             return 6;
         vo_cleanup_statics();
-        vo_active_runtime = &class_contexts[1];
+        select_runtime(&class_contexts[1]);
         if (vo_m_5265676973747279_method_726561645f636f756e74() != 1 ||
             vo_m_5265676973747279_method_726561645f726f6f74() != 41)
             return 7;
@@ -160,11 +169,11 @@ int main(void) {
         static jmp_buf boundary;
         for (int i = 0; i < 2; ++i) {
             fatal_contexts[i].program_statics = &fatal_statics[i];
-            vo_active_runtime = &fatal_contexts[i];
+            select_runtime(&fatal_contexts[i]);
             if (vo_m_5265676973747279_method_726561645f726f6f74() != 41)
                 return 8;
         }
-        vo_active_runtime = &fatal_contexts[0];
+        select_runtime(&fatal_contexts[0]);
         vo_exception_frame_push(&frame, vo_owners);
         vo_pending_exception = malloc(sizeof(*vo_pending_exception));
         if (!vo_pending_exception)
@@ -184,7 +193,7 @@ int main(void) {
             vo_owners || vo_static_owners || vo_exception_frames || vo_pending_exception ||
             vo_catch_context || live_blocks != 1)
             return 12;
-        vo_active_runtime = &fatal_contexts[1];
+        select_runtime(&fatal_contexts[1]);
         if (vo_m_5265676973747279_method_726561645f636f756e74() != 1 ||
             vo_m_5265676973747279_method_726561645f726f6f74() != 41)
             return 13;
@@ -199,7 +208,7 @@ int main(void) {
         static VoLibraryContext sentinel;
         static VoLibraryContext *first, *second;
         static jmp_buf boundary;
-        vo_active_runtime = &vo_default_runtime;
+        select_runtime(&vo_default_runtime);
         first = &sentinel;
         fail_next = 1;
         if (vo_library_context_create(&first) != VO4_LIBRARY_FAILED || first != &sentinel ||
@@ -274,6 +283,6 @@ int main(void) {
 #endif
     }
 #endif
-    vo_active_runtime = &vo_default_runtime;
+    select_runtime(&vo_default_runtime);
     return live_blocks != 0;
 }

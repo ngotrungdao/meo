@@ -12,6 +12,7 @@ on:
       - tests/fixtures/runtime_context_probe.c
       - tests/fixtures/runtime_context_threads_probe.c
       - tests/fixtures/static_members.vo4
+      - examples/95_stock_library/**
       - compiler/runtime/**
       - compiler/src/**
       - scripts/build.py
@@ -73,10 +74,24 @@ jobs:
           python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/vo4c" \
             --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
             --adb "$adb" --serial emulator-5554
+          cp -R examples/95_stock_library "$RUNNER_TEMP/stock-x86"
+          stock_bundle="$(cd "$RUNNER_TEMP/stock-x86" && \
+            VO4_TCC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" \
+            "$RUNNER_TEMP/vo4c" build --target android-x86_64)"
+          python3 tests/harness/run_android_sandbox_probe.py --stock-library-bundle "$stock_bundle" \
+            --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
+            --adb "$adb" --serial emulator-5554 --abi x86_64
           abis="$("$adb" -s emulator-5554 shell getprop ro.product.cpu.abilist | tr -d '\r')"
           case ",$abis," in
             *,arm64-v8a,*)
               python3 tests/harness/run_android_sandbox_probe.py --compiler "$RUNNER_TEMP/vo4c" \
+                --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
+                --adb "$adb" --serial emulator-5554 --abi arm64-v8a
+              cp -R examples/95_stock_library "$RUNNER_TEMP/stock-arm64"
+              stock_bundle="$(cd "$RUNNER_TEMP/stock-arm64" && \
+                VO4_TCC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" \
+                "$RUNNER_TEMP/vo4c" build --target android-arm64)"
+              python3 tests/harness/run_android_sandbox_probe.py --stock-library-bundle "$stock_bundle" \
                 --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
                 --adb "$adb" --serial emulator-5554 --abi arm64-v8a
               ;;

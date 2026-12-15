@@ -1,0 +1,25 @@
+module stock;
+
+exception StockRangeError {
+    int64 v_delta;
+}
+
+class Stock {
+    static int64 v_count = 0;
+}
+
+export "C" int64 count() {
+    return Stock.v_count;
+}
+
+export "C" int64 adjust(int64 v_delta) {
+    if (v_delta < (0 - Stock.v_count) || v_delta > (1000000 - Stock.v_count)) {
+        throw StockRangeError(v_delta);
+    }
+    Stock.v_count = Stock.v_count + v_delta;
+    return Stock.v_count;
+}
+
+export "C" string describe(string v_item) {
+    return `${v_item}: ${Stock.v_count}`;
+}

@@ -339,6 +339,57 @@ int native_mark_linux_origins(const unsigned char *data, size_t size, NativeSymb
                                                  VO4_ELF_MACHINE);
 }
 
+/* TinyCC can retain symbol relocations even with DT_SYMBOLIC; verify their local definitions. */
+static int symbolic_provider_value(const unsigned char *data, size_t size, uint64_t programs,
+                                   unsigned stride, unsigned count, uint64_t hash_address,
+                                   uint64_t symbols_address, uint64_t symbol_stride,
+                                   uint64_t strings_address, uint64_t strings_size,
+                                   uint64_t index, uint64_t *value) {
+    size_t hash, symbols, strings;
+    if (!hash_address || !index || symbol_stride != 24 || !strings_size ||
+        !virtual_file_range(data, size, programs, stride, count, hash_address, 8, &hash))
+        return 0;
+    uint32_t buckets = native_u32(data + hash), symbols_count = native_u32(data + hash + 4);
+    uint64_t hash_size = 8 + ((uint64_t)buckets + symbols_count) * 4;
+    if (!buckets || index >= symbols_count ||
+        !virtual_file_range(data, size, programs, stride, count, hash_address, hash_size, &hash) ||
+        !virtual_file_range(data, size, programs, stride, count, symbols_address,
+                            (uint64_t)symbols_count * 24, &symbols) ||
+        !virtual_file_range(data, size, programs, stride, count, strings_address, strings_size, &strings))
+        return 0;
+    const unsigned char *symbol = data + symbols + (size_t)index * 24;
+    uint32_t name_offset = native_u32(symbol);
+    unsigned binding = symbol[4] >> 4;
+    uint16_t section = native_u16(symbol + 6);
+    if ((binding != 1 && binding != 2) || (symbol[4] & 15) != 2 ||
+        !section || section >= 0xff00 || name_offset >= strings_size)
+        return 0;
+    const char *name = (const char *)data + strings + name_offset;
+    if (!*name || !memchr(name, 0, (size_t)(strings_size - name_offset)))
+        return 0;
+    for (uint32_t i = 1; i < symbols_count; ++i) {
+        const unsigned char *other = data + symbols + (size_t)i * 24;
+        uint32_t other_name = native_u32(other);
+        if (other_name >= strings_size ||
+            !memchr(data + strings + other_name, 0, (size_t)(strings_size - other_name)))
+            return 0;
+        if (i != index && native_u16(other + 6) &&
+            !strcmp(name, (const char *)data + strings + other_name))
+            return 0;
+    }
+    uint64_t address = native_u64(symbol + 8), length = native_u64(symbol + 16);
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned char *program = data + (size_t)programs + (size_t)i * stride;
+        uint64_t start = native_u64(program + 16), memory = native_u64(program + 40);
+        if (native_u32(program) == 1 && (native_u32(program + 4) & 1) &&
+            address >= start && address - start < memory && length <= memory - (address - start)) {
+            *value = address;
+            return address != 0;
+        }
+    }
+    return 0;
+}
+
 int native_verify_linux_origins_for_machine(const unsigned char *data, size_t size,
                                             const unsigned char marker[32], size_t count, unsigned machine) {
     if (size < 64 || memcmp(data, "\177ELF", 4) || data[4] != 2 || data[5] != 1 || data[6] != 1 ||
@@ -431,6 +482,8 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
     uint64_t rela_address = 0, rela_size = 0, rela_stride = 0;
     uint64_t plt_address = 0, plt_size = 0, plt_kind = 0;
     uint64_t dynamic_symbols = 0, dynamic_symbol_stride = 0;
+    uint64_t dynamic_hash = 0, dynamic_strings = 0, dynamic_strings_size = 0;
+    int symbolic = 0;
     unsigned seen = 0;
     int ended = !dynamic_count;
     for (uint64_t pos = 0; pos < dynamic_size; pos += 16) {
@@ -442,7 +495,9 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
         }
         unsigned bit = tag == 7 ? 1 : tag == 8 ? 2 : tag == 9 ? 4 :
                        tag == 23 ? 8 : tag == 2 ? 16 : tag == 20 ? 32 :
-                       tag == 6 ? 64 : tag == 11 ? 128 : 0;
+                       tag == 6 ? 64 : tag == 11 ? 128 :
+                       tag == 4 ? 256 : tag == 5 ? 512 : tag == 10 ? 1024 :
+                       tag == 16 ? 2048 : 0;
         if (bit && (seen & bit))
             return 0;
         seen |= bit;
@@ -454,6 +509,10 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
         else if (tag == 20) plt_kind = value;
         else if (tag == 6) dynamic_symbols = value;
         else if (tag == 11) dynamic_symbol_stride = value;
+        else if (tag == 4) dynamic_hash = value;
+        else if (tag == 5) dynamic_strings = value;
+        else if (tag == 10) dynamic_strings_size = value;
+        else if (tag == 16) symbolic = 1;
         else if ((tag >= 17 && tag <= 19) || (tag >= 35 && tag <= 37) ||
                  (tag >= 0x6000000f && tag <= 0x60000012))
             return 0;
@@ -512,7 +571,9 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
                 address + width <= record_address)
                 continue;
             if (address < record_address || (address - record_address) % 8 || type != 3 ||
-                relocation != (arm64 ? 1027u : 8u) || info >> 32)
+                !((relocation == (arm64 ? 1027u : 8u) && !(info >> 32)) ||
+                  (symbolic && relocation == (arm64 ? 257u : 1u) &&
+                   (info >> 32) && !native_u64(entry + 16))))
                 return 0;
         }
     }
@@ -527,7 +588,16 @@ int native_verify_linux_origins_for_machine(const unsigned char *data, size_t si
                 for (uint64_t pos = 0; pos < lengths[j]; pos += 24) {
                     const unsigned char *entry = data + offsets[j] + (size_t)pos;
                     if (native_u64(entry) == address) {
-                        values[side] = native_u64(entry + 16);
+                        uint64_t info = native_u64(entry + 8);
+                        if (info >> 32) {
+                            if (!symbolic_provider_value(data, size, programs, program_stride, program_count,
+                                                         dynamic_hash, dynamic_symbols, dynamic_symbol_stride,
+                                                         dynamic_strings, dynamic_strings_size, info >> 32,
+                                                         &values[side]))
+                                return 0;
+                        } else {
+                            values[side] = native_u64(entry + 16);
+                        }
                         ++matches;
                     }
                 }
