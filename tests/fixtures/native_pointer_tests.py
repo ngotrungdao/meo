@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from test_support import build_windows_coff_archive, build_windows_executable, run_command
+from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -17,9 +17,10 @@ FIXTURES = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "native_pointer_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="native-pointer-tests-") as directory:
         root = Path(directory)
@@ -28,10 +29,10 @@ def main():
         obj, archive, dll = root / "api.o", root / "api.a", root / "api.dll"
         probe, nul_probe = root / "allocation.exe", root / "nul-probe.exe"
 
-        def require_tcc(arguments):
-            status, text = run_command([tcc, *arguments], root)
+        def require_cc(arguments):
+            status, text = run_command([cc, *arguments], root)
             if status:
-                raise RuntimeError(f"TCC pointer fixture failed: {text}")
+                raise RuntimeError(f"C compiler pointer fixture failed: {text}")
 
         source.write_text(data["program"], encoding="utf-8")
         header.write_text(data["header"], encoding="utf-8")
@@ -39,9 +40,11 @@ def main():
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
         else:
-            require_tcc(["-c", "-o", obj, provider])
-            require_tcc(["-ar", "rcs", archive, obj])
-        require_tcc(["-DVO4_TEST_DLL", "-shared", "-o", dll, provider])
+            require_cc(["-c", "-o", obj, provider])
+            status, text = run_command([ar, "rcs", archive, obj], root)
+            if status:
+                raise RuntimeError(f"Native pointer archive failed: {text}")
+        require_cc(["-DVO4_TEST_DLL", "-shared", "-o", dll, provider])
         for library in (archive, dll):
             status, text = run_command([compiler, "--c-header", header, "--native-lib", library, source], root)
             if status:
@@ -57,7 +60,7 @@ def main():
             build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
                                      include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
         else:
-            require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+            require_cc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                          FIXTURES / "allocation_probe.c", archive])
         status, text = run_command([probe], root)
         if status or text != data["expected"]:
@@ -75,7 +78,7 @@ def main():
             build_windows_executable(compiler, nul_probe, [FIXTURES / "native_cstring_probe.c", archive], root,
                                      include_dirs=[root])
         else:
-            require_tcc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", archive])
+            require_cc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", archive])
         status, text = run_command([nul_probe], root)
         if status != 1 or text != "VO4 C string contains NUL":
             raise RuntimeError(f"Embedded NUL was not rejected with cleanup: {text}")

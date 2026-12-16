@@ -38,10 +38,8 @@ and omit `--llvm-root`. This local bundle is not a release artifact; review
 LLVM and MinGW runtime licenses and corresponding-source requirements before
 redistribution.
 
-The Windows compiler distribution uses Clang/LLD and no longer bundles TinyCC.
-The full Windows regression harness still uses a separately built TinyCC for
-some auxiliary C probes; this helper is test-only and is not part of the
-compiler distribution. The Python scripts require Python 3.8 or newer.
+The Windows compiler distribution and regression harness use Clang/LLD. The
+Python scripts require Python 3.8 or newer.
 
 ```powershell
 python .\scripts\build.py --llvm-root C:\path\to\vo4-llvm
@@ -65,7 +63,7 @@ To exercise generated runtime code with a Windows Clang/LLD and MinGW sysroot:
 python .\tests\harness\run.py --clang C:\path\to\llvm\bin\clang.exe --sysroot C:\path\to\mingw --test-case weak_returns static_collections
 ```
 
-This selects Clang for the runtime cases. An unfiltered run also checks Clang command construction and COFF archives against LLD; some legacy C-probe tests still need migration from TinyCC.
+The full run uses Clang for runtime cases and C probes, and checks Clang command construction and COFF archives against LLD.
 Most fixtures and individual test suites are under `tests\fixtures`; weak-return fixtures are under `tests\runtime\weak_returns`, and weak-reference lifetime and cleanup fixtures are under `tests\runtime\weak_lifetime`.
 
 The ASan lane enables `VO4_RUNTIME_VALIDATE`, which checks weak-reference counts against live weak locals, inherited object fields, and weak collection entries at stable statement boundaries. These debug checks and their type visitors are excluded from normal generated executables.
@@ -239,7 +237,19 @@ From the repository root, build the compiler as above and set these paths:
 
 ```powershell
 $vo4c = (Resolve-Path '.\dist\vo4c.exe').Path
-$tcc = (Resolve-Path '.\tiny\tcc.exe').Path
+$clang = (Resolve-Path '.\dist\llvm\bin\clang.exe').Path
+$sysroot = (Resolve-Path '.\dist\mingw').Path
+$linker = Join-Path (Split-Path $clang) 'ld.lld.exe'
+$clangArgs = @(
+    '--no-default-config'
+    '--target=x86_64-w64-windows-gnu'
+    "--sysroot=$sysroot"
+    "--ld-path=$linker"
+    '-rtlib=libgcc'
+    '-static'
+)
+$ar = Get-Command llvm-ar -ErrorAction SilentlyContinue
+if (-not $ar) { $ar = Get-Command ar -ErrorAction Stop }
 ```
 
 For examples 49–52, 59–60, and 64, compile and run the desired source, for example:
@@ -317,13 +327,13 @@ try {
 } finally { Pop-Location }
 ```
 
-The native examples use the separately built TinyCC test helper to compile C and create a compatible archive; Vo4 does not compile package C sources automatically:
+The native examples use Clang and a GNU-compatible archiver to compile C and create a compatible archive; Vo4 does not compile package C sources automatically:
 
 ```powershell
 $native = Join-Path (Get-Location) 'examples\54_native_interop'
-& $tcc -c -o "$native\api.o" "$native\api.c"
+& $clang @clangArgs -c -o "$native\api.o" "$native\api.c"
 if ($LASTEXITCODE -ne 0) { throw 'C compilation failed' }
-& $tcc -ar rcs "$native\api.a" "$native\api.o"
+& $ar.Source rcs "$native\api.a" "$native\api.o"
 if ($LASTEXITCODE -ne 0) { throw 'Native archive failed' }
 & $vo4c --c-header "$native\api.h" --native-lib "$native\api.a" "$native\main.vo4"
 if ($LASTEXITCODE -eq 0) { & "$native\main.exe" }
@@ -333,9 +343,9 @@ For the package-native example, compile its library first, then build the applic
 
 ```powershell
 $native = Join-Path (Get-Location) 'examples\55_native_package\native_math\native'
-& $tcc -c -o "$native\api.o" "$native\api.c"
+& $clang @clangArgs -c -o "$native\api.o" "$native\api.c"
 if ($LASTEXITCODE -ne 0) { throw 'C compilation failed' }
-& $tcc -ar rcs "$native\api.a" "$native\api.o"
+& $ar.Source rcs "$native\api.a" "$native\api.o"
 if ($LASTEXITCODE -ne 0) { throw 'Native archive failed' }
 Push-Location '.\examples\55_native_package\app'
 try {
@@ -448,9 +458,9 @@ For example 63, build the C adapter and run the Vo4 program:
 
 ```powershell
 $native = Join-Path (Get-Location) 'examples\63_owned_native_string'
-& $tcc -c -o "$native\api.o" "$native\api.c"
+& $clang @clangArgs -c -o "$native\api.o" "$native\api.c"
 if ($LASTEXITCODE -ne 0) { throw 'C compilation failed' }
-& $tcc -ar rcs "$native\api.a" "$native\api.o"
+& $ar.Source rcs "$native\api.a" "$native\api.o"
 if ($LASTEXITCODE -ne 0) { throw 'Native archive failed' }
 & $vo4c --c-header "$native\api.h" --native-lib "$native\api.a" "$native\native_demo\main.vo4"
 if ($LASTEXITCODE -eq 0) { & "$native\native_demo\main.exe" }

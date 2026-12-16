@@ -2,6 +2,7 @@
 """Run Vo4 regression tests and allocation cleanup probes."""
 
 import argparse
+import atexit
 import json
 from pathlib import Path
 import shutil
@@ -16,7 +17,7 @@ HARNESS = Path(__file__).resolve().parent
 sys.path.insert(0, str(FIXTURES))
 sys.path.insert(0, str(ROOT / "scripts"))
 from compiler_sources import sources
-from test_support import run_command
+from test_support import install_windows_clang_probe_config, run_command
 
 
 def main():
@@ -35,9 +36,11 @@ def main():
     focused = args.test_case is not None
     if focused and (not args.test_case or any(not name.strip() for name in args.test_case)):
         parser.error("TestCase must contain at least one non-empty case name")
-    compiler, tcc = ROOT / "dist" / "vo4c.exe", ROOT / "tiny" / "tcc.exe"
-    if (ROOT / "dist" / "tcc" / "tcc.exe").exists():
-        raise RuntimeError("The Windows distribution must not include TinyCC")
+    compiler = ROOT / "dist" / "vo4c.exe"
+    clang = args.clang or ROOT / "dist" / "llvm" / "bin" / "clang.exe"
+    sysroot = args.sysroot or ROOT / "dist" / "mingw"
+    cc = clang.resolve()
+    atexit.register(install_windows_clang_probe_config(cc, sysroot))
     includes = [part for path in ("compiler/include", "compiler/src", "compiler/src/driver",
                                    "compiler/runtime", "third_party/tomlc17")
                 for part in ("-I", ROOT.joinpath(*path.split("/")))]
@@ -60,7 +63,7 @@ def main():
                 raise RuntimeError(f"Test {script.name} failed ({result.returncode})")
 
         accounting = scratch / "allocation-accounting-probe.exe"
-        checked([tcc, "-Wl,--dynamicbase", "-DALLOCATION_PROBE_SELF_TEST", "-o", accounting, "probe.c"])
+        checked([cc, "-DALLOCATION_PROBE_SELF_TEST", "-o", accounting, "probe.c"])
         checked([accounting], "")
         status, text = run_command([accounting, "leak"], scratch)
         if status != 98 or "live allocation at exit: 7 bytes" not in text or "1 blocks, 7 bytes live" not in text:
@@ -70,7 +73,7 @@ def main():
         if not focused:
             python(FIXTURES / "windows_clang_backend_tests.py", "--compiler", compiler)
             manifest = scratch / "package-manifest-probe.exe"
-            checked([tcc, "-std=c99", *includes, "-o", manifest, FIXTURES / "package_manifest_probe.c",
+            checked([cc, "-std=c99", *includes, "-o", manifest, FIXTURES / "package_manifest_probe.c",
                      ROOT / "compiler" / "src" / "driver" / "common" / "package_manifest.c",
                      ROOT / "third_party" / "tomlc17" / "tomlc17.c"])
             text = checked([manifest])
@@ -79,38 +82,38 @@ def main():
             print("PASS package manifest schema", flush=True)
             scope = scratch / "package-scope-probe.exe"
             scoped_exe = scratch / "package-scope.exe"
-            checked([tcc, "-std=c99", *includes, "-o", scope, FIXTURES / "package_scope_probe.c", *units])
+            checked([cc, "-std=c99", *includes, "-o", scope, FIXTURES / "package_scope_probe.c", *units])
             checked([scope, "package-scope.c"], "")
-            checked([tcc, "-std=c99", "-o", scoped_exe, "package-scope.c"])
+            checked([cc, "-std=c99", "-o", scoped_exe, "package-scope.c"])
             checked([scoped_exe], "42")
             status, text = run_command([scope, "package-scope.c", "missing"], scratch)
             if status != 1 or "could not resolve module 'b'" not in text:
                 raise RuntimeError(f"Package scope rejection failed: {text}")
             print("PASS package-scoped module identities", flush=True)
             generic = scratch / "generic-pattern-probe.exe"
-            checked([tcc, "-std=c99", *includes, "-o", generic, FIXTURES / "generic_pattern_probe.c", *units])
+            checked([cc, "-std=c99", *includes, "-o", generic, FIXTURES / "generic_pattern_probe.c", *units])
             checked([generic], "")
             print("PASS generic type patterns", flush=True)
-            python(FIXTURES / "package_build_tests.py", "--compiler", compiler, "--tcc", tcc)
-            python(FIXTURES / "library_package_tests.py", "--compiler", compiler, "--cc", tcc)
+            python(FIXTURES / "package_build_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "library_package_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "weak_collection_switch_tests.py", "--compiler", compiler)
             switch = scratch / "weak-collection-switch-probe.exe"
-            checked([tcc, "-std=c99", *includes, "-o", switch, FIXTURES / "weak_collection_switch_probe.c", *units])
+            checked([cc, "-std=c99", *includes, "-o", switch, FIXTURES / "weak_collection_switch_probe.c", *units])
             checked([switch])
             print("PASS weak collection switch API resets", flush=True)
             python(FIXTURES / "external_declaration_tests.py", "--compiler", compiler)
             for name in ("native_header", "native_library", "native_pointer", "native_buffer", "native_integer",
                          "native_resource", "native_string", "utf8_streaming"):
-                arguments = ["--compiler", compiler, "--tcc", tcc]
+                arguments = ["--compiler", compiler, "--cc", cc]
                 if name in ("native_header", "native_library") and args.clang:
                     arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
                 python(FIXTURES / (name + "_tests.py"), *arguments)
             python(FIXTURES / "flags_tests.py", "--compiler", compiler)
             for name in ("filesystem", "console_input", "process_arguments", "cli_status"):
-                python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--tcc", tcc)
+                python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--cc", cc)
             checked([compiler, "--emit-c", FIXTURES / "numeric_conversions.vo4", "program.c"])
             numeric = scratch / "numeric-conversion-probe.exe"
-            checked([tcc, "-std=c99", "-I", scratch, "-o", numeric, FIXTURES / "numeric_conversion_probe.c"])
+            checked([cc, "-std=c99", "-I", scratch, "-o", numeric, FIXTURES / "numeric_conversion_probe.c"])
             expected = "PASS numeric conversion boundaries and rounding modes"
             checked([numeric], expected)
             print(expected, flush=True)
@@ -120,9 +123,9 @@ def main():
             print(text if text.startswith("SKIP") else "PASS locale-independent float formatting and parsing", flush=True)
             for name in ("filesystem_write", "filesystem_save", "filesystem_mutation",
                          "filesystem_directory", "filesystem_removal"):
-                python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--tcc", tcc)
+                python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "generic_package_tests.py", "--compiler", compiler)
-            python(FIXTURES / "example_tests.py", "--compiler", compiler, "--tcc", tcc)
+            python(FIXTURES / "example_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "test_selection_tests.py")
             python(FIXTURES / "test_generate_unicode_case.py")
             print("PASS Python Unicode generator tests", flush=True)
@@ -136,12 +139,12 @@ def main():
         if args.clang:
             arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
         else:
-            arguments += ["--cc", tcc]
+            arguments += ["--cc", cc]
         if focused:
             arguments += ["--test-case", *args.test_case]
         python(HARNESS / "run_runtime_cases.py", *arguments)
         if not focused:
-            python(HARNESS / "run_probes.py", "--compiler", compiler, "--tcc", tcc, "--scratch", scratch)
+            python(HARNESS / "run_probes.py", "--compiler", compiler, "--cc", cc, "--scratch", scratch)
             python(HARNESS / "run_rejection_tests.py", "--compiler", compiler, "--scratch", scratch)
 
 

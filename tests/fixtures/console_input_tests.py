@@ -20,9 +20,9 @@ ROOT = FIXTURES.parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
     programs = json.loads((FIXTURES / "console_input_cases.json").read_text(encoding="utf-8"))
     newline = os.linesep.encode()
     with tempfile.TemporaryDirectory(prefix="vo4-console-tests-") as directory:
@@ -44,13 +44,13 @@ def main():
             exe = root / f"program-{build_number}.exe"
             source.write_text(text, encoding="utf-8")
             require([compiler, "--emit-c", source, generated], "Console input compilation failed")
-            require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", exe, generated],
+            require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", exe, generated],
                     "Console input program build failed")
             return exe
 
         def build_probe(source_name="allocation_probe.c"):
             exe = root / f"allocation-probe-{build_number}.exe"
-            require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", exe, FIXTURES / source_name],
+            require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", exe, FIXTURES / source_name],
                     "Console allocation probe build failed")
             return exe
 
@@ -171,9 +171,9 @@ def main():
 
         build(programs["terminal"])
         terminal_app, terminal_probe = root / "terminal-app.exe", root / "terminal-probe.exe"
-        require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
                  FIXTURES / "console_terminal_app.c"], "Windows pseudo-console program build failed")
-        require([tcc, "-std=c99", "-o", terminal_probe, FIXTURES / "console_terminal_probe.c"],
+        require([cc, "-std=c99", "-o", terminal_probe, FIXTURES / "console_terminal_probe.c"],
                 "Windows pseudo-console probe build failed")
         result = run(terminal_probe, arguments=[terminal_app])
         if result.returncode == 77:

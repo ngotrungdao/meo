@@ -40,10 +40,10 @@ COMPILER_GROUPS = (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--scratch", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc, scratch = args.compiler.resolve(), args.tcc.resolve(), args.scratch.resolve()
+    compiler, cc, scratch = args.compiler.resolve(), args.cc.resolve(), args.scratch.resolve()
     created = []
 
     def copy(name):
@@ -63,7 +63,7 @@ def main():
     def build(name, flags, source="probe.c", extra=()):
         exe = scratch / (name + ".exe")
         created.append(exe)
-        checked([tcc, "-Wl,--dynamicbase", *flags, "-o", exe, source, *extra], f"{name} build failed")
+        checked([cc, "-Wl,--dynamicbase", *flags, "-o", exe, source, *extra], f"{name} build failed")
         return exe
 
     try:
@@ -78,26 +78,26 @@ def main():
             flags = [value for path in includes for value in ("-I", path)]
             units = [path for group in ("core", "sema", "frontend", "codegen")
                      for path in sources(group)]
-            checked([tcc, "-std=c99", *flags, "-o", probe,
+            checked([cc, "-std=c99", *flags, "-o", probe,
                      FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
                      *units], "C library compiler probe build failed")
             checked([probe, FIXTURES / "c_exports.vo4", generated, header,
                      library_scratch / "declarations.c", library_scratch / "symbols.txt"],
                     "C library generation failed")
-            checked([tcc, "-std=c99", "-shared", "-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE",
+            checked([cc, "-std=c99", "-shared", "-DVO4_LIBRARY_RUNTIME", "-DVO4_RUNTIME_VALIDATE",
                      "-o", library, generated], "C library build failed")
             linked = library_scratch / "linked.exe"
-            checked([tcc, "-std=c99", "-I", library_scratch, "-o", linked,
+            checked([cc, "-std=c99", "-I", library_scratch, "-o", linked,
                      FIXTURES / "c_export_link_consumer.c", library], "C header consumer build failed")
             checked([linked], "C header consumer failed", "")
             consumer = library_scratch / "consumer.exe"
-            checked([tcc, "-std=c99", "-o", consumer, FIXTURES / "c_export_consumer.c"],
+            checked([cc, "-std=c99", "-o", consumer, FIXTURES / "c_export_consumer.c"],
                     "C dynamic consumer build failed")
             output = checked([consumer, library], "C dynamic consumer failed")
             if "PASS C consumer: contexts, exports, exceptions and fatal cleanup" not in output:
                 raise RuntimeError(f"C dynamic consumer returned unexpected output: {output}")
             allocation = library_scratch / "allocation.exe"
-            checked([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", library_scratch, "-o", allocation,
+            checked([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", library_scratch, "-o", allocation,
                      FIXTURES / "c_export_allocation_probe.c"], "C export allocation probe build failed")
             checked([allocation], "C export allocation failure cleanup failed")
             print("PASS generated C header and DLL exports without main", flush=True)

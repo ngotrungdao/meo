@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from test_support import build_windows_coff_archive, run_command, windows_clang_environment
+from test_support import build_windows_coff_archive, find_archiver, run_command, windows_clang_environment
 
 
 CASES = (
@@ -30,7 +30,7 @@ CASES = (
 )
 
 
-def check_clang_staging(root, repository, clang, sysroot, tcc):
+def check_clang_staging(root, repository, clang, sysroot, cc):
     driver = repository / "compiler" / "src" / "driver"
     probe = root / "clang-staging-probe.exe"
     flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
@@ -88,7 +88,7 @@ def check_clang_staging(root, repository, clang, sysroot, tcc):
                 repository / "compiler" / "runtime"]
     units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
     status, text = run_command(
-        [tcc, "-std=c99", *(value for path in includes for value in ("-I", path)),
+        [cc, "-std=c99", *(value for path in includes for value in ("-I", path)),
          "-o", compiler_probe, repository / "tests" / "fixtures" / "c_library_compiler_probe.c",
          repository / "compiler" / "src" / "compiler.c", *units], root)
     if status:
@@ -109,7 +109,7 @@ def check_clang_staging(root, repository, clang, sysroot, tcc):
         raise RuntimeError("Clang library exports differ from its generated header")
     for fixture in ("c_export_consumer.c", "c_export_threads_consumer.c"):
         consumer = root / (fixture + ".exe")
-        status, text = run_command([tcc, "-std=c99", "-o", consumer,
+        status, text = run_command([cc, "-std=c99", "-o", consumer,
                                     repository / "tests" / "fixtures" / fixture], root)
         if status:
             raise RuntimeError(f"Could not build C library consumer: {text}")
@@ -117,7 +117,7 @@ def check_clang_staging(root, repository, clang, sysroot, tcc):
         if status or "PASS C consumer:" not in text:
             raise RuntimeError(f"Clang library consumer failed: {text}")
     linked = root / "linked-library-consumer.exe"
-    for linker in ([tcc, "-std=c99"], [clang, *flags, "-std=c99"]):
+    for linker in ([cc, "-std=c99"], [clang, *flags, "-std=c99"]):
         status, text = run_command(
             [*linker, "-I", root, "-o", linked,
              repository / "tests" / "fixtures" / "c_export_link_consumer.c", library], root, clang_env)
@@ -200,7 +200,7 @@ def check_clang_staging(root, repository, clang, sysroot, tcc):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--clang", type=Path)
     parser.add_argument("--sysroot", type=Path)
     args = parser.parse_args()
@@ -209,13 +209,14 @@ def main():
     if args.clang and os.name != "nt":
         parser.error("--clang command tests require Windows")
     reparse_rejection_cases = 0
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     with tempfile.TemporaryDirectory(prefix="native-header-tests-") as directory:
         root = Path(directory)
         repository = Path(__file__).resolve().parents[2]
         probe = root / "source-build-probe.exe"
         status, text = run_command(
-            [tcc, "-std=c99", "-I", repository / "compiler" / "include",
+            [cc, "-std=c99", "-I", repository / "compiler" / "include",
              "-I", repository / "compiler" / "src" / "driver", "-o", probe,
              repository / "tests" / "fixtures" / "source_build_probe.c",
              repository / "compiler" / "src" / "driver" / "common" / "source_build.c"], root)
@@ -227,7 +228,7 @@ def main():
         if os.name == "nt":
             coff_probe = root / "coff-header-probe.exe"
             status, text = run_command(
-                [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                [cc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
                  "-o", coff_probe, repository / "tests" / "fixtures" / "windows_coff_header_probe.c",
                  repository / "compiler" / "src" / "driver" / "target" / "windows_x64.c",
                  repository / "compiler" / "src" / "driver" / "native" / "pe-x64" / "native_pe.c",
@@ -242,7 +243,7 @@ def main():
                 raise RuntimeError(f"Windows COFF header probe failed: {text}")
             toolchain_probe = root / "toolchain-probe.exe"
             status, text = run_command(
-                [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                [cc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
                  "-o", toolchain_probe, repository / "tests" / "fixtures" / "windows_toolchain_probe.c",
                  repository / "compiler" / "src" / "driver" / "toolchain" / "clang_windows.c"], root)
             if status:
@@ -279,7 +280,7 @@ def main():
                     root, clang_env)
                 if status or "hostile-library-path" not in text:
                     raise RuntimeError(f"Clang LIBRARY_PATH isolation test is not effective: {text}")
-                check_clang_staging(root, repository, clang, args.sysroot.resolve(), tcc)
+                check_clang_staging(root, repository, clang, args.sysroot.resolve(), cc)
                 status, text = run_command([toolchain_probe, "--run-clang"], root, clang_env)
                 if status:
                     raise RuntimeError(f"Clang toolchain execution probe failed: {text}")
@@ -485,7 +486,7 @@ def main():
                     raise RuntimeError(f"Clang compile failure did not preserve the executable: {text}")
             temp_probe = root / "source-temp-probe.exe"
             status, text = run_command(
-                [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
+                [cc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
                  "-o", temp_probe, repository / "tests" / "fixtures" / "windows_source_temp_probe.c"], root)
             if status:
                 raise RuntimeError(f"Could not build Windows temporary-file probe: {text}")
@@ -571,7 +572,7 @@ def main():
 
         require([compiler, "--c-header", header, "--emit-c", "--c-header", second_header, source, output],
                 "Valid headers failed")
-        require([tcc, "-std=c99", "-c", "-o", obj, output], "Generated C did not compile")
+        require([cc, "-std=c99", "-c", "-o", obj, output], "Generated C did not compile")
         provider.write_text(
             "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a + b; } int64_t subtract(int64_t a, int64_t b) { return a - b; } double twice(double x) { return 2 * x; } float half(float x) { return x / 2; } void notify(void) {}",
             encoding="utf-8"
@@ -586,9 +587,9 @@ def main():
             require(command, "Generated C did not link with a native archive",
                     windows_clang_environment(clang))
         else:
-            require([tcc, "-std=c99", "-c", "-o", provider_object, provider], "Native test object failed")
-            require([tcc, "-ar", "rcs", library, provider_object], "Native test archive failed")
-            require([tcc, "-o", exe, output, library], "Generated C did not link with a native archive")
+            require([cc, "-std=c99", "-c", "-o", provider_object, provider], "Native test object failed")
+            require([ar, "rcs", library, provider_object], "Native test archive failed")
+            require([cc, "-o", exe, output, library], "Generated C did not link with a native archive")
         expected = "3\n-1\n4\n1.5"
         text = require([exe], "Generated C execution failed")
         if text != expected:

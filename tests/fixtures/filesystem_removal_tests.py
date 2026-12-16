@@ -17,9 +17,9 @@ FIXTURES = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
     env = os.environ.copy()
     env.pop("VO4_FS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="filesystem-removal-tests-") as directory:
@@ -38,7 +38,7 @@ def main():
             if status:
                 raise RuntimeError(f"Removal emission failed: {text}")
             status, text = run_command(
-                [tcc, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                [cc, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:

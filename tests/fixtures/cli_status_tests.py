@@ -20,9 +20,9 @@ EXAMPLES = FIXTURES.parents[1] / "examples"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "cli_status_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
     env.pop("VO4_FS_FAULT", None)
@@ -56,7 +56,7 @@ def main():
         source.write_text(data["fixture"], encoding="utf-8")
         require([compiler, "--emit-c", source, generated], "CLI fixture compilation failed")
         program = root / "program.exe"
-        require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", program, generated], "CLI fixture build failed")
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", program, generated], "CLI fixture build failed")
         for arguments, status in (
             ([], 0), (["0", "7"], 7), (["0", "2147483647"], 2147483647),
             (["0", "2147483648"], -2147483648), (["0", "4294967295"], -1),
@@ -69,7 +69,7 @@ def main():
         if status != 1 or "Problem" not in stderr:
             raise RuntimeError(f"Unhandled exception did not override the chosen status: {status} {stdout} {stderr}")
         probe = root / "allocation.exe"
-        require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                  FIXTURES / "allocation_probe.c"], "CLI allocation probe build failed")
         for mode, expected_status, expected_stdout, expected_stderr in (
             ("7", 7, "stdout", "stderr"), ("invalid", 6, "", "exitCode:0"), ("finally", 9, "", "finally"),
@@ -127,7 +127,7 @@ def main():
 
         require([compiler, "--emit-c", source, generated], "Text copy example emission failed")
         copy_probe = root / "copy-probe.exe"
-        require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", copy_probe,
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", copy_probe,
                  FIXTURES / "filesystem_probe.c"], "Text copy cleanup probe build failed")
         for failure in range(1, 129):
             probe_input = f"{failure}-source.txt"

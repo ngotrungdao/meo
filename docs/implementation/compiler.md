@@ -115,7 +115,7 @@ The original design selected Tiny C Compiler (TCC), but the implementation has
 moved to Clang/LLVM on Windows, Linux, and macOS. The language compiler still
 lowers to C99; Clang compiles that generated C. Windows and Linux use LLD;
 macOS uses its platform linker. The Windows distribution does not include
-TinyCC. The remaining test harnesses are being migrated from TinyCC as well.
+TinyCC. The test harnesses now use Clang/LLVM for their C probes too.
 
 ```text
 Language source files

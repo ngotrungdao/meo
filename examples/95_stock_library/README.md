@@ -12,10 +12,22 @@ cc -I "$BUNDLE" consumer.c -L "$BUNDLE" -lstock -o consumer
 LD_LIBRARY_PATH="$BUNDLE" ./consumer
 ```
 
-On Windows, with `TCC` set to the bundled `tcc.exe`:
+On Windows:
 
 ```powershell
-& $TCC -I $BUNDLE .\consumer.c "$BUNDLE\stock.dll" -o .\consumer.exe
+$VO4_ROOT = (Resolve-Path '..\..').Path
+$CLANG = Join-Path $VO4_ROOT 'dist\llvm\bin\clang.exe'
+$SYSROOT = Join-Path $VO4_ROOT 'dist\mingw'
+$LINKER = Join-Path (Split-Path $CLANG) 'ld.lld.exe'
+$CLANG_ARGS = @(
+    '--no-default-config'
+    '--target=x86_64-w64-windows-gnu'
+    "--sysroot=$SYSROOT"
+    "--ld-path=$LINKER"
+    '-rtlib=libgcc'
+    '-static'
+)
+& $CLANG @CLANG_ARGS -std=c99 -I $BUNDLE .\consumer.c "$BUNDLE\stock.dll" -o .\consumer.exe
 Copy-Item "$BUNDLE\stock.dll" .\stock.dll
 .\consumer.exe
 ```

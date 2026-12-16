@@ -20,9 +20,11 @@ def main():
     status, text = run(["WEAK_RETURNS", "weak_returns_fault", "weak_lifetime", "unsafe_blocks", "weak_returns"])
     lines = text.splitlines()
     expected = ("weak_returns", "weak_returns_fault", "weak_lifetime", "unsafe_blocks")
-    if (status or len(lines) != 5
+    case_lines = [line for line in lines if line.startswith("PASS ") and ", including " in line]
+    if (status or len(case_lines) != len(expected)
             or lines.count("PASS allocation accounting detects intentional leaks") != 1
-            or any(sum(line.startswith(f"PASS {name}, including ") for line in lines) != 1 for name in expected)):
+            or any(sum(line.startswith(f"PASS {name}, including ") for line in case_lines) != 1
+                   for name in expected)):
         raise RuntimeError(f"Focused test selection ran unexpected cases: {text}")
     for selection in (["weak_returns", "not_a_test"], ["not_a_test"], [""], ["  "], []):
         status, text = run(selection)

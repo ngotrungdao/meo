@@ -9,7 +9,7 @@ import re
 import shutil
 import tempfile
 
-from test_support import build_windows_coff_archive, run_command
+from test_support import build_windows_coff_archive, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -18,9 +18,10 @@ FIXTURES = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "native_string_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="native-string-tests-") as directory:
         root = Path(directory)
@@ -60,7 +61,7 @@ def main():
             probe_index += 1
             source.write_text(program, encoding="utf-8")
             require([compiler, "--emit-c", "--c-header", header, source, output])
-            require([tcc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE",
+            require([cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE",
                      "-I", root, "-o", probe, FIXTURES / "allocation_probe.c"])
             return probe
 
@@ -69,8 +70,8 @@ def main():
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
         else:
-            require([tcc, "-c", "-o", obj, provider])
-            require([tcc, "-ar", "rcs", archive, obj])
+            require([cc, "-c", "-o", obj, provider])
+            require([ar, "rcs", archive, obj])
         user_native, user_builtin = root / "native", root / "builtin"
         user_native.mkdir()
         user_builtin.mkdir()

@@ -10,7 +10,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from test_support import build_windows_coff_archive, run_command
+from test_support import build_windows_coff_archive, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -54,10 +54,11 @@ def junction(path, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler = args.compiler.resolve()
-    tcc = args.tcc.resolve()
+    cc = args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "package_build_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="vo4-packages-") as directory:
         root = Path(directory)
@@ -67,7 +68,7 @@ def main():
         repository = FIXTURES.parent.parent
         probe = root / "package-compile-probe.exe"
         status, text = run_command(
-            [tcc, "-std=c99", "-I", repository / "compiler" / "include",
+            [cc, "-std=c99", "-I", repository / "compiler" / "include",
              "-I", repository / "compiler" / "src" / "driver",
              "-I", repository / "third_party" / "tomlc17", "-o", probe,
              FIXTURES / "package_compile_probe.c"], root)
@@ -79,7 +80,7 @@ def main():
             raise RuntimeError(f"Package compilation cleanup probe failed: {text}")
         path_probe = root / "package-path-probe.exe"
         status, text = run_command(
-            [tcc, "-std=c99", "-I", repository / "compiler" / "include",
+            [cc, "-std=c99", "-I", repository / "compiler" / "include",
              "-I", repository / "compiler" / "src" / "driver",
              "-I", repository / "third_party" / "tomlc17", "-o", path_probe,
              FIXTURES / "package_path_probe.c"], root)
@@ -305,9 +306,9 @@ def main():
             if os.name == "nt":
                 build_windows_coff_archive(compiler, folder / "code.c", folder / "code.a", root)
             else:
-                success(run_command([tcc, "-c", "-o", folder / "code.o", folder / "code.c"], root),
+                success(run_command([cc, "-c", "-o", folder / "code.o", folder / "code.c"], root),
                         "Native fixture compile failed")
-                success(run_command([tcc, "-ar", "rcs", folder / "code.a", folder / "code.o"], root),
+                success(run_command([ar, "rcs", folder / "code.a", folder / "code.o"], root),
                         "Native fixture archive failed")
         native_exe = root / "nativeapp" / "build" / "nativeapp.exe"
         build_output("nativeapp", native_exe, "42")
@@ -348,7 +349,7 @@ def main():
         write("nativedll/native/api.h", data["dllHeader"])
         write("nativedll/native/api.c", data["dllProvider"])
         dll = root / "nativedll" / "native" / "api.dll"
-        success(run_command([tcc, "-shared", "-o", dll, dll.with_suffix(".c")], root), "DLL fixture failed")
+        success(run_command([cc, "-shared", "-o", dll, dll.with_suffix(".c")], root), "DLL fixture failed")
         success(command("nativedll", "build"), "DLL package build failed")
         deployed = root / "nativedll" / "build" / "api.dll"
         if deployed.exists():

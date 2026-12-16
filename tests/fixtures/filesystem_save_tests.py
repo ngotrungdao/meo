@@ -17,9 +17,9 @@ FIXTURES = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "filesystem_save_cases.json").read_text(encoding="utf-8"))
     env = os.environ.copy()
     env.pop("VO4_FS_FAULT", None)
@@ -42,7 +42,7 @@ def main():
             if status:
                 raise RuntimeError(f"Save text emission failed: {text}")
             status, text = run_command(
-                [tcc, "-DVO4_RUNTIME_VALIDATE", "-I", include_dir, "-o", probe,
+                [cc, "-DVO4_RUNTIME_VALIDATE", "-I", include_dir, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:

@@ -11,17 +11,17 @@ import sys
 import tempfile
 
 from package_build_tests import exclusive_file
-from test_support import (build_windows_coff_archive, build_windows_executable, run_command,
-                          windows_clang_environment)
+from test_support import (build_windows_coff_archive, build_windows_executable, find_archiver,
+                          run_command, windows_clang_environment)
 
 
 FIXTURES = Path(__file__).resolve().parent
 
 
-def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
+def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
     probe = root / "coff-archive-probe.exe"
     status, text = run_command(
-        [tcc, "-std=c99", "-I", driver, "-o", probe,
+        [cc, "-std=c99", "-I", driver, "-o", probe,
          FIXTURES / "windows_coff_archive_probe.c", driver / "native" / "pe-x64" / "native_pe.c",
          driver / "native" / "archive" / "native_archive.c", driver / "common" / "native_symbols.c"], root)
     if status:
@@ -173,7 +173,7 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
 
     allocation_probe = root / "coff-allocation-probe.exe"
     status, text = run_command(
-        [tcc, "-std=c99", "-I", driver, "-o", allocation_probe,
+        [cc, "-std=c99", "-I", driver, "-o", allocation_probe,
          FIXTURES / "linux_native_archive_probe.c"], root)
     if status:
         raise RuntimeError(f"Could not build COFF allocation probe: {text}")
@@ -908,7 +908,7 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
             raise RuntimeError(f"Could not build COFF provider accounting probe: {text}")
         toolchain_probe = root / "coff-toolchain-probe.exe"
         status, text = run_command(
-            [tcc, "-std=c99", "-I", driver, "-o", toolchain_probe,
+            [cc, "-std=c99", "-I", driver, "-o", toolchain_probe,
              FIXTURES / "windows_toolchain_probe.c", driver / "toolchain" / "clang_windows.c"], root)
         if status:
             raise RuntimeError(f"Could not build COFF toolchain probe: {text}")
@@ -1162,7 +1162,7 @@ def rva_offset(data, pe, rva):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--clang", type=Path)
     parser.add_argument("--sysroot", type=Path)
     args = parser.parse_args()
@@ -1170,7 +1170,8 @@ def main():
         parser.error("--clang and --sysroot must be supplied together")
     if args.clang and os.name != "nt":
         parser.error("--clang COFF archive tests require Windows")
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     with tempfile.TemporaryDirectory(prefix="native-library-tests-") as directory:
         root = Path(directory)
         libs = root / "libs \u5934"
@@ -1191,7 +1192,7 @@ def main():
                              driver / "common" / "native_symbols.c")),
         ):
             probe = root / (name + ".exe")
-            status, text = run_command([tcc, "-std=c99", "-I", driver, "-o", probe, *sources], root)
+            status, text = run_command([cc, "-std=c99", "-I", driver, "-o", probe, *sources], root)
             if status:
                 raise RuntimeError(f"Could not build {name} probe: {text}")
             status, text = run_command([probe], root)
@@ -1200,7 +1201,7 @@ def main():
         if os.name == "nt":
             clang = args.clang.resolve() if args.clang else compiler.parent / "llvm" / "bin" / "clang.exe"
             sysroot = args.sysroot.resolve() if args.sysroot else compiler.parent / "mingw"
-            test_coff_archives(compiler, tcc, root, driver, clang, sysroot)
+            test_coff_archives(compiler, cc, root, driver, clang, sysroot)
 
         def write(path, text):
             path.write_text(text, encoding="utf-8")
@@ -1219,16 +1220,18 @@ def main():
                 raise RuntimeError(f"{executable} failed ({status}): {text}")
             return text
 
-        def tcc_run(*arguments):
-            require(tcc, arguments)
+        def cc_run(*arguments):
+            require(cc, arguments)
 
         def make_archive(provider_source, archive_path):
             if os.name == "nt":
                 build_windows_coff_archive(compiler, provider_source, archive_path, root)
             else:
                 object_path = archive_path.with_suffix(archive_path.suffix + ".o")
-                tcc_run("-c", "-o", object_path, provider_source)
-                tcc_run("-ar", "rcs", archive_path, object_path)
+                cc_run("-c", "-o", object_path, provider_source)
+                status, text = run_command([ar, "rcs", archive_path, object_path], root)
+                if status:
+                    raise RuntimeError(f"Native provider archive failed: {text}")
 
         def reject(arguments, expected):
             write(output, "preserved")
@@ -1251,12 +1254,12 @@ def main():
               f'HANDLE f = CreateFileA("{escaped_marker}", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL); '
               "if (f != INVALID_HANDLE_VALUE) CloseHandle(f); } return 1; }")
         make_archive(provider, archive)
-        tcc_run("-shared", "-o", dll, provider)
+        cc_run("-shared", "-o", dll, provider)
         loader_source, loader = root / "loader.c", root / "loader.exe"
         escaped_dll = str(dll).replace("\\", "\\\\")
         write(loader_source, f'#include <windows.h>\nint main(void) {{ HMODULE h = LoadLibraryA("{escaped_dll}"); '
               "if (!h) return 1; FreeLibrary(h); return 0; }")
-        tcc_run("-o", loader, loader_source)
+        cc_run("-o", loader, loader_source)
         require(loader)
         if not marker.exists():
             raise RuntimeError("DLL load detector did not fire")
@@ -1379,7 +1382,7 @@ def main():
         reject([*emit, "--native-lib", archive], "no explicitly supplied native library provides 'cos'")
         collision_dll, collision_archive = root / "collision.dll", root / "collision.a"
         write(provider, "__declspec(dllexport) double cos(double x) { return 123.0; }")
-        tcc_run("-shared", "-o", collision_dll, provider)
+        cc_run("-shared", "-o", collision_dll, provider)
         write(provider, "__attribute__((weak)) double cos(double x) { return 123.0; }")
         make_archive(provider, collision_archive)
         for library in (collision_dll, collision_archive):
@@ -1392,7 +1395,7 @@ def main():
         require(compiler, ["--c-header", header, "--native-lib", archive, source])
         data_dll, data_archive = root / "data.dll", root / "data.a"
         write(provider, "#include <stdint.h>\n__declspec(dllexport) int64_t add = 1;")
-        tcc_run("-shared", "-o", data_dll, provider)
+        cc_run("-shared", "-o", data_dll, provider)
         make_archive(provider, data_archive)
         for library in (data_dll, data_archive):
             reject([*emit, "--native-lib", library], "native symbol 'add' is not a function")
@@ -1435,7 +1438,7 @@ def main():
         if os.name == "nt":
             build_windows_executable(compiler, exe, [output, long_archive], root)
         else:
-            tcc_run("-o", exe, output, long_archive)
+            cc_run("-o", exe, output, long_archive)
         require(exe, expected="3")
         long_bytes[next_member + len(extra) + 1] = ord("9")
         bad_long = root / "bad-long.a"

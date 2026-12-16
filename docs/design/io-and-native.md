@@ -65,7 +65,7 @@ asynchronous support remain planned.
 - Owned native strings: `NativeResource.copyUtf8Z` performs an unsafe bounded UTF-8 copy to an independent Vo4 string; conversion errors are catchable as `builtin.native.NativeStringError`. The caller must guarantee the readable bound. Borrowed returned strings and direct `char *` returns remain deferred; see the [native string contract](syntax.md#owned-native-strings).
 - Scoped native structs: `extern "C" struct` defines a limited header-backed value, and `c_in`/`c_inout` borrow matching locals for synchronous calls. Field conversions are checked, and repeated borrows preserve aliasing. See the [implemented contract and limits](syntax.md#scoped-pointers-to-c-structs).
 - Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
-- Experimental macOS source-file and application package builds also accept compatible dylibs using a Vo4-patched TinyCC, protected snapshots, and final import checks. macOS runtime binding is flat-namespace and cannot guarantee the inspected provider at runtime; see [platform support](../implementation/platform-support.md#macos-tinycc-feasibility-probe).
+- Experimental macOS source-file and application package builds accept compatible dylibs using Clang, protected snapshots, and final import checks. See the [macOS Clang backend status](../implementation/platform-support.md#experimental-macos-clang-backend).
 - Compiling C sources included in packages is deferred; consider explicit opt-in support later, after defining toolchain, reproducibility and trust rules.
 - C ABI V1, broader C-compatible structs and additional platform-specific C types (c_long, c_char etc) remain future work. C++ ABI deferred.
 - Explicit unsafe boundary for unverified native operations, safe library wrappers preferred. No direct managed class/weak/embed exposure or native pointer conversion to managed references. Strings converted, collections via buffers, structs/primitive ABI values.
@@ -142,9 +142,10 @@ are not automatically C-compatible. Support and validate pointer arguments
 first; struct-by-value arguments and results require separate calling-convention
 tests on each supported target and backend, including both directions. Reject
 unsupported or unverified combinations rather than emitting guessed layouts.
-The [Linux x86-64 probe](../implementation/platform-support.md#linux-x86-64-c-struct-abi-probe)
-has already found a TinyCC/GCC mismatch for one mixed struct passed by value.
-This does not affect the current Vo4 FFI, which cannot pass structs by value.
+The [historical Linux x86-64 probe](../implementation/platform-support.md#linux-x86-64-c-struct-abi-probe)
+found a TinyCC/GCC mismatch for one mixed struct passed by value. Validate
+each supported Clang target's ABI before enabling that combination. The current
+Vo4 FFI cannot pass structs by value.
 
 Equal size, alignment, and mapped field offsets still cannot prove that two C
 struct definitions are compatible: a header can contain an additional member
@@ -208,7 +209,7 @@ The bridge must honor the scoped-pointer contract and the called API's
 ownership rules. This does not enable direct Vo4 struct-by-value calls or fix
 incompatible native object formats; the Vo4 backend must still be able to link
 the bridge. The Linux x86-64 regression tests exercise a GCC-built bridge and
-provider with a TinyCC-built Vo4 caller, including aliased input and output.
+provider with a Clang-built Vo4 caller, including aliased input and output.
 
 **Callback design.** A Vo4 callable is not a C function pointer. Initial
 support requires an explicit signature and an adapter conforming to the target

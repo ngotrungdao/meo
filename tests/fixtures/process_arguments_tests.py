@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from test_support import build_windows_coff_archive, run_command
+from test_support import build_windows_coff_archive, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -20,9 +20,10 @@ ROOT = FIXTURES.parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "process_arguments_cases.json").read_text(encoding="utf-8"))
     newline = os.linesep
     with tempfile.TemporaryDirectory(prefix="vo4-process-tests-") as directory:
@@ -42,7 +43,7 @@ def main():
 
         def build_probe(name, filename, flags=()):
             exe = root / (name + ".exe")
-            require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", *flags, "-I", root, "-o", exe,
+            require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", *flags, "-I", root, "-o", exe,
                      FIXTURES / filename], f"{name} build failed")
             return exe
 
@@ -77,7 +78,7 @@ def main():
 
         build_source(data["programs"]["arguments"])
         program = root / "program.exe"
-        require([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", program, generated], "Process test build failed")
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", program, generated], "Process test build failed")
         prefix = "count:0\ntrue\ntrue\ntrue\n"
         check(program, output=prefix)
         unicode = "\u00e9\U0001f642"
@@ -109,8 +110,8 @@ def main():
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
         else:
-            require([tcc, "-std=c99", "-c", "-o", obj, provider], "Process native provider build failed")
-            require([tcc, "-ar", "rcs", archive, obj], "Process native provider archive failed")
+            require([cc, "-std=c99", "-c", "-o", obj, provider], "Process native provider build failed")
+            require([ar, "rcs", archive, obj], "Process native provider archive failed")
         native_app = root / "native" / "app"
         native_app.mkdir(parents=True)
         native_source = native_app / "main.vo4"

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from test_support import build_windows_coff_archive, build_windows_executable, run_command
+from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -50,9 +50,10 @@ size_t native_overflow(void) { mark(); return SIZE_MAX; }
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
 
     with tempfile.TemporaryDirectory(prefix="native-integer-tests-") as directory:
         root = Path(directory)
@@ -60,10 +61,10 @@ def main():
         header, provider = root / "api.h", root / "api.c"
         obj, archive, marker = root / "api.o", root / "api.a", root / "calls"
 
-        def require_tcc(arguments):
-            status, text = run_command([tcc, *arguments], root)
+        def require_cc(arguments):
+            status, text = run_command([cc, *arguments], root)
             if status:
-                raise RuntimeError(f"TCC integer fixture failed: {text}")
+                raise RuntimeError(f"C compiler integer fixture failed: {text}")
 
         def emit(program, message):
             source.write_text(program, encoding="utf-8")
@@ -77,7 +78,7 @@ def main():
                 build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
                                          include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
             else:
-                require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                require_cc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                              FIXTURES / "allocation_probe.c", archive])
             return probe
 
@@ -86,8 +87,10 @@ def main():
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
         else:
-            require_tcc(["-c", "-o", obj, provider])
-            require_tcc(["-ar", "rcs", archive, obj])
+            require_cc(["-c", "-o", obj, provider])
+            status, text = run_command([ar, "rcs", archive, obj], root)
+            if status:
+                raise RuntimeError(f"Native integer archive failed: {text}")
         emit(DECLARATIONS + """\
 T identity<T : value>(T v_value) { return v_value; }
 int64 ordered(int64 v_value) { print(v_value); return v_value; }

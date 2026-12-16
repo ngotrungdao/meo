@@ -9,7 +9,7 @@ import re
 import shutil
 import tempfile
 
-from test_support import build_windows_coff_archive, build_windows_executable, run_command
+from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,9 +24,10 @@ ALLOCATION_FAILURE = re.compile(
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     cases = json.loads((FIXTURES / "example_cases.json").read_text(encoding="utf-8-sig"))
     env = os.environ.copy()
     env.pop("VO4_FS_FAULT", None)
@@ -65,7 +66,7 @@ def main():
             require([program], cwd, expected)
             require([compiler, "--emit-c", *native_args, source, generated], cwd)
             probe_source = "filesystem_probe.c" if module and not native else "allocation_probe.c"
-            command = [tcc, "-DVO4_RUNTIME_VALIDATE", "-I", folder, "-o", probe, FIXTURES / probe_source]
+            command = [cc, "-DVO4_RUNTIME_VALIDATE", "-I", folder, "-o", probe, FIXTURES / probe_source]
             if native:
                 command.append("-DVO4_EXAMPLE_NATIVE_PROBE")
             elif archive:
@@ -140,8 +141,8 @@ def main():
             if os.name == "nt":
                 build_windows_coff_archive(compiler, folder / "api.c", archive, folder)
             else:
-                require([tcc, "-c", "-o", obj, folder / "api.c"])
-                require([tcc, "-ar", "rcs", archive, obj])
+                require([cc, "-c", "-o", obj, folder / "api.c"])
+                require([ar, "rcs", archive, obj])
             return archive
 
         archive = make_archive(root / "54_native_interop")

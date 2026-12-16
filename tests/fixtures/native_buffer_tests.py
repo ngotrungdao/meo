@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from test_support import build_windows_coff_archive, build_windows_executable, run_command
+from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -17,9 +17,10 @@ FIXTURES = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "native_buffer_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="native-buffer-tests-") as directory:
         root = Path(directory)
@@ -33,8 +34,8 @@ def main():
                 raise RuntimeError(f"{message}: {text}")
             return text
 
-        def tcc_command(arguments):
-            require([tcc, *arguments], "TCC buffer fixture failed")
+        def cc_command(arguments):
+            require([cc, *arguments], "C compiler buffer fixture failed")
 
         source.write_text(data["program"], encoding="utf-8")
         header.write_text(data["header"], encoding="utf-8")
@@ -42,8 +43,8 @@ def main():
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
         else:
-            tcc_command(["-c", "-o", obj, provider])
-            tcc_command(["-ar", "rcs", archive, obj])
+            cc_command(["-c", "-o", obj, provider])
+            require([ar, "rcs", archive, obj], "Buffer fixture archive failed")
         require([compiler, "--c-header", header, "--native-lib", archive, source],
                 "Buffer executable failed to build")
         text = require([exe], "Buffer executable failed")
@@ -54,7 +55,7 @@ def main():
             build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
                                      include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
         else:
-            tcc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                          FIXTURES / "allocation_probe.c", archive])
         text = require([probe], "Buffer allocation probe failed")
         if text != data["expected"]:
@@ -91,7 +92,7 @@ def main():
                 build_windows_executable(compiler, fault_probe, [FIXTURES / "allocation_probe.c"], root,
                                          include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
             else:
-                tcc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", fault_probe,
+                cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", fault_probe,
                              FIXTURES / "allocation_probe.c"])
             status, text = run_command([fault_probe], root)
             if status != 1 or fault["Error"] not in text:

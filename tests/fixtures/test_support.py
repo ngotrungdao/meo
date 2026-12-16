@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 
@@ -11,6 +12,51 @@ def run_command(command, cwd, env=None):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             encoding="utf-8", errors="replace", env=env)
     return result.returncode, result.stdout.rstrip("\r\n")
+
+
+def find_archiver(compiler):
+    compiler = Path(compiler).resolve()
+    bundled = compiler.with_name("llvm-ar.exe")
+    if bundled.is_file():
+        return bundled
+    archiver = shutil.which("llvm-ar") or shutil.which("ar")
+    if archiver:
+        return Path(archiver)
+    raise RuntimeError("LLVM ar or a system ar archiver is required for native test archives")
+
+
+def install_windows_clang_probe_config(compiler, sysroot):
+    compiler = Path(compiler).resolve()
+    sysroot = Path(sysroot).resolve()
+    linker = compiler.parent / "ld.lld.exe"
+    if not compiler.is_file() or not linker.is_file() or not (sysroot / "include").is_dir():
+        raise RuntimeError("Windows compiler bundle is missing Clang, LLD, or its MinGW sysroot")
+
+    config = compiler.parent / "clang.cfg"
+    previous = config.read_bytes() if config.is_file() else None
+    try:
+        config.write_text("\n".join((
+            "--target=x86_64-w64-windows-gnu",
+            f'--sysroot="{sysroot.as_posix()}"',
+            f'--ld-path="{linker.as_posix()}"',
+            "-rtlib=libgcc",
+            "-static",
+            "-Wl,--dynamicbase",
+        )) + "\n", encoding="utf-8")
+    except OSError:
+        if previous is None:
+            config.unlink(missing_ok=True)
+        else:
+            config.write_bytes(previous)
+        raise
+
+    def restore():
+        if previous is None:
+            config.unlink(missing_ok=True)
+        else:
+            config.write_bytes(previous)
+
+    return restore
 
 
 def windows_clang_environment(clang):

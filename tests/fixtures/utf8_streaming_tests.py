@@ -15,9 +15,9 @@ FIXTURES = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
 
     with tempfile.TemporaryDirectory(prefix="utf8-streaming-tests-") as directory:
         root = Path(directory)
@@ -32,7 +32,7 @@ def main():
             if status:
                 raise RuntimeError(f"UTF-8 compilation failed: {text}")
             status, text = run_command(
-                [tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", *defines, "-I", root,
+                [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", *defines, "-I", root,
                  "-o", probe, FIXTURES / "allocation_probe.c"], root
             )
             if status:
@@ -49,7 +49,7 @@ def main():
 
         validation = root / "validation-probe.exe"
         status, text = run_command(
-            [tcc, "-std=c99", "-I", root, "-o", validation, FIXTURES / "utf8_streaming_probe.c"], root
+            [cc, "-std=c99", "-I", root, "-o", validation, FIXTURES / "utf8_streaming_probe.c"], root
         )
         if status:
             raise RuntimeError(f"UTF-8 validation probe build failed: {text}")

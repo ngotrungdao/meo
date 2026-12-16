@@ -10,11 +10,22 @@ cc -I "$BUNDLE" consumer.c -L "$BUNDLE" -lcalculator -o consumer
 LD_LIBRARY_PATH="$BUNDLE" ./consumer
 ```
 
-On Windows, with `$BUNDLE` set to the printed directory and `$TCC` set to the
-bundled `tcc.exe`:
+On Windows, with `$BUNDLE` set to the printed directory:
 
 ```powershell
-& $TCC -I $BUNDLE .\consumer.c "$BUNDLE\calculator.dll" -o .\consumer.exe
+$VO4_ROOT = (Resolve-Path '..\..').Path
+$CLANG = Join-Path $VO4_ROOT 'dist\llvm\bin\clang.exe'
+$SYSROOT = Join-Path $VO4_ROOT 'dist\mingw'
+$LINKER = Join-Path (Split-Path $CLANG) 'ld.lld.exe'
+$CLANG_ARGS = @(
+    '--no-default-config'
+    '--target=x86_64-w64-windows-gnu'
+    "--sysroot=$SYSROOT"
+    "--ld-path=$LINKER"
+    '-rtlib=libgcc'
+    '-static'
+)
+& $CLANG @CLANG_ARGS -std=c99 -I $BUNDLE .\consumer.c "$BUNDLE\calculator.dll" -o .\consumer.exe
 Copy-Item "$BUNDLE\calculator.dll" .\calculator.dll
 .\consumer.exe
 ```
