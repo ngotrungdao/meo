@@ -7,7 +7,7 @@
 #include "../../toolchain/clang_linux.h"
 #include "../../target/target.h"
 #ifdef __APPLE__
-#include "../../native/elf64/native_elf_machine.h"
+#include "../../native/macho64/native_macho_dylib.h"
 #endif
 #include <errno.h>
 #include <fcntl.h>
@@ -129,7 +129,11 @@ static int inspect_object(const char *path, NativeSymbol *symbols) {
         fread(data, 1, (size_t)length, file) == (size_t)length)
         ok =
 #ifdef __APPLE__
-            native_inspect_header_object_with_underscore(data, (size_t)length, symbols, 1, VO4_ELF_MACHINE);
+#if defined(__aarch64__) || defined(__arm64__)
+            native_inspect_macho_header_object(data, (size_t)length, 0x0100000cu, symbols);
+#else
+            native_inspect_macho_header_object(data, (size_t)length, 0x01000007u, symbols);
+#endif
 #else
             vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
 #endif

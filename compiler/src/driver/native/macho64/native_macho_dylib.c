@@ -43,6 +43,64 @@ int native_select_macho_slice(const unsigned char **data, size_t *size, unsigned
     return 1;
 }
 
+int native_inspect_macho_header_object(const unsigned char *data, size_t size, unsigned cpu,
+                                       NativeSymbol *symbols) {
+    if (size < 32 || native_u32(data) != 0xfeedfacf || native_u32(data + 4) != cpu ||
+        (native_u32(data + 8) & 0x00ffffffu) != (cpu == 0x01000007u ? 3u : 0u) ||
+        native_u32(data + 12) != 1)
+        return 0;
+    uint32_t count = native_u32(data + 16), commands = native_u32(data + 20);
+    if (count > commands / 8 || !native_in_range(size, 32, commands))
+        return 0;
+    const unsigned char *symtab = NULL;
+    size_t position = 32, end = 32 + (size_t)commands;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (end - position < 8)
+            return 0;
+        const unsigned char *command = data + position;
+        uint32_t kind = native_u32(command), length = native_u32(command + 4);
+        if (length < 8 || (length & 7) || length > end - position)
+            return 0;
+        if (kind == 2) {
+            if (symtab || length != 24)
+                return 0;
+            symtab = command;
+        }
+        position += length;
+    }
+    if (position != end || !symtab)
+        return 0;
+    uint32_t offset = native_u32(symtab + 8), entries = native_u32(symtab + 12);
+    uint32_t strings = native_u32(symtab + 16), strings_size = native_u32(symtab + 20);
+    if (!native_in_range(size, offset, (uint64_t)entries * 16) ||
+        !native_in_range(size, strings, strings_size))
+        return 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        int found = 0, defined = 0;
+        for (uint32_t i = 0; i < entries; ++i) {
+            const unsigned char *entry = data + offset + (size_t)i * 16;
+            uint32_t name_offset = native_u32(entry);
+            if (name_offset >= strings_size)
+                return 0;
+            const char *name = (const char *)(data + strings + name_offset);
+            if (!memchr(name, 0, strings_size - name_offset))
+                return 0;
+            if (*name != '_' || strcmp(name + 1, symbol->name) || (entry[4] & 0xe0))
+                continue;
+            if (entry[4] & 0x0e)
+                defined = 1;
+            else if ((entry[4] & 1) && !native_u64(entry + 8))
+                found = 1;
+        }
+        if (!found || defined) {
+            fprintf(stderr, "C header must declare '%s' as an external function, not define it inline or locally\n",
+                    symbol->name);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int uleb(const unsigned char *data, size_t size, size_t *position, uint64_t *value) {
     uint64_t result = 0;
     for (unsigned shift = 0; shift < 64; shift += 7) {

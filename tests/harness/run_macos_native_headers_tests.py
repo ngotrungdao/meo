@@ -45,6 +45,30 @@ def main():
                 raise RuntimeError(f"Header validation left temporary files: {list(tmp.iterdir())}")
             return result
 
+        driver = ROOT / "compiler" / "src" / "driver"
+        probe = root / "header-object-probe"
+        run(cc, "-std=c99", "-o", probe,
+            ROOT / "tests" / "fixtures" / "macos_native_header_object_probe.c",
+            driver / "native" / "macho64" / "native_macho_dylib.c",
+            driver / "common" / "native_symbols.c")
+        object_source, header_object = root / "header-object.c", root / "header-object.o"
+        cpu = "0x0100000c"
+        for declaration, status in (
+            ("int add(int, int);", 0),
+            ("static int add(int a, int b) { return a+b; }", 1),
+            ("int add(int a, int b) { return a+b; }", 1),
+        ):
+            object_source.write_text(declaration + "\nvoid *reference = (void *)&add;\n",
+                                     encoding="utf-8")
+            run(clang, "-target", "arm64-apple-macos11", "-c", object_source, "-o", header_object)
+            run(probe, header_object, cpu, status=status)
+        object_source.write_text("int add(int, int);\nvoid *reference = (void *)&add;\n",
+                                 encoding="utf-8")
+        run(clang, "-target", "arm64-apple-macos11", "-c", object_source, "-o", header_object)
+        run(probe, header_object, "0x01000007", status=1)
+        header_object.write_bytes(header_object.read_bytes()[:32])
+        run(probe, header_object, cpu, status=1)
+
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         command = [compiler, "--emit-c", "--c-header", header, source, generated]

@@ -321,7 +321,7 @@ static int write_ios_info_plist(const char *path, const char *name) {
 static int write_ios_app_host(const char *path) {
     static const char source[] =
         "#import <UIKit/UIKit.h>\n"
-        "extern void vo4_program_main(void);\n"
+        "extern int vo4_program_main(void);\n"
         "extern void vo4_ios_application_did_become_active(void);\n"
         "extern void vo4_ios_application_will_resign_active(void);\n"
         "extern void vo4_ios_application_did_enter_background(void);\n"
