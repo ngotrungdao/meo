@@ -1,5 +1,6 @@
 #define _DARWIN_C_SOURCE 1
 #include "native_macos_libraries.h"
+#include "../../native/macho64/native_macho_archive.h"
 #include "../../native/macho64/native_macho_dylib.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -237,8 +238,29 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
         unsigned current_version, compatibility_version;
         const unsigned char *slice = data;
         size_t slice_size = size;
-        if (!native_select_macho_slice(&slice, &slice_size, cpu) ||
-            !native_inspect_macho_dylib(slice, slice_size, cpu, symbols, &install_name,
+        if (!native_select_macho_slice(&slice, &slice_size, cpu)) {
+            fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with macOS\n", i + 1);
+            goto cleanup;
+        }
+        if (slice_size >= 8 && (!memcmp(slice, "!<arch>\n", 8) || !memcmp(slice, "!<thin>\n", 8))) {
+            if (!result && !memcmp(slice, "!<arch>\n", 8)) {
+                if (!native_inspect_macho_archive(slice, slice_size, cpu, symbols)) {
+                    fprintf(stderr, "native library %zu is a malformed, unsupported, or incompatible "
+                            "macOS static archive\n", i + 1);
+                    goto cleanup;
+                }
+                for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+                    if (symbol->local_definitions)
+                        ++symbol->providers;
+                free(data);
+                data = NULL;
+                continue;
+            }
+            fprintf(stderr, "native library %zu is a static archive; macOS static archive inputs are not "
+                    "supported for linking yet\n", i + 1);
+            goto cleanup;
+        }
+        if (!native_inspect_macho_dylib(slice, slice_size, cpu, symbols, &install_name,
                                         &current_version, &compatibility_version)) {
             fprintf(stderr, "native library %zu is malformed, unsupported, or incompatible with macOS\n", i + 1);
             goto cleanup;

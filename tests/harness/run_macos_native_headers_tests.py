@@ -112,6 +112,80 @@ def main():
             run(compiler, unsafe, "--c-header", header, "--native-lib", library, source)
             if run(executable).stdout != "3\n":
                 raise RuntimeError("Native scalar source build produced incorrect output")
+        object_file, archive = root / "scalar.o", root / "scalar.a"
+        run(clang, "-std=c99", "-c", provider_source, "-o", object_file)
+        run("ar", "rcs", archive, object_file)
+        previous_binary = executable.read_bytes()
+        generated.write_text("preserved", encoding="utf-8")
+        for options in ([], [unsafe]):
+            run(compiler, *options, "--c-header", header, "--native-lib", archive, source,
+                status=1, contains="macOS static archive inputs are not supported for linking yet")
+            if executable.read_bytes() != previous_binary or generated.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError("Rejected static archive changed previous output")
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", archive, source, generated)
+        manual_archive = root / "manual-archive"
+        run(clang, "-std=c99", "-o", manual_archive, generated, archive, "-lm")
+        if run(manual_archive).stdout != "3\n":
+            raise RuntimeError("Manually linked static archive produced incorrect output")
+        universal_archive = root / "universal.a"
+        other_object, other_archive = root / "scalar-other.o", root / "scalar-other.a"
+        other_cpu = "x86_64" if platform.machine().lower() == "arm64" else "arm64"
+        run(clang, "-target", f"{other_cpu}-apple-macos11", "-std=c99", "-c", provider_source, "-o", other_object)
+        run("ar", "rcs", other_archive, other_object)
+        run("/usr/bin/lipo", "-create", archive, other_archive, "-output", universal_archive)
+        run(compiler, "--c-header", header, "--native-lib", universal_archive, source,
+            status=1, contains="macOS static archive inputs are not supported for linking yet")
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", universal_archive, source, generated)
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", other_archive, source, generated,
+            status=1, contains="malformed, unsupported, or incompatible macOS static archive")
+        if executable.read_bytes() != previous_binary:
+            raise RuntimeError("Rejected universal archive changed previous executable")
+        generated.write_text("preserved", encoding="utf-8")
+        indexed_archive = archive.read_bytes()
+        name_size = int(indexed_archive[11:24])
+        table = 68 + name_size
+        member = struct.unpack_from("<I", indexed_archive, table + 8)[0]
+        for field in (table + 4, table + 8):
+            malformed = bytearray(indexed_archive)
+            struct.pack_into("<I", malformed, field, 0xffffffff)
+            bad = root / "bad-index.a"
+            bad.write_bytes(malformed)
+            run(compiler, "--emit-c", "--c-header", header, "--native-lib", bad, source, generated,
+                status=1, contains="malformed, unsupported, or incompatible macOS static archive")
+        for malformed in (indexed_archive[:-1], indexed_archive[:member + 60]):
+            bad = root / "truncated.a"
+            bad.write_bytes(malformed)
+            run(compiler, "--emit-c", "--c-header", header, "--native-lib", bad, source, generated,
+                status=1, contains="malformed, unsupported, or incompatible macOS static archive")
+        bad_object_source, bad_object = root / "bad-provider.c", root / "bad-provider.o"
+        bad_archive = root / "bad-provider.a"
+        for declaration, diagnostic in (("long long add = 1;", "malformed, unsupported, or incompatible"),
+                                        ("void other(void) {}", "no explicitly supplied native library provides")):
+            bad_object_source.write_text(declaration, encoding="utf-8")
+            run(clang, "-c", bad_object_source, "-o", bad_object)
+            if bad_archive.exists():
+                bad_archive.unlink()
+            run("ar", "rcs", bad_archive, bad_object)
+            run(compiler, "--emit-c", "--c-header", header, "--native-lib", bad_archive, source, generated,
+                status=1, contains=diagnostic)
+        ios_object, ios_archive = root / "ios-provider.o", root / "ios-provider.a"
+        host_cpu = "arm64" if platform.machine().lower() == "arm64" else "x86_64"
+        bad_object_source.write_text("long long add(long long a, long long b) { return a+b; }",
+                                     encoding="utf-8")
+        run(clang, "-target", f"{host_cpu}-apple-ios15.0-simulator", "-c", bad_object_source, "-o", ios_object)
+        run("ar", "rcs", ios_archive, ios_object)
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", ios_archive, source, generated,
+            status=1, contains="malformed, unsupported, or incompatible macOS static archive")
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", archive,
+            "--native-lib", providers[0], source, generated,
+            status=1, contains="multiple explicitly supplied native libraries provide")
+        second_object, duplicate_archive = root / "scalar-second.o", root / "duplicate.a"
+        run(clang, "-c", provider_source, "-o", second_object)
+        run("ar", "rcs", duplicate_archive, object_file, second_object)
+        run(compiler, "--emit-c", "--c-header", header, "--native-lib", duplicate_archive, source, generated,
+            status=1, contains="malformed, unsupported, or incompatible macOS static archive")
+        if generated.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("Invalid archive changed previous generated output")
         no_snapshot_backend = root / "no-snapshot-backend"
         no_snapshot_backend.write_text(
             f"#!{sys.executable}\n"
@@ -193,6 +267,8 @@ def main():
                                 'extern "C" int64 subtract(int64 v_a, int64 v_b);\n'
                                 'void main() { unsafe { print(add(1, 2)); print(subtract(2, 1)); } }\n',
                                 encoding="utf-8")
+        run(compiler, "--emit-c", "--c-header", multi_header, "--native-lib", archive,
+            "--native-lib", second_library, multi_source, root / "multi.c")
         run(compiler, unsafe, "--c-header", multi_header, "--native-lib", second_library,
             "--native-lib", providers[0], multi_source)
         if run(multi_source.with_suffix("")).stdout != "3\n1\n":
@@ -281,6 +357,17 @@ def main():
                     int, run(library_probe, providers[0], 0, stage, failure).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Library staging failure {failure} was not propagated")
+        succeeded, attempts, os_attempts = map(int, run(library_probe, archive, 0, 0, 0).stdout.split())
+        if not succeeded or not attempts:
+            raise RuntimeError("Archive allocation probe did not exercise successful validation")
+        for failure in range(1, attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, archive, failure, 0, 0).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Archive allocation failure {failure} was not propagated")
+        for failure in range(1, os_attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, archive, 0, 0, failure).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Archive I/O failure {failure} was not propagated")
         run(compiler, "--emit-c", "--c-header", header, "--native-lib", providers[0],
             "--native-lib", providers[0], source, generated)
         generated.write_text("preserved", encoding="utf-8")

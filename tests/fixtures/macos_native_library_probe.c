@@ -76,6 +76,7 @@ static int probe_close(int fd) {
 #define write probe_write
 #define close probe_close
 #include "host/macos/native_macos_libraries.c"
+#include "native/macho64/native_macho_archive.c"
 #undef close
 #undef write
 #undef rmdir

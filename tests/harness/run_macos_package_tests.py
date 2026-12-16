@@ -220,6 +220,22 @@ def main():
         execute(executable, "3\n")
         run("app", "build", unsafe)
         execute(executable, "3\n")
+        object_file, archive = project / "lib" / "provider.o", project / "lib" / "provider.a"
+        subprocess.run([str(clang), "-c", str(project / "lib" / "provider.c"), "-o", str(object_file)],
+                       check=True, capture_output=True, timeout=60)
+        subprocess.run(["ar", "rcs", str(archive), str(object_file)], check=True, capture_output=True, timeout=60)
+        write("lib/vo4.toml", lib_manifest +
+              "[native]\nheaders = ['api.h']\nlibraries = ['provider.a']\n")
+        previous_native_binary = executable.read_bytes()
+        for package in ("app", "lib"):
+            for flags in ((), (unsafe,)):
+                run(package, "build", *flags, status=1,
+                    contains="macOS static archive inputs are not supported for linking yet")
+                if executable.read_bytes() != previous_native_binary or (
+                        first_library.read_bytes(), first_header.read_bytes()) != original_library:
+                    raise RuntimeError("Rejected static archive changed previous package output")
+        write("lib/vo4.toml", lib_manifest +
+              "[native]\nheaders = ['api.h', './api.h']\nlibraries = ['provider.dylib', './provider.dylib']\n")
         write("lib/src/lib/main.vo4",
               'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
               'export "C" int64 value() { unsafe { return add(1, 2); } }')

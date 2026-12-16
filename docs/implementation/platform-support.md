@@ -67,7 +67,7 @@ marker.
 The experimental macOS source-file and package driver uses Clang.
 It accepts `--emit-c`, `--c-header`, `--native-lib`, source files, local
 package builds, and the weak-collection feature flags. Native
-source builds require matching headers and explicit dylib providers;
+executable builds require matching headers and explicit dylib providers;
 `--emit-c` validates supplied headers and, when provided, libraries without
 linking. Packages use manifest-declared native inputs and local source
 dependencies. Standalone library packages publish a generated C header and a
@@ -228,8 +228,15 @@ the user. The driver checks host-architecture macOS
 dylibs without loading them, rejects re-exported dylibs, and requires one
 externally exported code definition for each declared function. Standard
 universal dylibs are supported when they have one compatible host slice; the
-driver inspects that slice. Fat-64 containers and static archives are not yet
-supported.
+driver inspects that slice. For `--emit-c`, the driver can also inspect indexed
+BSD-format macOS static archives, including supported universal slices, without
+linking them. Thin archives, Fat-64 containers, and archive linking are not yet
+supported. Static archive linking is rejected even with the unsafe snapshot
+flag: safe archive staging and final static-provider origin verification remain
+unimplemented. On a local Apple Silicon Mac, Clang linked a regular archive
+through `/dev/fd`, but its linker rejected an unlinked POSIX shared-memory
+archive through `/dev/fd` and rejected an archive on standard input. This
+observation does not establish behavior for other linkers or macOS versions.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It
