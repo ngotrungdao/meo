@@ -17,9 +17,35 @@ int native_needs_struct_headers(FILE *declarations, int *needed) {
     return !ferror(declarations);
 }
 
-int native_inject_struct_headers(FILE *generated, int (*write_headers)(FILE *, const void *), const void *context) {
+int native_inject_struct_headers_into(FILE *generated, FILE *staged,
+                                      int (*write_headers)(FILE *, const void *), const void *context) {
     char buffer[4096];
-    int found = 0, ok = 0;
+    int found = 0;
+    if (!generated || !staged || !write_headers ||
+        fflush(generated) || fseek(generated, 0, SEEK_SET))
+        return 0;
+    while (fgets(buffer, sizeof(buffer), generated)) {
+        if (!strcmp(buffer, "/* VO4_NATIVE_HEADER_INCLUDES */\n")) {
+            if (found || !write_headers(staged, context) ||
+                fputs("#define VO4_NATIVE_HEADERS_INCLUDED 1\n", staged) == EOF)
+                return 0;
+            found = 1;
+        } else if (fputs(buffer, staged) == EOF) {
+            return 0;
+        }
+    }
+    if (!found || ferror(generated) || fflush(staged) || fseek(staged, 0, SEEK_SET) ||
+        fseek(generated, 0, SEEK_SET))
+        return 0;
+    size_t count;
+    while ((count = fread(buffer, 1, sizeof(buffer), staged)) != 0)
+        if (fwrite(buffer, 1, count, generated) != count)
+            return 0;
+    return !ferror(staged) && !fflush(generated);
+}
+
+int native_inject_struct_headers(FILE *generated, int (*write_headers)(FILE *, const void *), const void *context) {
+    int ok;
     FILE *staged = NULL;
 #ifdef _WIN32
     wchar_t directory[MAX_PATH], path[MAX_PATH] = L"";
@@ -29,31 +55,7 @@ int native_inject_struct_headers(FILE *generated, int (*write_headers)(FILE *, c
 #else
     staged = tmpfile();
 #endif
-    if (!generated || !staged)
-        goto cleanup;
-    if (fflush(generated) || fseek(generated, 0, SEEK_SET))
-        goto cleanup;
-    while (fgets(buffer, sizeof(buffer), generated)) {
-        if (!strcmp(buffer, "/* VO4_NATIVE_HEADER_INCLUDES */\n")) {
-            if (found || !write_headers(staged, context) ||
-                fputs("#define VO4_NATIVE_HEADERS_INCLUDED 1\n", staged) == EOF)
-                goto cleanup;
-            found = 1;
-        } else if (fputs(buffer, staged) == EOF) {
-            goto cleanup;
-        }
-    }
-    if (!found || ferror(generated) || fflush(staged) || fseek(staged, 0, SEEK_SET) ||
-        fseek(generated, 0, SEEK_SET))
-        goto cleanup;
-    size_t count;
-    while ((count = fread(buffer, 1, sizeof(buffer), staged)) != 0)
-        if (fwrite(buffer, 1, count, generated) != count)
-            goto cleanup;
-    if (ferror(staged) || fflush(generated))
-        goto cleanup;
-    ok = 1;
-cleanup:
+    ok = native_inject_struct_headers_into(generated, staged, write_headers, context);
     if (staged && fclose(staged))
         ok = 0;
 #ifdef _WIN32

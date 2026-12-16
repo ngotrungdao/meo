@@ -249,6 +249,19 @@ int main(void) {
         if replacement == bundle or (library.read_bytes(), header.read_bytes()) != original:
             raise RuntimeError("Rebuilding changed an existing library bundle")
         if windows:
+            previous_env = dict(env)
+            for key in list(env):
+                if key.upper() == "SYSTEMROOT":
+                    del env[key]
+            try:
+                result = run([compiler, "build"], cwd=first, expect=1)
+            finally:
+                env.clear()
+                env.update(previous_env)
+            if ("could not prepare isolated Clang environment" not in result.stderr or
+                    (library.read_bytes(), header.read_bytes()) != original or
+                    list((first / "build").glob("vo4-*")) or list(temporary.iterdir())):
+                raise RuntimeError(f"Clang library failure did not preserve outputs and clean staging: {result.stderr}")
             broken = root / "broken"
             broken.mkdir()
             broken_compiler = broken / compiler.name
@@ -300,7 +313,7 @@ sys.exit(1)
             raise RuntimeError("Failed build did not preserve the previous library bundle")
         hidden = [path for path in (first / "build").glob(".vo4-library-*")
                   if path not in (bundle, replacement)]
-        if hidden or list((first / "build").glob("vol*.tmp")):
+        if hidden or list((first / "build").glob("vol*.tmp")) or list((first / "build").glob("vo4-*")):
             raise RuntimeError("Failed build left a staged library directory")
 
         for declaration, diagnostic in (
@@ -380,18 +393,22 @@ sys.exit(1)
                  "last_error_message", "buffer_release", "value", "fail", "live")}:
                 raise RuntimeError(f"Native provider leaked exports from a standalone library: {exports}")
             if windows:
-                shutil.copyfile(native_library, root / "exports.dll")
+                consumer_dir = root / ("native-consumer-" + provider_path.suffix[1:])
+                consumer_dir.mkdir()
+                native_linked = consumer_dir / "consumer.exe"
+                shutil.copyfile(native_library, consumer_dir / "exports.dll")
                 if provider_path == dll:
-                    shutil.copyfile(dll, root / dll.name)
+                    shutil.copyfile(dll, consumer_dir / dll.name)
             else:
+                native_linked = linked
                 env["LD_LIBRARY_PATH"] = os.pathsep.join((str(native_bundle), str(native), env["LD_LIBRARY_PATH"]))
-            run([backend, "-std=c99", "-I", native_bundle, "-o", linked, consumer, native_library])
-            run([linked])
+            run([backend, "-std=c99", "-I", native_bundle, "-o", native_linked, consumer, native_library])
+            run([native_linked])
             if not windows and provider_path == archive and "ASAN_OPTIONS" not in env:
                 previous_preload = env.get("LD_PRELOAD")
                 env["LD_PRELOAD"] = str(dll)
                 try:
-                    run([linked])
+                    run([native_linked])
                 finally:
                     if previous_preload is None:
                         del env["LD_PRELOAD"]

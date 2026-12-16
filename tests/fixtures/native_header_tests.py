@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,16 @@ def check_clang_staging(root, repository, clang, sysroot, tcc):
     status, text = run_command([backend_probe], root, backend_env)
     if status or "PASS Clang executable backend" not in text or list(parent.iterdir()):
         raise RuntimeError(f"Clang backend allocation failure cleanup failed: {text}")
+    publication_parent = root / "publication"
+    publication_parent.mkdir()
+    publication_env = dict(stage_env, VO4_TEST_STAGE_PARENT=str(publication_parent))
+    for mode in ("--publish", "--publish-custom"):
+        status, text = run_command([probe, mode], root, publication_env)
+        if status:
+            raise RuntimeError(f"Private library publication or inherited permissions failed: {text}")
+    status, text = run_command([probe, "--collision"], root, publication_env)
+    if status:
+        raise RuntimeError(f"Private library publication collision was not preserved: {text}")
     sys.path.insert(0, str(repository / "scripts"))
     from compiler_sources import sources
     from library_package_tests import pe_exports
@@ -297,13 +308,14 @@ def main():
                      f"--sysroot={args.sysroot.resolve()}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
                      "-rtlib=libgcc", "-static", "-std=c99", "-I", driver, "-o", clang_header_probe,
                      repository / "tests" / "fixtures" / "windows_clang_header_probe.c",
-                     driver / "host" / "windows" / "native_headers.c",
+                     driver / "host" / "windows" / "native_headers.c", driver / "host" / "windows" / "clang_staging.c",
                      driver / "toolchain" / "clang_windows.c", driver / "toolchain" / "tcc_windows.c",
                      driver / "target" / "windows_x64.c", driver / "native" / "pe-x64" / "native_pe.c",
                      driver / "native" / "archive" / "native_archive.c",
                      driver / "native" / "elf64" / "native_elf_object.c",
                      driver / "native" / "elf64" / "native_header_object.c",
-                     driver / "common" / "native_symbols.c"], root, windows_clang_environment(clang))
+                     driver / "common" / "native_symbols.c", "-ladvapi32", "-lntdll"],
+                    root, windows_clang_environment(clang))
                 if status:
                     raise RuntimeError(f"Could not build Clang header validation probe: {text}")
                 declarations = clang_dir / "declarations.c"
@@ -313,9 +325,11 @@ def main():
                 declarations.write_text("extern int64_t add(int64_t, int64_t);\n", encoding="utf-8")
                 symbols.write_bytes(b"add 2 1\n")
                 generated.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+                header_temp = clang_dir / "header-temp"
+                header_temp.mkdir()
                 header_env = dict(clang_env, VO4_TEST_DECLARATIONS=str(declarations),
                                   VO4_TEST_SYMBOLS=str(symbols), VO4_TEST_GENERATED=str(generated),
-                                  VO4_TEST_HEADER=str(header))
+                                  VO4_TEST_HEADER=str(header), TEMP=str(header_temp), TMP=str(header_temp))
                 for name, declaration, error in (
                     *CASES,
                     ("valid", "#include <stdint.h>\nint64_t add(int64_t, int64_t);", None),
@@ -326,12 +340,14 @@ def main():
                     status, text = run_command([clang_header_probe], root, header_env)
                     if name == "inline":
                         error = "C header signature validation failed"
-                    if (status == 0) != (error is None) or (error and error not in text):
+                    if ((status == 0) != (error is None) or (error and error not in text) or
+                            list(header_temp.iterdir())):
                         raise RuntimeError(f"Clang header validation {name!r} failed: {text}")
                 header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
                 generated.write_text("invalid generated C\n", encoding="utf-8")
                 status, text = run_command([clang_header_probe], root, header_env)
-                if status == 0 or "generated C compile-only validation failed" not in text:
+                if (status == 0 or "generated C compile-only validation failed" not in text or
+                        list(header_temp.iterdir())):
                     raise RuntimeError(f"Clang generated C validation did not reject invalid C: {text}")
                 declarations.write_bytes(
                     b"#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\nstruct CPoint;\n"
@@ -343,16 +359,43 @@ def main():
                 header.write_text("#include <stdint.h>\nstruct CPoint { int x; };\n"
                                   "int64_t add(int64_t, int64_t);", encoding="utf-8")
                 status, text = run_command([clang_header_probe], root, header_env)
-                if status or str(header).encode("utf-8") not in generated.read_bytes():
+                if status or str(header).encode("utf-8") not in generated.read_bytes() or list(header_temp.iterdir()):
                     raise RuntimeError(f"Clang native struct header injection failed: {text}")
+                allocation_probe = root / "clang-header-allocation-probe.exe"
+                status, text = run_command(
+                    [clang, "--no-default-config", "--target=x86_64-w64-windows-gnu",
+                     f"--sysroot={args.sysroot.resolve()}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
+                     "-rtlib=libgcc", "-static", "-std=c99", "-Wall", "-Wextra", "-Werror", "-I", driver,
+                     "-o", allocation_probe, repository / "tests" / "fixtures" / "windows_clang_header_allocation_probe.c",
+                     driver / "toolchain" / "clang_windows.c", driver / "toolchain" / "tcc_windows.c",
+                     driver / "target" / "windows_x64.c", driver / "native" / "pe-x64" / "native_pe.c",
+                     driver / "native" / "archive" / "native_archive.c",
+                     driver / "native" / "elf64" / "native_elf_object.c",
+                     driver / "native" / "elf64" / "native_header_object.c", "-ladvapi32", "-lntdll"],
+                    root, windows_clang_environment(clang))
+                if status:
+                    raise RuntimeError(f"Could not build Clang header allocation probe: {text}")
+                status, text = run_command([allocation_probe], root, header_env)
+                if status or "PASS Clang header validation" not in text or list(header_temp.iterdir()):
+                    raise RuntimeError(f"Clang header allocation cleanup failed: {text}")
+                generated.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+                status, text = run_command([clang_header_probe], root, header_env)
+                if (status == 0 or "could not include C struct headers in generated C" not in text or
+                        list(header_temp.iterdir())):
+                    raise RuntimeError(f"Clang native struct injection failure was not cleaned up: {text}")
                 generated.write_bytes(
                     b"/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
                     b"#error missing native headers\n#endif\nint main(void) { return 0; }\n")
                 header.write_text("#include <stdint.h>\nstruct CPoint { int64_t x; };\n"
                                   "int64_t add(int64_t, int64_t);", encoding="utf-8")
                 status, text = run_command([clang_header_probe], root, header_env)
-                if status == 0 or "C header signature validation failed" not in text:
+                if (status == 0 or "C header signature validation failed" not in text or
+                        list(header_temp.iterdir())):
                     raise RuntimeError(f"Clang native struct layout mismatch was not rejected: {text}")
+                missing_temp = dict(header_env, TEMP=str(header_temp / "missing"), TMP=str(header_temp / "missing"))
+                status, text = run_command([clang_header_probe], root, missing_temp)
+                if status == 0 or "could not prepare private C header validation files" not in text:
+                    raise RuntimeError(f"Clang header validation accepted an invalid staging parent: {text}")
                 witness = clang_dir / "witness.tmp"
                 witness.write_text(".data\n.quad main\n", encoding="utf-8")
                 native_env = dict(clang_env)
@@ -431,6 +474,8 @@ def main():
             header.write_text(declaration, encoding="utf-8")
             output.write_text("preserve", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+            if os.name == "nt" and name == "inline":
+                error = "C header signature validation failed"
             if status == 0 or error not in text:
                 raise RuntimeError(f"Header test '{name}' expected '{error}': {text}")
             if output.read_text(encoding="utf-8") != "preserve":
@@ -443,8 +488,33 @@ def main():
         )
         output.write_text("preserve", encoding="utf-8")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
-        if status == 0 or "generated C compile-only validation failed" not in text or output.read_text(encoding="utf-8") != "preserve":
+        errors = ("generated C compile-only validation failed",)
+        if os.name == "nt":
+            errors += ("C header signature validation failed",)
+        if status == 0 or not any(error in text for error in errors) or output.read_text(encoding="utf-8") != "preserve":
             raise RuntimeError(f"Generated C compile-only failure was not preserved: {text}")
+
+        if os.name == "nt":
+            isolated = root / "isolated"
+            isolated.mkdir()
+            isolated_compiler = isolated / "vo4c.exe"
+            shutil.copy2(compiler, isolated_compiler)
+            header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
+            source.write_text(
+                'extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }',
+                encoding="utf-8"
+            )
+            output.write_text("preserve", encoding="utf-8")
+            status, text = run_command([isolated_compiler, "--emit-c", "--c-header", header, source, output], root)
+            if status == 0 or "could not start bundled Clang" not in text or output.read_text(encoding="utf-8") != "preserve":
+                raise RuntimeError(f"Missing Clang did not fail header validation safely: {text}")
+            from package_build_tests import junction
+            with junction(isolated / "llvm", compiler.parent / "llvm"), \
+                 junction(isolated / "mingw", compiler.parent / "mingw"):
+                status, text = run_command(
+                    [isolated_compiler, "--emit-c", "--c-header", header, source, output], root)
+                if status or output.read_text(encoding="utf-8") in ("", "preserve"):
+                    raise RuntimeError(f"Clang header validation required TinyCC: {text}")
 
         header.write_text('#include <stdint.h>\n#include "extra.h"\n__declspec(dllimport) int64_t add(int64_t, int64_t);', encoding="utf-8")
         second_header.write_text(

@@ -270,8 +270,28 @@ cleanup:
 int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     NativeValidation *native = context;
     int has_native;
-    if (!vo4_validate_native_headers(declarations, symbols, generated, native->generated,
-                                     native->headers, native->header_count, &has_native))
+    int headers_ok;
+    if (native->emit_only && native->header_count && !native->library_count) {
+        enum { CAPACITY = 32768 };
+        wchar_t *paths = calloc((size_t)CAPACITY * 3, sizeof(*paths));
+        Vo4WindowsClang toolchain;
+        if (!paths) {
+            fputs("could not allocate Clang toolchain paths\n", stderr);
+            return 0;
+        }
+        headers_ok = vo4_windows_clang_toolchain(&toolchain, paths, paths + CAPACITY,
+                                                 paths + CAPACITY * 2, CAPACITY) &&
+                     vo4_validate_clang_native_headers(declarations, symbols, generated, native->generated,
+                                                        native->headers, native->header_count, &has_native,
+                                                        &toolchain);
+        if (!headers_ok)
+            fputs("Clang native header validation failed\n", stderr);
+        free(paths);
+    } else {
+        headers_ok = vo4_validate_native_headers(declarations, symbols, generated, native->generated,
+                                                  native->headers, native->header_count, &has_native);
+    }
+    if (!headers_ok)
         return 0;
     const wchar_t **libraries = native->libraries;
     size_t library_count = native->library_count;

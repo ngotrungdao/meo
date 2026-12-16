@@ -22,6 +22,8 @@ int native_record_definition(NativeSymbol *symbols, const char *name, int functi
 
 int native_read_symbols(FILE *input, NativeSymbol **symbols);
 int native_needs_struct_headers(FILE *declarations, int *needed);
+int native_inject_struct_headers_into(FILE *generated, FILE *staged,
+                                      int (*write_headers)(FILE *, const void *), const void *context);
 int native_inject_struct_headers(FILE *generated, int (*write_headers)(FILE *, const void *), const void *context);
 int native_read_library_exports(FILE *input, NativeSymbol **symbols);
 void native_free_symbols(NativeSymbol *symbols);

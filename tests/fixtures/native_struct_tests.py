@@ -117,7 +117,19 @@ void main() {
         run(compiler, "--emit-c", "--c-header", header, source, generated)
         run(provider_cc, "-std=c99", "-I", header_dir, "-c", "-o", obj, provider)
         run(provider_cc, "-std=c99", "-I", header_dir, "-c", "-o", bridge_obj, bridge)
-        command = [cc, "-std=c99", "-I", root, "-o", executable, generated, obj, bridge_obj]
+        generated_cc, generated_flags = cc, []
+        generated_obj, generated_bridge = obj, bridge_obj
+        if os.name == "nt":
+            generated_cc = compiler.parent / "llvm" / "bin" / "clang.exe"
+            generated_flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                               f"--sysroot={compiler.parent / 'mingw'}",
+                               f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
+                               "-rtlib=libgcc", "-static"]
+            generated_obj, generated_bridge = root / "clang-provider.o", root / "clang-bridge.o"
+            run(generated_cc, *generated_flags, "-std=c99", "-I", header_dir, "-c", "-o", generated_obj, provider)
+            run(generated_cc, *generated_flags, "-std=c99", "-I", header_dir, "-c", "-o", generated_bridge, bridge)
+        command = [generated_cc, *generated_flags, "-std=c99", "-I", root, "-o", executable,
+                   generated, generated_obj, generated_bridge]
         if os.name != "nt":
             command.append("-lm")
         run(*command)
@@ -202,8 +214,8 @@ if lib.vo4_p3_lib_context_destroy(context): sys.exit(3)
             run(compiler, "--emit-c", "--c-header", header, source, generated)
             allocation_probe = Path(__file__).resolve().parent / "allocation_probe.c"
             probe = root / ("probe.exe" if os.name == "nt" else "probe")
-            probe_command = [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
-                             "-o", probe, allocation_probe, obj]
+            probe_command = [generated_cc, *generated_flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+                             "-o", probe, allocation_probe, generated_obj]
             if os.name != "nt":
                 probe_command.append("-lm")
             run(*probe_command)

@@ -32,7 +32,7 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
     ProjectSources project = {0};
     WindowsSourceFiles files = {0};
     WindowsClangSourceFiles clang_files = {0};
-    int clang = !header_count && !library_count;
+    int clang = !library_count && (!header_count || emit_only);
     if (!driver_prepare_sources(inputs, count, &sources, &project))
         goto cleanup;
     c_path = with_extension(inputs[0], ".c");

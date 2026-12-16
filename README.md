@@ -1,6 +1,6 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, source and application package builds without native headers or libraries use Clang; other Windows builds and experimental Linux and macOS workflows still use TinyCC.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, source and application package builds without native headers or libraries use Clang, as do native-free library packages with ASCII names. Source `--emit-c` with headers and no native libraries also validates with Clang. Other Windows builds and experimental Linux and macOS workflows still use TinyCC.
 
 ## Current implementation status
 
@@ -38,7 +38,7 @@ and omit `--llvm-root`. This local bundle is not a release artifact; review
 LLVM and MinGW runtime licenses and corresponding-source requirements before
 redistribution.
 
-Native builds and library package builds still require a Windows TinyCC distribution under
+Native builds and library packages with non-ASCII names still require a Windows TinyCC distribution under
 `tiny\` during the migration. It expects `tcc.exe`, `libtcc.dll`,
 `include\`, `lib\`, and `COPYING`. The Python scripts require Python 3.8 or
 newer. To build TinyCC, run `python .\scripts\build_tinycc.py`; it requires

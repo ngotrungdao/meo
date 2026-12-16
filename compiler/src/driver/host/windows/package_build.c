@@ -55,40 +55,55 @@ typedef struct {
     NativeValidation library_native;
     char *display;
     wchar_t stage[MAX_PATH], *header, *library, *published;
-    int committed, library_build, stage_created, stage_reserved, clang_app;
+    int committed, library_build, stage_created, stage_reserved, clang_app, clang_library;
 } WindowsPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
     WindowsPackageBuild *host = build->host;
     wchar_t temp_dir[MAX_PATH];
+    int native_free = !build->paths->header_count && !build->paths->library_count;
+    int ascii_name = 1;
+    for (const unsigned char *p = (const unsigned char *)build->package->manifest.name; *p; ++p)
+        if (*p >= 0x80)
+            ascii_name = 0;
+    host->clang_app = !host->library_build && native_free;
+    host->clang_library = host->library_build && native_free && ascii_name;
     if (host->library_build) {
-        if (!GetTempFileNameW(host->directory, L"vol", 0, host->stage)) {
-            fputs("cannot reserve staged library path\n", stderr);
-            return 0;
+        const wchar_t *stage_path;
+        if (host->clang_library) {
+            if (!vo4_clang_stage_create_in(host->directory, &host->native.clang_stage))
+                return 0;
+            stage_path = vo4_clang_stage_path(host->native.clang_stage);
+        } else {
+            if (!GetTempFileNameW(host->directory, L"vol", 0, host->stage)) {
+                fputs("cannot reserve staged library path\n", stderr);
+                return 0;
+            }
+            host->stage_reserved = 1;
+            if (!DeleteFileW(host->stage)) {
+                fprintf(stderr, "cannot release staged library path (Windows error %lu)\n", GetLastError());
+                return 0;
+            }
+            host->stage_reserved = 0;
+            if (!CreateDirectoryW(host->stage, NULL)) {
+                fprintf(stderr, "cannot create staged library directory (Windows error %lu)\n", GetLastError());
+                host->stage[0] = 0;
+                return 0;
+            }
+            host->stage_created = 1;
+            stage_path = host->stage;
         }
-        host->stage_reserved = 1;
-        if (!DeleteFileW(host->stage)) {
-            fprintf(stderr, "cannot release staged library path (Windows error %lu)\n", GetLastError());
-            return 0;
-        }
-        host->stage_reserved = 0;
-        if (!CreateDirectoryW(host->stage, NULL)) {
-            fprintf(stderr, "cannot create staged library directory (Windows error %lu)\n", GetLastError());
-            host->stage[0] = 0;
-            return 0;
-        }
-        host->stage_created = 1;
         wchar_t *name = package_wide(build->package->manifest.name);
         size_t length = name ? wcslen(name) : 0;
         wchar_t *leaf = name && length < SIZE_MAX / sizeof(*leaf) - 16 ?
                         malloc((length + 16) * sizeof(*leaf)) : NULL;
         if (leaf) {
             if (vo4_wide_format(leaf, length + 16, L"%ls.h", name) >= 0)
-                host->header = package_join(host->stage, leaf);
+                host->header = package_join(stage_path, leaf);
             if (vo4_wide_format(leaf, length + 16, L"%ls.dll", name) >= 0)
-                host->library = package_join(host->stage, leaf);
+                host->library = package_join(stage_path, leaf);
         }
-        const wchar_t *stage_leaf = wcsrchr(host->stage, L'\\');
+        const wchar_t *stage_leaf = wcsrchr(stage_path, L'\\');
         size_t stage_length = stage_leaf ? wcslen(stage_leaf + 1) : 0;
         wchar_t *bundle = name && stage_length && length <= SIZE_MAX / sizeof(*bundle) - stage_length - 10 ?
                           malloc((length + stage_length + 10) * sizeof(*bundle)) : NULL;
@@ -106,16 +121,16 @@ static int prepare_package_output(PackageBuild *build) {
             return 0;
         }
     }
-    host->clang_app = !host->library_build && !build->paths->header_count && !build->paths->library_count;
-    if (host->clang_app) {
+    if (host->clang_app || host->clang_library) {
         int opened = driver_windows_open_clang_source_files(&host->clang_files);
         build->generated = host->clang_files.streams[0];
         build->declarations = host->clang_files.streams[1];
         build->symbols = host->clang_files.streams[2];
         host->native.c_path = host->clang_files.paths[0];
-        if (!opened || !vo4_clang_stage_create_in(host->directory, &host->native.clang_stage) ||
-            vo4_wide_format(host->temp_exe, 32768, L"%ls\\output.exe",
-                            vo4_clang_stage_path(host->native.clang_stage)) < 0) {
+        if (!opened || (host->clang_app &&
+            (!vo4_clang_stage_create_in(host->directory, &host->native.clang_stage) ||
+             vo4_wide_format(host->temp_exe, 32768, L"%ls\\output.exe",
+                             vo4_clang_stage_path(host->native.clang_stage)) < 0))) {
             fputs("cannot create secure package build files\n", stderr);
             return 0;
         }
@@ -137,7 +152,7 @@ static int prepare_package_output(PackageBuild *build) {
     host->native.exe_path = host->temp_exe;
     host->native.paths = build->paths;
     if (host->library_build) {
-        host->library_native.generated = host->temp_c;
+        host->library_native.generated = host->clang_library ? host->clang_files.paths[0] : host->temp_c;
         host->library_native.headers = build->paths->headers;
         host->library_native.header_count = build->paths->header_count;
         host->library_native.libraries = build->paths->libraries;
@@ -172,6 +187,32 @@ static int finish_package_output(PackageBuild *build) {
         if (!host->display) {
             fputs("cannot display library bundle path\n", stderr);
             return 0;
+        }
+        if (host->clang_library) {
+            FILE *generated = _wfopen(host->clang_files.paths[0], L"rb");
+            FILE *header = _wfopen(host->header, L"rb");
+            const wchar_t *dll_name = wcsrchr(host->library, L'\\');
+            const wchar_t *header_name = wcsrchr(host->header, L'\\');
+            const wchar_t *bundle_name = wcsrchr(host->published, L'\\');
+            int ok = generated && header && dll_name && header_name && bundle_name &&
+                     vo4_clang_build_library_in_stage(generated, header, host->native.clang_stage, dll_name + 1);
+            if (generated && fclose(generated))
+                ok = 0;
+            if (header && fclose(header))
+                ok = 0;
+            host->clang_files.streams[0] = build->generated;
+            host->clang_files.streams[1] = build->declarations;
+            host->clang_files.streams[2] = NULL;
+            if (!driver_windows_close_clang_source_files(&host->clang_files))
+                ok = 0;
+            if (!ok) {
+                fputs("cannot build secure Clang library output\n", stderr);
+                return 0;
+            }
+            const wchar_t *files[] = {header_name + 1, dll_name + 1};
+            ok = vo4_clang_stage_publish(host->native.clang_stage, bundle_name + 1, files, 2);
+            host->committed = vo4_clang_stage_is_published(host->native.clang_stage);
+            return ok;
         }
         if (host->library_native.snapshots &&
             !vo4_check_native_library_names(host->library_native.snapshots, host->library))
@@ -318,7 +359,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
 cleanup:
     if (!vo4_release_native_snapshots(host.library_native.snapshots))
         status = 1;
-    if (host.clang_app) {
+    if (host.clang_app || host.clang_library) {
         host.clang_files.streams[0] = compilation.generated;
         host.clang_files.streams[1] = compilation.declarations;
         host.clang_files.streams[2] = compilation.symbols;
@@ -359,6 +400,20 @@ cleanup:
     if (host.stage_reserved && !DeleteFileW(host.stage) && GetLastError() != ERROR_FILE_NOT_FOUND) {
         fprintf(stderr, "cannot remove reserved library path (Windows error %lu)\n", GetLastError());
         status = 1;
+    }
+    if (host.clang_library && host.native.clang_stage &&
+        !vo4_clang_stage_is_published(host.native.clang_stage)) {
+        const wchar_t *paths[] = {host.header, host.library};
+        wchar_t staged[32768];
+        for (size_t i = 0; i < 2; ++i) {
+            const wchar_t *leaf = paths[i] ? wcsrchr(paths[i], L'\\') : NULL;
+            if (leaf && (vo4_wide_format(staged, 32768, L"%ls%ls",
+                                         vo4_clang_stage_path(host.native.clang_stage), leaf) < 0 ||
+                         (!DeleteFileW(staged) && GetLastError() != ERROR_FILE_NOT_FOUND))) {
+                fprintf(stderr, "cannot remove private library file (Windows error %lu)\n", GetLastError());
+                status = 1;
+            }
+        }
     }
     if (*host.temp_c && !DeleteFileW(host.temp_c)) {
         fprintf(stderr, "cannot remove temporary C file (Windows error %lu)\n", GetLastError());

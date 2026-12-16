@@ -7,6 +7,8 @@
 #include <wchar.h>
 #include <limits.h>
 #include "native_headers.h"
+#include "clang_staging.h"
+#include "wide_format.h"
 #include "../../toolchain/tcc_windows.h"
 #include "../../target/target.h"
 #include "../../common/native_internal.h"
@@ -148,7 +150,8 @@ static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols, const Vo4
     ok = target->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_HEADER);
 cleanup:
     free(data);
-    fclose(file);
+    if (fclose(file))
+        ok = 0;
     return ok;
 }
 
@@ -163,7 +166,9 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
                                    const wchar_t *generated, const wchar_t **headers, size_t header_count,
                                    int *has_native, const Vo4WindowsClang *clang) {
     NativeSymbol *symbols = NULL;
-    wchar_t directory[MAX_PATH], source[MAX_PATH] = L"", object[MAX_PATH] = L"", diagnostics[MAX_PATH] = L"";
+    enum { PATH_CAPACITY = 32768, PATH_COUNT = 5 };
+    wchar_t *paths = NULL, *directory = NULL, *source = NULL, *object = NULL, *diagnostics = NULL, *scratch = NULL;
+    Vo4ClangStage *stage = NULL;
     FILE *file = NULL;
     DWORD status = 1;
     int ok = 0, needs_struct_headers = 0;
@@ -185,18 +190,51 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
         fputs("external functions require at least one --c-header\n", stderr);
         goto cleanup;
     }
-    StructHeaders struct_headers = {headers, header_count, clang != NULL};
-    if (needs_struct_headers &&
-        !native_inject_struct_headers(generated_file, write_struct_headers, &struct_headers)) {
-        fputs("could not include C struct headers in generated C\n", stderr);
+    paths = calloc((size_t)PATH_CAPACITY * PATH_COUNT, sizeof(*paths));
+    if (!paths) {
+        fputs("could not allocate C header validation paths\n", stderr);
         goto cleanup;
     }
-    DWORD length = GetTempPathW(MAX_PATH, directory);
-    if (!length || length >= MAX_PATH || !GetTempFileNameW(directory, L"vch", 0, source) ||
-        !GetTempFileNameW(directory, L"vco", 0, object) ||
-        (!clang && !GetTempFileNameW(directory, L"vce", 0, diagnostics))) {
-        fputs("could not prepare C header validation files\n", stderr);
-        goto cleanup;
+    directory = paths;
+    source = paths + PATH_CAPACITY;
+    object = paths + PATH_CAPACITY * 2;
+    diagnostics = paths + PATH_CAPACITY * 3;
+    scratch = paths + PATH_CAPACITY * 4;
+    if (clang) {
+        if (!vo4_clang_stage_create(&stage) ||
+            vo4_wide_format(directory, PATH_CAPACITY, L"%ls", vo4_clang_stage_path(stage)) < 0 ||
+            vo4_wide_format(source, PATH_CAPACITY, L"%ls\\header.c", directory) < 0 ||
+            vo4_wide_format(object, PATH_CAPACITY, L"%ls\\header.o", directory) < 0 ||
+            vo4_wide_format(scratch, PATH_CAPACITY, L"%ls\\struct.c", directory) < 0) {
+            fputs("could not prepare private C header validation files\n", stderr);
+            goto cleanup;
+        }
+    } else {
+        DWORD length = GetTempPathW(MAX_PATH, directory);
+        if (!length || length >= MAX_PATH || !GetTempFileNameW(directory, L"vch", 0, source) ||
+            !GetTempFileNameW(directory, L"vco", 0, object) ||
+            !GetTempFileNameW(directory, L"vce", 0, diagnostics)) {
+            fputs("could not prepare C header validation files\n", stderr);
+            goto cleanup;
+        }
+    }
+    StructHeaders struct_headers = {headers, header_count, clang != NULL};
+    if (needs_struct_headers) {
+        int injected;
+        if (clang) {
+            file = _wfopen(scratch, L"w+b");
+            injected = file && native_inject_struct_headers_into(generated_file, file,
+                                                                  write_struct_headers, &struct_headers);
+            if (file && fclose(file))
+                injected = 0;
+            file = NULL;
+        } else {
+            injected = native_inject_struct_headers(generated_file, write_struct_headers, &struct_headers);
+        }
+        if (!injected) {
+            fputs("could not include C struct headers in generated C\n", stderr);
+            goto cleanup;
+        }
     }
     file = _wfopen(source, L"wb");
     if (!file)
@@ -294,14 +332,21 @@ validate_generated:
 io_error:
     fputs("could not write C header validation files\n", stderr);
 cleanup:
-    if (file)
-        fclose(file);
-    if (*source)
-        DeleteFileW(source);
-    if (*object)
-        DeleteFileW(object);
-    if (*diagnostics)
-        DeleteFileW(diagnostics);
+    if (file && fclose(file)) {
+        fputs("could not close C header validation file\n", stderr);
+        ok = 0;
+    }
+    const wchar_t *temporary[] = {source, object, diagnostics, scratch};
+    for (size_t i = 0; i < sizeof(temporary) / sizeof(*temporary); ++i) {
+        if (temporary[i] && *temporary[i] && !DeleteFileW(temporary[i]) &&
+            GetLastError() != ERROR_FILE_NOT_FOUND) {
+            fprintf(stderr, "could not remove C header validation file (Windows error %lu)\n", GetLastError());
+            ok = 0;
+        }
+    }
+    if (!vo4_clang_stage_release(stage))
+        ok = 0;
+    free(paths);
     native_free_symbols(symbols);
     return ok;
 }

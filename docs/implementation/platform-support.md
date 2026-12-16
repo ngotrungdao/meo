@@ -16,14 +16,17 @@ The LLVM migration is in progress. Windows native-header object inspection can
 recognize x86-64 COFF declarations as well as the current TinyCC ELF objects.
 The Windows build script compiles Vo4 itself with a supplied LLVM/MinGW
 bundle. Windows source and application package builds without native headers or
-libraries use Clang; native builds and library package builds still use TinyCC.
+libraries use Clang, as do native-free library packages with ASCII names.
+Source `--emit-c` with headers and no native libraries also validates with
+Clang. Native linking, `--emit-c` with native libraries, and library packages
+with non-ASCII names still use TinyCC.
 A separately tested COFF archive inspector handles GNU and Microsoft linker
 indexes, counts supported weak function aliases as providers, and rejects
 embedded linker directives. An experimental generated-COFF object check rejects
 native-symbol shadowing and permits only explicitly allowlisted DLL export
-directives. Clang-native header validation, including Unicode paths, struct
-layout checks, and fixed-arity validation, and COFF/DLL provider accounting
-have been exercised separately from the production driver. Windows Clang command construction has been tested
+directives. Clang-native header validation includes Unicode paths, struct
+layout checks, and fixed-arity validation. COFF/DLL provider accounting
+has been exercised separately from the production driver. Windows Clang command construction has been tested
 with bundled LLD and a MinGW sysroot, including paths with spaces and Unicode.
 An isolated child environment excludes compiler search-path variables.
 Separate generated-object and native-link commands have also been exercised
@@ -32,14 +35,16 @@ a real Clang DLL, including removal of an unlisted ordinal export. A private
 Clang DLL builder now compiles generated Vo4 library C, checks its object,
 isolates exports to the generated header, and preserves the final DLL name for
 linked consumers. It has passed dynamic, threaded, and directly linked C
-consumer tests and allocation-failure sweeps, but library package publication
-is not yet connected to it. Unicode-named DLLs load by wide path, but an
+consumer tests and allocation-failure sweeps. Native-free ASCII-named library
+packages use private staging and inherit normal output-directory permissions
+when published. Unicode-named DLLs load by wide path, but an
 LLD-linked consumer failed to load one on a Windows system using code page 1252;
 the generated import name was UTF-8. Direct DLL
 linking and import-provider matching have also been exercised with LLD; import
 matching alone does not establish that every call uses the expected provider.
-These native-validation pieces are not yet connected to the production target
-and do not establish COFF native-library linking support. The tested Windows
+These native-library validation pieces are not yet connected to the production
+target and do not establish COFF native-library linking support. Supplied headers
+are reopened by path and are not snapshotted across validation. The tested Windows
 LLD 23.1.5 rejects relocatable
 `-r` links, so the Linux partial-link provider witness cannot be reused directly.
 Experimental COFF object aliases and PE witness checks have been tested with
