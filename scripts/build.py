@@ -143,6 +143,7 @@ def build_macos(clang, output):
         ("toolchain", "clang_linux.c"), ("native", "elf64", "native_header_object.c"),
         ("native", "macho64", "native_macho_dylib.c"), ("native", "macho64", "native_macho_archive.c"),
         ("host", "macos", "native_macos_libraries.c"), ("host", "macos", "native_macos_image.c"),
+        ("host", "macos", "native_macos_stream.c"),
         ("host", "macos", "package_macos.c"),
         ("host", "linux", "native_linux_headers.c"), ("host", "linux", "driver_linux_sources.c"),
         ("host", "linux", "driver_linux_temp.c"),

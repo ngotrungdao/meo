@@ -1,0 +1,347 @@
+#define _DARWIN_C_SOURCE 1
+#include "native_macos_stream.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef struct {
+    int read_fd, write_fd;
+    pid_t writer;
+    char path[64];
+    char *original_argument;
+} MacStreamPipe;
+
+typedef struct {
+    sigset_t signals, previous_mask;
+    struct sigaction previous[4];
+    unsigned installed;
+    int masked;
+} MacStreamSignals;
+
+static const int interrupt_signals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT};
+static volatile sig_atomic_t stream_interrupted;
+
+static void stream_signal_handler(int signal_number) {
+    stream_interrupted = signal_number;
+}
+
+static int prepare_stream_signals(MacStreamSignals *guard) {
+    struct sigaction action = {0};
+    if (sigemptyset(&guard->signals))
+        return 0;
+    for (size_t i = 0; i < sizeof(interrupt_signals) / sizeof(interrupt_signals[0]); ++i)
+        if (sigaddset(&guard->signals, interrupt_signals[i]))
+            return 0;
+    if (sigprocmask(SIG_BLOCK, &guard->signals, &guard->previous_mask))
+        return 0;
+    guard->masked = 1;
+    stream_interrupted = 0;
+    action.sa_handler = stream_signal_handler;
+    if (sigemptyset(&action.sa_mask))
+        return 0;
+    for (size_t i = 0; i < sizeof(interrupt_signals) / sizeof(interrupt_signals[0]); ++i) {
+        if (sigaction(interrupt_signals[i], NULL, &guard->previous[i]))
+            return 0;
+        if (guard->previous[i].sa_handler != SIG_IGN &&
+            sigaction(interrupt_signals[i], &action, NULL))
+            return 0;
+        ++guard->installed;
+    }
+    return 1;
+}
+
+static int restore_stream_signals(MacStreamSignals *guard) {
+    int ok = 1;
+    for (unsigned i = 0; i < guard->installed; ++i)
+        if (sigaction(interrupt_signals[i], &guard->previous[i], NULL))
+            ok = 0;
+    if (guard->masked && sigprocmask(SIG_SETMASK, &guard->previous_mask, NULL))
+        ok = 0;
+    return ok;
+}
+
+static int close_stream_fd(int *fd) {
+    if (*fd < 0)
+        return 1;
+    sigset_t all, previous;
+    int masked = !sigfillset(&all) && !sigprocmask(SIG_BLOCK, &all, &previous);
+    int result = close(*fd);
+    *fd = -1;
+    int restored = masked && !sigprocmask(SIG_SETMASK, &previous, NULL);
+    return result == 0 && restored;
+}
+
+static int wait_stream_child(pid_t child, int *status, int interruptible) {
+    for (;;) {
+        if (interruptible && stream_interrupted) {
+            errno = EINTR;
+            return 0;
+        }
+        pid_t waited = waitpid(child, status, interruptible ? WNOHANG : 0);
+        if (waited == child)
+            return 1;
+        if (waited < 0 && errno != EINTR)
+            return 0;
+        if (!waited) {
+            struct timespec delay = {0, 10000000};
+            if (nanosleep(&delay, NULL) && errno != EINTR)
+                return 0;
+        }
+    }
+}
+
+static int reset_child_signals(void) {
+    struct sigaction action = {0};
+    sigset_t unblocked;
+    action.sa_handler = SIG_DFL;
+    if (sigemptyset(&action.sa_mask) || sigaction(SIGPIPE, &action, NULL) ||
+        sigaction(SIGTERM, &action, NULL) || sigemptyset(&unblocked) ||
+        sigaddset(&unblocked, SIGPIPE) || sigaddset(&unblocked, SIGTERM) ||
+        sigprocmask(SIG_UNBLOCK, &unblocked, NULL))
+        return 0;
+    return 1;
+}
+
+static void write_stream_child(MacStreamPipe *pipes, size_t count, size_t index,
+                               const MacNativeStream *stream, const sigset_t *mask) {
+    if (sigprocmask(SIG_SETMASK, mask, NULL) || !reset_child_signals())
+        _exit(125);
+    for (size_t i = 0; i < count; ++i) {
+        if (close(pipes[i].read_fd) || (i != index && close(pipes[i].write_fd)))
+            _exit(125);
+    }
+    size_t offset = 0;
+    while (offset < stream->size) {
+        size_t chunk = stream->size - offset;
+        if (chunk > 1048576)
+            chunk = 1048576;
+        ssize_t written = write(pipes[index].write_fd, stream->data + offset, chunk);
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0)
+            _exit(125);
+        offset += (size_t)written;
+    }
+    if (close(pipes[index].write_fd))
+        _exit(125);
+    _exit(0);
+}
+
+int vo4_macos_stream_link(const char *backend, char **arguments,
+                          const MacNativeStream *streams, size_t count) {
+    MacStreamPipe *pipes = NULL;
+    MacStreamSignals guard = {0};
+    pid_t linker = -1;
+    size_t argument_count = 0, initialized = 0;
+    int ok = 0, status, failed = 0, linker_group = 0;
+    if (!backend || !*backend || !arguments || !arguments[0] || !streams || !count ||
+        count > SIZE_MAX / sizeof(*pipes)) {
+        fputs("invalid macOS archive streaming arguments\n", stderr);
+        return 0;
+    }
+    while (arguments[argument_count])
+        ++argument_count;
+    for (size_t i = 0; i < count; ++i) {
+        if ((!streams[i].data && streams[i].size) || !streams[i].argument ||
+            streams[i].argument >= argument_count) {
+            fputs("invalid macOS archive stream\n", stderr);
+            return 0;
+        }
+        for (size_t j = 0; j < i; ++j)
+            if (streams[i].argument == streams[j].argument) {
+                fputs("duplicate macOS archive stream argument\n", stderr);
+                return 0;
+            }
+    }
+    pipes = calloc(count, sizeof(*pipes));
+    if (!pipes) {
+        fputs("could not allocate macOS archive streams\n", stderr);
+        return 0;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        int fds[2];
+        pipes[i].read_fd = pipes[i].write_fd = -1;
+        pipes[i].writer = -1;
+        pipes[i].original_argument = arguments[streams[i].argument];
+        ++initialized;
+        if (pipe(fds)) {
+            fputs("could not create macOS archive pipe\n", stderr);
+            goto cleanup;
+        }
+        pipes[i].read_fd = fds[0];
+        pipes[i].write_fd = fds[1];
+        int length = snprintf(pipes[i].path, sizeof(pipes[i].path), "/dev/fd/%d", fds[0]);
+        if (fcntl(fds[0], F_SETFD, FD_CLOEXEC) || fcntl(fds[1], F_SETFD, FD_CLOEXEC) ||
+            length < 0 || (size_t)length >= sizeof(pipes[i].path)) {
+            fputs("could not prepare macOS archive pipe\n", stderr);
+            goto cleanup;
+        }
+        arguments[streams[i].argument] = pipes[i].path;
+    }
+    if (!prepare_stream_signals(&guard)) {
+        fputs("could not prepare macOS archive streaming signals\n", stderr);
+        goto cleanup;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        pid_t child = fork();
+        if (child < 0) {
+            fputs("could not start macOS archive writer\n", stderr);
+            goto cleanup;
+        }
+        if (!child)
+            write_stream_child(pipes, count, i, &streams[i], &guard.previous_mask);
+        pipes[i].writer = child;
+    }
+    linker = fork();
+    if (linker < 0) {
+        fputs("could not start macOS linker\n", stderr);
+        goto cleanup;
+    }
+    if (!linker) {
+        if (setpgid(0, 0) || sigprocmask(SIG_SETMASK, &guard.previous_mask, NULL) ||
+            !reset_child_signals())
+            _exit(125);
+        for (size_t i = 0; i < count; ++i)
+            if (close(pipes[i].write_fd) || fcntl(pipes[i].read_fd, F_SETFD, 0))
+                _exit(125);
+        execvp(backend, arguments);
+        _exit(127);
+    }
+    if (setpgid(linker, linker) && errno != EACCES && errno != ESRCH) {
+        fputs("could not isolate macOS linker process group\n", stderr);
+        goto cleanup;
+    }
+    linker_group = 1;
+    if (sigprocmask(SIG_SETMASK, &guard.previous_mask, NULL)) {
+        fputs("could not resume macOS archive streaming signals\n", stderr);
+        goto cleanup;
+    }
+    guard.masked = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!close_stream_fd(&pipes[i].write_fd))
+            failed = 1;
+    }
+    if (failed) {
+        fputs("could not close macOS archive pipe\n", stderr);
+        goto cleanup;
+    }
+    if (stream_interrupted)
+        goto cleanup;
+    if (!wait_stream_child(linker, &status, 1)) {
+        if (errno == ECHILD)
+            linker = -1;
+        if (!stream_interrupted)
+            fputs("could not wait for macOS linker\n", stderr);
+        goto cleanup;
+    }
+    linker = -1;
+    if (stream_interrupted)
+        goto cleanup;
+    if (!WIFEXITED(status) || WEXITSTATUS(status)) {
+        fputs("macOS linker failed while reading archive streams\n", stderr);
+        goto cleanup;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        int flags = fcntl(pipes[i].read_fd, F_GETFL, 0);
+        if (flags < 0 || fcntl(pipes[i].read_fd, F_SETFL, flags | O_NONBLOCK)) {
+            fputs("could not check macOS archive stream consumption\n", stderr);
+            goto cleanup;
+        }
+        for (;;) {
+            unsigned char remaining;
+            if (stream_interrupted)
+                goto cleanup;
+            ssize_t bytes = read(pipes[i].read_fd, &remaining, 1);
+            if (bytes > 0) {
+                fputs("macOS linker did not consume an entire archive stream\n", stderr);
+                goto cleanup;
+            }
+            if (!bytes)
+                break;
+            if (errno == EINTR)
+                continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                fputs("could not check macOS archive stream consumption\n", stderr);
+                goto cleanup;
+            }
+            struct timespec delay = {0, 10000000};
+            if (nanosleep(&delay, NULL) && errno != EINTR) {
+                fputs("could not wait for macOS archive stream\n", stderr);
+                goto cleanup;
+            }
+        }
+        if (!close_stream_fd(&pipes[i].read_fd)) {
+            fputs("could not close macOS archive pipe\n", stderr);
+            goto cleanup;
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (!wait_stream_child(pipes[i].writer, &status, 1)) {
+            if (errno == ECHILD)
+                pipes[i].writer = -1;
+            if (!stream_interrupted)
+                fputs("could not wait for macOS archive writer\n", stderr);
+            goto cleanup;
+        }
+        pipes[i].writer = -1;
+        if (stream_interrupted)
+            goto cleanup;
+        if (!WIFEXITED(status) || WEXITSTATUS(status))
+            failed = 1;
+    }
+    if (failed) {
+        fputs("could not write complete macOS archive streams\n", stderr);
+        goto cleanup;
+    }
+    ok = 1;
+cleanup:
+    if (guard.installed && !guard.masked) {
+        if (sigprocmask(SIG_BLOCK, &guard.signals, NULL)) {
+            fputs("could not block macOS archive streaming signals\n", stderr);
+            ok = 0;
+        } else {
+            guard.masked = 1;
+        }
+    }
+    if (linker > 0 && kill(linker_group ? -linker : linker, SIGKILL) && errno != ESRCH)
+        fputs("could not stop macOS linker\n", stderr);
+    for (size_t i = 0; i < initialized; ++i) {
+        if (pipes[i].writer > 0 && kill(pipes[i].writer, SIGKILL) && errno != ESRCH)
+            fputs("could not stop macOS archive writer\n", stderr);
+        int read_closed = close_stream_fd(&pipes[i].read_fd);
+        int write_closed = close_stream_fd(&pipes[i].write_fd);
+        if (!read_closed || !write_closed) {
+            fputs("could not close macOS archive pipe\n", stderr);
+            ok = 0;
+        }
+        arguments[streams[i].argument] = pipes[i].original_argument;
+    }
+    if (linker > 0 && !wait_stream_child(linker, &status, 0)) {
+        fputs("could not reap macOS linker\n", stderr);
+        ok = 0;
+    }
+    for (size_t i = 0; i < initialized; ++i)
+        if (pipes[i].writer > 0 && !wait_stream_child(pipes[i].writer, &status, 0)) {
+            fputs("could not reap macOS archive writer\n", stderr);
+            ok = 0;
+        }
+    free(pipes);
+    int interrupted = guard.installed ? stream_interrupted : 0;
+    if (!restore_stream_signals(&guard)) {
+        fputs("could not restore macOS archive streaming signals\n", stderr);
+        ok = 0;
+    }
+    if (interrupted) {
+        if (raise(interrupted))
+            fputs("could not propagate macOS archive streaming signal\n", stderr);
+        ok = 0;
+    }
+    return ok;
+}

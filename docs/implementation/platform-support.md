@@ -257,10 +257,11 @@ BSD archive index; unsupported metadata is rejected. A regression using LLVM
 checked provider and witness addresses. An internal final-image checker also
 requires each provider and witness to be unique code symbols at the same
 address. It depends on witness names being unique across all linker inputs and
-is not sufficient by itself to establish origin. These primitives are not yet
-connected to library builds. Global witness uniqueness, production streaming
-and cleanup, end-to-end provider verification, and mixed providers remain
-unimplemented.
+is not sufficient by itself to establish origin. An internal streaming runner
+feeds multiple archives concurrently, checks complete consumption, and tests
+early linker exits, interrupted builds, and resource cleanup. These primitives
+are not yet connected to library builds. Global witness uniqueness, end-to-end
+integration and provider verification, and mixed providers remain unimplemented.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It

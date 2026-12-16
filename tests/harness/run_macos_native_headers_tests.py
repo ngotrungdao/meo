@@ -6,11 +6,12 @@ import ctypes
 import os
 from pathlib import Path
 import platform
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
-import threading
+import time
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -280,6 +281,52 @@ def main():
         run(witness_executable)
         run(witness_probe, "--verify-image", witness_executable, host_cpu, "executable",
             "native_value", "vo4_archive_0")
+        stream_probe = root / "stream-link-probe"
+        run(cc, "-std=c99", "-I", driver, "-o", stream_probe,
+            ROOT / "tests" / "fixtures" / "macos_stream_link_probe.c")
+        stream_inputs = [root / "stream-input-0", root / "stream-input-1"]
+        stream_inputs[0].write_bytes(bytes(range(256)) * 8193)
+        stream_inputs[1].write_bytes(bytes(range(255, -1, -1)) * 8194)
+        stream_library = root / "stream.dylib"
+        for mode in ("consume", "partial", "early", "missing", "bad-slot", "argv-zero",
+                     "duplicate-slot", "null-data", "alloc", "pipe1", "pipe2",
+                     "fork1", "fork2", "fork3", "fcntl1", "fcntl2", "fcntl3", "fcntl4",
+                     "fcntl5", "fcntl6", "pfcntl5", "pfcntl6", "pfcntl7", "pfcntl8",
+                     "read1", "write1", "close1", "close2"):
+            run(stream_probe, clang, "unused", "unused", *stream_inputs, stream_library, mode)
+        empty_stream = root / "stream-empty"
+        empty_stream.write_bytes(b"")
+        run(stream_probe, clang, "unused", "unused", empty_stream, stream_inputs[1], stream_library, "consume")
+        tiny_stream = root / "stream-tiny"
+        tiny_stream.write_bytes(b"x")
+        run(stream_probe, clang, "unused", "unused", tiny_stream, empty_stream, stream_library, "partial")
+        for mode, signum in (("interrupt", signal.SIGINT), ("interrupt-term", signal.SIGTERM)):
+            ready = root / f"stream-backend-ready-{mode}"
+            interrupted = subprocess.Popen(
+                [str(stream_probe), str(clang), "unused", str(ready), *map(str, stream_inputs),
+                 str(stream_library), mode],
+                cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and interrupted.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                if not ready.exists():
+                    raise RuntimeError("Archive streaming backend did not start")
+                backend_pid = int(ready.read_text(encoding="utf-8").strip())
+                interrupted.send_signal(signum)
+                stdout, stderr = interrupted.communicate(timeout=10)
+                if interrupted.returncode:
+                    raise RuntimeError(f"Interrupted archive streaming leaked resources\n{stdout}{stderr}")
+                try:
+                    os.kill(backend_pid, 0)
+                except ProcessLookupError:
+                    pass
+                else:
+                    raise RuntimeError("Interrupted archive streaming left its backend running")
+            finally:
+                if interrupted.poll() is None:
+                    interrupted.kill()
+                    interrupted.communicate()
         if args.lld:
             streams = []
             for i in range(2):
@@ -294,52 +341,13 @@ def main():
                 run("ar", "rcs", stream_archive, stream_object)
                 run(witness_probe, "--archive", stream_archive, stream_marked, host_cpu,
                     f"stream_value_{i}", f"vo4_stream_{i}")
-                streams.append(stream_marked.read_bytes())
-                stream_marked.unlink()
+                streams.append(stream_marked)
             stream_main = root / "stream-main.c"
             stream_main.write_text(
                 "int stream_value_0(void); int stream_value_1(void);\n"
                 "int test(void) { return stream_value_0() + stream_value_1(); }\n", encoding="utf-8")
-            stream_library = root / "stream.dylib"
-            pipes = [os.pipe() for _ in streams]
-            failures = []
-
-            def write_stream(fd, data):
-                try:
-                    with os.fdopen(fd, "wb") as stream:
-                        stream.write(data)
-                except OSError as error:
-                    failures.append(error)
-
-            try:
-                process = subprocess.Popen(
-                    [str(clang), "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", str(stream_main),
-                     *[f"/dev/fd/{read_fd}" for read_fd, _ in pipes],
-                     "-Wl,-u,_vo4_stream_0", "-Wl,-u,_vo4_stream_1", "-o", str(stream_library)],
-                    cwd=root, env=env, pass_fds=tuple(read_fd for read_fd, _ in pipes),
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            except BaseException:
-                for read_fd, write_fd in pipes:
-                    os.close(read_fd)
-                    os.close(write_fd)
-                raise
-            for read_fd, _ in pipes:
-                os.close(read_fd)
-            writers = [threading.Thread(target=write_stream, args=(write_fd, data))
-                       for (_, write_fd), data in zip(pipes, streams)]
-            for writer in writers:
-                writer.start()
-            try:
-                stdout, stderr = process.communicate(timeout=120)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.communicate()
-                raise
-            finally:
-                for writer in writers:
-                    writer.join()
-            if process.returncode or failures:
-                raise RuntimeError(f"LLVM archive streaming failed: {failures}\n{stdout}{stderr}")
+            run(stream_probe, clang, f"-fuse-ld={args.lld.absolute()}", stream_main,
+                *streams, stream_library, "success")
             linked_stream = ctypes.CDLL(str(stream_library))
             if linked_stream.test() != 41 or any(
                     ctypes.cast(getattr(linked_stream, f"stream_value_{i}"), ctypes.c_void_p).value !=
