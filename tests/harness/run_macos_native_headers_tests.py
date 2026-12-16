@@ -837,6 +837,61 @@ def main():
             succeeded, _, _ = map(int, run(library_probe, archive, 0, 0, failure).stdout.split())
             if succeeded:
                 raise RuntimeError(f"Archive I/O failure {failure} was not propagated")
+        succeeded, attempts, os_attempts = map(int, run(library_probe, archive, 0, 9, 0).stdout.split())
+        if not succeeded or not attempts:
+            raise RuntimeError("Archive snapshot probe did not exercise successful validation")
+        for failure in range(1, attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, archive, failure, 9, 0).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Archive snapshot allocation failure {failure} was not propagated")
+        for failure in range(1, os_attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, archive, 0, 9, failure).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Archive snapshot I/O failure {failure} was not propagated")
+        replacement_archive = root / "replacement-snapshot.a"
+        replacement_archive.write_bytes(archive.read_bytes())
+        succeeded, _, _ = map(int, run(library_probe, replacement_archive, 0, 10, 0).stdout.split())
+        if not succeeded or replacement_archive.read_bytes() != b"replaced":
+            raise RuntimeError("Archive snapshot changed after replacing its source")
+        for first, second in ((archive, second_library), (second_library, archive)):
+            succeeded, attempts, os_attempts = map(int, run(library_probe, first, 0, 11, 0, second).stdout.split())
+            if not succeeded:
+                raise RuntimeError("Mixed archive and dylib provider snapshots are incorrect")
+            for failure in range(1, attempts + 1):
+                succeeded, _, _ = map(int, run(library_probe, first, failure, 11, 0, second).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Mixed snapshot allocation failure {failure} was not propagated")
+            for failure in range(1, os_attempts + 1):
+                succeeded, _, _ = map(int, run(library_probe, first, 0, 11, failure, second).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Mixed snapshot I/O failure {failure} was not propagated")
+        succeeded, _, _ = map(int, run(library_probe, archive, 0, 11, 0, providers[0]).stdout.split())
+        if succeeded:
+            raise RuntimeError("Mixed archive and dylib validation accepted duplicate providers")
+        succeeded, _, _ = map(int, run(library_probe, universal_archive, 0, 12, 0, archive).stdout.split())
+        if not succeeded:
+            raise RuntimeError("Universal archive snapshot did not preserve the selected slice")
+        mixed_c, mixed_image = root / "mixed-snapshot.c", root / "mixed-snapshot"
+        mixed_c.write_text("#include <stdint.h>\n#include <stdio.h>\n"
+                           "extern int64_t add(int64_t, int64_t), subtract(int64_t, int64_t);\n"
+                           "void *anchor = (void *)&subtract;\n"
+                           'int main(void) { printf("%lld %lld\\n", (long long)add(1,2), '
+                           "(long long)subtract(2,1)); return 0; }\n", encoding="utf-8")
+        run(clang, mixed_c, archive, "-Wl,-U,_subtract", "-Wl,-headerpad,0x1000", "-o", mixed_image)
+        succeeded, _, _ = map(int, run(library_probe, archive, 0, 13, 0, second_library, mixed_image).stdout.split())
+        if not succeeded:
+            raise RuntimeError("Could not bind mixed static and dylib providers")
+        run("/usr/bin/codesign", "--force", "--sign", "-", mixed_image)
+        if run(mixed_image).stdout != "3 1\n":
+            raise RuntimeError("Mixed static and dylib providers produced incorrect output")
+        mixed_c.write_text(mixed_c.read_text(encoding="utf-8").replace(
+            "void *anchor = (void *)&subtract;", "void *anchors[] = {(void *)&add, (void *)&subtract};"),
+            encoding="utf-8")
+        run(clang, mixed_c, "-Wl,-U,_add", "-Wl,-U,_subtract",
+            "-Wl,-headerpad,0x1000", "-o", mixed_image)
+        succeeded, _, _ = map(int, run(library_probe, archive, 0, 13, 0, second_library, mixed_image).stdout.split())
+        if succeeded:
+            raise RuntimeError("Mixed provider binding accepted a dynamic import for a static provider")
         run(compiler, "--emit-c", "--c-header", header, "--native-lib", providers[0],
             "--native-lib", providers[0], source, generated)
         generated.write_text("preserved", encoding="utf-8")

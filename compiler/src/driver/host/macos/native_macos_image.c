@@ -110,7 +110,7 @@ static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snap
         NativeSymbol *found = NULL;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             if (symbol->called && matches(name, symbol->name)) {
-                if (found)
+                if (found || symbol->mac_static)
                     return 0;
                 found = symbol;
             }
@@ -125,7 +125,7 @@ static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snap
         }
     }
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-        if (symbol->called && !symbol->linked_import)
+        if (symbol->called && !symbol->mac_static && !symbol->linked_import)
             return 0;
     position = end;
     for (size_t i = 0; i < library_count; ++i) {
@@ -271,7 +271,7 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
             goto cleanup;
         const char *name = (const char *)data + stroff + offset;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-            if (symbol->called && matches(name, symbol->name) &&
+            if (symbol->called && !symbol->mac_static && matches(name, symbol->name) &&
                 ((entry[4] & 0x0e) != 0 || !(entry[4] & 1)))
                 goto cleanup;
     }
@@ -343,14 +343,14 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
         const char *name = (const char *)fixups + strings + offset;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             if (symbol->called && matches(name, symbol->name)) {
-                if (symbol->mac_provider >= library_count ||
+                if (symbol->mac_static || symbol->mac_provider >= library_count ||
                     (entry & 0x1ffu) != dependencies[symbol->mac_provider] || !bound[i])
                     goto cleanup;
                 symbol->linked_import = 1;
             }
     }
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-        if (symbol->called && !symbol->linked_import)
+        if (symbol->called && !symbol->mac_static && !symbol->linked_import)
             goto cleanup;
     ok = 1;
 cleanup:

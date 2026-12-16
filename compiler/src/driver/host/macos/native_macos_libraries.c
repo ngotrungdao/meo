@@ -14,10 +14,17 @@ typedef struct {
     ino_t inode;
 } MacLibraryIdentity;
 
+typedef struct {
+    unsigned char *data;
+    size_t size;
+} MacArchiveSnapshot;
+
 struct MacNativeSnapshots {
     char **names;
     unsigned *current_versions, *compatibility_versions;
     size_t count;
+    MacArchiveSnapshot *archives;
+    size_t archive_count;
     NativeSymbol *symbols;
 };
 
@@ -27,6 +34,9 @@ int vo4_release_macos_snapshots(MacNativeSnapshots *snapshots) {
     for (size_t i = 0; i < snapshots->count; ++i) {
         free(snapshots->names[i]);
     }
+    for (size_t i = 0; i < snapshots->archive_count; ++i)
+        free(snapshots->archives[i].data);
+    free(snapshots->archives);
     free(snapshots->names);
     free(snapshots->current_versions);
     free(snapshots->compatibility_versions);
@@ -55,8 +65,20 @@ NativeSymbol *vo4_macos_snapshot_symbols(const MacNativeSnapshots *snapshots) {
     return snapshots ? snapshots->symbols : NULL;
 }
 
+size_t vo4_macos_archive_count(const MacNativeSnapshots *snapshots) {
+    return snapshots ? snapshots->archive_count : 0;
+}
+
+const unsigned char *vo4_macos_archive_data(const MacNativeSnapshots *snapshots, size_t index) {
+    return snapshots->archives[index].data;
+}
+
+size_t vo4_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index) {
+    return snapshots->archives[index].size;
+}
+
 static int validate_libraries(FILE *symbol_file, const char **libraries, size_t count,
-                              MacNativeSnapshots **result) {
+                              MacNativeSnapshots **result, int capture_archives) {
     NativeSymbol *symbols = NULL;
     MacLibraryIdentity *identities = NULL;
     size_t seen = 0;
@@ -76,9 +98,11 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
         snapshots = calloc(1, sizeof(*snapshots));
         if (!snapshots || count > SIZE_MAX / sizeof(*snapshots->names) ||
             count > SIZE_MAX / sizeof(*snapshots->current_versions) ||
+            (capture_archives && count > SIZE_MAX / sizeof(*snapshots->archives)) ||
             !(snapshots->names = calloc(count, sizeof(*snapshots->names))) ||
             !(snapshots->current_versions = malloc(count * sizeof(*snapshots->current_versions))) ||
-            !(snapshots->compatibility_versions = malloc(count * sizeof(*snapshots->compatibility_versions)))) {
+            !(snapshots->compatibility_versions = malloc(count * sizeof(*snapshots->compatibility_versions))) ||
+            (capture_archives && !(snapshots->archives = calloc(count, sizeof(*snapshots->archives))))) {
             fputs("could not allocate native library snapshots\n", stderr);
             goto cleanup;
         }
@@ -148,15 +172,26 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
             goto cleanup;
         }
         if (slice_size >= 8 && (!memcmp(slice, "!<arch>\n", 8) || !memcmp(slice, "!<thin>\n", 8))) {
-            if (!result && !memcmp(slice, "!<arch>\n", 8)) {
+            if ((!result || capture_archives) && !memcmp(slice, "!<arch>\n", 8)) {
                 if (!native_inspect_macho_archive(slice, slice_size, cpu, symbols)) {
                     fprintf(stderr, "native library %zu is a malformed, unsupported, or incompatible "
                             "macOS static archive\n", i + 1);
                     goto cleanup;
                 }
                 for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-                    if (symbol->local_definitions)
+                    if (symbol->local_definitions) {
                         ++symbol->providers;
+                        if (snapshots) {
+                            symbol->mac_static = 1;
+                            symbol->mac_provider = snapshots->archive_count;
+                        }
+                    }
+                if (snapshots) {
+                    if (slice != data)
+                        memmove(data, slice, slice_size);
+                    snapshots->archives[snapshots->archive_count++] = (MacArchiveSnapshot){data, slice_size};
+                    data = NULL;
+                }
                 free(data);
                 data = NULL;
                 continue;
@@ -196,6 +231,7 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
                 ++symbol->providers;
                 if (snapshots)
                     symbol->mac_provider = snapshots->count - 1;
+                symbol->mac_static = 0;
             }
         free(data);
         data = NULL;
@@ -232,7 +268,7 @@ cleanup:
 int vo4_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     MacNativeValidation *native = context;
     return vo4_validate_linux_headers(&native->headers, generated, declarations, symbols) &&
-           validate_libraries(symbols, native->libraries, native->library_count, NULL);
+           validate_libraries(symbols, native->libraries, native->library_count, NULL, 0);
 }
 
 int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
@@ -251,7 +287,7 @@ int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declar
         fputs("external functions require explicitly supplied native libraries\n", stderr);
         return 0;
     }
-    return validate_libraries(symbols, native->libraries, native->library_count, &native->snapshots);
+    return validate_libraries(symbols, native->libraries, native->library_count, &native->snapshots, 0);
 }
 
 int vo4_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {

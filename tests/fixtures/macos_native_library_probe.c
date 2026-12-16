@@ -52,13 +52,20 @@ static int probe_close(int fd) {
 #include "host/macos/native_macos_image.c"
 
 int main(int argc, char **argv) {
-    if (argc != 5 && argc != 6)
+    if (argc != 5 && argc != 6 && argc != 7)
         return 2;
     FILE *symbols = tmpfile();
     if (!symbols)
         return 2;
+    int stage = atoi(argv[3]);
     fputs("add 2 1\n", symbols);
-    const char *libraries[] = {argv[1]};
+    if (stage == 11 || stage == 13)
+        fputs("subtract 2 1\n", symbols);
+    const char *libraries[] = {argv[1], argc >= 6 ? argv[5] : NULL};
+    if (stage == 11 && argc != 6)
+        return 2;
+    if (stage == 13 && argc != 7)
+        return 2;
     unsigned descriptors = 0;
     for (int i = 3; i < 1024; ++i)
         if (fcntl(i, F_GETFD) >= 0)
@@ -66,7 +73,7 @@ int main(int argc, char **argv) {
     fail_at = (unsigned)strtoul(argv[2], NULL, 10);
     os_fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     MacNativeSnapshots *snapshots = NULL;
-    int stage = atoi(argv[3]), ok;
+    int ok;
     if (stage >= 2 && stage <= 8) {
         FILE *input = fopen(argv[1], "rb");
         long length;
@@ -124,10 +131,59 @@ int main(int argc, char **argv) {
         probe_free(marked);
         free(data);
     } else {
-        ok = validate_libraries(symbols, libraries, 1, stage ? &snapshots : NULL);
+        ok = validate_libraries(symbols, libraries, (stage == 11 || stage == 13) ? 2 : 1,
+                                stage ? &snapshots : NULL, stage >= 9);
     }
-    if (argc == 6)
+    if (ok && stage >= 9) {
+        NativeSymbol *add = snapshots->symbols, *subtract = add ? add->next : NULL;
+        ok = snapshots->archive_count == 1 && snapshots->count == (stage == 11 || stage == 13 ? 1u : 0u) &&
+             snapshots->archives[0].size >= 8 &&
+             !memcmp(snapshots->archives[0].data, "!<arch>\n", 8) &&
+             add && !strcmp(add->name, "add") && add->mac_static && add->mac_provider == 0 &&
+             ((stage != 11 && stage != 13) || (subtract && !strcmp(subtract->name, "subtract") &&
+                                               !subtract->mac_static && subtract->mac_provider == 0));
+        if (ok && stage == 10) {
+            size_t size = snapshots->archives[0].size;
+            unsigned char *original = malloc(size);
+            if (!original) {
+                ok = 0;
+            } else {
+                memcpy(original, snapshots->archives[0].data, size);
+                FILE *file = fopen(argv[1], "wb");
+                int written = file && fwrite("replaced", 1, 8, file) == 8;
+                if (file && fclose(file))
+                    written = 0;
+                ok = written && !memcmp(original, snapshots->archives[0].data, size);
+                free(original);
+            }
+        }
+        if (ok && stage == 12) {
+            FILE *file = argc == 6 ? fopen(argv[5], "rb") : NULL;
+            size_t offset = 0, count;
+            unsigned char buffer[4096];
+            if (!file) {
+                ok = 0;
+            } else {
+                while ((count = fread(buffer, 1, sizeof(buffer), file)) != 0) {
+                    if (count > snapshots->archives[0].size - offset ||
+                        memcmp(buffer, snapshots->archives[0].data + offset, count)) {
+                        ok = 0;
+                        break;
+                    }
+                    offset += count;
+                }
+                if (ferror(file) || offset != snapshots->archives[0].size)
+                    ok = 0;
+                if (fclose(file))
+                    ok = 0;
+            }
+        }
+    }
+    if (argc == 6 && stage != 11 && stage != 12)
         ok = ok && snapshots && vo4_verify_macos_native_image(argv[5], snapshots, 0);
+    if (stage == 13)
+        ok = ok && vo4_bind_macos_native_image(argv[6], snapshots, 0) &&
+             vo4_verify_macos_native_image(argv[6], snapshots, 0);
     if (!vo4_release_macos_snapshots(snapshots)) {
         if (!os_fail_at)
             return 2;

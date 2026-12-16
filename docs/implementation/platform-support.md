@@ -264,9 +264,12 @@ An internal streaming runner
 feeds multiple archives concurrently, checks complete consumption, and tests
 early linker exits, interrupted builds, and resource cleanup. An internal
 compiler runner also captures Clang object output in memory; a test checks the
-object's symbol names and streams the same bytes to LLVM. These primitives are
-not yet connected to library builds. Global witness uniqueness, end-to-end
-integration and provider verification, and mixed providers remain unimplemented.
+object's symbol names and streams the same bytes to LLVM. Internal validation
+can retain the inspected archive slice and track static and dylib providers
+separately; mixed-image tests cover deferred dylib binding and reject static
+providers resolved as imports. These primitives are not yet connected to
+library builds. Global witness uniqueness, end-to-end integration, static
+provider verification, and mixed builds remain unimplemented.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It

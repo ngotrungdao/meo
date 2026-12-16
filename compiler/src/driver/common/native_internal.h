@@ -9,7 +9,7 @@ typedef struct NativeSymbol {
     unsigned arity;
     unsigned providers;
     unsigned local_definitions;
-    unsigned called, linked_import, linux_shared;
+    unsigned called, linked_import, linux_shared, mac_static;
     size_t linux_provider, mac_provider;
     int provider_is_dll;
     const void *provider_context;

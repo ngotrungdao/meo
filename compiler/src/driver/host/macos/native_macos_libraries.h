@@ -23,5 +23,8 @@ const char *vo4_macos_snapshot_name(const MacNativeSnapshots *snapshots, size_t 
 unsigned vo4_macos_snapshot_current_version(const MacNativeSnapshots *snapshots, size_t index);
 unsigned vo4_macos_snapshot_compatibility_version(const MacNativeSnapshots *snapshots, size_t index);
 NativeSymbol *vo4_macos_snapshot_symbols(const MacNativeSnapshots *snapshots);
+size_t vo4_macos_archive_count(const MacNativeSnapshots *snapshots);
+const unsigned char *vo4_macos_archive_data(const MacNativeSnapshots *snapshots, size_t index);
+size_t vo4_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index);
 
 #endif
