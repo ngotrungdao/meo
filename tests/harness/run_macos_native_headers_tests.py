@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +23,7 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--reference-cc", type=Path, required=True)
+    parser.add_argument("--lld", type=Path, help="ld64.lld to test streamed witness archives")
     args = parser.parse_args()
     compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
     unsafe = "--allow-unsafe-macos-native-snapshots"
@@ -175,6 +177,110 @@ def main():
                 ctypes.cast(linked_conflict.native_value, ctypes.c_void_p).value !=
                 ctypes.cast(linked_conflict.vo4_witness_0, ctypes.c_void_p).value):
             raise RuntimeError("Witness did not retain the strong archive provider")
+        extra_source, extra_object = root / "witness-extra.c", root / "witness-extra.o"
+        extra_source.write_text("extern int helper(void); int third_value(void) { return helper()+8; }\n"
+                                "int vo4_blocked(void) { return 1; }\n"
+                                "__attribute__((used)) static int vo4_hidden(void) { return 1; }\n",
+                                encoding="utf-8")
+        run(clang, "-c", extra_source, "-o", extra_object)
+        input_archive, output_archive = root / "witness-input.a", root / "witness-output.a"
+        run("ar", "rcs", input_archive, witness_object, extra_object)
+        archive_arguments = ("native_value", "vo4_archive_0", "other_value", "vo4_archive_1",
+                             "third_value", "vo4_archive_2")
+        run(witness_probe, "--archive", input_archive, output_archive, host_cpu, *archive_arguments)
+        witness_main.write_text(
+            "int native_value(void); int other_value(void); int third_value(void); "
+            "int helper(void) { return 35; }\n"
+            "int test(void) { return native_value()+other_value()+third_value(); }\n", encoding="utf-8")
+        archive_library = root / "witness-archive.dylib"
+        run(clang, "-dynamiclib", witness_main, output_archive, "-Wl,-u,_vo4_archive_0",
+            "-Wl,-u,_vo4_archive_1", "-Wl,-u,_vo4_archive_2", "-o", archive_library)
+        linked_archive = ctypes.CDLL(str(archive_library))
+        if linked_archive.test() != 126 or any(
+                ctypes.cast(getattr(linked_archive, provider), ctypes.c_void_p).value !=
+                ctypes.cast(getattr(linked_archive, alias), ctypes.c_void_p).value
+                for provider, alias in zip(archive_arguments[::2], archive_arguments[1::2])):
+            raise RuntimeError("Rewritten archive lost a provider, witness, or relocation")
+        if args.lld:
+            streams = []
+            for i in range(2):
+                stream_source = root / f"stream-{i}.c"
+                stream_object = root / f"stream-{i}.o"
+                stream_archive = root / f"stream-{i}.a"
+                stream_marked = root / f"stream-{i}-marked.a"
+                stream_source.write_text(
+                    f"const char filler_{i}[1048576] = {{1}};\n"
+                    f"int stream_value_{i}(void) {{ return {i + 20}; }}\n", encoding="utf-8")
+                run(clang, "-c", stream_source, "-o", stream_object)
+                run("ar", "rcs", stream_archive, stream_object)
+                run(witness_probe, "--archive", stream_archive, stream_marked, host_cpu,
+                    f"stream_value_{i}", f"vo4_stream_{i}")
+                streams.append(stream_marked.read_bytes())
+                stream_marked.unlink()
+            stream_main = root / "stream-main.c"
+            stream_main.write_text(
+                "int stream_value_0(void); int stream_value_1(void);\n"
+                "int test(void) { return stream_value_0() + stream_value_1(); }\n", encoding="utf-8")
+            stream_library = root / "stream.dylib"
+            pipes = [os.pipe() for _ in streams]
+            failures = []
+
+            def write_stream(fd, data):
+                try:
+                    with os.fdopen(fd, "wb") as stream:
+                        stream.write(data)
+                except OSError as error:
+                    failures.append(error)
+
+            try:
+                process = subprocess.Popen(
+                    [str(clang), "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", str(stream_main),
+                     *[f"/dev/fd/{read_fd}" for read_fd, _ in pipes],
+                     "-Wl,-u,_vo4_stream_0", "-Wl,-u,_vo4_stream_1", "-o", str(stream_library)],
+                    cwd=root, env=env, pass_fds=tuple(read_fd for read_fd, _ in pipes),
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            except BaseException:
+                for read_fd, write_fd in pipes:
+                    os.close(read_fd)
+                    os.close(write_fd)
+                raise
+            for read_fd, _ in pipes:
+                os.close(read_fd)
+            writers = [threading.Thread(target=write_stream, args=(write_fd, data))
+                       for (_, write_fd), data in zip(pipes, streams)]
+            for writer in writers:
+                writer.start()
+            try:
+                stdout, stderr = process.communicate(timeout=120)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()
+                raise
+            finally:
+                for writer in writers:
+                    writer.join()
+            if process.returncode or failures:
+                raise RuntimeError(f"LLVM archive streaming failed: {failures}\n{stdout}{stderr}")
+            linked_stream = ctypes.CDLL(str(stream_library))
+            if linked_stream.test() != 41 or any(
+                    ctypes.cast(getattr(linked_stream, f"stream_value_{i}"), ctypes.c_void_p).value !=
+                    ctypes.cast(getattr(linked_stream, f"vo4_stream_{i}"), ctypes.c_void_p).value
+                    for i in range(2)):
+                raise RuntimeError("LLVM streamed archives lost a provider or witness")
+        preserved_archive = root / "preserved-witness.a"
+        preserved_archive.write_bytes(b"preserved")
+        broken_archive = root / "broken-witness.a"
+        broken_archive.write_bytes(input_archive.read_bytes()[:-1])
+        for path, names in (
+                (broken_archive, archive_arguments),
+                (input_archive, ("missing", "vo4_archive_0")),
+                (input_archive, ("native_value", "vo4_blocked")),
+                (input_archive, ("native_value", "vo4_hidden")),
+                (input_archive, ("native_value", "vo4_archive_0", "third_value", "vo4_archive_0")),
+                (input_archive, ("native_value", "third_value"))):
+            run(witness_probe, "--archive", path, preserved_archive, host_cpu, *names, status=1)
+            if preserved_archive.read_bytes() != b"preserved":
+                raise RuntimeError("Rejected witness archive changed existing output")
         original_object = witness_object.read_bytes()
         command_position = 32
         symtab_offset = dysymtab_offset = section_with_relocation = version_offset = None
@@ -457,13 +563,15 @@ def main():
                     int, run(library_probe, providers[0], 0, stage, failure).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Library staging failure {failure} was not propagated")
-        succeeded, attempts, _ = map(int, run(library_probe, witness_object, 0, 2, 0).stdout.split())
-        if not succeeded or attempts < 2:
-            raise RuntimeError("Witness allocation probe did not exercise successful marking")
-        for failure in range(1, attempts + 1):
-            succeeded, _, _ = map(int, run(library_probe, witness_object, failure, 2, 0).stdout.split())
-            if succeeded:
-                raise RuntimeError(f"Witness allocation failure {failure} was not propagated")
+        for stage, input_path in ((2, witness_object), (3, input_archive)):
+            succeeded, attempts, _ = map(int, run(library_probe, input_path, 0, stage, 0).stdout.split())
+            if not succeeded or attempts < 2:
+                raise RuntimeError("Witness allocation probe did not exercise successful marking")
+            for failure in range(1, attempts + 1):
+                succeeded, _, _ = map(
+                    int, run(library_probe, input_path, failure, stage, 0).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Witness allocation failure {failure} was not propagated")
         succeeded, attempts, os_attempts = map(int, run(library_probe, archive, 0, 0, 0).stdout.split())
         if not succeeded or not attempts:
             raise RuntimeError("Archive allocation probe did not exercise successful validation")

@@ -1,10 +1,13 @@
 #include "native/macho64/native_macho_archive.h"
 #include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv) {
-    if (argc != 6)
+    int archive = argc > 1 && !strcmp(argv[1], "--archive");
+    if ((!archive && argc != 6) || (archive && (argc < 7 || ((argc - 5) & 1))))
         return 2;
-    FILE *input = fopen(argv[1], "rb");
+    const char *input_path = argv[archive ? 2 : 1], *output_path = argv[archive ? 3 : 2];
+    FILE *input = fopen(input_path, "rb");
     unsigned char *data = NULL, *marked = NULL;
     size_t size = 0, marked_size = 0;
     long length;
@@ -15,11 +18,30 @@ int main(int argc, char **argv) {
         ok = 0;
     if (ok) {
         size = (size_t)length;
-        ok = native_mark_macho_witness_object(data, size, (unsigned)strtoul(argv[5], NULL, 0),
-                                              argv[3], argv[4], &marked, &marked_size);
+        if (archive) {
+            size_t count = (size_t)(argc - 5) / 2;
+            NativeSymbol *symbols = calloc(count, sizeof(*symbols));
+            const char **witnesses = calloc(count, sizeof(*witnesses));
+            if (!symbols || !witnesses) {
+                ok = 0;
+            } else {
+                for (size_t i = 0; i < count; ++i) {
+                    symbols[i].name = argv[5 + i * 2];
+                    symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
+                    witnesses[i] = argv[6 + i * 2];
+                }
+                ok = native_mark_macho_witness_archive(data, size, (unsigned)strtoul(argv[4], NULL, 0),
+                                                       symbols, witnesses, count, &marked, &marked_size);
+            }
+            free(witnesses);
+            free(symbols);
+        } else {
+            ok = native_mark_macho_witness_object(data, size, (unsigned)strtoul(argv[5], NULL, 0),
+                                                  argv[3], argv[4], &marked, &marked_size);
+        }
     }
     if (ok) {
-        FILE *output = fopen(argv[2], "wb");
+        FILE *output = fopen(output_path, "wb");
         ok = output && fwrite(marked, 1, marked_size, output) == marked_size;
         if (output && fclose(output))
             ok = 0;

@@ -250,11 +250,14 @@ symbol at the archive provider's address, adjusted an external relocation,
 and rebuilt the archive index. LLVM 23.1.5 linked it correctly; the alternate
 entry and provider had the same final address. When a competing strong
 definition replaced the archive's weak provider, their addresses differed.
-An internal object marker now inserts alternate-entry witnesses and adjusts
-external relocations for a checked subset of Mach-O objects; unsupported
-metadata is rejected. It is not yet connected to library builds. Production
-archive rewriting, globally unique witness names, final provider-origin
-verification, mixed providers, and failure cleanup remain unimplemented.
+An internal archive rewriter now inserts alternate-entry witnesses, adjusts
+external relocations for a checked subset of Mach-O objects, and rebuilds the
+BSD archive index; unsupported metadata is rejected. A regression using LLVM
+23.1.5 streamed two rewritten archives larger than 1 MiB concurrently and
+checked provider and witness addresses. These primitives are not yet connected
+to library builds. Globally unique witness names, production streaming and
+cleanup, final provider-origin verification, and mixed providers remain
+unimplemented.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It

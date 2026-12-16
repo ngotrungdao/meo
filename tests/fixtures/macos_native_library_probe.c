@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
     os_fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     MacNativeSnapshots *snapshots = NULL;
     int stage = atoi(argv[3]), ok;
-    if (stage == 2) {
+    if (stage == 2 || stage == 3) {
         FILE *input = fopen(argv[1], "rb");
         long length;
         unsigned char *data = NULL, *marked = NULL;
@@ -87,8 +87,18 @@ int main(int argc, char **argv) {
 #else
         unsigned cpu = 0x01000007u;
 #endif
-        ok = native_mark_macho_witness_object(data, (size_t)length, cpu, "native_value",
-                                              "vo4_witness_0", &marked, &marked_size);
+        if (stage == 2) {
+            ok = native_mark_macho_witness_object(data, (size_t)length, cpu, "native_value",
+                                                  "vo4_witness_0", &marked, &marked_size);
+        } else {
+            NativeSymbol native = {0}, third = {0};
+            const char *names[] = {"vo4_witness_0", "vo4_witness_1"};
+            native.name = "native_value";
+            native.next = &third;
+            third.name = "third_value";
+            ok = native_mark_macho_witness_archive(data, (size_t)length, cpu, &native, names, 2,
+                                                   &marked, &marked_size);
+        }
         probe_free(marked);
         free(data);
     } else {

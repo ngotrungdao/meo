@@ -7,6 +7,13 @@ typedef struct {
 } MacArchiveMember;
 
 typedef struct {
+    MacArchiveMember *members;
+    size_t count;
+    const unsigned char *entries, *strings;
+    size_t entry_count, string_size;
+} MacArchive;
+
+typedef struct {
     uint64_t address, size;
     int executable;
 } MacObjectSection;
@@ -145,8 +152,7 @@ static int inspect_archive_object(const unsigned char *data, size_t size, unsign
     return 1;
 }
 
-int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigned cpu,
-                                 NativeSymbol *symbols) {
+static int parse_archive(const unsigned char *data, size_t size, MacArchive *archive) {
     MacArchiveMember *members = NULL;
     size_t count = 0, capacity = 0, index_offset = 0, index_size = 0;
     int ok = 0;
@@ -210,13 +216,30 @@ int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigne
             !member_exists(members, count, native_u32(entry + 4)))
             goto cleanup;
     }
-    for (size_t i = 0; i < count; ++i)
-        if (!inspect_archive_object(data + members[i].offset, members[i].size, cpu, members[i].header,
-                            entries, entry_count, strings, symbols))
-            goto cleanup;
+    archive->members = members;
+    archive->count = count;
+    archive->entries = entries;
+    archive->strings = strings;
+    archive->entry_count = entry_count;
+    archive->string_size = string_bytes;
+    members = NULL;
     ok = 1;
 cleanup:
     free(members);
+    return ok;
+}
+
+int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigned cpu,
+                                 NativeSymbol *symbols) {
+    MacArchive archive = {0};
+    if (!parse_archive(data, size, &archive))
+        return 0;
+    int ok = 1;
+    for (size_t i = 0; ok && i < archive.count; ++i)
+        ok = inspect_archive_object(data + archive.members[i].offset, archive.members[i].size,
+                                    cpu, archive.members[i].header, archive.entries,
+                                    archive.entry_count, archive.strings, symbols);
+    free(archive.members);
     return ok;
 }
 
@@ -429,5 +452,246 @@ int native_mark_macho_witness_object(const unsigned char *data, size_t size, uns
 cleanup:
     free(output);
     free(provider_name);
+    return ok;
+}
+
+static size_t archive_member_number(const MacArchive *archive, uint32_t offset) {
+    size_t low = 0, high = archive->count;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        if (archive->members[middle].header < offset)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low < archive->count && archive->members[low].header == offset ? low : SIZE_MAX;
+}
+
+static int archive_witness_names_available(const unsigned char *data, const MacArchive *archive,
+                                           const char *const *witnesses, size_t count) {
+    for (size_t i = 0; i < archive->entry_count; ++i) {
+        const char *name = (const char *)archive->strings + native_u32(archive->entries + i * 8);
+        for (size_t j = 0; j < count; ++j)
+            if (*name == '_' && !strcmp(name + 1, witnesses[j]))
+                return 0;
+    }
+    for (size_t i = 0; i < archive->count; ++i) {
+        const unsigned char *object = data + archive->members[i].offset;
+        size_t position = 32;
+        for (uint32_t j = 0; j < native_u32(object + 16); ++j) {
+            const unsigned char *command = object + position;
+            if (native_u32(command) == 2) {
+                uint32_t symoff = native_u32(command + 8), nsyms = native_u32(command + 12);
+                uint32_t stroff = native_u32(command + 16);
+                for (uint32_t k = 0; k < nsyms; ++k) {
+                    const char *name = (const char *)object + stroff +
+                                       native_u32(object + symoff + (size_t)k * 16);
+                    for (size_t n = 0; n < count; ++n)
+                        if (*name == '_' && !strcmp(name + 1, witnesses[n]))
+                            return 0;
+                }
+            }
+            position += native_u32(command + 4);
+        }
+    }
+    return 1;
+}
+
+static int archive_write_size(unsigned char *header, size_t size) {
+    char field[32];
+    int length = snprintf(field, sizeof(field), "%zu", size);
+    if (length < 1 || length > 10)
+        return 0;
+    memset(header + 48, ' ', 10);
+    memcpy(header + 48, field, (size_t)length);
+    return 1;
+}
+
+static int archive_write_name_size(unsigned char *header, size_t size) {
+    char field[32];
+    int length = snprintf(field, sizeof(field), "#1/%zu", size);
+    if (length < 4 || length > 16)
+        return 0;
+    memset(header, ' ', 16);
+    memcpy(header, field, (size_t)length);
+    return 1;
+}
+
+int native_mark_macho_witness_archive(const unsigned char *data, size_t size, unsigned cpu,
+                                      NativeSymbol *symbols, const char *const *witnesses,
+                                      size_t witness_count, unsigned char **result, size_t *result_size) {
+    MacArchive archive = {0};
+    unsigned char **marked = NULL, *output = NULL;
+    size_t *sizes = NULL, *offsets = NULL, *names = NULL, *owners = NULL;
+    NativeSymbol **providers = NULL;
+    int ok = 0;
+    if (!result || !result_size)
+        return 0;
+    *result = NULL;
+    *result_size = 0;
+    if (!data || !witnesses || !witness_count ||
+        witness_count > SIZE_MAX / sizeof(*providers) || witness_count > SIZE_MAX / sizeof(*owners) ||
+        !parse_archive(data, size, &archive))
+        goto cleanup;
+    if (archive.count > SIZE_MAX / sizeof(*marked) ||
+        archive.count > SIZE_MAX / sizeof(*sizes) ||
+        archive.count > SIZE_MAX / sizeof(*offsets) ||
+        archive.count > SIZE_MAX / sizeof(*names) ||
+        !(marked = calloc(archive.count ? archive.count : 1, sizeof(*marked))) ||
+        !(sizes = calloc(archive.count ? archive.count : 1, sizeof(*sizes))) ||
+        !(offsets = calloc(archive.count ? archive.count : 1, sizeof(*offsets))) ||
+        !(names = calloc(archive.count ? archive.count : 1, sizeof(*names))) ||
+        !(owners = malloc(witness_count * sizeof(*owners))) ||
+        !(providers = malloc(witness_count * sizeof(*providers))))
+        goto cleanup;
+    size_t n = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        if (n == witness_count || !witness_identifier(symbol->name) ||
+            !witness_identifier(witnesses[n]))
+            goto cleanup;
+        for (size_t i = 0; i < n; ++i)
+            if (!strcmp(symbol->name, providers[i]->name) ||
+                !strcmp(witnesses[n], witnesses[i]) ||
+                !strcmp(symbol->name, witnesses[i]) || !strcmp(witnesses[n], providers[i]->name))
+                goto cleanup;
+        if (!strcmp(symbol->name, witnesses[n]))
+            goto cleanup;
+        providers[n] = symbol;
+        owners[n++] = SIZE_MAX;
+    }
+    if (n != witness_count)
+        goto cleanup;
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        if (!inspect_archive_object(data + member->offset, member->size, cpu, member->header,
+                                    archive.entries, archive.entry_count, archive.strings, NULL))
+            goto cleanup;
+        sizes[i] = member->size;
+    }
+    if (!archive_witness_names_available(data, &archive, witnesses, witness_count))
+        goto cleanup;
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        for (size_t j = 0; j < witness_count; ++j) {
+            NativeSymbol probe = {0};
+            probe.name = providers[j]->name;
+            if (!inspect_archive_object(data + member->offset, member->size, cpu, member->header,
+                                        archive.entries, archive.entry_count, archive.strings, &probe))
+                goto cleanup;
+            if (!probe.local_definitions)
+                continue;
+            if (probe.local_definitions != 1 || owners[j] != SIZE_MAX)
+                goto cleanup;
+            unsigned char *next = NULL;
+            size_t next_size = 0;
+            const unsigned char *current = marked[i] ? marked[i] : data + member->offset;
+            if (!native_mark_macho_witness_object(current, sizes[i], cpu, providers[j]->name,
+                                                  witnesses[j], &next, &next_size))
+                goto cleanup;
+            free(marked[i]);
+            marked[i] = next;
+            sizes[i] = next_size;
+            owners[j] = i;
+        }
+    }
+    uint64_t string_size = archive.string_size;
+    for (size_t i = 0; i < witness_count; ++i) {
+        if (owners[i] == SIZE_MAX)
+            goto cleanup;
+        size_t length = strlen(witnesses[i]);
+        if (length > UINT32_MAX - 5 || string_size > UINT32_MAX - 5 - length)
+            goto cleanup;
+        string_size += length + 2;
+    }
+    string_size = (string_size + 3) & ~(uint64_t)3;
+    uint64_t count = (uint64_t)archive.entry_count + witness_count;
+    if (count > UINT32_MAX / 8)
+        goto cleanup;
+    uint64_t table_size = 8 + count * 8 + string_size;
+    uint64_t index_size = 16 + table_size;
+    uint64_t total = 8 + 60 + index_size + (index_size & 1);
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        size_t old_name_size = member->offset - member->header - 60;
+        const unsigned char *name = data + member->header + 60;
+        const unsigned char *terminator = memchr(name, 0, old_name_size);
+        size_t name_length = terminator ? (size_t)(terminator - name) : old_name_size;
+        uint64_t name_size = name_length + ((8 - ((total + 60 + name_length) & 7)) & 7);
+        uint64_t member_size = name_size + sizes[i];
+        if (total > UINT32_MAX || member_size > UINT32_MAX)
+            goto cleanup;
+        offsets[i] = (size_t)total;
+        names[i] = (size_t)name_size;
+        total += 60 + member_size + (member_size & 1);
+    }
+    if (total > UINT32_MAX || total > SIZE_MAX || !(output = calloc(1, (size_t)total)))
+        goto cleanup;
+    memcpy(output, "!<arch>\n", 8);
+    unsigned char *header = output + 8;
+    memset(header, ' ', 60);
+    memcpy(header, "#1/16", 5);
+    header[16] = header[28] = header[34] = header[40] = '0';
+    header[58] = '`';
+    header[59] = '\n';
+    if (!archive_write_size(header, (size_t)index_size))
+        goto cleanup;
+    memcpy(header + 60, "__.SYMDEF", 9);
+    unsigned char *table = header + 76;
+    object_put_u32(table, (uint32_t)(count * 8));
+    for (size_t i = 0; i < archive.entry_count; ++i) {
+        const unsigned char *entry = archive.entries + i * 8;
+        size_t member = archive_member_number(&archive, native_u32(entry + 4));
+        if (member == SIZE_MAX)
+            goto cleanup;
+        object_put_u32(table + 4 + i * 8, native_u32(entry));
+        object_put_u32(table + 8 + i * 8, (uint32_t)offsets[member]);
+    }
+    unsigned char *strings = table + 8 + (size_t)count * 8;
+    object_put_u32(strings - 4, (uint32_t)string_size);
+    memcpy(strings, archive.strings, archive.string_size);
+    size_t string_offset = archive.string_size;
+    for (size_t i = 0; i < witness_count; ++i) {
+        size_t index = archive.entry_count + i, length = strlen(witnesses[i]);
+        object_put_u32(table + 4 + index * 8, (uint32_t)string_offset);
+        object_put_u32(table + 8 + index * 8, (uint32_t)offsets[owners[i]]);
+        strings[string_offset++] = '_';
+        memcpy(strings + string_offset, witnesses[i], length + 1);
+        string_offset += length + 1;
+    }
+    if (index_size & 1)
+        output[8 + 60 + (size_t)index_size] = '\n';
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        size_t old_name_size = member->offset - member->header - 60, name_size = names[i];
+        const unsigned char *name = data + member->header + 60;
+        const unsigned char *terminator = memchr(name, 0, old_name_size);
+        size_t name_length = terminator ? (size_t)(terminator - name) : old_name_size;
+        size_t member_size = name_size + sizes[i];
+        unsigned char *destination = output + offsets[i];
+        memcpy(destination, data + member->header, 60);
+        if (!archive_write_name_size(destination, name_size) || !archive_write_size(destination, member_size))
+            goto cleanup;
+        memcpy(destination + 60, name, name_length);
+        memcpy(destination + 60 + name_size,
+               marked[i] ? marked[i] : data + member->offset, sizes[i]);
+        if (member_size & 1)
+            destination[60 + member_size] = '\n';
+    }
+    *result = output;
+    *result_size = (size_t)total;
+    output = NULL;
+    ok = 1;
+cleanup:
+    if (marked)
+        for (size_t i = 0; i < archive.count; ++i)
+            free(marked[i]);
+    free(marked);
+    free(sizes);
+    free(offsets);
+    free(names);
+    free(owners);
+    free(providers);
+    free(output);
+    free(archive.members);
     return ok;
 }
