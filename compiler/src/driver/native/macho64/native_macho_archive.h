@@ -8,6 +8,15 @@ int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigne
 int native_macho_witness_names_available(const unsigned char *data, size_t size, unsigned cpu,
                                           const char *const *witnesses, size_t witness_count);
 
+#define NATIVE_MACHO_REF_STRONG 1u
+#define NATIVE_MACHO_REF_WEAK 2u
+#define NATIVE_MACHO_REF_INDIRECT 4u
+#define NATIVE_MACHO_REF_DEFINITION 8u
+
+/* ORs flags into one entry per symbol; archive results include every member. */
+int native_macho_collect_references(const unsigned char *data, size_t size, unsigned cpu,
+                                    NativeSymbol *symbols, unsigned *references, size_t symbol_count);
+
 /* The caller must ensure witness-name uniqueness across every linker input. */
 int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,
                                      const char *provider, const char *witness,

@@ -9,12 +9,13 @@ int main(int argc, char **argv) {
     int image = argc > 1 && (!strcmp(argv[1], "--verify-image") || !strcmp(argv[1], "--verify-local-image"));
     int local_image = image && !strcmp(argv[1], "--verify-local-image");
     int check_names = argc > 1 && !strcmp(argv[1], "--check-names");
-    if ((!archive && !image && !local_object && !check_names && argc != 6) ||
-        (check_names && argc < 5) ||
+    int references = argc > 1 && !strcmp(argv[1], "--references");
+    if ((!archive && !image && !local_object && !check_names && !references && argc != 6) ||
+        ((check_names || references) && argc < 5) ||
         (local_object && argc != 7) || ((archive || image) && (argc < 7 || ((argc - 5) & 1))))
         return 2;
-    const char *input_path = argv[archive || image || local_object || check_names ? 2 : 1];
-    const char *output_path = image || check_names ? NULL : argv[archive || local_object ? 3 : 2];
+    const char *input_path = argv[archive || image || local_object || check_names || references ? 2 : 1];
+    const char *output_path = image || check_names || references ? NULL : argv[archive || local_object ? 3 : 2];
     FILE *input = fopen(input_path, "rb");
     unsigned char *data = NULL, *marked = NULL;
     size_t size = 0, marked_size = 0;
@@ -26,7 +27,26 @@ int main(int argc, char **argv) {
         ok = 0;
     if (ok) {
         size = (size_t)length;
-        if (check_names) {
+        if (references) {
+            size_t count = (size_t)argc - 4;
+            NativeSymbol *symbols = calloc(count, sizeof(*symbols));
+            unsigned *flags = calloc(count, sizeof(*flags));
+            if (!symbols || !flags) {
+                ok = 0;
+            } else {
+                for (size_t i = 0; i < count; ++i) {
+                    symbols[i].name = argv[i + 4];
+                    symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
+                    flags[i] = 16;
+                }
+                ok = native_macho_collect_references(data, size, (unsigned)strtoul(argv[3], NULL, 0),
+                                                       symbols, flags, count);
+                for (size_t i = 0; i < count; ++i)
+                    printf("%s%u", i ? " " : "", flags[i]);
+            }
+            free(symbols);
+            free(flags);
+        } else if (check_names) {
             ok = native_macho_witness_names_available(data, size, (unsigned)strtoul(argv[3], NULL, 0),
                                                        (const char *const *)(argv + 4), (size_t)argc - 4);
         } else if (archive || image) {
@@ -70,7 +90,7 @@ int main(int argc, char **argv) {
                                                   argv[3], argv[4], &marked, &marked_size);
         }
     }
-    if (ok && !image && !check_names) {
+    if (ok && !image && !check_names && !references) {
         FILE *output = fopen(output_path, "wb");
         ok = output && fwrite(marked, 1, marked_size, output) == marked_size;
         if (output && fclose(output))

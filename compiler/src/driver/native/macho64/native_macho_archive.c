@@ -258,6 +258,101 @@ int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigne
     return ok;
 }
 
+static int collect_object_references(const unsigned char *data, NativeSymbol *symbols,
+                                     unsigned *references, int record) {
+    size_t position = 32;
+    const unsigned char *symtab = NULL;
+    for (uint32_t i = 0; i < native_u32(data + 16); ++i) {
+        const unsigned char *command = data + position;
+        if (native_u32(command) == 2)
+            symtab = command;
+        position += native_u32(command + 4);
+    }
+    if (!symtab)
+        return 1;
+    uint32_t offset = native_u32(symtab + 8), nsyms = native_u32(symtab + 12);
+    uint32_t stroff = native_u32(symtab + 16), strsize = native_u32(symtab + 20);
+    for (uint32_t i = 0; i < nsyms; ++i) {
+        const unsigned char *entry = data + offset + (size_t)i * 16;
+        unsigned type = entry[4], kind = type & 0x0eu;
+        if ((type & 0xe0u) || !(type & 1u))
+            continue;
+        const char *name = (const char *)data + stroff + native_u32(entry);
+        const char *target = NULL;
+        uint64_t value = native_u64(entry + 8);
+        unsigned flags;
+        if (kind == 0) {
+            if (entry[5])
+                return 0;
+            flags = value ? NATIVE_MACHO_REF_DEFINITION :
+                    (native_u16(entry + 6) & 0x40u) ? NATIVE_MACHO_REF_WEAK : NATIVE_MACHO_REF_STRONG;
+        } else if (kind == 0x0a) {
+            if (entry[5] || value >= strsize ||
+                !memchr(data + stroff + (size_t)value, 0, strsize - (size_t)value))
+                return 0;
+            target = (const char *)data + stroff + (size_t)value;
+            if (!*target)
+                return 0;
+            flags = NATIVE_MACHO_REF_DEFINITION | NATIVE_MACHO_REF_INDIRECT;
+        } else if (kind == 2 || kind == 0x0e) {
+            flags = NATIVE_MACHO_REF_DEFINITION;
+        } else {
+            return 0;
+        }
+        if (!record)
+            continue;
+        size_t index = 0;
+        for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
+            if (*name == '_' && !strcmp(name + 1, symbol->name))
+                references[index] |= flags;
+            if (target && *target == '_' && !strcmp(target + 1, symbol->name))
+                references[index] |= NATIVE_MACHO_REF_INDIRECT;
+        }
+    }
+    return 1;
+}
+
+int native_macho_collect_references(const unsigned char *data, size_t size, unsigned cpu,
+                                    NativeSymbol *symbols, unsigned *references, size_t symbol_count) {
+    MacArchive archive = {0};
+    MacArchiveMember object = {0, 0, size, 0};
+    size_t count = 0;
+    int is_archive = data && size >= 8 && !memcmp(data, "!<arch>\n", 8), ok = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        if (!symbol->name || count == symbol_count)
+            return 0;
+        ++count;
+    }
+    if (!data || count != symbol_count || (count && !references) ||
+        (cpu != 0x0100000cu && cpu != 0x01000007u))
+        return 0;
+    if (is_archive) {
+        if (!parse_archive(data, size, &archive))
+            return 0;
+    } else {
+        archive.members = &object;
+        archive.count = 1;
+    }
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        const unsigned char *input = data + member->offset;
+        if (!inspect_archive_object(input, member->size, cpu, member->header, archive.entries,
+                                    archive.entry_count, archive.strings, member->indexed, NULL) ||
+            !collect_object_references(input, symbols, references, 0))
+            goto cleanup;
+    }
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        if (!collect_object_references(data + member->offset, symbols, references, 1))
+            goto cleanup;
+    }
+    ok = 1;
+cleanup:
+    if (is_archive)
+        free(archive.members);
+    return ok;
+}
+
 typedef struct {
     size_t offset, size;
 } MacObjectRange;

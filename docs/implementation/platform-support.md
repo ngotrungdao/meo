@@ -271,6 +271,12 @@ providers resolved as imports. An internal preparer generates private
 witnesses, checks object and archive snapshots for collisions, rewrites the
 selected archives, and verifies the resulting image. Tests stream multiple
 prepared archives through LLVM and reject competing providers and collisions.
+The preparer also discovers strong references in inspected object snapshots;
+weak-only and indirect references without an already-selected provider fail
+closed rather than forcing extraction.
+An archive scanner reports references across all members, but those results
+cannot determine which members the linker will extract and are not used to
+force providers. Transitive archive dependencies still need verification.
 These primitives are not yet connected to library builds. Global witness
 uniqueness, including implicit linker inputs, end-to-end integration, and mixed
 builds remain unimplemented. In particular, the tested Apple Clang invocation

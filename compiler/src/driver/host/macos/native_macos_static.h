@@ -6,9 +6,9 @@
 
 typedef struct MacStaticArchives MacStaticArchives;
 
-/* Snapshots must outlive the prepared archives. Mark every static symbol
-   referenced by any object as called. All other linker inputs must also be
-   checked for witness collisions before origin verification. */
+/* Snapshots must outlive the prepared archives. Strong object references are
+   marked as called. Archive-member references and all other linker inputs
+   still require separate origin and witness-collision checks. */
 int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
                                       const MacNativeStream *objects, size_t object_count,
                                       MacStaticArchives **result);

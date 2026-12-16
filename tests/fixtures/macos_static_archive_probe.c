@@ -40,7 +40,8 @@ int main(int argc, char **argv) {
     FILE *symbols = tmpfile(), *object = fopen(argv[2], "rb");
     long length = -1;
     unsigned char *data = NULL;
-    if (!symbols || !object || fputs("add 2 1\n", symbols) == EOF ||
+    int uncalled = getenv("VO4_TEST_STATIC_UNCALLED") != NULL;
+    if (!symbols || !object || fputs(uncalled ? "add 2 0\n" : "add 2 1\n", symbols) == EOF ||
         (argc == 7 && fputs("subtract 2 1\n", symbols) == EOF) ||
         fseek(object, 0, SEEK_END) || (length = ftell(object)) <= 0 ||
         fseek(object, 0, SEEK_SET) || !(data = malloc((size_t)length)) ||
@@ -67,6 +68,10 @@ int main(int argc, char **argv) {
         checked[1].data = runtime;
         checked[1].size = runtime_size;
         ok = vo4_prepare_macos_static_archives(snapshots, checked, argc == 8 ? 2 : 1, &prepared);
+        if (uncalled && vo4_macos_snapshot_symbols(snapshots)->called != ok) {
+            fputs("static reference discovery did not update atomically\n", stderr);
+            return 98;
+        }
     }
     if (ok) {
         streams[1].data = vo4_macos_static_archive_data(prepared, 0);

@@ -173,6 +173,77 @@ def main():
             "int other_value(void) { return helper()+6; }\n", encoding="utf-8")
         run(clang, "-c", witness_source, "-o", witness_object)
         host_cpu = "0x0100000c" if platform.machine().lower() == "arm64" else "0x01000007"
+        reference_source, reference_object = root / "references.c", root / "references.o"
+        reference_source.write_text(
+            "extern int reference_strong(void);\n"
+            "extern int reference_weak(void) __attribute__((weak_import));\n"
+            "int reference_common; int reference_definition(void) { return 1; }\n"
+            "int reference_user(void) { return reference_strong() + "
+            "(reference_weak ? reference_weak() : 0); }\n", encoding="utf-8")
+        run(clang, "-fcommon", "-c", reference_source, "-o", reference_object)
+        reference_names = ("reference_strong", "reference_weak", "reference_definition",
+                           "reference_common", "reference_missing")
+        if run(witness_probe, "--references", reference_object, host_cpu,
+               *reference_names).stdout != "17 18 24 24 16":
+            raise RuntimeError("Mach-O object references were classified incorrectly")
+        cross_object = root / "references-cross.o"
+        cross_target, cross_cpu = (("x86_64-apple-macos11", "0x01000007")
+                                   if host_cpu == "0x0100000c"
+                                   else ("arm64-apple-macos11", "0x0100000c"))
+        run(clang, "-target", cross_target, "-fcommon", "-c", reference_source, "-o", cross_object)
+        if run(witness_probe, "--references", cross_object, cross_cpu,
+               *reference_names).stdout != "17 18 24 24 16":
+            raise RuntimeError("Cross-architecture Mach-O references were classified incorrectly")
+        reference_archive = root / "references.a"
+        run("ar", "rcs", reference_archive, witness_object, reference_object)
+        if run(witness_probe, "--references", reference_archive, host_cpu,
+               "reference_weak", "helper", "native_value").stdout != "18 17 24":
+            raise RuntimeError("Mach-O archive references did not include every member")
+        bad_reference = root / "references-malformed.o"
+        image = bytearray(reference_object.read_bytes())
+        position = 32
+        symtab = None
+        for _ in range(struct.unpack_from("<I", image, 16)[0]):
+            kind, length = struct.unpack_from("<II", image, position)
+            if kind == 2:
+                symtab = struct.unpack_from("<IIII", image, position + 8)
+                break
+            position += length
+        if symtab is None:
+            raise RuntimeError("Reference test object has no symbol table")
+        offset, count, strings, string_size = symtab
+        entries = {}
+        for i in range(count):
+            entry = offset + i * 16
+            name_offset = struct.unpack_from("<I", image, entry)[0]
+            name = bytes(image[strings + name_offset:]).split(b"\0", 1)[0].decode()
+            entries[name] = entry
+        alias = bytearray(image)
+        alias_entry, target_entry = entries["_reference_strong"], entries["_reference_weak"]
+        alias[alias_entry + 4] = 0x0b
+        struct.pack_into("<Q", alias, alias_entry + 8, struct.unpack_from("<I", alias, target_entry)[0])
+        bad_reference.write_bytes(alias)
+        if run(witness_probe, "--references", bad_reference, host_cpu,
+               "reference_strong", "reference_weak").stdout != "28 22":
+            raise RuntimeError("Mach-O indirect alias references were classified incorrectly")
+        struct.pack_into("<Q", alias, alias_entry + 8, string_size)
+        bad_reference.write_bytes(alias)
+        if run(witness_probe, "--references", bad_reference, host_cpu,
+               *reference_names, status=1).stdout != "16 16 16 16 16":
+            raise RuntimeError("Malformed Mach-O reference modified output flags")
+        archive_image = bytearray(reference_archive.read_bytes())
+        member_offset = archive_image.find(image)
+        if member_offset < 0:
+            raise RuntimeError("Reference archive member not found")
+        archive_image[member_offset:member_offset + len(alias)] = alias
+        bad_archive = root / "references-malformed.a"
+        bad_archive.write_bytes(archive_image)
+        if run(witness_probe, "--references", bad_archive, host_cpu,
+               "helper", *reference_names, status=1).stdout != "16 16 16 16 16 16":
+            raise RuntimeError("Malformed Mach-O archive modified output flags")
+        run(witness_probe, "--references", reference_object,
+            "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c",
+            *reference_names, status=1)
         marked, twice = root / "marked.o", root / "marked-twice.o"
         run(witness_probe, witness_object, marked, "native_value", "vo4_witness_0", host_cpu)
         run(witness_probe, marked, twice, "other_value", "vo4_witness_1", host_cpu)
@@ -1011,6 +1082,32 @@ def main():
             if not succeeded or not attempts:
                 raise RuntimeError("Could not link prepared and witnessed archive snapshot")
             run(static_image)
+            uncalled_env = dict(env, VO4_TEST_STATIC_UNCALLED="1")
+            succeeded, uncalled_attempts = map(int, run(
+                static_probe, archive, static_object, static_image, args.lld.absolute(), 0,
+                environment=uncalled_env).stdout.split())
+            if not succeeded:
+                raise RuntimeError("Strong object reference was not prepared as a static provider")
+            run(static_image)
+            for failure in range(1, uncalled_attempts + 1):
+                succeeded, _ = map(int, run(
+                    static_probe, archive, static_object, static_image, args.lld.absolute(), failure,
+                    environment=uncalled_env).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Static reference allocation failure {failure} was not propagated")
+            static_source.write_text(
+                "#include <stdint.h>\nextern int64_t add(int64_t, int64_t) "
+                "__attribute__((weak_import));\n"
+                "int main(void) { return add ? add(1,2) != 3 : 0; }\n", encoding="utf-8")
+            run(clang, "-c", static_source, "-o", static_object)
+            succeeded, _ = map(int, run(
+                static_probe, archive, static_object, static_image, args.lld.absolute(), 0,
+                environment=uncalled_env).stdout.split())
+            if succeeded:
+                raise RuntimeError("Weak-only reference incorrectly forced a static provider")
+            static_source.write_text("#include <stdint.h>\nextern int64_t add(int64_t, int64_t);\n"
+                                     "int main(void) { return add(1,2) != 3; }\n", encoding="utf-8")
+            run(clang, "-c", static_source, "-o", static_object)
             for failure in range(1, attempts + 1):
                 succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
                                             args.lld.absolute(), failure).stdout.split())
