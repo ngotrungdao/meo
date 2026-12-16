@@ -1,6 +1,6 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, Clang handles source, application-package, and library-package builds, including supported COFF archives and DLLs; source `--emit-c` with headers also uses Clang. Windows linking rejects legacy ELF native archives. Experimental Linux and macOS workflows still use TinyCC.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. Clang handles source and package builds on Windows, Linux, and macOS; Windows also supports library packages and COFF/DLL providers. Linux and macOS support remains experimental, and Windows linking rejects legacy ELF native archives.
 
 ## Current implementation status
 
@@ -39,16 +39,13 @@ LLVM and MinGW runtime licenses and corresponding-source requirements before
 redistribution.
 
 The Windows compiler distribution uses Clang/LLD and no longer bundles TinyCC.
-The full regression harness still uses a separately built TinyCC to compile
-some auxiliary C probes; build it with `python .\scripts\build_tinycc.py`
-before running the harness. This requires Git and a host C toolchain and
-retains source checkouts in the system temporary directory for manual cleanup.
-The Python scripts require Python 3.8 or newer.
+The full Windows regression harness still uses a separately built TinyCC for
+some auxiliary C probes; this helper is test-only and is not part of the
+compiler distribution. The Python scripts require Python 3.8 or newer.
 
 ```powershell
 python .\scripts\build.py --llvm-root C:\path\to\vo4-llvm
 & .\dist\vo4c.exe .\examples\23_string_operations\main.vo4
-python .\scripts\build_tinycc.py
 python .\tests\harness\run.py
 ```
 
@@ -68,7 +65,7 @@ To exercise generated runtime code with a Windows Clang/LLD and MinGW sysroot:
 python .\tests\harness\run.py --clang C:\path\to\llvm\bin\clang.exe --sysroot C:\path\to\mingw --test-case weak_returns static_collections
 ```
 
-This selects Clang for the runtime cases. An unfiltered run also checks Clang command construction and COFF archives against LLD; auxiliary C probes may still use TinyCC.
+This selects Clang for the runtime cases. An unfiltered run also checks Clang command construction and COFF archives against LLD; some legacy C-probe tests still need migration from TinyCC.
 Most fixtures and individual test suites are under `tests\fixtures`; weak-return fixtures are under `tests\runtime\weak_returns`, and weak-reference lifetime and cleanup fixtures are under `tests\runtime\weak_lifetime`.
 
 The ASan lane enables `VO4_RUNTIME_VALIDATE`, which checks weak-reference counts against live weak locals, inherited object fields, and weak collection entries at stable statement boundaries. These debug checks and their type visitors are excluded from normal generated executables.
@@ -80,59 +77,49 @@ To regenerate Unicode case data, run `python .\scripts\generate_unicode_case.py 
 
 ## Experimental macOS builds
 
-The experimental macOS driver supports source-file and local application package builds, local modules, and
-native calls through explicitly supplied headers and compatible host-architecture
-dylibs, including standard universal dylibs. Native linking requires the patched TinyCC built below.
-Standalone library package outputs are not yet supported. Build TinyCC and the compiler into separate paths:
+The experimental macOS driver uses Clang for source-file and local application
+package builds, local modules, and native calls through explicitly supplied
+headers and compatible host-architecture dylibs, including standard universal
+dylibs. Standalone library package outputs are not yet supported. Build with
+Apple Clang:
 
 ```sh
-python3 scripts/build_tinycc.py --output "$HOME/vo4-macos-tiny"
-tcc="$HOME/vo4-macos-tiny/bin/tcc"
-python3 scripts/build.py --tcc "$tcc" --output /tmp/vo4c-macos
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4c-macos
 mkdir -p "$HOME/vo4-macos-test"
 cp tests/fixtures/struct_class_field.vo4 "$HOME/vo4-macos-test/main.vo4"
-VO4_TCC="$tcc" /tmp/vo4c-macos "$HOME/vo4-macos-test/main.vo4"
+VO4_CLANG=/usr/bin/clang /tmp/vo4c-macos "$HOME/vo4-macos-test/main.vo4"
 "$HOME/vo4-macos-test/main"
-python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc"
-python3 tests/harness/run_macos_native_headers_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc" --reference-cc /usr/bin/clang
-python3 tests/harness/run_macos_package_tests.py --compiler /tmp/vo4c-macos --tcc "$tcc" --reference-cc /usr/bin/clang
+python3 tests/harness/run_macos_cli_tests.py --compiler /tmp/vo4c-macos --clang /usr/bin/clang --cc /usr/bin/clang
+python3 tests/harness/run_macos_native_headers_tests.py --compiler /tmp/vo4c-macos --cc /usr/bin/clang --reference-cc /usr/bin/clang
+python3 tests/harness/run_macos_package_tests.py --compiler /tmp/vo4c-macos --cc /usr/bin/clang --reference-cc /usr/bin/clang
 ```
 
-For a local application package, run `VO4_TCC="$tcc" /tmp/vo4c-macos build`
+For a local application package, run `VO4_CLANG=/usr/bin/clang /tmp/vo4c-macos build`
 from its directory. Native headers and dylibs are declared in the package manifest.
-
-The TinyCC builder requires a new output directory and a bootstrap C compiler.
-On macOS its output path must not contain spaces or shell metacharacters; this
-protects the build from the current TinyCC signing command.
 This does not establish full macOS or iOS support; see
-[platform support](docs/implementation/platform-support.md#macos-tinycc-feasibility-probe).
+[platform support](docs/implementation/platform-support.md).
 
 ## Experimental Linux source builds
 
-On Linux x86-64, use a separately installed Linux TinyCC; do not run the TinyCC
-builder with the Windows `tiny/` as its destination. From the repository root
-in Linux, for example, build into a **new** directory:
+On Linux x86-64, build the compiler with Clang and LLD. From the repository
+root, for example:
 
 ```sh
-python3 scripts/build_tinycc.py --output "$HOME/vo4-linux-tiny"
-tcc="$HOME/vo4-linux-tiny/bin/tcc"
-python3 scripts/build.py --tcc "$tcc" --output /tmp/vo4c-linux
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4c-linux
 mkdir -p "$HOME/vo4-linux-test"
 cp tests/fixtures/struct_class_field.vo4 "$HOME/vo4-linux-test/main.vo4"
-VO4_TCC="$tcc" /tmp/vo4c-linux "$HOME/vo4-linux-test/main.vo4"
+VO4_CLANG=/usr/bin/clang /tmp/vo4c-linux "$HOME/vo4-linux-test/main.vo4"
 "$HOME/vo4-linux-test/main"
-python3 tests/harness/run_linux_cli_tests.py --tcc "$tcc"
-python3 tests/harness/run_linux_package_tests.py --compiler /tmp/vo4c-linux --tcc "$tcc"
-python3 tests/harness/run_linux_native_header_tests.py --compiler /tmp/vo4c-linux --tcc "$tcc"
-python3 tests/harness/run_linux_native_library_tests.py --compiler /tmp/vo4c-linux --tcc "$tcc"
-python3 tests/harness/run_linux_native_origin_tests.py --cc "$tcc"
-python3 tests/harness/run_linux_native_shared_tests.py --cc "$tcc"
+python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
+python3 tests/harness/run_linux_package_tests.py --compiler /tmp/vo4c-linux --clang /usr/bin/clang --cc /usr/bin/gcc
+python3 tests/harness/run_linux_native_header_tests.py --compiler /tmp/vo4c-linux --clang /usr/bin/clang --cc /usr/bin/gcc
+python3 tests/harness/run_linux_native_library_tests.py --compiler /tmp/vo4c-linux --clang /usr/bin/clang --cc /usr/bin/gcc
+python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc
+python3 tests/harness/run_linux_native_shared_tests.py --cc /usr/bin/gcc
 ```
 
-The TinyCC builder refuses an existing explicit destination; choose a different
-new directory for another installation.
 The compiler emits `main.c` and an executable named `main` next to the source.
-`VO4_TCC` selects the backend; otherwise `tcc` is found on `PATH`. `--emit-c`,
+`VO4_CLANG` selects the backend; otherwise `clang` is found on `PATH`. `--emit-c`,
 multiple source files, local module imports, and the weak-collection switches
 are available. The filesystem built-in supports file and directory operations,
 and process arguments, exit status, and child streams are supported on tested
@@ -156,30 +143,30 @@ vo4c --c-header example.h --native-lib ./libexample.so main.vo4
 LD_LIBRARY_PATH="$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./main
 ```
 
-GCC and TinyCC are tested backends on x86-64. The experimental Linux ARM64
-driver is tested with GCC under QEMU and with GCC and TinyCC on a native ARM64
-CI runner, including source and package builds, static archives, shared libraries,
-and cleanup failures. On an ARM64 Linux host,
-build with `python3 scripts/build.py --tcc /usr/bin/gcc --output /tmp/vo4c-arm64`
-and set `VO4_TCC=/usr/bin/gcc` when invoking it. The selected backend must
-produce ARM64 executables. On Linux, `--target linux-x86_64` or `--target linux-arm64`
-selects the output architecture for source builds and `vo4c build`; without it
-the compiler's own architecture is used. Set `VO4_TCC` to a matching C backend
-and provide any target-specific headers, libraries and runtime sysroot it needs.
-The selector does not install or configure a cross toolchain.
+The experimental Linux ARM64 driver is tested with Clang under QEMU and on a
+native ARM64 CI runner, including source and package builds, static archives,
+shared libraries, and cleanup failures. On an ARM64 Linux host, build with
+`python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4c-arm64`.
+On Linux, `--target linux-x86_64` or `--target linux-arm64` selects the output
+architecture for source builds and `vo4c build`; without it the compiler's
+own architecture is used. Cross-target builds require a Clang driver configured
+for the target and its sysroot; `VO4_CLANG` can select a target-specific Clang
+wrapper. The selector does not install or configure a cross toolchain.
 
 On an x86-64 Linux host with an ARM64 GCC cross-compiler, ARM64 sysroot and
 QEMU user-mode emulator installed, run the ARM64 regression tests with:
 
 ```sh
 python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/aarch64-linux-gnu-gcc \
+  --clang /usr/bin/clang \
   --qemu /usr/bin/qemu-aarch64 --sysroot /usr/aarch64-linux-gnu
 python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/aarch64-linux-gnu-gcc \
-  --host-cc /usr/bin/gcc --qemu /usr/bin/qemu-aarch64 --sysroot /usr/aarch64-linux-gnu
+  --clang /usr/bin/clang --host-cc /usr/bin/gcc --host-clang /usr/bin/clang \
+  --qemu /usr/bin/qemu-aarch64 --sysroot /usr/aarch64-linux-gnu
 ```
 
 On an ARM64 Linux host, run the same suite natively with
-`python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/gcc`.
+`python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/gcc --clang /usr/bin/clang`.
 
 Git dependencies and targeted updates remain unsupported. Failed builds
 preserve the previous executable.

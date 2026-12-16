@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test the experimental Linux source-file CLI with a separate TinyCC."""
+"""Test the experimental Linux source-file CLI with Clang."""
 
 import argparse
 import errno
@@ -17,24 +17,27 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     args = parser.parse_args()
     if not sys.platform.startswith("linux"):
         parser.error("Linux is required")
-    tcc = args.tcc.resolve()
-    if not tcc.is_file() or not os.access(tcc, os.X_OK):
-        parser.error("TinyCC must be an executable file")
+    clang, cc = args.clang.resolve(), args.cc.resolve()
+    if not clang.is_file() or not os.access(clang, os.X_OK):
+        parser.error("Clang must be an executable file")
+    if not cc.is_file() or not os.access(cc, os.X_OK):
+        parser.error("The auxiliary C compiler must be an executable file")
 
     with tempfile.TemporaryDirectory(prefix="vo4-linux-cli-") as directory:
         root = Path(directory)
         compiler = root / "vo4c"
         subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"),
-                        "--tcc", str(tcc), "--output", str(compiler)], check=True)
+                        "--clang", str(clang), "--output", str(compiler)], check=True)
         env = os.environ.copy()
-        env["VO4_TCC"] = str(tcc)
+        env["VO4_CLANG"] = str(clang)
 
         probe = root / "source-build-probe"
-        subprocess.run([str(tcc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
+        subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
                         "-I", str(ROOT / "compiler" / "src" / "driver"), "-o", str(probe),
                         str(ROOT / "tests" / "fixtures" / "source_build_probe.c"),
                         str(ROOT / "compiler" / "src" / "driver" / "common" / "source_build.c")],
@@ -42,7 +45,7 @@ def main():
         subprocess.run([str(probe)], check=True, cwd=root)
 
         temp_probe = root / "source-temp-probe"
-        subprocess.run([str(tcc), "-std=c99", "-I", str(ROOT / "compiler" / "src" / "driver"),
+        subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "src" / "driver"),
                         "-o", str(temp_probe),
                         str(ROOT / "tests" / "fixtures" / "linux_source_temp_probe.c")],
                        check=True, cwd=root)
@@ -55,8 +58,8 @@ def main():
                 raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
             return result
 
-        build = [sys.executable, ROOT / "scripts" / "build.py", "--tcc", tcc]
-        run([*build, "--output", tcc], status=1, contains="cannot replace TinyCC")
+        build = [sys.executable, ROOT / "scripts" / "build.py", "--clang", clang]
+        run([*build, "--output", clang], status=1, contains="cannot replace Clang")
         run([*build, "--output", ROOT / "dist" / "vo4c-linux"], status=1,
             contains="outside the Windows dist and tiny directories")
 
@@ -89,13 +92,13 @@ def main():
 
         backend_dir = root / "backend path"
         backend_dir.mkdir()
-        (backend_dir / "tcc").symlink_to(tcc)
+        (backend_dir / "clang").symlink_to(clang)
         fallback_env = dict(env, PATH=str(backend_dir) + os.pathsep + env.get("PATH", ""))
         for value in (None, ""):
             if value is None:
-                fallback_env.pop("VO4_TCC", None)
+                fallback_env.pop("VO4_CLANG", None)
             else:
-                fallback_env["VO4_TCC"] = value
+                fallback_env["VO4_CLANG"] = value
             run([compiler, source], environment=fallback_env)
             if run([executable]).stdout != "42\n":
                 raise RuntimeError("Backend PATH fallback produced incorrect output")
@@ -123,14 +126,14 @@ def main():
             raise RuntimeError("Compilation failure overwrote existing C output")
         (helper / "b.vo4").write_text("module helper; int64 number() { return 42; }", encoding="utf-8")
         broken_env = env.copy()
-        broken_env["VO4_TCC"] = str(root / "missing-tcc")
-        run([compiler, source], status=1, contains="could not start TinyCC", environment=broken_env)
+        broken_env["VO4_CLANG"] = str(root / "missing-clang")
+        run([compiler, source], status=1, contains="could not start Clang", environment=broken_env)
         if executable.read_bytes() != original_binary or not generated.is_file():
             raise RuntimeError("Backend failure did not preserve outputs")
         empty_backend = root / "empty-backend"
         empty_backend.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         empty_backend.chmod(0o755)
-        broken_env["VO4_TCC"] = str(empty_backend)
+        broken_env["VO4_CLANG"] = str(empty_backend)
         run([compiler, source], status=1, contains="did not produce an executable", environment=broken_env)
         if executable.read_bytes() != original_binary:
             raise RuntimeError("Empty backend output replaced the executable")
@@ -155,7 +158,7 @@ def main():
         source.write_text(process_cases["programs"]["allocation"], encoding="utf-8")
         run([compiler, "--emit-c", source, root / "program.c"])
         probe = root / "process-allocation"
-        run([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
              "-I", root, "-o", probe, ROOT / "tests" / "fixtures" / "allocation_probe.c"])
         for failure in range(1, 33):
             result = subprocess.run([str(probe), str(failure), "payload"], cwd=root, env=env,

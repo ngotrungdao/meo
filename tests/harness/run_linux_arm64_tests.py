@@ -20,18 +20,33 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", type=Path, required=True, help="ARM64 C compiler")
+    parser.add_argument("--clang", type=Path, required=True, help="Clang executable")
     parser.add_argument("--qemu", type=Path, help="qemu-aarch64 executable")
     parser.add_argument("--sysroot", type=Path, help="ARM64 runtime loader and libraries")
-    parser.add_argument("--host-cc", type=Path, help="build a host compiler and cross-target ARM64")
+    parser.add_argument("--host-cc", type=Path, help="host C compiler for negative backend tests")
+    parser.add_argument("--host-clang", type=Path, help="build a host compiler for cross-target tests")
     args = parser.parse_args()
     if bool(args.qemu) != bool(args.sysroot) or (args.host_cc and not args.qemu):
         parser.error("--qemu and --sysroot are required together; --host-cc also requires them")
-    cc = args.cc.resolve()
+    if bool(args.host_cc) != bool(args.host_clang):
+        parser.error("--host-cc and --host-clang must be supplied together")
+    cc, clang = args.cc.resolve(), args.clang.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4-linux-arm64-") as directory:
         root = Path(directory)
         temporary = root / "temp"
         temporary.mkdir()
-        env = dict(os.environ, VO4_TCC=str(cc), TMPDIR=str(temporary))
+        if args.sysroot:
+            cross_clang = root / "clang-aarch64"
+            cross_clang.write_text(
+                "#!/bin/sh\n"
+                f"exec {shlex.quote(str(clang))} --target=aarch64-linux-gnu "
+                f"--sysroot={shlex.quote(str(args.sysroot.resolve()))} -fuse-ld=lld \"$@\"\n",
+                encoding="utf-8")
+            cross_clang.chmod(0o755)
+            backend = cross_clang
+        else:
+            backend = clang
+        env = dict(os.environ, VO4_CLANG=str(backend), TMPDIR=str(temporary))
         compiler = root / "vo4c"
         guest = [args.qemu.resolve(), "-L", args.sysroot.resolve()] if args.qemu else []
         compiler_guest = [] if args.host_cc else guest
@@ -47,8 +62,8 @@ def main():
                 raise RuntimeError(f"Temporary files left behind: {list(temporary.iterdir())}")
             return result
 
-        run(sys.executable, ROOT / "scripts" / "build.py", "--tcc",
-            args.host_cc.resolve() if args.host_cc else cc, "--output", compiler)
+        build_clang = args.host_clang.resolve() if args.host_clang else backend
+        run(sys.executable, ROOT / "scripts" / "build.py", "--clang", build_clang, "--output", compiler)
         source, header = root / "program.vo4", root / "api.h"
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }\n', encoding="utf-8")
@@ -132,7 +147,7 @@ def main():
             encoding="utf-8")
         corrupt_backend.chmod(0o755)
         run(*command, archive, source, status=1, contains="could not verify native symbol providers",
-            environment=dict(env, VO4_TCC=str(corrupt_backend), VO4_REAL_BACKEND=str(cc),
+            environment=dict(env, VO4_CLANG=str(corrupt_backend), VO4_REAL_BACKEND=str(backend),
                              VO4_MUTATION=str(mutation)), clean=True)
         if executable.read_bytes() != b"preserved":
             raise RuntimeError("Invalid ARM64 relocation replaced the executable")
@@ -176,13 +191,13 @@ def main():
         (root / "plain").write_bytes(b"preserved")
         if args.host_cc:
             run(compiler, *target, plain, status=1, contains="did not produce a Linux ARM64 executable",
-                environment=dict(env, VO4_TCC=str(args.host_cc.resolve())), clean=True)
+                environment=dict(env, VO4_CLANG=str(args.host_cc.resolve())), clean=True)
             run(compiler, "--target", "linux-x86_64", plain, status=1,
                 contains="did not produce a Linux x86-64 executable", clean=True)
             if (root / "plain").read_bytes() != b"preserved":
                 raise RuntimeError("Mismatched cross backend replaced the executable")
         run(*compiler_guest, compiler, *target, plain, status=1, contains="did not produce a Linux ARM64 executable",
-            environment=dict(env, VO4_TCC=str(fake_backend)), clean=True)
+            environment=dict(env, VO4_CLANG=str(fake_backend)), clean=True)
         if (root / "plain").read_bytes() != b"preserved":
             raise RuntimeError("Wrong-architecture backend replaced the executable")
         package = root / "app"
@@ -243,7 +258,7 @@ def main():
             driver / "native" / "elf64" / "native_linux_shared.c",
             driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c",
             driver / "native" / "elf64" / "native_elf_object.c",
-            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux.c",
+            driver / "toolchain" / "clang_linux.c", driver / "target" / "linux.c",
             driver / "native" / "elf64" / "native_header_object.c")
         counts = list(map(int, run(*guest, link_probe, caller, archive, linked, "none", 0, clean=True).stdout.split()))
         if len(counts) != 7 or counts[0] != 1 or not all(counts[1:]):

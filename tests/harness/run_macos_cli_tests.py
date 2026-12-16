@@ -17,10 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
-    env = dict(os.environ, VO4_TCC=str(tcc))
+    compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
+    env = dict(os.environ, VO4_CLANG=str(clang))
 
     with tempfile.TemporaryDirectory(prefix="vo4-macos-cli-", dir="/tmp") as directory:
         root = Path(directory)
@@ -45,10 +46,10 @@ def main():
         if (root / "injected").exists():
             raise RuntimeError("backend interpreted the source path as a shell command")
         copied_compiler = project / "vo4c"
-        run(sys.executable, ROOT / "scripts" / "build.py", "--tcc", tcc, "--output", copied_compiler)
+        run(sys.executable, ROOT / "scripts" / "build.py", "--clang", clang, "--output", copied_compiler)
         run(copied_compiler, "--emit-c", source, root / "copied.c")
-        run(sys.executable, ROOT / "scripts" / "build_tinycc.py", "--output", project / "tiny",
-            status=1, contains="must use a path without spaces or shell metacharacters")
+        run(sys.executable, ROOT / "scripts" / "build.py", "--clang", clang, "--output", clang,
+            status=1, contains="cannot replace Clang")
         if (root / "injected").exists():
             raise RuntimeError("compiler build interpreted the output path as a shell command")
         binary = executable.read_bytes()
@@ -60,15 +61,15 @@ def main():
         if output.read_bytes() != original_c:
             raise RuntimeError("compilation failure replaced existing C output")
         (helper / "main.vo4").write_text("module helper; public int64 value() { return 42; }", encoding="utf-8")
-        run(compiler, source, status=1, contains="could not start TinyCC",
-            environment=dict(env, VO4_TCC=str(root / "missing-tcc")))
+        run(compiler, source, status=1, contains="could not start Clang",
+            environment=dict(env, VO4_CLANG=str(root / "missing-clang")))
         if executable.read_bytes() != binary:
             raise RuntimeError("backend failure replaced existing executable")
         fake = root / "fake-backend"
         fake.write_text("#!/bin/sh\nprintf '\\177ELF' > \"$3\"\n", encoding="utf-8")
         fake.chmod(0o755)
         run(compiler, source, status=1, contains="did not produce a native macOS executable",
-            environment=dict(env, VO4_TCC=str(fake)))
+            environment=dict(env, VO4_CLANG=str(fake)))
         if executable.read_bytes() != binary:
             raise RuntimeError("invalid backend output replaced existing executable")
         cpu = {"arm64": 0x0100000C, "x86_64": 0x01000007}[platform.machine().lower()]
@@ -77,7 +78,7 @@ def main():
                         "".join(f"\\{byte:03o}" for byte in truncated) + "' > \"$3\"\n",
                         encoding="utf-8")
         run(compiler, source, status=1, contains="did not produce a native macOS executable",
-            environment=dict(env, VO4_TCC=str(fake)))
+            environment=dict(env, VO4_CLANG=str(fake)))
         if executable.read_bytes() != binary:
             raise RuntimeError("truncated backend output replaced existing executable")
         source.write_text('extern "C" int64 external_function(); void main() {}', encoding="utf-8")
@@ -90,7 +91,7 @@ def main():
         runtime_c = root / "program.c"
         run(compiler, "--emit-c", ROOT / "tests" / "fixtures" / "struct_class_field.vo4", runtime_c)
         probe = root / "runtime-probe"
-        run(tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+        run(cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
             ROOT / "tests" / "fixtures" / "allocation_probe.c", "-lm")
         for failure in range(1, 65):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=env,

@@ -16,7 +16,6 @@ typedef struct {
 
 struct MacNativeSnapshots {
     int *fds;
-    size_t *sizes;
     char **names;
     size_t count;
     NativeSymbol *symbols;
@@ -34,7 +33,6 @@ int vo4_release_macos_snapshots(MacNativeSnapshots *snapshots) {
         free(snapshots->names[i]);
     }
     free(snapshots->fds);
-    free(snapshots->sizes);
     free(snapshots->names);
     native_free_symbols(snapshots->symbols);
     free(snapshots);
@@ -47,10 +45,6 @@ size_t vo4_macos_snapshot_count(const MacNativeSnapshots *snapshots) {
 
 int vo4_macos_snapshot_fd(const MacNativeSnapshots *snapshots, size_t index) {
     return snapshots->fds[index];
-}
-
-size_t vo4_macos_snapshot_size(const MacNativeSnapshots *snapshots, size_t index) {
-    return snapshots->sizes[index];
 }
 
 const char *vo4_macos_snapshot_name(const MacNativeSnapshots *snapshots, size_t index) {
@@ -135,10 +129,8 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
     if (result) {
         snapshots = calloc(1, sizeof(*snapshots));
         if (!snapshots || count > SIZE_MAX / sizeof(*snapshots->fds) ||
-            count > SIZE_MAX / sizeof(*snapshots->sizes) ||
             count > SIZE_MAX / sizeof(*snapshots->names) ||
             !(snapshots->fds = malloc(count * sizeof(*snapshots->fds))) ||
-            !(snapshots->sizes = malloc(count * sizeof(*snapshots->sizes))) ||
             !(snapshots->names = calloc(count, sizeof(*snapshots->names)))) {
             fputs("could not allocate native library snapshots\n", stderr);
             goto cleanup;
@@ -231,7 +223,7 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
                 goto cleanup;
             }
             snapshots->fds[snapshots->count] = snapshot;
-            snapshots->sizes[snapshots->count] = slice_size;
+
             snapshots->names[snapshots->count++] = name;
         }
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)

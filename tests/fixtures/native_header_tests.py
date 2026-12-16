@@ -551,7 +551,7 @@ def main():
                 status, text = run_command(
                     [isolated_compiler, "--emit-c", "--c-header", header, source, output], root)
                 if status or output.read_text(encoding="utf-8") in ("", "preserve"):
-                    raise RuntimeError(f"Clang header validation required TinyCC: {text}")
+                    raise RuntimeError(f"Clang header validation required the C probe compiler: {text}")
 
         header.write_text('#include <stdint.h>\n#include "extra.h"\n__declspec(dllimport) int64_t add(int64_t, int64_t);', encoding="utf-8")
         second_header.write_text(

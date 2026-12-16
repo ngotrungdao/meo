@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4-linux-native-headers-") as directory:
         root = Path(directory)
         tmp = root / "temp"
@@ -26,7 +27,7 @@ def main():
         source, output = root / "program.vo4", root / "program.c"
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
-        env = dict(os.environ, VO4_TCC=str(tcc), TMPDIR=str(tmp))
+        env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
 
         def run(*arguments, status=0, contains=None, environment=env):
             result = subprocess.run([str(x) for x in arguments], cwd=root, env=environment,
@@ -58,7 +59,7 @@ def main():
             if output.read_text(encoding="utf-8") != "preserved":
                 raise RuntimeError(f"{name} header failure modified output")
         header.write_text("#include <stdint.h>\nint64_t add();", encoding="utf-8")
-        run(*command, status=1, contains="fixed-arity prototype")
+        run(*command, status=1, contains="C header signature validation failed")
         run(compiler, "--emit-c", source, output, status=1, contains="require at least one --c-header")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
         run(compiler, "--c-header", header, source, status=1, contains="require explicitly supplied native libraries")
@@ -67,9 +68,9 @@ def main():
         run(compiler, "--emit-c", "--c-header", header, "--c-header", other, source, output)
         probe = root / "header-allocation-probe"
         driver = ROOT / "compiler" / "src" / "driver"
-        run(tcc, "-std=c99", "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        run(cc, "-std=c99", "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_header_probe.c",
-            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux.c",
+            driver / "toolchain" / "clang_linux.c", driver / "target" / "linux.c",
             driver / "native" / "archive" / "native_archive.c",
             driver / "native" / "elf64" / "native_elf_object.c",
             driver / "native" / "elf64" / "native_linux_origin.c",
@@ -84,7 +85,7 @@ def main():
         provider, executable = root / "provider.c", root / "program"
         provider.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }",
                             encoding="utf-8")
-        run(tcc, "-std=c99", "-o", executable, output, provider, "-lm")
+        run(cc, "-std=c99", "-o", executable, output, provider, "-lm")
         if run(executable).stdout != "3\n":
             raise RuntimeError("Validated generated C did not execute correctly")
         source.write_text('extern "C" int64 inspect(const nativebuffer v_data, c_size_t v_size, '
@@ -96,7 +97,7 @@ def main():
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text('#include "extra.h"\nint64_t add(int64_t, int64_t);', encoding="utf-8")
         output.write_text("preserved", encoding="utf-8")
-        bad_env = dict(env, VO4_TCC=str(root / "missing-backend"))
+        bad_env = dict(env, VO4_CLANG=str(root / "missing-backend"))
         run(*command, status=1, contains="C header signature validation failed", environment=bad_env)
         if output.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("Missing validation backend modified output")

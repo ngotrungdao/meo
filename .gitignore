@@ -1,6 +1,4 @@
 /tiny/
-/tinycc/
-/tinycc-smoke/
 /dist/
 *.exe
 *.dll

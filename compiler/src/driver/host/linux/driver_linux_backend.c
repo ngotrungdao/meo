@@ -1,7 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "driver_linux_backend.h"
 #include "native_linux_link.h"
-#include "../../toolchain/tcc_linux.h"
+#include "../../toolchain/clang_linux.h"
 #include "../../target/target.h"
 #include "../../native/elf64/native_elf_machine.h"
 #include "../../native/elf64/native_linux_shared.h"
@@ -123,7 +123,7 @@ cleanup:
 
 int driver_linux_build_library(const char *source, const char *destination, const char *header_path,
                                FILE *symbols, LinuxNativeSnapshots *snapshots) {
-    Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
     const Vo4Target *target = vo4_current_target();
     const char *basename = strrchr(destination, '/');
     basename = basename ? basename + 1 : destination;
@@ -140,10 +140,11 @@ int driver_linux_build_library(const char *source, const char *destination, cons
     }
     memcpy(soname, soname_prefix, sizeof(soname_prefix) - 1);
     memcpy(soname + sizeof(soname_prefix) - 1, basename, basename_length + 1);
-    char *arguments[13] = {(char *)toolchain.executable, (char *)toolchain.c_standard,
-                           "-shared", "-fPIC", "-DVO4_LIBRARY_RUNTIME", "-o",
+    char *arguments[14] = {(char *)toolchain.executable, "-fuse-ld=lld",
+                           (char *)toolchain.c_standard, "-shared", "-fPIC",
+                           "-DVO4_LIBRARY_RUNTIME", "-o",
                            (char *)destination, (char *)source};
-    unsigned argument_count = 8;
+    unsigned argument_count = 9;
     arguments[argument_count++] = soname;
     if (target->os != VO4_TARGET_ANDROID)
         arguments[argument_count++] = "-lpthread";
@@ -163,7 +164,7 @@ int driver_linux_build_library(const char *source, const char *destination, cons
         }
         if (!child) {
             execvp(toolchain.executable, arguments);
-            fprintf(stderr, "could not start C backend '%s': %s\n", toolchain.executable, strerror(errno));
+            fprintf(stderr, "could not start Clang '%s': %s\n", toolchain.executable, strerror(errno));
             _exit(127);
         }
         int status;
@@ -243,9 +244,9 @@ cleanup:
 int driver_linux_build_executable(const char *source, const char *destination) {
     int fd = -1, status, ok = 0;
     char *path = temporary_path(destination, &fd);
-    Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
     const char *backend = toolchain.executable;
-    Vo4LinuxCCommand command = vo4_linux_executable_command(&toolchain, source, path);
+    Vo4LinuxClangCommand command = vo4_linux_clang_executable_command(&toolchain, source, path);
     if (!path)
         goto cleanup;
     if (fchmod(fd, output_mode(0777))) {
@@ -259,7 +260,7 @@ int driver_linux_build_executable(const char *source, const char *destination) {
         goto cleanup;
     if (!child) {
         execvp(backend, command.arguments);
-        fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
+        fprintf(stderr, "could not start Clang '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }
     pid_t waited;
@@ -270,7 +271,7 @@ int driver_linux_build_executable(const char *source, const char *destination) {
         goto cleanup;
     struct stat info;
     if (stat(path, &info) || !S_ISREG(info.st_mode) || !info.st_size) {
-        fputs("TinyCC did not produce an executable\n", stderr);
+        fputs("Clang did not produce an executable\n", stderr);
         goto cleanup;
     }
     const Vo4Target *target = vo4_current_target();
@@ -289,7 +290,7 @@ cleanup:
         free(path);
     }
     if (!ok)
-        fputs("TinyCC failed to build the executable; generated C was retained\n", stderr);
+        fputs("Clang failed to build the executable; generated C was retained\n", stderr);
     return ok;
 }
 

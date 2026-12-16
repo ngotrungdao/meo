@@ -17,9 +17,10 @@ FIXTURES = ROOT / "tests" / "fixtures"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
     data = json.loads((FIXTURES / "filesystem_read_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="vo4-linux-filesystem-") as directory:
         root = Path(directory)
@@ -32,7 +33,7 @@ def main():
             env.pop("VO4_FS_FAULT", None)
             if fault:
                 env["VO4_FS_FAULT"] = fault
-            env["VO4_TCC"] = str(tcc)
+            env["VO4_CLANG"] = str(clang)
             result = subprocess.run([str(value) for value in command], cwd=root, env=env,
                                     capture_output=True, text=True, timeout=30)
             if result.returncode != status or (expected is not None and
@@ -43,7 +44,7 @@ def main():
         def build(program):
             source.write_text(program, encoding="utf-8")
             run([compiler, "--emit-c", source, output])
-            run([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+            run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
                  FIXTURES / "linux_filesystem_probe.c", "-lm"])
 
         for name, contents in (
@@ -101,7 +102,7 @@ void main() {
         run([probe], data["expectedText"], fault="short-read")
         run([probe], data["expectedText"], fault="interrupted")
         direct = root / "direct"
-        run([tcc, "-std=c99", "-DVO4_FS_DIRECT_PROBE", "-I", root, "-o", direct,
+        run([cc, "-std=c99", "-DVO4_FS_DIRECT_PROBE", "-I", root, "-o", direct,
              FIXTURES / "linux_filesystem_probe.c", "-lm"])
         run([direct], "")
 

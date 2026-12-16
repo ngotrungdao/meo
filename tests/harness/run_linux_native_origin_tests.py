@@ -243,9 +243,8 @@ def main():
         descriptor = os.open(no_soname, os.O_RDONLY)
         try:
             no_soname_linked = root / "no-soname-linked"
-            mode = "binary" if cc.name == "tcc" else "none"
             subprocess.run([str(cc), "-o", str(no_soname_linked), str(no_soname_caller),
-                            "-x", mode, f"/proc/self/fd/{descriptor}", "-x", "none"],
+                            "-x", "none", f"/proc/self/fd/{descriptor}", "-x", "none"],
                            check=True, cwd=root, pass_fds=(descriptor,),
                            capture_output=True, text=True, timeout=30)
             no_soname_image = no_soname_linked.read_bytes()

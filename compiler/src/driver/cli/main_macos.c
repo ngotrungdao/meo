@@ -132,15 +132,15 @@ static int is_native_executable(const char *path) {
 
 static int build_executable(void *context) {
     MacOutput *output = context;
-    const char *backend = getenv("VO4_TCC");
+    const char *backend = getenv("VO4_CLANG");
     if (!backend || !*backend)
-        backend = "tcc";
+        backend = "clang";
     int fd = -1, ok = 0, status, created = 0;
     char directory[] = "/tmp/vo4-macos-XXXXXX";
     char built[sizeof(directory) + sizeof("/executable")];
     char *path = NULL;
     char **arguments = NULL;
-    char (*snapshot_arguments)[96] = NULL;
+    char (*snapshot_arguments)[32] = NULL;
     FILE *input = NULL, *destination = NULL;
     size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
     if (snapshot_count > SIZE_MAX / sizeof(*arguments) - 12 ||
@@ -159,20 +159,12 @@ static int build_executable(void *context) {
     arguments[n++] = "-o";
     arguments[n++] = built;
     arguments[n++] = (char *)output->destination;
-    if (snapshot_count) {
-        arguments[n++] = "-x";
-        arguments[n++] = "binary";
-        for (size_t i = 0; i < snapshot_count; ++i) {
-            int written = snprintf(snapshot_arguments[i], sizeof(snapshot_arguments[i]),
-                                   "vo4-snapshot-fd-%d-%zu.dylib",
-                                   vo4_macos_snapshot_fd(output->native->snapshots, i),
-                                   vo4_macos_snapshot_size(output->native->snapshots, i));
-            if (written < 0 || (size_t)written >= sizeof(snapshot_arguments[i]))
-                goto cleanup;
-            arguments[n++] = snapshot_arguments[i];
-        }
-        arguments[n++] = "-x";
-        arguments[n++] = "none";
+    for (size_t i = 0; i < snapshot_count; ++i) {
+        int written = snprintf(snapshot_arguments[i], sizeof(snapshot_arguments[i]), "/dev/fd/%d",
+                               vo4_macos_snapshot_fd(output->native->snapshots, i));
+        if (written < 0 || (size_t)written >= sizeof(snapshot_arguments[i]))
+            goto cleanup;
+        arguments[n++] = snapshot_arguments[i];
     }
     arguments[n++] = "-lm";
     pid_t child = fork();
@@ -183,12 +175,12 @@ static int build_executable(void *context) {
             int snapshot = vo4_macos_snapshot_fd(output->native->snapshots, i);
             int flags = fcntl(snapshot, F_GETFD);
             if (flags < 0 || fcntl(snapshot, F_SETFD, flags & ~FD_CLOEXEC) < 0) {
-                fputs("could not pass native library snapshot to TinyCC\n", stderr);
+                fputs("could not pass native library snapshot to Clang\n", stderr);
                 _exit(127);
             }
         }
         execvp(backend, arguments);
-        fprintf(stderr, "could not start TinyCC '%s': %s\n", backend, strerror(errno));
+        fprintf(stderr, "could not start Clang '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }
     pid_t waited;
@@ -197,7 +189,7 @@ static int build_executable(void *context) {
     } while (waited < 0 && errno == EINTR);
     if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
         if (snapshot_count)
-            fputs("native linking failed; ensure TinyCC supports Vo4 snapshots\n", stderr);
+            fputs("native linking failed while linking Vo4 snapshots with Clang\n", stderr);
         goto cleanup;
     }
     if (!is_native_executable(built)) {
@@ -274,8 +266,8 @@ cleanup:
     free(arguments);
     if (!ok)
         fputs(output->retain_generated ?
-              "TinyCC failed to build the executable; generated C was retained\n" :
-              "TinyCC failed to build the executable\n", stderr);
+              "Clang failed to build the executable; generated C was retained\n" :
+              "Clang failed to build the executable\n", stderr);
     return ok;
 }
 

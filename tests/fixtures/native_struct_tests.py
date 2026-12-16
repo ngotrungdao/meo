@@ -84,7 +84,7 @@ def main():
         provider, obj, archive = root / "provider.c", root / "provider.o", root / "provider.a"
         bridge, bridge_obj = root / "bridge.c", root / "bridge.o"
         executable = root / ("program.exe" if os.name == "nt" else "program")
-        env = dict(os.environ, VO4_TCC=str(cc), TMPDIR=str(root), TMP=str(root), TEMP=str(root))
+        env = dict(os.environ, TMPDIR=str(root), TMP=str(root), TEMP=str(root))
 
         def run(*command, success=True, contains=None, cwd=root, status=None):
             result = subprocess.run([str(x) for x in command], cwd=cwd, env=env, text=True,

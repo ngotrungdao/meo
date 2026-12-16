@@ -1,24 +1,25 @@
-#include "tcc_linux.h"
+#include "clang_linux.h"
 #include <stdio.h>
 #include <stdlib.h>
 
-Vo4LinuxCToolchain vo4_linux_c_toolchain(void) {
-    const char *backend = getenv("VO4_TCC");
-    Vo4LinuxCToolchain toolchain = {backend && *backend ? backend : "tcc", "-std=c99"};
+Vo4LinuxClangToolchain vo4_linux_clang_toolchain(void) {
+    const char *backend = getenv("VO4_CLANG");
+    Vo4LinuxClangToolchain toolchain = {backend && *backend ? backend : "clang", "-std=c99"};
     return toolchain;
 }
 
-Vo4LinuxCCommand vo4_linux_executable_command(const Vo4LinuxCToolchain *toolchain,
-                                             const char *source, const char *output) {
+Vo4LinuxClangCommand vo4_linux_clang_executable_command(const Vo4LinuxClangToolchain *toolchain,
+                                                        const char *source, const char *output) {
     /* execvp does not modify argument strings despite its char-pointer API. */
-    Vo4LinuxCCommand command = {{(char *)toolchain->executable, (char *)toolchain->c_standard,
-                                 "-o", (char *)output, (char *)source, "-lm", NULL}};
+    Vo4LinuxClangCommand command = {{(char *)toolchain->executable, "-fuse-ld=lld",
+                                     (char *)toolchain->c_standard, "-o", (char *)output,
+                                     (char *)source, "-lm", NULL}};
     return command;
 }
 
-Vo4LinuxCCommand vo4_linux_header_command(const Vo4LinuxCToolchain *toolchain,
-                                         const char *source, const char *output, int strict) {
-    Vo4LinuxCCommand command = {{0}};
+Vo4LinuxClangCommand vo4_linux_clang_header_command(const Vo4LinuxClangToolchain *toolchain,
+                                                    const char *source, const char *output, int strict) {
+    Vo4LinuxClangCommand command = {{0}};
     size_t index = 0;
     command.arguments[index++] = (char *)toolchain->executable;
     command.arguments[index++] = (char *)toolchain->c_standard;
@@ -41,20 +42,20 @@ static int append(char **arguments, size_t capacity, size_t *count, const char *
     return 1;
 }
 
-int vo4_linux_native_builtin_define(char *output, size_t capacity, const char *name,
-                                    const char *prefix, size_t index) {
+int vo4_linux_clang_native_builtin_define(char *output, size_t capacity, const char *name,
+                                          const char *prefix, size_t index) {
     int written = snprintf(output, capacity, "-D%s=%swrap_%zu", name, prefix, index);
     return written >= 0 && (size_t)written < capacity;
 }
 
-int vo4_linux_native_shared_option(char *output, size_t capacity, const char *name) {
+int vo4_linux_clang_native_shared_option(char *output, size_t capacity, const char *name) {
     int written = snprintf(output, capacity, "-l:%s", name);
     return written >= 0 && (size_t)written < capacity;
 }
 
-int vo4_linux_native_compile_command(const Vo4LinuxCToolchain *toolchain, char **arguments,
-                                     size_t capacity, const char *source, const char *output,
-                                     char *const *defines, size_t define_count) {
+int vo4_linux_clang_native_compile_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
+                                           size_t capacity, const char *source, const char *output,
+                                           char *const *defines, size_t define_count) {
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
         !append(arguments, capacity, &n, toolchain->c_standard) ||
@@ -70,31 +71,32 @@ int vo4_linux_native_compile_command(const Vo4LinuxCToolchain *toolchain, char *
            append(arguments, capacity, &n, NULL);
 }
 
-Vo4LinuxCCommand vo4_linux_native_probe_command(const Vo4LinuxCToolchain *toolchain,
-                                                const char *output, const char *mode,
-                                                const char *object) {
-    Vo4LinuxCCommand command = {{(char *)toolchain->executable, "-r", "-o", (char *)output,
-                                 "-x", (char *)mode, (char *)object, "-x", "none", NULL}};
+Vo4LinuxClangCommand vo4_linux_clang_native_probe_command(const Vo4LinuxClangToolchain *toolchain,
+                                                          const char *output, const char *object) {
+    Vo4LinuxClangCommand command = {{(char *)toolchain->executable, "-fuse-ld=lld", "-r", "-o",
+                                     (char *)output, "-x", "none", (char *)object,
+                                     "-x", "none", NULL}};
     return command;
 }
 
-int vo4_linux_native_partial_command(const Vo4LinuxCToolchain *toolchain, char **arguments,
-                                     size_t capacity, const char *output, const char *mode,
-                                     const char *object, const char *anchor,
-                                     const Vo4LinuxNativeInput *inputs, size_t count) {
+int vo4_linux_clang_native_partial_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
+                                           size_t capacity, const char *output,
+                                           const char *object, const char *anchor,
+                                           const Vo4LinuxNativeInput *inputs, size_t count) {
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
+        !append(arguments, capacity, &n, "-fuse-ld=lld") ||
         !append(arguments, capacity, &n, "-r") ||
         !append(arguments, capacity, &n, "-o") ||
         !append(arguments, capacity, &n, output) ||
         !append(arguments, capacity, &n, "-x") ||
-        !append(arguments, capacity, &n, mode) ||
+        !append(arguments, capacity, &n, "none") ||
         !append(arguments, capacity, &n, object) ||
         !append(arguments, capacity, &n, "-x") ||
         !append(arguments, capacity, &n, "assembler") ||
         !append(arguments, capacity, &n, anchor) ||
         !append(arguments, capacity, &n, "-x") ||
-        !append(arguments, capacity, &n, mode))
+        !append(arguments, capacity, &n, "none"))
         return 0;
     for (size_t i = 0; i < count; ++i)
         if (!inputs[i].shared && !append(arguments, capacity, &n, inputs[i].path))
@@ -104,16 +106,17 @@ int vo4_linux_native_partial_command(const Vo4LinuxCToolchain *toolchain, char *
            append(arguments, capacity, &n, NULL);
 }
 
-int vo4_linux_native_final_command(const Vo4LinuxCToolchain *toolchain, char **arguments,
-                                   size_t capacity, const char *output, const char *mode,
-                                   const char *object, const char *witness, const char *shared_dir,
-                                   const Vo4LinuxNativeInput *inputs, size_t count) {
+int vo4_linux_clang_native_final_command(const Vo4LinuxClangToolchain *toolchain, char **arguments,
+                                         size_t capacity, const char *output,
+                                         const char *object, const char *witness, const char *shared_dir,
+                                         const Vo4LinuxNativeInput *inputs, size_t count) {
     size_t n = 0;
     if (!append(arguments, capacity, &n, toolchain->executable) ||
+        !append(arguments, capacity, &n, "-fuse-ld=lld") ||
         !append(arguments, capacity, &n, "-o") ||
         !append(arguments, capacity, &n, output) ||
         !append(arguments, capacity, &n, "-x") ||
-        !append(arguments, capacity, &n, mode) ||
+        !append(arguments, capacity, &n, "none") ||
         !append(arguments, capacity, &n, object) ||
         !append(arguments, capacity, &n, "-x") ||
         !append(arguments, capacity, &n, "assembler") ||
@@ -126,7 +129,7 @@ int vo4_linux_native_final_command(const Vo4LinuxCToolchain *toolchain, char **a
         if (!inputs[i].shared)
             continue;
         if (!append(arguments, capacity, &n, "-x") ||
-            !append(arguments, capacity, &n, inputs[i].link_option ? "none" : mode) ||
+            !append(arguments, capacity, &n, "none") ||
             !append(arguments, capacity, &n, inputs[i].link_option ? inputs[i].link_option : inputs[i].path))
             return 0;
     }

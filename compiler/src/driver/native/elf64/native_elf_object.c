@@ -43,7 +43,7 @@ int native_inspect_elf_object_for_machine(const unsigned char *data, size_t size
             if (runtime_check) {
                 fprintf(stderr, runtime_check == 2
                         ? "native symbol '%s' conflicts with generated code\n"
-                        : "native symbol '%s' conflicts with the bundled TCC runtime\n", name);
+                        : "native symbol '%s' conflicts with the Vo4 runtime\n", name);
                 return 0;
             }
             if (section_index >= count)

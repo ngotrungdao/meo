@@ -71,21 +71,20 @@ def build(llvm_root, destination):
             if package_metadata.is_file():
                 shutil.copy2(package_metadata, destination / package_metadata.name)
         os.replace(built, destination / "vo4c.exe")
-        legacy_backend = destination / "tcc"
-        if (legacy_backend / "tcc.exe").is_file():
-            shutil.rmtree(legacy_backend)
 
 
-def build_linux(tcc, output):
-    tcc = tcc.resolve()
+def build_linux(clang, output):
+    clang = Path(clang) if clang else shutil.which("clang")
+    if not clang:
+        raise RuntimeError("Clang is required to build the Linux compiler")
+    clang = Path(clang).resolve()
     output = output.parent.resolve() / output.name
-    if not tcc.is_file() or not os.access(tcc, os.X_OK):
-        raise RuntimeError(f"Linux TinyCC is not executable: {tcc}")
-    if output == tcc:
-        raise RuntimeError("Linux compiler output cannot replace TinyCC")
-    if any(output == directory or directory in output.parents
-           for directory in (ROOT / "dist", ROOT / "tiny")):
-        raise RuntimeError("Linux output must be outside the Windows dist and tiny directories")
+    if not clang.is_file() or not os.access(clang, os.X_OK):
+        raise RuntimeError(f"Linux Clang is not executable: {clang}")
+    if output == clang:
+        raise RuntimeError("Linux compiler output cannot replace Clang")
+    if output == ROOT / "dist" or ROOT / "dist" in output.parents:
+        raise RuntimeError("Linux output must be outside the Windows dist directory")
     if not output.parent.is_dir():
         raise RuntimeError(f"Output directory does not exist: {output.parent}")
     compiler = ROOT / "compiler" / "src"
@@ -98,7 +97,7 @@ def build_linux(tcc, output):
         ("host", "linux", "driver_linux_compile.c"),
         ("host", "linux", "driver_linux_temp.c"),
         ("host", "linux", "native_linux_headers.c"), ("host", "linux", "native_linux_validation.c"),
-        ("toolchain", "tcc_linux.c"), ("target", "linux.c"),
+        ("toolchain", "clang_linux.c"), ("target", "linux.c"),
         ("native", "archive", "native_archive.c"), ("native", "elf64", "native_elf_object.c"),
         ("native", "elf64", "native_linux_shared.c"), ("host", "linux", "native_linux_libraries.c"),
         ("native", "elf64", "native_linux_origin.c"), ("host", "linux", "native_linux_link.c"),
@@ -113,7 +112,7 @@ def build_linux(tcc, output):
                 ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
         built = Path(directory) / "vo4c"
-        command = [str(tcc), "-std=c99", "-Wall", "-o", str(built)]
+        command = [str(clang), "-fuse-ld=lld", "-std=c99", "-Wall", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
@@ -122,16 +121,18 @@ def build_linux(tcc, output):
         os.replace(built, output)
 
 
-def build_macos(tcc, output):
-    tcc = tcc.resolve()
+def build_macos(clang, output):
+    clang = Path(clang) if clang else shutil.which("clang")
+    if not clang:
+        raise RuntimeError("Clang is required to build the macOS compiler")
+    clang = Path(clang).resolve()
     output = output.parent.resolve() / output.name
-    if not tcc.is_file() or not os.access(tcc, os.X_OK):
-        raise RuntimeError(f"macOS TinyCC is not executable: {tcc}")
-    if output == tcc:
-        raise RuntimeError("macOS compiler output cannot replace TinyCC")
-    if any(output == directory or directory in output.parents
-           for directory in (ROOT / "dist", ROOT / "tiny")):
-        raise RuntimeError("macOS output must be outside the Windows dist and tiny directories")
+    if not clang.is_file() or not os.access(clang, os.X_OK):
+        raise RuntimeError(f"macOS Clang is not executable: {clang}")
+    if output == clang:
+        raise RuntimeError("macOS compiler output cannot replace Clang")
+    if output == ROOT / "dist" or ROOT / "dist" in output.parents:
+        raise RuntimeError("macOS output must be outside the Windows dist directory")
     if not output.parent.is_dir():
         raise RuntimeError(f"Output directory does not exist: {output.parent}")
     compiler = ROOT / "compiler" / "src"
@@ -139,7 +140,7 @@ def build_macos(tcc, output):
     units += [unit for group in ("core", "frontend", "sema", "codegen") for unit in sources(group)]
     units += [compiler.joinpath("driver", *parts) for parts in (
         ("common", "source_build.c"), ("common", "native_symbols.c"),
-        ("toolchain", "tcc_linux.c"), ("native", "elf64", "native_header_object.c"),
+        ("toolchain", "clang_linux.c"), ("native", "elf64", "native_header_object.c"),
         ("native", "macho64", "native_macho_dylib.c"),
         ("host", "macos", "native_macos_libraries.c"), ("host", "macos", "native_macos_image.c"),
         ("host", "macos", "package_macos.c"),
@@ -156,7 +157,7 @@ def build_macos(tcc, output):
     with tempfile.TemporaryDirectory(prefix="vo4-build-", dir="/tmp") as directory, \
             tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as stage:
         built = Path(directory) / "vo4c"
-        command = [str(tcc), "-std=c99", "-Wall", "-o", str(built)]
+        command = [str(clang), "-std=c99", "-Wall", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
@@ -171,13 +172,13 @@ if __name__ == "__main__":
     try:
         if sys.platform.startswith("linux") or sys.platform == "darwin":
             parser = argparse.ArgumentParser(description=__doc__)
-            parser.add_argument("--tcc", type=Path, required=True, help="Path to a separate TinyCC")
+            parser.add_argument("--clang", type=Path, help="Clang executable (default: clang from PATH)")
             parser.add_argument("--output", type=Path, required=True, help="Path for the compiler")
             args = parser.parse_args()
             if sys.platform == "darwin":
-                build_macos(args.tcc, args.output)
+                build_macos(args.clang, args.output)
             else:
-                build_linux(args.tcc, args.output)
+                build_linux(args.clang, args.output)
         else:
             parser = argparse.ArgumentParser(description=__doc__)
             parser.add_argument("--llvm-root", type=Path,

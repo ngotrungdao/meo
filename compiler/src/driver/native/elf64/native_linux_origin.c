@@ -339,7 +339,7 @@ int native_mark_linux_origins(const unsigned char *data, size_t size, NativeSymb
                                                  VO4_ELF_MACHINE);
 }
 
-/* TinyCC can retain symbol relocations even with DT_SYMBOLIC; verify their local definitions. */
+/* Verify local definitions rather than assuming DT_SYMBOLIC removes relocations. */
 static int symbolic_provider_value(const unsigned char *data, size_t size, uint64_t programs,
                                    unsigned stride, unsigned count, uint64_t hash_address,
                                    uint64_t symbols_address, uint64_t symbol_stride,

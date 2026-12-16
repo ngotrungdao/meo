@@ -1263,10 +1263,8 @@ destruction is allowed. A failed synchronization operation during destruction
 does not free the context. Invalid non-null pointers and native violations of
 these lifetime rules are not made safe by the ABI. Fatal errors during
 mandatory cleanup abort the process instead of returning an unsafe result.
-Linux TinyCC libraries use a per-library pthread key to select the active
-context; the key is released on library unload. Failure to clear a thread's
-active context during mandatory cleanup also aborts rather than leaving a
-dangling reference.
+Library runtimes use compiler thread-local storage to select the active
+context for each calling thread.
 
 Each successful build prints a new bundle directory containing
 `<package>.h` and `<package>.dll` on Windows, or `lib<package>.so` on Linux
@@ -1531,9 +1529,7 @@ export tables expose only the generated C interface, not symbols contributed by
 static providers. A shared provider cannot have the same loader name as the
 output library. A failed build leaves previously published bundles unchanged.
 
-On Linux, shared-object inspection uses the dynamic symbol and hash tables and accepts default symbol versions and indirect-function resolvers. It cannot prove the binary function's signature. Source and local package builds link sealed snapshots. For archive providers, they verify that each called function resolves to the inspected provider, including when startup or runtime code defines the same name. Shared providers follow the normal ELF dynamic-loader rules: search paths, interposition, and `LD_PRELOAD` can change the runtime library or function. Sealing protects the build, not the deployed library. Deploy shared objects under their SONAME, or their input basename when no SONAME is present; distinct shared inputs with the same dependency name are rejected. Provider mismatches for archives and unsupported ELF relocation formats, including RELR, fail the build; existing outputs are preserved. Standalone libraries require position-independent static providers and a backend supporting symbolic shared linking; references to definitions inside the resulting library bind locally rather than being interposed. Linux linking requires `memfd_create` sealing, `/proc/self/fd`, and a C backend supporting relocatable links and assembler input. GCC and TinyCC have been exercised for executables on x86-64 Ubuntu WSL2; provider-linked standalone libraries have been exercised with GCC.
-The tested Linux TinyCC 0.9.27 cannot compile the library runtime's thread-local
-storage; use GCC for Linux standalone libraries.
+On Linux, shared-object inspection uses the dynamic symbol and hash tables and accepts default symbol versions and indirect-function resolvers. It cannot prove the binary function's signature. Source and local package builds link sealed snapshots. For archive providers, they verify that each called function resolves to the inspected provider, including when startup or runtime code defines the same name. Shared providers follow the normal ELF dynamic-loader rules: search paths, interposition, and `LD_PRELOAD` can change the runtime library or function. Sealing protects the build, not the deployed library. Deploy shared objects under their SONAME, or their input basename when no SONAME is present; distinct shared inputs with the same dependency name are rejected. Provider mismatches for archives and unsupported ELF relocation formats, including RELR, fail the build; existing outputs are preserved. Standalone libraries require position-independent static providers and a backend supporting symbolic shared linking; references to definitions inside the resulting library bind locally rather than being interposed. Linux linking requires `memfd_create` sealing, `/proc/self/fd`, and a C backend supporting relocatable links and assembler input. Clang and GCC have been exercised for executables on x86-64 Ubuntu WSL2; provider-linked standalone libraries have been exercised with GCC and Clang.
 
 On experimental macOS source-file and application package builds, native libraries must be compatible
 host-architecture dylibs, including standard universal binaries, but not
@@ -1542,11 +1538,13 @@ packages use their manifests. Headers and
 exports are validated without loading the dylibs; re-exports are rejected.
 Executable builds use Clang/LLD, link protected snapshots, and
 verify native dependencies and chained imports. Deploy dylibs separately under
-their install names. TinyCC uses flat-namespace binding, so the runtime loader
-can select a different definition despite build-time checks. Direct struct
-by-value calls remain unsupported.
+their install names. Direct struct by-value calls remain unsupported.
 
-Windows with the bundled Clang/LLD toolchain is the primary supported target. Experimental Linux and macOS workflows still use TinyCC. Other targets, including iOS, require their own toolchains and ABI validation. Broader native linking, platform and asynchronous rules remain as described in the FFI design.
+Windows with the bundled Clang/LLD toolchain is the primary supported target.
+Linux and macOS use Clang/LLVM production backends, with platform validation
+continuing. Other targets, including iOS, require their own toolchains and ABI
+validation. Broader native linking, platform and asynchronous rules remain as
+described in the FFI design.
 
 ## Enums and switch
 

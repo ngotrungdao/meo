@@ -11,9 +11,9 @@ These are non-negotiable V1 requirements. They take precedence over any conflict
 
 | Decision | Required design |
 |---|---|
-| Compiler backend | **Tiny C Compiler (TCC)**. Translate the source language into C, then compile/link with TCC. |
+| Compiler backend | **Clang/LLVM**. Translate the source language into C, then compile/link with the target toolchain. |
 | Generated code | Portable C99 where practical; use the runtime for checked operations and platform-specific functionality. |
-| Development and release | Bundle TCC and use it for both development and production. No mandatory LLVM toolchain. |
+| Development and release | Use Clang/LLVM for development and production; target SDK and linker requirements remain platform-specific. |
 | Strong pointers | Function-local declarations and **class static strong properties only** may hold strong pointers. Each root has one permanent owner, tied respectively to its lexical scope or isolate lifetime. |
 | Instance object properties | **Weak or embedded only.** Instance objects cannot hold strong class-object references. Primitive and other allowed value properties are ordinary values, not pointers. |
 | Class static object properties | A static strong property is an isolate-owned root, initialized from a fresh constructor and destroyed at isolate shutdown. Static roots cannot be reassigned, transferred, or declared as top-level globals. |
@@ -26,10 +26,10 @@ These are non-negotiable V1 requirements. They take precedence over any conflict
 ### 0.1 Original design history and precedence
 
 - March/September discussions established exactly one owning strong pointer, non-owning weak pointers, automatic destruction at scope exit, and liveness metadata surviving only as necessary for weak pointers.
-- December 2–3 discussions explicitly selected translating to C and compiling/running with Tiny C Compiler, including release distribution. Earlier exploration included arenas, ARC, ORC and tracing GC; these are not the final object ownership model.
+- December 2–3 discussions originally selected translating to C and compiling/running with Tiny C Compiler. The later explicit approval to replace TCC supersedes that backend choice; Clang/LLVM is the current compiler backend. Earlier exploration included arenas, ARC, ORC and tracing GC; these are not the final object ownership model.
 - December 5 discussions established function-owned roots, weak class object properties, and parent-owned embedded properties. The designer explicitly stated “only function can create strong pointers, class properties can only by weak pointers” and subsequently clarified that embedded properties may be weakly referenced but cannot be transferred. Dynamic embedding unified parent-owned object collections with the ownership tree.
 - Later discussions refined automatic cleanup, control blocks, closures, isolates, tasks, type system, native interoperability, and runtime verification. Those refinements must preserve the original model.
-- December 8 correction reiterates TCC, function-owned roots, and weak + embedded instance properties. A later explicit designer approval adds one narrow exception: class static strong properties may be isolate-owned roots, but top-level strong globals remain prohibited. This approval supersedes the earlier prohibition on static strong roots without changing instance-property or ownership-transfer rules.
+- December 8 correction reiterated TCC, function-owned roots, and weak + embedded instance properties. Later directions superseded the backend choice and added one narrow exception: class static strong properties may be isolate-owned roots, but top-level strong globals remain prohibited. This approval supersedes the earlier prohibition on static strong roots without changing instance-property or ownership-transfer rules.
 
 If any other historical rule conflicts with this section, this section wins; do not silently invent a new mechanism to resolve a conflict.
 
@@ -45,7 +45,7 @@ If any other historical rule conflicts with this section, this section wins; do 
 
 ## 2. Initial language design and syntax
 
-The language is a statically typed, Dart-like, native-compiled language that translates to C and uses TCC. It combines function-scoped single ownership, dynamic embedding, weak object references, unmanaged value structs, isolates and stackful coroutines. Ordinary functions can suspend without async coloring. Explicit async blocks launch tasks. No user destructors or ownership transfer.
+The language is a statically typed, Dart-like, native-compiled language that translates to C and uses Clang/LLVM. It combines function-scoped single ownership, dynamic embedding, weak object references, unmanaged value structs, isolates and stackful coroutines. Ordinary functions can suspend without async coloring. Explicit async blocks launch tasks. No user destructors or ownership transfer.
 
 ```dart
 class Person {
@@ -176,9 +176,9 @@ See [14. Runtime memory and verification](../implementation/runtime.md#14-runtim
 
 See [15. Compiler, runtime and tooling decisions](../implementation/compiler.md#15-compiler-runtime-and-tooling-decisions).
 
-### 15.1 Required compiler backend: TCC, not LLVM
+### 15.1 Current compiler backend: Clang/LLVM
 
-See [15.1 Required compiler backend: TCC, not LLVM](../implementation/compiler.md#151-required-compiler-backend-tcc-not-llvm).
+See [15.1 Current compiler backend: Clang/LLVM](../implementation/compiler.md#151-current-compiler-backend-clangllvm).
 
 ### 15.2 Runtime and developer tools
 
@@ -227,7 +227,7 @@ This register maps the available numbered design-rule families to the substantiv
 
 | Earlier idea | Active V1 decision |
 |---|---|
-| LLVM backend from previous draft | TCC with C generation for development and release |
+| Earlier TCC backend decision | Clang/LLVM with C generation for development and release |
 | Mandatory C++/LLVM runtime toolchain | Small native runtime behind C-compatible interfaces; initial compiler direction C |
 | ARC, ORC, tracing GC or BDWGC object management | Single logical ownership and deterministic cleanup; weak metadata counts only |
 | Strong static/global roots | Strong declarations only inside functions |
@@ -245,7 +245,7 @@ This register maps the available numbered design-rule families to the substantiv
 
 Before adding any feature or submitting a change, confirm:
 
-- [ ] The source-to-C-to-TCC pipeline is preserved; TCC is used in debug/development and release.
+- [ ] The source-to-C-to-Clang/LLVM pipeline is preserved in development and release.
 - [ ] Strong declarations are function-local except for approved class static roots; no top-level strong globals, strong instance fields, strong parameters or strong returns. Static roots are fresh, permanent, isolate-local, and cleaned up at shutdown.
 - [ ] Object properties are weak or embedded; embedded objects are never transferred or exposed as owning pointers.
 - [ ] Every allocation has a known owner/cleanup path, including allocation failure, exception, cancellation and isolate shutdown.
@@ -256,4 +256,4 @@ Before adding any feature or submitting a change, confirm:
 - [ ] Release safety checks are preserved unless proven redundant.
 - [ ] Tests cover cleanup, lifetime, failure paths and memory accounting; no unsupported claim of leak freedom.
 
-The central design principle remains: **functions own root objects; embedded properties own children; weak pointers connect objects; TCC compiles the generated C.**
+The central design principle remains: **functions own root objects; embedded properties own children; weak pointers connect objects; Clang/LLVM compiles the generated C.**

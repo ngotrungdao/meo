@@ -15,11 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--asan", action="store_true", help="Build the package native probe with AddressSanitizer")
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
-    env = dict(os.environ, VO4_TCC=str(tcc))
+    compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
+    env = dict(os.environ, VO4_CLANG=str(clang))
     with tempfile.TemporaryDirectory(prefix="vo4-linux-package-") as directory:
         root = Path(directory)
         temporary = root / "temp"
@@ -27,7 +28,7 @@ def main():
         env["TMPDIR"] = str(temporary)
         compile_probe = root / "package-compile-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
-        subprocess.run([str(tcc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
+        subprocess.run([str(cc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
                         "-I", str(ROOT / "compiler" / "src" / "driver"),
                         "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(compile_probe),
                         str(ROOT / "tests" / "fixtures" / "package_compile_probe.c")], check=True)
@@ -36,7 +37,7 @@ def main():
                 "cannot finish temporary declaration file" not in result.stderr):
             raise RuntimeError(f"Package compilation cleanup probe failed: {result.stderr}")
         path_probe = root / "package-path-probe"
-        subprocess.run([str(tcc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
+        subprocess.run([str(cc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
                         "-I", str(ROOT / "compiler" / "src" / "driver"),
                         "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(path_probe),
                         str(ROOT / "tests" / "fixtures" / "package_path_probe.c")], check=True)
@@ -94,8 +95,8 @@ def main():
         if exe.read_bytes() != original:
             raise RuntimeError("Failed package build replaced the executable")
         write("app/src/app/main.vo4", app_source)
-        broken_env = dict(env, VO4_TCC=str(root / "missing-tcc"))
-        run("app", "build", status=1, contains="could not start TinyCC", environment=broken_env)
+        broken_env = dict(env, VO4_CLANG=str(root / "missing-clang"))
+        run("app", "build", status=1, contains="could not start Clang", environment=broken_env)
         if exe.read_bytes() != original:
             raise RuntimeError("Backend failure replaced the executable")
         invalid_directory = os.fsencode(root / "app" / "src") + b"/bad-\xff"
@@ -195,7 +196,7 @@ def main():
         def archive(package, name, code):
             write(f"{package}/{name}.c", code)
             directory = root / package
-            subprocess.run([str(tcc), "-std=c99", "-c", "-o", str(directory / f"{name}.o"),
+            subprocess.run([str(cc), "-std=c99", "-c", "-o", str(directory / f"{name}.o"),
                             str(directory / f"{name}.c")], check=True, capture_output=True, timeout=60)
             subprocess.run(["ar", "rcs", str(directory / f"{name}.a"), str(directory / f"{name}.o")],
                            check=True, capture_output=True, timeout=60)
@@ -226,7 +227,7 @@ def main():
         (root / "nativecommon" / "lib.a").write_bytes((root / "nativecommon" / "common.a").read_bytes())
         probe = root / "package-native-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
-        subprocess.run([str(tcc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
+        subprocess.run([str(cc), "-std=c99", *flags, "-I", str(ROOT / "compiler" / "include"),
                         "-I", str(ROOT / "compiler" / "src" / "driver"),
                         "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
                         str(ROOT / "tests" / "fixtures" / "linux_package_native_probe.c")],
@@ -281,7 +282,7 @@ def main():
         shared_source, shared_library = root / "nativeapp" / "provider.c", root / "nativeapp" / "provider.so"
         shared_source.write_text("#include <stdint.h>\nint64_t add(int64_t a,int64_t b) { return a+b; }\n",
                                  encoding="utf-8")
-        subprocess.run([str(tcc), "-shared", "-o", str(shared_library), str(shared_source)],
+        subprocess.run([str(cc), "-shared", "-o", str(shared_library), str(shared_source)],
                        check=True, capture_output=True, timeout=60)
         write("nativeapp/vo4.toml", native_app + "[native]\nlibraries = ['provider.so']\n")
         run("nativeapp", "build", environment=native_env)
@@ -297,7 +298,7 @@ def main():
                                 "  if [ \"$arg\" = -r ]; then echo forced-link-failure >&2; exit 1; fi\n"
                                 "done\nexec \"$VO4_REAL_BACKEND\" \"$@\"\n", encoding="utf-8")
         fail_backend.chmod(0o700)
-        failing_env = dict(native_env, VO4_TCC=str(fail_backend), VO4_REAL_BACKEND=str(tcc))
+        failing_env = dict(native_env, VO4_CLANG=str(fail_backend), VO4_REAL_BACKEND=str(clang))
         run("nativeapp", "build", status=1, contains="forced-link-failure", environment=failing_env)
         if native_exe.read_bytes() != original_native or list(native_tmp.iterdir()):
             raise RuntimeError("Failed package native link did not preserve output and clean up")
@@ -340,7 +341,7 @@ def main():
         output(unicode_exe, "42\n")
         print(f"PASS Linux package graphs, native linking, and {attempts} path allocation failures")
         subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "library_package_tests.py"),
-                        "--compiler", str(compiler), "--tcc", str(tcc)], check=True)
+                        "--compiler", str(compiler), "--cc", str(cc), "--clang", str(clang)], check=True)
 
 
 if __name__ == "__main__":

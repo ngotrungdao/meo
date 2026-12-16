@@ -33,8 +33,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install Clang and LLD
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
       - name: Build Linux compiler
-        run: python3 scripts/build.py --tcc /usr/bin/gcc --output "$RUNNER_TEMP/vo4c"
+        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
       - name: Probe NDK cross compilation
         run: |
           python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/vo4c" \
@@ -76,7 +80,7 @@ jobs:
             --adb "$adb" --serial emulator-5554
           cp -R examples/95_stock_library "$RUNNER_TEMP/stock-x86"
           stock_bundle="$(cd "$RUNNER_TEMP/stock-x86" && \
-            VO4_TCC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" \
+            VO4_CLANG="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang" \
             "$RUNNER_TEMP/vo4c" build --target android-x86_64)"
           python3 tests/harness/run_android_sandbox_probe.py --stock-library-bundle "$stock_bundle" \
             --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \
@@ -89,7 +93,7 @@ jobs:
                 --adb "$adb" --serial emulator-5554 --abi arm64-v8a
               cp -R examples/95_stock_library "$RUNNER_TEMP/stock-arm64"
               stock_bundle="$(cd "$RUNNER_TEMP/stock-arm64" && \
-                VO4_TCC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" \
+                VO4_CLANG="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" \
                 "$RUNNER_TEMP/vo4c" build --target android-arm64)"
               python3 tests/harness/run_android_sandbox_probe.py --stock-library-bundle "$stock_bundle" \
                 --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME" \

@@ -15,12 +15,15 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for the external consumer")
+    parser.add_argument("--clang", type=Path, help="Clang backend used by non-Windows compiler drivers")
     args = parser.parse_args()
-    compiler, backend = args.compiler.resolve(), args.tcc.resolve()
+    compiler, backend = args.compiler.resolve(), args.cc.resolve()
     environment = dict(os.environ)
     if os.name != "nt":
-        environment["VO4_TCC"] = str(backend)
+        if not args.clang:
+            parser.error("--clang is required on non-Windows hosts")
+        environment["VO4_CLANG"] = str(args.clang.resolve())
     with tempfile.TemporaryDirectory(prefix="vo4-stock-example-") as directory:
         root = Path(directory)
         package = root / "stock"

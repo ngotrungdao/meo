@@ -17,10 +17,11 @@ FIXTURES = ROOT / "tests" / "fixtures"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
-    env = dict(os.environ, VO4_TCC=str(tcc))
+    compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
+    env = dict(os.environ, VO4_CLANG=str(clang))
     env.pop("VO4_PROCESS_FAULT", None)
     with tempfile.TemporaryDirectory(prefix="vo4-linux-process-") as directory:
         root = Path(directory)
@@ -143,7 +144,7 @@ void main() {
 """)
         run([compiler, "--emit-c", source, generated])
         probe = root / "probe"
-        run([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
              "-I", root, "-I", FIXTURES, "-o", probe, FIXTURES / "linux_process_probe.c", "-lm"])
         run([probe, 0], expected="0\n")
         for fault, expected in (("pipe1", f"pipe\n{errno.EMFILE}\n"), ("pipe2", f"pipe\n{errno.EMFILE}\n"),
@@ -176,7 +177,7 @@ void main() {
 }
 """)
         run([compiler, "--emit-c", source, generated])
-        run([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
              "-I", root, "-I", FIXTURES, "-o", probe, FIXTURES / "linux_process_probe.c", "-lm"])
         for fault, expected in (("write-zero", f"write\n{errno.EIO}\n"), ("write-again", "0\n"),
                                 ("write-interrupted", "1\n")):
@@ -195,7 +196,7 @@ void main() {
 }
 """)
         run([compiler, "--emit-c", source, generated])
-        run([tcc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
              "-I", root, "-I", FIXTURES, "-o", probe, FIXTURES / "linux_process_probe.c", "-lm"])
         saw_live_child_failure = False
         for failure in range(1, 128):

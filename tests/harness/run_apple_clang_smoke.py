@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and execute Vo4-generated C with a native C backend.
+"""Compile and execute Vo4-generated C with a native Clang backend.
 
 Generate the input on a supported Vo4 host using --emit-c and
 tests/fixtures/apple_ffi_smoke.h. A macOS run tests only the current host
@@ -28,15 +28,15 @@ def run(command, cwd):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--generated-c", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--reference-cc", type=Path,
                         help="Also test struct calls across this independent C compiler")
     args = parser.parse_args()
-    generated, compiler = args.generated_c.resolve(), args.tcc.resolve()
+    generated, compiler = args.generated_c.resolve(), args.cc.resolve()
     if not generated.is_file() or not compiler.is_file():
         parser.error("generated C and compiler must be existing files")
 
-    with tempfile.TemporaryDirectory(prefix="vo4-apple-tcc-smoke-") as directory:
+    with tempfile.TemporaryDirectory(prefix="vo4-apple-clang-smoke-") as directory:
         root = Path(directory)
         executable = root / ("probe.exe" if platform.system() == "Windows" else "probe")
         run([compiler, "-std=c99", "-I", FIXTURES, generated,

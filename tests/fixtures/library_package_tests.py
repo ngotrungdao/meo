@@ -75,13 +75,18 @@ def elf_exports(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for external consumer probes")
+    parser.add_argument("--clang", type=Path)
     args = parser.parse_args()
-    compiler, backend = args.compiler.resolve(), args.tcc.resolve()
+    compiler = args.compiler.resolve()
+    backend = args.cc.resolve()
     windows = os.name == "nt"
     env = dict(os.environ)
     if not windows:
-        env["VO4_TCC"] = str(backend)
+        if not args.clang:
+            parser.error("--clang is required on Linux")
+        clang = args.clang.resolve()
+        env["VO4_CLANG"] = str(clang)
     with tempfile.TemporaryDirectory(prefix="vo4-library-package-") as directory:
         root = Path(directory)
         temporary = root / "temp"
@@ -297,10 +302,10 @@ int main(void) {
             shutil.copyfile(compiler, broken_compiler)
         else:
             broken_compiler = compiler
-            env["VO4_TCC"] = str(root / "missing-backend")
+            env["VO4_CLANG"] = str(root / "missing-backend")
         result = run([broken_compiler, "build"], cwd=first, expect=1)
         if not windows:
-            env["VO4_TCC"] = str(backend)
+            env["VO4_CLANG"] = str(clang)
         if "previous bundles preserved" not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
             raise RuntimeError("Backend failure did not preserve the previous library bundle")
         if list(temporary.iterdir()):
@@ -310,7 +315,7 @@ int main(void) {
             malformed.write_text(f'''#!{sys.executable}
 import pathlib, struct, subprocess, sys
 args = sys.argv[1:]
-status = subprocess.call([{str(backend)!r}, *args])
+status = subprocess.call([{str(clang)!r}, *args])
 if status:
     sys.exit(status)
 path = pathlib.Path(args[args.index("-o") + 1])
@@ -329,9 +334,9 @@ for index in range(count):
 sys.exit(1)
 ''', encoding="utf-8")
             malformed.chmod(0o755)
-            env["VO4_TCC"] = str(malformed)
+            env["VO4_CLANG"] = str(malformed)
             result = run([compiler, "build"], cwd=first, expect=1)
-            env["VO4_TCC"] = str(backend)
+            env["VO4_CLANG"] = str(clang)
             if "cannot isolate shared library symbols" not in result.stderr or (
                     library.read_bytes(), header.read_bytes()) != original:
                 raise RuntimeError("Malformed backend output was published or replaced an earlier bundle")
@@ -452,18 +457,18 @@ sys.exit(1)
             warning_backend.write_text(
                 "#!/usr/bin/env python3\nimport subprocess, sys\n"
                 "args = [x for x in sys.argv[1:] if x != '-Wl,-z,defs']\n"
-                f"result = subprocess.run([{str(backend)!r}, *args], close_fds=False)\n"
+                f"result = subprocess.run([{str(clang)!r}, *args], close_fds=False)\n"
                 "if '-nostdlib' in args and result.returncode == 0:\n"
-                "    print(\"tcc: warning: undefined dynamic symbol 'test_missing'\", file=sys.stderr)\n"
+                "    print(\"clang: warning: undefined dynamic symbol 'test_missing'\", file=sys.stderr)\n"
                 "sys.exit(result.returncode)\n", encoding="utf-8")
             warning_backend.chmod(0o755)
             manifest.write_text(native_manifest + "libraries = ['native/provider.a']\n", encoding="utf-8")
-            saved_backend = env["VO4_TCC"]
-            env["VO4_TCC"] = str(warning_backend)
+            saved_backend = env["VO4_CLANG"]
+            env["VO4_CLANG"] = str(warning_backend)
             try:
                 result = run([compiler, "build"], cwd=first, expect=1)
             finally:
-                env["VO4_TCC"] = saved_backend
+                env["VO4_CLANG"] = saved_backend
             if ("undefined dynamic symbol" not in result.stderr or
                 "could not verify native shared-library dependencies" not in result.stderr):
                 raise RuntimeError(f"Unresolved linker warning was not rejected: {result.stderr}")

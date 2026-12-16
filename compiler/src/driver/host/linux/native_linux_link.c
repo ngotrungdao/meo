@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
 #include "native_linux_link.h"
-#include "../../toolchain/tcc_linux.h"
+#include "../../toolchain/clang_linux.h"
 #include "../../target/target.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -198,7 +198,7 @@ static int random_marker(unsigned char marker[32]) {
     return 1;
 }
 
-static int shared_link_needs_strict_probe(const Vo4LinuxCToolchain *toolchain,
+static int shared_link_needs_strict_probe(const Vo4LinuxClangToolchain *toolchain,
                                           const char *output, const char *diagnostics) {
     static const char source[] =
         "extern void vo4_strict_link_probe_missing(void);\n"
@@ -208,7 +208,8 @@ static int shared_link_needs_strict_probe(const Vo4LinuxCToolchain *toolchain,
         return -1;
     char path[48];
     snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
-    char *arguments[] = {(char *)toolchain->executable, "-shared", "-fPIC", "-Wl,-z,defs",
+    char *arguments[] = {(char *)toolchain->executable, "-fuse-ld=lld",
+                         "-shared", "-fPIC", "-Wl,-z,defs",
                          "-x", "c", path, "-o", (char *)output, NULL};
     int result = run_backend(arguments, &fd, 1, NULL, diagnostics);
     if (!close_fd(&fd))
@@ -227,8 +228,9 @@ static int shared_link_needs_strict_probe(const Vo4LinuxCToolchain *toolchain,
             }
         free(data);
         if (!found) {
-            char *fallback[] = {(char *)toolchain->executable, "-shared", "-fPIC",
-                                "-x", "c", path, "-o", (char *)output, NULL};
+            char *fallback[] = {(char *)toolchain->executable, "-fuse-ld=lld",
+                                "-shared", "-fPIC", "-x", "c", path,
+                                "-o", (char *)output, NULL};
             /* The descriptor is needed again when the backend rejects -z defs. */
             fd = vo4_seal_linux_buffer((const unsigned char *)source, sizeof(source) - 1);
             if (fd < 0)
@@ -251,7 +253,7 @@ static int shared_link_needs_strict_probe(const Vo4LinuxCToolchain *toolchain,
 
 static int link_linux_native(const char *source, const char *output, FILE *symbol_file,
                              const LinuxNativeSnapshots *snapshots, const char *soname) {
-    Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
     const Vo4Target *target = vo4_current_target();
     if (!target->mark_static_providers || !target->verify_static_providers ||
         !target->verify_dynamic_dependencies || !target->write_provider_assembly) {
@@ -368,8 +370,8 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         defines[define_count] = malloc(length + strlen(prefix) + 48);
         if (!defines[define_count])
             goto cleanup;
-        if (!vo4_linux_native_builtin_define(defines[define_count], length + strlen(prefix) + 48,
-                                              symbol->name, prefix, index)) {
+        if (!vo4_linux_clang_native_builtin_define(defines[define_count], length + strlen(prefix) + 48,
+                                                    symbol->name, prefix, index)) {
             fputs("could not construct native builtin option\n", stderr);
             free(defines[define_count]);
             defines[define_count] = NULL;
@@ -377,8 +379,8 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         }
         ++define_count;
     }
-    if (!vo4_linux_native_compile_command(&toolchain, compile, symbol_count + 10, source, object,
-                                           defines, define_count)) {
+    if (!vo4_linux_clang_native_compile_command(&toolchain, compile, symbol_count + 10, source, object,
+                                                 defines, define_count)) {
         fputs("could not construct native compilation command\n", stderr);
         goto cleanup;
     }
@@ -400,21 +402,11 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         goto cleanup;
     char generated_path[48];
     snprintf(generated_path, sizeof(generated_path), "/proc/self/fd/%d", generated_fd);
-    const char *mode = "binary";
-    Vo4LinuxCCommand check = vo4_linux_native_probe_command(&toolchain, probe, mode, generated_path);
-    int mode_result = run_backend(check.arguments, &generated_fd, 1, NULL, diagnostics);
-    if (mode_result < 0)
+    Vo4LinuxClangCommand check = vo4_linux_clang_native_probe_command(&toolchain, probe, generated_path);
+    if (run_backend(check.arguments, &generated_fd, 1, NULL, diagnostics) != 1) {
+        report_file(diagnostics);
+        fputs("Clang cannot link sealed object files\n", stderr);
         goto cleanup;
-    if (!mode_result) {
-        if (!remove_file(probe))
-            goto cleanup;
-        mode = "none";
-        check = vo4_linux_native_probe_command(&toolchain, probe, mode, generated_path);
-        if (run_backend(check.arguments, &generated_fd, 1, NULL, NULL) != 1) {
-            report_file(diagnostics);
-            fputs("native backend cannot link sealed object files\n", stderr);
-            goto cleanup;
-        }
     }
     anchor_fd = make_assembly(target, symbols, prefix, marker, 0, 0);
     if (anchor_fd < 0)
@@ -451,8 +443,8 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         native_inputs[i].shared = kinds[i] == VO4_LINUX_NATIVE_SHARED;
     }
     size_t argument_capacity = library_count * 3 + 26;
-    if (!vo4_linux_native_partial_command(&toolchain, arguments, argument_capacity, partial, mode,
-                                          generated_path, anchor_path, native_inputs, library_count)) {
+    if (!vo4_linux_clang_native_partial_command(&toolchain, arguments, argument_capacity, partial,
+                                                generated_path, anchor_path, native_inputs, library_count)) {
         fputs("could not construct native partial-link command\n", stderr);
         goto cleanup;
     }
@@ -493,7 +485,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
             goto cleanup;
         }
         /* -l: records the basename while the private symlink targets the sealed fd. */
-        if (!vo4_linux_native_shared_option(shared_options[i], length + 4, name)) {
+        if (!vo4_linux_clang_native_shared_option(shared_options[i], length + 4, name)) {
             fputs("could not construct native shared-library option\n", stderr);
             goto cleanup;
         }
@@ -513,8 +505,9 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         if (needs_strict_probe < 0)
             goto cleanup;
     }
-    if (!vo4_linux_native_final_command(&toolchain, arguments, argument_capacity, output, mode,
-                                        marked_path, witness_path, shared_dir, native_inputs, library_count)) {
+    if (!vo4_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, output,
+                                              marked_path, witness_path, shared_dir,
+                                              native_inputs, library_count)) {
         fputs("could not construct native final-link command\n", stderr);
         goto cleanup;
     }
@@ -566,8 +559,9 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         char strict_path[48], strict_library_path[48];
         snprintf(strict_path, sizeof(strict_path), "/proc/self/fd/%d", strict_fd);
         snprintf(strict_library_path, sizeof(strict_library_path), "/proc/self/fd/%d", strict_library_fd);
-        if (!vo4_linux_native_final_command(&toolchain, arguments, argument_capacity, probe, mode,
-                                           marked_path, strict_path, shared_dir, native_inputs, library_count)) {
+        if (!vo4_linux_clang_native_final_command(&toolchain, arguments, argument_capacity, probe,
+                                                  marked_path, strict_path, shared_dir,
+                                                  native_inputs, library_count)) {
             fputs("could not construct strict native dependency check\n", stderr);
             goto cleanup;
         }
@@ -579,7 +573,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
             goto cleanup;
         }
         arguments[count++] = "-x";
-        arguments[count++] = (char *)mode;
+        arguments[count++] = "none";
         arguments[count++] = strict_library_path;
         arguments[count++] = "-x";
         arguments[count++] = "none";

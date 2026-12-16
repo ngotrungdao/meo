@@ -1,19 +1,17 @@
 # Platform support
 
-Experimental Linux ARM64 builds have been exercised with GCC under QEMU
-user-mode emulation and with GCC and TinyCC on a native ARM64 CI runner,
-including source and package builds, ARM64 static and shared providers, loader
-interposition, and injected cleanup failures. Linux source
-and package builds can select `--target linux-x86_64` or `--target linux-arm64`;
-the default is the compiler's build architecture. A matching backend and
-target sysroot are the user's responsibility. See the
+Linux source and package builds use Clang/LLD, including native-library
+validation and linking. Linux source and package builds can select
+`--target linux-x86_64` or `--target linux-arm64`; the default is the
+compiler's build architecture. A matching Clang toolchain and target sysroot
+are the user's responsibility. See the
 [ARM64 test command](../../README.md#experimental-linux-source-builds).
 
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
-The LLVM migration is in progress. Windows native-header object inspection can
-recognize x86-64 COFF declarations as well as the current TinyCC ELF objects.
+Windows native-header object inspection can
+recognize x86-64 COFF declarations as well as legacy ELF objects.
 The Windows build script compiles Vo4 itself with a supplied LLVM/MinGW
 bundle. Windows source, application-package, and library-package builds use
 Clang, including packages with non-ASCII names, with supported COFF archives
@@ -64,33 +62,34 @@ It protects ordinary source and application package executable staging and
 Clang native snapshots. COMDAT provider sections are currently rejected by the
 marker.
 
-## macOS TinyCC feasibility probe
+## Experimental macOS Clang backend
 
-The manually dispatched macOS TinyCC feasibility workflow builds TinyCC and
-the experimental source-file compiler on Apple Silicon and Intel runners. It
-tests source builds, module loading, output preservation and allocation-failure
-cleanup, validates emitted C against native headers, then runs interoperability
-probes. The driver accepts `--emit-c`, `--c-header`, `--native-lib`, source
-files, local application package builds, and the weak-collection feature flags. Source-file native builds require
-matching headers and explicit dylib providers; `--emit-c` validates supplied
-headers and, when provided, libraries without linking. Application packages use
-manifest-declared native inputs and local source dependencies; standalone library
-package outputs are not yet supported.
-Filesystem and process support are not established. Set `VO4_TCC` to the
-backend path, or put `tcc` on `PATH`. Build a separate compiler with:
+The experimental macOS source-file and application-package driver uses Clang.
+It accepts `--emit-c`, `--c-header`, `--native-lib`, source files, local
+application package builds, and the weak-collection feature flags. Native
+source builds require matching headers and explicit dylib providers;
+`--emit-c` validates supplied headers and, when provided, libraries without
+linking. Application packages use manifest-declared native inputs and local
+source dependencies; standalone library package outputs are not yet supported.
+Filesystem and process support are not established. Set `VO4_CLANG` to the
+backend path, or put `clang` on `PATH`. Build with:
 
 ```sh
-python3 scripts/build.py --tcc /path/to/tcc --output /path/to/vo4c
+python3 scripts/build.py --clang /usr/bin/clang --output /path/to/vo4c
 ```
 
-The driver stages backend output under a safe fixed-prefix `/tmp` directory:
-the tested TinyCC invokes its macOS signing command through a shell without
-quoting the output path. It validates the resulting native Mach-O and copies
-it to a staged destination before publishing it. The source loader and temporary stream helpers
-are reused from the POSIX-compatible Linux implementation. Neither this driver
-nor the C-only probes establish Apple SDK or iOS support.
+The driver stages backend output under a safe fixed-prefix `/tmp` directory,
+validates the resulting native Mach-O, and publishes it only after validation.
+Inspected dylib snapshots are passed to Clang through inherited `/dev/fd`
+descriptors; the linked image's dependencies and chained imports are checked
+before publication. The source loader and temporary stream helpers are reused
+from the POSIX-compatible Linux implementation. A macOS Clang CI matrix has
+been added; Apple SDK or iOS support is not established by this driver.
 
-On macOS 15 Apple Silicon and Intel runners, TinyCC built and ran generated
+### Historical TinyCC interoperability findings
+
+The following observations describe earlier TinyCC experiments, not the
+current production backend. On macOS 15 Apple Silicon and Intel runners, TinyCC built and ran generated
 Vo4 C with a scalar provider, and its self-compiled C struct probe passed.
 Apple Clang's self-compiled struct probe also passed. Cross-compiler tests
 failed at object linking in both directions: Apple's linker rejected the
@@ -108,9 +107,10 @@ interop, general shared-library compatibility, or Apple ABI compatibility. The
 initial workflow dispatch was cancelled because its `macos-14` runner was
 no longer supported.
 
-The [iOS SDK probe](../../tests/harness/run_ios_sdk_probe.py) cross-builds an
-ARM64 iOS reference library with Apple Clang and checks its Mach-O platform
-metadata. On an Apple Silicon Mac with Xcode 27.2 and iOS SDK 27.2, the tested
+The historical iOS SDK experiment cross-built an ARM64 reference library with
+Apple Clang and checked its Mach-O platform metadata. Its temporary probe has
+been removed; the findings are retained here. On an Apple Silicon Mac with
+Xcode 27.2 and iOS SDK 27.2, the tested
 TinyCC rejects `-target`, `-isysroot` and `--sysroot`, produces macOS images,
 and emits ELF objects that Apple's iOS linker rejects. Apple Clang compiled and
 linked generated Vo4 C as an iOS ARM64 executable; TinyCC failed to compile it with iOS-only headers,
@@ -142,12 +142,10 @@ toolchain; the tested upstream distribution did not include iOS sanitizer
 runtimes. It did not change Vo4's default backend. Apple SDK and signing
 requirements are separate from whether Vo4 bundles its C compiler.
 
-Header validation checks declarations, types, scoped
-struct layout, external linkage, fixed arity, and the generated C using the
-selected native TinyCC. Its compile-only ELF object uses the macOS symbol prefix
-and host architecture; it is not linked with Apple Mach-O objects. Manual
-linking is outside the driver's provider checks and leaves library selection
-and deployment to the user. The driver checks host-architecture macOS
+Header validation checks declarations, types, scoped struct layout, external
+linkage, fixed arity, and generated C using Clang. Manual linking is outside
+the driver's provider checks and leaves library selection and deployment to
+the user. The driver checks host-architecture macOS
 dylibs without loading them, rejects re-exported dylibs, and requires one
 externally exported code definition for each declared function. Standard
 universal dylibs are supported when they have one compatible host slice; the
@@ -156,9 +154,9 @@ supported.
 
 For executable builds, the driver links unlinked, private shared-memory
 snapshots of the inspected inputs and checks the resulting Mach-O dependencies
-and actual chained imports before publishing the executable. This requires the
-Vo4 snapshot-input patch applied by `scripts/build_tinycc.py`; an unpatched
-TinyCC cannot perform these builds. Distinct libraries with the same install
+and actual chained imports before publishing the executable. Clang receives
+the private snapshots through inherited file descriptors rather than temporary
+named dylibs. Distinct libraries with the same install
 name and the system runtime install name are rejected. Deploy the original
 dylibs separately using their install names. The inspected TinyCC source at revision
 `6b8bc7fc03fc49d4bbf85bf675b17a3eba4ff634` emits flat-namespace bindings for
@@ -167,9 +165,9 @@ guarantee the function selected by the runtime loader. Its dylib reader also
 follows re-exports; an untrusted input must be validated before handing it to
 that reader. The snapshot-input path rejects re-exports instead.
 
-The native driver and pointer bridge have been exercised on an Apple Silicon
-Mac; the Intel native-linking path still needs its matrix run. This does not
-establish general ABI compatibility. An iOS target additionally needs verified
+The earlier TinyCC native driver and pointer bridge were exercised on Apple
+Silicon; the Clang snapshot path still requires its macOS CI matrix. This does
+not establish general ABI compatibility. An iOS target additionally needs verified
 target selection, SDK and Mach-O platform settings, and a supported signing
 and deployment workflow; a successful macOS build is not sufficient.
 
@@ -183,7 +181,7 @@ An isolated probe observed the TinyCC provider receiving the wrong floating
 field from a GCC caller. This is a demonstrated blocker for that by-value
 interop combination, not proof that TinyCC is unsuitable for all targets.
 
-The [probe](../../tests/harness/run_apple_tcc_smoke.py) also checks struct
+The historical [probe](../../tests/harness/run_apple_clang_smoke.py) also checks struct
 alignment, pointer aliasing, and other by-value layouts; it tests C callers and
 providers, not Vo4 struct interop. Vo4 does not currently expose structs by
 value, so this finding is not a regression in the supported FFI. Investigate a
@@ -203,7 +201,7 @@ The probe separately checks arguments and results as well as round trips.
 Android is not a production-supported target. The Linux-hosted experimental
 driver accepts `--target android-x86_64` and `--target android-arm64` for
 source, local application packages, and experimental standalone library package
-builds. Set `VO4_TCC` to the corresponding
+builds. Set `VO4_CLANG` to the corresponding
 Linux NDK wrapper `x86_64-linux-android35-clang` or
 `aarch64-linux-android35-clang`. API 35 is currently required. The driver
 checks the generated executable's architecture and Android interpreter, and
@@ -296,51 +294,44 @@ See the [Android 15 Bionic spawn implementation](https://android.googlesource.co
   search and interposition, so the runtime library can differ from the inspected
   snapshot. Deploy each shared object under its SONAME, or under its input
   basename if it has no SONAME. Distinct shared inputs cannot use the same
-  dependency name. GCC and TinyCC have been tested. Linking requires
+  dependency name. Clang/LLD is the production backend. Linking requires
   `memfd_create` sealing, `/proc/self/fd`, a backend supporting relocatable links
   and assembler input, and supported ELF dynamic relocations; unsupported formats,
   including RELR, fail validation. Final executable dependency names are checked
   for malformed entries and `/proc/self/fd/` or `/dev/fd/` paths. These checks do
   not establish which shared object provides a symbol at runtime.
-  Linux TinyCC standalone libraries use a pthread key for per-thread active
-  contexts, released when the library is unloaded. Tests exercise pre-existing
-  threads, key and activation failures, and repeated load/unload cycles.
-  Ubuntu TinyCC 0.9.27 can emit shared providers with local-only symbol version
-  entries, which the provider verifier rejects. Build those providers with a
-  backend that emits valid exported version metadata, such as GCC or current
-  upstream TinyCC. The older TinyCC also cannot link unnamed shared providers
-  because it lacks the required `-l:` option; use a provider with a SONAME or
-  a newer backend.
+  Earlier TinyCC experiments covered per-thread library state and exposed
+  backend-specific limitations in symbol-version metadata and unnamed shared
+  library linking. These are historical findings, not requirements of the
+  Clang/LLD path.
   When a backend ignores strict shared-link undefined-symbol checks, native
   library builds additionally require a successful non-executed dependency
   check; backends without the required options fail instead of publishing an
   unchecked library. Unresolved dynamic-symbol warnings in that check are
   treated as errors, even when a transitive runtime dependency might resolve
   them.
-  Run the tests with an independently installed Linux TinyCC
-  (or GCC for the native tests):
+  Run the tests with Clang/LLD as the backend and GCC for auxiliary C probes:
 
   ```sh
-  python3 tests/harness/run_linux_cli_tests.py --tcc /path/to/linux/tcc
-  python3 tests/harness/run_linux_package_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
-  python3 tests/harness/run_linux_core_tests.py --tcc /path/to/linux/tcc
-  python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
-  python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
-  python3 tests/harness/run_linux_native_archive_tests.py --cc /path/to/linux/tcc
-  python3 tests/harness/run_linux_native_origin_tests.py --cc /path/to/linux/tcc
-  python3 tests/harness/run_linux_native_shared_tests.py --cc /path/to/linux/tcc
-  python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
-  python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/vo4c --tcc /path/to/linux/tcc
+  python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_package_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_core_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_filesystem_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_process_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_archive_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_shared_tests.py --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_header_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
+  python3 tests/harness/run_linux_native_library_tests.py --compiler /path/to/vo4c --clang /usr/bin/clang --cc /usr/bin/gcc
   ```
 
   GCC's `--asan` option on the package, native archive, shared, origin, and library test
   harnesses enables AddressSanitizer for their respective probes.
-  The TinyCC builder requires a new, explicit output directory on Linux, so
-  the Windows `tiny/` distribution need not be replaced. The Linux compiler
-  build requires an explicit output outside `dist/` and `tiny/`.
+  The Linux compiler build requires an explicit output outside `dist/` and
+  `tiny/`.
 - [Experimental Linux build commands](../../README.md#experimental-linux-source-builds).
 - [Build and test commands](../../README.md#build-on-windows).
 - [Planned cross-platform work](../roadmap.md#16-implementation-roadmap):
-  TinyCC, compiler and tooling, filesystem, process, native interop, and
+  compiler and tooling, filesystem, process, native interop, and
   runtime validation all require platform-specific work and verification.
 - [Compiler and tooling](compiler.md) and [runtime and verification](runtime.md).

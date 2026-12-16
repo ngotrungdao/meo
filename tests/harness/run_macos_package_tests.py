@@ -16,19 +16,19 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--reference-cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc, clang = args.compiler.resolve(), args.tcc.resolve(), args.reference_cc.resolve()
+    compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4-macos-package-", dir="/tmp") as directory:
         root = Path(directory)
         project = root / "project café;$(touch injected)"
         temporary = root / "tmp"
         temporary.mkdir()
-        env = dict(os.environ, VO4_TCC=str(tcc), TMPDIR=str(temporary))
+        env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(temporary))
         for name in ("package_compile_probe", "package_path_probe"):
             probe = root / name
-            subprocess.run([str(tcc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
+            subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
                             "-I", str(ROOT / "compiler" / "src" / "driver"),
                             "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
                             str(ROOT / "tests" / "fixtures" / f"{name}.c"), "-liconv"],
@@ -80,8 +80,8 @@ def main():
         if executable.read_bytes() != original:
             raise RuntimeError("Invalid source replaced the previous executable")
         write("app/src/app/main.vo4", app_source)
-        run("app", "build", status=1, contains="could not start TinyCC",
-            environment=dict(env, VO4_TCC=str(root / "missing-tcc")))
+        run("app", "build", status=1, contains="could not start Clang",
+            environment=dict(env, VO4_CLANG=str(root / "missing-clang")))
         if executable.read_bytes() != original:
             raise RuntimeError("Backend failure replaced the previous executable")
         run("app", "build", "--locked", status=1, contains="vo4.lock is missing")
@@ -138,7 +138,7 @@ def main():
             encoding="utf-8")
         wrapper.chmod(0o755)
         probe_compiler = root / "vo4c-allocation-probe"
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), "--tcc", str(wrapper),
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), "--clang", str(wrapper),
                         "--output", str(probe_compiler)], check=True, capture_output=True, timeout=120)
         result = run("app", "build", executable_compiler=probe_compiler)
         match = re.search(r"VO4_PROBE_ALLOCATIONS=(\d+)", result.stderr)
@@ -172,10 +172,10 @@ def main():
             "import os, pathlib, sys\n"
             "if '-c' not in sys.argv:\n"
             "    pathlib.Path(os.environ['VO4_TEST_PROVIDER']).write_bytes(b'replaced')\n"
-            f"os.execv({str(tcc)!r}, [{str(tcc)!r}] + sys.argv[1:])\n", encoding="utf-8")
+            f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         replacing_backend.chmod(0o755)
         try:
-            run("app", "build", environment=dict(env, VO4_TCC=str(replacing_backend),
+            run("app", "build", environment=dict(env, VO4_CLANG=str(replacing_backend),
                                                   VO4_TEST_PROVIDER=str(provider)))
         finally:
             provider.write_bytes(provider_bytes)

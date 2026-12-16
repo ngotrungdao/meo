@@ -92,7 +92,7 @@ def main():
             checked([generic], "")
             print("PASS generic type patterns", flush=True)
             python(FIXTURES / "package_build_tests.py", "--compiler", compiler, "--tcc", tcc)
-            python(FIXTURES / "library_package_tests.py", "--compiler", compiler, "--tcc", tcc)
+            python(FIXTURES / "library_package_tests.py", "--compiler", compiler, "--cc", tcc)
             python(FIXTURES / "weak_collection_switch_tests.py", "--compiler", compiler)
             switch = scratch / "weak-collection-switch-probe.exe"
             checked([tcc, "-std=c99", *includes, "-o", switch, FIXTURES / "weak_collection_switch_probe.c", *units])
@@ -126,9 +126,6 @@ def main():
             python(FIXTURES / "test_selection_tests.py")
             python(FIXTURES / "test_generate_unicode_case.py")
             print("PASS Python Unicode generator tests", flush=True)
-            python(FIXTURES / "test_build_tinycc.py")
-            print("PASS TinyCC builder tests", flush=True)
-
         if focused:
             cases = json.loads((HARNESS / "runtime_cases.json").read_text(encoding="utf-8"))
             names = {case["Name"].casefold() for case in cases}
@@ -139,7 +136,7 @@ def main():
         if args.clang:
             arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
         else:
-            arguments += ["--tcc", tcc]
+            arguments += ["--cc", tcc]
         if focused:
             arguments += ["--test-case", *args.test_case]
         python(HARNESS / "run_runtime_cases.py", *arguments)

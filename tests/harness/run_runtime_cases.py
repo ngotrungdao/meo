@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
@@ -32,16 +33,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     backend = parser.add_mutually_exclusive_group(required=True)
-    backend.add_argument("--tcc", type=Path)
+    backend.add_argument("--cc", type=Path)
     backend.add_argument("--clang", type=Path)
     parser.add_argument("--sysroot", type=Path, help="MinGW sysroot for the Windows Clang backend")
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--test-case", nargs="+")
     args = parser.parse_args()
     backend_env = None
-    if args.clang:
-        if sys.platform != "win32" or not args.sysroot:
-            parser.error("--clang currently requires Windows and --sysroot")
+    if args.clang and sys.platform == "win32":
+        if not args.sysroot:
+            parser.error("--clang on Windows requires --sysroot")
         clang = args.clang.resolve()
         backend_flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
                          f"--sysroot={args.sysroot.resolve()}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
@@ -49,8 +50,16 @@ def main():
                          "-static", "-std=c99", "-Wl,--dynamicbase"]
         libraries = []
         backend_env = windows_clang_environment(clang)
+    elif args.clang and sys.platform.startswith("linux"):
+        if args.sysroot:
+            parser.error("--sysroot is not supported on Linux")
+        clang = args.clang.resolve()
+        backend_flags, libraries = ["-std=c99"], ["-lm"]
+        backend_env = dict(os.environ, VO4_CLANG=str(clang))
+    elif args.clang:
+        parser.error("Clang runtime fixtures are supported on Windows and Linux")
     elif args.sysroot:
-        parser.error("--sysroot requires --clang")
+        parser.error("--sysroot requires Windows --clang")
     elif sys.platform == "win32":
         backend_flags, libraries = ["-Wl,--dynamicbase"], []
     elif sys.platform.startswith("linux"):
@@ -58,7 +67,7 @@ def main():
     else:
         parser.error("Runtime fixture testing is supported on Windows and Linux")
     compiler = args.compiler.resolve()
-    backend = (args.clang or args.tcc).resolve()
+    backend = (args.clang or args.cc).resolve()
     scratch = args.scratch.resolve()
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     if args.test_case is not None:

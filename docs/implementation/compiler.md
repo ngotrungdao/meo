@@ -104,19 +104,18 @@ implementation.
    provider-name matching to the host. Native-link orchestration remains in
    the Linux host linking flow.
 6. Add new targets one at a time, with their SDK, runtime profile, and hardware
-   or emulator tests. Experimental Linux ARM64 is tested with GCC under QEMU
-   and with GCC and TinyCC on a native ARM64 CI runner. Other future targets remain.
+   or emulator tests. Experimental Linux ARM64 is being migrated to Clang, with
+   cross-target and native-runner validation. Other future targets remain.
 
 ## 15. Compiler, runtime and tooling decisions
 
 ### 15.1 Current compiler backend: Clang/LLVM
 
 The original design selected Tiny C Compiler (TCC), but the implementation has
-since moved to Clang/LLVM. The language compiler still lowers to C99; Clang
-compiles that generated C and LLD links native outputs. On Windows, the
-production compiler and distribution use the bundled LLVM/MinGW toolchain and
-do not include TCC. Experimental Linux and macOS workflows still use TCC, so
-the cross-platform migration is not complete.
+moved to Clang/LLVM on Windows, Linux, and macOS. The language compiler still
+lowers to C99; Clang compiles that generated C. Windows and Linux use LLD;
+macOS uses its platform linker. The Windows distribution does not include
+TinyCC. The remaining test harnesses are being migrated from TinyCC as well.
 
 ```text
 Language source files
@@ -130,7 +129,7 @@ Language source files
     -> native executable or shared library (target permitting)
 ```
 
-- Clang/LLVM is the production backend on Windows; the language compiler does not yet emit LLVM IR directly. Linux and macOS are still experimental TCC-backed targets.
+- Clang/LLVM is the production C backend on Windows, Linux, and macOS; the language compiler does not yet emit LLVM IR directly. Linux and macOS remain experimental targets.
 - Use a small native runtime and C-compatible interfaces. The earlier design discussed implementing the language compiler in C; C is the initial implementation direction, rather than introducing a required C++/LLVM dependency. Keep platform-specific runtime components behind a C interface.
 - Handwritten recursive-descent parser, typed IR with explicit cleanup operations, generic monomorphization, native debug information where supported. These are internal engineering defaults, not extra syntax.
 - Emit explicit checked arithmetic and safe conversions. Do not rely on undefined C signed overflow, unspecified argument evaluation order, uninitialized memory, or implementation-defined layout without target validation. Lower evaluation order, cleanup, exception paths and weak validation explicitly.
@@ -141,6 +140,6 @@ Language source files
 
 - Start with the system allocator and heap class allocation. Keep isolate-local ownership bookkeeping non-atomic. Defer advanced allocator optimization, compact headers, stack allocation optimization, work stealing and aggressive optimizations until correctness and benchmarks justify them.
 - Compiler-generated deterministic cleanup, stackful coroutines, isolates, C ABI, automatic scope unwinding and built-in memory verification.
-- Incremental compilation/dependency tracking, TOML package manifests/versioned dependencies, Linux/Windows/macOS intended initially (subject to TCC/runtime feasibility); reduced embedded runtime profile later.
+- Incremental compilation/dependency tracking, TOML package manifests/versioned dependencies, Linux/Windows/macOS intended initially (subject to target/runtime feasibility); reduced embedded runtime profile later.
 - All engineering defaults are subordinate to the original design. They do not authorize new syntax or a new ownership/concurrency mechanism.
 

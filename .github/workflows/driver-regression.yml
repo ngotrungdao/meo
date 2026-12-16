@@ -15,10 +15,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build test-only TinyCC and compiler
+      - name: Build compiler
         run: |
-          python scripts\build_tinycc.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts\build.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test CLI, packages and native providers
@@ -37,55 +35,44 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\fixtures\native_library_tests.py --compiler $compiler --tcc $tcc --clang $clang --sysroot $sysroot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests\fixtures\library_package_tests.py --compiler $compiler --tcc $tcc
+          python tests\fixtures\library_package_tests.py --compiler $compiler --cc $tcc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests\harness\run_stock_library_tests.py --compiler $compiler --tcc $tcc
+          python tests\harness\run_stock_library_tests.py --compiler $compiler --cc $tcc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   linux:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [gcc, tcc]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build TinyCC
-        if: matrix.backend == 'tcc'
+      - name: Install Clang, LLD and GCC probe compiler
         run: |
-          python3 scripts/build_tinycc.py --output "$RUNNER_TEMP/tiny"
-          echo "BACKEND=$RUNNER_TEMP/tiny/bin/tcc" >> "$GITHUB_ENV"
-      - name: Select GCC
-        if: matrix.backend == 'gcc'
-        run: echo "BACKEND=/usr/bin/gcc" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y clang lld gcc
       - name: Build compiler
-        run: python3 scripts/build.py --tcc "$BACKEND" --output "$RUNNER_TEMP/vo4c"
+        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
       - name: Test CLI, packages, native providers and cleanup
         run: |
-          asan=()
-          if [ "${{ matrix.backend }}" = gcc ]; then asan+=(--asan); fi
-          python3 tests/harness/run_linux_cli_tests.py --tcc "$BACKEND"
-          python3 tests/harness/run_linux_package_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND" "${asan[@]}"
-          python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND"
-          python3 tests/harness/run_linux_native_header_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND"
-          python3 tests/fixtures/native_struct_tests.py --compiler "$RUNNER_TEMP/vo4c" --cc "$BACKEND" --provider-cc /usr/bin/gcc
-          python3 tests/harness/run_linux_native_library_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND" "${asan[@]}"
-          python3 tests/harness/run_linux_native_archive_tests.py --cc "$BACKEND" "${asan[@]}"
-          python3 tests/harness/run_linux_native_shared_tests.py --cc "$BACKEND" "${asan[@]}"
-          python3 tests/harness/run_linux_native_origin_tests.py --cc "$BACKEND" "${asan[@]}"
+          asan=(--asan)
+          python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_package_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc "${asan[@]}"
+          python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/gcc --clang /usr/bin/clang
+          python3 tests/harness/run_linux_native_header_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/fixtures/native_struct_tests.py --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/gcc --provider-cc /usr/bin/gcc
+          python3 tests/harness/run_linux_native_library_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc "${asan[@]}"
+          python3 tests/harness/run_linux_native_archive_tests.py --cc /usr/bin/gcc "${asan[@]}"
+          python3 tests/harness/run_linux_native_shared_tests.py --cc /usr/bin/gcc "${asan[@]}"
+          python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc "${asan[@]}"
       - name: Test runtime, filesystem, process and cleanup
         run: |
           mkdir -p "$RUNNER_TEMP/runtime"
           cp tests/fixtures/allocation_probe.c "$RUNNER_TEMP/runtime/probe.c"
-          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND" --scratch "$RUNNER_TEMP/runtime"
-          asan=()
-          if [ "${{ matrix.backend }}" = gcc ]; then asan+=(--asan); fi
-          python3 tests/harness/run_linux_core_tests.py --tcc "$BACKEND" "${asan[@]}"
-          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND"
-          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c" --tcc "$BACKEND"
+          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --scratch "$RUNNER_TEMP/runtime"
+          python3 tests/harness/run_linux_core_tests.py --cc /usr/bin/gcc --asan
+          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/gcc
 
   linux-arm64:
     runs-on: ubuntu-latest
@@ -97,16 +84,19 @@ jobs:
       - name: Install ARM64 cross compiler and emulator
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user
+          sudo apt-get install -y clang lld gcc-aarch64-linux-gnu qemu-user
       - name: Test ARM64 driver and native providers
         run: |
           python3 tests/harness/run_linux_arm64_tests.py \
             --cc /usr/bin/aarch64-linux-gnu-gcc \
+            --clang /usr/bin/clang \
             --qemu /usr/bin/qemu-aarch64 \
             --sysroot /usr/aarch64-linux-gnu
           python3 tests/harness/run_linux_arm64_tests.py \
             --cc /usr/bin/aarch64-linux-gnu-gcc \
+            --clang /usr/bin/clang \
             --host-cc /usr/bin/gcc \
+            --host-clang /usr/bin/clang \
             --qemu /usr/bin/qemu-aarch64 \
             --sysroot /usr/aarch64-linux-gnu
 
@@ -117,25 +107,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test ARM64 driver and native providers
-        run: python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/gcc
-      - name: Build ARM64 TinyCC
-        run: python3 scripts/build_tinycc.py --output "$RUNNER_TEMP/tiny"
-      - name: Test ARM64 TinyCC source builds
-        run: python3 tests/harness/run_linux_cli_tests.py --tcc "$RUNNER_TEMP/tiny/bin/tcc"
-      - name: Test ARM64 TinyCC packages and native providers
-        run: python3 tests/harness/run_linux_arm64_tests.py --cc "$RUNNER_TEMP/tiny/bin/tcc"
-      - name: Test ARM64 runtime, filesystem, process and cleanup
+      - name: Install Clang and LLD
         run: |
-          for backend in /usr/bin/gcc "$RUNNER_TEMP/tiny/bin/tcc"; do
-            python3 scripts/build.py --tcc "$backend" --output "$RUNNER_TEMP/vo4c-arm64"
-            python3 tests/harness/run_linux_native_origin_tests.py --cc "$backend"
-            python3 tests/fixtures/library_package_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend"
-            python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend"
-            mkdir -p "$RUNNER_TEMP/runtime"
-            cp tests/fixtures/allocation_probe.c "$RUNNER_TEMP/runtime/probe.c"
-            python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend" --scratch "$RUNNER_TEMP/runtime"
-            python3 tests/harness/run_linux_core_tests.py --tcc "$backend"
-            python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend"
-            python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --tcc "$backend"
-          done
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+      - name: Test ARM64 driver and native providers
+        run: python3 tests/harness/run_linux_arm64_tests.py --cc /usr/bin/gcc --clang /usr/bin/clang
+      - name: Test ARM64 source builds, packages, and cleanup
+        run: |
+          python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c-arm64"
+          python3 tests/harness/run_linux_cli_tests.py --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_native_origin_tests.py --cc /usr/bin/gcc
+          python3 tests/fixtures/library_package_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --cc /usr/bin/gcc --clang /usr/bin/clang
+          python3 tests/harness/run_stock_library_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --cc /usr/bin/gcc --clang /usr/bin/clang
+          mkdir -p "$RUNNER_TEMP/runtime"
+          cp tests/fixtures/allocation_probe.c "$RUNNER_TEMP/runtime/probe.c"
+          python3 tests/harness/run_runtime_cases.py --compiler "$RUNNER_TEMP/vo4c-arm64" --clang /usr/bin/clang --scratch "$RUNNER_TEMP/runtime"
+          python3 tests/harness/run_linux_core_tests.py --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_filesystem_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --clang /usr/bin/clang --cc /usr/bin/gcc
+          python3 tests/harness/run_linux_process_tests.py --compiler "$RUNNER_TEMP/vo4c-arm64" --clang /usr/bin/clang --cc /usr/bin/gcc

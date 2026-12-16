@@ -47,9 +47,7 @@ def main():
         provider.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n",
                             encoding="utf-8")
         generated = root / "program.c"
-        environment = dict(os.environ)
-        if os.name != "nt":
-            environment["VO4_TCC"] = "/usr/bin/gcc"
+        environment = dict(os.environ, VO4_CLANG=str(clang))
         run(compiler, "--emit-c", "--c-header", header, source, generated, env=environment)
         for arch, machine in (("x86_64", 62), ("aarch64", 183)):
             output = root / arch

@@ -46,7 +46,7 @@ def main():
             output = root / arch
             output.mkdir()
             backend = tools / f"{arch}-linux-android35-clang"
-            environment = dict(os.environ, VO4_TCC=str(backend))
+            environment = dict(os.environ, VO4_CLANG=str(backend))
             executable = source.with_suffix("")
 
             def check_image(path):
@@ -178,17 +178,17 @@ def main():
 
         executable = source.with_suffix("")
         previous = executable.read_bytes()
-        wrong_backend = dict(os.environ, VO4_TCC=shutil.which("gcc") or "gcc")
+        wrong_backend = dict(os.environ, VO4_CLANG=shutil.which("gcc") or "gcc")
         result = run([compiler, "--target", "android-x86_64", source], root, wrong_backend, status=1)
         if "Android target requires an Android NDK API 35 backend" not in result.stderr:
             raise RuntimeError("Android target did not reject a non-Android backend")
         if executable.read_bytes() != previous:
             raise RuntimeError("Failed Android target build replaced an existing executable")
-        wrong_arch = dict(os.environ, VO4_TCC=str(tools / "x86_64-linux-android35-clang"))
+        wrong_arch = dict(os.environ, VO4_CLANG=str(tools / "x86_64-linux-android35-clang"))
         run([compiler, "--target", "android-arm64", source], root, wrong_arch, status=1)
         if executable.read_bytes() != previous:
             raise RuntimeError("Mismatched Android backend replaced an existing executable")
-        wrong_api = dict(os.environ, VO4_TCC=str(tools / "x86_64-linux-android34-clang"))
+        wrong_api = dict(os.environ, VO4_CLANG=str(tools / "x86_64-linux-android34-clang"))
         result = run([compiler, "--target", "android-x86_64", source], root, wrong_api, status=1)
         if "Android target requires an Android NDK API 35 backend" not in result.stderr:
             raise RuntimeError("Android target accepted the wrong NDK API level")
@@ -200,7 +200,7 @@ def main():
                          encoding="utf-8")
         spoof.chmod(0o755)
         result = run([compiler, "--target", "android-x86_64", source], root,
-                     dict(os.environ, VO4_TCC=str(spoof)), status=1)
+                     dict(os.environ, VO4_CLANG=str(spoof)), status=1)
         if "did not produce an Android API 35 x86-64 executable" not in result.stderr:
             raise RuntimeError("Android target accepted a non-Android ELF interpreter")
         if executable.read_bytes() != previous:
@@ -211,7 +211,7 @@ def main():
         run([gcc, "-c", provider, "-o", linux_object], root)
         run([ar, "rcs", linux_archive, linux_object], root)
         result = run([compiler, "--target", "android-x86_64", "--c-header", header, "--native-lib",
-                      linux_archive, source], root, dict(os.environ, VO4_TCC=str(spoof)), status=1)
+                      linux_archive, source], root, dict(os.environ, VO4_CLANG=str(spoof)), status=1)
         if "did not produce an Android API 35 x86-64 executable" not in result.stderr:
             raise RuntimeError("Android native build accepted a non-Android ELF interpreter")
         if executable.read_bytes() != previous:

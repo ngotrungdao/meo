@@ -14,15 +14,16 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--asan", action="store_true", help="Build the link failure probe with AddressSanitizer")
     args = parser.parse_args()
-    compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
+    compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4-linux-native-libraries-") as directory:
         root = Path(directory)
         tmp = root / "temp"
         tmp.mkdir()
-        env = dict(os.environ, VO4_TCC=str(tcc), TMPDIR=str(tmp))
+        env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
         source, header, output = root / "main.vo4", root / "api.h", root / "main.c"
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
@@ -41,17 +42,17 @@ def main():
         def make_archive(name, code):
             c, obj, archive = root / f"{name}.c", root / f"{name}.o", root / f"{name}.a"
             c.write_text(code, encoding="utf-8")
-            run(tcc, "-std=c99", "-c", "-o", obj, c)
+            run(cc, "-std=c99", "-c", "-o", obj, c)
             run("ar", "rcs", archive, obj)
             return archive
 
         driver = ROOT / "compiler" / "src" / "driver"
         toolchain_probe = root / "toolchain-probe"
-        run(tcc, "-std=c99", "-I", driver, "-o", toolchain_probe,
-            ROOT / "tests" / "fixtures" / "linux_toolchain_probe.c", driver / "toolchain" / "tcc_linux.c")
+        run(cc, "-std=c99", "-I", driver, "-o", toolchain_probe,
+            ROOT / "tests" / "fixtures" / "linux_toolchain_probe.c", driver / "toolchain" / "clang_linux.c")
         run(toolchain_probe)
         witness_probe = root / "witness-probe"
-        run(tcc, "-std=c99", "-I", driver, "-o", witness_probe,
+        run(cc, "-std=c99", "-I", driver, "-o", witness_probe,
             ROOT / "tests" / "fixtures" / "linux_native_witness_probe.c",
             driver / "native" / "elf64" / "native_linux_origin.c")
         run(witness_probe)
@@ -61,7 +62,7 @@ def main():
         absent = make_archive("absent", "int other(void) { return 1; }\n")
         variable = make_archive("variable", "int add = 1;\n")
         shared = root / "libsnapshot.so"
-        run(tcc, "-shared", "-Wl,-soname=libsnapshot.so", "-o", shared, root / "good.c")
+        run(cc, "-shared", "-Wl,-soname=libsnapshot.so", "-o", shared, root / "good.c")
         base = [compiler, "--emit-c", "--c-header", header, source, output]
 
         def fail(expected, *libraries):
@@ -76,19 +77,19 @@ def main():
         run(*base, "--native-lib", weak)
         backend_dir = root / "backend-path"
         backend_dir.mkdir()
-        (backend_dir / "tcc").symlink_to(tcc)
+        (backend_dir / "clang").symlink_to(clang)
         fallback_env = dict(env, PATH=str(backend_dir) + os.pathsep + env.get("PATH", ""))
         for value in (None, ""):
             if value is None:
-                fallback_env.pop("VO4_TCC", None)
+                fallback_env.pop("VO4_CLANG", None)
             else:
-                fallback_env["VO4_TCC"] = value
+                fallback_env["VO4_CLANG"] = value
             run(compiler, "--c-header", header, "--native-lib", good, source, environment=fallback_env)
             if run(root / "main").stdout != "3\n":
                 raise RuntimeError("Native build using backend PATH fallback produced incorrect output")
         probe = root / "library-allocation-probe"
         flags = ["-fsanitize=address", "-fno-omit-frame-pointer", "-no-pie"] if args.asan else []
-        run(tcc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
+        run(cc, "-std=c99", *flags, "-I", ROOT / "compiler" / "src" / "driver", "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_library_probe.c",
             ROOT / "compiler" / "src" / "driver" / "target" / "linux.c",
             ROOT / "compiler" / "src" / "driver" / "native" / "elf64" / "native_linux_origin.c",
@@ -143,7 +144,7 @@ def main():
                                       "if (f) fclose(f); }\n"
                                       "int64_t add(int64_t a, int64_t b) { return a+b; }\n",
                                       encoding="utf-8")
-        run(tcc, "-shared", "-o", constructor_library, constructor_source)
+        run(cc, "-shared", "-o", constructor_library, constructor_source)
         if not int(run(probe, constructor_library, 0, "none", "stage").stdout.split()[0]) or marker.exists():
             raise RuntimeError("Shared snapshot staging executed a library constructor")
         for failure in ("memfd", "write", "zero-write", "seal", "seek", "snapshot-stat", "pread", "pread-eof",
@@ -173,7 +174,7 @@ def main():
                 raise RuntimeError(f"Snapshot descriptor handling failed for {behavior}: {result.stderr}")
         snapshot_probe = root / "snapshot-probe"
         driver = ROOT / "compiler" / "src" / "driver"
-        run(tcc, "-std=c99", "-I", driver, "-o", snapshot_probe,
+        run(cc, "-std=c99", "-I", driver, "-o", snapshot_probe,
             ROOT / "tests" / "fixtures" / "linux_native_snapshot_probe.c",
             driver / "host" / "linux" / "native_linux_libraries.c",
             driver / "native" / "elf64" / "native_linux_shared.c",
@@ -185,12 +186,12 @@ def main():
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\nint other(void);\n"
                           "int main(void) { return add(21, 21) != 42 || other() != 1; }\n",
                           encoding="utf-8")
-        probe_link = subprocess.run([str(tcc), "-std=c99", "-o", str(linked), str(caller),
+        probe_link = subprocess.run([str(cc), "-std=c99", "-o", str(linked), str(caller),
                                      "-x", "binary", str(good), str(absent), "-x", "none", "-lm"],
                                     cwd=root, env=env, capture_output=True, text=True, timeout=60)
         mode = "binary" if probe_link.returncode == 0 else "auto"
         if mode == "auto":
-            run(tcc, "-std=c99", "-o", linked, caller, good, absent, "-lm")
+            run(cc, "-std=c99", "-o", linked, caller, good, absent, "-lm")
         run(linked)
         linked.unlink()
 
@@ -205,7 +206,7 @@ def main():
             second_baseline.write_bytes(absent.read_bytes())
             extra = ["shared"] if shared_library else []
             run(snapshot_probe, snapshot_input, snapshot_alias, baseline, second_input, second_baseline,
-                tcc, caller, linked, mode, symbol, *extra)
+                cc, caller, linked, mode, symbol, *extra)
             if shared_library:
                 dynamic = run("readelf", "-d", linked).stdout
                 needed = [line for line in dynamic.splitlines() if "(NEEDED)" in line]
@@ -224,7 +225,7 @@ def main():
                           "return cos(x) != 73.0 || other() != 1; }\n", encoding="utf-8")
         link_snapshots("snapshot-math", weak_math, "cos 1 1")
         link_probe = root / "link-probe"
-        run(tcc, "-std=c99", "-I", driver, "-o", link_probe,
+        run(cc, "-std=c99", "-I", driver, "-o", link_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_probe.c",
             driver / "host" / "linux" / "native_linux_link.c",
             driver / "native" / "elf64" / "native_linux_origin.c",
@@ -232,19 +233,19 @@ def main():
             driver / "native" / "elf64" / "native_linux_shared.c",
             driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c",
             driver / "native" / "elf64" / "native_elf_object.c",
-            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux.c",
+            driver / "toolchain" / "clang_linux.c", driver / "target" / "linux.c",
             driver / "native" / "elf64" / "native_header_object.c")
         caller.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
                           "int main(void) { return add(21, 21) != 42; }\n", encoding="utf-8")
         failure_probe = root / "link-failure-probe"
-        run(tcc, "-std=c99", *flags, "-I", driver, "-o", failure_probe,
+        run(cc, "-std=c99", *flags, "-I", driver, "-o", failure_probe,
             ROOT / "tests" / "fixtures" / "linux_native_link_failure_probe.c",
             driver / "native" / "elf64" / "native_linux_origin.c",
             driver / "host" / "linux" / "native_linux_libraries.c",
             driver / "native" / "elf64" / "native_linux_shared.c",
             driver / "common" / "native_symbols.c", driver / "native" / "archive" / "native_archive.c",
             driver / "native" / "elf64" / "native_elf_object.c",
-            driver / "toolchain" / "tcc_linux.c", driver / "target" / "linux.c",
+            driver / "toolchain" / "clang_linux.c", driver / "target" / "linux.c",
             driver / "native" / "elf64" / "native_header_object.c")
         counts = list(map(int, run(failure_probe, caller, good, linked, "none", 0).stdout.split()))
         if counts[0] != 1 or len(counts) != 7 or not all(counts[1:]):
@@ -347,7 +348,7 @@ def main():
                                 "  if [ \"$arg\" = -r ]; then echo forced-link-failure >&2; exit 1; fi\n"
                                 "done\nexec \"$VO4_REAL_BACKEND\" \"$@\"\n", encoding="utf-8")
         fail_backend.chmod(0o700)
-        failing_env = dict(env, VO4_TCC=str(fail_backend), VO4_REAL_BACKEND=str(tcc))
+        failing_env = dict(env, VO4_CLANG=str(fail_backend), VO4_REAL_BACKEND=str(clang))
         run(compiler, "--c-header", header, "--native-lib", good, source, status=1,
             contains="forced-link-failure", environment=failing_env)
         if executable.read_bytes() != b"preserved":
@@ -373,7 +374,7 @@ def main():
             "if [ \"$final\" = yes ]; then python3 \"$VO4_MUTATE_SCRIPT\" \"$output\"; fi\n",
             encoding="utf-8")
         corrupt_backend.chmod(0o700)
-        corrupt_env = dict(env, VO4_TCC=str(corrupt_backend), VO4_REAL_BACKEND=str(tcc),
+        corrupt_env = dict(env, VO4_CLANG=str(corrupt_backend), VO4_REAL_BACKEND=str(clang),
                            VO4_MUTATE_SCRIPT=str(mutation))
         run(compiler, "--c-header", header, "--native-lib", good, source, status=1,
             contains="could not verify native executable dependencies", environment=corrupt_env)
@@ -414,10 +415,10 @@ def main():
         run(*base, "--native-lib", shared, "--native-lib", shared_alias)
         fail("multiple explicitly supplied native libraries provide", shared, good)
         shared_missing = root / "missing-provider.so"
-        run(tcc, "-shared", "-o", shared_missing, root / "absent.c")
+        run(cc, "-shared", "-o", shared_missing, root / "absent.c")
         fail("no explicitly supplied native library provides", shared_missing)
         shared_variable = root / "variable-provider.so"
-        run(tcc, "-shared", "-o", shared_variable, root / "variable.c")
+        run(cc, "-shared", "-o", shared_variable, root / "variable.c")
         fail("not a function definition", shared_variable)
         run(compiler, "--c-header", header, "--native-lib", shared, source)
         if run(executable, environment=shared_env).stdout.strip() != "3":
@@ -431,7 +432,7 @@ def main():
                                    "int64_t sub(int64_t a, int64_t b) "
                                    "{ (void)a; (void)b; return 88; }\n", encoding="utf-8")
         override = root / "override.so"
-        run(tcc, "-shared", "-o", override, override_source)
+        run(cc, "-shared", "-o", override, override_source)
         if run(executable, environment=dict(shared_env, LD_PRELOAD=str(override))).stdout.strip() != "99":
             raise RuntimeError("Shared provider did not follow Linux interposition semantics")
         missing_env = dict(env, LD_LIBRARY_PATH=str(root / "missing-directory"), LD_PRELOAD="")
@@ -445,7 +446,7 @@ def main():
         if run(executable, environment=shared_env).stdout.strip() != "3" or not marker.exists():
             raise RuntimeError("Shared constructor did not run at executable startup")
         no_soname = root / "no-soname.so"
-        run(tcc, "-shared", "-o", no_soname, root / "good.c")
+        run(cc, "-shared", "-o", no_soname, root / "good.c")
         run(compiler, "--c-header", header, "--native-lib", no_soname, source)
         if run(executable, environment=shared_env).stdout.strip() != "3":
             raise RuntimeError("Unnamed shared native provider was not called")
@@ -514,7 +515,7 @@ def main():
         helper_source.write_text("#include <stdint.h>\nint64_t helper(void) { return 5; }\n",
                                  encoding="utf-8")
         helper_library = root / "helper.so"
-        run(tcc, "-shared", "-o", helper_library, helper_source)
+        run(cc, "-shared", "-o", helper_library, helper_source)
         for libraries in ((needs_helper, helper_library), (helper_library, needs_helper)):
             run(compiler, "--c-header", header, "--native-lib", libraries[0],
                 "--native-lib", libraries[1], source)
@@ -542,7 +543,7 @@ def main():
             if run(executable, environment=dict(shared_env, LD_PRELOAD=str(override))).stdout.splitlines() != ["99", "-1"]:
                 raise RuntimeError("Shared interposition changed a verified static provider")
         shared_sub = root / "shared-sub.so"
-        run(tcc, "-shared", "-o", shared_sub, root / "subtract.c")
+        run(cc, "-shared", "-o", shared_sub, root / "subtract.c")
         for libraries in ((shared, shared_sub), (shared_sub, shared)):
             run(compiler, "--c-header", header, "--native-lib", libraries[0],
                 "--native-lib", libraries[1], source)
@@ -550,8 +551,8 @@ def main():
                 raise RuntimeError("Multiple shared providers were not linked correctly")
         colliding_add = root / "collision-add.so"
         colliding_sub = root / "collision-sub.so"
-        run(tcc, "-shared", "-Wl,-soname=collision.so", "-o", colliding_add, root / "good.c")
-        run(tcc, "-shared", "-Wl,-soname=collision.so", "-o", colliding_sub, root / "subtract.c")
+        run(cc, "-shared", "-Wl,-soname=collision.so", "-o", colliding_add, root / "good.c")
+        run(cc, "-shared", "-Wl,-soname=collision.so", "-o", colliding_sub, root / "subtract.c")
         previous_executable = executable.read_bytes()
         run(compiler, "--c-header", header, "--native-lib", colliding_add,
             "--native-lib", colliding_sub, source, status=1, contains="dependency name 'collision.so'")
@@ -560,15 +561,15 @@ def main():
         first_dir, second_dir = root / "first", root / "second"
         first_dir.mkdir()
         second_dir.mkdir()
-        run(tcc, "-shared", "-o", first_dir / "same.so", root / "good.c")
-        run(tcc, "-shared", "-o", second_dir / "same.so", root / "subtract.c")
+        run(cc, "-shared", "-o", first_dir / "same.so", root / "good.c")
+        run(cc, "-shared", "-o", second_dir / "same.so", root / "subtract.c")
         run(compiler, "--c-header", header, "--native-lib", first_dir / "same.so",
             "--native-lib", second_dir / "same.so", source, status=1,
             contains="dependency name 'same.so'")
         if executable.read_bytes() != previous_executable:
             raise RuntimeError("Colliding unnamed dependencies modified the executable")
         shared_builtin = root / "libbuiltin.so"
-        run(tcc, "-shared", "-Wl,-soname=libbuiltin.so", "-o", shared_builtin, root / "builtin.c")
+        run(cc, "-shared", "-Wl,-soname=libbuiltin.so", "-o", shared_builtin, root / "builtin.c")
         source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
                           'void main() { unsafe { print(__builtin_cos(0.25)); } }', encoding="utf-8")
         header.write_text("double __builtin_cos(double);\n", encoding="utf-8")

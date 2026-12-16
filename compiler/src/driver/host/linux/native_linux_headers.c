@@ -4,7 +4,7 @@
 #define _XOPEN_SOURCE 700
 #include "../../common/native_internal.h"
 #include "native_linux_headers.h"
-#include "../../toolchain/tcc_linux.h"
+#include "../../toolchain/clang_linux.h"
 #include "../../target/target.h"
 #ifdef __APPLE__
 #include "../../native/elf64/native_elf_machine.h"
@@ -70,9 +70,9 @@ static int write_struct_headers(FILE *output, const void *context) {
 
 static int run_compile(const char *source, const char *object, int strict,
                        const char *diagnostics, int *status) {
-    Vo4LinuxCToolchain toolchain = vo4_linux_c_toolchain();
+    Vo4LinuxClangToolchain toolchain = vo4_linux_clang_toolchain();
     const char *backend = toolchain.executable;
-    Vo4LinuxCCommand command = vo4_linux_header_command(&toolchain, source, object, strict);
+    Vo4LinuxClangCommand command = vo4_linux_clang_header_command(&toolchain, source, object, strict);
     int captured = -1;
     if (diagnostics) {
         captured = open(diagnostics, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);

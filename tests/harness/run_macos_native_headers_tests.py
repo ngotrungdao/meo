@@ -19,10 +19,10 @@ from native_struct_tests import DECLARATIONS, HEADER, PROVIDER, BRIDGE
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--tcc", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--reference-cc", type=Path, required=True)
     args = parser.parse_args()
-    compiler, tcc, clang = args.compiler.resolve(), args.tcc.resolve(), args.reference_cc.resolve()
+    compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4-macos-native-", dir="/tmp") as directory:
         root = Path(directory)
         tmp = root / "temporary files"
@@ -33,7 +33,7 @@ def main():
         project.mkdir()
         header, source, generated = headers / "api.h", project / "program.vo4", root / "program.c"
         executable = source.with_suffix("")
-        env = dict(os.environ, VO4_TCC=str(tcc), TMPDIR=str(tmp))
+        env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
 
         def run(*command, status=0, contains=None, environment=env):
             result = subprocess.run([str(x) for x in command], cwd=root, env=environment,
@@ -76,9 +76,9 @@ def main():
         provider_source = root / "scalar.c"
         provider_source.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n",
                                    encoding="utf-8")
-        providers = [headers / "clang-provider.dylib", root / "tcc-provider.dylib"]
+        providers = [headers / "clang-provider.dylib", root / "helper-provider.dylib"]
         run(clang, "-std=c99", "-dynamiclib", "-o", providers[0], provider_source)
-        run(tcc, "-std=c99", "-shared", "-o", providers[1], provider_source)
+        run(cc, "-std=c99", "-dynamiclib", "-o", providers[1], provider_source)
         for library in providers:
             run(compiler, "--emit-c", "--c-header", header, "--native-lib", library, source, generated)
             run(compiler, "--c-header", header, "--native-lib", library, source)
@@ -111,20 +111,20 @@ def main():
             "import os, pathlib, sys\n"
             "if '-c' not in sys.argv:\n"
             "    pathlib.Path(os.environ['VO4_TEST_PROVIDER']).write_bytes(b'replaced')\n"
-            f"os.execv({str(tcc)!r}, [{str(tcc)!r}] + sys.argv[1:])\n", encoding="utf-8")
+            f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         replacing_backend.chmod(0o755)
         try:
             run(compiler, "--c-header", header, "--native-lib", providers[0], source,
-                environment=dict(env, VO4_TCC=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
+                environment=dict(env, VO4_CLANG=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
         finally:
             providers[0].write_bytes(original_provider)
         if run(executable).stdout != "3\n":
             raise RuntimeError("Snapshot link did not preserve the inspected native provider")
         library_probe = root / "library-allocation-probe"
         driver = ROOT / "compiler" / "src" / "driver"
-        run(tcc, "-std=c99", "-I", driver, "-o", library_probe,
+        run(cc, "-std=c99", "-I", driver, "-o", library_probe,
             ROOT / "tests" / "fixtures" / "macos_native_library_probe.c",
-            driver / "toolchain" / "tcc_linux.c")
+            driver / "toolchain" / "clang_linux.c")
         for stage in (0, 1):
             succeeded, attempts, os_attempts = map(
                 int, run(library_probe, providers[0], 0, stage, 0).stdout.split())
@@ -216,7 +216,7 @@ def main():
         fake.write_text(
             f"#!{sys.executable}\n"
             "import os, pathlib, shutil, sys\n"
-            f"if '-c' in sys.argv: os.execv({str(tcc)!r}, [{str(tcc)!r}] + sys.argv[1:])\n"
+            f"if '-c' in sys.argv: os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n"
             "shutil.copyfile(os.environ['VO4_TEST_IMAGE'], sys.argv[sys.argv.index('-o') + 1])\n",
             encoding="utf-8")
         fake.chmod(0o755)
@@ -226,17 +226,17 @@ def main():
             forged.write_bytes(image)
             run(compiler, "--c-header", header, "--native-lib", providers[0], source,
                 status=1, contains="could not verify native imports",
-                environment=dict(env, VO4_TCC=str(fake), VO4_TEST_IMAGE=str(forged)))
+                environment=dict(env, VO4_CLANG=str(fake), VO4_TEST_IMAGE=str(forged)))
             if executable.read_bytes() != previous_binary:
                 raise RuntimeError("Invalid native executable replaced existing output")
         fake.write_text(
             f"#!{sys.executable}\n"
             "import os, sys\n"
-            f"if '-c' in sys.argv: os.execv({str(tcc)!r}, [{str(tcc)!r}] + sys.argv[1:])\n"
+            f"if '-c' in sys.argv: os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n"
             "sys.exit(1)\n", encoding="utf-8")
         run(compiler, "--c-header", header, "--native-lib", providers[0], source,
-            status=1, contains="ensure TinyCC supports Vo4 snapshots",
-            environment=dict(env, VO4_TCC=str(fake)))
+            status=1, contains="native linking failed while linking Vo4 snapshots with Clang",
+            environment=dict(env, VO4_CLANG=str(fake)))
         if executable.read_bytes() != previous_binary:
             raise RuntimeError("Unsupported native backend replaced executable output")
         run(compiler, "--c-header", header, "--native-lib", providers[0],
@@ -283,9 +283,9 @@ def main():
             raise RuntimeError("Invalid native provider replaced generated output")
         probe = root / "header-allocation-probe"
         driver = ROOT / "compiler" / "src" / "driver"
-        run(tcc, "-std=c99", "-I", driver, "-o", probe,
+        run(cc, "-std=c99", "-I", driver, "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_header_probe.c",
-            driver / "toolchain" / "tcc_linux.c")
+            driver / "toolchain" / "clang_linux.c")
         succeeded, attempts = map(int, run(probe, header, 0).stdout.split())
         if not succeeded or not attempts:
             raise RuntimeError("Header allocation probe did not exercise a successful validation")
@@ -297,7 +297,7 @@ def main():
             contains="require explicitly supplied native libraries")
         generated.write_text("preserved", encoding="utf-8")
         run(*command, status=1, contains="C header signature validation failed",
-            environment=dict(env, VO4_TCC=str(root / "missing-tcc")))
+            environment=dict(env, VO4_CLANG=str(root / "missing-clang")))
         if generated.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("Missing validation backend replaced generated output")
         for corruption in ("wrong-architecture", "truncated"):
@@ -305,7 +305,7 @@ def main():
             backend.write_text(
                 f"#!{sys.executable}\n"
                 "import pathlib, subprocess, sys\n"
-                f"result = subprocess.run([{str(tcc)!r}] + sys.argv[1:])\n"
+                f"result = subprocess.run([{str(clang)!r}] + sys.argv[1:])\n"
                 "if result.returncode == 0 and '-c' in sys.argv:\n"
                 "    path = pathlib.Path(sys.argv[sys.argv.index('-o') + 1])\n"
                 "    data = bytearray(path.read_bytes())\n"
@@ -315,7 +315,7 @@ def main():
                   "sys.exit(result.returncode)\n", encoding="utf-8")
             backend.chmod(0o755)
             run(*command, status=1, contains="C header external linkage validation failed",
-                environment=dict(env, VO4_TCC=str(backend)))
+                environment=dict(env, VO4_CLANG=str(backend)))
             if generated.read_text(encoding="utf-8") != "preserved":
                 raise RuntimeError(f"{corruption} validation object replaced generated output")
         run(compiler, "--emit-c", "--c-header", headers / "missing.h", source, generated,
@@ -351,20 +351,20 @@ void main() {
         provider.write_text(PROVIDER, encoding="utf-8")
         bridge.write_text(BRIDGE, encoding="utf-8")
         run(clang, "-std=c99", "-dynamiclib", "-I", headers, "-o", library, provider, bridge)
-        run(tcc, "-std=c99", "-o", manual, generated, library, "-lm")
+        run(cc, "-std=c99", "-o", manual, generated, library, "-lm")
         if run(manual).stdout != "42\n42\ntrue\n":
             raise RuntimeError("Manually linked dylib bridge produced incorrect output")
         run(compiler, "--c-header", header, "--native-lib", library, source)
         if run(executable).stdout != "42\n42\ntrue\n":
             raise RuntimeError("Native dylib bridge source build produced incorrect output")
-        tiny_library = root / "tiny-bridge.dylib"
-        run(tcc, "-std=c99", "-shared", "-I", headers, "-o", tiny_library, provider, bridge)
-        run(compiler, "--c-header", header, "--native-lib", tiny_library, source)
+        helper_library = root / "helper-bridge.dylib"
+        run(cc, "-std=c99", "-dynamiclib", "-I", headers, "-o", helper_library, provider, bridge)
+        run(compiler, "--c-header", header, "--native-lib", helper_library, source)
         if run(executable).stdout != "42\n42\ntrue\n":
-            raise RuntimeError("TinyCC dylib bridge source build produced incorrect output")
-        run(clang, "-std=c99", "-o", manual, generated, tiny_library, "-lm")
+            raise RuntimeError("C-compiler dylib bridge source build produced incorrect output")
+        run(clang, "-std=c99", "-o", manual, generated, helper_library, "-lm")
         if run(manual).stdout != "42\n42\ntrue\n":
-            raise RuntimeError("Clang caller and TinyCC dylib bridge produced incorrect output")
+            raise RuntimeError("Clang caller and C-compiler dylib bridge produced incorrect output")
         if (root / "injected").exists():
             raise RuntimeError("Header path was interpreted by a shell")
         print("PASS macOS native header checks, provider validation, and dylib source builds")
