@@ -49,7 +49,7 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
         fprintf(stderr, "%s: could not prepare compiler output\n", sources[0].path);
     } else {
         NativeValidation native = {generated_path, headers, header_count,
-                                   libraries, library_count, emit_only, NULL, 0, 0};
+                                   libraries, library_count, emit_only, NULL, NULL, 0, 0};
         WindowsSourceOutput output = {destination, exe_path, &native, generated};
         Vo4SourceBuild build = {sources, count, generated, declarations, symbols,
                                 emit_only, disabled_features, driver_load_project_module, &project,
@@ -58,6 +58,8 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
         if (driver_run_source_build(&build))
             status = 0;
         if (!vo4_release_native_snapshots(native.snapshots))
+            status = 1;
+        if (!vo4_release_native_header_guard(native.header_guard))
             status = 1;
     }
 cleanup:

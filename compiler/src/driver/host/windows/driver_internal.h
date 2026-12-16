@@ -3,6 +3,7 @@
 
 #include "compiler.h"
 #include "native_libraries.h"
+#include "native_headers.h"
 
 typedef struct LoadedModule {
     Vo4Source *files;
@@ -23,6 +24,7 @@ typedef struct NativeValidation {
     size_t library_count;
     int emit_only;
     Vo4NativeSnapshots *snapshots;
+    Vo4NativeHeaderGuard *header_guard;
     int library;
     int clang_native;
 } NativeValidation;

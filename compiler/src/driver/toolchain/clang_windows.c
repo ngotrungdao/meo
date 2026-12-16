@@ -173,6 +173,18 @@ int vo4_windows_clang_header_arity_command(const Vo4WindowsClang *toolchain, wch
     return clang_header_command(toolchain, command, capacity, source, object, 1, 1);
 }
 
+int vo4_windows_clang_dependencies_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                           size_t capacity, const wchar_t *source,
+                                           const wchar_t *dependencies) {
+    if (!toolchain || !toolchain->executable || !toolchain->sysroot ||
+        !command || !capacity || !source || !dependencies)
+        return 0;
+    return vo4_wide_format(command, capacity,
+        L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
+        L"-std=c99 -M -MT __vo4 -MF \"%ls\" \"%ls\"",
+        toolchain->executable, toolchain->sysroot, dependencies, source) >= 0;
+}
+
 int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                          size_t capacity, const wchar_t *source,
                                          const wchar_t *object, int library) {

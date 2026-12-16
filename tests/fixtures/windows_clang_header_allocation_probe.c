@@ -87,8 +87,11 @@ static int run(FILE *declarations, FILE *symbols, FILE *generated, const wchar_t
     if (!GetProcessHandleCount(GetCurrentProcess(), &before))
         return 0;
     int has_native = 0;
+    Vo4NativeHeaderGuard *guard = NULL;
     int ok = vo4_validate_clang_native_headers(declarations, symbols, generated, generated_path,
-                                                &header, 1, &has_native, toolchain);
+                                                &header, 1, &has_native, toolchain, &guard);
+    if (!vo4_release_native_header_guard(guard))
+        ok = 0;
     if (!GetProcessHandleCount(GetCurrentProcess(), &after))
         return 0;
     if (count)

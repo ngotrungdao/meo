@@ -285,7 +285,7 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
                                                  paths + CAPACITY * 2, CAPACITY) &&
                      vo4_validate_clang_native_headers(declarations, symbols, generated, native->generated,
                                                         native->headers, native->header_count, &has_native,
-                                                        &toolchain);
+                                                        &toolchain, &native->header_guard);
     if (!headers_ok)
         fputs("Clang native header validation failed\n", stderr);
     free(paths);
@@ -324,7 +324,7 @@ int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
                                 const wchar_t **libraries, size_t library_count) {
-    NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, 0, 0};
+    NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, NULL, 0, 0};
     int ok = driver_validate_native_output(&native, generated, declarations, symbols);
     int built = ok && (native.clang_native ?
         (native.snapshots ? vo4_clang_build_native_executable(generated, exe_path, native.snapshots) :
@@ -335,6 +335,8 @@ int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
         ok = 0;
     }
     if (!vo4_release_native_snapshots(native.snapshots))
+        ok = 0;
+    if (!vo4_release_native_header_guard(native.header_guard))
         ok = 0;
     return ok;
 }

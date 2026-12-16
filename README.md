@@ -1,12 +1,12 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, Clang handles source and application package builds without native dependencies, as well as native calls through COFF archives and DLLs. Native-free library packages with ASCII names and source `--emit-c` with headers also use Clang. Legacy ELF native archives, library packages with native providers, and non-ASCII library packages still use TinyCC; experimental Linux and macOS workflows also use TinyCC.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, Clang handles source and application package builds without native dependencies, as well as native calls through COFF archives and DLLs. ASCII-named library packages use Clang with no native providers or with supported COFF archives and DLLs; source `--emit-c` with headers also uses Clang. Legacy ELF native archives and non-ASCII library packages still use TinyCC; experimental Linux and macOS workflows also use TinyCC.
 
 ## Current implementation status
 
 The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, and a subset of generics. Examples under `examples/` and tests under `tests/` show the implemented surface.
 
-The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented for Windows x64 with the bundled TCC backend. Coroutines and tasks, isolates and channels, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](docs/roadmap.md#16-implementation-roadmap) and [syntax decisions](docs/design/syntax.md).
+The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented for Windows x64, using Clang for supported COFF/DLL providers and retaining TinyCC for legacy paths. Coroutines and tasks, isolates and channels, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](docs/roadmap.md#16-implementation-roadmap) and [syntax decisions](docs/design/syntax.md).
 
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
@@ -38,9 +38,8 @@ and omit `--llvm-root`. This local bundle is not a release artifact; review
 LLVM and MinGW runtime licenses and corresponding-source requirements before
 redistribution.
 
-Legacy ELF native archives and Windows library package builds still require a
-TinyCC distribution under `tiny\` during the migration. Non-ASCII library
-packages also use TinyCC. It expects `tcc.exe`, `libtcc.dll`,
+Legacy ELF native archives and non-ASCII Windows library packages still require
+a TinyCC distribution under `tiny\` during the migration. It expects `tcc.exe`, `libtcc.dll`,
 `include\`, `lib\`, and `COPYING`. The Python scripts require Python 3.8 or
 newer. To build TinyCC, run `python .\scripts\build_tinycc.py`; it requires
 Git and a host C toolchain and retains source checkouts in the system temporary

@@ -21,6 +21,9 @@ int vo4_windows_clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *
 int vo4_windows_clang_header_arity_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                             size_t capacity, const wchar_t *source,
                                             const wchar_t *object);
+int vo4_windows_clang_dependencies_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                           size_t capacity, const wchar_t *source,
+                                           const wchar_t *dependencies);
 int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                          size_t capacity, const wchar_t *source,
                                          const wchar_t *object, int library);

@@ -124,8 +124,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         }
         *name = 0;
     }
-    if ((library && snapshots) ||
-        (library && !native_read_library_exports(header, &exports)) ||
+    if ((library && !native_read_library_exports(header, &exports)) ||
         !vo4_windows_clang_toolchain(&toolchain, clang_path, linker, sysroot, 32768) ||
         !vo4_clang_stage_create(&stage) ||
         (!provided_stage && !vo4_clang_stage_create_in(directory, &destination_stage)))
@@ -267,7 +266,7 @@ int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination
 }
 
 int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *destination_stage,
-                                     const wchar_t *library_name) {
+                                     const wchar_t *library_name, Vo4NativeSnapshots *snapshots) {
     size_t length = library_name ? wcslen(library_name) : 0;
     if (!header || !destination_stage || length <= 4 || _wcsicmp(library_name + length - 4, L".dll")) {
         fputs("invalid private library destination, export header, or DLL name\n", stderr);
@@ -279,5 +278,5 @@ int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *
             return 0;
         }
     }
-    return build_output(source, header, NULL, destination_stage, library_name, NULL);
+    return build_output(source, header, NULL, destination_stage, library_name, snapshots);
 }

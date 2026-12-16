@@ -178,7 +178,7 @@ static int run_in_stage(FILE *source, FILE *header, int reject, unsigned failure
     unsigned stage_live = live;
     calls = 0;
     fail_at = failure;
-    int built = ok && (header ? vo4_clang_build_library_in_stage(source, header, stage, L"output.dll") :
+    int built = ok && (header ? vo4_clang_build_library_in_stage(source, header, stage, L"output.dll", NULL) :
                        vo4_clang_build_executable_in_stage(source, stage));
     if (count)
         *count = calls;
@@ -222,7 +222,7 @@ static int build_library_file(const wchar_t *source_path, const wchar_t *header_
     name = name ? name + 1 : output;
     int ok = source && header && vo4_clang_stage_create(&stage) &&
              vo4_wide_format(result, 32768, L"%ls\\%ls", vo4_clang_stage_path(stage), name) >= 0 &&
-             vo4_clang_build_library_in_stage(source, header, stage, name) && CopyFileW(result, output, TRUE);
+             vo4_clang_build_library_in_stage(source, header, stage, name, NULL) && CopyFileW(result, output, TRUE);
     if (source && fclose(source))
         ok = 0;
     if (header && fclose(header))

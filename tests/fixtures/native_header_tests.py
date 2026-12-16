@@ -208,6 +208,7 @@ def main():
         parser.error("--clang and --sysroot must be supplied together")
     if args.clang and os.name != "nt":
         parser.error("--clang command tests require Windows")
+    reparse_rejection_cases = 0
     compiler, tcc = args.compiler.resolve(), args.tcc.resolve()
     with tempfile.TemporaryDirectory(prefix="native-header-tests-") as directory:
         root = Path(directory)
@@ -327,13 +328,19 @@ def main():
                 generated.write_text("int main(void) { return 0; }\n", encoding="utf-8")
                 header_temp = clang_dir / "header-temp"
                 header_temp.mkdir()
+                nested_header = clang_dir / "nested.h"
+                transitive_header = clang_dir / "deep.h"
+                nested_header.write_text('#include "deep.h"\n#include <stdint.h>\n', encoding="utf-8")
+                transitive_header.write_text("#define VO4_TRANSITIVE_HEADER 1\n", encoding="utf-8")
                 header_env = dict(clang_env, VO4_TEST_DECLARATIONS=str(declarations),
                                   VO4_TEST_SYMBOLS=str(symbols), VO4_TEST_GENERATED=str(generated),
-                                  VO4_TEST_HEADER=str(header), TEMP=str(header_temp), TMP=str(header_temp))
+                                  VO4_TEST_HEADER=str(header),
+                                  VO4_TEST_TRANSITIVE_HEADER=str(transitive_header),
+                                  TEMP=str(header_temp), TMP=str(header_temp))
                 for name, declaration, error in (
                     *CASES,
-                    ("valid", "#include <stdint.h>\nint64_t add(int64_t, int64_t);", None),
-                    ("dllimport", "#include <stdint.h>\n"
+                    ("valid", '#include "nested.h"\n#include <stdint.h>\nint64_t add(int64_t, int64_t);', None),
+                    ("dllimport", '#include "nested.h"\n#include <stdint.h>\n'
                                   "__declspec(dllimport) int64_t add(int64_t, int64_t);", None),
                 ):
                     header.write_text(declaration, encoding="utf-8")
@@ -343,7 +350,38 @@ def main():
                     if ((status == 0) != (error is None) or (error and error not in text) or
                             list(header_temp.iterdir())):
                         raise RuntimeError(f"Clang header validation {name!r} failed: {text}")
-                header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
+
+                def check_reparse_dependency(link, target, include, target_is_directory=False):
+                    try:
+                        os.symlink(target, link, target_is_directory=target_is_directory)
+                    except (NotImplementedError, OSError):
+                        return False
+                    try:
+                        header.write_text(f'{include}\n#include <stdint.h>\n'
+                                          'int64_t add(int64_t, int64_t);', encoding="utf-8")
+                        status, text = run_command([clang_header_probe], root, header_env)
+                        if (status == 0 or "native header dependency path is a reparse point" not in text or
+                                list(header_temp.iterdir())):
+                            raise RuntimeError(f"Clang accepted a reparse-point header dependency: {text}")
+                    finally:
+                        link.unlink()
+                    return True
+
+                symlink_header = clang_dir / "linked.h"
+                reparse_rejection_cases += int(check_reparse_dependency(
+                    symlink_header, transitive_header, '#include "linked.h"'))
+                symlink_directory_target = clang_dir / "symlink-target"
+                symlink_directory_target.mkdir()
+                (symlink_directory_target / "deep.h").write_text("#define VO4_SYMLINK_HEADER 1\n",
+                                                                  encoding="utf-8")
+                symlink_directory = clang_dir / "linked-directory"
+                reparse_rejection_cases += int(check_reparse_dependency(
+                    symlink_directory, symlink_directory_target,
+                    '#include "linked-directory/deep.h"', True))
+                (symlink_directory_target / "deep.h").unlink()
+                symlink_directory_target.rmdir()
+                header.write_text('#include "nested.h"\n#include <stdint.h>\nint64_t add(int64_t, int64_t);',
+                                  encoding="utf-8")
                 generated.write_text("invalid generated C\n", encoding="utf-8")
                 status, text = run_command([clang_header_probe], root, header_env)
                 if (status == 0 or "generated C compile-only validation failed" not in text or
@@ -356,7 +394,7 @@ def main():
                 generated.write_bytes(
                     b"/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
                     b"#error missing native headers\n#endif\nint main(void) { return 0; }\n")
-                header.write_text("#include <stdint.h>\nstruct CPoint { int x; };\n"
+                header.write_text('#include "nested.h"\n#include <stdint.h>\nstruct CPoint { int x; };\n'
                                   "int64_t add(int64_t, int64_t);", encoding="utf-8")
                 status, text = run_command([clang_header_probe], root, header_env)
                 if status or str(header).encode("utf-8") not in generated.read_bytes() or list(header_temp.iterdir()):
@@ -386,7 +424,7 @@ def main():
                 generated.write_bytes(
                     b"/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
                     b"#error missing native headers\n#endif\nint main(void) { return 0; }\n")
-                header.write_text("#include <stdint.h>\nstruct CPoint { int64_t x; };\n"
+                header.write_text('#include "nested.h"\n#include <stdint.h>\nstruct CPoint { int64_t x; };\n'
                                   "int64_t add(int64_t, int64_t);", encoding="utf-8")
                 status, text = run_command([clang_header_probe], root, header_env)
                 if (status == 0 or "C header signature validation failed" not in text or
@@ -555,7 +593,7 @@ def main():
         status, text = run_command([compiler, "--emit-c", "--c-header", nested / "missing.h", source, output], root)
         if status == 0 or "could not read supplied C header" not in text:
             raise RuntimeError(f"Missing explicitly supplied header was not rejected: {text}")
-        print(f"PASS native header validation ({len(CASES)} rejection cases)")
+        print(f"PASS native header validation ({len(CASES) + reparse_rejection_cases} rejection cases)")
 
 
 if __name__ == "__main__":
