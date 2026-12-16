@@ -28,6 +28,16 @@ For explicitly UTF-8 streams, `native.Utf8Decoder` incrementally decodes bounded
 
 The allocation-probe tests track live allocation blocks and requested bytes, reject unknown/double frees, and require all tracked allocations to be released at process exit. They also sweep injected allocation failures and self-test leak detection. This is stronger regression evidence, not a formal memory-safety proof.
 
+## VS Code Copilot agents
+
+This repository provides Planner, Coder, and Tester custom agents. In a new
+VS Code chat, select the Copilot harness and **Planner**, then describe the
+task. Planner delegates implementation to Coder and verification to Tester,
+and sends actionable failures back for fixes. Review the resulting changes
+and test results. Tool availability and approval prompts depend on your
+VS Code and Copilot settings; delegation and uninterrupted execution are not
+guaranteed. See the [VS Code custom agents guide](https://code.visualstudio.com/docs/agent-customization/custom-agents).
+
 ## Build on Windows
 
 Provide a Windows x86-64 LLVM bundle containing `llvm\bin\clang.exe`,

@@ -678,6 +678,16 @@ def main():
             if (not succeeded or not prepare_attempts or changed or phase != 3 or
                     ctypes.CDLL(str(prepared_map_library)).test() != 42):
                 raise RuntimeError("Could not verify transitive static providers without forcing extraction")
+            removable_object = root / "map-removable.o"
+            removable_object.write_bytes(map_main_object.read_bytes())
+            snapshot_args = (map_file, *named_archives, removable_object, map_library,
+                             reported_stubs[0], *descriptors, host_cpu, clang,
+                             args.lld.absolute(), prepared_map_library)
+            succeeded, _, changed, phase = map(int, run(
+                static_probe, "--prepare-map", *snapshot_args, 0,
+                environment=dict(env, VO4_TEST_REMOVE_OBJECT_AFTER_FIRST="1")).stdout.split())
+            if not succeeded or changed or phase != 3 or removable_object.exists():
+                raise RuntimeError("Two-link preparation reopened the captured object")
             for failure in range(1, prepare_attempts + 1):
                 succeeded, _, changed, _ = map(int, run(static_probe, "--prepare-map",
                                                         *prepare_args, failure).stdout.split())
@@ -754,6 +764,17 @@ def main():
             if run(stream_probe, "--parse-map-object", map_file, map_library, object_fd,
                    reported_stubs[0], *descriptors, host_cpu).stdout != "1 0 0 1":
                 raise RuntimeError("Link map parser rejected a streamed object")
+            # A syntactically valid map can omit an unconditional object.
+            # The allowed paths alone must not make that map acceptable.
+            missing_object_map = (f"# Path: {map_library}\n"
+                                  f"# Arch: {'arm64' if host_cpu == '0x0100000c' else 'x86_64'}\n"
+                                  "# Object files:\n[  0] linker synthesized\n"
+                                  "# Sections:\n# Address\tSize\tSegment\tSection\n"
+                                  "# Symbols:\n# Address\tSize\tFile\tName\n")
+            map_file.write_text(missing_object_map, encoding="utf-8")
+            if run(stream_probe, "--parse-map-object", map_file, map_library, object_fd,
+                   reported_stubs[0], *descriptors, host_cpu, status=1).stdout != "9 9 9 9":
+                raise RuntimeError("Map omitting a streamed object was accepted or modified selection")
             map_file.write_text(link_map, encoding="utf-8")
             archive_record = next(line for line in link_map.splitlines()
                                   if f"/dev/fd/{descriptors[0]}(vo4_m_00000000.o)" in line)
@@ -951,6 +972,58 @@ def main():
                 status=1, contains="macOS static archive inputs are not supported for linking yet")
             if executable.read_bytes() != previous_binary or generated.read_text(encoding="utf-8") != "preserved":
                 raise RuntimeError("Rejected static archive changed previous output")
+        # A system stub can resolve getpid before a strong archive provider.
+        # Until the production static path verifies origin, even this valid
+        # archive must not replace an existing source executable.
+        system_source, system_header = root / "system-shadow.vo4", root / "system-shadow.h"
+        system_provider, system_object = root / "system-shadow.c", root / "system-shadow.o"
+        system_archive, system_output = root / "system-shadow.a", root / "system-shadow"
+        system_generated = root / "system-shadow-generated.c"
+        system_source.write_text('extern "C" c_int getpid(); '
+                                 'void main() { unsafe { getpid(); } }', encoding="utf-8")
+        system_header.write_text("#include <sys/types.h>\n#include <unistd.h>\n", encoding="utf-8")
+        system_provider.write_text("int getpid(void) { return -1; }\n", encoding="utf-8")
+        run(clang, "-c", system_provider, "-o", system_object)
+        run("ar", "rcs", system_archive, system_object)
+        if args.lld:
+            # A successful kernel PID is positive and cannot equal the archive
+            # sentinel. -nostdlib prevents an implicit -lSystem from changing
+            # the order under test.
+            pid_source, pid_object = root / "system-pid.c", root / "system-pid.o"
+            pid_source.write_text(
+                "#include <sys/types.h>\n#include <sys/syscall.h>\n#include <unistd.h>\n"
+                "int main(int argc, char **argv) {\n"
+                "    long actual = syscall(SYS_getpid);\n"
+                "    pid_t selected = getpid();\n"
+                "    if (actual <= 0 || argc != 2) return 1;\n"
+                "    return argv[1][0] == 'a' ? selected != -1 : selected != actual;\n"
+                "}\n", encoding="utf-8")
+            run(clang, "-c", pid_source, "-o", pid_object)
+            for order, inputs in (("archive-first", (system_archive, "-lSystem")),
+                                  ("system-first", ("-lSystem", system_archive))):
+                pid_image, pid_map = root / f"{order}-pid", root / f"{order}-pid.map"
+                run(clang, f"-fuse-ld={args.lld.absolute()}", "-nostdlib",
+                    "-isysroot", sdk_path, pid_object, *inputs,
+                    f"-Wl,-map,{pid_map}", "-o", pid_image)
+                run(pid_image, order)
+                run(pid_image, "system-first" if order == "archive-first" else "archive-first",
+                    status=1)
+                object_table = pid_map.read_text(encoding="utf-8").split(
+                    "# Object files:\n", 1)[1].split("# Sections:\n", 1)[0]
+                entries = [line.split("] ", 1)[1] for line in object_table.splitlines()
+                           if "] " in line]
+                member = f"{system_archive}({system_object.name})"
+                if entries.count(member) != (1 if order == "archive-first" else 0):
+                    raise RuntimeError(f"{order}: incorrect archive member selection in linker map")
+                if sum(Path(entry).resolve() == system_stub.resolve() for entry in entries) != 1:
+                    raise RuntimeError(f"{order}: linker map did not identify the system stub")
+        run(compiler, "--emit-c", "--c-header", system_header, "--native-lib", system_archive,
+            system_source, system_generated)
+        system_output.write_bytes(b"preserved")
+        run(compiler, "--c-header", system_header, "--native-lib", system_archive, system_source,
+            status=1, contains="macOS static archive inputs are not supported for linking yet")
+        if system_output.read_bytes() != b"preserved":
+            raise RuntimeError("Rejected system-shadowing archive changed previous executable")
         run(compiler, "--emit-c", "--c-header", header, "--native-lib", archive, source, generated)
         manual_archive = root / "manual-archive"
         run(clang, "-std=c99", "-o", manual_archive, generated, archive, "-lm")

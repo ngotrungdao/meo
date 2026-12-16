@@ -56,7 +56,7 @@ static unsigned char *read_probe_file(const char *path, size_t *size) {
 int main(int argc, char **argv) {
     if (argc == 15 && !strcmp(argv[1], "--prepare-map")) {
         size_t map_size = 0, object_size = 0, final_map_size = 0;
-        unsigned char *map = read_probe_file(argv[2], &map_size);
+        unsigned char *map = NULL;
         unsigned char *object = read_probe_file(argv[5], &object_size), *final_map = NULL;
         FILE *symbol_file = tmpfile();
         MacNativeSnapshots *snapshots = NULL;
@@ -65,22 +65,49 @@ int main(int argc, char **argv) {
         MacNativeMapArchive records[] = {{(int)strtol(argv[8], NULL, 10), 3},
                                           {(int)strtol(argv[9], NULL, 10), 1}};
         const char *competing = getenv("VO4_TEST_COMPETING_OBJECT");
-        const char *other[] = {argv[5], argv[7], competing};
+        const char *other[] = {argv[7], competing};
         unsigned cpu = (unsigned)strtoul(argv[10], NULL, 0), references[3] = {0};
-        MacNativeMapInputs inputs = {NULL, 0, records, 2, other, 2, argv[6], cpu};
+        int object_fd = -1;
+        MacNativeMapInputs inputs = {&object_fd, 1, records, 2, other, 1, argv[6], cpu};
         MacNativeStream archives[2] = {{0}}, objects[] = {{object, object_size, 0}};
+        MacNativeStream streams[3];
         unsigned char selected[4], final_selected[4];
         unsigned start = 0, used = 0;
-        int ok = 0, changed = 0, phase = 0;
-        if (!map || !object || !symbol_file ||
+        int ok = 0, changed = 0, phase = 0, first_created = 0;
+        char first_output[4096];
+        if (!object || !symbol_file ||
             fputs("map_dep 0 0\nmap_unused 0 0\nmap_root 0 1\n", symbol_file) == EOF ||
             !validate_libraries(symbol_file, libraries, 2, &snapshots, 1))
+            goto prepare_map_cleanup;
+        char linker[4096];
+        int length = snprintf(linker, sizeof(linker), "-fuse-ld=%s", argv[12]);
+        int output_length = snprintf(first_output, sizeof(first_output), "%s.first", argv[13]);
+        if (length < 0 || (size_t)length >= sizeof(linker) || output_length < 0 ||
+            (size_t)output_length >= sizeof(first_output))
             goto prepare_map_cleanup;
         for (size_t i = 0; i < 2; ++i) {
             archives[i].data = vo4_macos_archive_data(snapshots, i);
             archives[i].size = vo4_macos_archive_size(snapshots, i);
             archives[i].argument = i + 4;
         }
+        /* Both links consume this object snapshot and archives derived from
+           the same captured archive snapshots. */
+        streams[0] = (MacNativeStream){object, object_size, 3};
+        streams[1] = archives[0];
+        streams[2] = archives[1];
+        char *first_arguments[] = {argv[11], "-dynamiclib", linker, "object", "first", "second",
+                                   "-Xlinker", "-map", "-Xlinker", "map", "-o", first_output, NULL};
+        int fds[3];
+        first_created = 1;
+        if (!vo4_macos_stream_link_map(argv[11], first_arguments, streams, 3, 9, 1048576,
+                                        &map, &map_size, fds))
+            goto prepare_map_cleanup;
+        if (getenv("VO4_TEST_REMOVE_OBJECT_AFTER_FIRST") && unlink(argv[5]))
+            goto prepare_map_cleanup;
+        inputs.output_path = first_output;
+        object_fd = fds[0];
+        records[0].fd = fds[1];
+        records[1].fd = fds[2];
         start = attempts;
         unsigned failure = (unsigned)strtoul(argv[14], NULL, 10);
         fail_at = failure ? start + failure : 0;
@@ -101,15 +128,11 @@ int main(int argc, char **argv) {
             strcmp(prepared->symbols[1].name, "map_root"))
             goto prepare_map_cleanup;
         phase = 1;
-        char linker[4096];
-        int length = snprintf(linker, sizeof(linker), "-fuse-ld=%s", argv[12]);
-        if (length < 0 || (size_t)length >= sizeof(linker))
-            goto prepare_map_cleanup;
         for (size_t i = 0; i < 2; ++i) {
             archives[i].data = vo4_macos_static_archive_data(prepared, i);
             archives[i].size = vo4_macos_static_archive_size(prepared, i);
         }
-        char *arguments[15] = {argv[11], "-dynamiclib", linker, argv[5]};
+        char *arguments[15] = {argv[11], "-dynamiclib", linker, "object"};
         size_t argument = 4;
         if (competing)
             arguments[argument++] = (char *)competing;
@@ -125,15 +148,17 @@ int main(int argc, char **argv) {
         arguments[argument++] = "-o";
         arguments[argument++] = argv[13];
         arguments[argument] = NULL;
-        int fds[2];
-        if (!vo4_macos_stream_link_map(argv[11], arguments, archives, 2, map_argument, 1048576,
+        streams[1] = archives[0];
+        streams[2] = archives[1];
+        if (!vo4_macos_stream_link_map(argv[11], arguments, streams, 3, map_argument, 1048576,
                                         &final_map, &final_map_size, fds))
             goto prepare_map_cleanup;
-        records[0].fd = fds[0];
-        records[1].fd = fds[1];
+        object_fd = fds[0];
+        records[0].fd = fds[1];
+        records[1].fd = fds[2];
         inputs.output_path = argv[13];
         if (competing)
-            inputs.other_count = 3;
+            inputs.other_count = 2;
         if (!vo4_macos_parse_link_map(final_map, final_map_size, &inputs,
                                        final_selected, sizeof(final_selected)))
             goto prepare_map_cleanup;
@@ -147,6 +172,8 @@ int main(int argc, char **argv) {
             goto prepare_map_cleanup;
         ok = 1;
 prepare_map_cleanup:
+        if (first_created && unlink(first_output) && errno != ENOENT)
+            ok = 0;
         if (snapshots) {
             NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
             changed = !symbol || symbol->called || !symbol->next || symbol->next->called ||

@@ -288,13 +288,15 @@ duplicate and hostile original names. References can also be inspected by
 original member index, including after witness rewriting. Map text alone is
 not trusted as extraction proof. An internal parser checks the object table
 against supplied input identities and rejects unknown paths, malformed records,
-and ambiguous member names. Its callers must still validate every allowed input
-and use the exact streamed bytes. An internal collector checks archive identities
-and gathers references only from members listed as extracted, without changing
-the called symbols or forcing unused members. A two-link experiment uses these
-references to add private witnesses for transitive providers, verifies that
-archive selection is unchanged, and checks their final addresses. It is not yet
-integrated into production or sufficient without controlling every linker input.
+ambiguous member names, and omitted streamed ordinary objects. Its callers must
+still validate every allowed input and use the exact streamed bytes. An internal
+collector checks archive identities and gathers references only from members
+listed as extracted, without changing the called symbols or forcing unused
+members. A two-link experiment uses these
+references to add private witnesses for transitive providers, streams the same
+captured object into both links, verifies that archive selection is unchanged,
+and checks their final addresses. It is not yet integrated into production or
+sufficient without controlling every linker input.
 These primitives are not yet connected to library builds. Global witness
 uniqueness, including implicit linker inputs, end-to-end integration, and mixed
 builds remain unimplemented. In particular, the tested Apple Clang invocation
@@ -305,6 +307,20 @@ symbol-free objects. A test
 disables implicit runtime linking, checks the captured archive for witness
 collisions, streams it to LLVM, and executes code extracted from it. Production
 linking does not yet use this path or control all other implicit inputs.
+The system SDK stub is a dynamic-import source, not a Mach-O object whose
+local symbols can supply witnesses. It can nevertheless compete with archive
+providers: an LLVM `ld64.lld` regression runs both input orders, checks the
+selected `getpid` against the archive's sentinel `-1` or the positive kernel
+PID, rejects the opposite execution check, and checks the exact member in the
+link maps. On the tested Apple Silicon Mac, the strong archive provider wins
+when the archive precedes `-lSystem`; the system
+import wins and the member is not extracted when `-lSystem` comes first. A
+pathname allowlist for the stub therefore does not establish provider identity. A
+production integration still needs to capture and validate the exact SDK
+inputs (including any indirect inputs), explicitly control linker selection
+and implicit inputs, and verify both archive witnesses and final imports
+before publication. The existing map and witness routines alone cannot
+establish that boundary.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It

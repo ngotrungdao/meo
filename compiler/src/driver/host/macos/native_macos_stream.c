@@ -207,6 +207,12 @@ int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
     }
     if (!record)
         goto cleanup;
+    /* A listed ordinary object is an unconditional linker input, unlike an
+       archive member.  Omitting it would make later reference and witness
+       checks incomplete even if every reported path were allowed. */
+    for (size_t i = 0; i < inputs->object_count; ++i)
+        if (!seen[total + i])
+            goto cleanup;
     if (!map_next_line(data, size, &position, &line) || line.size < 10 ||
         memcmp(line.data, "# Address\t", 10))
         goto cleanup;

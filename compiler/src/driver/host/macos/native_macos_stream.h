@@ -26,7 +26,9 @@ typedef struct {
 } MacNativeMapInputs;
 
 /* Archive counts must come from the exact named archive bytes streamed to
-   the linker. Other paths must identify independently validated inputs.
+   the linker. Every listed object descriptor must occur exactly once.
+   Other paths must identify independently validated inputs; their presence
+   is not required. An allowlist does not establish input identity or trust.
    Selection is flattened in archive order and unchanged on failure. */
 int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
                              const MacNativeMapInputs *inputs,
