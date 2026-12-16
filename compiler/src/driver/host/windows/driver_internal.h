@@ -47,8 +47,6 @@ void driver_release_project_sources(ProjectSources *project);
 int driver_load_project_module(void *context, const char *name, const Vo4Source **result, size_t *count);
 void driver_release_sources(Vo4Source *sources, size_t count);
 int driver_save_c(FILE *generated, const wchar_t *path);
-int driver_build_library(const wchar_t *c_path, const wchar_t *dll_path, const wchar_t *header,
-                         Vo4NativeSnapshots *snapshots);
 int driver_save_source_output(void *context, FILE *generated);
 int driver_link_source_output(void *context);
 int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols);

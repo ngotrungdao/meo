@@ -244,7 +244,6 @@ def main():
             status, text = run_command(
                 [tcc, "-std=c99", "-I", repository / "compiler" / "src" / "driver",
                  "-o", toolchain_probe, repository / "tests" / "fixtures" / "windows_toolchain_probe.c",
-                 repository / "compiler" / "src" / "driver" / "toolchain" / "tcc_windows.c",
                  repository / "compiler" / "src" / "driver" / "toolchain" / "clang_windows.c"], root)
             if status:
                 raise RuntimeError(f"Could not build Windows toolchain probe: {text}")
@@ -310,7 +309,7 @@ def main():
                      "-rtlib=libgcc", "-static", "-std=c99", "-I", driver, "-o", clang_header_probe,
                      repository / "tests" / "fixtures" / "windows_clang_header_probe.c",
                      driver / "host" / "windows" / "native_headers.c", driver / "host" / "windows" / "clang_staging.c",
-                     driver / "toolchain" / "clang_windows.c", driver / "toolchain" / "tcc_windows.c",
+                     driver / "toolchain" / "clang_windows.c",
                      driver / "target" / "windows_x64.c", driver / "native" / "pe-x64" / "native_pe.c",
                      driver / "native" / "archive" / "native_archive.c",
                      driver / "native" / "elf64" / "native_elf_object.c",
@@ -405,7 +404,7 @@ def main():
                      f"--sysroot={args.sysroot.resolve()}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
                      "-rtlib=libgcc", "-static", "-std=c99", "-Wall", "-Wextra", "-Werror", "-I", driver,
                      "-o", allocation_probe, repository / "tests" / "fixtures" / "windows_clang_header_allocation_probe.c",
-                     driver / "toolchain" / "clang_windows.c", driver / "toolchain" / "tcc_windows.c",
+                     driver / "toolchain" / "clang_windows.c",
                      driver / "target" / "windows_x64.c", driver / "native" / "pe-x64" / "native_pe.c",
                      driver / "native" / "archive" / "native_archive.c",
                      driver / "native" / "elf64" / "native_elf_object.c",

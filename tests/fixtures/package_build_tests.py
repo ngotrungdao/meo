@@ -54,9 +54,10 @@ def junction(path, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--tcc", type=Path, required=True)
     args = parser.parse_args()
     compiler = args.compiler.resolve()
-    tcc = compiler.parent / "tcc" / "tcc.exe"
+    tcc = args.tcc.resolve()
     data = json.loads((FIXTURES / "package_build_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="vo4-packages-") as directory:
         root = Path(directory)

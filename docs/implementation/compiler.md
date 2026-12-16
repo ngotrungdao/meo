@@ -109,9 +109,14 @@ implementation.
 
 ## 15. Compiler, runtime and tooling decisions
 
-### 15.1 Required compiler backend: TCC, not LLVM
+### 15.1 Current compiler backend: Clang/LLVM
 
-The designer selected **Tiny C Compiler (TCC)** in the original design. The language compiler generates C source (C99 as the baseline) and invokes TCC or its `libtcc` library to compile/link native code. Bundle TCC for both development and release; neither release builds nor normal execution require LLVM. The compiler must support compiling and running programs. Native executable output and shared-library/DLL output through the C ABI are intended capabilities, subject to platform and linking verification.
+The original design selected Tiny C Compiler (TCC), but the implementation has
+since moved to Clang/LLVM. The language compiler still lowers to C99; Clang
+compiles that generated C and LLD links native outputs. On Windows, the
+production compiler and distribution use the bundled LLVM/MinGW toolchain and
+do not include TCC. Experimental Linux and macOS workflows still use TCC, so
+the cross-platform migration is not complete.
 
 ```text
 Language source files
@@ -121,16 +126,16 @@ Language source files
     -> ownership, lifetime and effect validation
     -> typed intermediate representation / cleanup lowering
     -> generated C99 + calls to runtime APIs
-    -> Tiny C Compiler (TCC / libtcc)
+    -> Clang/LLVM toolchain
     -> native executable or shared library (target permitting)
 ```
 
-- TCC is the primary compilation backend in development and release. A separate LLVM backend is not selected. An alternative optimizing backend is not needed for V1 and would require a separate decision before adoption.
+- Clang/LLVM is the production backend on Windows; the language compiler does not yet emit LLVM IR directly. Linux and macOS are still experimental TCC-backed targets.
 - Use a small native runtime and C-compatible interfaces. The earlier design discussed implementing the language compiler in C; C is the initial implementation direction, rather than introducing a required C++/LLVM dependency. Keep platform-specific runtime components behind a C interface.
 - Handwritten recursive-descent parser, typed IR with explicit cleanup operations, generic monomorphization, native debug information where supported. These are internal engineering defaults, not extra syntax.
 - Emit explicit checked arithmetic and safe conversions. Do not rely on undefined C signed overflow, unspecified argument evaluation order, uninitialized memory, or implementation-defined layout without target validation. Lower evaluation order, cleanup, exception paths and weak validation explicitly.
-- Runtime APIs implement control blocks, embedded cleanup, allocation, channels, scheduling and platform operations. Precompile/bundle runtime pieces where necessary rather than expecting TCC to implement unsupported platform primitives or advanced optimizer features. TCC-specific architecture and OS support, native linking and debug capabilities must be tested; do not promise unverified target parity.
-- Fast compile/run and small distribution are design goals. Generated native performance must be measured. Safety checks cannot be dropped merely because TCC has a simpler optimization pipeline.
+- Runtime APIs implement control blocks, embedded cleanup, allocation, channels, scheduling and platform operations. Keep platform-specific runtime components behind a C interface and verify each target's native linking and debug capabilities.
+- Fast compile/run and a portable distribution are design goals. Generated native performance must be measured, and safety checks must not be dropped for backend convenience.
 
 ### 15.2 Runtime and developer tools
 

@@ -28,7 +28,6 @@ def build(llvm_root, destination):
                    if key.upper() in ("SYSTEMROOT", "TEMP", "TMP") and value}
     if not any(key.upper() == "SYSTEMROOT" for key in environment):
         raise RuntimeError("SystemRoot is required to run the Windows LLVM toolchain")
-    tiny = ROOT / "tiny"
     compiler = ROOT / "compiler" / "src"
     frontend = [compiler / "driver" / "cli" / "main.c", compiler / "compiler.c"]
     frontend += sources("core") + sources("frontend") + sources("sema")
@@ -38,8 +37,7 @@ def build(llvm_root, destination):
         ("host", "windows", "driver_windows_temp.c"),
         ("host", "windows", "clang_staging.c"), ("host", "windows", "clang_backend.c"),
         ("host", "windows", "clang_temp.c"),
-        ("host", "windows", "native_headers.c"), ("toolchain", "tcc_windows.c"),
-        ("toolchain", "clang_windows.c"),
+        ("host", "windows", "native_headers.c"), ("toolchain", "clang_windows.c"),
         ("target", "windows_x64.c"),
         ("common", "native_symbols.c"), ("common", "source_build.c"),
         ("native", "elf64", "native_header_object.c"), ("host", "windows", "native_libraries.c"),
@@ -66,20 +64,6 @@ def build(llvm_root, destination):
         command.extend(str(unit) for unit in units)
         command.extend(["-lshell32", "-ladvapi32", "-lntdll"])
         subprocess.run(command, cwd=ROOT, env=environment, check=True)
-        backend = destination / "tcc"
-        backend.mkdir(parents=True, exist_ok=True)
-        for name in ("tcc.exe", "libtcc.dll", "include", "lib", "COPYING"):
-            source = tiny / name
-            if source.is_dir():
-                shutil.copytree(source, backend / name, dirs_exist_ok=True)
-            else:
-                shutil.copy2(source, backend / name)
-        runtime = Path(directory) / "runtime"
-        runtime.mkdir()
-        subprocess.run([str(tiny / "tcc.exe"), "-ar", "x", str(tiny / "lib" / "libtcc1.a")],
-                       cwd=runtime, check=True)
-        shutil.copy2(runtime / "crt1.o", backend / "lib" / "crt1.o")
-        shutil.copy2(runtime / "dllcrt1.o", backend / "lib" / "dllcrt1.o")
         if llvm_root != destination:
             for name in ("llvm", "mingw"):
                 shutil.copytree(llvm_root / name, destination / name, dirs_exist_ok=True)
@@ -87,6 +71,9 @@ def build(llvm_root, destination):
             if package_metadata.is_file():
                 shutil.copy2(package_metadata, destination / package_metadata.name)
         os.replace(built, destination / "vo4c.exe")
+        legacy_backend = destination / "tcc"
+        if (legacy_backend / "tcc.exe").is_file():
+            shutil.rmtree(legacy_backend)
 
 
 def build_linux(tcc, output):

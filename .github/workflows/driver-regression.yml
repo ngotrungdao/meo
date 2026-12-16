@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build TinyCC and compiler
+      - name: Build test-only TinyCC and compiler
         run: |
           python scripts\build_tinycc.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -24,16 +24,18 @@ jobs:
       - name: Test CLI, packages and native providers
         run: |
           $compiler = "$PWD\dist\vo4c.exe"
-          $tcc = "$PWD\dist\tcc\tcc.exe"
+          $tcc = "$PWD\tiny\tcc.exe"
+          $clang = "$PWD\dist\llvm\bin\clang.exe"
+          $sysroot = "$PWD\dist\mingw"
           python tests\fixtures\cli_status_tests.py --compiler $compiler --tcc $tcc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests\fixtures\package_build_tests.py --compiler $compiler
+          python tests\fixtures\package_build_tests.py --compiler $compiler --tcc $tcc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests\fixtures\native_header_tests.py --compiler $compiler --tcc $tcc
+          python tests\fixtures\native_header_tests.py --compiler $compiler --tcc $tcc --clang $clang --sysroot $sysroot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\fixtures\native_struct_tests.py --compiler $compiler --cc $tcc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests\fixtures\native_library_tests.py --compiler $compiler --tcc $tcc
+          python tests\fixtures\native_library_tests.py --compiler $compiler --tcc $tcc --clang $clang --sysroot $sysroot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\fixtures\library_package_tests.py --compiler $compiler --tcc $tcc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

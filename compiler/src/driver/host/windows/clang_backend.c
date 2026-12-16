@@ -45,6 +45,27 @@ static int write_bytes(HANDLE output, const unsigned char *data, size_t size) {
     return FlushFileBuffers(output) != 0;
 }
 
+static int rename_library_output(unsigned char **data, size_t *size, const wchar_t *name) {
+    UINT codepage = GetACP();
+    BOOL used_default = FALSE;
+    BOOL *used = codepage == CP_UTF8 ? NULL : &used_default;
+    DWORD flags = codepage == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS;
+    int length = WideCharToMultiByte(codepage, flags, name, -1, NULL, 0, NULL, used);
+    if (!length || used_default) {
+        fputs("library DLL name cannot be represented in the active Windows code page\n", stderr);
+        return 0;
+    }
+    char *encoded = malloc((size_t)length);
+    if (!encoded)
+        return 0;
+    int ok = WideCharToMultiByte(codepage, flags, name, -1, encoded, length, NULL, used) &&
+             !used_default && native_rename_dll(data, size, encoded);
+    free(encoded);
+    if (!ok)
+        fputs("could not encode Clang DLL import name for the Windows code page\n", stderr);
+    return ok;
+}
+
 static int copy_generated(FILE *input, HANDLE output) {
     unsigned char buffer[8192];
     if (fflush(input) || fseek(input, 0, SEEK_SET))
@@ -195,6 +216,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         goto cleanup;
     }
     if (!read_locked(binary, &checked_file, &data, &size) ||
+        (library && !rename_library_output(&data, &size, library_name)) ||
         !native_inspect_executable_imports(data, size, NULL, NULL) ||
         (snapshots && !vo4_verify_clang_native_image(snapshots, data, size)) ||
         (library && !native_isolate_dll_exports(data, size, exports))) {

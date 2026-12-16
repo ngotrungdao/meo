@@ -1522,9 +1522,9 @@ libraries = ["native/api.a"]
 
 Both fields are optional ordered arrays of nonempty file paths. Each path is relative to the declaring package and, after resolving symbolic links, must name a file inside that package. Absolute paths, missing files and paths escaping the package are errors. Application and standalone library builds collect inputs from the whole local dependency graph, including dependencies whose modules are not imported. Packages are ordered deterministically with each dependent before its dependencies, including shared dependencies; entries retain their manifest order within a package. Repeated paths are used once. All collected headers and libraries participate in the same declaration and provider checks as source-file builds. Package-native configuration and local file contents are not pinned by the current local graph lockfile. Native shared providers are not copied into library bundles; consumers must deploy them separately using their platform's loader rules.
 
-On Windows, provider inspection reads x64 DLL exports and indexed archives of x64 ELF objects produced by the bundled TCC, without loading the libraries. Forwarded DLL exports and other archive formats are not yet supported. DLL export tables do not encode C signatures; inspection checks that an export is in an executable section but cannot prove it is callable or matches the header. Header validation treats TCC warnings as errors. Header paths must be representable by the bundled TCC backend, including via Windows short paths where available.
+On Windows, provider inspection reads x64 DLL exports and indexed archives of x64 ELF objects without loading the libraries. Forwarded DLL exports and other archive formats are not yet supported. DLL export tables do not encode C signatures; inspection checks that an export is in an executable section but cannot prove it is callable or matches the header. Header validation treats Clang warnings as errors and supports Unicode header paths.
 
-On Windows, executable builds stage and lock the library bytes before validation and link those same snapshots, without loading the DLLs. Explicit providers take priority over same-named implicit CRT symbols, and the linked executable's imports are checked against the selected providers. Names defined by TCC's own startup or compiler runtime are rejected because overriding them would make startup or generated code unsafe. Repeated paths and hard links to the same library count once. Distinct DLLs with the same filename are rejected because Windows cannot distinguish their deployment names. DLL filenames must have an extension and be representable in the system code page used by TCC; Unicode parent directories are supported. Libraries are passed in the supplied order, so static-library dependencies must be ordered accordingly. Failed builds preserve any existing executable.
+On Windows, executable builds stage and lock the library bytes before validation and link those same snapshots, without loading the DLLs. Explicit providers take priority over same-named implicit CRT symbols, and the linked executable's imports are checked against the selected providers. Names defined by the compiler's startup or runtime are rejected because overriding them would make startup or generated code unsafe. Repeated paths and hard links to the same library count once. Distinct DLLs with the same filename are rejected because Windows cannot distinguish their deployment names. DLL filenames must have an extension and be representable in the active Windows code page; Unicode parent directories are supported. Libraries are passed in the supplied order, so static-library dependencies must be ordered accordingly. Failed builds preserve any existing executable.
 
 Standalone library builds use the same staged inputs and provider checks. Their
 export tables expose only the generated C interface, not symbols contributed by
@@ -1540,13 +1540,13 @@ host-architecture dylibs, including standard universal binaries, but not
 archives or fat-64 containers. Source builds use `--native-lib` and `--c-header`;
 packages use their manifests. Headers and
 exports are validated without loading the dylibs; re-exports are rejected.
-Executable builds require Vo4's patched TinyCC, link protected snapshots, and
+Executable builds use Clang/LLD, link protected snapshots, and
 verify native dependencies and chained imports. Deploy dylibs separately under
 their install names. TinyCC uses flat-namespace binding, so the runtime loader
 can select a different definition despite build-time checks. Direct struct
 by-value calls remain unsupported.
 
-Windows with the bundled TCC backend is the primary supported target. Other targets, including iOS, require their own toolchains and ABI validation. Broader native linking, platform and asynchronous rules remain as described in the FFI design.
+Windows with the bundled Clang/LLD toolchain is the primary supported target. Experimental Linux and macOS workflows still use TinyCC. Other targets, including iOS, require their own toolchains and ABI validation. Broader native linking, platform and asynchronous rules remain as described in the FFI design.
 
 ## Enums and switch
 

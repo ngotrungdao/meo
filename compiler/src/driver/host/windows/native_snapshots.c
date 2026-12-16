@@ -7,7 +7,6 @@
 #include <wchar.h>
 #include "native_library_internal.h"
 #include "wide_format.h"
-#include "../../target/target.h"
 #include "../../native/pe-x64/native_pe.h"
 
 static wchar_t *copy_wide(const wchar_t *text) {
@@ -22,18 +21,6 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
     if (!snapshots)
         return 1;
     int ok = 1;
-    for (size_t i = 0; i < VO4_WINDOWS_RUNTIME_COUNT; i++) {
-        if (snapshots->runtime_handles[i] && !CloseHandle(snapshots->runtime_handles[i])) {
-            fputs("could not close staged TCC runtime file\n", stderr);
-            ok = 0;
-        }
-        if (snapshots->runtime_handles[i] && !DeleteFileW(snapshots->runtime_paths[i])) {
-            fprintf(stderr, "could not remove staged TCC runtime file (Windows error %lu)\n", GetLastError());
-            ok = 0;
-        }
-        free(snapshots->runtime_paths[i]);
-        free(snapshots->runtime_arguments[i]);
-    }
     for (size_t i = 0; i < snapshots->count; i++) {
         SnapshotItem *item = &snapshots->items[i];
         if (item->witness_handle && !CloseHandle(item->witness_handle)) {
@@ -65,14 +52,6 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
         free(item->directory);
         free(item->witness_path);
         free(item->witness_argument);
-    }
-    if (snapshots->root_handle && !CloseHandle(snapshots->root_handle)) {
-        fputs("could not close native staging root\n", stderr);
-        ok = 0;
-    }
-    if (snapshots->root_created && !RemoveDirectoryW(snapshots->root)) {
-        fprintf(stderr, "could not remove native staging root (Windows error %lu)\n", GetLastError());
-        ok = 0;
     }
     if (!vo4_clang_stage_release(snapshots->private_stage))
         ok = 0;
@@ -115,10 +94,6 @@ int vo4_check_native_library_names(Vo4NativeSnapshots *snapshots, const wchar_t 
         }
     }
     return 1;
-}
-
-const wchar_t **vo4_native_runtime_arguments(Vo4NativeSnapshots *snapshots) {
-    return (const wchar_t **)snapshots->runtime_arguments;
 }
 
 static int write_snapshot_bytes(HANDLE file, const void *buffer, size_t size) {
@@ -396,119 +371,6 @@ NativeSymbol *vo4_clang_snapshot_symbols(Vo4NativeSnapshots *snapshots, size_t *
     return snapshots->clang_symbols;
 }
 
-static int check_runtime_conflicts(const wchar_t *path, NativeSymbol *symbols, int archive) {
-    FILE *file = _wfopen(path, L"rb");
-    unsigned char *data = NULL;
-    long length = -1;
-    int ok = 0;
-    if (file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
-        !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
-        fread(data, 1, (size_t)length, file) == (size_t)length &&
-        (archive ? vo4_current_target()->inspect_runtime_archive(data, (size_t)length, symbols) :
-                   vo4_current_target()->inspect_object(data, (size_t)length, symbols, VO4_OBJECT_RUNTIME))) {
-        ok = 1;
-        for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-            if (symbol->local_definitions) {
-                fprintf(stderr, "native symbol '%s' conflicts with the bundled TCC runtime\n", symbol->name);
-                ok = 0;
-            }
-    }
-    if (file && fclose(file))
-        ok = 0;
-    free(data);
-    if (!ok)
-        fputs("could not safely resolve native symbols against the bundled TCC runtime\n", stderr);
-    return ok;
-}
-
-int vo4_prepare_native_runtime(Vo4NativeSnapshots *snapshots, FILE *symbol_file, int library) {
-    NativeSymbol *symbols = NULL;
-    wchar_t backend[32768], path[MAX_PATH], argument[MAX_PATH];
-    int ok = 0;
-    if (!native_read_symbols(symbol_file, &symbols))
-        goto cleanup;
-    const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
-    if (!root_leaf)
-        goto cleanup;
-    root_leaf++;
-    for (size_t i = 0; i < VO4_WINDOWS_RUNTIME_COUNT; i++) {
-        if (i == VO4_WINDOWS_RUNTIME_DLLCRT1 && !library)
-            continue;
-        const wchar_t *name = vo4_windows_runtime_name((Vo4WindowsRuntimeFile)i);
-        if (!name || !vo4_windows_runtime_path(backend, 32768, (Vo4WindowsRuntimeFile)i) ||
-            vo4_wide_format(path, MAX_PATH, L"%ls\\%ls", snapshots->root, name) < 0 ||
-            vo4_wide_format(argument, MAX_PATH, L"%ls\\%ls", root_leaf, name) < 0 ||
-            !(snapshots->runtime_paths[i] = copy_wide(path)) ||
-            !(snapshots->runtime_arguments[i] = copy_wide(argument)))
-            goto cleanup;
-        FILE *input = _wfopen(backend, L"rb");
-        if (!input)
-            goto cleanup;
-        HANDLE output = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
-                                    NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (output == INVALID_HANDLE_VALUE) {
-            fclose(input);
-            goto cleanup;
-        }
-        snapshots->runtime_handles[i] = output;
-        int copied = 1;
-        if (i == VO4_WINDOWS_RUNTIME_CRT1 || i == VO4_WINDOWS_RUNTIME_LIBTCC1 ||
-            i == VO4_WINDOWS_RUNTIME_DLLCRT1) {
-            unsigned char buffer[8192];
-            size_t count;
-            while ((count = fread(buffer, 1, sizeof(buffer), input)) != 0)
-                if (!write_snapshot_bytes(output, buffer, count)) {
-                    copied = 0;
-                    break;
-                }
-        } else {
-            char line[4096];
-            int exports = 0;
-            while (fgets(line, sizeof(line), input)) {
-                size_t size = strlen(line);
-                if (size == sizeof(line) - 1 && line[size - 1] != '\n') {
-                    copied = 0;
-                    break;
-                }
-                char *start = line;
-                while (*start == ' ' || *start == '\t')
-                    start++;
-                char *end = start;
-                while (*end && *end != ' ' && *end != '\t' && *end != '\r' && *end != '\n')
-                    end++;
-                char saved = *end;
-                *end = 0;
-                int omit = exports && native_matches_symbol(symbols, start);
-                if (!strcmp(start, "EXPORTS"))
-                    exports = 1;
-                *end = saved;
-                if (!omit && !write_snapshot_bytes(output, line, size)) {
-                    copied = 0;
-                    break;
-                }
-            }
-            if (!exports)
-                copied = 0;
-        }
-        if (ferror(input))
-            copied = 0;
-        if (fclose(input))
-            copied = 0;
-        if (!copied)
-            goto cleanup;
-    }
-    if (!check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_CRT1], symbols, 0) ||
-        !check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_LIBTCC1], symbols, 1) ||
-        (library && !check_runtime_conflicts(snapshots->runtime_paths[VO4_WINDOWS_RUNTIME_DLLCRT1], symbols, 0)))
-        goto cleanup;
-    ok = 1;
-cleanup:
-    if (!ok)
-        fputs("could not prepare bundled TCC runtime for native linking\n", stderr);
-    native_free_symbols(symbols);
-    return ok;
-}
-
 static int representable_dll_name(const wchar_t *name) {
     UINT codepage = GetACP();
     BOOL used_default = FALSE;
@@ -524,11 +386,9 @@ static int representable_dll_name(const wchar_t *name) {
 }
 
 static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
-                                     Vo4NativeSnapshots **result, int clang) {
+                                     Vo4NativeSnapshots **result) {
     Vo4NativeSnapshots *snapshots = calloc(1, sizeof(*snapshots));
     LibraryIdentity *identities = NULL;
-    wchar_t temp[MAX_PATH];
-    DWORD length;
     int ok = 0;
     *result = NULL;
     if (!snapshots)
@@ -539,29 +399,10 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
     identities = calloc(count ? count : 1, sizeof(*identities));
     if (!snapshots->paths || !snapshots->arguments || !snapshots->items || !identities)
         goto cleanup;
-    if (clang) {
-        if (!vo4_clang_stage_create(&snapshots->private_stage) ||
-            vo4_wide_format(snapshots->root, 32768, L"%ls",
-                            vo4_clang_stage_path(snapshots->private_stage)) < 0)
-            goto cleanup;
-    } else {
-        length = GetTempPathW(MAX_PATH, temp);
-        if (!length || length >= MAX_PATH || !GetTempFileNameW(temp, L"vnl", 0, snapshots->root))
-            goto cleanup;
-        if (!DeleteFileW(snapshots->root) || !CreateDirectoryW(snapshots->root, NULL))
-            goto cleanup;
-        snapshots->root_created = 1;
-        snapshots->root_handle = CreateFileW(snapshots->root, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                             NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
-        if (snapshots->root_handle == INVALID_HANDLE_VALUE) {
-            snapshots->root_handle = NULL;
-            goto cleanup;
-        }
-    }
-    const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
-    if (!root_leaf)
+    if (!vo4_clang_stage_create(&snapshots->private_stage) ||
+        vo4_wide_format(snapshots->root, 32768, L"%ls",
+                        vo4_clang_stage_path(snapshots->private_stage)) < 0)
         goto cleanup;
-    root_leaf++;
     for (size_t i = 0; i < count; i++) {
         HANDLE source = CreateFileW(libraries[i], GENERIC_READ, FILE_SHARE_READ, NULL,
                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -603,12 +444,12 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
         name = name ? name + 1 : libraries[i];
         if (dll && (!*name || !representable_dll_name(name))) {
             CloseHandle(source);
-            fputs("native DLL name cannot be represented for the bundled TCC backend\n", stderr);
+            fputs("native DLL name cannot be represented for the Clang linker\n", stderr);
             goto cleanup;
         }
         if (dll && !wcschr(name, L'.')) {
             CloseHandle(source);
-            fputs("native DLL name must have a filename extension for the bundled TCC backend\n", stderr);
+            fputs("native DLL name must have a filename extension\n", stderr);
             goto cleanup;
         }
         if (dll) {
@@ -633,9 +474,7 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
         identities[index] = identity;
         if (vo4_wide_format(directory, 32768, L"%ls\\d%zu", snapshots->root, index) < 0 ||
             vo4_wide_format(path, 32768, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
-            (clang ? vo4_wide_format(argument, 32768, L"%ls", path) :
-             vo4_wide_format(argument, 32768, L"%ls\\d%zu\\%ls", root_leaf, index,
-                             dll ? name : L"library.a")) < 0 ||
+            vo4_wide_format(argument, 32768, L"%ls", path) < 0 ||
             !(item->directory = copy_wide(directory)) ||
             !(snapshots->paths[index] = copy_wide(path)) ||
             !(snapshots->arguments[index] = copy_wide(argument))) {
@@ -654,51 +493,36 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
             CloseHandle(source);
             goto cleanup;
         }
-        if (clang) {
-            HANDLE output = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
-                                        NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-            if (output == INVALID_HANDLE_VALUE) {
-                CloseHandle(source);
-                goto cleanup;
-            }
-            item->file_handle = output;
-            item->file_created = 1;
-            LARGE_INTEGER position;
-            position.QuadPart = 0;
-            int copied = SetFilePointerEx(source, position, NULL, FILE_BEGIN) != 0;
-            unsigned char buffer[8192];
-            DWORD copied_bytes;
-            while (copied) {
-                if (!ReadFile(source, buffer, sizeof(buffer), &copied_bytes, NULL)) {
-                    copied = 0;
-                    break;
-                }
-                if (!copied_bytes)
-                    break;
-                copied = write_snapshot_bytes(output, buffer, copied_bytes);
-            }
-            if (copied && dll && !rename_snapshot_dll(output, name)) {
-                fputs("could not update staged DLL identity\n", stderr);
-                copied = 0;
-            }
-            if (!CloseHandle(source) || !FlushFileBuffers(output))
-                copied = 0;
-            if (!copied)
-                goto cleanup;
-        } else {
-            if (!CopyFileW(libraries[i], path, TRUE)) {
-                CloseHandle(source);
-                goto cleanup;
-            }
-            item->file_created = 1;
+        HANDLE output = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                                    NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (output == INVALID_HANDLE_VALUE) {
             CloseHandle(source);
-            item->file_handle = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
-                                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-            if (item->file_handle == INVALID_HANDLE_VALUE) {
-                item->file_handle = NULL;
-                goto cleanup;
-            }
+            goto cleanup;
         }
+        item->file_handle = output;
+        item->file_created = 1;
+        LARGE_INTEGER position;
+        position.QuadPart = 0;
+        int copied = SetFilePointerEx(source, position, NULL, FILE_BEGIN) != 0;
+        unsigned char buffer[8192];
+        DWORD copied_bytes;
+        while (copied) {
+            if (!ReadFile(source, buffer, sizeof(buffer), &copied_bytes, NULL)) {
+                copied = 0;
+                break;
+            }
+            if (!copied_bytes)
+                break;
+            copied = write_snapshot_bytes(output, buffer, copied_bytes);
+        }
+        if (copied && dll && !rename_snapshot_dll(output, name)) {
+            fputs("could not update staged DLL identity\n", stderr);
+            copied = 0;
+        }
+        if (!CloseHandle(source) || !FlushFileBuffers(output))
+            copied = 0;
+        if (!copied)
+            goto cleanup;
     }
     *result = snapshots;
     snapshots = NULL;
@@ -711,13 +535,8 @@ cleanup:
     return ok;
 }
 
-int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
-                                  Vo4NativeSnapshots **result) {
-    return snapshot_native_libraries(libraries, count, result, 0);
-}
-
 int vo4_snapshot_clang_native_libraries(const wchar_t **libraries, size_t count,
                                         Vo4NativeSnapshots **result) {
-    return snapshot_native_libraries(libraries, count, result, 1);
+    return snapshot_native_libraries(libraries, count, result);
 }
 

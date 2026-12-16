@@ -57,19 +57,14 @@ typedef struct {
     NativeValidation library_native;
     char *display;
     wchar_t stage[MAX_PATH], *header, *library, *published;
-    int committed, library_build, stage_created, stage_reserved, clang_app, clang_library;
+    int committed, library_build, stage_created, stage_reserved, clang_app;
 } WindowsPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
     WindowsPackageBuild *host = build->host;
     wchar_t temp_dir[MAX_PATH];
     int native_free = !build->paths->header_count && !build->paths->library_count;
-    int ascii_name = 1;
-    for (const unsigned char *p = (const unsigned char *)build->package->manifest.name; *p; ++p)
-        if (*p >= 0x80)
-            ascii_name = 0;
     host->clang_app = !host->library_build && native_free;
-    host->clang_library = host->library_build && ascii_name;
     if (host->library_build) {
         if (!GetTempFileNameW(host->directory, L"vol", 0, host->stage)) {
             fputs("cannot reserve staged library path\n", stderr);
@@ -116,7 +111,7 @@ static int prepare_package_output(PackageBuild *build) {
             return 0;
         }
     }
-    if (host->clang_app || host->clang_library) {
+    if (host->clang_app || host->library_build) {
         int opened = driver_windows_open_clang_source_files(&host->clang_files);
         build->generated = host->clang_files.streams[0];
         build->declarations = host->clang_files.streams[1];
@@ -126,7 +121,7 @@ static int prepare_package_output(PackageBuild *build) {
             (!vo4_clang_stage_create_in(host->directory, &host->native.clang_stage) ||
              vo4_wide_format(host->temp_exe, 32768, L"%ls\\output.exe",
                              vo4_clang_stage_path(host->native.clang_stage)) < 0)) ||
-            (host->clang_library && !vo4_clang_stage_create_in(host->directory, &host->native.clang_stage))) {
+            (host->library_build && !vo4_clang_stage_create_in(host->directory, &host->native.clang_stage))) {
             fputs("cannot create secure package build files\n", stderr);
             return 0;
         }
@@ -148,7 +143,7 @@ static int prepare_package_output(PackageBuild *build) {
     host->native.exe_path = host->temp_exe;
     host->native.paths = build->paths;
     if (host->library_build) {
-        host->library_native.generated = host->clang_library ? host->clang_files.paths[0] : host->temp_c;
+        host->library_native.generated = host->library_build ? host->clang_files.paths[0] : host->temp_c;
         host->library_native.headers = build->paths->headers;
         host->library_native.header_count = build->paths->header_count;
         host->library_native.libraries = build->paths->libraries;
@@ -184,8 +179,7 @@ static int finish_package_output(PackageBuild *build) {
             fputs("cannot display library bundle path\n", stderr);
             return 0;
         }
-        if (host->clang_library &&
-            (!host->library_native.snapshots || host->library_native.clang_native)) {
+        if (!host->library_native.snapshots || host->library_native.clang_native) {
             FILE *generated = _wfopen(host->clang_files.paths[0], L"rb");
             FILE *header = _wfopen(host->header, L"rb");
             const wchar_t *dll_name = wcsrchr(host->library, L'\\');
@@ -227,34 +221,8 @@ static int finish_package_output(PackageBuild *build) {
             host->committed = vo4_clang_stage_is_published(host->native.clang_stage);
             return ok;
         }
-        if (host->library_native.snapshots &&
-            !vo4_check_native_library_names(host->library_native.snapshots, host->library))
-            return 0;
-        const wchar_t *generated_path = host->clang_library ? host->clang_files.paths[0] : host->temp_c;
-        if (!driver_build_library(generated_path, host->library, host->header, host->library_native.snapshots))
-            return 0;
-        int released = vo4_release_native_snapshots(host->library_native.snapshots);
-        host->library_native.snapshots = NULL;
-        if (!released)
-            return 0;
-        released = vo4_release_native_header_guard(host->library_native.header_guard);
-        host->library_native.header_guard = NULL;
-        if (!released)
-            return 0;
-        if (host->clang_library) {
-            host->clang_files.streams[0] = build->generated;
-            host->clang_files.streams[1] = build->declarations;
-            host->clang_files.streams[2] = NULL;
-            if (!driver_windows_close_clang_source_files(&host->clang_files))
-                return 0;
-        }
-        if (!MoveFileW(host->stage, host->published)) {
-            fprintf(stderr, "cannot publish library bundle (Windows error %lu)\n", GetLastError());
-            return 0;
-        }
-        host->stage_created = 0;
-        host->committed = 1;
-        return 1;
+        fputs("Clang cannot build this library package with its native providers\n", stderr);
+        return 0;
     }
     host->display = package_utf8(host->output);
     if (!host->display) {
@@ -386,7 +354,7 @@ cleanup:
         status = 1;
     if (!vo4_release_native_header_guard(host.library_native.header_guard))
         status = 1;
-    if (host.clang_app || host.clang_library) {
+    if (host.clang_app || host.library_build) {
         host.clang_files.streams[0] = compilation.generated;
         host.clang_files.streams[1] = compilation.declarations;
         host.clang_files.streams[2] = compilation.symbols;
@@ -428,7 +396,7 @@ cleanup:
         fprintf(stderr, "cannot remove reserved library path (Windows error %lu)\n", GetLastError());
         status = 1;
     }
-    if (host.clang_library && host.native.clang_stage &&
+    if (host.library_build && host.native.clang_stage &&
         !vo4_clang_stage_is_published(host.native.clang_stage)) {
         const wchar_t *paths[] = {host.header, host.library};
         wchar_t staged[32768];

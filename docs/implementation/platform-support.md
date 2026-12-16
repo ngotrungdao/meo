@@ -15,14 +15,11 @@ Linux and macOS drivers do not establish full platform support.
 The LLVM migration is in progress. Windows native-header object inspection can
 recognize x86-64 COFF declarations as well as the current TinyCC ELF objects.
 The Windows build script compiles Vo4 itself with a supplied LLVM/MinGW
-bundle. Windows source and application package builds without native headers or
-libraries use Clang, as do native-free library packages with ASCII names.
-Source `--emit-c` with headers and no native libraries also validates with
-Clang. Windows source and application package builds with COFF archives or DLL
-providers also link with Clang. ASCII-named library packages link with Clang
-when their providers are Clang-compatible COFF archives or DLLs. Windows
-linking rejects legacy ELF native archives; emit-C-only validation can still
-inspect them. Library packages with non-ASCII names still use TinyCC.
+bundle. Windows source, application-package, and library-package builds use
+Clang, including packages with non-ASCII names, with supported COFF archives
+or DLL providers. Source `--emit-c` with headers also validates with Clang.
+Windows linking rejects legacy ELF native archives; emit-C-only validation can
+still inspect them.
 A separately tested COFF archive inspector handles GNU and Microsoft linker
 indexes, counts supported weak function aliases as providers, and rejects
 embedded linker directives. An experimental generated-COFF object check rejects
@@ -39,12 +36,11 @@ Clang DLL builder now compiles generated Vo4 library C, links supported native
 provider snapshots, checks its object,
 isolates exports to the generated header, and preserves the final DLL name for
 linked consumers. It has passed dynamic, threaded, and directly linked C
-consumer tests and allocation-failure sweeps. ASCII-named library packages
-with no native providers or supported COFF/DLL providers use private staging
-and inherit normal output-directory permissions when published. Non-ASCII
-library package names still use TinyCC. Unicode-named DLLs load by wide path, but an
-LLD-linked consumer failed to load one on a Windows system using code page 1252;
-the generated import name was UTF-8. Direct DLL
+consumer tests and allocation-failure sweeps. Library packages with no native
+providers or supported COFF/DLL providers use private staging and inherit
+normal output-directory permissions when published. Unicode package DLL names
+must be representable in the active Windows code page for implicit linking;
+unrepresentable names are rejected. Published DLLs load by wide path. Direct DLL
 linking and import-provider matching have also been exercised with LLD; import
 matching alone does not establish that every call uses the expected provider.
 The DLL witness checks that the linked function thunk

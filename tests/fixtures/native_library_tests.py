@@ -897,7 +897,7 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
             [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
              "-static", "-std=c99", "-I", driver, "-o", provider_probe,
              FIXTURES / "windows_coff_provider_probe.c", driver / "host" / "windows" / "native_libraries.c",
-             driver / "host" / "windows" / "native_snapshots.c", driver / "toolchain" / "tcc_windows.c",
+             driver / "host" / "windows" / "native_snapshots.c",
              driver / "host" / "windows" / "clang_staging.c", driver / "toolchain" / "clang_windows.c",
              driver / "target" / "windows_x64.c",
              driver / "native" / "pe-x64" / "native_pe.c", driver / "native" / "archive" / "native_archive.c",
@@ -909,8 +909,7 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
         toolchain_probe = root / "coff-toolchain-probe.exe"
         status, text = run_command(
             [tcc, "-std=c99", "-I", driver, "-o", toolchain_probe,
-             FIXTURES / "windows_toolchain_probe.c", driver / "toolchain" / "tcc_windows.c",
-             driver / "toolchain" / "clang_windows.c"], root)
+             FIXTURES / "windows_toolchain_probe.c", driver / "toolchain" / "clang_windows.c"], root)
         if status:
             raise RuntimeError(f"Could not build COFF toolchain probe: {text}")
         symbols = root / "coff-symbols.txt"

@@ -10,9 +10,8 @@
 #include "native_headers.h"
 #include "clang_staging.h"
 #include "wide_format.h"
-#include "../../toolchain/tcc_windows.h"
-#include "../../target/target.h"
 #include "../../common/native_internal.h"
+#include "../../target/target.h"
 
 typedef struct {
     wchar_t *path;
@@ -374,9 +373,9 @@ int vo4_release_native_header_guard(Vo4NativeHeaderGuard *guard) {
     return ok;
 }
 
-static int write_headers(FILE *output, const wchar_t **headers, size_t count, int clang) {
+static int write_headers(FILE *output, const wchar_t **headers, size_t count) {
     for (size_t i = 0; i < count; i++) {
-        wchar_t full[32768], short_path[32768];
+        wchar_t full[32768];
         DWORD length = GetFullPathNameW(headers[i], 32768, full, NULL);
         if (!length || length >= 32768) {
             fputs("could not resolve C header path\n", stderr);
@@ -387,19 +386,12 @@ static int write_headers(FILE *output, const wchar_t **headers, size_t count, in
             fputs("could not read supplied C header\n", stderr);
             return 0;
         }
-        DWORD short_length = clang ? 0 : GetShortPathNameW(full, short_path, 32768);
-        const wchar_t *path = short_length && short_length < 32768 ? short_path : full;
-        UINT codepage = clang ? CP_UTF8 : GetACP();
-        BOOL used_default = FALSE;
-        DWORD flags = clang ? WC_ERR_INVALID_CHARS : codepage == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS;
-        BOOL *used = codepage == CP_UTF8 ? NULL : &used_default;
-        int bytes = WideCharToMultiByte(codepage, flags, path, -1, NULL, 0, NULL, used);
+        int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, full, -1, NULL, 0, NULL, NULL);
         char *encoded = bytes ? malloc((size_t)bytes) : NULL;
-        if (!encoded || used_default ||
-            !WideCharToMultiByte(codepage, flags, path, -1, encoded, bytes, NULL, used) ||
-            used_default) {
+        if (!encoded ||
+            !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, full, -1, encoded, bytes, NULL, NULL)) {
             free(encoded);
-            fputs("C header path cannot be represented for the C backend\n", stderr);
+            fputs("C header path cannot be represented as UTF-8\n", stderr);
             return 0;
         }
         for (const unsigned char *p = (const unsigned char *)encoded; *p; p++)
@@ -417,13 +409,12 @@ static int write_headers(FILE *output, const wchar_t **headers, size_t count, in
 typedef struct {
     const wchar_t **headers;
     size_t count;
-    int clang;
 } StructHeaders;
 
 static int write_struct_headers(FILE *output, const void *context) {
     const StructHeaders *headers = context;
     return fputs("#pragma pack(push)\n", output) != EOF &&
-           write_headers(output, headers->headers, headers->count, headers->clang) &&
+           write_headers(output, headers->headers, headers->count) &&
            fputs("#pragma pack(pop)\n", output) != EOF;
 }
 
@@ -438,62 +429,13 @@ static int copy_stream(FILE *input, FILE *output) {
 }
 
 static int run_compile(const wchar_t *directory, const wchar_t *source, const wchar_t *object,
-                       int strict, const wchar_t *diagnostics, DWORD *status,
+                       int strict, DWORD *status,
                        const Vo4WindowsClang *clang, int verify_arity) {
-    wchar_t backend[32768], command[32768];
-    Vo4WindowsCToolchain toolchain;
-    if (clang) {
-        int command_ok = verify_arity ?
-            vo4_windows_clang_header_arity_command(clang, command, 32768, source, object) :
-            vo4_windows_clang_header_command(clang, command, 32768, source, object, strict);
-        return command_ok && vo4_windows_clang_run(clang->executable, command, directory, status);
-    }
-    if (!vo4_windows_c_toolchain(&toolchain, backend, 32768))
-        return 0;
-    const wchar_t *source_leaf = wcsrchr(source, L'\\');
-    const wchar_t *object_leaf = wcsrchr(object, L'\\');
-    if (!source_leaf || !object_leaf ||
-        !vo4_windows_header_command(&toolchain, command, 32768, source_leaf + 1, object_leaf + 1, strict))
-        return 0;
-    STARTUPINFOW startup = {0};
-    PROCESS_INFORMATION child;
-    HANDLE captured_output = INVALID_HANDLE_VALUE;
-    startup.cb = sizeof(startup);
-    if (diagnostics) {
-        SECURITY_ATTRIBUTES attributes = {sizeof(attributes), NULL, TRUE};
-        captured_output = CreateFileW(diagnostics, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                     &attributes, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (captured_output == INVALID_HANDLE_VALUE)
-            return 0;
-        startup.dwFlags = STARTF_USESTDHANDLES;
-        startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-        startup.hStdOutput = captured_output;
-        startup.hStdError = captured_output;
-    }
-    int ok = CreateProcessW(backend, command, NULL, NULL, diagnostics != NULL, 0, NULL,
-                            directory, &startup, &child) != 0;
-    if (captured_output != INVALID_HANDLE_VALUE)
-        CloseHandle(captured_output);
-    if (!ok)
-        return 0;
-    ok = WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0 &&
-         GetExitCodeProcess(child.hProcess, status);
-    CloseHandle(child.hThread);
-    CloseHandle(child.hProcess);
-    return ok;
-}
-
-static int expected_arity_error(const wchar_t *path) {
-    FILE *file = _wfopen(path, L"rb");
-    char buffer[8192];
-    if (!file)
-        return 0;
-    size_t count = fread(buffer, 1, sizeof(buffer) - 1, file);
-    int ok = !ferror(file);
-    if (fclose(file))
-        ok = 0;
-    buffer[count] = 0;
-    return ok && strstr(buffer, "error: too many arguments to function") != NULL;
+    wchar_t command[32768];
+    int command_ok = verify_arity ?
+        vo4_windows_clang_header_arity_command(clang, command, 32768, source, object) :
+        vo4_windows_clang_header_command(clang, command, 32768, source, object, strict);
+    return command_ok && vo4_windows_clang_run(clang->executable, command, directory, status);
 }
 
 static int inspect_symbols(const wchar_t *path, NativeSymbol *symbols, const Vo4Target *target) {
@@ -528,8 +470,8 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
                                    int *has_native, const Vo4WindowsClang *clang,
                                    Vo4NativeHeaderGuard **guard_result) {
     NativeSymbol *symbols = NULL;
-    enum { PATH_CAPACITY = 32768, PATH_COUNT = 6 };
-    wchar_t *paths = NULL, *directory = NULL, *source = NULL, *object = NULL, *diagnostics = NULL;
+    enum { PATH_CAPACITY = 32768, PATH_COUNT = 5 };
+    wchar_t *paths = NULL, *directory = NULL, *source = NULL, *object = NULL;
     wchar_t *scratch = NULL, *depfile = NULL;
     Vo4ClangStage *stage = NULL;
     Vo4NativeHeaderGuard *header_guard = NULL;
@@ -564,41 +506,25 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
     directory = paths;
     source = paths + PATH_CAPACITY;
     object = paths + PATH_CAPACITY * 2;
-    diagnostics = paths + PATH_CAPACITY * 3;
-    scratch = paths + PATH_CAPACITY * 4;
-    depfile = paths + PATH_CAPACITY * 5;
-    if (clang) {
-        if (!vo4_clang_stage_create(&stage) ||
-            vo4_wide_format(directory, PATH_CAPACITY, L"%ls", vo4_clang_stage_path(stage)) < 0 ||
-            vo4_wide_format(source, PATH_CAPACITY, L"%ls\\header.c", directory) < 0 ||
-            vo4_wide_format(object, PATH_CAPACITY, L"%ls\\header.o", directory) < 0 ||
-            vo4_wide_format(scratch, PATH_CAPACITY, L"%ls\\struct.c", directory) < 0 ||
-            vo4_wide_format(depfile, PATH_CAPACITY, L"%ls\\headers.d", directory) < 0) {
-            fputs("could not prepare private C header validation files\n", stderr);
-            goto cleanup;
-        }
-    } else {
-        DWORD length = GetTempPathW(MAX_PATH, directory);
-        if (!length || length >= MAX_PATH || !GetTempFileNameW(directory, L"vch", 0, source) ||
-            !GetTempFileNameW(directory, L"vco", 0, object) ||
-            !GetTempFileNameW(directory, L"vce", 0, diagnostics)) {
-            fputs("could not prepare C header validation files\n", stderr);
-            goto cleanup;
-        }
+    scratch = paths + PATH_CAPACITY * 3;
+    depfile = paths + PATH_CAPACITY * 4;
+    if (!vo4_clang_stage_create(&stage) ||
+        vo4_wide_format(directory, PATH_CAPACITY, L"%ls", vo4_clang_stage_path(stage)) < 0 ||
+        vo4_wide_format(source, PATH_CAPACITY, L"%ls\\header.c", directory) < 0 ||
+        vo4_wide_format(object, PATH_CAPACITY, L"%ls\\header.o", directory) < 0 ||
+        vo4_wide_format(scratch, PATH_CAPACITY, L"%ls\\struct.c", directory) < 0 ||
+        vo4_wide_format(depfile, PATH_CAPACITY, L"%ls\\headers.d", directory) < 0) {
+        fputs("could not prepare private C header validation files\n", stderr);
+        goto cleanup;
     }
-    StructHeaders struct_headers = {headers, header_count, clang != NULL};
+    StructHeaders struct_headers = {headers, header_count};
     if (needs_struct_headers) {
-        int injected;
-        if (clang) {
-            file = _wfopen(scratch, L"w+b");
-            injected = file && native_inject_struct_headers_into(generated_file, file,
+        file = _wfopen(scratch, L"w+b");
+        int injected = file && native_inject_struct_headers_into(generated_file, file,
                                                                   write_struct_headers, &struct_headers);
-            if (file && fclose(file))
-                injected = 0;
-            file = NULL;
-        } else {
-            injected = native_inject_struct_headers(generated_file, write_struct_headers, &struct_headers);
-        }
+        if (file && fclose(file))
+            injected = 0;
+        file = NULL;
         if (!injected) {
             fputs("could not include C struct headers in generated C\n", stderr);
             goto cleanup;
@@ -610,7 +536,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
     fputs("#include <stdint.h>\n#include <stddef.h>\n", file);
     if (!copy_stream(declarations, file) ||
         !(needs_struct_headers ? write_struct_headers(file, &struct_headers) :
-                                 write_headers(file, headers, header_count, clang != NULL)) ||
+                                 write_headers(file, headers, header_count)) ||
         (needs_struct_headers &&
          (fputs("#define VO4_NATIVE_STRUCT_CHECKS 1\n", file) == EOF ||
           !copy_stream(declarations, file))))
@@ -620,13 +546,11 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
         goto io_error;
     }
     file = NULL;
-    if (clang) {
-        if (fflush(generated_file) ||
-            !guard_header_dependencies(&header_guard, clang, directory, source, generated,
-                                       depfile, headers, header_count))
-            goto cleanup;
-    }
-    if (!run_compile(directory, source, object, 1, NULL, &status, clang, 0) || status) {
+    if (fflush(generated_file) ||
+        !guard_header_dependencies(&header_guard, clang, directory, source, generated,
+                                   depfile, headers, header_count))
+        goto cleanup;
+    if (!run_compile(directory, source, object, 1, &status, clang, 0) || status) {
         fputs("C header signature validation failed\n", stderr);
         goto cleanup;
     }
@@ -639,7 +563,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
     file = _wfopen(source, L"wb");
     if (!file)
         goto io_error;
-    if (!write_headers(file, headers, header_count, clang != NULL))
+    if (!write_headers(file, headers, header_count))
         goto io_error;
     unsigned reference = 0;
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
@@ -651,11 +575,11 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
         goto io_error;
     }
     file = NULL;
-    if (!run_compile(directory, source, object, 1, NULL, &status, clang, 0) || status) {
+    if (!run_compile(directory, source, object, 1, &status, clang, 0) || status) {
         fputs("C header declaration validation failed\n", stderr);
         goto cleanup;
     }
-    if (!inspect_symbols(object, symbols, clang ? vo4_windows_clang_target() : vo4_current_target())) {
+    if (!inspect_symbols(object, symbols, vo4_windows_clang_target())) {
         fputs("C header external linkage validation failed\n", stderr);
         goto cleanup;
     }
@@ -664,40 +588,29 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
         file = _wfopen(source, L"wb");
         if (!file)
             goto io_error;
-        if (!write_headers(file, headers, header_count, clang != NULL))
+        if (!write_headers(file, headers, header_count))
             goto io_error;
         fprintf(file, "void __vo4_arity_probe(void) { (void)%s(", symbol->name);
         for (unsigned i = 0; i <= symbol->arity; i++)
             fprintf(file, "%s0", i ? ", " : "");
-        fputs(clang ? "); } // vo4arity-error {{too many arguments to function}}\n" : "); }\n", file);
+        fputs("); } // vo4arity-error {{too many arguments to function}}\n", file);
         if (!close_source(file)) {
             file = NULL;
             goto io_error;
         }
         file = NULL;
-        if (!run_compile(directory, source, object, 1, clang ? NULL : diagnostics, &status, clang, clang != NULL)) {
+        if (!run_compile(directory, source, object, 1, &status, clang, 1)) {
             fputs("could not run C header arity validation\n", stderr);
             goto cleanup;
         }
-        if (clang) {
-            if (status) {
-                fprintf(stderr, "C header function '%s' must have a fixed-arity prototype"
-                                " and pass arity validation\n", symbol->name);
-                goto cleanup;
-            }
-            continue;
-        }
-        if (!status) {
-            fprintf(stderr, "C header function '%s' must have a fixed-arity prototype\n", symbol->name);
-            goto cleanup;
-        }
-        if (status != 1 || !expected_arity_error(diagnostics)) {
-            fprintf(stderr, "could not validate the C header arity of '%s'\n", symbol->name);
+        if (status) {
+            fprintf(stderr, "C header function '%s' must have a fixed-arity prototype"
+                            " and pass arity validation\n", symbol->name);
             goto cleanup;
         }
     }
 validate_generated:
-    if (!run_compile(directory, generated, object, 0, NULL, &status, clang, 0) || status) {
+    if (!run_compile(directory, generated, object, 0, &status, clang, 0) || status) {
         fputs("generated C compile-only validation failed\n", stderr);
         goto cleanup;
     }
@@ -710,7 +623,7 @@ cleanup:
         fputs("could not close C header validation file\n", stderr);
         ok = 0;
     }
-    const wchar_t *temporary[] = {source, object, diagnostics, scratch, depfile};
+    const wchar_t *temporary[] = {source, object, scratch, depfile};
     for (size_t i = 0; i < sizeof(temporary) / sizeof(*temporary); ++i) {
         if (temporary[i] && *temporary[i] && !DeleteFileW(temporary[i]) &&
             GetLastError() != ERROR_FILE_NOT_FOUND) {
@@ -729,12 +642,6 @@ cleanup:
     free(paths);
     native_free_symbols(symbols);
     return ok;
-}
-
-int vo4_validate_native_headers(FILE *declarations, FILE *symbols, FILE *generated_file, const wchar_t *generated,
-                                const wchar_t **headers, size_t header_count, int *has_native) {
-    return validate_native_headers(declarations, symbols, generated_file, generated, headers, header_count,
-                                   has_native, NULL, NULL);
 }
 
 int vo4_validate_clang_native_headers(FILE *declarations, FILE *symbols, FILE *generated_file,

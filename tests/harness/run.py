@@ -29,10 +29,15 @@ def main():
         parser.error("--clang and --sysroot must be supplied together")
     if args.clang and sys.platform != "win32":
         parser.error("--clang runtime tests currently require Windows")
+    if args.clang:
+        args.clang = args.clang.resolve()
+        args.sysroot = args.sysroot.resolve()
     focused = args.test_case is not None
     if focused and (not args.test_case or any(not name.strip() for name in args.test_case)):
         parser.error("TestCase must contain at least one non-empty case name")
-    compiler, tcc = ROOT / "dist" / "vo4c.exe", ROOT / "dist" / "tcc" / "tcc.exe"
+    compiler, tcc = ROOT / "dist" / "vo4c.exe", ROOT / "tiny" / "tcc.exe"
+    if (ROOT / "dist" / "tcc" / "tcc.exe").exists():
+        raise RuntimeError("The Windows distribution must not include TinyCC")
     includes = [part for path in ("compiler/include", "compiler/src", "compiler/src/driver",
                                    "compiler/runtime", "third_party/tomlc17")
                 for part in ("-I", ROOT.joinpath(*path.split("/")))]
@@ -86,7 +91,7 @@ def main():
             checked([tcc, "-std=c99", *includes, "-o", generic, FIXTURES / "generic_pattern_probe.c", *units])
             checked([generic], "")
             print("PASS generic type patterns", flush=True)
-            python(FIXTURES / "package_build_tests.py", "--compiler", compiler)
+            python(FIXTURES / "package_build_tests.py", "--compiler", compiler, "--tcc", tcc)
             python(FIXTURES / "library_package_tests.py", "--compiler", compiler, "--tcc", tcc)
             python(FIXTURES / "weak_collection_switch_tests.py", "--compiler", compiler)
             switch = scratch / "weak-collection-switch-probe.exe"

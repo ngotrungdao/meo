@@ -1,6 +1,6 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, Clang handles source and application package builds, including native calls through supported COFF archives and DLLs. Library packages with ASCII names use Clang with no native providers or with supported COFF archives and DLLs; source `--emit-c` with headers also uses Clang. Windows linking rejects legacy ELF native archives, while non-ASCII library package names and experimental Linux and macOS workflows still use TinyCC.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, Clang handles source, application-package, and library-package builds, including supported COFF archives and DLLs; source `--emit-c` with headers also uses Clang. Windows linking rejects legacy ELF native archives. Experimental Linux and macOS workflows still use TinyCC.
 
 ## Current implementation status
 
@@ -38,16 +38,17 @@ and omit `--llvm-root`. This local bundle is not a release artifact; review
 LLVM and MinGW runtime licenses and corresponding-source requirements before
 redistribution.
 
-Non-ASCII Windows library packages still require a TinyCC distribution under
-`tiny\` during the migration. It expects `tcc.exe`, `libtcc.dll`,
-`include\`, `lib\`, and `COPYING`. The Python scripts require Python 3.8 or
-newer. To build TinyCC, run `python .\scripts\build_tinycc.py`; it requires
-Git and a host C toolchain and retains source checkouts in the system temporary
-directory for manual cleanup.
+The Windows compiler distribution uses Clang/LLD and no longer bundles TinyCC.
+The full regression harness still uses a separately built TinyCC to compile
+some auxiliary C probes; build it with `python .\scripts\build_tinycc.py`
+before running the harness. This requires Git and a host C toolchain and
+retains source checkouts in the system temporary directory for manual cleanup.
+The Python scripts require Python 3.8 or newer.
 
 ```powershell
 python .\scripts\build.py --llvm-root C:\path\to\vo4-llvm
 & .\dist\vo4c.exe .\examples\23_string_operations\main.vo4
+python .\scripts\build_tinycc.py
 python .\tests\harness\run.py
 ```
 
@@ -251,7 +252,7 @@ From the repository root, build the compiler as above and set these paths:
 
 ```powershell
 $vo4c = (Resolve-Path '.\dist\vo4c.exe').Path
-$tcc = (Resolve-Path '.\dist\tcc\tcc.exe').Path
+$tcc = (Resolve-Path '.\tiny\tcc.exe').Path
 ```
 
 For examples 49–52, 59–60, and 64, compile and run the desired source, for example:
@@ -329,7 +330,7 @@ try {
 } finally { Pop-Location }
 ```
 
-The native examples require the bundled Windows x64 TCC. Compile the provided C separately; Vo4 does not compile package C sources automatically:
+The native examples use the separately built TinyCC test helper to compile C and create a compatible archive; Vo4 does not compile package C sources automatically:
 
 ```powershell
 $native = Join-Path (Get-Location) 'examples\54_native_interop'

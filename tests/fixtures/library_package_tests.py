@@ -2,6 +2,7 @@
 """Exercise standalone library package builds and external C consumers."""
 
 import argparse
+import ctypes
 import os
 from pathlib import Path
 import shutil
@@ -10,7 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
-from test_support import build_windows_coff_archive
+from test_support import build_windows_coff_archive, build_windows_executable
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -245,6 +246,33 @@ int main(void) {
                              "vo4_p9_m_c3_a8o_5ftest_buffer_release",
                              "vo4_p9_m_c3_a8o_5ftest_value"}:
             raise RuntimeError(f"Unexpected encoded Unicode library symbols: {unicode_names}")
+        if windows:
+            unicode_consumer = root / "unicode-consumer.c"
+            unicode_executable = root / "unicode-consumer.exe"
+            unicode_consumer.write_text(
+                '#include "mèo_test.h"\n'
+                'int main(void) { return vo4_p9_m_c3_a8o_5ftest_abi_version() == 0; }\n',
+                encoding="utf-8")
+            build_windows_executable(compiler, unicode_executable,
+                                     [unicode_consumer, unicode_library], root,
+                                     include_dirs=[unicode_bundle])
+            shutil.copyfile(unicode_library, root / unicode_library.name)
+            run([unicode_executable])
+            unsupported_name = "猫_test"
+            try:
+                codepage = "cp" + str(ctypes.windll.kernel32.GetACP())
+                representable_name = unsupported_name.encode(codepage).decode(codepage) == unsupported_name
+            except UnicodeError:
+                representable_name = False
+            if not representable_name:
+                unsupported = package(unsupported_name,
+                                      f'module {unsupported_name}; export "C" int64 value() {{ return 7; }}')
+                result = run([compiler, "build"], cwd=unsupported, expect=1)
+                if "cannot be represented in the active Windows code page" not in result.stderr:
+                    raise RuntimeError(f"Unrepresentable DLL name was not rejected: {result.stderr}")
+                output = unsupported / "build"
+                if output.exists() and any(output.iterdir()):
+                    raise RuntimeError("Rejected Unicode DLL name left a partial library bundle")
 
         replacement = build(first)
         if replacement == bundle or (library.read_bytes(), header.read_bytes()) != original:
