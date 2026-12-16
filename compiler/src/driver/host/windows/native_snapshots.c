@@ -8,6 +8,7 @@
 #include "native_library_internal.h"
 #include "wide_format.h"
 #include "../../target/target.h"
+#include "../../native/pe-x64/native_pe.h"
 
 static wchar_t *copy_wide(const wchar_t *text) {
     size_t length = wcslen(text) + 1;
@@ -35,6 +36,14 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
     }
     for (size_t i = 0; i < snapshots->count; i++) {
         SnapshotItem *item = &snapshots->items[i];
+        if (item->witness_handle && !CloseHandle(item->witness_handle)) {
+            fputs("could not close staged witness archive\n", stderr);
+            ok = 0;
+        }
+        if (item->witness_created && !DeleteFileW(item->witness_path)) {
+            fprintf(stderr, "could not remove staged witness archive (Windows error %lu)\n", GetLastError());
+            ok = 0;
+        }
         if (item->file_handle && !CloseHandle(item->file_handle)) {
             fputs("could not close staged native library\n", stderr);
             ok = 0;
@@ -54,6 +63,8 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
         free(snapshots->paths[i]);
         free(snapshots->arguments[i]);
         free(item->directory);
+        free(item->witness_path);
+        free(item->witness_argument);
     }
     if (snapshots->root_handle && !CloseHandle(snapshots->root_handle)) {
         fputs("could not close native staging root\n", stderr);
@@ -66,6 +77,8 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
     free(snapshots->paths);
     free(snapshots->arguments);
     free(snapshots->items);
+    free(snapshots->clang_arguments);
+    free(snapshots->clang_symbols);
     native_free_symbols(snapshots->symbols);
     free(snapshots);
     return ok;
@@ -116,6 +129,194 @@ static int write_snapshot_bytes(HANDLE file, const void *buffer, size_t size) {
         size -= chunk;
     }
     return 1;
+}
+
+static int read_clang_snapshot(const wchar_t *path, unsigned char **result, size_t *result_size) {
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
+    unsigned char *data = NULL;
+    size_t size = 0, offset = 0;
+    int ok = 0;
+    if (file == INVALID_HANDLE_VALUE)
+        return 0;
+    BY_HANDLE_FILE_INFORMATION info;
+    if (!GetFileInformationByHandle(file, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        goto cleanup;
+    uint64_t length = ((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    if (length > SIZE_MAX)
+        goto cleanup;
+    size = (size_t)length;
+    data = malloc(size ? size : 1);
+    if (!data)
+        goto cleanup;
+    while (offset < size) {
+        DWORD chunk = size - offset > 1048576 ? 1048576 : (DWORD)(size - offset), read;
+        if (!ReadFile(file, data + offset, chunk, &read, NULL) || read != chunk)
+            goto cleanup;
+        offset += read;
+    }
+    ok = 1;
+cleanup:
+    if (!CloseHandle(file))
+        ok = 0;
+    if (ok) {
+        *result = data;
+        *result_size = size;
+    } else {
+        free(data);
+    }
+    return ok;
+}
+
+static int clang_dll_witness_names_available(const unsigned char *data, size_t size,
+                                             const char *prefix, size_t count) {
+    NativeSymbol *symbols = NULL;
+    char (*names)[128] = NULL;
+    int ok = 0;
+    if (count > SIZE_MAX / sizeof(*symbols) || count > SIZE_MAX / sizeof(*names))
+        return 0;
+    symbols = calloc(count, sizeof(*symbols));
+    names = calloc(count, sizeof(*names));
+    if (!symbols || !names)
+        goto cleanup;
+    for (size_t i = 0; i < count; ++i) {
+        int length = snprintf(names[i], sizeof(names[i]), "%s%zu", prefix, i);
+        if (length < 0 || (size_t)length >= sizeof(names[i]))
+            goto cleanup;
+        symbols[i].name = names[i];
+        symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
+    }
+    if (!native_inspect_dll(data, size, symbols))
+        goto cleanup;
+    for (size_t i = 0; i < count; ++i)
+        if (symbols[i].local_definitions)
+            goto cleanup;
+    ok = 1;
+cleanup:
+    free(names);
+    free(symbols);
+    return ok;
+}
+
+int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix) {
+    NativeSymbol *subset = NULL;
+    size_t *indices = NULL;
+    unsigned char *data = NULL, *marked = NULL;
+    size_t data_size = 0, marked_size = 0, count = 0;
+    int ok = 0;
+    if (!snapshots || !prefix || snapshots->clang_arguments)
+        return 0;
+    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next)
+        if (symbol->called && !symbol->provider_is_dll) {
+            if (!symbol->provider_context || count == SIZE_MAX / sizeof(NativeSymbol))
+                goto cleanup;
+            ++count;
+        }
+    if (snapshots->count > SIZE_MAX / sizeof(*snapshots->clang_arguments) ||
+        count > SIZE_MAX / sizeof(*indices))
+        goto cleanup;
+    snapshots->clang_arguments = calloc(snapshots->count ? snapshots->count : 1,
+                                       sizeof(*snapshots->clang_arguments));
+    snapshots->clang_symbols = calloc(count ? count : 1, sizeof(*snapshots->clang_symbols));
+    subset = calloc(count ? count : 1, sizeof(*subset));
+    indices = calloc(count ? count : 1, sizeof(*indices));
+    if (!snapshots->clang_arguments || !snapshots->clang_symbols || !subset || !indices)
+        goto cleanup;
+    size_t n = 0;
+    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next)
+        if (symbol->called && !symbol->provider_is_dll) {
+            snapshots->clang_symbols[n].name = symbol->name;
+            snapshots->clang_symbols[n].provider_context = symbol->provider_context;
+            snapshots->clang_symbols[n].next = n + 1 < count ? &snapshots->clang_symbols[n + 1] : NULL;
+            ++n;
+        }
+    snapshots->clang_symbol_count = count;
+    const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
+    if (!root_leaf)
+        goto cleanup;
+    ++root_leaf;
+    for (size_t i = 0; i < snapshots->count; ++i) {
+        SnapshotItem *item = &snapshots->items[i];
+        if (!count) {
+            snapshots->clang_arguments[i] = snapshots->arguments[i];
+            continue;
+        }
+        if (!read_clang_snapshot(snapshots->paths[i], &data, &data_size))
+            goto cleanup;
+        if (item->is_dll) {
+            if (!clang_dll_witness_names_available(data, data_size, prefix, count))
+                goto cleanup;
+            snapshots->clang_arguments[i] = snapshots->arguments[i];
+            free(data);
+            data = NULL;
+            continue;
+        }
+        size_t selected = 0;
+        for (size_t j = 0; j < count; ++j) {
+            const wchar_t *provider = snapshots->clang_symbols[j].provider_context;
+            if (wcscmp(provider, snapshots->paths[i]))
+                continue;
+            subset[selected] = (NativeSymbol){0};
+            subset[selected].name = snapshots->clang_symbols[j].name;
+            if (selected)
+                subset[selected - 1].next = &subset[selected];
+            indices[selected++] = j;
+        }
+        if (!native_mark_coff_witness_archive(data, data_size, selected ? subset : NULL, prefix,
+                                               selected ? indices : NULL, count,
+                                               native_inspect_coff_archive_member,
+                                               native_mark_coff_witness_object,
+                                               native_coff_witness_names_available, &marked, &marked_size))
+            goto cleanup;
+        free(data);
+        data = NULL;
+        wchar_t path[MAX_PATH], argument[MAX_PATH];
+        if (vo4_wide_format(path, MAX_PATH, L"%ls\\witness.a", item->directory) < 0 ||
+            vo4_wide_format(argument, MAX_PATH, L"%ls\\d%zu\\witness.a", root_leaf, i) < 0 ||
+            !(item->witness_path = copy_wide(path)) ||
+            !(item->witness_argument = copy_wide(argument)))
+            goto cleanup;
+        HANDLE output = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                                    NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (output == INVALID_HANDLE_VALUE)
+            goto cleanup;
+        item->witness_handle = output;
+        item->witness_created = 1;
+        if (!write_snapshot_bytes(output, marked, marked_size) || !FlushFileBuffers(output))
+            goto cleanup;
+        snapshots->clang_arguments[i] = item->witness_argument;
+        free(marked);
+        marked = NULL;
+    }
+    for (size_t j = 0; j < count; ++j) {
+        size_t matches = 0;
+        for (size_t i = 0; i < snapshots->count; ++i)
+            if (!snapshots->items[i].is_dll &&
+                !wcscmp(snapshots->clang_symbols[j].provider_context, snapshots->paths[i]))
+                ++matches;
+        if (matches != 1)
+            goto cleanup;
+    }
+    ok = 1;
+cleanup:
+    free(data);
+    free(marked);
+    free(indices);
+    free(subset);
+    if (!ok)
+        fputs("could not prepare Clang native provider witnesses\n", stderr);
+    return ok;
+}
+
+const wchar_t **vo4_clang_snapshot_arguments(Vo4NativeSnapshots *snapshots) {
+    return snapshots ? (const wchar_t **)snapshots->clang_arguments : NULL;
+}
+
+NativeSymbol *vo4_clang_snapshot_symbols(Vo4NativeSnapshots *snapshots, size_t *count) {
+    if (!snapshots || !count)
+        return NULL;
+    *count = snapshots->clang_symbol_count;
+    return snapshots->clang_symbols;
 }
 
 static int check_runtime_conflicts(const wchar_t *path, NativeSymbol *symbols, int archive) {

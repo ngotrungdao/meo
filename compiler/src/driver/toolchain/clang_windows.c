@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 #include "clang_windows.h"
 #include "../host/windows/wide_format.h"
@@ -72,6 +73,79 @@ fail:
     return NULL;
 }
 
+int vo4_windows_clang_witness_marker(unsigned char marker[32], char *prefix, size_t capacity) {
+    static const char stem[] = "__vo4_native_origin_";
+    static const char digits[] = "0123456789abcdef";
+    enum { USE_SYSTEM_PREFERRED_RNG = 2 };
+    typedef LONG (WINAPI *RandomBytes)(void *, unsigned char *, ULONG, ULONG);
+    if (!marker || !prefix || capacity < sizeof(stem) + 65) {
+        fputs("could not prepare native provider witness\n", stderr);
+        return 0;
+    }
+    HMODULE library = LoadLibraryExW(L"bcrypt.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) {
+        fputs("could not load Windows random number provider\n", stderr);
+        return 0;
+    }
+    FARPROC entry = GetProcAddress(library, "BCryptGenRandom");
+    RandomBytes random = NULL;
+    if (sizeof(random) == sizeof(entry))
+        memcpy(&random, &entry, sizeof(random));
+    unsigned char bytes[32];
+    int ok = random && random(NULL, bytes, sizeof(bytes), USE_SYSTEM_PREFERRED_RNG) >= 0;
+    if (!FreeLibrary(library))
+        ok = 0;
+    if (!ok) {
+        fputs("could not generate native provider witness\n", stderr);
+        return 0;
+    }
+    size_t pos = sizeof(stem) - 1;
+    memcpy(prefix, stem, pos);
+    for (size_t i = 0; i < sizeof(bytes); ++i) {
+        prefix[pos++] = digits[bytes[i] >> 4];
+        prefix[pos++] = digits[bytes[i] & 15];
+    }
+    prefix[pos++] = '_';
+    prefix[pos] = 0;
+    memcpy(marker, bytes, sizeof(bytes));
+    return 1;
+}
+
+int vo4_windows_clang_run(const wchar_t *executable, wchar_t *command,
+                          const wchar_t *directory, unsigned long *status) {
+    if (!executable || !command || !status) {
+        fputs("invalid Clang process arguments\n", stderr);
+        return 0;
+    }
+    wchar_t *environment = vo4_windows_clang_environment();
+    if (!environment)
+        return 0;
+    STARTUPINFOW startup = {0};
+    PROCESS_INFORMATION process;
+    startup.cb = sizeof(startup);
+    int ok = CreateProcessW(executable, command, NULL, NULL, FALSE, CREATE_UNICODE_ENVIRONMENT,
+                            environment, directory, &startup, &process) != 0;
+    DWORD create_error = ok ? ERROR_SUCCESS : GetLastError();
+    free(environment);
+    if (!ok) {
+        fprintf(stderr, "could not start bundled Clang (Windows error %lu)\n", create_error);
+        return 0;
+    }
+    DWORD exit_code = 1;
+    ok = WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+         GetExitCodeProcess(process.hProcess, &exit_code);
+    if (!CloseHandle(process.hThread))
+        ok = 0;
+    if (!CloseHandle(process.hProcess))
+        ok = 0;
+    if (!ok) {
+        fputs("could not wait for or close bundled Clang process\n", stderr);
+        return 0;
+    }
+    *status = exit_code;
+    return 1;
+}
+
 int vo4_windows_clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                       size_t capacity, const wchar_t *source,
                                       const wchar_t *object, int strict) {
@@ -82,6 +156,19 @@ int vo4_windows_clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"-std=c99 -Wno-deprecated-non-prototype %ls-c -x c \"%ls\" -o \"%ls\"",
         toolchain->executable, toolchain->sysroot, strict ? L"-Werror " : L"", source, object) >= 0;
+}
+
+int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                         size_t capacity, const wchar_t *source,
+                                         const wchar_t *object, int library) {
+    if (!toolchain || !toolchain->executable || !toolchain->sysroot ||
+        !command || !capacity || !source || !object)
+        return 0;
+    return vo4_wide_format(command, capacity,
+        L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
+        L"-std=c99 %ls-c -x c \"%ls\" -o \"%ls\"",
+        toolchain->executable, toolchain->sysroot, library ? L"-DVO4_LIBRARY_RUNTIME " : L"",
+        source, object) >= 0;
 }
 
 int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar_t *command,
@@ -95,4 +182,36 @@ int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar
         L"--ld-path=\"%ls\" -rtlib=libgcc -static -std=c99 -Wl,--dynamicbase "
         L"-o \"%ls\" -x c \"%ls\"",
         toolchain->executable, toolchain->sysroot, toolchain->linker, output, source) >= 0;
+}
+
+int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                     size_t capacity, const wchar_t *object, const wchar_t *witness,
+                                     const wchar_t *const *libraries, size_t count,
+                                     const wchar_t *output, int library) {
+    if (!toolchain || !toolchain->executable || !toolchain->linker || !toolchain->sysroot ||
+        !command || !capacity || !object || !output || (count && !libraries))
+        return 0;
+    int written = vo4_wide_format(command, capacity,
+        L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
+        L"--ld-path=\"%ls\" -rtlib=libgcc -static -Wl,--dynamicbase -Wl,--icf=none "
+        L"-Wl,--no-gc-sections %ls-o \"%ls\" -x none \"%ls\"",
+        toolchain->executable, toolchain->sysroot, toolchain->linker, library ? L"-shared " : L"", output, object);
+    if (written < 0)
+        return 0;
+    size_t used = (size_t)written;
+    if (witness) {
+        written = vo4_wide_format(command + used, capacity - used, L" -x assembler \"%ls\" -x none", witness);
+        if (written < 0)
+            return 0;
+        used += (size_t)written;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (!libraries[i])
+            return 0;
+        written = vo4_wide_format(command + used, capacity - used, L" \"%ls\"", libraries[i]);
+        if (written < 0)
+            return 0;
+        used += (size_t)written;
+    }
+    return 1;
 }

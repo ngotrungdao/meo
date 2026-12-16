@@ -12,9 +12,9 @@ typedef struct LibraryIdentity {
 } LibraryIdentity;
 
 typedef struct SnapshotItem {
-    wchar_t *directory;
-    HANDLE directory_handle, file_handle;
-    int file_created, directory_created, is_dll;
+    wchar_t *directory, *witness_path, *witness_argument;
+    HANDLE directory_handle, file_handle, witness_handle;
+    int file_created, directory_created, is_dll, witness_created;
 } SnapshotItem;
 
 struct Vo4NativeSnapshots {
@@ -22,9 +22,11 @@ struct Vo4NativeSnapshots {
     HANDLE root_handle;
     int root_created;
     wchar_t **paths, **arguments;
+    wchar_t **clang_arguments;
     wchar_t *runtime_paths[VO4_WINDOWS_RUNTIME_COUNT], *runtime_arguments[VO4_WINDOWS_RUNTIME_COUNT];
     HANDLE runtime_handles[VO4_WINDOWS_RUNTIME_COUNT];
-    NativeSymbol *symbols;
+    NativeSymbol *symbols, *clang_symbols;
+    size_t clang_symbol_count;
     SnapshotItem *items;
     size_t count;
 };

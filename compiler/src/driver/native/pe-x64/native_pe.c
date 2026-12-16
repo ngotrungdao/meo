@@ -19,6 +19,8 @@ typedef struct {
     unsigned type, storage, auxiliary;
 } CoffSymbol;
 
+static void put32(unsigned char *p, uint32_t value);
+
 static int coff_open(CoffObject *object, const unsigned char *data, size_t size) {
     if (size < 20 || native_u16(data) != 0x8664 || !native_u16(data + 2) ||
         native_u16(data + 16) != 0)
@@ -74,7 +76,37 @@ static int coff_symbol(const CoffObject *object, uint32_t position, CoffSymbol *
            (symbol->section <= 0 || (unsigned)symbol->section <= object->sections);
 }
 
-static int coff_archive_sections_safe(const CoffObject *object) {
+static int coff_export_directives_safe(const unsigned char *data, size_t size, NativeSymbol *exports) {
+    size_t pos = 0;
+    while (pos < size) {
+        while (pos < size && data[pos] == ' ')
+            ++pos;
+        if (pos == size)
+            break;
+        static const char option[] = "-export:";
+        if (size - pos < sizeof(option) - 1 || memcmp(data + pos, option, sizeof(option) - 1))
+            return 0;
+        pos += sizeof(option) - 1;
+        size_t start = pos;
+        while (pos < size && ((data[pos] >= 'a' && data[pos] <= 'z') ||
+                              (data[pos] >= 'A' && data[pos] <= 'Z') ||
+                              (data[pos] >= '0' && data[pos] <= '9') || data[pos] == '_'))
+            ++pos;
+        if (pos == start || (pos < size && data[pos] != ' '))
+            return 0;
+        int found = 0;
+        for (NativeSymbol *symbol = exports; symbol; symbol = symbol->next)
+            if (strlen(symbol->name) == pos - start && !memcmp(data + start, symbol->name, pos - start)) {
+                found = 1;
+                break;
+            }
+        if (!found)
+            return 0;
+    }
+    return 1;
+}
+
+static int coff_sections_safe(const CoffObject *object, NativeSymbol *exports) {
     for (unsigned i = 0; i < object->sections; ++i) {
         const unsigned char *section = object->data + 20 + (size_t)i * 40;
         char short_name[9];
@@ -98,8 +130,12 @@ static int coff_archive_sections_safe(const CoffObject *object) {
                 return 0;
         }
         if (!strcmp(name, ".drectve")) {
-            fputs("native COFF archive contains unsupported linker directives\n", stderr);
-            return 0;
+            uint32_t bytes = native_u32(section + 16), raw = native_u32(section + 20);
+            if (!exports || (bytes && !raw) ||
+                !coff_export_directives_safe(object->data + raw, bytes, exports)) {
+                fputs("native COFF object contains unsupported linker directives\n", stderr);
+                return 0;
+            }
         }
     }
     return 1;
@@ -153,11 +189,253 @@ int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSym
     return 1;
 }
 
+int native_inspect_coff_generated_object(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                                         NativeSymbol *exports) {
+    CoffObject object;
+    if (!coff_open(&object, data, size) || !coff_sections_safe(&object, exports))
+        return 0;
+    for (uint32_t i = 0; i < object.count;) {
+        CoffSymbol entry;
+        if (!coff_symbol(&object, i, &entry))
+            return 0;
+        i += 1 + entry.auxiliary;
+        const char *name = entry.name;
+        if (!native_matches_symbol(symbols, name)) {
+            if (strncmp(name, "__imp_", 6) || !native_matches_symbol(symbols, name + 6))
+                continue;
+            name += 6;
+        }
+        if (entry.storage == 105 ||
+            ((entry.storage == 2 || entry.storage == 3) && (entry.section || entry.value))) {
+            fprintf(stderr, "native symbol '%s' conflicts with generated code\n", name);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int coff_original_relocations_safe(const CoffObject *object) {
+    for (unsigned i = 0; i < object->sections; ++i) {
+        const unsigned char *section = object->data + 20 + (size_t)i * 40;
+        uint32_t offset = native_u32(section + 24);
+        unsigned count = native_u16(section + 32);
+        if (native_u16(section + 34) || (native_u32(section + 36) & 0x01000000u) ||
+            (count && (!offset || !native_in_range(object->size, offset, (uint64_t)count * 10))))
+            return 0;
+        for (unsigned j = 0; j < count; ++j)
+            if (native_u32(object->data + offset + (size_t)j * 10 + 4) >= object->count)
+                return 0;
+    }
+    return 1;
+}
+
+static int coff_identifier(const char *name, int utf8) {
+    const unsigned char *p = (const unsigned char *)name;
+    if (!p || !*p || !((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+                       *p == '_' || (utf8 && *p >= 128)))
+        return 0;
+    for (++p; *p; ++p)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == '_' || (utf8 && *p >= 128)))
+            return 0;
+    return 1;
+}
+
+int native_write_coff_witness_assembly(FILE *output, NativeSymbol *symbols,
+                                       const char *prefix, const unsigned char marker[32]) {
+    if (!output || !symbols || !marker || !coff_identifier(prefix, 0))
+        return 0;
+    size_t index = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
+        char alias[128];
+        int length = snprintf(alias, sizeof(alias), "%s%zu", prefix, index);
+        if (!coff_identifier(symbol->name, 1))
+            return 0;
+        if (length < 0 || (size_t)length >= sizeof(alias))
+            return 0;
+        for (NativeSymbol *other = symbols; other != symbol; other = other->next)
+            if (!strcmp(other->name, symbol->name))
+                return 0;
+    }
+    if (fputs(".data\n.p2align 3\n.byte ", output) == EOF)
+        return 0;
+    for (unsigned i = 0; i < 32; ++i)
+        if (fprintf(output, "%s%u", i ? "," : "", marker[i]) < 0)
+            return 0;
+    if (fputc('\n', output) == EOF)
+        return 0;
+    index = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index)
+        if (fprintf(output, ".quad \"%s\"\n.quad \"%s%zu\"\n", symbol->name, prefix, index) < 0)
+            return 0;
+    if (fputs(".byte ", output) == EOF)
+        return 0;
+    for (unsigned i = 0; i < 32; ++i)
+        if (fprintf(output, "%s%u", i ? "," : "", marker[i] ^ 255u) < 0)
+            return 0;
+    return fputc('\n', output) != EOF && !ferror(output);
+}
+
+int native_coff_witness_names_available(const unsigned char *data, size_t size,
+                                        const char *prefix, size_t count) {
+    CoffObject object;
+    if (!data || !prefix || !coff_open(&object, data, size))
+        return 0;
+    for (uint32_t i = 0; i < object.count;) {
+        CoffSymbol entry;
+        if (!coff_symbol(&object, i, &entry))
+            return 0;
+        i += 1 + entry.auxiliary;
+        for (size_t j = 0; j < count; ++j) {
+            char alias[128];
+            int length = snprintf(alias, sizeof(alias), "%s%zu", prefix, j);
+            if (length < 0 || (size_t)length >= sizeof(alias) || !strcmp(entry.name, alias))
+                return 0;
+        }
+    }
+    return 1;
+}
+
+int native_mark_coff_witness_object(const unsigned char *data, size_t size, NativeSymbol *symbols,
+                                    const char *prefix, const size_t *indices,
+                                    unsigned char **result, size_t *result_size) {
+    CoffObject object;
+    const unsigned char **definitions = NULL;
+    unsigned char *output = NULL;
+    size_t count = 0, name_bytes = 0;
+    int ok = 0;
+    if (!result || !result_size)
+        return 0;
+    *result = NULL;
+    *result_size = 0;
+    if (!data || !symbols || !coff_identifier(prefix, 0))
+        return 0;
+    if (!coff_open(&object, data, size) || !coff_sections_safe(&object, NULL) ||
+        !coff_original_relocations_safe(&object))
+        return 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        if (!symbol->name || count == UINT32_MAX - object.count)
+            goto cleanup;
+        for (NativeSymbol *other = symbols; other != symbol; other = other->next)
+            if (!strcmp(other->name, symbol->name))
+                goto cleanup;
+        if (indices)
+            for (size_t i = 0; i < count; ++i)
+                if (indices[i] == indices[count])
+                    goto cleanup;
+        ++count;
+    }
+    if (count > SIZE_MAX / sizeof(*definitions) ||
+        !(definitions = calloc(count, sizeof(*definitions))))
+        goto cleanup;
+    for (uint32_t i = 0; i < object.count;) {
+        CoffSymbol entry;
+        if (!coff_symbol(&object, i, &entry))
+            goto cleanup;
+        uint32_t position = i;
+        i += 1 + entry.auxiliary;
+        if (entry.storage == 105) {
+            if (entry.auxiliary != 1)
+                goto cleanup;
+            uint32_t target = native_u32(data + object.offset + (size_t)(position + 1) * 18);
+            int primary = 0;
+            for (uint32_t j = 0; j < object.count;) {
+                CoffSymbol candidate;
+                if (!coff_symbol(&object, j, &candidate))
+                    goto cleanup;
+                if (j == target) {
+                    primary = 1;
+                    break;
+                }
+                j += 1 + candidate.auxiliary;
+            }
+            if (!primary)
+                goto cleanup;
+        }
+        size_t index = 0;
+        for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
+            char alias[128];
+            int length = snprintf(alias, sizeof(alias), "%s%zu", prefix, indices ? indices[index] : index);
+            if (length < 0 || (size_t)length >= sizeof(alias) || !strcmp(entry.name, alias))
+                goto cleanup;
+            if (strcmp(entry.name, symbol->name))
+                continue;
+            uint32_t definition = position;
+            if (entry.storage == 105) {
+                const unsigned char *aux = data + object.offset + (size_t)(position + 1) * 18;
+                definition = native_u32(aux);
+                if (entry.section || entry.value || native_u32(aux + 4) != 3 ||
+                    !coff_primary_function(&object, definition))
+                    goto cleanup;
+            } else if (entry.storage != 2 || (!entry.section && !entry.value)) {
+                continue;
+            } else if (!coff_function_definition(&object, &entry)) {
+                goto cleanup;
+            }
+            CoffSymbol target;
+            if (!coff_symbol(&object, definition, &target) ||
+                (native_u32(data + 20 + (size_t)(target.section - 1) * 40 + 36) & 0x1000u) ||
+                definitions[index])
+                goto cleanup;
+            definitions[index] = data + object.offset + (size_t)definition * 18;
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        char alias[128];
+        int length = snprintf(alias, sizeof(alias), "%s%zu", prefix, indices ? indices[i] : i);
+        if (!definitions[i] || length < 0 || (size_t)length >= sizeof(alias) ||
+            name_bytes > SIZE_MAX - (size_t)length - 1)
+            goto cleanup;
+        name_bytes += (size_t)length + 1;
+    }
+    if (name_bytes > UINT32_MAX - object.string_size || size > UINT32_MAX - 3 ||
+        (uint64_t)object.count + count > SIZE_MAX / 18)
+        goto cleanup;
+    size_t table = (size + 3) & ~(size_t)3;
+    size_t symbol_bytes = ((size_t)object.count + count) * 18;
+    if (symbol_bytes > SIZE_MAX - table || object.string_size > SIZE_MAX - table - symbol_bytes ||
+        name_bytes > SIZE_MAX - table - symbol_bytes - object.string_size)
+        goto cleanup;
+    size_t strings = table + symbol_bytes;
+    size_t total = strings + object.string_size + name_bytes;
+    output = calloc(1, total);
+    if (!output)
+        goto cleanup;
+    memcpy(output, data, size);
+    memcpy(output + table, data + object.offset, (size_t)object.count * 18);
+    memcpy(output + strings, object.strings, object.string_size);
+    size_t cursor = object.string_size;
+    for (size_t i = 0; i < count; ++i) {
+        unsigned char *entry = output + table + ((size_t)object.count + i) * 18;
+        memcpy(entry, definitions[i], 18);
+        memset(entry, 0, 8);
+        put32(entry + 4, (uint32_t)cursor);
+        entry[16] = 2;
+        entry[17] = 0;
+        int length = snprintf((char *)output + strings + cursor, total - strings - cursor,
+                              "%s%zu", prefix, indices ? indices[i] : i);
+        if (length < 0 || (size_t)length >= total - strings - cursor)
+            goto cleanup;
+        cursor += (size_t)length + 1;
+    }
+    put32(output + 8, (uint32_t)table);
+    put32(output + 12, object.count + (uint32_t)count);
+    put32(output + strings, (uint32_t)cursor);
+    *result = output;
+    *result_size = total;
+    output = NULL;
+    ok = 1;
+cleanup:
+    free(output);
+    free(definitions);
+    return ok;
+}
+
 int native_inspect_coff_archive_member(const unsigned char *data, size_t size, size_t member,
                                        const NativeArchiveIndex *index, size_t index_count,
                                        NativeSymbol *symbols) {
     CoffObject object;
-    if (!coff_open(&object, data, size) || !coff_archive_sections_safe(&object))
+    if (!coff_open(&object, data, size) || !coff_sections_safe(&object, NULL))
         return 0;
     for (uint32_t i = 0; i < object.count;) {
         CoffSymbol entry;
@@ -214,6 +492,158 @@ static int rva_data(const unsigned char *data, size_t size, size_t sections, uns
         found = 1;
     }
     return found;
+}
+
+int native_verify_pe_witness(const unsigned char *data, size_t size,
+                             const unsigned char marker[32], size_t count) {
+    unsigned char *seen = NULL;
+    int ok = 0;
+    if (!data || !marker || !count || count > (SIZE_MAX - 64) / 16 ||
+        size < 64 || memcmp(data, "MZ", 2))
+        return 0;
+    size_t bytes = 64 + count * 16;
+    uint32_t pe = native_u32(data + 60);
+    if (!native_in_range(size, pe, 24) || memcmp(data + pe, "PE\0\0", 4))
+        return 0;
+    const unsigned char *coff = data + pe + 4;
+    unsigned section_count = native_u16(coff + 2), optional_size = native_u16(coff + 16);
+    size_t optional = (size_t)pe + 24, sections = optional + optional_size;
+    if (native_u16(coff) != 0x8664 || (native_u16(coff + 18) & 1) ||
+        !section_count || section_count > 96 || optional_size < 160 ||
+        !native_in_range(size, optional, optional_size) || native_u16(data + optional) != 0x20b ||
+        !(native_u16(data + optional + 70) & 0x40) || native_u32(data + optional + 108) < 6 ||
+        !native_in_range(size, sections, (uint64_t)section_count * 40))
+        return 0;
+    uint32_t image_size = native_u32(data + optional + 56), headers_size = native_u32(data + optional + 60);
+    uint64_t image_base = native_u64(data + optional + 24);
+    if (!image_size || !headers_size || headers_size > size || headers_size > image_size ||
+        sections + (uint64_t)section_count * 40 > headers_size ||
+        image_base > UINT64_MAX - image_size)
+        return 0;
+    for (unsigned i = 0; i < section_count; ++i) {
+        const unsigned char *section = data + sections + (size_t)i * 40;
+        uint32_t address = native_u32(section + 12), raw_size = native_u32(section + 16);
+        uint32_t raw = native_u32(section + 20), virtual_size = native_u32(section + 8);
+        uint32_t span = virtual_size > raw_size ? virtual_size : raw_size;
+        if (!native_in_range(size, raw, raw_size) ||
+            (span && (address < headers_size || (uint64_t)address + span > image_size)) ||
+            (raw_size && raw < headers_size))
+            return 0;
+        for (unsigned j = 0; j < i; ++j) {
+            const unsigned char *other = data + sections + (size_t)j * 40;
+            uint32_t other_address = native_u32(other + 12), other_raw = native_u32(other + 20);
+            uint32_t other_raw_size = native_u32(other + 16), other_virtual = native_u32(other + 8);
+            uint32_t other_span = other_virtual > other_raw_size ? other_virtual : other_raw_size;
+            if ((span && other_span && address < (uint64_t)other_address + other_span &&
+                 other_address < (uint64_t)address + span) ||
+                (raw_size && other_raw_size && raw < (uint64_t)other_raw + other_raw_size &&
+                 other_raw < (uint64_t)raw + raw_size))
+                return 0;
+        }
+    }
+    if (bytes > size)
+        return 0;
+    size_t marker_offset = SIZE_MAX;
+    for (size_t i = 0; i <= size - bytes; ++i) {
+        if (memcmp(data + i, marker, 32))
+            continue;
+        size_t j = 0;
+        while (j < 32 && data[i + 32 + count * 16 + j] == (unsigned char)(marker[j] ^ 0xff))
+            ++j;
+        if (j == 32) {
+            if (marker_offset != SIZE_MAX)
+                return 0;
+            marker_offset = i;
+        }
+    }
+    if (marker_offset == SIZE_MAX)
+        return 0;
+    uint32_t record_rva = 0;
+    unsigned matches = 0;
+    for (unsigned i = 0; i < section_count; ++i) {
+        const unsigned char *section = data + sections + (size_t)i * 40;
+        uint32_t raw = native_u32(section + 20), raw_size = native_u32(section + 16);
+        if (marker_offset < raw || marker_offset - raw > raw_size ||
+            bytes > raw_size - (marker_offset - raw))
+            continue;
+        unsigned flags = native_u32(section + 36);
+        uint64_t address = (uint64_t)native_u32(section + 12) + marker_offset - raw;
+        uint32_t virtual_size = native_u32(section + 8);
+        if (!(flags & 0x40000000u) || (flags & 0x02000000u) ||
+            marker_offset - raw > virtual_size || bytes > virtual_size - (marker_offset - raw) ||
+            address > UINT32_MAX || (address + 32) % 8)
+            return 0;
+        record_rva = (uint32_t)address;
+        ++matches;
+    }
+    if (matches != 1 || (uint64_t)record_rva + bytes > image_size)
+        return 0;
+    const unsigned char *record;
+    if (!rva_data(data, size, sections, section_count, record_rva, bytes, &record, NULL, NULL) ||
+        record != data + marker_offset)
+        return 0;
+    for (size_t i = 0; i < count; ++i) {
+        uint64_t value = native_u64(record + 32 + i * 16);
+        int executable = 0;
+        if (value != native_u64(record + 40 + i * 16) || value < image_base ||
+            value - image_base > UINT32_MAX ||
+            !rva_data(data, size, sections, section_count, (uint32_t)(value - image_base),
+                      1, NULL, NULL, &executable) || !executable)
+            return 0;
+        int in_virtual_section = 0;
+        for (unsigned j = 0; j < section_count; ++j) {
+            const unsigned char *section = data + sections + (size_t)j * 40;
+            uint32_t address = native_u32(section + 12), virtual_size = native_u32(section + 8);
+            uint64_t rva = value - image_base;
+            if (rva >= address && rva - address < virtual_size)
+                in_virtual_section = 1;
+        }
+        if (!in_virtual_section)
+            return 0;
+    }
+    uint32_t reloc_rva = native_u32(data + optional + 152);
+    uint32_t reloc_size = native_u32(data + optional + 156);
+    const unsigned char *relocations;
+    if (!reloc_rva || !reloc_size ||
+        ((uint64_t)reloc_rva < (uint64_t)record_rva + bytes &&
+         (uint64_t)record_rva < (uint64_t)reloc_rva + reloc_size) ||
+        !rva_data(data, size, sections, section_count, reloc_rva, reloc_size, &relocations, NULL, NULL))
+        return 0;
+    seen = calloc(count * 2, 1);
+    if (!seen)
+        return 0;
+    for (size_t pos = 0; pos < reloc_size;) {
+        if (reloc_size - pos < 8)
+            goto cleanup;
+        uint32_t page = native_u32(relocations + pos), block = native_u32(relocations + pos + 4);
+        if ((page & 0xfff) || block < 8 || (block & 3) || block > reloc_size - pos)
+            goto cleanup;
+        for (size_t at = pos + 8; at < pos + block; at += 2) {
+            unsigned entry = native_u16(relocations + at), type = entry >> 12;
+            if (!type)
+                continue;
+            uint64_t target = (uint64_t)page + (entry & 0xfff);
+            if (type != 10 || target + 8 > image_size ||
+                (target < (uint64_t)reloc_rva + reloc_size && target + 8 > reloc_rva))
+                goto cleanup;
+            if (target < (uint64_t)record_rva + bytes && target + 8 > record_rva) {
+                uint64_t first = (uint64_t)record_rva + 32;
+                if (target < first || target >= first + count * 16 || (target - first) % 8)
+                    goto cleanup;
+                size_t index = (size_t)((target - first) / 8);
+                if (seen[index]++)
+                    goto cleanup;
+            }
+        }
+        pos += block;
+    }
+    for (size_t i = 0; i < count * 2; ++i)
+        if (!seen[i])
+            goto cleanup;
+    ok = 1;
+cleanup:
+    free(seen);
+    return ok;
 }
 
 static void put32(unsigned char *p, uint32_t value) {

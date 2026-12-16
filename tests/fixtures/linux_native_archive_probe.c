@@ -103,7 +103,20 @@ int main(int argc, char **argv) {
     fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     NativeSymbol symbol = {0};
     symbol.name = argv[2];
-    int ok = !strcmp(argv[3], "object")
+    unsigned char marker[32];
+    for (unsigned i = 0; i < 32; ++i)
+        marker[i] = (unsigned char)i;
+    unsigned char *marked = NULL;
+    size_t marked_size = 0;
+    int ok = !strcmp(argv[3], "archive-mark")
+        ? native_mark_coff_witness_archive(data, (size_t)length, &symbol, "__vo4_probe_", NULL, 1,
+                                           native_inspect_coff_archive_member, native_mark_coff_witness_object,
+                                           native_coff_witness_names_available, &marked, &marked_size)
+        : !strcmp(argv[3], "mark")
+        ? native_mark_coff_witness_object(data, (size_t)length, &symbol, "__vo4_probe_", NULL, &marked, &marked_size)
+        : !strcmp(argv[3], "witness")
+        ? native_verify_pe_witness(data, (size_t)length, marker, (size_t)strtoul(argv[2], NULL, 10))
+        : !strcmp(argv[3], "object")
         ? native_inspect_runtime_object(data, (size_t)length, &symbol)
         : !strcmp(argv[3], "shared")
             ? native_inspect_linux_shared(data, (size_t)length, &symbol)
@@ -111,6 +124,7 @@ int main(int argc, char **argv) {
                 ? native_inspect_coff_archive(data, (size_t)length, &symbol,
                                               native_inspect_coff_archive_member)
                 : native_inspect_archive(data, (size_t)length, &symbol, inspect_member);
+    probe_free(marked);
     free(data);
     for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
         if (live[i]) {

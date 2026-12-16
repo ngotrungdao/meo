@@ -4,6 +4,7 @@
 import argparse
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 from test_support import run_command, windows_clang_environment
@@ -111,6 +112,48 @@ def main():
                 status, text = run_command([toolchain_probe, "--run-clang"], root, clang_env)
                 if status:
                     raise RuntimeError(f"Clang toolchain execution probe failed: {text}")
+                status, text = run_command([toolchain_probe, "--compile-generated"], root, clang_env)
+                if status:
+                    raise RuntimeError(f"Clang executable-object compilation failed: {text}")
+                witness = clang_dir / "witness.tmp"
+                witness.write_text(".data\n.quad main\n", encoding="utf-8")
+                native_env = dict(clang_env)
+                native_env.update(VO4_TEST_WITNESS=str(witness),
+                                  VO4_TEST_EXECUTABLE=str(clang_dir / "native-output.exe"))
+                native_env.pop("VO4_TEST_ARCHIVE", None)
+                status, text = run_command([toolchain_probe, "--native-link"], root, native_env)
+                if status:
+                    raise RuntimeError(f"Clang native linker command failed: {text}")
+                status, text = run_command([clang_dir / "native-output.exe"], root)
+                if status:
+                    raise RuntimeError(f"Clang native linker output failed: {text}")
+                library_source = clang_dir / "library.c"
+                library_source.write_text(
+                    "#ifndef VO4_LIBRARY_RUNTIME\n#error missing library runtime flag\n#endif\n"
+                    "__declspec(dllexport) int fixture(void) { return 42; }\n", encoding="utf-8")
+                library_env = dict(clang_env)
+                library_env.update(VO4_TEST_SOURCE=str(library_source),
+                                   VO4_TEST_OBJECT=str(clang_dir / "library.tmp"),
+                                   VO4_TEST_EXECUTABLE=str(clang_dir / "library.dll"), VO4_TEST_LIBRARY="1")
+                status, text = run_command([toolchain_probe, "--compile-generated"], root, library_env)
+                if status:
+                    raise RuntimeError(f"Clang library-object compilation failed: {text}")
+                status, text = run_command([toolchain_probe, "--native-link"], root, library_env)
+                if status:
+                    raise RuntimeError(f"Clang shared-library linker command failed: {text}")
+                status, text = run_command(
+                    [sys.executable, "-c", "import ctypes, sys; sys.exit(ctypes.CDLL(sys.argv[1]).fixture() != 42)",
+                     clang_dir / "library.dll"], root)
+                if status:
+                    raise RuntimeError(f"Clang shared-library output failed: {text}")
+                library_source.write_text("invalid C source\n", encoding="utf-8")
+                status, text = run_command([toolchain_probe, "--compile-generated"], root, library_env)
+                if not status or "error:" not in text:
+                    raise RuntimeError(f"Clang compilation failure was not reported: {text}")
+                missing_clang_env = dict(library_env, VO4_TEST_CLANG=str(clang_dir / "missing-clang.exe"))
+                status, text = run_command([toolchain_probe, "--compile-generated"], root, missing_clang_env)
+                if not status or "could not start bundled Clang" not in text:
+                    raise RuntimeError(f"Clang startup failure was not reported: {text}")
                 missing_system_root = {key: value for key, value in clang_env.items()
                                        if key.upper() != "SYSTEMROOT"}
                 status, text = run_command([toolchain_probe, "--run-clang"], root, missing_system_root)

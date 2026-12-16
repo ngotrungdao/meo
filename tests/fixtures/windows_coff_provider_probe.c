@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "../../compiler/src/driver/host/windows/native_libraries.h"
+#include "../../compiler/src/driver/host/windows/wide_format.h"
 #include "../../compiler/src/driver/native/pe-x64/native_pe.h"
 #include "../../compiler/src/driver/target/target.h"
 
@@ -32,8 +33,36 @@ int main(void) {
     if (!symbols)
         return 2;
     const wchar_t *libraries[] = {first, second};
-    int ok = vo4_validate_native_libraries(symbols, libraries, second ? 2 : 1, 1, NULL);
+    Vo4NativeSnapshots *snapshots = NULL;
+    int stage = _wgetenv(L"VO4_TEST_COFF_STAGE") != NULL;
+    int ok = !stage || vo4_snapshot_native_libraries(libraries, second ? 2 : 1, &snapshots);
+    if (ok)
+        ok = vo4_validate_native_libraries(symbols, stage ? vo4_snapshot_paths(snapshots) : libraries,
+                                          stage ? vo4_snapshot_count(snapshots) : (second ? 2 : 1),
+                                          1, snapshots);
     if (fclose(symbols))
-        return 2;
+        ok = 0;
+    if (ok && stage) {
+        size_t count = 0;
+        ok = vo4_prepare_clang_witness_snapshots(snapshots, "__vo4_probe_") &&
+             vo4_clang_snapshot_symbols(snapshots, &count) && count == 1;
+        if (ok) {
+            wchar_t temporary[MAX_PATH], path[MAX_PATH];
+            DWORD length = GetTempPathW(MAX_PATH, temporary);
+            int written = length && length < MAX_PATH ?
+                vo4_wide_format(path, MAX_PATH, L"%ls%ls", temporary,
+                                vo4_clang_snapshot_arguments(snapshots)[0]) : -1;
+            if (written < 0 || written >= MAX_PATH)
+                ok = 0;
+            else {
+                printf("%ls\n", path);
+                fflush(stdout);
+                if (getchar() == EOF)
+                    ok = 0;
+            }
+        }
+    }
+    if (!vo4_release_native_snapshots(snapshots))
+        ok = 0;
     return ok ? 0 : 1;
 }

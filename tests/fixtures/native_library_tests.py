@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 
 from package_build_tests import exclusive_file
@@ -15,7 +17,7 @@ from test_support import run_command, windows_clang_environment
 FIXTURES = Path(__file__).resolve().parent
 
 
-def test_coff_archives(tcc, root, driver, clang, sysroot):
+def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
     probe = root / "coff-archive-probe.exe"
     status, text = run_command(
         [tcc, "-std=c99", "-I", driver, "-o", probe,
@@ -82,6 +84,22 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
         table = struct.pack(">II", 1, index_offset) + index_name + b"\0"
         return b"!<arch>\n" + member("/", table) + member("obj.o/", obj)
 
+    def indexed_archive(objects):
+        names = [(name, index) for index, (_, symbols) in enumerate(objects) for name in symbols]
+        index_size = 4 + len(names) * 4 + sum(len(name) + 1 for name, _ in names)
+        cursor = 8 + len(member("/", bytes(index_size)))
+        offsets = []
+        encoded_members = []
+        for index, (data, _) in enumerate(objects):
+            offsets.append(cursor)
+            encoded = member(f"obj{index}.o/", data)
+            encoded_members.append(encoded)
+            cursor += len(encoded)
+        table = (struct.pack(">I", len(names)) +
+                 b"".join(struct.pack(">I", offsets[index]) for _, index in names) +
+                 b"".join(name + b"\0" for name, _ in names))
+        return b"!<arch>\n" + member("/", table) + b"".join(encoded_members)
+
     def coff_archive(*, obj=None, second_name=b"foo", second_member=1, long_name=False):
         names = member("//", b"long-coff-object.obj\0") if long_name else b""
         first_size = len(member("/", struct.pack(">II", 1, 0) + b"foo\0"))
@@ -137,6 +155,21 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
         if (status == 0) != expected:
             raise RuntimeError(f"COFF archive test {name!r} produced unexpected status {status}: {text}")
 
+    for name, data, expected in (
+        ("unrelated", object_file(), True),
+        ("function-shadow", object_file(), False),
+        ("weak-alias", weak_alias(), False),
+        ("directives", section_object(b".drectve"), False),
+        ("long-directives", section_object(b".drectve", long_name=True), False),
+        ("truncated", object_file()[:-1], False),
+    ):
+        path = root / f"generated-{name}.o"
+        path.write_bytes(data)
+        symbol = "other" if name == "unrelated" else "foo"
+        status, text = run_command([probe, path, symbol, "generated"], root)
+        if (status == 0) != expected:
+            raise RuntimeError(f"Generated COFF object test {name!r} failed: {text}")
+
     allocation_probe = root / "coff-allocation-probe.exe"
     status, text = run_command(
         [tcc, "-std=c99", "-I", driver, "-o", allocation_probe,
@@ -159,7 +192,468 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
     if clang:
         flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu", f"--sysroot={sysroot}"]
         clang_env = windows_clang_environment(clang)
+        witness_source, witness_exe = root / "witness.c", root / "witness.exe"
+        begin = ",".join(str(i) for i in range(32))
+        end = ",".join(str(i ^ 255) for i in range(32))
+        witness_source.write_text(
+            "void foo(void) {} void bar(void) {} "
+            "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
+            "void (*c)(void); void (*d)(void); unsigned char end[32]; }; "
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, foo, bar, bar, {{{end}}}}}; "
+            "int main(void) { return 0; }", encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-Wl,--dynamicbase", witness_source, "-o", witness_exe], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link PE witness fixture: {text}")
+        witness = witness_exe.read_bytes()
+        marker = bytes(range(32))
+        record = witness.find(marker)
+        if record < 0:
+            raise RuntimeError("PE witness marker not found")
+        pe = struct.unpack_from("<I", witness, 60)[0]
+        optional = pe + 24
+        section_count = struct.unpack_from("<H", witness, pe + 6)[0]
+        sections = optional + struct.unpack_from("<H", witness, pe + 20)[0]
+
+        def image_offset(rva):
+            for section_index in range(section_count):
+                section = sections + section_index * 40
+                address, size, raw = struct.unpack_from("<III", witness, section + 12)
+                if address <= rva < address + size:
+                    return raw + rva - address
+            raise RuntimeError(f"PE witness RVA not mapped: {rva}")
+
+        record_rva = None
+        for section_index in range(section_count):
+            section = sections + section_index * 40
+            address, size, raw = struct.unpack_from("<III", witness, section + 12)
+            if raw <= record < raw + size:
+                record_rva = address + record - raw
+                break
+        if record_rva is None:
+            raise RuntimeError("PE witness record is not in a section")
+        reloc_rva, reloc_size = struct.unpack_from("<II", witness, optional + 152)
+        reloc_offset = image_offset(reloc_rva)
+        relocation_entries = {}
+        cursor = 0
+        while cursor < reloc_size:
+            page, block = struct.unpack_from("<II", witness, reloc_offset + cursor)
+            if block < 8 or cursor + block > reloc_size:
+                raise RuntimeError("Invalid fixture relocation block")
+            for offset in range(cursor + 8, cursor + block, 2):
+                entry = struct.unpack_from("<H", witness, reloc_offset + offset)[0]
+                if entry >> 12:
+                    relocation_entries[page + (entry & 0xFFF)] = reloc_offset + offset
+            cursor += block
+        required_relocations = [record_rva + 32 + i * 8 for i in range(4)]
+        if any(rva not in relocation_entries for rva in required_relocations):
+            raise RuntimeError("PE witness fixture lacks expected relocations")
+
+        def verify_witness(name, content, expected):
+            path = root / f"witness-{name}.exe"
+            path.write_bytes(content)
+            status, text = run_command([probe, path, "2", "verify-pe"], root)
+            if (status == 0) != expected:
+                raise RuntimeError(f"PE witness test {name!r} failed: {text}")
+
+        verify_witness("valid", witness, True)
+        status, text = run_command([allocation_probe, witness_exe, "2", "witness", "0"], root)
+        if status:
+            raise RuntimeError(f"PE witness allocation probe failed: {text}")
+        witness_allocations = tuple(map(int, text.split()))
+        if witness_allocations[0] != 1 or not witness_allocations[2]:
+            raise RuntimeError(f"PE witness allocation probe did not verify the image: {text}")
+        for failure in range(1, witness_allocations[2] + 1):
+            status, text = run_command([allocation_probe, witness_exe, "2", "witness", str(failure)], root)
+            if status or int(text.split()[0]) != 0:
+                raise RuntimeError(f"PE witness allocation failure {failure} was not cleaned up: {text}")
+        changed = bytearray(witness)
+        changed[record + 40] ^= 1
+        verify_witness("different-provider", changed, False)
+        changed = bytearray(witness)
+        image_base = struct.unpack_from("<Q", witness, optional + 24)[0]
+        struct.pack_into("<QQ", changed, record + 32, image_base + record_rva, image_base + record_rva)
+        verify_witness("non-code-address", changed, False)
+        changed = bytearray(witness)
+        struct.pack_into("<H", changed, relocation_entries[required_relocations[1]], 0)
+        verify_witness("missing-relocation", changed, False)
+        changed = bytearray(witness)
+        at = relocation_entries[required_relocations[0]]
+        struct.pack_into("<H", changed, at, struct.unpack_from("<H", witness, at)[0] + 1)
+        verify_witness("misaligned-relocation", changed, False)
+        changed = bytearray(witness)
+        struct.pack_into("<H", changed, optional + 70,
+                         struct.unpack_from("<H", witness, optional + 70)[0] & ~0x40)
+        verify_witness("no-aslr", changed, False)
+        verify_witness("duplicate-marker", witness + witness[record:record + 96], False)
+        verify_witness("truncated", witness[:record + 50], False)
         source, obj = root / "coff-provider.c", root / "coff-provider.o"
+        marked = root / "coff-marked.o"
+        witness_main = root / "coff-marked-main.c"
+        witness_program = root / "coff-marked-main.exe"
+        witness_template = (
+            "volatile int counter; VO4_TEST_DEFINITION "
+            "extern void foo(void); extern void __vo4_probe_0(void); "
+            "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
+            "unsigned char end[32]; }; "
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_0, {{{end}}}}}; "
+            "int main(void) { foo(); return 0; }")
+        for name, definition, override, expected in (
+            ("strong", "extern volatile int counter; void foo(void) { counter = 1; }", "", True),
+            ("weak", "extern volatile int counter; __attribute__((weak)) void foo(void) { counter = 2; }",
+             "", True),
+            ("overridden-weak", "extern volatile int counter; __attribute__((weak)) void foo(void) { counter = 2; }",
+             "void foo(void) { counter = 1; }", False),
+        ):
+            source.write_text(definition, encoding="utf-8")
+            status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not compile COFF {name} witness provider: {text}")
+            status, text = run_command([probe, obj, "foo", "mark", marked], root)
+            if status:
+                raise RuntimeError(f"Could not mark COFF {name} witness provider: {text}")
+            witness_main.write_text(witness_template.replace("VO4_TEST_DEFINITION", override), encoding="utf-8")
+            status, text = run_command(
+                [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                 "-static", "-Wl,--dynamicbase", witness_main, marked, "-o", witness_program], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not link COFF {name} witness: {text}")
+            status, text = run_command([probe, witness_program, "1", "verify-pe"], root)
+            if (status == 0) != expected:
+                raise RuntimeError(f"COFF {name} witness verification failed: {text}")
+        status, text = run_command([allocation_probe, obj, "foo", "mark", "0"], root)
+        if status:
+            raise RuntimeError(f"COFF witness marking allocation probe failed: {text}")
+        mark_allocations = tuple(map(int, text.split()))
+        if mark_allocations[0] != 1 or not mark_allocations[2]:
+            raise RuntimeError(f"COFF witness marking did not succeed: {text}")
+        for failure in range(1, mark_allocations[2] + 1):
+            status, text = run_command([allocation_probe, obj, "foo", "mark", str(failure)], root)
+            if status or int(text.split()[0]) != 0:
+                raise RuntimeError(f"COFF witness marking allocation failure {failure} leaked: {text}")
+        original_object = obj.read_bytes()
+        object_sections = struct.unpack_from("<H", original_object, 2)[0]
+        code_section = next((20 + i * 40 for i in range(object_sections)
+                             if original_object[20 + i * 40:28 + i * 40].rstrip(b"\0") == b".text"), None)
+        if code_section is None:
+            raise RuntimeError("COFF witness provider has no text section")
+        changed = bytearray(original_object)
+        struct.pack_into("<I", changed, code_section + 36,
+                         struct.unpack_from("<I", changed, code_section + 36)[0] | 0x1000)
+        invalid_object = root / "coff-comdat.o"
+        invalid_object.write_bytes(changed)
+        marked.write_bytes(b"preserve")
+        status, text = run_command([probe, invalid_object, "foo", "mark", marked], root)
+        if status == 0 or marked.read_bytes() != b"preserve":
+            raise RuntimeError(f"COFF COMDAT witness was not rejected safely: {text}")
+        relocation_offset = struct.unpack_from("<I", original_object, code_section + 24)[0]
+        relocation_count = struct.unpack_from("<H", original_object, code_section + 32)[0]
+        if not relocation_offset or not relocation_count:
+            raise RuntimeError("COFF witness provider has no relocation")
+        changed = bytearray(original_object)
+        struct.pack_into("<I", changed, relocation_offset + 4, struct.unpack_from("<I", changed, 12)[0])
+        invalid_object.write_bytes(changed)
+        status, text = run_command([probe, invalid_object, "foo", "mark", marked], root)
+        if status == 0 or marked.read_bytes() != b"preserve":
+            raise RuntimeError(f"COFF out-of-range relocation was not rejected safely: {text}")
+        source.write_text("void foo(void) {} void bar(void) {}", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile multi-symbol COFF witness: {text}")
+        status, text = run_command([probe, obj, "foo", "mark-two", marked], root)
+        if status:
+            raise RuntimeError(f"Could not mark multi-symbol COFF witness: {text}")
+        witness_main.write_text(
+            "extern void foo(void), bar(void), __vo4_probe_0(void), __vo4_probe_2(void); "
+            "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
+            "void (*c)(void); void (*d)(void); unsigned char end[32]; }; "
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_0, "
+            f"bar, __vo4_probe_2, {{{end}}}}}; int main(void) {{ return 0; }}", encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-Wl,--dynamicbase", witness_main, marked, "-o", witness_program], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link multi-symbol COFF witness: {text}")
+        status, text = run_command([probe, witness_program, "2", "verify-pe"], root)
+        if status:
+            raise RuntimeError(f"Multi-symbol COFF witness failed: {text}")
+        witness_main.write_text(
+            "extern void foo(void), bar(void), __vo4_probe_0(void), __vo4_probe_1(void); extern int helper(void); "
+            "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
+            "void (*c)(void); void (*d)(void); unsigned char end[32]; }; "
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_0, "
+            f"bar, __vo4_probe_1, {{{end}}}}}; int main(void) {{ return helper() != 9; }}", encoding="utf-8")
+        input_archive, marked_archive = root / "witness-input.a", root / "witness-marked.a"
+        combined_object = obj.read_bytes()
+        source.write_text("void foo(void) {}", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile first COFF archive witness member: {text}")
+        first_object = obj.read_bytes()
+        source.write_text("void bar(void) {}", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile second COFF archive witness member: {text}")
+        second_object = obj.read_bytes()
+        source.write_text("int helper(void) { return 9; }", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile auxiliary COFF archive witness member: {text}")
+        helper_object = obj.read_bytes()
+        for name, content in (
+            ("same-member", indexed_archive([(combined_object, [b"foo", b"bar"]), (helper_object, [b"helper"])])),
+            ("different-members", indexed_archive([(first_object, [b"foo"]), (second_object, [b"bar"]),
+                                                    (helper_object, [b"helper"])])),
+        ):
+            input_archive.write_bytes(content)
+            status, text = run_command([probe, input_archive, "foo", "mark-archive-two", marked_archive], root)
+            if status:
+                raise RuntimeError(f"Could not mark COFF archive {name}: {text}")
+            status, text = run_command(
+                [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                 "-static", "-Wl,--dynamicbase", witness_main, marked_archive, "-o", witness_program],
+                root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not link marked COFF archive {name}: {text}")
+            status, text = run_command([probe, witness_program, "2", "verify-pe"], root)
+            if status:
+                raise RuntimeError(f"Marked COFF archive {name} witness failed: {text}")
+            status, text = run_command([witness_program], root)
+            if status:
+                raise RuntimeError(f"Marked COFF archive {name} lost an auxiliary index: {text}")
+        input_archive.write_bytes(coff_archive(obj=first_object, long_name=True))
+        status, text = run_command([probe, input_archive, "foo", "mark-archive-offset", marked_archive], root)
+        if status:
+            raise RuntimeError(f"Could not mark COFF archive with a global witness index: {text}")
+        witness_main.write_text(
+            "extern void foo(void), __vo4_probe_1(void); "
+            "struct witness { unsigned char begin[32]; void (*a)(void); void (*b)(void); "
+            "unsigned char end[32]; }; "
+            f"__attribute__((used)) struct witness record = {{{{{begin}}}, foo, __vo4_probe_1, "
+            f"{{{end}}}}}; int main(void) {{ return 0; }}", encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-Wl,--dynamicbase", witness_main, marked_archive, "-o", witness_program],
+            root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link globally indexed COFF witness: {text}")
+        status, text = run_command([probe, witness_program, "1", "verify-pe"], root)
+        if status:
+            raise RuntimeError(f"Globally indexed COFF witness failed: {text}")
+        status, text = run_command([probe, input_archive, "foo", "mark-archive-empty", marked_archive], root)
+        if status:
+            raise RuntimeError(f"Could not inspect a COFF archive without selected providers: {text}")
+        source.write_text(
+            "extern volatile int counter; __attribute__((weak)) void foo(void) { counter = 2; } "
+            "void force(void) {}", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile weak COFF archive witness: {text}")
+        input_archive.write_bytes(indexed_archive([(obj.read_bytes(), [b"foo", b"force"])]))
+        status, text = run_command([probe, input_archive, "foo", "mark-archive", marked_archive], root)
+        if status:
+            raise RuntimeError(f"Could not mark weak COFF archive witness: {text}")
+        for name, override, expected in (
+            ("weak", "", True), ("overridden-weak", "void foo(void) { counter = 1; }", False),
+        ):
+            witness_main.write_text(witness_template.replace("VO4_TEST_DEFINITION", override), encoding="utf-8")
+            status, text = run_command(
+                [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                 "-static", "-Wl,--dynamicbase", witness_main, marked_archive, "-o", witness_program],
+                root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not link {name} COFF archive witness: {text}")
+            status, text = run_command([probe, witness_program, "1", "verify-pe"], root)
+            if (status == 0) != expected:
+                raise RuntimeError(f"{name} COFF archive witness verification failed: {text}")
+        vo4_source, vo4_header = root / "witness-program.vo4", root / "witness-api.h"
+        vo4_c, vo4_object = root / "witness-program.c", root / "witness-program.o"
+        vo4_source.write_text(
+            'extern "C" int64 foo(int64 v_value); void main() { unsafe { print(foo(1)); } }',
+            encoding="utf-8")
+        vo4_header.write_text("#include <stdint.h>\nint64_t foo(int64_t value);\n", encoding="utf-8")
+        status, text = run_command(
+            [compiler, "--emit-c", "--c-header", vo4_header, vo4_source, vo4_c], root)
+        if status:
+            raise RuntimeError(f"Could not generate Vo4 native witness fixture: {text}")
+        status, text = run_command([clang, *flags, "-std=c99", "-c", vo4_c, "-o", vo4_object], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile Vo4 native witness fixture: {text}")
+        status, text = run_command([probe, vo4_object, "foo", "generated"], root)
+        if status:
+            raise RuntimeError(f"Generated Vo4 COFF object failed native inspection: {text}")
+        source.write_text("#include <stdint.h>\nint64_t foo(int64_t value) { return value + 41; }\n",
+                          encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile Vo4 native witness provider: {text}")
+        input_archive.write_bytes(indexed_archive([(obj.read_bytes(), [b"foo"])]))
+        status, text = run_command([probe, input_archive, "foo", "mark-archive", marked_archive], root)
+        if status:
+            raise RuntimeError(f"Could not mark Vo4 native witness provider: {text}")
+        witness_assembly = root / "coff-witness.s"
+        status, text = run_command([probe, vo4_object, "foo", "write-assembly", witness_assembly], root)
+        if status:
+            raise RuntimeError(f"Could not write Vo4 native witness assembly: {text}")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-Wl,--dynamicbase", "-Wl,--icf=none", "-Wl,--no-gc-sections",
+             vo4_object, witness_assembly, marked_archive, "-o", witness_program], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link Vo4 native witness fixture: {text}")
+        status, text = run_command([probe, witness_program, "1", "verify-pe"], root)
+        if status:
+            raise RuntimeError(f"Vo4 native witness verification failed: {text}")
+        status, text = run_command([witness_program], root)
+        if status or text != "42":
+            raise RuntimeError(f"Vo4 native witness execution failed: {text}")
+        status, text = run_command([probe, vo4_object, "bad\nsymbol", "write-assembly", witness_assembly], root)
+        if status == 0:
+            raise RuntimeError(f"Invalid native witness assembly symbol was accepted: {text}")
+        status, text = run_command([probe, vo4_object, "unused", "write-unicode", witness_assembly], root)
+        if status:
+            raise RuntimeError(f"Could not write Unicode native witness assembly: {text}")
+        unicode_name = "caf\u00e9"
+        source.write_text(
+            f'void {unicode_name}(void) {{}} __attribute__((alias("{unicode_name}"))) '
+            f'void __vo4_probe_0(void); int main(void) {{ {unicode_name}(); return 0; }}',
+            encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-Wl,--dynamicbase", "-Wl,--icf=none", "-Wl,--no-gc-sections",
+             source, witness_assembly, "-o", witness_program], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link Unicode native witness: {text}")
+        status, text = run_command([probe, witness_program, "1", "verify-pe"], root)
+        if status:
+            raise RuntimeError(f"Unicode native witness verification failed: {text}")
+        input_archive.write_bytes(coff_archive(obj=first_object, long_name=True))
+        status, text = run_command([allocation_probe, input_archive, "foo", "archive-mark", "0"], root)
+        if status:
+            raise RuntimeError(f"COFF archive marking allocation probe failed: {text}")
+        archive_allocations = tuple(map(int, text.split()))
+        if archive_allocations[0] != 1 or not archive_allocations[2]:
+            raise RuntimeError(f"COFF archive marking did not succeed: {text}")
+        for failure in range(1, archive_allocations[2] + 1):
+            status, text = run_command([allocation_probe, input_archive, "foo", "archive-mark", str(failure)], root)
+            if status or int(text.split()[0]) != 0:
+                raise RuntimeError(f"COFF archive allocation failure {failure} leaked: {text}")
+        source.write_text("void foo(void) {} void __vo4_probe_0(void) {}", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile COFF witness collision fixture: {text}")
+        status, text = run_command([probe, obj, "foo", "mark", marked], root)
+        if status == 0:
+            raise RuntimeError(f"COFF witness symbol collision was accepted: {text}")
+        input_archive.write_bytes(indexed_archive([(first_object, [b"foo"]), (obj.read_bytes(), [])]))
+        status, text = run_command([probe, input_archive, "foo", "mark-archive", marked_archive], root)
+        if status == 0:
+            raise RuntimeError(f"COFF witness collision in another archive member was accepted: {text}")
+        status, text = run_command([probe, input_archive, "foo", "mark-archive-empty", marked_archive], root)
+        if status == 0:
+            raise RuntimeError(f"COFF witness collision in a dependency archive was accepted: {text}")
+        for name, definition, symbol, expected in (
+            ("external", "extern int foo(void); int use(void) { return foo(); }", "foo", True),
+            ("import", "__declspec(dllimport) int foo(void); int use(void) { return foo(); }", "foo", True),
+            ("exact-import-name-external", "extern int __imp_foo; int use(void) { return __imp_foo; }",
+             "__imp_foo", True),
+            ("function-shadow", "int foo(void) { return 1; }", "foo", False),
+            ("local-shadow", "static int foo(void) { return 1; } int use(void) { return foo(); }", "foo", False),
+            ("weak-shadow", "__attribute__((weak)) int foo(void) { return 1; }", "foo", False),
+            ("common-shadow", "int foo;", "foo", False),
+            ("import-shadow", "void *__imp_foo;", "foo", False),
+            ("exact-import-name-shadow", "void *__imp_foo;", "__imp_foo", False),
+            ("directives", "__declspec(dllexport) int other(void) { return 1; }", "foo", False),
+            ("assembly-directives",
+             '__asm__(".section .drectve,\\"yn\\"\\n.ascii \\" /DEFAULTLIB:unwanted.lib\\"\\n.text\\n");'
+             "int other(void) { return 1; }",
+             "foo", False),
+        ):
+            source.write_text(definition, encoding="utf-8")
+            status, text = run_command([clang, *flags, "-fcommon", "-c", source, "-o", obj], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not compile generated COFF {name} fixture: {text}")
+            status, text = run_command([probe, obj, symbol, "generated"], root)
+            if (status == 0) != expected:
+                raise RuntimeError(f"Real generated COFF {name} inspection failed: {text}")
+        source.write_text("__declspec(dllexport) int other(void) { return 42; }", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile generated DLL export fixture: {text}")
+        for export, expected in (("other", True), ("missing", False)):
+            status, text = run_command([probe, obj, "foo", "generated-dll", export], root)
+            if (status == 0) != expected:
+                raise RuntimeError(f"Generated COFF export allowlist test {export!r} failed: {text}")
+        dll = root / "coff-export-check.dll"
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-shared", obj, "-o", dll], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link generated COFF DLL export fixture: {text}")
+        status, text = run_command(
+            [sys.executable, "-c", "import ctypes, sys; sys.exit(ctypes.CDLL(sys.argv[1]).other() != 42)", dll],
+            root)
+        if status:
+            raise RuntimeError(f"Generated COFF DLL export fixture failed: {text}")
+        source.write_text("__declspec(dllexport) int extra(void) { return 1; }\n"
+                          "__declspec(dllexport) int other(void) { return 42; }", encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-shared", source, "-o", dll], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link DLL export isolation fixture: {text}")
+        isolated = root / "coff-isolated.dll"
+        status, text = run_command([probe, dll, "missing", "isolate", isolated], root)
+        if status == 0 or isolated.exists():
+            raise RuntimeError(f"DLL export isolation accepted a missing export: {text}")
+        status, text = run_command([probe, dll, "other", "isolate", isolated], root)
+        if status:
+            raise RuntimeError(f"Could not isolate Clang DLL exports: {text}")
+        check_exports = (
+            "import ctypes, sys\n"
+            "dll = ctypes.CDLL(sys.argv[1])\n"
+            "get = ctypes.windll.kernel32.GetProcAddress\n"
+            "get.argtypes = [ctypes.c_void_p, ctypes.c_void_p]\n"
+            "get.restype = ctypes.c_void_p\n"
+            "assert dll.other() == 42\n"
+            "assert hasattr(dll, 'extra') == bool(int(sys.argv[2]))\n"
+            "assert bool(get(dll._handle, 1)) == bool(int(sys.argv[2]))\n"
+        )
+        for path, extra in ((dll, "1"), (isolated, "0")):
+            status, text = run_command([sys.executable, "-c", check_exports, path, extra], root)
+            if status:
+                raise RuntimeError(f"Clang DLL export isolation failed: {text}")
+        main, executable = root / "dll-client.c", root / "dll-client.exe"
+        main.write_text("extern int other(void); int main(void) { return other() != 42; }\n",
+                        encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", main, dll, "-o", executable], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link Clang DLL provider: {text}")
+        for provider, expected in ((dll.name, True), ("wrong.dll", False)):
+            status, text = run_command([probe, executable, "other", "verify-import", provider], root)
+            if (status == 0) != expected:
+                raise RuntimeError(f"Clang DLL import provider check failed: {text}")
+        status, text = run_command([executable], root)
+        if status:
+            raise RuntimeError(f"Clang DLL provider execution failed: {text}")
+        for name, directive in (
+            ("extra-option", " -export:other -defaultlib:unwanted.lib"),
+            ("export-modifier", " -export:other,DATA"),
+            ("export-alias", " -export:other=unexpected"),
+            ("newline", " -export:other\\\\n -export:other"),
+        ):
+            source.write_text(
+                '__asm__(".section .drectve,\\"yn\\"\\n.ascii \\"' + directive +
+                '\\"\\n.text\\n"); int other(void) { return 1; }', encoding="utf-8")
+            status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not compile COFF {name} directive fixture: {text}")
+            status, text = run_command([probe, obj, "foo", "generated-dll", "other"], root)
+            if status == 0:
+                raise RuntimeError(f"Unsafe COFF {name} directive was accepted: {text}")
         for name, definition, expected in (
             ("uninitialized-data", "int value; int foo(void) { return ++value; }", True),
             ("directives", "__declspec(dllexport) int foo(void) { return 1; }", False),
@@ -202,10 +696,18 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
         status, text = run_command(
             [tcc, "-std=c99", "-I", driver, "-o", provider_probe,
              FIXTURES / "windows_coff_provider_probe.c", driver / "host" / "windows" / "native_libraries.c",
+             driver / "host" / "windows" / "native_snapshots.c", driver / "toolchain" / "tcc_windows.c",
              driver / "native" / "pe-x64" / "native_pe.c", driver / "native" / "archive" / "native_archive.c",
              driver / "common" / "native_symbols.c"], root)
         if status:
             raise RuntimeError(f"Could not build COFF provider accounting probe: {text}")
+        toolchain_probe = root / "coff-toolchain-probe.exe"
+        status, text = run_command(
+            [tcc, "-std=c99", "-I", driver, "-o", toolchain_probe,
+             FIXTURES / "windows_toolchain_probe.c", driver / "toolchain" / "tcc_windows.c",
+             driver / "toolchain" / "clang_windows.c"], root)
+        if status:
+            raise RuntimeError(f"Could not build COFF toolchain probe: {text}")
         symbols = root / "coff-symbols.txt"
         symbols.write_bytes(b"foo 0 1\n")
         provider_env = dict(os.environ)
@@ -218,6 +720,84 @@ def test_coff_archives(tcc, root, driver, clang, sysroot):
         status, text = run_command([provider_probe], root, provider_env)
         if status == 0 or "multiple explicitly supplied native libraries provide 'foo'" not in text:
             raise RuntimeError(f"Conflicting weak COFF provider was not rejected: {text}")
+        stage_env = dict(provider_env)
+        stage_env.pop("VO4_TEST_COFF_SECOND", None)
+        stage_env.update(VO4_TEST_COFF_STAGE="1", TEMP=str(root), TMP=str(root))
+        staged = None
+        process = subprocess.Popen([str(provider_probe)], cwd=root, env=stage_env,
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, encoding="utf-8")
+        try:
+            line = process.stdout.readline().strip()
+            if not line:
+                raise RuntimeError("COFF witness snapshot was not staged")
+            staged = Path(line)
+            if not staged.is_file():
+                raise RuntimeError(f"COFF witness snapshot does not exist: {staged}")
+            try:
+                with exclusive_file(staged):
+                    pass
+            except OSError:
+                pass
+            else:
+                raise RuntimeError("COFF witness snapshot allowed exclusive modification")
+            staged_main, staged_asm, staged_exe = root / "staged-main.c", root / "staged.s", root / "staged.exe"
+            staged_object = root / "staged-object.tmp"
+            staged_main.write_text("extern int foo(void); int main(void) { return foo() != 99; }",
+                                   encoding="utf-8")
+            status, text = run_command([probe, obj, "foo", "write-assembly", staged_asm], root)
+            if status:
+                raise RuntimeError(f"Could not write staged COFF witness: {text}")
+            status, text = run_command(
+                [clang, *flags, "-c", "-x", "c", staged_main, "-o", staged_object], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not compile staged COFF generated object: {text}")
+            native_env = dict(clang_env)
+            native_env.update(VO4_TEST_CLANG=str(clang), VO4_TEST_LINKER=str(clang.parent / "ld.lld.exe"),
+                              VO4_TEST_SYSROOT=str(sysroot), VO4_TEST_OBJECT=str(staged_object),
+                              VO4_TEST_WITNESS=str(staged_asm), VO4_TEST_ARCHIVE=str(staged),
+                              VO4_TEST_EXECUTABLE=str(staged_exe))
+            status, text = run_command([toolchain_probe, "--native-link"], root, native_env)
+            if status:
+                raise RuntimeError(f"Could not link protected COFF witness snapshot: {text}")
+            status, text = run_command([probe, staged_exe, "1", "verify-pe"], root)
+            if status:
+                raise RuntimeError(f"Protected COFF witness snapshot verification failed: {text}")
+            status, text = run_command([staged_exe], root)
+            if status:
+                raise RuntimeError(f"Protected COFF witness snapshot execution failed: {text}")
+        finally:
+            _, errors = process.communicate(input="\n", timeout=30)
+            if process.returncode:
+                raise RuntimeError(f"COFF witness snapshot probe failed: {errors}")
+        if staged and staged.exists():
+            raise RuntimeError("COFF witness snapshot was not cleaned up")
+        source.write_text("void bar(void) {}", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile failing staged COFF provider: {text}")
+        bad_object = bytearray(obj.read_bytes())
+        sections = struct.unpack_from("<H", bad_object, 2)[0]
+        text_section = next((20 + i * 40 for i in range(sections)
+                             if bad_object[20 + i * 40:28 + i * 40].rstrip(b"\0") == b".text"), None)
+        if text_section is None:
+            raise RuntimeError("Failing staged COFF provider has no text section")
+        struct.pack_into("<I", bad_object, text_section + 36,
+                         struct.unpack_from("<I", bad_object, text_section + 36)[0] | 0x1000)
+        staged_first, staged_bad, staged_symbols = root / "staged-first.a", root / "staged-bad.a", root / "staged-symbols"
+        staged_first.write_bytes(indexed_archive([(first_object, [b"foo"])]))
+        staged_bad.write_bytes(indexed_archive([(bytes(bad_object), [b"bar"])]))
+        staged_symbols.write_bytes(b"foo 0 1\nbar 0 1\n")
+        fail_env = dict(stage_env)
+        fail_env.update(VO4_TEST_COFF_FIRST=str(staged_first), VO4_TEST_COFF_SECOND=str(staged_bad),
+                        VO4_TEST_COFF_SYMBOLS=str(staged_symbols))
+        before = set(root.glob("vnl*"))
+        result = subprocess.run([str(provider_probe)], cwd=root, env=fail_env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", timeout=30)
+        if result.returncode == 0 or "could not prepare Clang native provider witnesses" not in result.stderr:
+            raise RuntimeError(f"Invalid staged COFF provider was not rejected: {result.stderr}")
+        if set(root.glob("vnl*")) != before:
+            raise RuntimeError("Failed COFF witness staging leaked temporary files")
         main, executable = root / "coff-weak-main.c", root / "coff-weak-main.exe"
         main.write_text("extern int foo(void); int main(void) { return foo() != 99; }", encoding="utf-8")
         status, text = run_command(
@@ -280,7 +860,7 @@ def main():
             if status:
                 raise RuntimeError(f"{name} probe failed: {text}")
         if os.name == "nt":
-            test_coff_archives(tcc, root, driver, args.clang.resolve() if args.clang else None,
+            test_coff_archives(compiler, tcc, root, driver, args.clang.resolve() if args.clang else None,
                                args.sysroot.resolve() if args.sysroot else None)
 
         def write(path, text):
