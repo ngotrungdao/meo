@@ -303,6 +303,11 @@ int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declar
         fputs("external functions require explicitly supplied native libraries\n", stderr);
         return 0;
     }
+    if (native->library_count && !native->allow_unsafe_snapshots) {
+        fputs("macOS native library snapshots are vulnerable to same-user tampering; "
+              "use --allow-unsafe-macos-native-snapshots to accept this risk\n", stderr);
+        return 0;
+    }
     return validate_libraries(symbols, native->libraries, native->library_count, &native->snapshots);
 }
 

@@ -72,5 +72,6 @@ jobs:
       - name: Build and run an iOS Simulator app
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
+          python3 tests/fixtures/test_ios_simulator_launch.py
           python3 tests/harness/run_ios_simulator_tests.py \
             --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang

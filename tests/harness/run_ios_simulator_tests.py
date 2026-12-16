@@ -7,6 +7,7 @@ from pathlib import Path
 import plistlib
 import subprocess
 import tempfile
+import time
 
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ios_simulator_smoke.vo4"
@@ -24,29 +25,44 @@ def launch_with_console(device, bundle_id, cwd):
     command = ["xcrun", "simctl", "launch", "--console",
                "--terminate-running-process", device, bundle_id]
     terminate = ["xcrun", "simctl", "terminate", device, bundle_id]
-    process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE, text=True)
-    try:
+    with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+        def contents(stream):
+            return os.pread(stream.fileno(), os.fstat(stream.fileno()).st_size, 0).decode(
+                "utf-8", errors="replace")
+
+        process = subprocess.Popen(command, cwd=cwd, stdout=stdout_file, stderr=stderr_file)
         try:
-            stdout, stderr = process.communicate(timeout=10)
-        except subprocess.TimeoutExpired:
-            terminated = subprocess.run(terminate, cwd=cwd, capture_output=True, text=True)
-            if terminated.returncode:
-                stdout, stderr = process.communicate(timeout=30)
-                raise RuntimeError(
-                    f"{terminate}: exit {terminated.returncode}\n"
-                    f"{terminated.stdout}{terminated.stderr}\n{stdout}{stderr}")
-            stdout, stderr = process.communicate(timeout=30)
-        if process.returncode:
-            raise RuntimeError(f"{command}: exit {process.returncode}\n{stdout}{stderr}")
-        return stdout
-    finally:
-        if process.poll() is None:
-            terminated = subprocess.run(terminate, cwd=cwd, capture_output=True, text=True)
-            if terminated.returncode:
-                raise RuntimeError(f"{terminate}: exit {terminated.returncode}\n"
-                                   f"{terminated.stdout}{terminated.stderr}")
-            process.communicate(timeout=30)
+            deadline = time.monotonic() + 120
+            while True:
+                stdout = contents(stdout_file)
+                lines = stdout.splitlines()
+                if "42" in lines and "7" in lines:
+                    break
+                if process.poll() is not None:
+                    raise RuntimeError(f"{command}: exit {process.returncode}\n"
+                                       f"{stdout}{contents(stderr_file)}")
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{command}: timed out waiting for lifecycle output\n"
+                                       f"{stdout}{contents(stderr_file)}")
+                time.sleep(0.2)
+            return stdout
+        finally:
+            try:
+                if process.poll() is None:
+                    terminated = subprocess.run(terminate, cwd=cwd, capture_output=True,
+                                                text=True, timeout=60)
+                    if terminated.returncode:
+                        raise RuntimeError(f"{terminate}: exit {terminated.returncode}\n"
+                                           f"{terminated.stdout}{terminated.stderr}\n"
+                                           f"{contents(stdout_file)}{contents(stderr_file)}")
+                    process.wait(timeout=30)
+                if process.returncode:
+                    raise RuntimeError(f"{command}: exit {process.returncode}\n"
+                                       f"{contents(stdout_file)}{contents(stderr_file)}")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=10)
 
 
 def main():

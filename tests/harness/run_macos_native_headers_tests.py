@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--reference-cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
+    unsafe = "--allow-unsafe-macos-native-snapshots"
     with tempfile.TemporaryDirectory(prefix="vo4-macos-native-", dir="/tmp") as directory:
         root = Path(directory)
         tmp = root / "temporary files"
@@ -103,9 +104,16 @@ def main():
         providers = [headers / "clang-provider.dylib", root / "helper-provider.dylib"]
         run(clang, "-std=c99", "-dynamiclib", "-o", providers[0], provider_source)
         run(cc, "-std=c99", "-dynamiclib", "-o", providers[1], provider_source)
+        executable.write_bytes(b"previous executable")
+        source.with_suffix(".c").write_text("previous generated C", encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            status=1, contains=unsafe)
+        if (executable.read_bytes() != b"previous executable" or
+                source.with_suffix(".c").read_text(encoding="utf-8") != "previous generated C"):
+            raise RuntimeError("Rejected native build replaced existing output")
         for library in providers:
             run(compiler, "--emit-c", "--c-header", header, "--native-lib", library, source, generated)
-            run(compiler, "--c-header", header, "--native-lib", library, source)
+            run(compiler, unsafe, "--c-header", header, "--native-lib", library, source)
             if run(executable).stdout != "3\n":
                 raise RuntimeError("Native scalar source build produced incorrect output")
         second_source, second_library = root / "second.c", root / "second.dylib"
@@ -119,7 +127,7 @@ def main():
                                 'extern "C" int64 subtract(int64 v_a, int64 v_b);\n'
                                 'void main() { unsafe { print(add(1, 2)); print(subtract(2, 1)); } }\n',
                                 encoding="utf-8")
-        run(compiler, "--c-header", multi_header, "--native-lib", second_library,
+        run(compiler, unsafe, "--c-header", multi_header, "--native-lib", second_library,
             "--native-lib", providers[0], multi_source)
         if run(multi_source.with_suffix("")).stdout != "3\n1\n":
             raise RuntimeError("Multiple native providers produced incorrect output")
@@ -131,7 +139,7 @@ def main():
                 f"-Wl,-install_name,{universal}", "-o", thin, provider_source)
             slices.append(thin)
         run("/usr/bin/lipo", "-create", *slices, "-output", universal)
-        run(compiler, "--c-header", header, "--native-lib", universal, source)
+        run(compiler, unsafe, "--c-header", header, "--native-lib", universal, source)
         if run(executable).stdout != "3\n":
             raise RuntimeError("Universal dylib source build produced incorrect output")
         other_arch = slices[1 if platform.machine().lower() == "arm64" else 0]
@@ -153,7 +161,7 @@ def main():
             f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         replacing_backend.chmod(0o755)
         try:
-            run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
                 environment=dict(env, VO4_CLANG=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
         finally:
             providers[0].write_bytes(original_provider)
@@ -174,7 +182,7 @@ def main():
             "    else: sys.exit(12)\n"
             f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         readonly_backend.chmod(0o755)
-        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+        run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
             environment=dict(env, VO4_CLANG=str(readonly_backend)))
         if run(executable).stdout != "3\n":
             raise RuntimeError("Read-only native snapshot link produced incorrect output")
@@ -288,7 +296,7 @@ def main():
                       bad_segment_protection, bad_platform, bad_namespace):
             forged = root / "forged-image"
             forged.write_bytes(image)
-            run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
                 status=1, contains="could not verify native imports",
                 environment=dict(env, VO4_CLANG=str(fake), VO4_TEST_IMAGE=str(forged)))
             if executable.read_bytes() != previous_binary:
@@ -298,12 +306,12 @@ def main():
             "import os, sys\n"
             f"if '-c' in sys.argv: os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n"
             "sys.exit(1)\n", encoding="utf-8")
-        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+        run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
             status=1, contains="native linking failed while linking Vo4 snapshots with Clang",
             environment=dict(env, VO4_CLANG=str(fake)))
         if executable.read_bytes() != previous_binary:
             raise RuntimeError("Unsupported native backend replaced executable output")
-        run(compiler, "--c-header", header, "--native-lib", providers[0],
+        run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0],
             "--native-lib", providers[1], source, status=1, contains="multiple explicitly supplied")
         if executable.read_bytes() != previous_binary:
             raise RuntimeError("Duplicate native providers replaced executable output")
@@ -317,7 +325,7 @@ def main():
         duplicate_name = root / "duplicate-name.dylib"
         run(clang, "-dynamiclib", f"-Wl,-install_name,{providers[0]}",
             "-o", duplicate_name, missing_source)
-        run(compiler, "--c-header", header, "--native-lib", providers[0],
+        run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0],
             "--native-lib", duplicate_name, source, status=1, contains="same install name")
         if executable.read_bytes() != previous_binary:
             raise RuntimeError("Duplicate install name replaced executable output")
@@ -419,12 +427,12 @@ void main() {
         run(cc, "-std=c99", "-o", manual, generated, library, "-lm")
         if run(manual).stdout != "42\n42\ntrue\n":
             raise RuntimeError("Manually linked dylib bridge produced incorrect output")
-        run(compiler, "--c-header", header, "--native-lib", library, source)
+        run(compiler, unsafe, "--c-header", header, "--native-lib", library, source)
         if run(executable).stdout != "42\n42\ntrue\n":
             raise RuntimeError("Native dylib bridge source build produced incorrect output")
         helper_library = root / "helper-bridge.dylib"
         run(cc, "-std=c99", "-dynamiclib", "-I", headers, "-o", helper_library, provider, bridge)
-        run(compiler, "--c-header", header, "--native-lib", helper_library, source)
+        run(compiler, unsafe, "--c-header", header, "--native-lib", helper_library, source)
         if run(executable).stdout != "42\n42\ntrue\n":
             raise RuntimeError("C-compiler dylib bridge source build produced incorrect output")
         run(clang, "-std=c99", "-o", manual, generated, helper_library, "-lm")

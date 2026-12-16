@@ -670,7 +670,7 @@ static int build_package_executable(const char *source, const char *destination,
 }
 
 int main(int argc, char **argv) {
-    int emit_only = 0, ios_simulator = 0, count = 0, status = 1;
+    int emit_only = 0, ios_simulator = 0, count = 0, status = 1, allow_unsafe_snapshots = 0;
     unsigned disabled = 0;
     if (argc > 1 && (!strcmp(argv[1], "build") || !strcmp(argv[1], "update"))) {
         int update = !strcmp(argv[1], "update"), locked = 0, offline = 0;
@@ -684,15 +684,19 @@ int main(int argc, char **argv) {
                 disabled |= VO4_DISABLE_WEAK_SETS;
             else if (!update && !strcmp(argv[i], "--no-weak-map-keys") && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
                 disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
+            else if (!update && !strcmp(argv[i], "--allow-unsafe-macos-native-snapshots") && !allow_unsafe_snapshots)
+                allow_unsafe_snapshots = 1;
             else if (update && !target && argv[i][0] != '-')
                 target = argv[i];
             else {
-                fputs("usage: vo4c build [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]\n"
+                fputs("usage: vo4c build [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys] "
+                      "[--allow-unsafe-macos-native-snapshots]\n"
                       "       vo4c update [dependency.path]\n", stderr);
                 return 2;
             }
         }
-        return vo4_build_macos_package(locked, update, target, disabled, build_package_executable);
+        return vo4_build_macos_package(locked, update, target, disabled, allow_unsafe_snapshots,
+                                       build_package_executable);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
@@ -716,6 +720,8 @@ int main(int argc, char **argv) {
             disabled |= VO4_DISABLE_WEAK_SETS;
         else if (!strcmp(argv[i], "--no-weak-map-keys") && !(disabled & VO4_DISABLE_WEAK_MAP_KEYS))
             disabled |= VO4_DISABLE_WEAK_MAP_KEYS;
+        else if (!strcmp(argv[i], "--allow-unsafe-macos-native-snapshots") && !allow_unsafe_snapshots)
+            allow_unsafe_snapshots = 1;
         else if (!strcmp(argv[i], "--c-header")) {
             if (++i == argc)
                 goto usage;
@@ -769,6 +775,7 @@ int main(int argc, char **argv) {
     native.headers = (LinuxNativeHeaders){headers, header_count};
     native.libraries = libraries;
     native.library_count = library_count;
+    native.allow_unsafe_snapshots = allow_unsafe_snapshots;
     MacOutput output = {destination ? destination : c_path, exe_path, inputs[0],
                         native_sources, native_source_count, &native, 1, ios_simulator};
     Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
@@ -783,7 +790,7 @@ int main(int argc, char **argv) {
 usage:
     fputs("usage: vo4c [--emit-c] [--target ios-arm64-simulator] [--c-header path] "
           "[--native-lib path] [--native-source file.m] [--no-weak-sets] "
-          "[--no-weak-map-keys] "
+          "[--no-weak-map-keys] [--allow-unsafe-macos-native-snapshots] "
           "source.vo4 [more.vo4 ...] [output.c]\n", stderr);
     status = 2;
 cleanup:

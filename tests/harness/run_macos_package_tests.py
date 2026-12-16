@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--reference-cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
+    unsafe = "--allow-unsafe-macos-native-snapshots"
     with tempfile.TemporaryDirectory(prefix="vo4-macos-package-", dir="/tmp") as directory:
         root = Path(directory)
         project = root / "project café;$(touch injected)"
@@ -124,7 +125,11 @@ def main():
               'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
               'public int64 value() { unsafe { return add(1, 2); } }')
         lockfile.unlink()
-        run("app", "build")
+        previous_binary = executable.read_bytes()
+        run("app", "build", status=1, contains=unsafe)
+        if executable.read_bytes() != previous_binary:
+            raise RuntimeError("Rejected native package build replaced the previous executable")
+        run("app", "build", unsafe)
         execute(executable, "3\n")
         wrapper = root / "clang-probe"
         wrapper.write_text(
@@ -140,26 +145,26 @@ def main():
         probe_compiler = root / "vo4c-allocation-probe"
         subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), "--clang", str(wrapper),
                         "--output", str(probe_compiler)], check=True, capture_output=True, timeout=120)
-        result = run("app", "build", executable_compiler=probe_compiler)
+        result = run("app", "build", unsafe, executable_compiler=probe_compiler)
         match = re.search(r"VO4_PROBE_ALLOCATIONS=(\d+)", result.stderr)
         os_match = re.search(r"VO4_PROBE_OS_CALLS=(\d+)", result.stderr)
         if not match or int(match.group(1)) < 4 or not os_match or int(os_match.group(1)) < 5:
             raise RuntimeError(f"Allocation probe did not exercise native linking: {result.stderr}")
         probe_binary = executable.read_bytes()
         for failure in range(1, int(match.group(1)) + 1):
-            run("app", "build", status=1, executable_compiler=probe_compiler,
+            run("app", "build", unsafe, status=1, executable_compiler=probe_compiler,
                 environment=dict(env, VO4_PROBE_FAIL_AT=str(failure)))
             if executable.read_bytes() != probe_binary:
                 raise RuntimeError("Driver allocation failure replaced the previous executable")
         for failure in range(1, int(os_match.group(1)) + 1):
-            run("app", "build", status=1, executable_compiler=probe_compiler,
+            run("app", "build", unsafe, status=1, executable_compiler=probe_compiler,
                 environment=dict(env, VO4_PROBE_OS_FAIL_AT=str(failure)))
             if executable.read_bytes() != probe_binary:
                 raise RuntimeError("Driver I/O failure replaced the previous executable")
         source = root / "direct.vo4"
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
-        direct = subprocess.run([str(probe_compiler), "--c-header", str(project / "lib" / "api.h"),
+        direct = subprocess.run([str(probe_compiler), unsafe, "--c-header", str(project / "lib" / "api.h"),
                                  "--native-lib", str(provider), str(source)],
                                 cwd=root, env=env, capture_output=True, text=True, timeout=120)
         if direct.returncode or "VO4_PROBE_ALLOCATIONS=" not in direct.stderr:
@@ -175,14 +180,14 @@ def main():
             f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         replacing_backend.chmod(0o755)
         try:
-            run("app", "build", environment=dict(env, VO4_CLANG=str(replacing_backend),
+            run("app", "build", unsafe, environment=dict(env, VO4_CLANG=str(replacing_backend),
                                                   VO4_TEST_PROVIDER=str(provider)))
         finally:
             provider.write_bytes(provider_bytes)
         execute(executable, "3\n")
         native_binary = executable.read_bytes()
         write("lib/api.h", "#include <stdint.h>\ndouble add(int64_t, int64_t);\n")
-        run("app", "build", status=1, contains="C header")
+        run("app", "build", unsafe, status=1, contains="C header")
         if executable.read_bytes() != native_binary:
             raise RuntimeError("Invalid native header replaced the previous executable")
         write("lib/api.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")

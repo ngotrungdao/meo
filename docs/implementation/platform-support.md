@@ -233,7 +233,11 @@ bytes, closes the writer, and passes only the read-only descriptor to Clang.
 Unlike the earlier shared-memory snapshots, these regular files work with
 Apple Clang's `/dev/fd` inputs. Staging relies on filesystem permissions and
 does not defend against a malicious process running as the same user racing the
-brief named-file setup. The resulting Mach-O must use two-level namespace
+brief named-file setup. Executable builds with native libraries therefore fail
+unless the user explicitly passes `--allow-unsafe-macos-native-snapshots` to
+the source or package build command. Use it only in a trusted environment;
+the flag accepts this risk and does not fix it. Emitting C does not require the
+flag. The resulting Mach-O must use two-level namespace
 bindings; the driver checks each declared function's chained import against
 its validated provider's dependency ordinal before publishing the executable.
 Distinct libraries with the same install name and the system runtime install

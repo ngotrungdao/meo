@@ -94,6 +94,17 @@ python3 tests/harness/run_macos_package_tests.py --compiler /tmp/vo4c-macos --cc
 
 For a local application package, run `VO4_CLANG=/usr/bin/clang /tmp/vo4c-macos build`
 from its directory. Native headers and dylibs are declared in the package manifest.
+Executable builds that link dylibs require `--allow-unsafe-macos-native-snapshots`
+because a malicious process running as the same user can tamper with a snapshot.
+For example:
+
+```sh
+vo4c --allow-unsafe-macos-native-snapshots --c-header api.h --native-lib ./libapi.dylib main.vo4
+vo4c build --allow-unsafe-macos-native-snapshots
+```
+
+Use the opt-in only in a trusted environment. Builds without native libraries and
+`--emit-c` do not require it.
 This does not establish full macOS or iOS support; see
 [platform support](docs/implementation/platform-support.md).
 
