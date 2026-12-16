@@ -1,4 +1,5 @@
 #include "native_macho_dylib.h"
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -288,4 +289,126 @@ int native_inspect_macho_dylib(const unsigned char *data, size_t size, unsigned 
     }
     *install_name = id;
     return 1;
+}
+
+typedef struct {
+    size_t position, prefix;
+    unsigned children;
+} ExportFrame;
+
+static int matches_export_prefix(NativeSymbol *symbols, const char *prefix, size_t length) {
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        size_t bytes = strlen(symbol->name);
+        if (length <= bytes + 1 && (!length || prefix[0] == '_') &&
+            (length <= 1 || !memcmp(prefix + 1, symbol->name, length - 1)))
+            return 1;
+    }
+    return 0;
+}
+
+static int exact_exports(const unsigned char *trie, size_t size, NativeSymbol *symbols) {
+    size_t max_length = 0, budget = 1, depth = 0, nodes = 0;
+    char *name = NULL;
+    ExportFrame *frames = NULL;
+    int ok = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        size_t length = strlen(symbol->name);
+        if (length > SIZE_MAX - 2 || budget > SIZE_MAX - length - 1)
+            return 0;
+        if (length + 1 > max_length)
+            max_length = length + 1;
+        budget += length + 1;
+        symbol->linked_import = 0;
+        if (symbol->local_definitions != 1)
+            return 0;
+    }
+    if (!max_length || max_length > SIZE_MAX / sizeof(*frames) - 1 ||
+        !(name = malloc(max_length + 1)) ||
+        !(frames = malloc((max_length + 1) * sizeof(*frames))))
+        goto cleanup;
+    frames[0] = (ExportFrame){0, 0, 0};
+    for (;;) {
+        ExportFrame *frame = &frames[depth];
+        if (!frame->children) {
+            size_t position = frame->position;
+            uint64_t terminal;
+            if (++nodes > budget || !uleb(trie, size, &position, &terminal) || terminal > size - position)
+                goto cleanup;
+            size_t end = position + (size_t)terminal;
+            if (terminal) {
+                uint64_t flags, address;
+                name[frame->prefix] = 0;
+                if (!uleb(trie, end, &position, &flags) || flags ||
+                    !uleb(trie, end, &position, &address) || position != end ||
+                    !frame->prefix || name[0] != '_')
+                    goto cleanup;
+                NativeSymbol *found = NULL;
+                for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+                    if (!strcmp(name + 1, symbol->name)) {
+                        found = symbol;
+                        break;
+                    }
+                if (!found || found->linked_import)
+                    goto cleanup;
+                found->linked_import = 1;
+            }
+            position = end;
+            if (position >= size)
+                goto cleanup;
+            frame->children = (unsigned)trie[position++] + 1;
+            frame->position = position;
+        }
+        if (frame->children == 1) {
+            if (!depth)
+                break;
+            --depth;
+            continue;
+        }
+        --frame->children;
+        size_t position = frame->position, start = position;
+        while (position < size && trie[position])
+            ++position;
+        if (position == size || position == start || position - start > max_length - frame->prefix)
+            goto cleanup;
+        size_t length = position++ - start;
+        uint64_t child;
+        if (!uleb(trie, size, &position, &child) || child >= size)
+            goto cleanup;
+        memcpy(name + frame->prefix, trie + start, length);
+        if (!matches_export_prefix(symbols, name, frame->prefix + length))
+            goto cleanup;
+        frame->position = position;
+        frames[depth + 1] = (ExportFrame){(size_t)child, frame->prefix + length, 0};
+        ++depth;
+    }
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+        if (!symbol->linked_import)
+            goto cleanup;
+    ok = 1;
+cleanup:
+    free(frames);
+    free(name);
+    return ok;
+}
+
+int native_verify_macho_dylib_exports(const unsigned char *data, size_t size, unsigned cpu,
+                                     NativeSymbol *symbols, const char *expected_install_name) {
+    const char *install_name;
+    unsigned current, compatibility;
+    if (!native_inspect_macho_dylib(data, size, cpu, symbols, &install_name, &current, &compatibility) ||
+        strcmp(install_name, expected_install_name))
+        return 0;
+    size_t position = 32;
+    uint32_t count = native_u32(data + 16);
+    for (uint32_t i = 0; i < count; ++i) {
+        const unsigned char *command = data + position;
+        uint32_t kind = native_u32(command), length = native_u32(command + 4);
+        if (kind == 0x80000033u || kind == 0x80000022u) {
+            uint32_t offset = native_u32(command + (kind == 0x80000033u ? 8 : 40));
+            uint32_t bytes = native_u32(command + (kind == 0x80000033u ? 12 : 44));
+            return exact_exports(data + offset, bytes, symbols);
+        }
+        position += length;
+    }
+    return 0;
 }

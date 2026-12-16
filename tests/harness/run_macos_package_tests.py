@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify macOS application package builds and native dependencies."""
+"""Verify macOS package builds, standalone libraries, and native dependencies."""
 
 import argparse
 import fcntl
@@ -48,6 +48,7 @@ def main():
             if result.returncode != status or (contains and contains not in text):
                 raise RuntimeError(f"{package} {arguments}: exit {result.returncode}\n{text}")
             leftovers = list((project / package / "build").glob(".vo4-c-*.c"))
+            leftovers += list((project / package / "build").glob(".vo4-library-*"))
             leftovers += list((project / package / "build").glob("*.vo4-??????"))
             leftovers += list((project / package).glob("vo4.lock.tmp-*"))
             leftovers += list(temporary.iterdir())
@@ -108,14 +109,104 @@ def main():
         if (project / "lock-target").read_text(encoding="utf-8") != "untouched":
             raise RuntimeError("Package lock followed a symbolic link")
         lock_path.unlink()
-        run("lib", "build", status=1, contains="standalone library packages are not yet supported")
+        first_bundle = Path(run("lib", "build").stdout.strip())
+        first_library, first_header = first_bundle / "liblib.dylib", first_bundle / "lib.h"
+        original_library = first_library.read_bytes(), first_header.read_bytes()
+        second_bundle = Path(run("lib", "build").stdout.strip())
+        if first_bundle == second_bundle or (first_library.read_bytes(), first_header.read_bytes()) != original_library:
+            raise RuntimeError("Rebuilding changed the previous library bundle")
+        run("lib", "build", status=1, contains="previous bundles preserved",
+            environment=dict(env, VO4_CLANG=str(root / "missing-clang")))
+        if (first_library.read_bytes(), first_header.read_bytes()) != original_library:
+            raise RuntimeError("Library backend failure changed a previous bundle")
+        write("lib/src/lib/main.vo4", "module lib; invalid;")
+        run("lib", "build", status=1, contains="previous bundles preserved")
+        if (first_library.read_bytes(), first_header.read_bytes()) != original_library:
+            raise RuntimeError("Invalid source changed a previous library bundle")
+        write("lib/src/lib/main.vo4", lib_source)
+
+        write("exports/vo4.toml", "[package]\nname = 'exports'\nkind = 'library'\n")
+        write("exports/src/exports/main.vo4",
+              (ROOT / "tests" / "fixtures" / "c_exports.vo4").read_text(encoding="utf-8"))
+        export_bundle = Path(run("exports", "build").stdout.strip())
+        export_library = export_bundle / "libexports.dylib"
+        for fixture in ("c_export_consumer.c", "c_export_threads_consumer.c"):
+            consumer = root / Path(fixture).stem
+            version = ['-DVO4_TEST_HEADER="exports.h"'] if fixture == "c_export_consumer.c" else []
+            subprocess.run([str(clang), "-std=c99", *version, "-I", str(export_bundle), "-o", str(consumer),
+                            str(ROOT / "tests" / "fixtures" / fixture), "-pthread"],
+                           check=True, capture_output=True, timeout=60)
+            result = subprocess.run([str(consumer), str(export_library)], cwd=root, env=env,
+                                    check=True, capture_output=True, text=True, timeout=60)
+            if "PASS C consumer:" not in result.stdout:
+                raise RuntimeError(f"Unexpected C consumer output: {result.stdout}{result.stderr}")
+
+        write("lib/src/lib/main.vo4", 'module lib; public export "C" int64 value() { return 42; }')
+        write("scoped/vo4.toml", "[package]\nname = 'scoped'\nkind = 'library'\n"
+              "[dependencies]\nlib = { path = '../lib' }\n")
+        write("scoped/src/scoped/main.vo4",
+              'module scoped; import lib; export "C" int64 value() { return lib.value(); }')
+        scoped_bundle = Path(run("scoped", "build").stdout.strip())
+        scoped_names = set(subprocess.run(["nm", "-gjU", str(scoped_bundle / "libscoped.dylib")],
+                                          check=True, capture_output=True, text=True, timeout=30).stdout.splitlines())
+        expected_scoped = {"_vo4_p6_scoped_" + name for name in
+                           ("abi_version", "context_create", "context_destroy", "last_error",
+                            "last_error_message", "buffer_release", "value")}
+        if scoped_names != expected_scoped:
+            raise RuntimeError(f"Dependency exports leaked into the library ABI: {scoped_names ^ expected_scoped}")
+        write("lib/src/lib/main.vo4", lib_source)
+
+        evil = root / "extra.c"
+        evil.write_text("int vo4_p3_lib_unexpected(void) { return 7; }\n", encoding="utf-8")
+        unisolated_backend = root / "unisolated-backend"
+        unisolated_backend.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "args = sys.argv[1:]\n"
+            "if '-dynamiclib' in args:\n"
+            "    i = args.index('-exported_symbols_list')\n"
+            "    del args[i-1:i+3]\n"
+            "    args.remove('-fvisibility=hidden')\n"
+            f"    args.append({str(evil)!r})\n"
+            f"os.execv({str(clang)!r}, [{str(clang)!r}] + args)\n", encoding="utf-8")
+        unisolated_backend.chmod(0o755)
+        run("lib", "build", status=1, contains="could not verify macOS library exports",
+            environment=dict(env, VO4_CLANG=str(unisolated_backend)))
+        if (first_library.read_bytes(), first_header.read_bytes()) != original_library:
+            raise RuntimeError("Unexpected exports changed a previous library bundle")
+        malformed_backend = root / "malformed-backend"
+        malformed_backend.write_text(
+            f"#!{sys.executable}\n"
+            "import pathlib, struct, subprocess, sys\n"
+            "args = sys.argv[1:]\n"
+            f"status = subprocess.call([{str(clang)!r}, *args])\n"
+            "if status or '-dynamiclib' not in args: sys.exit(status)\n"
+            "path = pathlib.Path(args[args.index('-o') + 1])\n"
+            "data = bytearray(path.read_bytes())\n"
+            "u32 = lambda p: struct.unpack_from('<I', data, p)[0]\n"
+            "position = 32\n"
+            "for _ in range(u32(16)):\n"
+            "    kind, length = u32(position), u32(position + 4)\n"
+            "    if kind in (0x80000033, 0x80000022):\n"
+            "        offset = u32(position + (8 if kind == 0x80000033 else 40))\n"
+            "        data[offset] = 0xff\n"
+            "        path.write_bytes(data)\n"
+            "        sys.exit(0)\n"
+            "    position += length\n"
+            "sys.exit(1)\n", encoding="utf-8")
+        malformed_backend.chmod(0o755)
+        run("lib", "build", status=1, contains="could not verify macOS library exports",
+            environment=dict(env, VO4_CLANG=str(malformed_backend)))
+        if (first_library.read_bytes(), first_header.read_bytes()) != original_library:
+            raise RuntimeError("Malformed Mach-O changed a previous library bundle")
         write("app/src/app/main.vo4",
               "module app; class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }")
         run("app", "build", "--no-weak-sets", status=1, contains="weak sets are disabled")
         write("app/src/app/main.vo4", app_source)
 
         write("lib/api.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
-        write("lib/provider.c", "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n")
+        write("lib/provider.c", "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n"
+              "int vo4_p3_lib_unexpected(void) { return 7; }\n")
         provider = project / "lib" / "provider.dylib"
         subprocess.run([str(clang), "-dynamiclib", "-o", str(provider), str(project / "lib" / "provider.c")],
                        check=True, capture_output=True, timeout=60)
@@ -129,6 +220,44 @@ def main():
         execute(executable, "3\n")
         run("app", "build", unsafe)
         execute(executable, "3\n")
+        write("lib/src/lib/main.vo4",
+              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'export "C" int64 value() { unsafe { return add(1, 2); } }')
+        native_bundle = Path(run("lib", "build").stdout.strip())
+        native_library = native_bundle / "liblib.dylib"
+        native_consumer = root / "native-consumer.c"
+        native_consumer.write_text(
+            '#include "lib.h"\n'
+            'int main(void) { vo4_context *c = 0; int64_t value = 0; '
+            'if (vo4_p3_lib_context_create(&c) || vo4_p3_lib_value(c, &value) || value != 3) return 1; '
+            'return vo4_p3_lib_context_destroy(c) != VO4_OK; }\n', encoding="utf-8")
+        native_executable = root / "native-consumer"
+        subprocess.run([str(clang), "-std=c99", "-I", str(native_bundle), "-o", str(native_executable),
+                        str(native_consumer), str(native_library), "-Xlinker", "-rpath", "-Xlinker",
+                        str(native_bundle)], check=True, capture_output=True, timeout=60)
+        execute(native_executable, "")
+        native_names = set(subprocess.run(["nm", "-gjU", str(native_library)], check=True, capture_output=True,
+                                          text=True, timeout=30).stdout.splitlines())
+        expected_names = {"_vo4_p3_lib_" + name for name in
+                          ("abi_version", "context_create", "context_destroy", "last_error",
+                           "last_error_message", "buffer_release", "value")}
+        if native_names != expected_names:
+            raise RuntimeError(f"Native provider leaked exports: {native_names ^ expected_names}")
+        retained = native_library.read_bytes(), (native_bundle / "lib.h").read_bytes()
+        collision = project / "lib" / "collision.dylib"
+        subprocess.run([str(clang), "-dynamiclib", "-install_name", "@rpath/liblib.dylib", "-o",
+                        str(collision), str(project / "lib" / "provider.c")],
+                       check=True, capture_output=True, timeout=60)
+        write("lib/vo4.toml", lib_manifest +
+              "[native]\nheaders = ['api.h']\nlibraries = ['collision.dylib']\n")
+        run("lib", "build", status=1, contains="conflicts with the output library")
+        if (native_library.read_bytes(), (native_bundle / "lib.h").read_bytes()) != retained:
+            raise RuntimeError("Conflicting provider changed a previous library bundle")
+        write("lib/vo4.toml", lib_manifest +
+              "[native]\nheaders = ['api.h', './api.h']\nlibraries = ['provider.dylib', './provider.dylib']\n")
+        write("lib/src/lib/main.vo4",
+              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'public int64 value() { unsafe { return add(1, 2); } }')
         wrapper = root / "clang-probe"
         wrapper.write_text(
             f"#!{sys.executable}\n"
@@ -136,8 +265,11 @@ def main():
             f"original = {str(ROOT / 'compiler' / 'src' / 'driver' / 'cli' / 'main_macos.c')!r}\n"
             f"replacement = {str(ROOT / 'tests' / 'fixtures' / 'macos_driver_allocation_probe.c')!r}\n"
             f"package = {str(ROOT / 'compiler' / 'src' / 'driver' / 'host' / 'macos' / 'package_macos.c')!r}\n"
+            f"image = {str(ROOT / 'compiler' / 'src' / 'driver' / 'host' / 'macos' / 'native_macos_image.c')!r}\n"
+            f"dylib = {str(ROOT / 'compiler' / 'src' / 'driver' / 'native' / 'macho64' / 'native_macho_dylib.c')!r}\n"
             f"os.execv({str(clang)!r}, [{str(clang)!r}, '-fsanitize=address', '-fno-omit-frame-pointer']"
-            " + [replacement if arg == original else arg for arg in sys.argv[1:] if arg != package])\n",
+            " + [replacement if arg == original else arg for arg in sys.argv[1:]"
+            " if arg not in (package, image, dylib)])\n",
             encoding="utf-8")
         wrapper.chmod(0o755)
         probe_compiler = root / "vo4c-allocation-probe"
@@ -159,6 +291,29 @@ def main():
                 environment=dict(env, VO4_PROBE_OS_FAIL_AT=str(failure)))
             if executable.read_bytes() != probe_binary:
                 raise RuntimeError("Driver I/O failure replaced the previous executable")
+        write("lib/src/lib/main.vo4",
+              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'export "C" int64 value() { unsafe { return add(1, 2); } }')
+        result = run("lib", "build", executable_compiler=probe_compiler)
+        match = re.search(r"VO4_PROBE_ALLOCATIONS=(\d+)", result.stderr)
+        os_match = re.search(r"VO4_PROBE_OS_CALLS=(\d+)", result.stderr)
+        if not match or not os_match:
+            raise RuntimeError(f"Library allocation probe did not report its counts: {result.stderr}")
+        for variable, count in (("VO4_PROBE_FAIL_AT", int(match.group(1))),
+                                ("VO4_PROBE_OS_FAIL_AT", int(os_match.group(1)))):
+            for failure in range(1, count + 1):
+                run("lib", "build", status=1, executable_compiler=probe_compiler,
+                    environment=dict(env, **{variable: str(failure)}))
+                if (native_library.read_bytes(), (native_bundle / "lib.h").read_bytes()) != retained:
+                    raise RuntimeError("Library failure changed a previous bundle")
+        result = run("lib", "build", status=1, executable_compiler=probe_compiler,
+                     environment=dict(env, VO4_PROBE_RENAME_COLLISION="1"))
+        match = re.search(r"VO4_PROBE_COLLISION=(\d+):(.+)", result.stderr)
+        if not match or Path(match.group(2)).stat().st_ino != int(match.group(1)) or list(Path(match.group(2)).iterdir()):
+            raise RuntimeError(f"Library publication replaced a collision: {result.stderr}")
+        write("lib/src/lib/main.vo4",
+              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'public int64 value() { unsafe { return add(1, 2); } }')
         source = root / "direct.vo4"
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
@@ -205,7 +360,7 @@ def main():
             raise RuntimeError("Escaped native library replaced the previous executable")
         if (root / "injected").exists():
             raise RuntimeError("Native package path was interpreted as a shell command")
-        print("PASS macOS application packages, locks, native dependencies, and output safety")
+        print("PASS macOS packages, standalone C libraries, native dependencies, and output safety")
 
 
 if __name__ == "__main__":

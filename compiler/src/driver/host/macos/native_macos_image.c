@@ -1,4 +1,5 @@
 #include "native_macos_image.h"
+#include "../../native/macho64/native_macho_dylib.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,14 +19,14 @@ static void put_u32(unsigned char *data, uint32_t value) {
     data[3] = (unsigned char)(value >> 24);
 }
 
-static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snapshots) {
+static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snapshots, int library) {
     size_t library_count = vo4_macos_snapshot_count(snapshots);
     NativeSymbol *symbols = vo4_macos_snapshot_symbols(snapshots);
     size_t position = 32, first_section = size;
     unsigned ordinal = 0;
     unsigned char *fixups = NULL;
     size_t fixups_size = 0;
-    if (size < 32 || native_u32(data) != 0xfeedfacf || native_u32(data + 12) != 2 ||
+    if (size < 32 || native_u32(data) != 0xfeedfacf || native_u32(data + 12) != (library ? 6u : 2u) ||
         !(native_u32(data + 24) & 0x80) || (native_u32(data + 24) & 0x100))
         return 0;
     uint32_t count = native_u32(data + 16), commands = native_u32(data + 20);
@@ -143,14 +144,14 @@ static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snap
     return 1;
 }
 
-int vo4_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots) {
+int vo4_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots, int library) {
     FILE *file = fopen(path, "r+b");
     unsigned char *data = NULL;
     long length = -1;
     int ok = file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
              !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
              fread(data, 1, (size_t)length, file) == (size_t)length &&
-             bind_image(data, (size_t)length, snapshots) &&
+             bind_image(data, (size_t)length, snapshots, library) &&
              !fseek(file, 0, SEEK_SET) &&
              fwrite(data, 1, (size_t)length, file) == (size_t)length && !fflush(file);
     if (file && fclose(file))
@@ -161,7 +162,7 @@ int vo4_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots)
     return ok;
 }
 
-static int verify_image(const unsigned char *data, size_t size, MacNativeSnapshots *snapshots) {
+static int verify_image(const unsigned char *data, size_t size, MacNativeSnapshots *snapshots, int library) {
     size_t library_count = vo4_macos_snapshot_count(snapshots);
     unsigned *dependencies = calloc(library_count ? library_count : 1, sizeof(*dependencies));
     unsigned char *bound = NULL;
@@ -174,7 +175,7 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
     size_t fixups_size = 0, position = 32;
     int ok = 0;
     if (!dependencies || size < 32 || native_u32(data) != 0xfeedfacf ||
-        native_u32(data + 12) != 2 || !(native_u32(data + 24) & 0x80) ||
+        native_u32(data + 12) != (library ? 6u : 2u) || !(native_u32(data + 24) & 0x80) ||
         (native_u32(data + 24) & 0x100))
         goto cleanup;
 #if defined(__aarch64__) || defined(__arm64__)
@@ -358,18 +359,42 @@ cleanup:
     return ok;
 }
 
-int vo4_verify_macos_native_image(const char *path, MacNativeSnapshots *snapshots) {
+int vo4_verify_macos_native_image(const char *path, MacNativeSnapshots *snapshots, int library) {
     FILE *file = fopen(path, "rb");
     unsigned char *data = NULL;
     long length = -1;
     int ok = file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
              !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
              fread(data, 1, (size_t)length, file) == (size_t)length &&
-             verify_image(data, (size_t)length, snapshots);
+             verify_image(data, (size_t)length, snapshots, library);
     if (file && fclose(file))
         ok = 0;
     free(data);
     if (!ok)
-        fputs("could not verify native imports and dependencies in macOS executable\n", stderr);
+        fputs("could not verify native imports and dependencies in macOS image\n", stderr);
+    return ok;
+}
+
+int vo4_verify_macos_library_exports(const char *path, NativeSymbol *symbols, const char *install_name) {
+#if defined(__aarch64__) || defined(__arm64__)
+    const unsigned cpu = 0x0100000cu;
+#elif defined(__x86_64__)
+    const unsigned cpu = 0x01000007u;
+#else
+    fputs("unsupported macOS architecture\n", stderr);
+    return 0;
+#endif
+    FILE *file = fopen(path, "rb");
+    unsigned char *data = NULL;
+    long length = -1;
+    int ok = file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
+             !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
+             fread(data, 1, (size_t)length, file) == (size_t)length &&
+             native_verify_macho_dylib_exports(data, (size_t)length, cpu, symbols, install_name);
+    if (file && fclose(file))
+        ok = 0;
+    free(data);
+    if (!ok)
+        fputs("could not verify macOS library exports\n", stderr);
     return ok;
 }

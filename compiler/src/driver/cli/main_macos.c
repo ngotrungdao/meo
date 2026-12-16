@@ -27,6 +27,7 @@ typedef struct {
     MacNativeValidation *native;
     int retain_generated;
     int ios_simulator;
+    const char *library_header;
 } MacOutput;
 
 static char *with_extension(const char *path, const char *extension) {
@@ -105,7 +106,7 @@ cleanup:
     return ok;
 }
 
-static int is_native_executable(const char *path) {
+static int is_native_image(const char *path, int library) {
 #if defined(__aarch64__) || defined(__arm64__)
     const unsigned char cpu[4] = {0x0c, 0, 0, 1};
 #elif defined(__x86_64__)
@@ -114,7 +115,7 @@ static int is_native_executable(const char *path) {
     return 0;
 #endif
     const unsigned char magic[4] = {0xcf, 0xfa, 0xed, 0xfe};
-    const unsigned char executable[4] = {2, 0, 0, 0};
+    const unsigned char kind[4] = {library ? 6 : 2, 0, 0, 0};
     unsigned char header[32];
     struct stat info;
     FILE *file = fopen(path, "rb");
@@ -122,7 +123,7 @@ static int is_native_executable(const char *path) {
              info.st_size >= (off_t)sizeof(header) &&
              fread(header, 1, sizeof(header), file) == sizeof(header) &&
              !memcmp(header, magic, 4) && !memcmp(header + 4, cpu, 4) &&
-             !memcmp(header + 12, executable, 4);
+             !memcmp(header + 12, kind, 4);
     if (ok) {
         uint32_t count = (uint32_t)header[16] | (uint32_t)header[17] << 8 |
                          (uint32_t)header[18] << 16 | (uint32_t)header[19] << 24;
@@ -484,12 +485,16 @@ static int build_executable(void *context) {
     char directory[] = "/tmp/vo4-macos-XXXXXX";
     char built[sizeof(directory) + sizeof("/executable")];
     char host_source[sizeof(directory) + sizeof("/ios_app_host.m")];
+    char export_list[sizeof(directory) + sizeof("/exports")];
     char *path = NULL;
+    char *install_name = NULL;
     char **arguments = NULL;
     char **deferred_symbols = NULL;
     char (*snapshot_arguments)[32] = NULL;
     FILE *input = NULL, *destination = NULL;
-    int host_created = 0;
+    NativeSymbol *exports = NULL;
+    int host_created = 0, exports_created = 0;
+    int library = output->library_header != NULL;
     size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
     int deferred = vo4_macos_snapshots_deferred(output->native->snapshots);
     size_t called_count = 0, header_padding = 0, allocated_symbols = 0;
@@ -514,11 +519,11 @@ static int build_executable(void *context) {
               "'xcrun --sdk iphonesimulator --show-sdk-path'\n", stderr);
         goto cleanup;
     }
-    if (output->native_source_count > SIZE_MAX - 28 ||
-        snapshot_count > SIZE_MAX - output->native_source_count - 28 ||
-        called_count > (SIZE_MAX - snapshot_count - output->native_source_count - 28) / 4 ||
-        snapshot_count + output->native_source_count + 28 + called_count * 4 > SIZE_MAX / sizeof(*arguments) ||
-        !(arguments = calloc(snapshot_count + output->native_source_count + 28 + called_count * 4,
+    if (output->native_source_count > SIZE_MAX - 40 ||
+        snapshot_count > SIZE_MAX - output->native_source_count - 40 ||
+        called_count > (SIZE_MAX - snapshot_count - output->native_source_count - 40) / 4 ||
+        snapshot_count + output->native_source_count + 40 + called_count * 4 > SIZE_MAX / sizeof(*arguments) ||
+        !(arguments = calloc(snapshot_count + output->native_source_count + 40 + called_count * 4,
                              sizeof(*arguments))) ||
         (deferred && called_count && !(deferred_symbols = calloc(called_count, sizeof(*deferred_symbols)))) ||
         (!deferred && snapshot_count &&
@@ -530,6 +535,55 @@ static int build_executable(void *context) {
         goto cleanup;
     created = 1;
     snprintf(built, sizeof(built), "%s/executable", directory);
+    if (library) {
+        FILE *header = fopen(output->library_header, "rb");
+        int read = header && native_read_library_exports(header, &exports);
+        if (header && fclose(header))
+            read = 0;
+        if (!read) {
+            fputs("could not read macOS library exports\n", stderr);
+            goto cleanup;
+        }
+        const char *basename = strrchr(output->executable, '/');
+        basename = basename ? basename + 1 : output->executable;
+        size_t length = strlen(basename);
+        if (length > SIZE_MAX - sizeof("@rpath/") ||
+            !(install_name = malloc(length + sizeof("@rpath/")))) {
+            fputs("could not allocate macOS library install name\n", stderr);
+            goto cleanup;
+        }
+        sprintf(install_name, "@rpath/%s", basename);
+        for (size_t i = 0; i < snapshot_count; ++i) {
+            if (!strcmp(install_name, vo4_macos_snapshot_name(output->native->snapshots, i))) {
+                fputs("native library install name conflicts with the output library\n", stderr);
+                goto cleanup;
+            }
+        }
+        snprintf(export_list, sizeof(export_list), "%s/exports", directory);
+        int export_fd = open(export_list, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (export_fd < 0) {
+            fputs("could not create macOS library export list\n", stderr);
+            goto cleanup;
+        }
+        exports_created = 1;
+        FILE *list = fdopen(export_fd, "wb");
+        if (!list) {
+            fputs("could not open macOS library export list\n", stderr);
+            if (close(export_fd))
+                fputs("could not close macOS library export list\n", stderr);
+            goto cleanup;
+        }
+        int written = 1;
+        for (NativeSymbol *symbol = exports; symbol; symbol = symbol->next)
+            if (fprintf(list, "_%s\n", symbol->name) < 0)
+                written = 0;
+        if (fclose(list))
+            written = 0;
+        if (!written) {
+            fputs("could not write macOS library export list\n", stderr);
+            goto cleanup;
+        }
+    }
     if (output->ios_simulator) {
         snprintf(host_source, sizeof(host_source), "%s/ios_app_host.m", directory);
         host_created = 1;
@@ -539,6 +593,19 @@ static int build_executable(void *context) {
     size_t n = 0;
     arguments[n++] = (char *)backend;
     arguments[n++] = "-std=c99";
+    if (library) {
+        arguments[n++] = "-dynamiclib";
+        arguments[n++] = "-DVO4_LIBRARY_RUNTIME";
+        arguments[n++] = "-fvisibility=hidden";
+        arguments[n++] = "-Xlinker";
+        arguments[n++] = "-install_name";
+        arguments[n++] = "-Xlinker";
+        arguments[n++] = install_name;
+        arguments[n++] = "-Xlinker";
+        arguments[n++] = "-exported_symbols_list";
+        arguments[n++] = "-Xlinker";
+        arguments[n++] = export_list;
+    }
     if (output->ios_simulator) {
         arguments[n++] = "-target";
         arguments[n++] = "arm64-apple-ios15.0-simulator";
@@ -617,14 +684,15 @@ static int build_executable(void *context) {
         goto cleanup;
     }
     if (output->ios_simulator ? !is_ios_simulator_executable(built) :
-                                !is_native_executable(built)) {
+                                !is_native_image(built, library)) {
         fputs(output->ios_simulator ?
               "C backend did not produce an arm64 iOS Simulator executable\n" :
+              library ? "C backend did not produce a native macOS library\n" :
               "C backend did not produce a native macOS executable\n", stderr);
         goto cleanup;
     }
     if (deferred) {
-        if (!vo4_bind_macos_native_image(built, output->native->snapshots))
+        if (!vo4_bind_macos_native_image(built, output->native->snapshots, library))
             goto cleanup;
         child = fork();
         if (child < 0) {
@@ -644,7 +712,9 @@ static int build_executable(void *context) {
             goto cleanup;
         }
     }
-    if (snapshot_count && !vo4_verify_macos_native_image(built, output->native->snapshots))
+    if (snapshot_count && !vo4_verify_macos_native_image(built, output->native->snapshots, library))
+        goto cleanup;
+    if (library && !vo4_verify_macos_library_exports(built, exports, install_name))
         goto cleanup;
     input = fopen(built, "rb");
     path = temporary_path(output->executable, &fd);
@@ -682,6 +752,11 @@ static int build_executable(void *context) {
             goto cleanup;
         host_created = 0;
     }
+    if (exports_created) {
+        if (!remove_temporary(export_list))
+            goto cleanup;
+        exports_created = 0;
+    }
     if (rmdir(directory)) {
         fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
         goto cleanup;
@@ -718,6 +793,8 @@ cleanup:
             ok = 0;
         if (host_created && !remove_temporary(host_source))
             ok = 0;
+        if (exports_created && !remove_temporary(export_list))
+            ok = 0;
         if (rmdir(directory)) {
             fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
             ok = 0;
@@ -728,15 +805,23 @@ cleanup:
     free(deferred_symbols);
     free(snapshot_arguments);
     free(arguments);
+    native_free_symbols(exports);
+    free(install_name);
     if (!ok)
-        fputs(output->retain_generated ?
+        fputs(library ? "Clang failed to build the library\n" : output->retain_generated ?
               "Clang failed to build the executable; generated C was retained\n" :
               "Clang failed to build the executable\n", stderr);
     return ok;
 }
 
 static int build_package_executable(const char *source, const char *destination, MacNativeValidation *native) {
-    MacOutput output = {source, destination, source, NULL, 0, native, 0, 0};
+    MacOutput output = {source, destination, source, NULL, 0, native, 0, 0, NULL};
+    return build_executable(&output);
+}
+
+static int build_package_library(const char *source, const char *destination, const char *header,
+                                 MacNativeValidation *native) {
+    MacOutput output = {source, destination, source, NULL, 0, native, 0, 0, header};
     return build_executable(&output);
 }
 
@@ -767,7 +852,7 @@ int main(int argc, char **argv) {
             }
         }
         return vo4_build_macos_package(locked, update, target, disabled, allow_unsafe_snapshots,
-                                       build_package_executable);
+                                       build_package_executable, build_package_library);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
@@ -848,7 +933,7 @@ int main(int argc, char **argv) {
     native.library_count = library_count;
     native.allow_unsafe_snapshots = allow_unsafe_snapshots;
     MacOutput output = {destination ? destination : c_path, exe_path, inputs[0],
-                        native_sources, native_source_count, &native, 1, ios_simulator};
+                        native_sources, native_source_count, &native, 1, ios_simulator, NULL};
     Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
                             emit_only, disabled, driver_linux_load_module, &project,
                             emit_only ? vo4_validate_macos_native_emit :

@@ -5,6 +5,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void *live[64];
@@ -28,6 +29,44 @@ static FILE *probe_fdopen(int fd, const char *mode) {
 
 static FILE *probe_tmpfile(void) {
     return fail_os_call() ? NULL : tmpfile();
+}
+
+static FILE *probe_fopen(const char *path, const char *mode) {
+    return fail_os_call() ? NULL : fopen(path, mode);
+}
+
+static char *probe_mkdtemp(char *path) {
+    return fail_os_call() ? NULL : mkdtemp(path);
+}
+
+static int probe_chmod(const char *path, mode_t mode) {
+    return fail_os_call() ? -1 : chmod(path, mode);
+}
+
+static int probe_renamex_np(const char *from, const char *to, unsigned int flags) {
+    if (fail_os_call())
+        return -1;
+    if (getenv("VO4_PROBE_RENAME_COLLISION")) {
+        if (mkdir(to, 0700))
+            abort();
+        struct stat info;
+        if (stat(to, &info))
+            abort();
+        fprintf(stderr, "VO4_PROBE_COLLISION=%llu:%s\n",
+                (unsigned long long)info.st_ino, to);
+    }
+    return renamex_np(from, to, flags);
+}
+
+static int probe_open(const char *path, int flags, ...) {
+    mode_t mode = 0;
+    if (flags & O_CREAT) {
+        va_list arguments;
+        va_start(arguments, flags);
+        mode = (mode_t)va_arg(arguments, int);
+        va_end(arguments);
+    }
+    return fail_os_call() ? -1 : open(path, flags, mode);
 }
 
 static int probe_fcntl(int fd, int command, ...) {
@@ -70,6 +109,21 @@ static void *probe_calloc(size_t count, size_t size) {
     return record_allocation(calloc(count, size));
 }
 
+static int probe_asprintf(char **result, const char *format, ...) {
+    if (++attempts == fail_at) {
+        *result = NULL;
+        errno = ENOMEM;
+        return -1;
+    }
+    va_list arguments;
+    va_start(arguments, format);
+    int written = vasprintf(result, format, arguments);
+    va_end(arguments);
+    if (written >= 0)
+        record_allocation(*result);
+    return written;
+}
+
 static void probe_free(void *pointer) {
     for (size_t i = 0; pointer && i < sizeof(live) / sizeof(*live); ++i) {
         if (live[i] == pointer) {
@@ -82,7 +136,13 @@ static void probe_free(void *pointer) {
 
 #define malloc probe_malloc
 #define calloc probe_calloc
+#define asprintf probe_asprintf
 #define free probe_free
+#define open probe_open
+#define fopen probe_fopen
+#define mkdtemp probe_mkdtemp
+#define chmod probe_chmod
+#define renamex_np probe_renamex_np
 #define mkstemps probe_mkstemps
 #define fdopen probe_fdopen
 #define tmpfile probe_tmpfile
@@ -90,12 +150,20 @@ static void probe_free(void *pointer) {
 #define main vo4_instrumented_main
 #include "../../compiler/src/driver/cli/main_macos.c"
 #include "../../compiler/src/driver/host/macos/package_macos.c"
+#include "../../compiler/src/driver/host/macos/native_macos_image.c"
+#include "../../compiler/src/driver/native/macho64/native_macho_dylib.c"
 #undef main
 #undef fcntl
 #undef tmpfile
 #undef fdopen
 #undef mkstemps
+#undef renamex_np
+#undef chmod
+#undef mkdtemp
+#undef fopen
+#undef open
 #undef free
+#undef asprintf
 #undef calloc
 #undef malloc
 

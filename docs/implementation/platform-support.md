@@ -64,13 +64,16 @@ marker.
 
 ## Experimental macOS Clang backend
 
-The experimental macOS source-file and application-package driver uses Clang.
+The experimental macOS source-file and package driver uses Clang.
 It accepts `--emit-c`, `--c-header`, `--native-lib`, source files, local
-application package builds, and the weak-collection feature flags. Native
+package builds, and the weak-collection feature flags. Native
 source builds require matching headers and explicit dylib providers;
 `--emit-c` validates supplied headers and, when provided, libraries without
-linking. Application packages use manifest-declared native inputs and local
-source dependencies; standalone library package outputs are not yet supported.
+linking. Packages use manifest-declared native inputs and local source
+dependencies. Standalone library packages publish a generated C header and a
+shared dylib together in a new `.vo4lib` directory, preserving older bundles.
+Their exported functions are checked against the generated header, and the
+dylib's install name is `@rpath/lib<package>.dylib`.
 Filesystem and process support are not established. Set `VO4_CLANG` to the
 backend path, or put `clang` on `PATH`. Build with:
 
@@ -83,8 +86,9 @@ validates the resulting native Mach-O, and publishes it only after validation.
 By default, the native-library linker does not pass dylib snapshots to Clang:
 it binds deferred imports to inspected provider identities after linking. The
 linked image's dependencies and chained imports are checked before publication.
-Native source and package builds have passed local Apple Silicon tests; the
-latest committed snapshot-based driver also passed the Apple Silicon workflow.
+Native source, package, and standalone library builds have passed local Apple
+Silicon tests; the latest committed snapshot-based driver also passed the
+Apple Silicon workflow.
 The source loader and temporary stream helpers are reused
 from the POSIX-compatible Linux implementation. Apple Silicon is the current
 macOS target.
@@ -227,11 +231,12 @@ universal dylibs are supported when they have one compatible host slice; the
 driver inspects that slice. Fat-64 containers and static archives are not yet
 supported.
 
-For executable builds, the default path inspects the dylib in memory and asks
-Clang to leave declared native calls unresolved. It inserts the validated
-provider install names and versions into the resulting Mach-O and binds each
+For executable and standalone library builds, the default path inspects the
+dylib in memory and asks Clang to leave declared native calls unresolved. It
+inserts the validated provider install names and versions into the resulting
+Mach-O and binds each
 called symbol to its provider's two-level ordinal. The driver ad-hoc signs
-the modified executable with `/usr/bin/codesign` and verifies its chained
+the modified image with `/usr/bin/codesign` and verifies its chained
 imports and dependencies before publication. This avoids staging dylib bytes
 for Clang and therefore avoids the old snapshot race. It requires a compatible
 Apple linker and chained-fixup format, and fails closed if they differ.
@@ -244,9 +249,10 @@ linker, which passes unlinked read-only regular-file snapshots through
 `/dev/fd`. A malicious process running as the same user can acquire a writable
 descriptor during named-file setup and tamper with the snapshot after unlink.
 Use that flag only in a trusted environment; it accepts this risk.
-Distinct libraries with the same install name and the system runtime install
-name are rejected. Deploy the original dylibs separately using their install
-names; validating a link does not pin the runtime file or prevent loader
+Distinct libraries with the same install name, the system runtime install
+name, and a standalone output library's own install name are rejected. Deploy
+the original dylibs separately using their install names; validating a link
+does not pin the runtime file or prevent loader
 interposition. On a local Apple Silicon Mac, a separate Clang-built probe
 returned `7` from its original dylib, `9` after that dylib was replaced at the
 same install name, and `11` with a `DYLD_INSERT_LIBRARIES` interposer. This

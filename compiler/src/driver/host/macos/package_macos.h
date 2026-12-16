@@ -5,6 +5,8 @@
 
 int vo4_build_macos_package(int locked, int update, const char *target, unsigned disabled_features,
                             int allow_unsafe_snapshots,
-                            int (*backend)(const char *, const char *, MacNativeValidation *));
+                            int (*backend)(const char *, const char *, MacNativeValidation *),
+                            int (*library_backend)(const char *, const char *, const char *,
+                                                   MacNativeValidation *));
 
 #endif
