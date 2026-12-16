@@ -231,8 +231,8 @@ universal dylibs are supported when they have one compatible host slice; the
 driver inspects that slice. For `--emit-c`, the driver can also inspect indexed
 BSD-format macOS static archives, including supported universal slices, without
 linking them. Thin archives, Fat-64 containers, and archive linking are not yet
-supported. Static archive linking is rejected even with the unsafe snapshot
-flag: safe archive staging and final static-provider origin verification remain
+supported. Static archive linking is rejected: safe archive staging and
+final static-provider origin verification remain
 unimplemented. On a local Apple Silicon Mac, Clang linked a regular archive
 through `/dev/fd`, but its linker rejected an unlinked POSIX shared-memory
 archive through `/dev/fd`, rejected an anonymous pipe because it could not
@@ -241,9 +241,18 @@ observations do not establish behavior for other linkers or macOS versions.
 An isolated LLVM 21.1.8 `ld64.lld` probe linked two archives larger than 1 MiB
 each through concurrent inherited pipes, and the resulting dylib returned the
 expected result. The probe used a minimal system stub because that linker
-rejected the tested macOS SDK's `arm64e.x1` architecture. This does not yet
-provide production archive linking: SDK compatibility, provider-origin
-verification, and failure cleanup still require implementation and testing.
+rejected the tested macOS SDK's `arm64e.x1` architecture. A separate probe with
+LLVM 23.1.5 linked the same two streamed archives against the installed SDK
+and ran the resulting dylib successfully.
+
+An isolated Mach-O object rewriting experiment added an alternate-entry
+symbol at the archive provider's address, adjusted an external relocation,
+and rebuilt the archive index. LLVM 23.1.5 linked it correctly; the alternate
+entry and provider had the same final address. When a competing strong
+definition replaced the archive's weak provider, their addresses differed.
+These probes do not provide production archive linking: secure object and
+archive rewriting, final provider-origin verification, mixed providers, and
+failure cleanup still require implementation and testing.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It
@@ -254,15 +263,17 @@ the modified image with `/usr/bin/codesign` and verifies its chained
 imports and dependencies before publication. This avoids staging dylib bytes
 for Clang and therefore avoids the old snapshot race. It requires a compatible
 Apple linker and chained-fixup format, and fails closed if they differ.
+The driver emits import anchors for called native functions so that it can
+verify their bindings even when the linker discards an unexported caller.
 It also rejects a native call if the linker has already resolved that symbol
 instead of leaving the requested deferred import.
 It does not protect all other build files against a malicious same-user process.
 
-The explicit `--allow-unsafe-macos-native-snapshots` flag selects the earlier
-linker, which passes unlinked read-only regular-file snapshots through
-`/dev/fd`. A malicious process running as the same user can acquire a writable
-descriptor during named-file setup and tamper with the snapshot after unlink.
-Use that flag only in a trusted environment; it accepts this risk.
+The earlier linker used unlinked read-only regular-file snapshots through
+`/dev/fd`; a same-user process could acquire a writable descriptor during
+named-file setup and tamper with the snapshot after unlink. That path has been
+removed. The compatibility flag `--allow-unsafe-macos-native-snapshots` warns
+and uses deferred native linking instead; it no longer enables snapshots.
 Distinct libraries with the same install name, the system runtime install
 name, and a standalone output library's own install name are rejected. Deploy
 the original dylibs separately using their install names; validating a link
@@ -280,8 +291,8 @@ Source and package builds can opt into `--require-pinned-native-libraries`.
 It rejects every build declaring a native library until provider pinning is
 implemented; builds without such libraries remain allowed. It does not claim
 to pin system libraries or protect other build inputs. The option cannot be
-combined with `--emit-c`, the iOS Simulator target, or the unsafe snapshot
-flag. Ordinary builds continue to use the unpinned runtime behavior above.
+combined with `--emit-c` or the iOS Simulator target. Ordinary builds continue
+to use the unpinned runtime behavior above.
 
 The local staging investigation also found that macOS `F_SETLEASE` failed with
 `EPERM` without Apple's private file-lease entitlement. Neither this facility

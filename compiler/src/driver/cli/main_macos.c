@@ -486,17 +486,17 @@ static int build_executable(void *context) {
     char built[sizeof(directory) + sizeof("/executable")];
     char host_source[sizeof(directory) + sizeof("/ios_app_host.m")];
     char export_list[sizeof(directory) + sizeof("/exports")];
+    char import_anchors[sizeof(directory) + sizeof("/native_imports.s")];
     char *path = NULL;
     char *install_name = NULL;
     char **arguments = NULL;
     char **deferred_symbols = NULL;
-    char (*snapshot_arguments)[32] = NULL;
     FILE *input = NULL, *destination = NULL;
     NativeSymbol *exports = NULL;
-    int host_created = 0, exports_created = 0;
+    int host_created = 0, exports_created = 0, anchors_created = 0;
     int library = output->library_header != NULL;
     size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
-    int deferred = vo4_macos_snapshots_deferred(output->native->snapshots);
+    int deferred = snapshot_count != 0;
     size_t called_count = 0, header_padding = 0, allocated_symbols = 0;
     char padding_argument[32];
     if (deferred) {
@@ -525,9 +525,7 @@ static int build_executable(void *context) {
         snapshot_count + output->native_source_count + 40 + called_count * 4 > SIZE_MAX / sizeof(*arguments) ||
         !(arguments = calloc(snapshot_count + output->native_source_count + 40 + called_count * 4,
                              sizeof(*arguments))) ||
-        (deferred && called_count && !(deferred_symbols = calloc(called_count, sizeof(*deferred_symbols)))) ||
-        (!deferred && snapshot_count &&
-         !(snapshot_arguments = calloc(snapshot_count, sizeof(*snapshot_arguments))))) {
+        (deferred && called_count && !(deferred_symbols = calloc(called_count, sizeof(*deferred_symbols))))) {
         fputs("could not allocate native linking arguments\n", stderr);
         goto cleanup;
     }
@@ -535,6 +533,40 @@ static int build_executable(void *context) {
         goto cleanup;
     created = 1;
     snprintf(built, sizeof(built), "%s/executable", directory);
+    if (called_count) {
+        snprintf(import_anchors, sizeof(import_anchors), "%s/native_imports.s", directory);
+        int anchor_fd = open(import_anchors, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (anchor_fd < 0) {
+            fputs("could not create native import anchors\n", stderr);
+            goto cleanup;
+        }
+        anchors_created = 1;
+        FILE *anchors = fdopen(anchor_fd, "wb");
+        if (!anchors) {
+            if (close(anchor_fd))
+                fputs("could not close native import anchors\n", stderr);
+            fputs("could not open native import anchors\n", stderr);
+            goto cleanup;
+        }
+        int written = fputs(".section __DATA,__const\n.p2align 3\n", anchors) != EOF;
+        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(output->native->snapshots);
+             symbol; symbol = symbol->next) {
+            if (!symbol->called)
+                continue;
+            for (const unsigned char *c = (const unsigned char *)symbol->name; *c; ++c)
+                if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
+                      (*c >= '0' && *c <= '9') || *c == '_'))
+                    written = 0;
+            if (written && fprintf(anchors, ".quad \"_%s\"\n", symbol->name) < 0)
+                written = 0;
+        }
+        if (fclose(anchors))
+            written = 0;
+        if (!written) {
+            fputs("could not write native import anchors\n", stderr);
+            goto cleanup;
+        }
+    }
     if (library) {
         FILE *header = fopen(output->library_header, "rb");
         int read = header && native_read_library_exports(header, &exports);
@@ -618,6 +650,8 @@ static int build_executable(void *context) {
     arguments[n++] = (char *)output->destination;
     if (output->ios_simulator)
         arguments[n++] = host_source;
+    if (anchors_created)
+        arguments[n++] = import_anchors;
     for (size_t i = 0; i < output->native_source_count; ++i)
         arguments[n++] = (char *)output->native_sources[i];
     if (deferred) {
@@ -641,14 +675,6 @@ static int build_executable(void *context) {
             arguments[n++] = "-Xlinker";
             arguments[n++] = deferred_symbols[allocated_symbols++];
         }
-    } else {
-        for (size_t i = 0; i < snapshot_count; ++i) {
-            int written = snprintf(snapshot_arguments[i], sizeof(snapshot_arguments[i]), "/dev/fd/%d",
-                                   vo4_macos_snapshot_fd(output->native->snapshots, i));
-            if (written < 0 || (size_t)written >= sizeof(snapshot_arguments[i]))
-                goto cleanup;
-            arguments[n++] = snapshot_arguments[i];
-        }
     }
     arguments[n++] = "-lm";
     if (output->ios_simulator) {
@@ -661,14 +687,6 @@ static int build_executable(void *context) {
     if (child < 0)
         goto cleanup;
     if (!child) {
-        for (size_t i = 0; !deferred && i < snapshot_count; ++i) {
-            int snapshot = vo4_macos_snapshot_fd(output->native->snapshots, i);
-            int flags = fcntl(snapshot, F_GETFD);
-            if (flags < 0 || fcntl(snapshot, F_SETFD, flags & ~FD_CLOEXEC) < 0) {
-                fputs("could not pass native library snapshot to Clang\n", stderr);
-                _exit(127);
-            }
-        }
         execvp(backend, arguments);
         fprintf(stderr, "could not start Clang '%s': %s\n", backend, strerror(errno));
         _exit(127);
@@ -679,8 +697,7 @@ static int build_executable(void *context) {
     } while (waited < 0 && errno == EINTR);
     if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
         if (snapshot_count)
-            fputs(deferred ? "native linking failed while preparing deferred imports with Clang\n" :
-                  "native linking failed while linking Vo4 snapshots with Clang\n", stderr);
+            fputs("native linking failed while preparing deferred imports with Clang\n", stderr);
         goto cleanup;
     }
     if (output->ios_simulator ? !is_ios_simulator_executable(built) :
@@ -757,6 +774,11 @@ static int build_executable(void *context) {
             goto cleanup;
         exports_created = 0;
     }
+    if (anchors_created) {
+        if (!remove_temporary(import_anchors))
+            goto cleanup;
+        anchors_created = 0;
+    }
     if (rmdir(directory)) {
         fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
         goto cleanup;
@@ -795,6 +817,8 @@ cleanup:
             ok = 0;
         if (exports_created && !remove_temporary(export_list))
             ok = 0;
+        if (anchors_created && !remove_temporary(import_anchors))
+            ok = 0;
         if (rmdir(directory)) {
             fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
             ok = 0;
@@ -803,7 +827,6 @@ cleanup:
     for (size_t i = 0; i < allocated_symbols; ++i)
         free(deferred_symbols[i]);
     free(deferred_symbols);
-    free(snapshot_arguments);
     free(arguments);
     native_free_symbols(exports);
     free(install_name);
@@ -854,12 +877,9 @@ int main(int argc, char **argv) {
                 return 2;
             }
         }
-        if (allow_unsafe_snapshots && require_pinned_libraries) {
-            fputs("runtime identity pinning cannot be combined with unsafe native snapshots\n", stderr);
-            return 2;
-        }
-        return vo4_build_macos_package(locked, update, target, disabled, allow_unsafe_snapshots,
-                                       require_pinned_libraries,
+        if (allow_unsafe_snapshots)
+            fputs("warning: unsafe native snapshots have been removed; native dylib builds use deferred linking\n", stderr);
+        return vo4_build_macos_package(locked, update, target, disabled, require_pinned_libraries,
                                        build_package_executable, build_package_library);
     }
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
@@ -911,8 +931,8 @@ int main(int argc, char **argv) {
     }
     if (emit_only && ios_simulator)
         goto usage;
-    if (require_pinned_libraries && (emit_only || ios_simulator || allow_unsafe_snapshots)) {
-        fputs("runtime identity pinning cannot be combined with --emit-c, iOS, or unsafe native snapshots\n",
+    if (require_pinned_libraries && (emit_only || ios_simulator)) {
+        fputs("runtime identity pinning cannot be combined with --emit-c or iOS\n",
               stderr);
         status = 2;
         goto cleanup;
@@ -947,7 +967,8 @@ int main(int argc, char **argv) {
     native.headers = (LinuxNativeHeaders){headers, header_count};
     native.libraries = libraries;
     native.library_count = library_count;
-    native.allow_unsafe_snapshots = allow_unsafe_snapshots;
+    if (allow_unsafe_snapshots)
+        fputs("warning: unsafe native snapshots have been removed; native dylib builds use deferred linking\n", stderr);
     native.require_pinned_libraries = require_pinned_libraries;
     MacOutput output = {destination ? destination : c_path, exe_path, inputs[0],
                         native_sources, native_source_count, &native, 1, ios_simulator, NULL};

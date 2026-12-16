@@ -101,9 +101,9 @@ vo4c --c-header api.h --native-lib ./libapi.dylib main.vo4
 vo4c build
 ```
 
-The optional `--allow-unsafe-macos-native-snapshots` flag selects the previous
-snapshot linker, which is vulnerable to same-user tampering. Neither linker
-pins the dylib loaded at runtime.
+The old `--allow-unsafe-macos-native-snapshots` flag now warns and uses the
+same deferred linker; the vulnerable snapshot linker has been removed. This
+does not pin the dylib loaded at runtime.
 Use `--require-pinned-native-libraries` on source or package builds to fail
 closed when any native library is declared; runtime provider pinning is not
 implemented yet. This option does not protect system libraries or other build

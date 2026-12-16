@@ -51,8 +51,8 @@ def main():
             contains="runtime identity pinning cannot be combined")
         run(compiler, pinned, "--target", "ios-arm64-simulator", source, status=2,
             contains="runtime identity pinning cannot be combined")
-        run(compiler, pinned, "--allow-unsafe-macos-native-snapshots", source, status=2,
-            contains="runtime identity pinning cannot be combined")
+        run(compiler, pinned, "--allow-unsafe-macos-native-snapshots", source,
+            contains="unsafe native snapshots have been removed")
         if (root / "injected").exists():
             raise RuntimeError("backend interpreted the source path as a shell command")
         copied_compiler = project / "vo4c"

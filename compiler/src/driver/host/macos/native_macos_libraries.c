@@ -15,40 +15,28 @@ typedef struct {
 } MacLibraryIdentity;
 
 struct MacNativeSnapshots {
-    int *fds;
     char **names;
     unsigned *current_versions, *compatibility_versions;
     size_t count;
     NativeSymbol *symbols;
-    int deferred;
 };
 
 int vo4_release_macos_snapshots(MacNativeSnapshots *snapshots) {
     if (!snapshots)
         return 1;
-    int ok = 1;
     for (size_t i = 0; i < snapshots->count; ++i) {
-        if (snapshots->fds[i] >= 0 && close(snapshots->fds[i])) {
-            fputs("could not close native library snapshot\n", stderr);
-            ok = 0;
-        }
         free(snapshots->names[i]);
     }
-    free(snapshots->fds);
     free(snapshots->names);
     free(snapshots->current_versions);
     free(snapshots->compatibility_versions);
     native_free_symbols(snapshots->symbols);
     free(snapshots);
-    return ok;
+    return 1;
 }
 
 size_t vo4_macos_snapshot_count(const MacNativeSnapshots *snapshots) {
     return snapshots ? snapshots->count : 0;
-}
-
-int vo4_macos_snapshot_fd(const MacNativeSnapshots *snapshots, size_t index) {
-    return snapshots->fds[index];
 }
 
 const char *vo4_macos_snapshot_name(const MacNativeSnapshots *snapshots, size_t index) {
@@ -63,92 +51,12 @@ unsigned vo4_macos_snapshot_compatibility_version(const MacNativeSnapshots *snap
     return snapshots->compatibility_versions[index];
 }
 
-int vo4_macos_snapshots_deferred(const MacNativeSnapshots *snapshots) {
-    return snapshots && snapshots->deferred;
-}
-
 NativeSymbol *vo4_macos_snapshot_symbols(const MacNativeSnapshots *snapshots) {
     return snapshots ? snapshots->symbols : NULL;
 }
 
-static int snapshot_library(const unsigned char *data, size_t size) {
-    char directory[] = "/tmp/vo4-native-XXXXXX";
-    int dir = -1, writer = -1, reader = -1, created = 0, named = 0;
-    struct stat written, read;
-    if (!mkdtemp(directory))
-        goto failure;
-    created = 1;
-    dir = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (dir < 0)
-        goto failure;
-    writer = openat(dir, "snapshot", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0);
-    if (writer < 0)
-        goto failure;
-    named = 1;
-    if (fchmod(writer, 0400))
-        goto failure;
-    reader = openat(dir, "snapshot", O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0);
-    if (reader < 0 || fstat(writer, &written) || fstat(reader, &read) ||
-        !S_ISREG(written.st_mode) || written.st_dev != read.st_dev || written.st_ino != read.st_ino)
-        goto failure;
-    if (unlinkat(dir, "snapshot", 0))
-        goto failure;
-    named = 0;
-    if (close(dir)) {
-        dir = -1;
-        goto failure;
-    }
-    dir = -1;
-    if (rmdir(directory))
-        goto failure;
-    created = 0;
-    size_t offset = 0;
-    while (offset < size) {
-        size_t chunk = size - offset > 1048576 ? 1048576 : size - offset;
-        ssize_t count = write(writer, data + offset, chunk);
-        if (count < 0 && errno == EINTR)
-            continue;
-        if (count <= 0)
-            goto failure;
-        offset += (size_t)count;
-    }
-    if (close(writer)) {
-        writer = -1;
-        goto failure;
-    }
-    writer = -1;
-    if (fstat(reader, &read) || read.st_nlink || read.st_size < 0 ||
-        (uintmax_t)read.st_size != size)
-        goto failure;
-    if (reader < 3) {
-        int next = fcntl(reader, F_DUPFD, 3);
-        int closed = close(reader);
-        reader = next;
-        if (next < 0 || closed)
-            goto failure;
-    }
-    int flags = fcntl(reader, F_GETFD);
-    if (flags < 0 || fcntl(reader, F_SETFD, flags | FD_CLOEXEC))
-        goto failure;
-    return reader;
-failure:
-    fputs("could not prepare native library snapshot\n", stderr);
-    if (named && unlinkat(dir, "snapshot", 0) && errno != ENOENT)
-        fprintf(stderr, "could not remove native library snapshot in %s: %s\n", directory, strerror(errno));
-    if (writer >= 0 && close(writer))
-        fputs("could not close native library snapshot\n", stderr);
-    if (reader >= 0 && close(reader))
-        fputs("could not close native library snapshot\n", stderr);
-    if (dir >= 0 && close(dir))
-        fputs("could not close native library snapshot directory\n", stderr);
-    if (created && rmdir(directory))
-        fprintf(stderr, "could not remove native library snapshot directory %s: %s\n",
-                directory, strerror(errno));
-    return -1;
-}
-
 static int validate_libraries(FILE *symbol_file, const char **libraries, size_t count,
-                              MacNativeSnapshots **result, int deferred) {
+                              MacNativeSnapshots **result) {
     NativeSymbol *symbols = NULL;
     MacLibraryIdentity *identities = NULL;
     size_t seen = 0;
@@ -166,17 +74,14 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
     }
     if (result) {
         snapshots = calloc(1, sizeof(*snapshots));
-        if (!snapshots || count > SIZE_MAX / sizeof(*snapshots->fds) ||
-            count > SIZE_MAX / sizeof(*snapshots->names) ||
+        if (!snapshots || count > SIZE_MAX / sizeof(*snapshots->names) ||
             count > SIZE_MAX / sizeof(*snapshots->current_versions) ||
-            !(snapshots->fds = malloc(count * sizeof(*snapshots->fds))) ||
             !(snapshots->names = calloc(count, sizeof(*snapshots->names))) ||
             !(snapshots->current_versions = malloc(count * sizeof(*snapshots->current_versions))) ||
             !(snapshots->compatibility_versions = malloc(count * sizeof(*snapshots->compatibility_versions)))) {
             fputs("could not allocate native library snapshots\n", stderr);
             goto cleanup;
         }
-        snapshots->deferred = deferred;
     }
 #if defined(__aarch64__) || defined(__arm64__)
     const unsigned cpu = 0x0100000cu;
@@ -282,12 +187,6 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
                 goto cleanup;
             }
             memcpy(name, install_name, length);
-            int snapshot = deferred ? -1 : snapshot_library(slice, slice_size);
-            if (!deferred && snapshot < 0) {
-                free(name);
-                goto cleanup;
-            }
-            snapshots->fds[snapshots->count] = snapshot;
             snapshots->current_versions[snapshots->count] = current_version;
             snapshots->compatibility_versions[snapshots->count] = compatibility_version;
             snapshots->names[snapshots->count++] = name;
@@ -333,7 +232,7 @@ cleanup:
 int vo4_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     MacNativeValidation *native = context;
     return vo4_validate_linux_headers(&native->headers, generated, declarations, symbols) &&
-           validate_libraries(symbols, native->libraries, native->library_count, NULL, 0);
+           validate_libraries(symbols, native->libraries, native->library_count, NULL);
 }
 
 int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
@@ -352,8 +251,7 @@ int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declar
         fputs("external functions require explicitly supplied native libraries\n", stderr);
         return 0;
     }
-    return validate_libraries(symbols, native->libraries, native->library_count, &native->snapshots,
-                              !native->allow_unsafe_snapshots);
+    return validate_libraries(symbols, native->libraries, native->library_count, &native->snapshots);
 }
 
 int vo4_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {

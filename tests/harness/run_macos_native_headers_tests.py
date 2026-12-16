@@ -109,11 +109,12 @@ def main():
             raise RuntimeError("Deferred native source build produced incorrect output")
         previous_binary = executable.read_bytes()
         previous_generated = source.with_suffix(".c").read_bytes()
-        run(compiler, "--require-pinned-native-libraries", "--c-header", header,
-            "--native-lib", providers[0], source, status=1,
-            contains="macOS runtime identity pinning for native libraries is not available")
-        if executable.read_bytes() != previous_binary or source.with_suffix(".c").read_bytes() != previous_generated:
-            raise RuntimeError("Rejected runtime identity requirement changed previous output")
+        for options in ([], [unsafe]):
+            run(compiler, "--require-pinned-native-libraries", *options, "--c-header", header,
+                "--native-lib", providers[0], source, status=1,
+                contains="macOS runtime identity pinning for native libraries is not available")
+            if executable.read_bytes() != previous_binary or source.with_suffix(".c").read_bytes() != previous_generated:
+                raise RuntimeError("Rejected runtime identity requirement changed previous output")
         original_native_source = source.read_text(encoding="utf-8")
         source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); void main() { print(5); }',
                           encoding="utf-8")
@@ -210,10 +211,13 @@ def main():
             "    sys.exit(10)\n"
             f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         no_snapshot_backend.chmod(0o755)
-        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
-            environment=dict(env, VO4_CLANG=str(no_snapshot_backend)))
-        if run(executable).stdout != "3\n":
-            raise RuntimeError("Deferred native linking used a library snapshot")
+        for options in ([], [unsafe]):
+            result = run(compiler, *options, "--c-header", header, "--native-lib", providers[0], source,
+                         environment=dict(env, VO4_CLANG=str(no_snapshot_backend)))
+            if options and "unsafe native snapshots have been removed" not in result.stderr:
+                raise RuntimeError("Retired unsafe flag did not warn")
+            if run(executable).stdout != "3\n":
+                raise RuntimeError("Deferred native linking used a library snapshot")
         previous_deferred = executable.read_bytes()
         corrupt_backend = root / "corrupt-deferred-backend"
         corrupt_backend.write_text(
@@ -333,26 +337,7 @@ def main():
         finally:
             providers[0].write_bytes(original_provider)
         if run(executable).stdout != "3\n":
-            raise RuntimeError("Snapshot link did not preserve the inspected native provider")
-        readonly_backend = root / "readonly-backend"
-        readonly_backend.write_text(
-            f"#!{sys.executable}\n"
-            "import errno, fcntl, os, sys\n"
-            "if '-c' not in sys.argv:\n"
-            "    inputs = [arg for arg in sys.argv if arg.startswith('/dev/fd/')]\n"
-            "    if len(inputs) != 1: sys.exit(10)\n"
-            "    fd = int(inputs[0].rsplit('/', 1)[1])\n"
-            "    if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE != os.O_RDONLY: sys.exit(11)\n"
-            "    try: os.write(fd, b'x')\n"
-            "    except OSError as error:\n"
-            "        if error.errno != errno.EBADF: raise\n"
-            "    else: sys.exit(12)\n"
-            f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
-        readonly_backend.chmod(0o755)
-        run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
-            environment=dict(env, VO4_CLANG=str(readonly_backend)))
-        if run(executable).stdout != "3\n":
-            raise RuntimeError("Read-only native snapshot link produced incorrect output")
+            raise RuntimeError("Retired unsafe flag did not preserve deferred native binding")
         library_probe = root / "library-allocation-probe"
         driver = ROOT / "compiler" / "src" / "driver"
         run(cc, "-std=c99", "-I", driver, "-o", library_probe,
@@ -472,6 +457,9 @@ def main():
         fake.chmod(0o755)
         original_image = root / "existing-linked-image"
         original_image.write_bytes(previous_binary)
+        succeeded, _, _ = map(int, run(library_probe, providers[0], 0, 1, 0, original_image).stdout.split())
+        if not succeeded:
+            raise RuntimeError("Native image verifier rejected the valid image")
         run(compiler, "--c-header", header, "--native-lib", providers[0], source,
             status=1, contains="could not bind validated macOS native imports",
             environment=dict(env, VO4_CLANG=str(fake), VO4_TEST_IMAGE=str(original_image)))
@@ -481,9 +469,9 @@ def main():
                       bad_segment_protection, bad_platform, bad_namespace):
             forged = root / "forged-image"
             forged.write_bytes(image)
-            run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
-                status=1, contains="could not verify native imports",
-                environment=dict(env, VO4_CLANG=str(fake), VO4_TEST_IMAGE=str(forged)))
+            succeeded, _, _ = map(int, run(library_probe, providers[0], 0, 1, 0, forged).stdout.split())
+            if succeeded:
+                raise RuntimeError("Native image verifier accepted a forged image")
             if executable.read_bytes() != previous_binary:
                 raise RuntimeError("Invalid native executable replaced existing output")
         fake.write_text(
@@ -492,7 +480,7 @@ def main():
             f"if '-c' in sys.argv: os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n"
             "sys.exit(1)\n", encoding="utf-8")
         run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
-            status=1, contains="native linking failed while linking Vo4 snapshots with Clang",
+            status=1, contains="native linking failed while preparing deferred imports with Clang",
             environment=dict(env, VO4_CLANG=str(fake)))
         if executable.read_bytes() != previous_binary:
             raise RuntimeError("Unsupported native backend replaced executable output")
