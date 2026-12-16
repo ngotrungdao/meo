@@ -107,6 +107,22 @@ def main():
         run(compiler, "--c-header", header, "--native-lib", providers[0], source)
         if run(executable).stdout != "3\n":
             raise RuntimeError("Deferred native source build produced incorrect output")
+        previous_binary = executable.read_bytes()
+        previous_generated = source.with_suffix(".c").read_bytes()
+        run(compiler, "--require-pinned-native-libraries", "--c-header", header,
+            "--native-lib", providers[0], source, status=1,
+            contains="macOS runtime identity pinning for native libraries is not available")
+        if executable.read_bytes() != previous_binary or source.with_suffix(".c").read_bytes() != previous_generated:
+            raise RuntimeError("Rejected runtime identity requirement changed previous output")
+        original_native_source = source.read_text(encoding="utf-8")
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); void main() { print(5); }',
+                          encoding="utf-8")
+        run(compiler, "--require-pinned-native-libraries", "--c-header", header,
+            "--native-lib", providers[0], source, status=1,
+            contains="macOS runtime identity pinning for native libraries is not available")
+        if executable.read_bytes() != previous_binary or source.with_suffix(".c").read_bytes() != previous_generated:
+            raise RuntimeError("Unused native provider bypassed the runtime identity requirement")
+        source.write_text(original_native_source, encoding="utf-8")
         for library in providers:
             run(compiler, "--emit-c", "--c-header", header, "--native-lib", library, source, generated)
             run(compiler, unsafe, "--c-header", header, "--native-lib", library, source)

@@ -117,7 +117,7 @@ static int finish_package_output(PackageBuild *build) {
 }
 
 int vo4_build_macos_package(int locked, int update, const char *target, unsigned disabled_features,
-                            int allow_unsafe_snapshots,
+                            int allow_unsafe_snapshots, int require_pinned_libraries,
                             int (*backend)(const char *, const char *, MacNativeValidation *),
                             int (*library_backend)(const char *, const char *, const char *,
                                                    MacNativeValidation *)) {
@@ -130,6 +130,7 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
     int lock = -1, status = 1, committed = 0;
     host.fd = -1;
     host.native.allow_unsafe_snapshots = allow_unsafe_snapshots;
+    host.native.require_pinned_libraries = require_pinned_libraries;
     cwd = getcwd(NULL, 0);
     root = cwd ? package_path_from_utf8(cwd) : NULL;
     build = root ? package_join_utf8(root, "build") : NULL;

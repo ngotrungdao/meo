@@ -12,6 +12,7 @@ typedef struct {
     size_t library_count;
     MacNativeSnapshots *snapshots;
     int allow_unsafe_snapshots;
+    int require_pinned_libraries;
 } MacNativeValidation;
 
 int vo4_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols);

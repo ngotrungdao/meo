@@ -338,6 +338,10 @@ int vo4_validate_macos_native_emit(void *context, FILE *generated, FILE *declara
 
 int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     MacNativeValidation *native = context;
+    if (native->require_pinned_libraries && native->library_count) {
+        fputs("macOS runtime identity pinning for native libraries is not available; build refused\n", stderr);
+        return 0;
+    }
     if (!vo4_validate_linux_headers(&native->headers, generated, declarations, symbols))
         return 0;
     if (fseek(symbols, 0, SEEK_END) || ftell(symbols) < 0) {

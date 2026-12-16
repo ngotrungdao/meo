@@ -235,8 +235,15 @@ supported. Static archive linking is rejected even with the unsafe snapshot
 flag: safe archive staging and final static-provider origin verification remain
 unimplemented. On a local Apple Silicon Mac, Clang linked a regular archive
 through `/dev/fd`, but its linker rejected an unlinked POSIX shared-memory
-archive through `/dev/fd` and rejected an archive on standard input. This
-observation does not establish behavior for other linkers or macOS versions.
+archive through `/dev/fd`, rejected an anonymous pipe because it could not
+be memory-mapped, and rejected an archive on standard input. These
+observations do not establish behavior for other linkers or macOS versions.
+An isolated LLVM 21.1.8 `ld64.lld` probe linked two archives larger than 1 MiB
+each through concurrent inherited pipes, and the resulting dylib returned the
+expected result. The probe used a minimal system stub because that linker
+rejected the tested macOS SDK's `arm64e.x1` architecture. This does not yet
+provide production archive linking: SDK compatibility, provider-origin
+verification, and failure cleanup still require implementation and testing.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It
@@ -269,6 +276,12 @@ ad-hoc-signed original dylib, so ad-hoc signing is not a drop-in solution.
 Exact runtime identity requires a separately designed and validated
 OS-enforced deployment policy; a same-user process able to replace the
 executable itself is outside ordinary filesystem-permission protection.
+Source and package builds can opt into `--require-pinned-native-libraries`.
+It rejects every build declaring a native library until provider pinning is
+implemented; builds without such libraries remain allowed. It does not claim
+to pin system libraries or protect other build inputs. The option cannot be
+combined with `--emit-c`, the iOS Simulator target, or the unsafe snapshot
+flag. Ordinary builds continue to use the unpinned runtime behavior above.
 
 The local staging investigation also found that macOS `F_SETLEASE` failed with
 `EPERM` without Apple's private file-lease entitlement. Neither this facility

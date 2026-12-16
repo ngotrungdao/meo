@@ -43,6 +43,16 @@ def main():
         run(compiler, source)
         if run(executable).stdout != "42\n" or not generated.is_file():
             raise RuntimeError("macOS module executable produced incorrect output")
+        pinned = "--require-pinned-native-libraries"
+        run(compiler, pinned, source)
+        if run(executable).stdout != "42\n":
+            raise RuntimeError("Pinned-library mode changed a build without native libraries")
+        run(compiler, pinned, "--emit-c", source, root / "unused.c", status=2,
+            contains="runtime identity pinning cannot be combined")
+        run(compiler, pinned, "--target", "ios-arm64-simulator", source, status=2,
+            contains="runtime identity pinning cannot be combined")
+        run(compiler, pinned, "--allow-unsafe-macos-native-snapshots", source, status=2,
+            contains="runtime identity pinning cannot be combined")
         if (root / "injected").exists():
             raise RuntimeError("backend interpreted the source path as a shell command")
         copied_compiler = project / "vo4c"

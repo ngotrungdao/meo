@@ -75,10 +75,10 @@ To regenerate Unicode case data, run `python .\scripts\generate_unicode_case.py 
 
 ## Experimental macOS builds
 
-The experimental macOS driver uses Clang for source-file and local application
+The experimental macOS driver uses Clang for source-file and local
 package builds, local modules, and native calls through explicitly supplied
 headers and compatible host-architecture dylibs, including standard universal
-dylibs. Standalone library package outputs are not yet supported. Build with
+dylibs. Standalone library packages produce a C header and dylib. Build with
 Apple Clang:
 
 ```sh
@@ -104,6 +104,10 @@ vo4c build
 The optional `--allow-unsafe-macos-native-snapshots` flag selects the previous
 snapshot linker, which is vulnerable to same-user tampering. Neither linker
 pins the dylib loaded at runtime.
+Use `--require-pinned-native-libraries` on source or package builds to fail
+closed when any native library is declared; runtime provider pinning is not
+implemented yet. This option does not protect system libraries or other build
+inputs.
 This does not establish full macOS or iOS support; see
 [platform support](docs/implementation/platform-support.md).
 

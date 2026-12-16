@@ -74,6 +74,11 @@ def main():
         executable = project / "app" / "build" / "app"
         run("app", "build", contains=str(executable))
         execute(executable, "42\n")
+        pinned = "--require-pinned-native-libraries"
+        run("app", "build", pinned)
+        execute(executable, "42\n")
+        run("app", "build", pinned, unsafe, status=2,
+            contains="runtime identity pinning cannot be combined")
         if (root / "injected").exists():
             raise RuntimeError("Package path was interpreted as a shell command")
         original = executable.read_bytes()
@@ -112,6 +117,7 @@ def main():
         first_bundle = Path(run("lib", "build").stdout.strip())
         first_library, first_header = first_bundle / "liblib.dylib", first_bundle / "lib.h"
         original_library = first_library.read_bytes(), first_header.read_bytes()
+        run("lib", "build", pinned)
         second_bundle = Path(run("lib", "build").stdout.strip())
         if first_bundle == second_bundle or (first_library.read_bytes(), first_header.read_bytes()) != original_library:
             raise RuntimeError("Rebuilding changed the previous library bundle")
@@ -220,6 +226,13 @@ def main():
         execute(executable, "3\n")
         run("app", "build", unsafe)
         execute(executable, "3\n")
+        prior_executable = executable.read_bytes()
+        for package in ("app", "lib"):
+            run(package, "build", pinned, status=1,
+                contains="macOS runtime identity pinning for native libraries is not available")
+            if executable.read_bytes() != prior_executable or (
+                    first_library.read_bytes(), first_header.read_bytes()) != original_library:
+                raise RuntimeError("Rejected runtime identity requirement changed previous package output")
         object_file, archive = project / "lib" / "provider.o", project / "lib" / "provider.a"
         subprocess.run([str(clang), "-c", str(project / "lib" / "provider.c"), "-o", str(object_file)],
                        check=True, capture_output=True, timeout=60)
