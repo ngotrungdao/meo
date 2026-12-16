@@ -31,16 +31,14 @@ jobs:
           if-no-files-found: error
   macos-clang:
     needs: generate
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-15-intel]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = "arm64"
       - uses: actions/download-artifact@v4
         with:
           name: apple-ffi-smoke-c
@@ -61,3 +59,7 @@ jobs:
           python3 tests/harness/run_apple_clang_smoke.py \
             --generated-c "$RUNNER_TEMP/apple-ffi-smoke.c" \
             --cc /usr/bin/clang
+      - name: Build and run an iOS Simulator app
+        run: |
+          python3 tests/harness/run_ios_simulator_tests.py \
+            --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang

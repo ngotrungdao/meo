@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Build, install, and launch a Vo4 app on an iOS Simulator."""
+
+import json
+import os
+from pathlib import Path
+import plistlib
+import subprocess
+import tempfile
+
+
+def run(command, cwd, env=None, timeout=180):
+    result = subprocess.run([str(value) for value in command], cwd=cwd, env=env,
+                            capture_output=True, text=True, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
+    return result
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--clang", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, clang = args.compiler.resolve(), args.clang.resolve()
+    sdk = run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], Path.cwd()).stdout.strip()
+    if not Path(sdk).is_dir():
+        raise RuntimeError(f"iOS Simulator SDK not found: {sdk}")
+    env = dict(os.environ, VO4_CLANG=str(clang), VO4_IOS_SIMULATOR_SDK=sdk)
+    devices = json.loads(run(["xcrun", "simctl", "list", "devices", "available", "--json"],
+                             Path.cwd()).stdout)["devices"]
+    selected = next(((runtime, device) for runtime, entries in devices.items()
+                     if runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-")
+                     for device in entries
+                     if device.get("isAvailable") and device.get("name", "").startswith("iPhone")), None)
+    if not selected:
+        raise RuntimeError("no available iPhone Simulator device/runtime was found")
+    _, device = selected
+    booted_here = device.get("state") != "Booted"
+
+    with tempfile.TemporaryDirectory(prefix="vo4-ios-simulator-") as directory:
+        root = Path(directory)
+        source = root / "ios-simulator-smoke.vo4"
+        app = root / "ios-simulator-smoke.app"
+        source.write_text("void main() { print(42); }", encoding="utf-8")
+        run([compiler, "--target", "ios-arm64-simulator", source], root, env=env)
+        run([compiler, "--target", "ios-arm64-simulator", source], root, env=env)
+        if not app.is_dir():
+            raise RuntimeError(f"compiler did not create an app bundle: {app}")
+        with (app / "Info.plist").open("rb") as stream:
+            info = plistlib.load(stream)
+        if (info.get("CFBundleIdentifier") != "com.vo4.ios-simulator-smoke" or
+                info.get("MinimumOSVersion") != "15.0" or
+                info.get("CFBundleSupportedPlatforms") != ["iPhoneSimulator"]):
+            raise RuntimeError(f"unexpected iOS app metadata: {info!r}")
+
+        run(["codesign", "--force", "--deep", "--sign", "-", "--timestamp=none", app], root)
+        try:
+            if booted_here:
+                run(["xcrun", "simctl", "boot", device["udid"]], root)
+            run(["xcrun", "simctl", "bootstatus", device["udid"], "-b"], root)
+            run(["xcrun", "simctl", "install", device["udid"], app], root)
+            launch = run(["xcrun", "simctl", "launch", "--console",
+                          "--terminate-running-process", device["udid"],
+                          info["CFBundleIdentifier"]], root, timeout=180)
+            if "42" not in launch.stdout:
+                raise RuntimeError(f"simulator app did not print its expected output: {launch.stdout!r}")
+        finally:
+            if booted_here:
+                run(["xcrun", "simctl", "shutdown", device["udid"]], root)
+    print("PASS arm64 iOS Simulator app build, install, launch, and output")
+
+
+if __name__ == "__main__":
+    main()

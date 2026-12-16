@@ -83,8 +83,27 @@ validates the resulting native Mach-O, and publishes it only after validation.
 Inspected dylib snapshots are passed to Clang through inherited `/dev/fd`
 descriptors; the linked image's dependencies and chained imports are checked
 before publication. The source loader and temporary stream helpers are reused
-from the POSIX-compatible Linux implementation. A macOS Clang CI matrix has
-been added; Apple SDK or iOS support is not established by this driver.
+from the POSIX-compatible Linux implementation. Apple Silicon is the current
+macOS target; the Clang workflow uses an arm64 runner and still needs to run.
+Intel macOS is deferred to day-two development. The source driver also has an
+experimental `--target ios-arm64-simulator` path. It links an arm64 executable
+against the iOS Simulator SDK and packages it as an unsigned `.app` with an
+iOS 15.0 deployment floor. Set `VO4_IOS_SIMULATOR_SDK` to the output of
+`xcrun --sdk iphonesimulator --show-sdk-path`; the macOS regression workflow
+ad-hoc signs, installs, and launches a smoke app in an available iPhone
+simulator. Bundle identifiers are generated as `com.vo4.<sanitized-source-basename>`.
+For example:
+
+```sh
+VO4_IOS_SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+  VO4_CLANG="$(xcrun --find clang)" \
+  vo4c --target ios-arm64-simulator main.vo4
+```
+
+This path does not yet support native headers or libraries, package builds,
+device targets, or device signing, and it is not a production support claim.
+The macOS workflow must pass on its Apple Silicon runner before this simulator
+path is considered validated.
 
 ### Historical TinyCC interoperability findings
 
@@ -128,10 +147,11 @@ Vo4 C with iOS-only headers. Changing metadata alone is not an iOS toolchain.
 The experiment was not integrated into Vo4. No TinyCC-generated iOS image has
 been device-signed, installed, or executed.
 
-An iOS backend needs explicit device/simulator targets, SDK header compatibility,
-target-aware stub and native-provider validation, correct ABI and runtime tests,
-and a tested signing and deployment workflow. An isolated Apple Silicon
-prototype combined Vo4, patched TinyCC, Clang and LLD 23.1.5, Clang headers,
+The current driver now includes an experimental arm64 iOS Simulator source
+target, but its Apple Silicon workflow still needs to pass. Device targets,
+SDK header compatibility, target-aware stub and native-provider validation,
+broader ABI/runtime tests, and device signing remain future work. An isolated
+Apple Silicon prototype combined Vo4, patched TinyCC, Clang and LLD 23.1.5, Clang headers,
 and the upstream Apple-platform runtime files. It measured 392.1 MB uncompressed
 and 118.6 MB as a gzip archive, excluding the separately installed Apple SDK.
 The relocated bundle built and ran a macOS Vo4 program and linked generated Vo4
@@ -167,9 +187,9 @@ that reader. The snapshot-input path rejects re-exports instead.
 
 The earlier TinyCC native driver and pointer bridge were exercised on Apple
 Silicon; the Clang snapshot path still requires its macOS CI matrix. This does
-not establish general ABI compatibility. An iOS target additionally needs verified
-target selection, SDK and Mach-O platform settings, and a supported signing
-and deployment workflow; a successful macOS build is not sufficient.
+not establish general ABI compatibility. The experimental iOS Simulator path
+does not yet validate native providers or device signing; a successful macOS
+build alone is not sufficient to claim iOS support.
 
 ## Linux x86-64 C struct ABI probe
 
