@@ -288,15 +288,51 @@ duplicate and hostile original names. References can also be inspected by
 original member index, including after witness rewriting. Map text alone is
 not trusted as extraction proof. An internal parser checks the object table
 against supplied input identities and rejects unknown paths, malformed records,
-ambiguous member names, and omitted streamed ordinary objects. Its callers must
+ambiguous member names, and omitted streamed ordinary objects or required
+dynamic descriptors. Other allowlisted paths remain optional. Its callers must
 still validate every allowed input and use the exact streamed bytes. An internal
 collector checks archive identities and gathers references only from members
 listed as extracted, without changing the called symbols or forcing unused
 members. A two-link experiment uses these
 references to add private witnesses for transitive providers, streams the same
-captured object into both links, verifies that archive selection is unchanged,
-and checks their final addresses. It is not yet integrated into production or
-sufficient without controlling every linker input.
+captured object and system SDK stub bytes into both links, verifies that reported
+archive selection is unchanged, checks their final addresses, and publishes the
+staged test image only after verification. The experiment
+disables Clang's implicit standard libraries, checks the streamed stub's
+descriptor exactly once in the map and observes the system import in the final
+image; LLVM also reports an explicitly supplied but unused stub. It
+also succeeds after the original stub copy is removed or replaced between
+links. On the tested Apple Silicon Mac, LLVM 23.1.5 also
+accepted the system stub via an unlinked temporary file descriptor and via a
+pipe, and both resulting executables ran. These observations do not validate
+the stub's embedded reexports or establish that all indirect inputs are
+controlled. The experiment is not yet integrated into production or sufficient
+without controlling every linker input.
+In particular, on that Mac the SDK's `libSystem.tbd` has 40 TAPI documents,
+but an LLVM 23.1.5 `-t` link using the SDK as `-syslibroot` reported opening
+39 separate `usr/lib/system/*.tbd` files for the reexports, before using the
+embedded documents. With `-Z` and an empty temporary `-syslibroot`, the same
+probe reported the embedded documents instead and its executable ran. This is
+not a closure validation: missing embedded documents can still cause path
+searches, and hostile documents, target mismatches, cycles, and alternative
+search paths remain unchecked. LLVM's linker searches library and framework
+paths and system roots before embedded documents, so merely snapshotting
+`libSystem.tbd` or checking its link-map entry does not capture those external
+inputs. In a separate probe, deleting one embedded install-name match caused a
+missing-reexport error; adding `-L` let an external stub override a matching
+embedded document, and an incompatible replacement failed the link.
+Production must not rely on the experiment as proof of input identity.
+An executable [LLD trace audit](macos-lld-trace-audit.md) now reproduces a
+stronger blocker on that installed linker: an additional symlink reexport to
+the same stub (not an embedded replacement) appears with its full bytes in
+LLD's reproducer, while both `-t` and the link map remain byte-for-byte
+identical to a link without that reexport. This and the linker's read-before-cache
+behavior indicate a read without a trace/map record, not general reproducer
+completeness.
+Descriptor inputs also collapse all embedded document names to one repeated
+trace line, and hostile install names can inject unescaped trace lines.
+Consequently, a trace/map allowlist is not a fail-closed input-open control;
+no production trace validator or static source integration is enabled.
 These primitives are not yet connected to library builds. Global witness
 uniqueness, including implicit linker inputs, end-to-end integration, and mixed
 builds remain unimplemented. In particular, the tested Apple Clang invocation

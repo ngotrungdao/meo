@@ -634,7 +634,8 @@ def main():
                 raise RuntimeError("Malformed archive modified member reference flags")
             named_archives[0] = named_marked
             map_main = root / "map-main.c"
-            map_main.write_text("int map_root(void); int test(void) { return map_root(); }\n",
+            map_main.write_text("#include <unistd.h>\nint map_root(void); "
+                                "int test(void) { return getpid() > 0 ? map_root() : 0; }\n",
                                 encoding="utf-8")
             map_main_object = root / "map-main.o"
             run(clang, "-c", map_main, "-o", map_main_object)
@@ -678,6 +679,23 @@ def main():
             if (not succeeded or not prepare_attempts or changed or phase != 3 or
                     ctypes.CDLL(str(prepared_map_library)).test() != 42):
                 raise RuntimeError("Could not verify transitive static providers without forcing extraction")
+            imports = run("/usr/bin/nm", "-m", prepared_map_library).stdout
+            if "(undefined) external _getpid (from libSystem)" not in imports:
+                raise RuntimeError("Prepared image did not import getpid from libSystem")
+            unused_stub_source = root / "map-unused-stub.c"
+            unused_stub_source.write_text(
+                "int map_root(void); int test(void) { return map_root(); }\n", encoding="utf-8")
+            unused_stub_object = root / "map-unused-stub.o"
+            run(clang, "-c", unused_stub_source, "-o", unused_stub_object)
+            unused_stub_args = (map_file, *named_archives, unused_stub_object, map_library,
+                                reported_stubs[0], *descriptors, host_cpu, clang,
+                                args.lld.absolute(), prepared_map_library)
+            succeeded, _, changed, phase = map(int, run(
+                static_probe, "--prepare-map", *unused_stub_args, 0).stdout.split())
+            if not succeeded or changed or phase != 3:
+                raise RuntimeError("LLVM map omitted or rejected an unused explicit stub")
+            if "_getpid" in run("/usr/bin/nm", "-m", prepared_map_library).stdout:
+                raise RuntimeError("Unused stub test unexpectedly imported getpid")
             removable_object = root / "map-removable.o"
             removable_object.write_bytes(map_main_object.read_bytes())
             snapshot_args = (map_file, *named_archives, removable_object, map_library,
@@ -688,11 +706,41 @@ def main():
                 environment=dict(env, VO4_TEST_REMOVE_OBJECT_AFTER_FIRST="1")).stdout.split())
             if not succeeded or changed or phase != 3 or removable_object.exists():
                 raise RuntimeError("Two-link preparation reopened the captured object")
+            removable_stub = root / "removable-system.tbd"
+            removable_stub.write_bytes(system_stub.read_bytes())
+            stub_snapshot_args = (map_file, *named_archives, map_main_object, map_library,
+                                  removable_stub, *descriptors, host_cpu, clang,
+                                  args.lld.absolute(), prepared_map_library)
+            succeeded, _, changed, phase = map(int, run(
+                static_probe, "--prepare-map", *stub_snapshot_args, 0,
+                environment=dict(env, VO4_TEST_REMOVE_STUB_AFTER_FIRST="1")).stdout.split())
+            if not succeeded or changed or phase != 3 or removable_stub.exists():
+                raise RuntimeError("Two-link preparation reopened the captured system stub")
+            removable_stub.write_bytes(system_stub.read_bytes())
+            succeeded, _, changed, phase = map(int, run(
+                static_probe, "--prepare-map", *stub_snapshot_args, 0,
+                environment=dict(env, VO4_TEST_REPLACE_STUB_AFTER_FIRST="1")).stdout.split())
+            if (not succeeded or changed or phase != 3 or
+                    removable_stub.read_bytes() != b"replacement"):
+                raise RuntimeError("Two-link preparation used a replaced system stub")
+            sentinel = b"preserved final image"
+            first_sentinel = Path(str(prepared_map_library) + ".first")
+            first_sentinel.write_bytes(b"preserved first image")
+
+            def check_unpublished():
+                if (prepared_map_library.read_bytes() != sentinel or
+                        first_sentinel.read_bytes() != b"preserved first image" or
+                        list(root.glob(prepared_map_library.name + ".first.??????")) or
+                        list(root.glob(prepared_map_library.name + ".final.??????"))):
+                    raise RuntimeError("Failed preparation clobbered output or left staged files")
+
             for failure in range(1, prepare_attempts + 1):
+                prepared_map_library.write_bytes(sentinel)
                 succeeded, _, changed, _ = map(int, run(static_probe, "--prepare-map",
                                                         *prepare_args, failure).stdout.split())
                 if succeeded or changed:
                     raise RuntimeError(f"Extracted reference preparation failure {failure} was not atomic")
+                check_unpublished()
             for mode in ("VO4_TEST_EXTRA_WEAK", "VO4_TEST_EXTRA_INVALID", "VO4_TEST_EXTRA_SHORT"):
                 succeeded, _, changed, _ = map(int, run(
                     static_probe, "--prepare-map", *prepare_args, 0,
@@ -702,6 +750,7 @@ def main():
             competing_source, competing_object = root / "map-competing.c", root / "map-competing.o"
             competing_source.write_text("int map_dep(void) { return 41; }\n", encoding="utf-8")
             run(clang, "-c", competing_source, "-o", competing_object)
+            prepared_map_library.write_bytes(sentinel)
             competing_result = run(
                 static_probe, "--prepare-map", *prepare_args, 0,
                 environment=dict(env, VO4_TEST_COMPETING_OBJECT=str(competing_object)))
@@ -709,11 +758,13 @@ def main():
             if succeeded or changed or phase != 2:
                 raise RuntimeError("Changed archive extraction was not rejected before provider verification: "
                                    + competing_result.stdout + competing_result.stderr)
+            check_unpublished()
             succeeded, _, changed, phase = map(int, run(
                 static_probe, "--prepare-map", *prepare_args, 0,
                 environment=dict(env, VO4_TEST_CORRUPT_TRANSITIVE="1")).stdout.split())
             if succeeded or changed or phase != 3:
                 raise RuntimeError("Transitive provider witness was not verified")
+            check_unpublished()
             for failure in range(1, attempts + 1):
                 succeeded, _, *flags = map(int, run(static_probe, "--collect-map",
                                                     *collect_args, failure).stdout.split())
@@ -764,6 +815,34 @@ def main():
             if run(stream_probe, "--parse-map-object", map_file, map_library, object_fd,
                    reported_stubs[0], *descriptors, host_cpu).stdout != "1 0 0 1":
                 raise RuntimeError("Link map parser rejected a streamed object")
+            stub_fd = object_fd + 1
+            streamed_map = link_map.replace(str(map_main_object), f"/dev/fd/{object_fd}", 1).replace(
+                reported_stubs[0], f"/dev/fd/{stub_fd}", 1)
+            map_file.write_text(streamed_map, encoding="utf-8")
+            dynamic_args = (map_file, map_library, object_fd, stub_fd, *descriptors, host_cpu)
+            if run(stream_probe, "--parse-map-dynamic", *dynamic_args).stdout != "1 0 0 1":
+                raise RuntimeError("Link map parser rejected a streamed dynamic input")
+            for mode in ("--parse-map-object", "--parse-map-dynamic-conflict"):
+                if run(stream_probe, mode, *dynamic_args, status=1).stdout != "9 9 9 9":
+                    raise RuntimeError("Link map accepted an unknown or overlapping dynamic descriptor")
+            map_prefix = (f"# Path: {map_library}\n"
+                          f"# Arch: {'arm64' if host_cpu == '0x0100000c' else 'x86_64'}\n"
+                          f"# Object files:\n[  0] linker synthesized\n[  1] /dev/fd/{object_fd}\n")
+            map_suffix = ("# Sections:\n# Address\tSize\tSegment\tSection\n"
+                          "# Symbols:\n# Address\tSize\tFile\tName\n")
+            for records in ("", f"[  2] /dev/fd/{stub_fd}\n[  3] /dev/fd/{stub_fd}\n",
+                            f"[  2] /dev/fd/{stub_fd + 1}\n"):
+                map_file.write_text(map_prefix + records + map_suffix, encoding="utf-8")
+                if run(stream_probe, "--parse-map-dynamic", *dynamic_args,
+                       status=1).stdout != "9 9 9 9":
+                    raise RuntimeError("Missing, duplicate, or unknown dynamic input was accepted")
+            map_file.write_text(map_prefix + f"[  2] /dev/fd/{stub_fd}\n" + map_suffix,
+                                encoding="utf-8")
+            if run(stream_probe, "--parse-map-dynamic", *dynamic_args).stdout != "0 0 0 0":
+                raise RuntimeError("Valid dynamic input map was rejected")
+            if run(stream_probe, "--parse-map-dynamic-fail", *dynamic_args,
+                   status=1).stdout != "9 9 9 9":
+                raise RuntimeError("Dynamic map allocation failure modified selection")
             # A syntactically valid map can omit an unconditional object.
             # The allowed paths alone must not make that map acceptable.
             missing_object_map = (f"# Path: {map_library}\n"

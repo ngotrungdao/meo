@@ -136,7 +136,10 @@ static int compare_input(const char *stream, const char *path) {
 int main(int argc, char **argv) {
     if (argc == 9 && (!strcmp(argv[1], "--parse-map") || !strcmp(argv[1], "--parse-map-fail") ||
                       !strcmp(argv[1], "--parse-map-object") || !strcmp(argv[1], "--parse-map-short") ||
-                      !strcmp(argv[1], "--parse-map-bad-fds"))) {
+                      !strcmp(argv[1], "--parse-map-bad-fds") ||
+                      !strcmp(argv[1], "--parse-map-dynamic") ||
+                      !strcmp(argv[1], "--parse-map-dynamic-fail") ||
+                      !strcmp(argv[1], "--parse-map-dynamic-conflict"))) {
         size_t length = 0;
         unsigned char *map = read_input(argv[2], &length);
         MacNativeMapArchive archives[] = {
@@ -146,6 +149,7 @@ int main(int argc, char **argv) {
         MacNativeMapInputs inputs = {NULL, 0, archives, 2, other, 2, argv[3],
                                      (unsigned)strtoul(argv[8], NULL, 0)};
         int object_fd = (int)strtol(argv[4], NULL, 10);
+        int dynamic_fd = (int)strtol(argv[5], NULL, 10);
         if (!strcmp(argv[1], "--parse-map-object")) {
             inputs.object_fds = &object_fd;
             inputs.object_count = 1;
@@ -154,8 +158,20 @@ int main(int argc, char **argv) {
         }
         if (!strcmp(argv[1], "--parse-map-bad-fds"))
             archives[1].fd = archives[0].fd;
+        if (!strcmp(argv[1], "--parse-map-dynamic") ||
+            !strcmp(argv[1], "--parse-map-dynamic-fail") ||
+            !strcmp(argv[1], "--parse-map-dynamic-conflict")) {
+            inputs.object_fds = &object_fd;
+            inputs.object_count = 1;
+            inputs.other_count = 0;
+            inputs.dynamic_fds = &dynamic_fd;
+            inputs.dynamic_count = 1;
+            if (!strcmp(argv[1], "--parse-map-dynamic-conflict"))
+                dynamic_fd = object_fd;
+        }
         unsigned char selected[] = {9, 9, 9, 9};
-        fail_alloc = !strcmp(argv[1], "--parse-map-fail");
+        fail_alloc = !strcmp(argv[1], "--parse-map-fail") ||
+                     !strcmp(argv[1], "--parse-map-dynamic-fail");
         size_t selected_size = !strcmp(argv[1], "--parse-map-short") ? sizeof(selected) - 1 : sizeof(selected);
         int ok = map && vo4_macos_parse_link_map(map, length, &inputs, selected, selected_size);
         printf("%u %u %u %u", selected[0], selected[1], selected[2], selected[3]);

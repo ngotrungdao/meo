@@ -23,12 +23,15 @@ typedef struct {
     size_t other_count;
     const char *output_path;
     unsigned cpu;
+    const int *dynamic_fds;
+    size_t dynamic_count;
 } MacNativeMapInputs;
 
 /* Archive counts must come from the exact named archive bytes streamed to
-   the linker. Every listed object descriptor must occur exactly once.
-   Other paths must identify independently validated inputs; their presence
-   is not required. An allowlist does not establish input identity or trust.
+   the linker. Every listed object and dynamic descriptor must occur exactly
+   once. Other paths are optional. All inputs require independent validation;
+   descriptor/path matching alone does not establish input identity,
+   reexport closure, or trust.
    Selection is flattened in archive order and unchanged on failure. */
 int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
                              const MacNativeMapInputs *inputs,

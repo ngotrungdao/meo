@@ -100,7 +100,8 @@ int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
         (inputs->cpu != 0x0100000cu && inputs->cpu != 0x01000007u) ||
         (inputs->object_count && !inputs->object_fds) ||
         (inputs->archive_count && !inputs->archives) ||
-        (inputs->other_count && !inputs->other_paths))
+        (inputs->other_count && !inputs->other_paths) ||
+        (inputs->dynamic_count && !inputs->dynamic_fds))
         goto cleanup;
     for (size_t i = 0; i < inputs->archive_count; ++i) {
         if (inputs->archives[i].fd < 0 || inputs->archives[i].member_count > UINT32_MAX ||
@@ -113,7 +114,8 @@ int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
     }
     if (total != selected_size || (total && !selected) ||
         inputs->object_count > SIZE_MAX - total ||
-        inputs->other_count > SIZE_MAX - total - inputs->object_count)
+        inputs->other_count > SIZE_MAX - total - inputs->object_count ||
+        inputs->dynamic_count > SIZE_MAX - total - inputs->object_count - inputs->other_count)
         goto cleanup;
     for (size_t i = 0; i < inputs->object_count; ++i) {
         if (inputs->object_fds[i] < 0)
@@ -133,10 +135,23 @@ int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
             if (!strcmp(inputs->other_paths[i], inputs->other_paths[j]))
                 goto cleanup;
     }
+    for (size_t i = 0; i < inputs->dynamic_count; ++i) {
+        if (inputs->dynamic_fds[i] < 0)
+            goto cleanup;
+        for (size_t j = 0; j < i; ++j)
+            if (inputs->dynamic_fds[i] == inputs->dynamic_fds[j])
+                goto cleanup;
+        for (size_t j = 0; j < inputs->object_count; ++j)
+            if (inputs->dynamic_fds[i] == inputs->object_fds[j])
+                goto cleanup;
+        for (size_t j = 0; j < inputs->archive_count; ++j)
+            if (inputs->dynamic_fds[i] == inputs->archives[j].fd)
+                goto cleanup;
+    }
     for (size_t i = 0; i < size; ++i)
         if ((data[i] < 32 && data[i] != '\n' && data[i] != '\t') || data[i] == 127)
             goto cleanup;
-    size_t seen_size = total + inputs->object_count + inputs->other_count;
+    size_t seen_size = total + inputs->object_count + inputs->other_count + inputs->dynamic_count;
     if (!(seen = calloc(seen_size ? seen_size : 1, 1)))
         goto cleanup;
     if (!map_next_line(data, size, &position, &line) ||
@@ -170,8 +185,17 @@ int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
                 size_t i = 0;
                 while (i < inputs->object_count && inputs->object_fds[i] != (int)fd)
                     ++i;
-                if (i == inputs->object_count || seen[total + i]++)
-                    goto cleanup;
+                if (i < inputs->object_count) {
+                    if (seen[total + i]++)
+                        goto cleanup;
+                } else {
+                    size_t j = 0;
+                    while (j < inputs->dynamic_count && inputs->dynamic_fds[j] != (int)fd)
+                        ++j;
+                    if (j == inputs->dynamic_count ||
+                        seen[total + inputs->object_count + inputs->other_count + j]++)
+                        goto cleanup;
+                }
             } else {
                 size_t i = 0, offset = 0, member = 0;
                 while (i < inputs->archive_count && inputs->archives[i].fd != (int)fd) {
@@ -212,6 +236,9 @@ int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
        checks incomplete even if every reported path were allowed. */
     for (size_t i = 0; i < inputs->object_count; ++i)
         if (!seen[total + i])
+            goto cleanup;
+    for (size_t i = 0; i < inputs->dynamic_count; ++i)
+        if (!seen[total + inputs->object_count + inputs->other_count + i])
             goto cleanup;
     if (!map_next_line(data, size, &position, &line) || line.size < 10 ||
         memcmp(line.data, "# Address\t", 10))
