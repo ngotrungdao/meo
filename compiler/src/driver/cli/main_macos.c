@@ -321,6 +321,7 @@ static int write_ios_info_plist(const char *path, const char *name) {
 static int write_ios_app_host(const char *path) {
     static const char source[] =
         "#import <UIKit/UIKit.h>\n"
+        "#include <stdio.h>\n"
         "extern int vo4_program_main(void);\n"
         "extern void vo4_ios_application_did_become_active(void);\n"
         "extern void vo4_ios_application_will_resign_active(void);\n"
@@ -351,6 +352,9 @@ static int write_ios_app_host(const char *path) {
         "}\n"
         "@end\n"
         "int main(int argc, char **argv) {\n"
+        "    if (setvbuf(stdout, NULL, _IOLBF, 0)) {\n"
+        "        fputs(\"VO4 could not configure console output\\n\", stderr); return 1;\n"
+        "    }\n"
         "    @autoreleasepool {\n"
         "        return UIApplicationMain(argc, argv, nil, "
         "NSStringFromClass([Vo4ApplicationDelegate class]));\n"

@@ -80,11 +80,13 @@ python3 scripts/build.py --clang /usr/bin/clang --output /path/to/vo4c
 
 The driver stages backend output under a safe fixed-prefix `/tmp` directory,
 validates the resulting native Mach-O, and publishes it only after validation.
-Inspected dylib snapshots are passed to Clang through inherited `/dev/fd`
-descriptors; the linked image's dependencies and chained imports are checked
-before publication. The source loader and temporary stream helpers are reused
-from the POSIX-compatible Linux implementation. Apple Silicon is the current
-macOS target; the Clang workflow uses an arm64 runner and still needs to run.
+The experimental native-library linker attempts to pass inspected shared-memory
+snapshots to Clang through inherited `/dev/fd` descriptors, but the Apple
+Silicon workflow failed to open those inputs. Native-library executable builds
+are therefore not yet validated. The linked image's dependencies and chained
+imports are checked before publication. The source loader and temporary stream
+helpers are reused from the POSIX-compatible Linux implementation. Apple Silicon
+is the current macOS target; the Clang workflow uses an arm64 runner.
 Intel macOS is deferred to day-two development. The source driver also has an
 experimental `--target ios-arm64-simulator` path. It links an arm64 executable
 against the iOS Simulator SDK and packages it as an unsigned `.app` with an
@@ -145,15 +147,17 @@ VO4_IOS_SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
 ```
 
 The app prints `42` from the shim call and `7` when UIKit reports that it
-became active.
+became active. The iOS host line-buffers standard output so completed lines
+are visible while the app remains running.
 The C-compatible header is validated against Vo4 external declarations, and
 the Objective-C shim source is compiled into the app with UIKit and Foundation.
 This permits C ABI wrappers around UIKit; Vo4 does not call Objective-C methods
 directly. Native libraries, package builds, arbitrary retained callbacks,
 device targets, and device signing remain unsupported, so this is not a
 production support claim.
-The macOS workflow must pass on its Apple Silicon runner before this simulator
-path is considered validated.
+The smoke test passed on an Apple Silicon Mac with an iOS 26.3 iPhone Simulator,
+including the shim call and active lifecycle hook. The macOS workflow has not
+yet completed successfully on its Apple Silicon runner.
 
 ### Historical TinyCC interoperability findings
 
@@ -222,11 +226,12 @@ universal dylibs are supported when they have one compatible host slice; the
 driver snapshots that slice. Fat-64 containers and static archives are not yet
 supported.
 
-For executable builds, the driver links unlinked, private shared-memory
-snapshots of the inspected inputs and checks the resulting Mach-O dependencies
-and actual chained imports before publishing the executable. Clang receives
-the private snapshots through inherited file descriptors rather than temporary
-named dylibs. Distinct libraries with the same install
+For executable builds, the driver attempts to link unlinked, private
+shared-memory snapshots of the inspected inputs and checks the resulting Mach-O
+dependencies and actual chained imports before publishing the executable.
+On the Apple Silicon runner, Clang could not open a snapshot through its inherited
+`/dev/fd` path, so this native-library build path remains blocked and needs a
+safe, validated replacement. Distinct libraries with the same install
 name and the system runtime install name are rejected. Deploy the original
 dylibs separately using their install names. The inspected TinyCC source at revision
 `6b8bc7fc03fc49d4bbf85bf675b17a3eba4ff634` emits flat-namespace bindings for

@@ -43,23 +43,34 @@ jobs:
         with:
           name: apple-ffi-smoke-c
           path: ${{ runner.temp }}
-      - name: Build and test the macOS Clang compiler
+      - name: Build the macOS Clang compiler
+        id: compiler
+        run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
+      - name: Test macOS source builds
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
-          python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
           python3 tests/harness/run_macos_cli_tests.py \
             --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang --cc /usr/bin/clang
+      - name: Test macOS native headers and libraries
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
           python3 tests/harness/run_macos_native_headers_tests.py \
             --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/clang \
             --reference-cc /usr/bin/clang
+      - name: Test macOS packages
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
           python3 tests/harness/run_macos_package_tests.py \
             --compiler "$RUNNER_TEMP/vo4c" --cc /usr/bin/clang \
             --reference-cc /usr/bin/clang
       - name: Compile and run generated C with Clang
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           python3 tests/harness/run_apple_clang_smoke.py \
             --generated-c "$RUNNER_TEMP/apple-ffi-smoke.c" \
             --cc /usr/bin/clang
       - name: Build and run an iOS Simulator app
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           python3 tests/harness/run_ios_simulator_tests.py \
             --compiler "$RUNNER_TEMP/vo4c" --clang /usr/bin/clang

@@ -109,7 +109,8 @@ def main():
             run(["xcrun", "simctl", "bootstatus", device["udid"], "-b"], root)
             run(["xcrun", "simctl", "install", device["udid"], app], root)
             output = launch_with_console(device["udid"], info["CFBundleIdentifier"], root)
-            if "42" not in output or "7" not in output:
+            lines = output.splitlines()
+            if "42" not in lines or "7" not in lines or lines.index("42") >= lines.index("7"):
                 raise RuntimeError(f"simulator app missed lifecycle output: {output!r}")
         finally:
             if booted_here:
