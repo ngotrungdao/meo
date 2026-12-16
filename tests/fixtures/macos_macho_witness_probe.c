@@ -10,12 +10,16 @@ int main(int argc, char **argv) {
     int local_image = image && !strcmp(argv[1], "--verify-local-image");
     int check_names = argc > 1 && !strcmp(argv[1], "--check-names");
     int references = argc > 1 && !strcmp(argv[1], "--references");
-    if ((!archive && !image && !local_object && !check_names && !references && argc != 6) ||
+    int provider_references = argc > 1 && !strcmp(argv[1], "--provider-references");
+    if ((!archive && !image && !local_object && !check_names && !references && !provider_references && argc != 6) ||
         ((check_names || references) && argc < 5) ||
+        (provider_references && argc < 6) ||
         (local_object && argc != 7) || ((archive || image) && (argc < 7 || ((argc - 5) & 1))))
         return 2;
-    const char *input_path = argv[archive || image || local_object || check_names || references ? 2 : 1];
-    const char *output_path = image || check_names || references ? NULL : argv[archive || local_object ? 3 : 2];
+    const char *input_path = argv[archive || image || local_object || check_names ||
+                                  references || provider_references ? 2 : 1];
+    const char *output_path = image || check_names || references || provider_references ? NULL :
+                              argv[archive || local_object ? 3 : 2];
     FILE *input = fopen(input_path, "rb");
     unsigned char *data = NULL, *marked = NULL;
     size_t size = 0, marked_size = 0;
@@ -27,20 +31,27 @@ int main(int argc, char **argv) {
         ok = 0;
     if (ok) {
         size = (size_t)length;
-        if (references) {
-            size_t count = (size_t)argc - 4;
+        if (references || provider_references) {
+            size_t start = provider_references ? 5 : 4;
+            size_t count = (size_t)argc - start;
             NativeSymbol *symbols = calloc(count, sizeof(*symbols));
             unsigned *flags = calloc(count, sizeof(*flags));
             if (!symbols || !flags) {
                 ok = 0;
             } else {
                 for (size_t i = 0; i < count; ++i) {
-                    symbols[i].name = argv[i + 4];
+                    symbols[i].name = argv[i + start];
                     symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
                     flags[i] = 16;
                 }
-                ok = native_macho_collect_references(data, size, (unsigned)strtoul(argv[3], NULL, 0),
-                                                       symbols, flags, count);
+                if (provider_references) {
+                    NativeSymbol provider = {0};
+                    provider.name = argv[4];
+                    ok = native_macho_collect_provider_references(
+                        data, size, (unsigned)strtoul(argv[3], NULL, 0), &provider, symbols, flags, count);
+                } else
+                    ok = native_macho_collect_references(data, size, (unsigned)strtoul(argv[3], NULL, 0),
+                                                          symbols, flags, count);
                 for (size_t i = 0; i < count; ++i)
                     printf("%s%u", i ? " " : "", flags[i]);
             }
@@ -90,7 +101,7 @@ int main(int argc, char **argv) {
                                                   argv[3], argv[4], &marked, &marked_size);
         }
     }
-    if (ok && !image && !check_names && !references) {
+    if (ok && !image && !check_names && !references && !provider_references) {
         FILE *output = fopen(output_path, "wb");
         ok = output && fwrite(marked, 1, marked_size, output) == marked_size;
         if (output && fclose(output))

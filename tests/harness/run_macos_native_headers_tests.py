@@ -194,11 +194,34 @@ def main():
         if run(witness_probe, "--references", cross_object, cross_cpu,
                *reference_names).stdout != "17 18 24 24 16":
             raise RuntimeError("Cross-architecture Mach-O references were classified incorrectly")
+        cross_archive = root / "references-cross.a"
+        run("ar", "rcs", cross_archive, cross_object)
+        if run(witness_probe, "--provider-references", cross_archive, cross_cpu, "reference_user",
+               "reference_strong", "reference_weak").stdout != "17 18":
+            raise RuntimeError("Cross-architecture provider references were classified incorrectly")
         reference_archive = root / "references.a"
         run("ar", "rcs", reference_archive, witness_object, reference_object)
         if run(witness_probe, "--references", reference_archive, host_cpu,
                "reference_weak", "helper", "native_value").stdout != "18 17 24":
             raise RuntimeError("Mach-O archive references did not include every member")
+        for provider, expected in (("native_value", "17 16 16"),
+                                   ("reference_user", "16 17 18")):
+            if run(witness_probe, "--provider-references", reference_archive, host_cpu, provider,
+                   "helper", "reference_strong", "reference_weak").stdout != expected:
+                raise RuntimeError("Provider reference query included the wrong archive members")
+        if run(witness_probe, "--provider-references", reference_archive, host_cpu, "missing",
+               "helper", "reference_strong", status=1).stdout != "16 16":
+            raise RuntimeError("Missing provider modified reference flags")
+        duplicate_source, duplicate_object = root / "duplicate-provider.c", root / "duplicate-provider.o"
+        duplicate_source.write_text("int native_value(void) { return 0; }\n", encoding="utf-8")
+        run(clang, "-c", duplicate_source, "-o", duplicate_object)
+        duplicate_archive = root / "duplicate-provider.a"
+        run("ar", "rcs", duplicate_archive, witness_object, duplicate_object)
+        if run(witness_probe, "--provider-references", duplicate_archive, host_cpu, "native_value",
+               "helper", status=1).stdout != "16":
+            raise RuntimeError("Ambiguous provider modified reference flags")
+        run(witness_probe, "--provider-references", reference_object, host_cpu, "reference_user",
+            "reference_strong", status=1)
         bad_reference = root / "references-malformed.o"
         image = bytearray(reference_object.read_bytes())
         position = 32
@@ -241,6 +264,9 @@ def main():
         if run(witness_probe, "--references", bad_archive, host_cpu,
                "helper", *reference_names, status=1).stdout != "16 16 16 16 16 16":
             raise RuntimeError("Malformed Mach-O archive modified output flags")
+        if run(witness_probe, "--provider-references", bad_archive, host_cpu, "reference_user",
+               *reference_names, status=1).stdout != "16 16 16 16 16":
+            raise RuntimeError("Malformed provider member modified reference flags")
         run(witness_probe, "--references", reference_object,
             "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c",
             *reference_names, status=1)
@@ -1082,6 +1108,18 @@ def main():
             if not succeeded or not attempts:
                 raise RuntimeError("Could not link prepared and witnessed archive snapshot")
             run(static_image)
+            provider_scan_env = dict(env, VO4_TEST_PROVIDER_SCAN="1")
+            succeeded, scan_attempts = map(int, run(
+                static_probe, archive, static_object, static_image, args.lld.absolute(), 0,
+                environment=provider_scan_env).stdout.split())
+            if not succeeded:
+                raise RuntimeError("Could not inspect the selected provider member")
+            for failure in range(1, scan_attempts + 1):
+                succeeded, _ = map(int, run(
+                    static_probe, archive, static_object, static_image, args.lld.absolute(), failure,
+                    environment=provider_scan_env).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Provider scan allocation failure {failure} was not propagated")
             uncalled_env = dict(env, VO4_TEST_STATIC_UNCALLED="1")
             succeeded, uncalled_attempts = map(int, run(
                 static_probe, archive, static_object, static_image, args.lld.absolute(), 0,

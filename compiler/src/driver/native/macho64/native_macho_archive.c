@@ -353,6 +353,39 @@ cleanup:
     return ok;
 }
 
+int native_macho_collect_provider_references(const unsigned char *data, size_t size, unsigned cpu,
+                                             const NativeSymbol *provider, NativeSymbol *symbols,
+                                             unsigned *references, size_t symbol_count) {
+    MacArchive archive = {0};
+    size_t owner = SIZE_MAX;
+    int ok = 0;
+    if (!data || !provider || !provider->name || !*provider->name ||
+        (cpu != 0x0100000cu && cpu != 0x01000007u) || !parse_archive(data, size, &archive))
+        return 0;
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        NativeSymbol probe = {0};
+        probe.name = provider->name;
+        if (!inspect_archive_object(data + member->offset, member->size, cpu, member->header,
+                                    archive.entries, archive.entry_count, archive.strings,
+                                    member->indexed, &probe))
+            goto cleanup;
+        if (probe.local_definitions) {
+            if (probe.local_definitions != 1 || owner != SIZE_MAX)
+                goto cleanup;
+            owner = i;
+        }
+    }
+    if (owner != SIZE_MAX) {
+        const MacArchiveMember *member = &archive.members[owner];
+        ok = native_macho_collect_references(data + member->offset, member->size, cpu,
+                                             symbols, references, symbol_count);
+    }
+cleanup:
+    free(archive.members);
+    return ok;
+}
+
 typedef struct {
     size_t offset, size;
 } MacObjectRange;

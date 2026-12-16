@@ -64,6 +64,20 @@ int main(int argc, char **argv) {
     int ok = formatted > 0 && (size_t)formatted < sizeof(linker) &&
              validate_libraries(symbols, libraries, argc == 7 ? 2 : 1, &snapshots, 1) &&
              (argc != 8 || vo4_capture_macos_runtime_archive(argv[6], &runtime, &runtime_size));
+    if (ok && getenv("VO4_TEST_PROVIDER_SCAN")) {
+        NativeSymbol *provider = vo4_macos_snapshot_symbols(snapshots);
+        unsigned flags = 0;
+        ok = provider && !provider->next &&
+             native_macho_collect_provider_references(vo4_macos_archive_data(snapshots, 0),
+                                                       vo4_macos_archive_size(snapshots, 0),
+#if defined(__aarch64__) || defined(__arm64__)
+                                                       0x0100000cu,
+#else
+                                                       0x01000007u,
+#endif
+                                                       provider, provider, &flags, 1) &&
+             (flags & NATIVE_MACHO_REF_DEFINITION);
+    }
     if (ok) {
         checked[1].data = runtime;
         checked[1].size = runtime_size;

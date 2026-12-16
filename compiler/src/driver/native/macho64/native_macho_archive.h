@@ -17,6 +17,12 @@ int native_macho_witness_names_available(const unsigned char *data, size_t size,
 int native_macho_collect_references(const unsigned char *data, size_t size, unsigned cpu,
                                     NativeSymbol *symbols, unsigned *references, size_t symbol_count);
 
+/* ORs references from the unique indexed member defining provider. This does
+   not establish that the linker extracted it. Failure leaves flags unchanged. */
+int native_macho_collect_provider_references(const unsigned char *data, size_t size, unsigned cpu,
+                                             const NativeSymbol *provider, NativeSymbol *symbols,
+                                             unsigned *references, size_t symbol_count);
+
 /* The caller must ensure witness-name uniqueness across every linker input. */
 int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,
                                      const char *provider, const char *witness,
