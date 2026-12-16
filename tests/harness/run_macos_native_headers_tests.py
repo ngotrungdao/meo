@@ -539,11 +539,16 @@ def main():
         check_interrupted((stream_probe, clang, "unused", ready, *stream_inputs, stream_library,
                            "map-interrupt"), ready, signal.SIGINT, "linker map capture")
         if args.lld:
+            static_probe = root / "static-archive-probe"
+            run(cc, "-std=c99", "-I", driver, "-o", static_probe,
+                ROOT / "tests" / "fixtures" / "macos_static_archive_probe.c",
+                driver / "host" / "macos" / "native_macos_stream.c",
+                driver / "toolchain" / "clang_linux.c")
             map_objects = []
             for name, text in (
                 ("map-root", "int map_dep(void); int map_root(void) { return map_dep(); }\n"),
                 ("map-dep", "int map_dep(void) { return 42; }\n"),
-                ("map-unused", "int map_unused(void) { return 9; }\n"),
+                ("map-unused", "int unextracted(void); int map_unused(void) { return unextracted(); }\n"),
                 ("map-extra", "int map_extra(void) { return 8; }\n"),
             ):
                 map_source, map_object = root / f"{name}.c", root / f"{name}.o"
@@ -565,6 +570,18 @@ def main():
             named_archives = [root / "map-first-named.a", root / "map-second-named.a"]
             for source_archive, named_archive in zip(map_archives, named_archives):
                 run(witness_probe, "--name-members", source_archive, named_archive, host_cpu)
+            for archive_path, expected in zip(named_archives, ("3", "1")):
+                if run(witness_probe, "--count-named-members", archive_path, host_cpu).stdout != expected:
+                    raise RuntimeError("Named archive member count is incorrect")
+            if run(witness_probe, "--count-named-members", map_archives[0], host_cpu,
+                   status=1).stdout != "0":
+                raise RuntimeError("Original archive was accepted as canonically named")
+            forged_names = root / "forged-member-names.a"
+            forged_names.write_bytes(named_archives[0].read_bytes().replace(
+                b"vo4_m_00000000.o", b"vo4_m_00000001.o", 1))
+            if run(witness_probe, "--count-named-members", forged_names, host_cpu,
+                   status=1).stdout != "0":
+                raise RuntimeError("Duplicate archive identities were accepted")
 
             def archive_members(path):
                 data = path.read_bytes()
@@ -599,6 +616,11 @@ def main():
             named_marked = root / "map-first-named-marked.a"
             run(witness_probe, "--local-archive", named_archives[0], named_marked, host_cpu,
                 "map_root", "vo4_map_witness")
+            if run(witness_probe, "--count-named-members", named_marked, host_cpu).stdout != "3":
+                raise RuntimeError("Witness rewriting changed archive identities")
+            if run(witness_probe, "--count-named-members", malformed_named_input, host_cpu,
+                   status=1).stdout != "0":
+                raise RuntimeError("Malformed archive exposed a member count")
             for archive_path in (map_archives[0], named_archives[0], named_marked):
                 for member, expected in (("0", "17 16 16"), ("1", "16 24 16"), ("2", "16 16 24")):
                     if run(witness_probe, "--member-references", archive_path, host_cpu, member,
@@ -614,8 +636,10 @@ def main():
             map_main = root / "map-main.c"
             map_main.write_text("int map_root(void); int test(void) { return map_root(); }\n",
                                 encoding="utf-8")
+            map_main_object = root / "map-main.o"
+            run(clang, "-c", map_main, "-o", map_main_object)
             map_library = root / "map.dylib"
-            report = run(stream_probe, clang, f"-fuse-ld={args.lld.absolute()}", map_main,
+            report = run(stream_probe, clang, f"-fuse-ld={args.lld.absolute()}", map_main_object,
                          *named_archives, map_library, "map").stdout
             descriptor_line, link_map = report.split("\n", 1)
             descriptors = list(map(int, descriptor_line.split()))
@@ -627,6 +651,112 @@ def main():
                 raise RuntimeError("Linker map did not identify extracted archive members")
             run(witness_probe, "--verify-local-image", map_library, host_cpu, "library",
                 "map_root", "vo4_map_witness")
+            sdk_path = Path(run("/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path").stdout.strip())
+            system_stub = sdk_path / "usr" / "lib" / "libSystem.tbd"
+            reported_stubs = [line.split("] ", 1)[1] for line in link_map.splitlines()
+                              if "] " in line and line.endswith("/usr/lib/libSystem.tbd")]
+            if len(reported_stubs) != 1 or Path(reported_stubs[0]).resolve() != system_stub.resolve():
+                raise RuntimeError("Linker map reported an unexpected system stub")
+            map_file = root / "linker-map.txt"
+            map_file.write_text(link_map, encoding="utf-8")
+            parse_args = (map_file, map_library, map_main_object, reported_stubs[0],
+                          *descriptors, host_cpu)
+            if run(stream_probe, "--parse-map", *parse_args).stdout != "1 0 0 1":
+                raise RuntimeError("Link map parser selected incorrect archive members")
+            collect_args = (map_file, *named_archives, map_library, map_main_object,
+                            reported_stubs[0], *descriptors, host_cpu)
+            succeeded, attempts, *flags = map(int, run(static_probe, "--collect-map",
+                                                        *collect_args, 0).stdout.split())
+            if not succeeded or flags != [25, 16, 24] or not attempts:
+                raise RuntimeError("Extracted member references were classified incorrectly")
+            for failure in range(1, attempts + 1):
+                succeeded, _, *flags = map(int, run(static_probe, "--collect-map",
+                                                    *collect_args, failure).stdout.split())
+                if succeeded or flags != [16, 16, 16]:
+                    raise RuntimeError(f"Extracted reference allocation failure {failure} was not atomic")
+            bad_object = bytearray(map_objects[1].read_bytes())
+            position, symtab = 32, None
+            for _ in range(struct.unpack_from("<I", bad_object, 16)[0]):
+                kind, length = struct.unpack_from("<II", bad_object, position)
+                if kind == 2:
+                    symtab = struct.unpack_from("<IIII", bad_object, position + 8)
+                    break
+                position += length
+            if symtab is None:
+                raise RuntimeError("Selected dependency object has no symbol table")
+            offset, count, strings, _ = symtab
+            for i in range(count):
+                entry = offset + i * 16
+                name_offset = struct.unpack_from("<I", bad_object, entry)[0]
+                if bad_object[strings + name_offset:].split(b"\0", 1)[0] == b"_map_dep":
+                    bad_object[entry + 4] = 7
+                    break
+            else:
+                raise RuntimeError("Selected dependency symbol not found")
+            bad_selected_archive = root / "invalid-selected-member.a"
+            bad_archive_data = bytearray(named_archives[1].read_bytes())
+            member_offset = bad_archive_data.find(map_objects[1].read_bytes())
+            if member_offset < 0:
+                raise RuntimeError("Selected dependency member not found")
+            bad_archive_data[member_offset:member_offset + len(bad_object)] = bad_object
+            bad_selected_archive.write_bytes(bad_archive_data)
+            succeeded, _, *flags = map(int, run(
+                static_probe, "--collect-map", map_file, named_archives[0], bad_selected_archive,
+                map_library, map_main_object, reported_stubs[0], *descriptors, host_cpu, 0).stdout.split())
+            if succeeded or flags != [16, 16, 16]:
+                raise RuntimeError("Malformed extracted member modified reference flags")
+            succeeded, _, *flags = map(int, run(
+                static_probe, "--collect-map", map_file, map_archives[0], named_archives[1],
+                map_library, map_main_object, reported_stubs[0], *descriptors, host_cpu, 0).stdout.split())
+            if succeeded or flags != [16, 16, 16]:
+                raise RuntimeError("Unnormalized archive was accepted for extracted references")
+            for mode in ("--parse-map-fail", "--parse-map-short", "--parse-map-bad-fds"):
+                if run(stream_probe, mode, *parse_args, status=1).stdout != "9 9 9 9":
+                    raise RuntimeError("Rejected link map inputs modified output")
+            object_fd = max(descriptors) + 10
+            map_file.write_text(link_map.replace(str(map_main_object), f"/dev/fd/{object_fd}", 1),
+                                encoding="utf-8")
+            if run(stream_probe, "--parse-map-object", map_file, map_library, object_fd,
+                   reported_stubs[0], *descriptors, host_cpu).stdout != "1 0 0 1":
+                raise RuntimeError("Link map parser rejected a streamed object")
+            map_file.write_text(link_map, encoding="utf-8")
+            archive_record = next(line for line in link_map.splitlines()
+                                  if f"/dev/fd/{descriptors[0]}(vo4_m_00000000.o)" in line)
+            for bad in (
+                link_map.replace("# Object files:", "# Objects:", 1),
+                link_map.replace("# Arch: arm64" if host_cpu == "0x0100000c" else "# Arch: x86_64",
+                                 "# Arch: unknown", 1),
+                link_map.replace(str(map_main_object), str(root / "unexpected.o"), 1),
+                link_map.replace(archive_record, archive_record + "\n" + archive_record, 1),
+                link_map.replace("vo4_m_00000000.o", "vo4_m_00000003.o", 1),
+                link_map.replace("vo4_m_00000000.o", "vo4_m_0000000G.o", 1),
+                link_map.replace(f"/dev/fd/{descriptors[0]}", f"/dev/fd/0{descriptors[0]}", 1),
+                link_map.replace(f"/dev/fd/{descriptors[0]}", "/dev/fd/99999999999999999999", 1),
+                link_map.replace("# Symbols:", "# Missing symbols:", 1),
+                link_map.replace("# Sections:", "# Sections:\n# Object files:", 1),
+                link_map.replace("# Sections:", "# Sections:\0", 1),
+                link_map.replace("# Sections:", "# Sections:\r", 1),
+                link_map.split("# Symbols:", 1)[0] + "# Symbols:\n",
+                link_map[:-1],
+            ):
+                if bad == link_map:
+                    raise RuntimeError("Invalid link map fixture did not change the map")
+                map_file.write_text(bad, encoding="utf-8")
+                if run(stream_probe, "--parse-map", *parse_args, status=1).stdout != "9 9 9 9":
+                    raise RuntimeError("Rejected link map modified selection")
+                succeeded, _, *flags = map(int, run(static_probe, "--collect-map",
+                                                    *collect_args, 0).stdout.split())
+                if succeeded or flags != [16, 16, 16]:
+                    raise RuntimeError("Rejected link map modified extracted references")
+            duplicate_map = (f"# Path: {map_library}\n"
+                             f"# Arch: {'arm64' if host_cpu == '0x0100000c' else 'x86_64'}\n"
+                             f"# Object files:\n[  0] linker synthesized\n"
+                             f"[  1] /dev/fd/{descriptors[0]}(vo4_m_00000000.o)\n"
+                             f"[  2] /dev/fd/{descriptors[0]}(vo4_m_00000000.o)\n"
+                             "# Sections:\n# Symbols:\n")
+            map_file.write_text(duplicate_map, encoding="utf-8")
+            if run(stream_probe, "--parse-map", *parse_args, status=1).stdout != "9 9 9 9":
+                raise RuntimeError("Duplicate archive member map entry was accepted")
             local_llvm_library = root / "local-witness-llvm.dylib"
             run(clang, "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", witness_main, local_archive,
                 "-Wl,-dead_strip", "-Wl,-u,_native_value", "-Wl,-u,_other_value",
@@ -1192,11 +1322,6 @@ def main():
         if not succeeded or replacement_runtime.read_bytes() != b"replaced":
             raise RuntimeError("Compiler runtime snapshot changed after replacing its source")
         if args.lld:
-            static_probe = root / "static-archive-probe"
-            run(cc, "-std=c99", "-I", driver, "-o", static_probe,
-                ROOT / "tests" / "fixtures" / "macos_static_archive_probe.c",
-                driver / "host" / "macos" / "native_macos_stream.c",
-                driver / "toolchain" / "clang_linux.c")
             static_source, static_object = root / "static-main.c", root / "static-main.o"
             static_image = root / "static-main"
             static_source.write_text("#include <stdint.h>\nextern int64_t add(int64_t, int64_t);\n"

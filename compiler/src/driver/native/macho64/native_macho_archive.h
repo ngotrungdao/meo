@@ -28,9 +28,18 @@ int native_macho_collect_member_references(const unsigned char *data, size_t siz
                                            size_t member_index, NativeSymbol *symbols,
                                            unsigned *references, size_t symbol_count);
 
+/* Collects only selected members of a canonically named archive. */
+int native_macho_collect_selected_member_references(const unsigned char *data, size_t size, unsigned cpu,
+                                                     const unsigned char *selected, size_t selected_size,
+                                                     NativeSymbol *symbols, unsigned *references,
+                                                     size_t symbol_count);
+
 /* Assigns each archive member a unique name derived from its original index. */
 int native_macho_name_archive_members(const unsigned char *data, size_t size, unsigned cpu,
                                       unsigned char **result, size_t *result_size);
+/* Validates canonical member identities and host objects before returning their count. */
+int native_macho_named_archive_count(const unsigned char *data, size_t size, unsigned cpu,
+                                     size_t *member_count);
 
 /* The caller must ensure witness-name uniqueness across every linker input. */
 int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,

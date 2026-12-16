@@ -34,7 +34,58 @@ static void probe_random(void *data, size_t size) {
 #undef calloc
 #undef malloc
 
+static unsigned char *read_probe_file(const char *path, size_t *size) {
+    FILE *file = fopen(path, "rb");
+    long length = -1;
+    unsigned char *data = NULL;
+    if (!file || fseek(file, 0, SEEK_END) || (length = ftell(file)) < 0 ||
+        fseek(file, 0, SEEK_SET) || !(data = malloc(length ? (size_t)length : 1)) ||
+        fread(data, 1, (size_t)length, file) != (size_t)length) {
+        free(data);
+        data = NULL;
+    }
+    if (file && fclose(file)) {
+        free(data);
+        data = NULL;
+    }
+    if (data)
+        *size = (size_t)length;
+    return data;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 12 && !strcmp(argv[1], "--collect-map")) {
+        size_t sizes[3] = {0, 0, 0};
+        unsigned char *data[] = {read_probe_file(argv[2], &sizes[0]),
+                                 read_probe_file(argv[3], &sizes[1]),
+                                 read_probe_file(argv[4], &sizes[2])};
+        MacNativeStream archives[] = {{data[1], sizes[1], 0}, {data[2], sizes[2], 0}};
+        MacNativeMapArchive records[] = {{(int)strtol(argv[8], NULL, 10), 3},
+                                          {(int)strtol(argv[9], NULL, 10), 1}};
+        const char *other[] = {argv[6], argv[7]};
+        MacNativeMapInputs inputs = {NULL, 0, records, 2, other, 2, argv[5],
+                                     (unsigned)strtoul(argv[10], NULL, 0)};
+        NativeSymbol symbols[3] = {{0}};
+        symbols[0].name = "map_dep";
+        symbols[1].name = "unextracted";
+        symbols[2].name = "map_root";
+        symbols[0].next = &symbols[1];
+        symbols[1].next = &symbols[2];
+        unsigned flags[] = {16, 16, 16};
+        fail_at = (unsigned)strtoul(argv[11], NULL, 10);
+        int ok = data[0] && data[1] && data[2] &&
+                 vo4_macos_collect_extracted_references(data[0], sizes[0], &inputs, archives, 2,
+                                                         symbols, flags, 3);
+        for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
+            if (live[i]) {
+                fputs("extracted reference collection leaked memory\n", stderr);
+                return 98;
+            }
+        for (size_t i = 0; i < 3; ++i)
+            free(data[i]);
+        printf("%d %u %u %u %u\n", ok, attempts, flags[0], flags[1], flags[2]);
+        return 0;
+    }
     if (argc != 6 && argc != 7 && argc != 8)
         return 2;
     FILE *symbols = tmpfile(), *object = fopen(argv[2], "rb");
@@ -80,7 +131,7 @@ int main(int argc, char **argv) {
     }
     if (ok && getenv("VO4_TEST_NAME_MEMBERS")) {
         unsigned char *named = NULL;
-        size_t named_size = 0;
+        size_t named_size = 0, member_count = 0;
 #if defined(__aarch64__) || defined(__arm64__)
         unsigned cpu = 0x0100000cu;
 #else
@@ -91,6 +142,7 @@ int main(int argc, char **argv) {
         ok = native_macho_name_archive_members(vo4_macos_archive_data(snapshots, 0),
                                                 vo4_macos_archive_size(snapshots, 0), cpu,
                                                 &named, &named_size) && named && named_size &&
+             native_macho_named_archive_count(named, named_size, cpu, &member_count) && member_count == 1 &&
              provider && !provider->next &&
              native_macho_collect_member_references(named, named_size, cpu, 0, provider, &flags, 1) &&
              (flags & NATIVE_MACHO_REF_DEFINITION);

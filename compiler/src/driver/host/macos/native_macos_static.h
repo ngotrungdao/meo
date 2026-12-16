@@ -6,6 +6,14 @@
 
 typedef struct MacStaticArchives MacStaticArchives;
 
+/* All inputs must be the exact checked snapshots used for the captured map.
+   ORs reference flags only after the entire map and all archives validate. */
+int vo4_macos_collect_extracted_references(const unsigned char *map, size_t map_size,
+                                            const MacNativeMapInputs *inputs,
+                                            const MacNativeStream *archives, size_t archive_count,
+                                            NativeSymbol *symbols, unsigned *references,
+                                            size_t symbol_count);
+
 /* Snapshots must outlive the prepared archives. Strong object references are
    marked as called. Archive-member references and all other linker inputs
    still require separate origin and witness-collision checks. */

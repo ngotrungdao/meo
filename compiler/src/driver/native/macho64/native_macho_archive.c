@@ -244,6 +244,27 @@ cleanup:
     return ok;
 }
 
+static int inspect_named_archive(const unsigned char *data, unsigned cpu, const MacArchive *archive) {
+    if (archive->count > UINT32_MAX)
+        return 0;
+    for (size_t i = 0; i < archive->count; ++i) {
+        const MacArchiveMember *member = &archive->members[i];
+        size_t name_size = member->offset - member->header - 60;
+        const unsigned char *name = data + member->header + 60;
+        const unsigned char *terminator = memchr(name, 0, name_size);
+        size_t length = terminator ? (size_t)(terminator - name) : name_size;
+        char expected[sizeof("vo4_m_00000000.o")];
+        int written = snprintf(expected, sizeof(expected), "vo4_m_%08x.o", (unsigned)i);
+        if (written != (int)sizeof(expected) - 1 || length != (size_t)written ||
+            memcmp(name, expected, length) ||
+            !inspect_archive_object(data + member->offset, member->size, cpu, member->header,
+                                    archive->entries, archive->entry_count, archive->strings,
+                                    member->indexed, NULL))
+            return 0;
+    }
+    return 1;
+}
+
 int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigned cpu,
                                  NativeSymbol *symbols) {
     MacArchive archive = {0};
@@ -312,18 +333,22 @@ static int collect_object_references(const unsigned char *data, NativeSymbol *sy
     return 1;
 }
 
-int native_macho_collect_references(const unsigned char *data, size_t size, unsigned cpu,
-                                    NativeSymbol *symbols, unsigned *references, size_t symbol_count) {
-    MacArchive archive = {0};
-    MacArchiveMember object = {0, 0, size, 0};
+static int valid_reference_symbols(NativeSymbol *symbols, unsigned *references, size_t symbol_count) {
     size_t count = 0;
-    int is_archive = data && size >= 8 && !memcmp(data, "!<arch>\n", 8), ok = 0;
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
         if (!symbol->name || count == symbol_count)
             return 0;
         ++count;
     }
-    if (!data || count != symbol_count || (count && !references) ||
+    return count == symbol_count && (!count || references);
+}
+
+int native_macho_collect_references(const unsigned char *data, size_t size, unsigned cpu,
+                                    NativeSymbol *symbols, unsigned *references, size_t symbol_count) {
+    MacArchive archive = {0};
+    MacArchiveMember object = {0, 0, size, 0};
+    int is_archive = data && size >= 8 && !memcmp(data, "!<arch>\n", 8), ok = 0;
+    if (!data || !valid_reference_symbols(symbols, references, symbol_count) ||
         (cpu != 0x0100000cu && cpu != 0x01000007u))
         return 0;
     if (is_archive) {
@@ -350,6 +375,34 @@ int native_macho_collect_references(const unsigned char *data, size_t size, unsi
 cleanup:
     if (is_archive)
         free(archive.members);
+    return ok;
+}
+
+int native_macho_collect_selected_member_references(const unsigned char *data, size_t size, unsigned cpu,
+                                                     const unsigned char *selected, size_t selected_size,
+                                                     NativeSymbol *symbols, unsigned *references,
+                                                     size_t symbol_count) {
+    MacArchive archive = {0};
+    int ok = 0;
+    if (!data || !valid_reference_symbols(symbols, references, symbol_count) ||
+        (cpu != 0x0100000cu && cpu != 0x01000007u) || !parse_archive(data, size, &archive))
+        return 0;
+    if (selected_size != archive.count || (selected_size && !selected) ||
+        !inspect_named_archive(data, cpu, &archive))
+        goto cleanup;
+    for (size_t i = 0; i < archive.count; ++i) {
+        if (selected[i] > 1 ||
+            (selected[i] && !collect_object_references(data + archive.members[i].offset,
+                                                        symbols, references, 0)))
+            goto cleanup;
+    }
+    for (size_t i = 0; i < archive.count; ++i)
+        if (selected[i] && !collect_object_references(data + archive.members[i].offset,
+                                                       symbols, references, 1))
+            goto cleanup;
+    ok = 1;
+cleanup:
+    free(archive.members);
     return ok;
 }
 
@@ -946,6 +999,24 @@ int native_macho_name_archive_members(const unsigned char *data, size_t size, un
         return 0;
     }
     return mark_witness_archive(data, size, cpu, NULL, NULL, 0, 1, 1, result, result_size);
+}
+
+int native_macho_named_archive_count(const unsigned char *data, size_t size, unsigned cpu,
+                                     size_t *member_count) {
+    MacArchive archive = {0};
+    int ok = 0;
+    if (!member_count)
+        return 0;
+    *member_count = 0;
+    if (!data || (cpu != 0x0100000cu && cpu != 0x01000007u) ||
+        !parse_archive(data, size, &archive))
+        return 0;
+    if (inspect_named_archive(data, cpu, &archive)) {
+        *member_count = archive.count;
+        ok = 1;
+    }
+    free(archive.members);
+    return ok;
 }
 
 typedef struct {

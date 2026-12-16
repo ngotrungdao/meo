@@ -2,6 +2,7 @@
 #include "native_macos_stream.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,6 +30,210 @@ typedef struct {
 
 static const int interrupt_signals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT};
 static volatile sig_atomic_t stream_interrupted;
+
+typedef struct {
+    const unsigned char *data;
+    size_t size;
+} MacMapLine;
+
+static int map_next_line(const unsigned char *data, size_t size, size_t *position, MacMapLine *line) {
+    if (*position >= size)
+        return 0;
+    const unsigned char *end = memchr(data + *position, '\n', size - *position);
+    if (!end)
+        return 0;
+    line->data = data + *position;
+    line->size = (size_t)(end - line->data);
+    *position += line->size + 1;
+    return 1;
+}
+
+static int map_line_equals(MacMapLine line, const char *text) {
+    size_t length = strlen(text);
+    return line.size == length && !memcmp(line.data, text, length);
+}
+
+static int map_safe_path(const char *path) {
+    if (!path || *path != '/' || !strncmp(path, "/dev/fd/", 8))
+        return 0;
+    for (const unsigned char *p = (const unsigned char *)path; *p; ++p)
+        if (*p < 32 || *p == 127)
+            return 0;
+    return 1;
+}
+
+static int map_line_path(MacMapLine line, const char *prefix, const char *path) {
+    size_t a = strlen(prefix), b = strlen(path);
+    return a <= line.size && b == line.size - a &&
+           !memcmp(line.data, prefix, a) && !memcmp(line.data + a, path, b);
+}
+
+static int map_object_record(MacMapLine line, size_t expected, MacMapLine *path) {
+    size_t p = 0, number = 0, digits = 0;
+    if (line.size < 5 || line.data[p++] != '[')
+        return 0;
+    while (p < line.size && line.data[p] == ' ')
+        ++p;
+    while (p < line.size && line.data[p] >= '0' && line.data[p] <= '9') {
+        unsigned value = line.data[p++] - '0';
+        if (number > (SIZE_MAX - value) / 10)
+            return 0;
+        number = number * 10 + value;
+        ++digits;
+    }
+    if (!digits || number != expected || p > line.size - 2 ||
+        line.data[p++] != ']' || line.data[p++] != ' ' || p == line.size)
+        return 0;
+    path->data = line.data + p;
+    path->size = line.size - p;
+    return 1;
+}
+
+int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
+                             const MacNativeMapInputs *inputs,
+                             unsigned char *selected, size_t selected_size) {
+    unsigned char *seen = NULL;
+    size_t total = 0, position = 0, record = 0;
+    MacMapLine line, path;
+    int ok = 0, symbols = 0, symbol_header = 0;
+    if (!data || !inputs || !map_safe_path(inputs->output_path) ||
+        (inputs->cpu != 0x0100000cu && inputs->cpu != 0x01000007u) ||
+        (inputs->object_count && !inputs->object_fds) ||
+        (inputs->archive_count && !inputs->archives) ||
+        (inputs->other_count && !inputs->other_paths))
+        goto cleanup;
+    for (size_t i = 0; i < inputs->archive_count; ++i) {
+        if (inputs->archives[i].fd < 0 || inputs->archives[i].member_count > UINT32_MAX ||
+            inputs->archives[i].member_count > SIZE_MAX - total)
+            goto cleanup;
+        total += inputs->archives[i].member_count;
+        for (size_t j = 0; j < i; ++j)
+            if (inputs->archives[i].fd == inputs->archives[j].fd)
+                goto cleanup;
+    }
+    if (total != selected_size || (total && !selected) ||
+        inputs->object_count > SIZE_MAX - total ||
+        inputs->other_count > SIZE_MAX - total - inputs->object_count)
+        goto cleanup;
+    for (size_t i = 0; i < inputs->object_count; ++i) {
+        if (inputs->object_fds[i] < 0)
+            goto cleanup;
+        for (size_t j = 0; j < i; ++j)
+            if (inputs->object_fds[i] == inputs->object_fds[j])
+                goto cleanup;
+        for (size_t j = 0; j < inputs->archive_count; ++j)
+            if (inputs->object_fds[i] == inputs->archives[j].fd)
+                goto cleanup;
+    }
+    for (size_t i = 0; i < inputs->other_count; ++i) {
+        if (!map_safe_path(inputs->other_paths[i]) ||
+            !strcmp(inputs->other_paths[i], inputs->output_path))
+            goto cleanup;
+        for (size_t j = 0; j < i; ++j)
+            if (!strcmp(inputs->other_paths[i], inputs->other_paths[j]))
+                goto cleanup;
+    }
+    for (size_t i = 0; i < size; ++i)
+        if ((data[i] < 32 && data[i] != '\n' && data[i] != '\t') || data[i] == 127)
+            goto cleanup;
+    size_t seen_size = total + inputs->object_count + inputs->other_count;
+    if (!(seen = calloc(seen_size ? seen_size : 1, 1)))
+        goto cleanup;
+    if (!map_next_line(data, size, &position, &line) ||
+        !map_line_path(line, "# Path: ", inputs->output_path) ||
+        !map_next_line(data, size, &position, &line) ||
+        !map_line_equals(line, inputs->cpu == 0x0100000cu ? "# Arch: arm64" : "# Arch: x86_64") ||
+        !map_next_line(data, size, &position, &line) || !map_line_equals(line, "# Object files:"))
+        goto cleanup;
+    for (;;) {
+        if (!map_next_line(data, size, &position, &line))
+            goto cleanup;
+        if (map_line_equals(line, "# Sections:"))
+            break;
+        if (!map_object_record(line, record, &path))
+            goto cleanup;
+        if (!record) {
+            if (!map_line_equals(path, "linker synthesized"))
+                goto cleanup;
+        } else if (path.size >= 8 && !memcmp(path.data, "/dev/fd/", 8)) {
+            size_t p = 8, fd = 0, digits = 0;
+            while (p < path.size && path.data[p] >= '0' && path.data[p] <= '9') {
+                unsigned value = path.data[p++] - '0';
+                if (fd > ((size_t)INT_MAX - value) / 10)
+                    goto cleanup;
+                fd = fd * 10 + value;
+                ++digits;
+            }
+            if (!digits || (digits > 1 && path.data[8] == '0'))
+                goto cleanup;
+            if (p == path.size) {
+                size_t i = 0;
+                while (i < inputs->object_count && inputs->object_fds[i] != (int)fd)
+                    ++i;
+                if (i == inputs->object_count || seen[total + i]++)
+                    goto cleanup;
+            } else {
+                size_t i = 0, offset = 0, member = 0;
+                while (i < inputs->archive_count && inputs->archives[i].fd != (int)fd) {
+                    offset += inputs->archives[i].member_count;
+                    ++i;
+                }
+                if (i == inputs->archive_count || path.size - p != sizeof("(vo4_m_00000000.o)") - 1 ||
+                    memcmp(path.data + p, "(vo4_m_", 7) ||
+                    memcmp(path.data + p + 15, ".o)", 3))
+                    goto cleanup;
+                for (size_t j = 0; j < 8; ++j) {
+                    unsigned char c = path.data[p + 7 + j];
+                    if (c >= '0' && c <= '9')
+                        member = member * 16 + (c - '0');
+                    else if (c >= 'a' && c <= 'f')
+                        member = member * 16 + (c - 'a' + 10);
+                    else
+                        goto cleanup;
+                }
+                if (member >= inputs->archives[i].member_count || seen[offset + member]++)
+                    goto cleanup;
+            }
+        } else {
+            size_t i = 0;
+            while (i < inputs->other_count && !map_line_equals(path, inputs->other_paths[i]))
+                ++i;
+            if (i == inputs->other_count || seen[total + inputs->object_count + i]++)
+                goto cleanup;
+        }
+        if (record == SIZE_MAX)
+            goto cleanup;
+        ++record;
+    }
+    if (!record)
+        goto cleanup;
+    if (!map_next_line(data, size, &position, &line) || line.size < 10 ||
+        memcmp(line.data, "# Address\t", 10))
+        goto cleanup;
+    while (map_next_line(data, size, &position, &line)) {
+        if (symbols && !symbol_header) {
+            if (line.size < 10 || memcmp(line.data, "# Address\t", 10))
+                goto cleanup;
+            symbol_header = 1;
+        } else if (map_line_equals(line, "# Symbols:")) {
+            if (symbols)
+                goto cleanup;
+            symbols = 1;
+        } else if (map_line_equals(line, "# Object files:") || map_line_equals(line, "# Sections:")) {
+            goto cleanup;
+        }
+    }
+    if (!symbol_header || position != size)
+        goto cleanup;
+    if (total)
+        memcpy(selected, seen, total);
+    ok = 1;
+cleanup:
+    free(seen);
+    if (!ok)
+        fputs("could not validate macOS linker map\n", stderr);
+    return ok;
+}
 
 static void stream_signal_handler(int signal_number) {
     stream_interrupted = signal_number;

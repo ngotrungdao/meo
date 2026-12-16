@@ -14,16 +14,20 @@ int main(int argc, char **argv) {
     int provider_references = argc > 1 && !strcmp(argv[1], "--provider-references");
     int member_references = argc > 1 && !strcmp(argv[1], "--member-references");
     int name_members = argc > 1 && !strcmp(argv[1], "--name-members");
+    int count_members = argc > 1 && !strcmp(argv[1], "--count-named-members");
     if ((!archive && !image && !local_object && !check_names && !references &&
-         !provider_references && !member_references && !name_members && argc != 6) ||
+         !provider_references && !member_references && !name_members && !count_members && argc != 6) ||
         ((check_names || references) && argc < 5) ||
         ((provider_references || member_references) && argc < 6) ||
         (name_members && argc != 5) ||
+        (count_members && argc != 4) ||
         (local_object && argc != 7) || ((archive || image) && (argc < 7 || ((argc - 5) & 1))))
         return 2;
     const char *input_path = argv[archive || image || local_object || check_names ||
-                                  references || provider_references || member_references || name_members ? 2 : 1];
-    const char *output_path = image || check_names || references || provider_references || member_references ? NULL :
+                                  references || provider_references || member_references ||
+                                  name_members || count_members ? 2 : 1];
+    const char *output_path = image || check_names || references || provider_references ||
+                              member_references || count_members ? NULL :
                               argv[archive || local_object || name_members ? 3 : 2];
     FILE *input = fopen(input_path, "rb");
     unsigned char *data = NULL, *marked = NULL;
@@ -36,7 +40,11 @@ int main(int argc, char **argv) {
         ok = 0;
     if (ok) {
         size = (size_t)length;
-        if (name_members) {
+        if (count_members) {
+            size_t count = 999;
+            ok = native_macho_named_archive_count(data, size, (unsigned)strtoul(argv[3], NULL, 0), &count);
+            printf("%zu", count);
+        } else if (name_members) {
             ok = native_macho_name_archive_members(data, size, (unsigned)strtoul(argv[4], NULL, 0),
                                                     &marked, &marked_size);
         } else if (references || provider_references || member_references) {
@@ -116,7 +124,8 @@ int main(int argc, char **argv) {
                                                   argv[3], argv[4], &marked, &marked_size);
         }
     }
-    if (ok && !image && !check_names && !references && !provider_references && !member_references) {
+    if (ok && !image && !check_names && !references && !provider_references &&
+        !member_references && !count_members) {
         FILE *output = fopen(output_path, "wb");
         ok = output && fwrite(marked, 1, marked_size, output) == marked_size;
         if (output && fclose(output))

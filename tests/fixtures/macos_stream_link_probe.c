@@ -134,6 +134,34 @@ static int compare_input(const char *stream, const char *path) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 9 && (!strcmp(argv[1], "--parse-map") || !strcmp(argv[1], "--parse-map-fail") ||
+                      !strcmp(argv[1], "--parse-map-object") || !strcmp(argv[1], "--parse-map-short") ||
+                      !strcmp(argv[1], "--parse-map-bad-fds"))) {
+        size_t length = 0;
+        unsigned char *map = read_input(argv[2], &length);
+        MacNativeMapArchive archives[] = {
+            {(int)strtol(argv[6], NULL, 10), 3}, {(int)strtol(argv[7], NULL, 10), 1}
+        };
+        const char *other[] = {argv[4], argv[5]};
+        MacNativeMapInputs inputs = {NULL, 0, archives, 2, other, 2, argv[3],
+                                     (unsigned)strtoul(argv[8], NULL, 0)};
+        int object_fd = (int)strtol(argv[4], NULL, 10);
+        if (!strcmp(argv[1], "--parse-map-object")) {
+            inputs.object_fds = &object_fd;
+            inputs.object_count = 1;
+            inputs.other_paths = other + 1;
+            inputs.other_count = 1;
+        }
+        if (!strcmp(argv[1], "--parse-map-bad-fds"))
+            archives[1].fd = archives[0].fd;
+        unsigned char selected[] = {9, 9, 9, 9};
+        fail_alloc = !strcmp(argv[1], "--parse-map-fail");
+        size_t selected_size = !strcmp(argv[1], "--parse-map-short") ? sizeof(selected) - 1 : sizeof(selected);
+        int ok = map && vo4_macos_parse_link_map(map, length, &inputs, selected, selected_size);
+        printf("%u %u %u %u", selected[0], selected[1], selected[2], selected[3]);
+        free(map);
+        return ok ? 0 : 1;
+    }
     if (argc == 10 && !strcmp(argv[2], "--backend-consume"))
         return compare_input(argv[4], argv[6]) && compare_input(argv[5], argv[7]) ? 0 : 1;
     if (argc == 10 && !strcmp(argv[2], "--backend-partial"))

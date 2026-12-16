@@ -9,6 +9,29 @@ typedef struct {
     size_t argument;
 } MacNativeStream;
 
+typedef struct {
+    int fd;
+    size_t member_count;
+} MacNativeMapArchive;
+
+typedef struct {
+    const int *object_fds;
+    size_t object_count;
+    const MacNativeMapArchive *archives;
+    size_t archive_count;
+    const char *const *other_paths;
+    size_t other_count;
+    const char *output_path;
+    unsigned cpu;
+} MacNativeMapInputs;
+
+/* Archive counts must come from the exact named archive bytes streamed to
+   the linker. Other paths must identify independently validated inputs.
+   Selection is flattened in archive order and unchanged on failure. */
+int vo4_macos_parse_link_map(const unsigned char *data, size_t size,
+                             const MacNativeMapInputs *inputs,
+                             unsigned char *selected, size_t selected_size);
+
 /* Use these only in the single-threaded compiler; they temporarily replace signal handlers. */
 int vo4_macos_stream_link(const char *backend, char **arguments,
                           const MacNativeStream *streams, size_t count);

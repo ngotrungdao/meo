@@ -13,6 +13,57 @@ struct MacStaticArchives {
     size_t archive_count, witness_count;
 };
 
+int vo4_macos_collect_extracted_references(const unsigned char *map, size_t map_size,
+                                            const MacNativeMapInputs *inputs,
+                                            const MacNativeStream *archives, size_t archive_count,
+                                            NativeSymbol *symbols, unsigned *references,
+                                            size_t symbol_count) {
+    unsigned char *selected = NULL;
+    unsigned *found = NULL;
+    size_t total = 0, count = 0;
+    int ok = 0;
+    if (!map || !inputs || archive_count != inputs->archive_count ||
+        (archive_count && (!archives || !inputs->archives)) ||
+        (symbol_count && !references) || symbol_count > SIZE_MAX / sizeof(*found))
+        goto cleanup;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        if (!symbol->name || count == symbol_count)
+            goto cleanup;
+        ++count;
+    }
+    if (count != symbol_count)
+        goto cleanup;
+    for (size_t i = 0; i < archive_count; ++i) {
+        size_t members = 0;
+        if (!native_macho_named_archive_count(archives[i].data, archives[i].size, inputs->cpu, &members) ||
+            members != inputs->archives[i].member_count || members > SIZE_MAX - total)
+            goto cleanup;
+        total += members;
+    }
+    if (!(selected = calloc(total ? total : 1, 1)) ||
+        (symbol_count && !(found = calloc(symbol_count, sizeof(*found)))) ||
+        !vo4_macos_parse_link_map(map, map_size, inputs, selected, total))
+        goto cleanup;
+    size_t offset = 0;
+    for (size_t i = 0; i < archive_count; ++i) {
+        size_t members = inputs->archives[i].member_count;
+        if (!native_macho_collect_selected_member_references(archives[i].data, archives[i].size,
+                                                               inputs->cpu, selected + offset, members,
+                                                               symbols, found, symbol_count))
+            goto cleanup;
+        offset += members;
+    }
+    for (size_t i = 0; i < symbol_count; ++i)
+        references[i] |= found[i];
+    ok = 1;
+cleanup:
+    free(found);
+    free(selected);
+    if (!ok)
+        fputs("could not collect macOS extracted archive references\n", stderr);
+    return ok;
+}
+
 void vo4_release_macos_static_archives(MacStaticArchives *archives) {
     if (!archives)
         return;

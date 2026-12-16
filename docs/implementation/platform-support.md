@@ -286,8 +286,13 @@ unused member. An internal archive rewrite also assigns unique, index-based
 member names while preserving object bytes and index bindings; tests cover
 duplicate and hostile original names. References can also be inspected by
 original member index, including after witness rewriting. Map text alone is
-not trusted as extraction proof: map parsing and all other linker inputs still need
-unambiguous validation.
+not trusted as extraction proof. An internal parser checks the object table
+against supplied input identities and rejects unknown paths, malformed records,
+and ambiguous member names. Its callers must still validate every allowed input
+and use the exact streamed bytes. An internal collector checks archive identities
+and gathers references only from members listed as extracted, without changing
+the called symbols or forcing unused members. Production integration and final
+provider verification for transitive references remain unfinished.
 These primitives are not yet connected to library builds. Global witness
 uniqueness, including implicit linker inputs, end-to-end integration, and mixed
 builds remain unimplemented. In particular, the tested Apple Clang invocation
