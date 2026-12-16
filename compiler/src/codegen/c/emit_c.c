@@ -17,6 +17,30 @@ Type emit_c_probe_value_type(Expression *input, Type expected) {
     return emit_c_lowering_probe_value_type(&emitter, input, expected);
 }
 
+static void emit_ios_application_callbacks(FILE *output) {
+    static const struct {
+        const char *function_name;
+        const char *bridge_name;
+    } callbacks[] = {
+        {"application_did_become_active", "vo4_ios_application_did_become_active"},
+        {"application_will_resign_active", "vo4_ios_application_will_resign_active"},
+        {"application_did_enter_background", "vo4_ios_application_did_enter_background"},
+        {"application_will_enter_foreground", "vo4_ios_application_will_enter_foreground"},
+        {"application_will_terminate", "vo4_ios_application_will_terminate"}
+    };
+    fputs("\n#ifdef VO4_IOS_APP\n", output);
+    for (size_t i = 0; i < sizeof(callbacks) / sizeof(callbacks[0]); ++i) {
+        fprintf(output, "void %s(void) {\n", callbacks[i].bridge_name);
+        for (Function *function = functions; function; function = function->next)
+            if (!function->external && !function->owner && !function->struct_owner &&
+                token_module(function->name) == entry_module &&
+                equal(function->name.text, callbacks[i].function_name))
+                fprintf(output, "    %s();\n", emit_c_function_name(function));
+        fputs("}\n", output);
+    }
+    fputs("#endif\n", output);
+}
+
 static int library_export(Function *function) {
     return function->c_export &&
            (!entry_module || !entry_module->package ||
@@ -348,6 +372,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (body_size < 0 || fflush(bodies) || ferror(bodies))
         fail("could not write temporary C output");
     ctx->output = destination;
+    fputs("#ifdef VO4_IOS_APP\n#define main vo4_program_main\n#endif\n", ctx->output);
     emit_c_runtime_prefix(ctx->output);
     fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
           "#else\n#define VO4_INTERNAL\n#endif\n", ctx->output);
@@ -427,6 +452,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             fail("could not copy generated C function bodies");
         body_size -= (long)size;
     }
+    emit_ios_application_callbacks(ctx->output);
     emit_library_exports(ctx->output, library_header);
 
     if (fflush(ctx->output) || ferror(ctx->output))

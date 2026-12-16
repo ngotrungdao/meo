@@ -91,17 +91,67 @@ against the iOS Simulator SDK and packages it as an unsigned `.app` with an
 iOS 15.0 deployment floor. Set `VO4_IOS_SIMULATOR_SDK` to the output of
 `xcrun --sdk iphonesimulator --show-sdk-path`; the macOS regression workflow
 ad-hoc signs, installs, and launches a smoke app in an available iPhone
-simulator. Bundle identifiers are generated as `com.vo4.<sanitized-source-basename>`.
-For example:
+simulator. UIKit invokes Vo4 `main()` during launch and can dispatch the
+optional entry-module hooks `application_did_become_active`,
+`application_will_resign_active`, `application_did_enter_background`,
+`application_will_enter_foreground`, and `application_will_terminate`.
+Each hook must be a non-generic top-level `void` function with no parameters;
+callbacks run synchronously on UIKit's main thread. Bundle identifiers are
+generated as `com.vo4.<sanitized-source-basename>`.
+For example, the Vo4 program can call UIKit through a C-compatible shim:
+
+`UIKitBridge.h`:
+
+```c
+#include <stdint.h>
+
+int64_t vo4_uikit_probe(void);
+```
+
+`UIKitBridge.m`:
+
+```objc
+#import <UIKit/UIKit.h>
+#include "UIKitBridge.h"
+
+int64_t vo4_uikit_probe(void) {
+    return [UIApplication class] ? 42 : 0;
+}
+```
+
+`main.vo4`:
+
+```vo4
+extern "C" int64 vo4_uikit_probe();
+
+void main() {
+    unsafe {
+        print(vo4_uikit_probe());
+    }
+}
+
+void application_did_become_active() {
+    print(7);
+}
+```
+
+Build from macOS with:
 
 ```sh
 VO4_IOS_SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   VO4_CLANG="$(xcrun --find clang)" \
-  vo4c --target ios-arm64-simulator main.vo4
+  vo4c --target ios-arm64-simulator \
+    --c-header UIKitBridge.h --native-source UIKitBridge.m main.vo4
 ```
 
-This path does not yet support native headers or libraries, package builds,
-device targets, or device signing, and it is not a production support claim.
+The app prints `42` from the shim call and `7` when UIKit reports that it
+became active.
+The C-compatible header is validated against Vo4 external declarations, and
+the Objective-C shim source is compiled into the app with UIKit and Foundation.
+This permits C ABI wrappers around UIKit; Vo4 does not call Objective-C methods
+directly. Native libraries, package builds, arbitrary retained callbacks,
+device targets, and device signing remain unsupported, so this is not a
+production support claim.
 The macOS workflow must pass on its Apple Silicon runner before this simulator
 path is considered validated.
 

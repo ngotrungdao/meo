@@ -46,6 +46,7 @@
                        "reject_generic_struct_weak_field":  "struct field \u0027w_note\u0027 requires a primitive, string, supported nullable, or struct value",
                        "reject_hashable_late":  "must be a hashable type",
                        "reject_enum_overflow":  "enum member value does not fit its backing type",
+                       "reject_ios_lifecycle_parameters":  "must be a non-generic top-level void function with no parameters",
                        "reject_value_list_element":  "expected int64, got string",
                        "reject_abstract_generic_bad_override":  "override \u0027read\u0027 must match the base signature",
                        "reject_multiple_constraint_missing":  "unknown class \u0027Missing\u0027",

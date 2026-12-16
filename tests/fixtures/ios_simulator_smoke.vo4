@@ -1,3 +1,11 @@
+extern "C" int64 vo4_uikit_probe();
+
 void main() {
-    print(42);
+    unsafe {
+        print(vo4_uikit_probe());
+    }
+}
+
+void application_did_become_active() {
+    print(7);
 }

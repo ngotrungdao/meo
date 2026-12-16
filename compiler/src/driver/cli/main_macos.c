@@ -22,6 +22,8 @@ typedef struct {
     const char *destination;
     const char *executable;
     const char *source;
+    const char **native_sources;
+    size_t native_source_count;
     MacNativeValidation *native;
     int retain_generated;
     int ios_simulator;
@@ -316,6 +318,57 @@ static int write_ios_info_plist(const char *path, const char *name) {
     return ok;
 }
 
+static int write_ios_app_host(const char *path) {
+    static const char source[] =
+        "#import <UIKit/UIKit.h>\n"
+        "extern void vo4_program_main(void);\n"
+        "extern void vo4_ios_application_did_become_active(void);\n"
+        "extern void vo4_ios_application_will_resign_active(void);\n"
+        "extern void vo4_ios_application_did_enter_background(void);\n"
+        "extern void vo4_ios_application_will_enter_foreground(void);\n"
+        "extern void vo4_ios_application_will_terminate(void);\n"
+        "@interface Vo4ApplicationDelegate : UIResponder <UIApplicationDelegate>\n"
+        "@end\n"
+        "@implementation Vo4ApplicationDelegate\n"
+        "- (BOOL)application:(UIApplication *)application "
+        "didFinishLaunchingWithOptions:(NSDictionary *)options {\n"
+        "    (void)application; (void)options; (void)vo4_program_main(); return YES;\n"
+        "}\n"
+        "- (void)applicationDidBecomeActive:(UIApplication *)application {\n"
+        "    (void)application; vo4_ios_application_did_become_active();\n"
+        "}\n"
+        "- (void)applicationWillResignActive:(UIApplication *)application {\n"
+        "    (void)application; vo4_ios_application_will_resign_active();\n"
+        "}\n"
+        "- (void)applicationDidEnterBackground:(UIApplication *)application {\n"
+        "    (void)application; vo4_ios_application_did_enter_background();\n"
+        "}\n"
+        "- (void)applicationWillEnterForeground:(UIApplication *)application {\n"
+        "    (void)application; vo4_ios_application_will_enter_foreground();\n"
+        "}\n"
+        "- (void)applicationWillTerminate:(UIApplication *)application {\n"
+        "    (void)application; vo4_ios_application_will_terminate();\n"
+        "}\n"
+        "@end\n"
+        "int main(int argc, char **argv) {\n"
+        "    @autoreleasepool {\n"
+        "        return UIApplicationMain(argc, argv, nil, "
+        "NSStringFromClass([Vo4ApplicationDelegate class]));\n"
+        "    }\n"
+        "}\n";
+    FILE *file = fopen(path, "wb");
+    if (!file) {
+        fprintf(stderr, "could not create iOS UIKit host: %s\n", strerror(errno));
+        return 0;
+    }
+    int ok = fwrite(source, 1, sizeof(source) - 1, file) == sizeof(source) - 1;
+    if (fclose(file))
+        ok = 0;
+    if (!ok)
+        fputs("could not write iOS UIKit host\n", stderr);
+    return ok;
+}
+
 static int is_generated_app(const char *path) {
     struct stat info;
     char *plist = append_path(path, "Info.plist");
@@ -426,18 +479,22 @@ static int build_executable(void *context) {
     int fd = -1, ok = 0, status, created = 0;
     char directory[] = "/tmp/vo4-macos-XXXXXX";
     char built[sizeof(directory) + sizeof("/executable")];
+    char host_source[sizeof(directory) + sizeof("/ios_app_host.m")];
     char *path = NULL;
     char **arguments = NULL;
     char (*snapshot_arguments)[32] = NULL;
     FILE *input = NULL, *destination = NULL;
+    int host_created = 0;
     size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
     if (output->ios_simulator && (!sdk || !*sdk)) {
         fputs("set VO4_IOS_SIMULATOR_SDK to the path from "
               "'xcrun --sdk iphonesimulator --show-sdk-path'\n", stderr);
         goto cleanup;
     }
-    if (snapshot_count > SIZE_MAX / sizeof(*arguments) - 16 ||
-        !(arguments = calloc(snapshot_count + 16, sizeof(*arguments))) ||
+    if (output->native_source_count > SIZE_MAX - 24 ||
+        snapshot_count > SIZE_MAX - output->native_source_count - 24 ||
+        snapshot_count + output->native_source_count + 24 > SIZE_MAX / sizeof(*arguments) ||
+        !(arguments = calloc(snapshot_count + output->native_source_count + 24, sizeof(*arguments))) ||
         (snapshot_count && !(snapshot_arguments = calloc(snapshot_count, sizeof(*snapshot_arguments))))) {
         fputs("could not allocate native linking arguments\n", stderr);
         goto cleanup;
@@ -446,6 +503,12 @@ static int build_executable(void *context) {
         goto cleanup;
     created = 1;
     snprintf(built, sizeof(built), "%s/executable", directory);
+    if (output->ios_simulator) {
+        snprintf(host_source, sizeof(host_source), "%s/ios_app_host.m", directory);
+        host_created = 1;
+        if (!write_ios_app_host(host_source))
+            goto cleanup;
+    }
     size_t n = 0;
     arguments[n++] = (char *)backend;
     arguments[n++] = "-std=c99";
@@ -454,10 +517,15 @@ static int build_executable(void *context) {
         arguments[n++] = "arm64-apple-ios15.0-simulator";
         arguments[n++] = "-isysroot";
         arguments[n++] = (char *)sdk;
+        arguments[n++] = "-DVO4_IOS_APP";
     }
     arguments[n++] = "-o";
     arguments[n++] = built;
     arguments[n++] = (char *)output->destination;
+    if (output->ios_simulator)
+        arguments[n++] = host_source;
+    for (size_t i = 0; i < output->native_source_count; ++i)
+        arguments[n++] = (char *)output->native_sources[i];
     for (size_t i = 0; i < snapshot_count; ++i) {
         int written = snprintf(snapshot_arguments[i], sizeof(snapshot_arguments[i]), "/dev/fd/%d",
                                vo4_macos_snapshot_fd(output->native->snapshots, i));
@@ -466,6 +534,12 @@ static int build_executable(void *context) {
         arguments[n++] = snapshot_arguments[i];
     }
     arguments[n++] = "-lm";
+    if (output->ios_simulator) {
+        arguments[n++] = "-framework";
+        arguments[n++] = "UIKit";
+        arguments[n++] = "-framework";
+        arguments[n++] = "Foundation";
+    }
     pid_t child = fork();
     if (child < 0)
         goto cleanup;
@@ -531,6 +605,11 @@ static int build_executable(void *context) {
     input = NULL;
     if (!remove_temporary(built))
         goto cleanup;
+    if (host_created) {
+        if (!remove_temporary(host_source))
+            goto cleanup;
+        host_created = 0;
+    }
     if (rmdir(directory)) {
         fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
         goto cleanup;
@@ -565,6 +644,8 @@ cleanup:
     if (created) {
         if (!remove_temporary(built))
             ok = 0;
+        if (host_created && !remove_temporary(host_source))
+            ok = 0;
         if (rmdir(directory)) {
             fprintf(stderr, "could not remove temporary compiler directory: %s\n", strerror(errno));
             ok = 0;
@@ -580,7 +661,7 @@ cleanup:
 }
 
 static int build_package_executable(const char *source, const char *destination, MacNativeValidation *native) {
-    MacOutput output = {source, destination, source, native, 0, 0};
+    MacOutput output = {source, destination, source, NULL, 0, native, 0, 0};
     return build_executable(&output);
 }
 
@@ -612,14 +693,15 @@ int main(int argc, char **argv) {
     const char **inputs = calloc((size_t)argc, sizeof(*inputs));
     const char **headers = calloc((size_t)argc, sizeof(*headers));
     const char **libraries = calloc((size_t)argc, sizeof(*libraries));
-    size_t header_count = 0, library_count = 0;
+    const char **native_sources = calloc((size_t)argc, sizeof(*native_sources));
+    size_t header_count = 0, library_count = 0, native_source_count = 0;
     const char *destination = NULL;
     Vo4Source *sources = NULL;
     LinuxProjectSources project = {0};
     LinuxSourceFiles files = {0};
     MacNativeValidation native = {0};
     char *c_path = NULL, *exe_path = NULL;
-    if (!inputs || !headers || !libraries) {
+    if (!inputs || !headers || !libraries || !native_sources) {
         fputs("could not allocate compiler arguments\n", stderr);
         goto cleanup;
     }
@@ -638,6 +720,10 @@ int main(int argc, char **argv) {
             if (++i == argc)
                 goto usage;
             libraries[library_count++] = argv[i];
+        } else if (!strcmp(argv[i], "--native-source")) {
+            if (++i == argc)
+                goto usage;
+            native_sources[native_source_count++] = argv[i];
         } else if (!strcmp(argv[i], "--target") && !ios_simulator) {
             if (++i == argc || strcmp(argv[i], "ios-arm64-simulator"))
                 goto usage;
@@ -649,10 +735,17 @@ int main(int argc, char **argv) {
     }
     if (emit_only && ios_simulator)
         goto usage;
-    if (ios_simulator && (header_count || library_count)) {
-        fputs("iOS Simulator builds do not yet support native headers or libraries\n", stderr);
+    if (native_source_count && !ios_simulator)
+        goto usage;
+    if (ios_simulator && library_count) {
+        fputs("iOS Simulator builds do not yet support native libraries\n", stderr);
         goto cleanup;
     }
+    for (size_t i = 0; i < native_source_count; ++i)
+        if (!driver_linux_has_extension(native_sources[i], ".m")) {
+            fputs("iOS native sources must be Objective-C .m files\n", stderr);
+            goto cleanup;
+        }
     if (emit_only && count > 1 && driver_linux_has_extension(inputs[count - 1], ".c"))
         destination = inputs[--count];
     if (!count)
@@ -673,10 +766,11 @@ int main(int argc, char **argv) {
     native.libraries = libraries;
     native.library_count = library_count;
     MacOutput output = {destination ? destination : c_path, exe_path, inputs[0],
-                        &native, 1, ios_simulator};
+                        native_sources, native_source_count, &native, 1, ios_simulator};
     Vo4SourceBuild build = {sources, (size_t)count, files.generated, files.declarations, files.symbols,
                             emit_only, disabled, driver_linux_load_module, &project,
-                            emit_only ? vo4_validate_macos_native_emit : vo4_validate_macos_native_build,
+                            emit_only ? vo4_validate_macos_native_emit :
+                            ios_simulator ? vo4_validate_macos_ios_build : vo4_validate_macos_native_build,
                             &native,
                             save_generated, build_executable, &output};
     if (driver_run_source_build(&build))
@@ -684,7 +778,8 @@ int main(int argc, char **argv) {
     goto cleanup;
 usage:
     fputs("usage: vo4c [--emit-c] [--target ios-arm64-simulator] [--c-header path] "
-          "[--native-lib path] [--no-weak-sets] [--no-weak-map-keys] "
+          "[--native-lib path] [--native-source file.m] [--no-weak-sets] "
+          "[--no-weak-map-keys] "
           "source.vo4 [more.vo4 ...] [output.c]\n", stderr);
     status = 2;
 cleanup:
@@ -699,6 +794,7 @@ cleanup:
     free(c_path);
     free(libraries);
     free(headers);
+    free(native_sources);
     free(inputs);
     return status;
 }

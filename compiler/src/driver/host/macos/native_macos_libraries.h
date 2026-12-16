@@ -15,6 +15,7 @@ typedef struct {
 
 int vo4_validate_macos_native_emit(void *context, FILE *generated, FILE *declarations, FILE *symbols);
 int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declarations, FILE *symbols);
+int vo4_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols);
 int vo4_release_macos_snapshots(MacNativeSnapshots *snapshots);
 size_t vo4_macos_snapshot_count(const MacNativeSnapshots *snapshots);
 int vo4_macos_snapshot_fd(const MacNativeSnapshots *snapshots, size_t index);

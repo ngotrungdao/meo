@@ -1,5 +1,19 @@
 #include "sema_internal.h"
 
+static int ios_lifecycle_callback_name(const char *name) {
+    static const char *callbacks[] = {
+        "application_did_become_active",
+        "application_will_resign_active",
+        "application_did_enter_background",
+        "application_will_enter_foreground",
+        "application_will_terminate"
+    };
+    for (size_t i = 0; i < sizeof(callbacks) / sizeof(callbacks[0]); ++i)
+        if (equal(name, callbacks[i]))
+            return 1;
+    return 0;
+}
+
 void validate_selective_imports(SourceUnit *units) {
     for (SourceUnit *unit = units; unit; unit = unit->next) {
         for (ModuleImport *entry = unit->imports; entry; entry = entry->next) {
@@ -177,6 +191,16 @@ void validate_functions(int require_main) {
                 fail("main may only be declared in the entry module");
             if (function->type != VOID || function->parameters)
                 fail("entry point must be void main()");
+        }
+        if (ios_lifecycle_callback_name(function->name.text)) {
+            if (token_module(function->name) != entry_module)
+                fail("iOS application lifecycle callback '%s' must be in the entry module",
+                     function->name.text);
+            if (function->external || function->owner || function->struct_owner ||
+                function->generic_template || function->specialization_id ||
+                function->type != VOID || function->parameters)
+                fail("iOS application lifecycle callback '%s' must be a non-generic top-level void function with no parameters",
+                     function->name.text);
         }
         validate_parameters(function);
     }

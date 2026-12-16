@@ -1,0 +1,2 @@
+void application_did_become_active(int64 v_event) {}
+void main() {}

@@ -281,3 +281,8 @@ int vo4_validate_macos_native_build(void *context, FILE *generated, FILE *declar
     }
     return validate_libraries(symbols, native->libraries, native->library_count, &native->snapshots);
 }
+
+int vo4_validate_macos_ios_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+    MacNativeValidation *native = context;
+    return vo4_validate_linux_headers(&native->headers, generated, declarations, symbols);
+}

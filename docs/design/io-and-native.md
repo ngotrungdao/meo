@@ -238,6 +238,18 @@ for that call; their Vo4 owner must remain alive through all invocations. A
 callback that expires must not be dereferenced. Reentrancy into a runtime
 context must be explicitly permitted and tested before it is allowed.
 
+The experimental iOS Simulator host uses a separate, fixed lifecycle bridge,
+not the general C callback ABI described here. It invokes `main()` during
+UIKit launch and optional entry-module lifecycle hooks synchronously on the
+main thread. Hooks are plain top-level `void` functions with no parameters;
+the Objective-C delegate calls generated C wrappers and retains no Vo4 closure
+or callback state. iOS Simulator builds can also compile user-provided
+Objective-C `.m` shims against UIKit and Foundation; Vo4 calls their
+C-compatible functions through validated headers and the existing `unsafe`
+native-call boundary. This does not add direct Objective-C method syntax,
+callback function-pointer parameters, callbacks from foreign threads, or
+general retained callbacks.
+
 The binding must specify how a callback reports failure to its particular C
 API. An adapter catches Vo4 errors before returning across C, records the error,
 and returns a documented C error value when the API supports one. For a `void`

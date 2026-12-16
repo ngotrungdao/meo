@@ -9,12 +9,44 @@ import subprocess
 import tempfile
 
 
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ios_simulator_smoke.vo4"
+
+
 def run(command, cwd, env=None, timeout=180):
     result = subprocess.run([str(value) for value in command], cwd=cwd, env=env,
                             capture_output=True, text=True, timeout=timeout)
     if result.returncode:
         raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
     return result
+
+
+def launch_with_console(device, bundle_id, cwd):
+    command = ["xcrun", "simctl", "launch", "--console",
+               "--terminate-running-process", device, bundle_id]
+    terminate = ["xcrun", "simctl", "terminate", device, bundle_id]
+    process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True)
+    try:
+        try:
+            stdout, stderr = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            terminated = subprocess.run(terminate, cwd=cwd, capture_output=True, text=True)
+            if terminated.returncode:
+                stdout, stderr = process.communicate(timeout=30)
+                raise RuntimeError(
+                    f"{terminate}: exit {terminated.returncode}\n"
+                    f"{terminated.stdout}{terminated.stderr}\n{stdout}{stderr}")
+            stdout, stderr = process.communicate(timeout=30)
+        if process.returncode:
+            raise RuntimeError(f"{command}: exit {process.returncode}\n{stdout}{stderr}")
+        return stdout
+    finally:
+        if process.poll() is None:
+            terminated = subprocess.run(terminate, cwd=cwd, capture_output=True, text=True)
+            if terminated.returncode:
+                raise RuntimeError(f"{terminate}: exit {terminated.returncode}\n"
+                                   f"{terminated.stdout}{terminated.stderr}")
+            process.communicate(timeout=30)
 
 
 def main():
@@ -43,10 +75,24 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vo4-ios-simulator-") as directory:
         root = Path(directory)
         source = root / "ios-simulator-smoke.vo4"
+        header = root / "ios_uikit_probe.h"
+        native_source = root / "ios_uikit_probe.m"
         app = root / "ios-simulator-smoke.app"
-        source.write_text("void main() { print(42); }", encoding="utf-8")
-        run([compiler, "--target", "ios-arm64-simulator", source], root, env=env)
-        run([compiler, "--target", "ios-arm64-simulator", source], root, env=env)
+        source.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+        header.write_text("#include <stdint.h>\nint64_t vo4_uikit_probe(void);\n", encoding="utf-8")
+        native_source.write_text(
+            '#import <UIKit/UIKit.h>\n#include "ios_uikit_probe.h"\n'
+            "int64_t vo4_uikit_probe(void) { return [UIApplication class] ? 42 : 0; }\n",
+            encoding="utf-8")
+        command = [compiler, "--target", "ios-arm64-simulator", "--c-header", header]
+        missing_provider = subprocess.run([str(value) for value in command + [source]],
+                                          cwd=root, env=env, capture_output=True,
+                                          text=True, timeout=180)
+        if missing_provider.returncode == 0 or app.exists():
+            raise RuntimeError("iOS native declaration linked without a provider")
+        command += ["--native-source", native_source, source]
+        run(command, root, env=env)
+        run(command, root, env=env)
         if not app.is_dir():
             raise RuntimeError(f"compiler did not create an app bundle: {app}")
         with (app / "Info.plist").open("rb") as stream:
@@ -62,11 +108,9 @@ def main():
                 run(["xcrun", "simctl", "boot", device["udid"]], root)
             run(["xcrun", "simctl", "bootstatus", device["udid"], "-b"], root)
             run(["xcrun", "simctl", "install", device["udid"], app], root)
-            launch = run(["xcrun", "simctl", "launch", "--console",
-                          "--terminate-running-process", device["udid"],
-                          info["CFBundleIdentifier"]], root, timeout=180)
-            if "42" not in launch.stdout:
-                raise RuntimeError(f"simulator app did not print its expected output: {launch.stdout!r}")
+            output = launch_with_console(device["udid"], info["CFBundleIdentifier"], root)
+            if "42" not in output or "7" not in output:
+                raise RuntimeError(f"simulator app missed lifecycle output: {output!r}")
         finally:
             if booted_here:
                 run(["xcrun", "simctl", "shutdown", device["udid"]], root)
