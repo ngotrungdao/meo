@@ -254,13 +254,18 @@ An internal archive rewriter now inserts alternate-entry witnesses, adjusts
 external relocations for a checked subset of Mach-O objects, and rebuilds the
 BSD archive index; unsupported metadata is rejected. A regression using LLVM
 23.1.5 streamed two rewritten archives larger than 1 MiB concurrently and
-checked provider and witness addresses. An internal final-image checker also
-requires each provider and witness to be unique code symbols at the same
-address. It depends on witness names being unique across all linker inputs and
-is not sufficient by itself to establish origin. An internal streaming runner
+checked provider and witness addresses. A private-witness variant keeps marker
+names out of linker arguments and survived dead stripping in tested Apple and
+LLVM links. Its final-image checker requires each witness to remain a local
+code symbol at its provider's address. A separate checker detects name
+collisions in inspected Mach-O objects and archives. These checks do not yet
+establish uniqueness across every linker input or prove origin by themselves.
+An internal streaming runner
 feeds multiple archives concurrently, checks complete consumption, and tests
-early linker exits, interrupted builds, and resource cleanup. These primitives
-are not yet connected to library builds. Global witness uniqueness, end-to-end
+early linker exits, interrupted builds, and resource cleanup. An internal
+compiler runner also captures Clang object output in memory; a test checks the
+object's symbol names and streams the same bytes to LLVM. These primitives are
+not yet connected to library builds. Global witness uniqueness, end-to-end
 integration and provider verification, and mixed providers remain unimplemented.
 
 For executable and standalone library builds, the default path inspects the

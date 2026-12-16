@@ -196,6 +196,10 @@ int main(int argc, char **argv) {
         args[6] = argv[4];
         args[7] = argv[5];
     }
+    else if (!strcmp(argv[7], "local")) {
+        args[6] = "-Wl,-u,_stream_value_0";
+        args[7] = "-Wl,-u,_stream_value_1";
+    }
     else if (strcmp(argv[7], "success") && strcmp(argv[7], "bad-slot") &&
              strcmp(argv[7], "argv-zero") && strcmp(argv[7], "duplicate-slot") &&
              strcmp(argv[7], "null-data"))

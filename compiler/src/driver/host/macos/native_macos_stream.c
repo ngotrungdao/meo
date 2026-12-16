@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -64,6 +65,30 @@ static int restore_stream_signals(MacStreamSignals *guard) {
             ok = 0;
     if (guard->masked && sigprocmask(SIG_SETMASK, &guard->previous_mask, NULL))
         ok = 0;
+    return ok;
+}
+
+static int block_stream_signals(MacStreamSignals *guard) {
+    if (!guard->installed || guard->masked)
+        return 1;
+    if (sigprocmask(SIG_BLOCK, &guard->signals, NULL)) {
+        fputs("could not block macOS native build signals\n", stderr);
+        return 0;
+    }
+    guard->masked = 1;
+    return 1;
+}
+
+static int finish_stream_signals(MacStreamSignals *guard) {
+    int interrupted = guard->installed ? stream_interrupted : 0;
+    int ok = restore_stream_signals(guard);
+    if (!ok)
+        fputs("could not restore macOS native build signals\n", stderr);
+    if (interrupted) {
+        if (raise(interrupted))
+            fputs("could not propagate macOS native build signal\n", stderr);
+        ok = 0;
+    }
     return ok;
 }
 
@@ -302,14 +327,8 @@ int vo4_macos_stream_link(const char *backend, char **arguments,
     }
     ok = 1;
 cleanup:
-    if (guard.installed && !guard.masked) {
-        if (sigprocmask(SIG_BLOCK, &guard.signals, NULL)) {
-            fputs("could not block macOS archive streaming signals\n", stderr);
-            ok = 0;
-        } else {
-            guard.masked = 1;
-        }
-    }
+    if (!block_stream_signals(&guard))
+        ok = 0;
     if (linker > 0 && kill(linker_group ? -linker : linker, SIGKILL) && errno != ESRCH)
         fputs("could not stop macOS linker\n", stderr);
     for (size_t i = 0; i < initialized; ++i) {
@@ -333,15 +352,164 @@ cleanup:
             ok = 0;
         }
     free(pipes);
-    int interrupted = guard.installed ? stream_interrupted : 0;
-    if (!restore_stream_signals(&guard)) {
-        fputs("could not restore macOS archive streaming signals\n", stderr);
+    if (!finish_stream_signals(&guard))
+        ok = 0;
+    return ok;
+}
+
+int vo4_macos_compile_memory(const char *backend, char **arguments,
+                             unsigned char **result, size_t *result_size) {
+    MacStreamSignals guard = {0};
+    unsigned char *output = NULL;
+    size_t length = 0, capacity = 0;
+    int read_fd = -1, write_fd = -1, ok = 0, status, grouped = 0;
+    pid_t child = -1;
+    if (!result || !result_size) {
+        fputs("invalid macOS object snapshot output\n", stderr);
+        return 0;
+    }
+    *result = NULL;
+    *result_size = 0;
+    if (!backend || !*backend || !arguments || !arguments[0]) {
+        fputs("invalid macOS object snapshot arguments\n", stderr);
+        return 0;
+    }
+    int fds[2];
+    if (pipe(fds)) {
+        fputs("could not create macOS object snapshot pipe\n", stderr);
+        goto cleanup;
+    }
+    read_fd = fds[0];
+    write_fd = fds[1];
+    if (fcntl(read_fd, F_SETFD, FD_CLOEXEC) || fcntl(write_fd, F_SETFD, FD_CLOEXEC)) {
+        fputs("could not prepare macOS object snapshot pipe\n", stderr);
+        goto cleanup;
+    }
+    if (!prepare_stream_signals(&guard)) {
+        fputs("could not prepare macOS object snapshot signals\n", stderr);
+        goto cleanup;
+    }
+    child = fork();
+    if (child < 0) {
+        fputs("could not start macOS object compilation\n", stderr);
+        goto cleanup;
+    }
+    if (!child) {
+        if (setpgid(0, 0) || sigprocmask(SIG_SETMASK, &guard.previous_mask, NULL) ||
+            !reset_child_signals() || close(read_fd) ||
+            (write_fd != STDOUT_FILENO && dup2(write_fd, STDOUT_FILENO) < 0) ||
+            fcntl(STDOUT_FILENO, F_SETFD, 0) ||
+            (write_fd != STDOUT_FILENO && close(write_fd)))
+            _exit(125);
+        execvp(backend, arguments);
+        _exit(127);
+    }
+    if (setpgid(child, child) && errno != EACCES && errno != ESRCH) {
+        fputs("could not isolate macOS object compiler\n", stderr);
+        goto cleanup;
+    }
+    grouped = 1;
+    if (sigprocmask(SIG_SETMASK, &guard.previous_mask, NULL)) {
+        fputs("could not resume macOS object snapshot signals\n", stderr);
+        goto cleanup;
+    }
+    guard.masked = 0;
+    if (!close_stream_fd(&write_fd)) {
+        fputs("could not close macOS object snapshot pipe\n", stderr);
+        goto cleanup;
+    }
+    int flags = fcntl(read_fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(read_fd, F_SETFL, flags | O_NONBLOCK)) {
+        fputs("could not read macOS object snapshot\n", stderr);
+        goto cleanup;
+    }
+    for (;;) {
+        unsigned char buffer[65536];
+        if (stream_interrupted)
+            goto cleanup;
+        ssize_t bytes = read(read_fd, buffer, sizeof(buffer));
+        if (bytes > 0) {
+            size_t needed = (size_t)bytes;
+            if (needed > SIZE_MAX - length) {
+                fputs("macOS object snapshot is too large\n", stderr);
+                goto cleanup;
+            }
+            needed += length;
+            if (needed > capacity) {
+                size_t next = capacity ? capacity : sizeof(buffer);
+                while (next < needed) {
+                    if (next > SIZE_MAX / 2) {
+                        next = needed;
+                        break;
+                    }
+                    next *= 2;
+                }
+                unsigned char *grown = realloc(output, next);
+                if (!grown) {
+                    fputs("could not allocate macOS object snapshot\n", stderr);
+                    goto cleanup;
+                }
+                output = grown;
+                capacity = next;
+            }
+            memcpy(output + length, buffer, (size_t)bytes);
+            length = needed;
+        } else if (!bytes) {
+            break;
+        } else if (errno == EINTR) {
+            continue;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            struct timespec delay = {0, 10000000};
+            if (nanosleep(&delay, NULL) && errno != EINTR) {
+                fputs("could not wait for macOS object snapshot\n", stderr);
+                goto cleanup;
+            }
+        } else {
+            fputs("could not read macOS object snapshot\n", stderr);
+            goto cleanup;
+        }
+    }
+    if (!close_stream_fd(&read_fd)) {
+        fputs("could not close macOS object snapshot pipe\n", stderr);
+        goto cleanup;
+    }
+    if (!wait_stream_child(child, &status, 1)) {
+        if (errno == ECHILD)
+            child = -1;
+        if (!stream_interrupted)
+            fputs("could not wait for macOS object compiler\n", stderr);
+        goto cleanup;
+    }
+    child = -1;
+    if (stream_interrupted)
+        goto cleanup;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) || !length) {
+        fputs("macOS object compiler did not produce an object snapshot\n", stderr);
+        goto cleanup;
+    }
+    ok = 1;
+cleanup:
+    if (!block_stream_signals(&guard))
+        ok = 0;
+    if (child > 0 && kill(grouped ? -child : child, SIGKILL) && errno != ESRCH)
+        fputs("could not stop macOS object compiler\n", stderr);
+    int read_closed = close_stream_fd(&read_fd);
+    int write_closed = close_stream_fd(&write_fd);
+    if (!read_closed || !write_closed) {
+        fputs("could not close macOS object snapshot pipe\n", stderr);
         ok = 0;
     }
-    if (interrupted) {
-        if (raise(interrupted))
-            fputs("could not propagate macOS archive streaming signal\n", stderr);
+    if (child > 0 && !wait_stream_child(child, &status, 0)) {
+        fputs("could not reap macOS object compiler\n", stderr);
         ok = 0;
+    }
+    if (!finish_stream_signals(&guard))
+        ok = 0;
+    if (ok) {
+        *result = output;
+        *result_size = length;
+    } else {
+        free(output);
     }
     return ok;
 }

@@ -39,6 +39,7 @@ def main():
         header, source, generated = headers / "api.h", project / "program.vo4", root / "program.c"
         executable = source.with_suffix("")
         env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
+        env.pop("VO4_TEST_FAKE_COMPILER", None)
 
         def run(*command, status=0, contains=None, environment=env):
             result = subprocess.run([str(x) for x in command], cwd=root, env=environment,
@@ -49,6 +50,31 @@ def main():
             if list(tmp.iterdir()):
                 raise RuntimeError(f"Header validation left temporary files: {list(tmp.iterdir())}")
             return result
+
+        def check_interrupted(command, ready, signum, label):
+            process = subprocess.Popen([str(value) for value in command], cwd=root, env=env,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                if not ready.exists():
+                    raise RuntimeError(f"{label} backend did not start")
+                backend_pid = int(ready.read_text(encoding="utf-8").strip())
+                process.send_signal(signum)
+                stdout, stderr = process.communicate(timeout=10)
+                if process.returncode:
+                    raise RuntimeError(f"Interrupted {label} leaked resources\n{stdout}{stderr}")
+                try:
+                    os.kill(backend_pid, 0)
+                except ProcessLookupError:
+                    pass
+                else:
+                    raise RuntimeError(f"Interrupted {label} left its backend running")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
 
         driver = ROOT / "compiler" / "src" / "driver"
         probe = root / "header-object-probe"
@@ -186,6 +212,42 @@ def main():
         run(clang, "-c", extra_source, "-o", extra_object)
         input_archive, output_archive = root / "witness-input.a", root / "witness-output.a"
         run("ar", "rcs", input_archive, witness_object, extra_object)
+        for path in (witness_object, input_archive):
+            run(witness_probe, "--check-names", path, host_cpu, "vo4_available_0", "vo4_available_1")
+            for names in (("native_value",), ("helper",), ("vo4_available_0", "vo4_available_0")):
+                run(witness_probe, "--check-names", path, host_cpu, *names, status=1)
+        for name in ("vo4_hidden", "vo4_blocked"):
+            run(witness_probe, "--check-names", input_archive, host_cpu, name, status=1)
+        run(witness_probe, "--check-names", witness_object,
+            "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c", "vo4_available_0", status=1)
+        snapshot_probe = root / "compile-snapshot-probe"
+        run(cc, "-std=c99", "-I", driver, "-o", snapshot_probe,
+            ROOT / "tests" / "fixtures" / "macos_compile_snapshot_probe.c",
+            driver / "native" / "macho64" / "native_macho_archive.c",
+            driver / "common" / "native_symbols.c")
+        snapshot_source, snapshot_main = root / "snapshot-source.c", root / "snapshot-main.c"
+        snapshot_source.write_text(
+            "const char snapshot_filler[1048576] = {1}; int native_value(void) { return 42; }\n",
+            encoding="utf-8")
+        snapshot_main.write_text(
+            "int native_value(void); int test(void) { return native_value(); }\n", encoding="utf-8")
+        snapshot_library = root / "snapshot.dylib"
+        snapshot_linker = f"-fuse-ld={args.lld.absolute()}" if args.lld else "unused"
+        snapshot_args = (snapshot_probe, clang, snapshot_source, snapshot_main, snapshot_linker, snapshot_library)
+        succeeded, attempts = map(int, run(*snapshot_args, "measure").stdout.split())
+        if not succeeded or attempts < 2:
+            raise RuntimeError("Object snapshot allocation probe did not exercise growth")
+        for mode in ("empty", "partial", "missing", "pipe1", "fork1", "fcntl1", "fcntl2",
+                     "fcntl3", "fcntl4", "read1", *(f"alloc{i}" for i in range(1, attempts + 1))):
+            run(*snapshot_args, mode)
+        for mode, signum in (("interrupt", signal.SIGINT), ("interrupt-term", signal.SIGTERM)):
+            ready = root / f"snapshot-backend-ready-{mode}"
+            check_interrupted((snapshot_probe, clang, ready, snapshot_main, snapshot_linker, snapshot_library, mode),
+                              ready, signum, "object snapshot")
+        if args.lld:
+            run(*snapshot_args, "link")
+            if ctypes.CDLL(str(snapshot_library)).test() != 42:
+                raise RuntimeError("Streamed compiled object returned an incorrect result")
         archive_arguments = ("native_value", "vo4_archive_0", "other_value", "vo4_archive_1",
                              "third_value", "vo4_archive_2")
         run(witness_probe, "--archive", input_archive, output_archive, host_cpu, *archive_arguments)
@@ -202,6 +264,65 @@ def main():
                 ctypes.cast(getattr(linked_archive, alias), ctypes.c_void_p).value
                 for provider, alias in zip(archive_arguments[::2], archive_arguments[1::2])):
             raise RuntimeError("Rewritten archive lost a provider, witness, or relocation")
+        local_object, local_twice = root / "local-witness.o", root / "local-witness-twice.o"
+        run(witness_probe, "--local-object", witness_object, local_object,
+            "native_value", "vo4_local_0", host_cpu)
+        run(witness_probe, "--local-object", local_object, local_twice,
+            "other_value", "vo4_local_1", host_cpu)
+        local_object_archive = root / "local-witness-object.a"
+        run("ar", "rcs", local_object_archive, local_twice)
+        local_main = root / "local-witness-main.c"
+        local_main.write_text(
+            "int native_value(void); int other_value(void); int helper(void) { return 35; }\n"
+            "int test(void) { return native_value() + other_value(); }\n", encoding="utf-8")
+        local_object_library = root / "local-witness-object.dylib"
+        run(clang, "-dynamiclib", local_main, local_object_archive,
+            "-Wl,-u,_native_value", "-Wl,-u,_other_value", "-o", local_object_library)
+        if ctypes.CDLL(str(local_object_library)).test() != 83:
+            raise RuntimeError("Local witness marking changed object relocations")
+        run(witness_probe, "--verify-local-image", local_object_library, host_cpu, "library",
+            "native_value", "vo4_local_0", "other_value", "vo4_local_1")
+        local_archive, local_library = root / "local-witness-archive.a", root / "local-witness-archive.dylib"
+        local_arguments = ("native_value", "vo4_local_0", "other_value", "vo4_local_1",
+                           "third_value", "vo4_local_2")
+        run(witness_probe, "--local-archive", input_archive, local_archive, host_cpu, *local_arguments)
+        run(witness_probe, "--check-names", local_archive, host_cpu, "vo4_local_0", status=1)
+        run(clang, "-dynamiclib", witness_main, local_archive, "-Wl,-dead_strip",
+            "-Wl,-u,_native_value", "-Wl,-u,_other_value", "-Wl,-u,_third_value", "-o", local_library)
+        if ctypes.CDLL(str(local_library)).test() != 126:
+            raise RuntimeError("Local witness archive changed provider calls")
+        run(witness_probe, "--verify-local-image", local_library, host_cpu, "library", *local_arguments)
+        competing_source, competing_library = root / "local-competing.c", root / "local-competing.dylib"
+        competing_source.write_text(
+            "int native_value(void) { return 9; } int test(void) { return native_value(); }\n",
+            encoding="utf-8")
+        run(clang, "-dynamiclib", competing_source, local_archive, "-Wl,-u,_native_value",
+            "-o", competing_library)
+        run(witness_probe, "--verify-local-image", competing_library, host_cpu, "library",
+            "native_value", "vo4_local_0", status=1)
+        collision_source, collision_object = root / "local-collision.s", root / "local-collision.o"
+        collision_source.write_text(
+            ".text\n.globl _collision_function\n_collision_function:\n_vo4_local_0:\n ret\n",
+            encoding="utf-8")
+        run(clang, "-c", collision_source, "-o", collision_object)
+        collision_library = root / "local-collision.dylib"
+        run(clang, "-dynamiclib", witness_main, local_archive, collision_object,
+            "-Wl,-u,_native_value", "-Wl,-u,_other_value", "-Wl,-u,_third_value", "-o", collision_library)
+        run(witness_probe, "--verify-local-image", collision_library, host_cpu, "library",
+            *local_arguments, status=1)
+        stripped_library = root / "local-stripped.dylib"
+        run(clang, "-dynamiclib", witness_main, local_archive, "-Wl,-x",
+            "-Wl,-u,_native_value", "-Wl,-u,_other_value", "-Wl,-u,_third_value", "-o", stripped_library)
+        run(witness_probe, "--verify-local-image", stripped_library, host_cpu, "library",
+            *local_arguments, status=1)
+        rejected_local = root / "local-rejected.a"
+        rejected_local.write_bytes(b"preserved")
+        run(witness_probe, "--local-archive", input_archive, rejected_local, host_cpu,
+            "native_value", "vo4_hidden", status=1)
+        if rejected_local.read_bytes() != b"preserved":
+            raise RuntimeError("Rejected local witness archive changed existing output")
+        run(witness_probe, "--verify-local-image", archive_library, host_cpu, "library",
+            *archive_arguments, status=1)
         verify_arguments = (witness_probe, "--verify-image", archive_library, host_cpu, "library")
         run(*verify_arguments, *archive_arguments)
         run(*verify_arguments, "native_value", "vo4_archive_1", status=1)
@@ -212,6 +333,11 @@ def main():
             *archive_arguments, status=1)
         export_list = root / "witness-exports.txt"
         export_list.write_text("_test\n", encoding="utf-8")
+        local_hidden_library = root / "local-witness-hidden.dylib"
+        run(clang, "-dynamiclib", witness_main, local_archive, "-Wl,-u,_native_value",
+            "-Wl,-u,_other_value", "-Wl,-u,_third_value",
+            "-Wl,-exported_symbols_list," + str(export_list), "-o", local_hidden_library)
+        run(witness_probe, "--verify-local-image", local_hidden_library, host_cpu, "library", *local_arguments)
         hidden_library = root / "witness-hidden.dylib"
         run(clang, "-dynamiclib", witness_main, output_archive, "-Wl,-u,_vo4_archive_0",
             "-Wl,-u,_vo4_archive_1", "-Wl,-u,_vo4_archive_2",
@@ -302,38 +428,32 @@ def main():
         run(stream_probe, clang, "unused", "unused", tiny_stream, empty_stream, stream_library, "partial")
         for mode, signum in (("interrupt", signal.SIGINT), ("interrupt-term", signal.SIGTERM)):
             ready = root / f"stream-backend-ready-{mode}"
-            interrupted = subprocess.Popen(
-                [str(stream_probe), str(clang), "unused", str(ready), *map(str, stream_inputs),
-                 str(stream_library), mode],
-                cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            try:
-                deadline = time.monotonic() + 10
-                while not ready.exists() and interrupted.poll() is None and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                if not ready.exists():
-                    raise RuntimeError("Archive streaming backend did not start")
-                backend_pid = int(ready.read_text(encoding="utf-8").strip())
-                interrupted.send_signal(signum)
-                stdout, stderr = interrupted.communicate(timeout=10)
-                if interrupted.returncode:
-                    raise RuntimeError(f"Interrupted archive streaming leaked resources\n{stdout}{stderr}")
-                try:
-                    os.kill(backend_pid, 0)
-                except ProcessLookupError:
-                    pass
-                else:
-                    raise RuntimeError("Interrupted archive streaming left its backend running")
-            finally:
-                if interrupted.poll() is None:
-                    interrupted.kill()
-                    interrupted.communicate()
+            check_interrupted((stream_probe, clang, "unused", ready, *stream_inputs, stream_library, mode),
+                              ready, signum, "archive streaming")
         if args.lld:
-            streams = []
+            local_llvm_library = root / "local-witness-llvm.dylib"
+            run(clang, "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", witness_main, local_archive,
+                "-Wl,-dead_strip", "-Wl,-u,_native_value", "-Wl,-u,_other_value",
+                "-Wl,-u,_third_value", "-o", local_llvm_library)
+            if ctypes.CDLL(str(local_llvm_library)).test() != 126:
+                raise RuntimeError("LLVM local witness archive changed provider calls")
+            run(witness_probe, "--verify-local-image", local_llvm_library, host_cpu, "library", *local_arguments)
+            run(clang, "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", witness_main, local_archive,
+                "-Wl,-u,_native_value", "-Wl,-u,_other_value", "-Wl,-u,_third_value",
+                "-Wl,-exported_symbols_list," + str(export_list), "-o", local_llvm_library)
+            run(witness_probe, "--verify-local-image", local_llvm_library, host_cpu, "library", *local_arguments)
+            run(clang, "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", witness_main, local_archive,
+                collision_object, "-Wl,-u,_native_value", "-Wl,-u,_other_value",
+                "-Wl,-u,_third_value", "-o", local_llvm_library)
+            run(witness_probe, "--verify-local-image", local_llvm_library, host_cpu, "library",
+                *local_arguments, status=1)
+            streams, local_streams = [], []
             for i in range(2):
                 stream_source = root / f"stream-{i}.c"
                 stream_object = root / f"stream-{i}.o"
                 stream_archive = root / f"stream-{i}.a"
                 stream_marked = root / f"stream-{i}-marked.a"
+                stream_local = root / f"stream-{i}-local.a"
                 stream_source.write_text(
                     f"const char filler_{i}[1048576] = {{1}};\n"
                     f"int stream_value_{i}(void) {{ return {i + 20}; }}\n", encoding="utf-8")
@@ -341,7 +461,10 @@ def main():
                 run("ar", "rcs", stream_archive, stream_object)
                 run(witness_probe, "--archive", stream_archive, stream_marked, host_cpu,
                     f"stream_value_{i}", f"vo4_stream_{i}")
+                run(witness_probe, "--local-archive", stream_archive, stream_local, host_cpu,
+                    f"stream_value_{i}", f"vo4_stream_{i}")
                 streams.append(stream_marked)
+                local_streams.append(stream_local)
             stream_main = root / "stream-main.c"
             stream_main.write_text(
                 "int stream_value_0(void); int stream_value_1(void);\n"
@@ -355,6 +478,13 @@ def main():
                     for i in range(2)):
                 raise RuntimeError("LLVM streamed archives lost a provider or witness")
             run(witness_probe, "--verify-image", stream_library, host_cpu, "library",
+                "stream_value_0", "vo4_stream_0", "stream_value_1", "vo4_stream_1")
+            local_stream_library = root / "stream-local.dylib"
+            run(stream_probe, clang, f"-fuse-ld={args.lld.absolute()}", stream_main,
+                *local_streams, local_stream_library, "local")
+            if ctypes.CDLL(str(local_stream_library)).test() != 41:
+                raise RuntimeError("LLVM streamed local witness archives changed provider calls")
+            run(witness_probe, "--verify-local-image", local_stream_library, host_cpu, "library",
                 "stream_value_0", "vo4_stream_0", "stream_value_1", "vo4_stream_1")
             other_arch = "x86_64" if host_cpu == "0x0100000c" else "arm64"
             other_cpu = "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c"
@@ -375,10 +505,18 @@ def main():
                 "other_provider", "vo4_other_witness")
             run(witness_probe, "--verify-image", other_image, host_cpu, "library",
                 "other_provider", "vo4_other_witness", status=1)
+            run(witness_probe, "--local-archive", other_archive, other_marked, other_cpu,
+                "other_provider", "vo4_other_local")
+            run(clang, "-target", f"{other_arch}-apple-macos11", "-dynamiclib",
+                f"-fuse-ld={args.lld.absolute()}", other_marked, "-Wl,-u,_other_provider",
+                "-o", other_image)
+            run(witness_probe, "--verify-local-image", other_image, other_cpu, "library",
+                "other_provider", "vo4_other_local")
         preserved_archive = root / "preserved-witness.a"
         preserved_archive.write_bytes(b"preserved")
         broken_archive = root / "broken-witness.a"
         broken_archive.write_bytes(input_archive.read_bytes()[:-1])
+        run(witness_probe, "--check-names", broken_archive, host_cpu, "vo4_available_0", status=1)
         for path, names in (
                 (broken_archive, archive_arguments),
                 (input_archive, ("missing", "vo4_archive_0")),
@@ -671,7 +809,8 @@ def main():
                     int, run(library_probe, providers[0], 0, stage, failure).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Library staging failure {failure} was not propagated")
-        for stage, input_path in ((2, witness_object), (3, input_archive), (4, archive_library)):
+        for stage, input_path in ((2, witness_object), (3, input_archive), (4, archive_library),
+                                  (5, witness_object), (6, input_archive), (7, local_library)):
             succeeded, attempts, _ = map(int, run(library_probe, input_path, 0, stage, 0).stdout.split())
             if not succeeded or attempts < 2:
                 raise RuntimeError("Witness allocation probe did not exercise successful marking")
@@ -680,6 +819,13 @@ def main():
                     int, run(library_probe, input_path, failure, stage, 0).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Witness allocation failure {failure} was not propagated")
+        succeeded, attempts, _ = map(int, run(library_probe, input_archive, 0, 8, 0).stdout.split())
+        if not succeeded or attempts < 1:
+            raise RuntimeError("Witness name check did not exercise archive allocation")
+        for failure in range(1, attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, input_archive, failure, 8, 0).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Witness name allocation failure {failure} was not propagated")
         succeeded, attempts, os_attempts = map(int, run(library_probe, archive, 0, 0, 0).stdout.split())
         if not succeeded or not attempts:
             raise RuntimeError("Archive allocation probe did not exercise successful validation")

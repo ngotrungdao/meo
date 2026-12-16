@@ -9,8 +9,10 @@ typedef struct {
     size_t argument;
 } MacNativeStream;
 
-/* Use only in the single-threaded compiler; this temporarily replaces signal handlers. */
+/* Use these only in the single-threaded compiler; they temporarily replace signal handlers. */
 int vo4_macos_stream_link(const char *backend, char **arguments,
                           const MacNativeStream *streams, size_t count);
+int vo4_macos_compile_memory(const char *backend, char **arguments,
+                             unsigned char **result, size_t *result_size);
 
 #endif

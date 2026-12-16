@@ -276,9 +276,9 @@ static int object_range(MacObjectRange *ranges, size_t *count, size_t capacity,
     return 1;
 }
 
-int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,
-                                     const char *provider, const char *witness,
-                                     unsigned char **result, size_t *result_size) {
+static int mark_witness_object(const unsigned char *data, size_t size, unsigned cpu,
+                               const char *provider, const char *witness, int local,
+                               unsigned char **result, size_t *result_size) {
     MacObjectRange ranges[514], relocations[255];
     size_t range_count = 0, relocation_count = 0, section_count = 0;
     size_t symtab = 0, dysymtab = 0, platform = 0;
@@ -405,6 +405,7 @@ int native_mark_macho_witness_object(const unsigned char *data, size_t size, uns
     }
     if (target == SIZE_MAX)
         goto cleanup;
+    uint32_t insertion = local ? external : undefined;
     for (size_t i = 0; i < relocation_count; ++i) {
         for (size_t j = 0; j < relocations[i].size; j += 8) {
             const unsigned char *entry = data + relocations[i].offset + j;
@@ -424,17 +425,19 @@ int native_mark_macho_witness_object(const unsigned char *data, size_t size, uns
         for (size_t j = 0; j < relocations[i].size; j += 8) {
             unsigned char *entry = output + relocations[i].offset + j + 4;
             uint32_t info = native_u32(entry), index = info & 0xffffffu;
-            if ((info & 0x08000000u) && index >= undefined)
+            if ((info & 0x08000000u) && index >= insertion)
                 object_put_u32(entry, (info & 0xff000000u) | (index + 1));
         }
     }
     unsigned char *new_symbols = output + aligned;
-    memcpy(new_symbols, data + symoff, (size_t)undefined * 16);
-    unsigned char *alias = new_symbols + (size_t)undefined * 16;
+    memcpy(new_symbols, data + symoff, (size_t)insertion * 16);
+    unsigned char *alias = new_symbols + (size_t)insertion * 16;
     memcpy(alias, data + symoff + target * 16, 16);
     object_put_u32(alias, strsize);
+    if (local)
+        alias[4] &= (unsigned char)~1u;
     alias[7] |= 0x02;
-    memcpy(alias + 16, data + symoff + (size_t)undefined * 16, (size_t)nundefined * 16);
+    memcpy(alias + 16, data + symoff + (size_t)insertion * 16, (size_t)(nsyms - insertion) * 16);
     size_t new_strings = aligned + ((size_t)nsyms + 1) * 16;
     memcpy(output + new_strings, data + stroff, strsize);
     output[new_strings + strsize] = '_';
@@ -443,7 +446,12 @@ int native_mark_macho_witness_object(const unsigned char *data, size_t size, uns
     object_put_u32(output + symtab + 12, nsyms + 1);
     object_put_u32(output + symtab + 16, (uint32_t)new_strings);
     object_put_u32(output + symtab + 20, strsize + (uint32_t)witness_length + 2);
-    object_put_u32(output + dysymtab + 20, definitions + 1);
+    if (local) {
+        object_put_u32(output + dysymtab + 12, locals + 1);
+        object_put_u32(output + dysymtab + 16, external + 1);
+    } else {
+        object_put_u32(output + dysymtab + 20, definitions + 1);
+    }
     object_put_u32(output + dysymtab + 24, undefined + 1);
     *result = output;
     *result_size = (size_t)total;
@@ -453,6 +461,18 @@ cleanup:
     free(output);
     free(provider_name);
     return ok;
+}
+
+int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,
+                                     const char *provider, const char *witness,
+                                     unsigned char **result, size_t *result_size) {
+    return mark_witness_object(data, size, cpu, provider, witness, 0, result, result_size);
+}
+
+int native_mark_macho_local_witness_object(const unsigned char *data, size_t size, unsigned cpu,
+                                           const char *provider, const char *witness,
+                                           unsigned char **result, size_t *result_size) {
+    return mark_witness_object(data, size, cpu, provider, witness, 1, result, result_size);
 }
 
 static size_t archive_member_number(const MacArchive *archive, uint32_t offset) {
@@ -497,6 +517,41 @@ static int archive_witness_names_available(const unsigned char *data, const MacA
     return 1;
 }
 
+int native_macho_witness_names_available(const unsigned char *data, size_t size, unsigned cpu,
+                                         const char *const *witnesses, size_t witness_count) {
+    MacArchive archive = {0};
+    MacArchiveMember object = {0, 0, size};
+    int is_archive = data && size >= 8 && !memcmp(data, "!<arch>\n", 8);
+    int ok = 0;
+    if (!data || !witnesses || !witness_count || (cpu != 0x0100000cu && cpu != 0x01000007u))
+        return 0;
+    for (size_t i = 0; i < witness_count; ++i) {
+        if (!witness_identifier(witnesses[i]))
+            return 0;
+        for (size_t j = 0; j < i; ++j)
+            if (!strcmp(witnesses[i], witnesses[j]))
+                return 0;
+    }
+    if (is_archive) {
+        if (!parse_archive(data, size, &archive))
+            return 0;
+    } else {
+        archive.members = &object;
+        archive.count = 1;
+    }
+    for (size_t i = 0; i < archive.count; ++i) {
+        const MacArchiveMember *member = &archive.members[i];
+        if (!inspect_archive_object(data + member->offset, member->size, cpu, member->header,
+                                    archive.entries, archive.entry_count, archive.strings, NULL))
+            goto cleanup;
+    }
+    ok = archive_witness_names_available(data, &archive, witnesses, witness_count);
+cleanup:
+    if (is_archive)
+        free(archive.members);
+    return ok;
+}
+
 static int archive_write_size(unsigned char *header, size_t size) {
     char field[32];
     int length = snprintf(field, sizeof(field), "%zu", size);
@@ -517,9 +572,9 @@ static int archive_write_name_size(unsigned char *header, size_t size) {
     return 1;
 }
 
-int native_mark_macho_witness_archive(const unsigned char *data, size_t size, unsigned cpu,
-                                      NativeSymbol *symbols, const char *const *witnesses,
-                                      size_t witness_count, unsigned char **result, size_t *result_size) {
+static int mark_witness_archive(const unsigned char *data, size_t size, unsigned cpu,
+                                NativeSymbol *symbols, const char *const *witnesses,
+                                size_t witness_count, int local, unsigned char **result, size_t *result_size) {
     MacArchive archive = {0};
     unsigned char **marked = NULL, *output = NULL;
     size_t *sizes = NULL, *offsets = NULL, *names = NULL, *owners = NULL;
@@ -585,8 +640,8 @@ int native_mark_macho_witness_archive(const unsigned char *data, size_t size, un
             unsigned char *next = NULL;
             size_t next_size = 0;
             const unsigned char *current = marked[i] ? marked[i] : data + member->offset;
-            if (!native_mark_macho_witness_object(current, sizes[i], cpu, providers[j]->name,
-                                                  witnesses[j], &next, &next_size))
+            if (!mark_witness_object(current, sizes[i], cpu, providers[j]->name,
+                                     witnesses[j], local, &next, &next_size))
                 goto cleanup;
             free(marked[i]);
             marked[i] = next;
@@ -598,13 +653,15 @@ int native_mark_macho_witness_archive(const unsigned char *data, size_t size, un
     for (size_t i = 0; i < witness_count; ++i) {
         if (owners[i] == SIZE_MAX)
             goto cleanup;
-        size_t length = strlen(witnesses[i]);
-        if (length > UINT32_MAX - 5 || string_size > UINT32_MAX - 5 - length)
-            goto cleanup;
-        string_size += length + 2;
+        if (!local) {
+            size_t length = strlen(witnesses[i]);
+            if (length > UINT32_MAX - 5 || string_size > UINT32_MAX - 5 - length)
+                goto cleanup;
+            string_size += length + 2;
+        }
     }
     string_size = (string_size + 3) & ~(uint64_t)3;
-    uint64_t count = (uint64_t)archive.entry_count + witness_count;
+    uint64_t count = (uint64_t)archive.entry_count + (local ? 0 : witness_count);
     if (count > UINT32_MAX / 8)
         goto cleanup;
     uint64_t table_size = 8 + count * 8 + string_size;
@@ -650,7 +707,7 @@ int native_mark_macho_witness_archive(const unsigned char *data, size_t size, un
     object_put_u32(strings - 4, (uint32_t)string_size);
     memcpy(strings, archive.strings, archive.string_size);
     size_t string_offset = archive.string_size;
-    for (size_t i = 0; i < witness_count; ++i) {
+    for (size_t i = 0; !local && i < witness_count; ++i) {
         size_t index = archive.entry_count + i, length = strlen(witnesses[i]);
         object_put_u32(table + 4 + index * 8, (uint32_t)string_offset);
         object_put_u32(table + 8 + index * 8, (uint32_t)offsets[owners[i]]);
@@ -696,14 +753,26 @@ cleanup:
     return ok;
 }
 
+int native_mark_macho_witness_archive(const unsigned char *data, size_t size, unsigned cpu,
+                                      NativeSymbol *symbols, const char *const *witnesses,
+                                      size_t witness_count, unsigned char **result, size_t *result_size) {
+    return mark_witness_archive(data, size, cpu, symbols, witnesses, witness_count, 0, result, result_size);
+}
+
+int native_mark_macho_local_witness_archive(const unsigned char *data, size_t size, unsigned cpu,
+                                            NativeSymbol *symbols, const char *const *witnesses,
+                                            size_t witness_count, unsigned char **result, size_t *result_size) {
+    return mark_witness_archive(data, size, cpu, symbols, witnesses, witness_count, 1, result, result_size);
+}
+
 typedef struct {
     uint64_t address[2];
     unsigned section[2], seen[2];
 } MacImageWitness;
 
-int native_verify_macho_witness_image(const unsigned char *data, size_t size, unsigned cpu, int library,
-                                      NativeSymbol *symbols, const char *const *witnesses,
-                                      size_t witness_count) {
+static int verify_witness_image(const unsigned char *data, size_t size, unsigned cpu, int library,
+                                NativeSymbol *symbols, const char *const *witnesses,
+                                size_t witness_count, int local) {
     MacObjectSection sections[256] = {{0}};
     MacImageWitness *found = NULL;
     NativeSymbol **providers = NULL;
@@ -821,7 +890,8 @@ int native_verify_macho_witness_image(const unsigned char *data, size_t size, un
                 continue;
             unsigned type = entry[4], section = entry[5];
             uint64_t address = native_u64(entry + 8);
-            if ((type & 0xeeu) != 0x0eu || (native_u16(entry + 6) & 0x80u) ||
+            if ((type & 0xeeu) != 0x0eu || (local && which == 1 && type != 0x0eu) ||
+                (native_u16(entry + 6) & 0x80u) ||
                 !section || section > section_count || !sections[section].executable ||
                 address < sections[section].address ||
                 address - sections[section].address >= sections[section].size || found[j].seen[which]++)
@@ -840,4 +910,16 @@ cleanup:
     free(providers);
     free(found);
     return ok;
+}
+
+int native_verify_macho_witness_image(const unsigned char *data, size_t size, unsigned cpu, int library,
+                                      NativeSymbol *symbols, const char *const *witnesses,
+                                      size_t witness_count) {
+    return verify_witness_image(data, size, cpu, library, symbols, witnesses, witness_count, 0);
+}
+
+int native_verify_macho_local_witness_image(const unsigned char *data, size_t size, unsigned cpu, int library,
+                                            NativeSymbol *symbols, const char *const *witnesses,
+                                            size_t witness_count) {
+    return verify_witness_image(data, size, cpu, library, symbols, witnesses, witness_count, 1);
 }
