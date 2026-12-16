@@ -4,6 +4,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -28,7 +29,7 @@ CASES = (
 )
 
 
-def check_clang_staging(root, repository, clang, sysroot):
+def check_clang_staging(root, repository, clang, sysroot, tcc):
     driver = repository / "compiler" / "src" / "driver"
     probe = root / "clang-staging-probe.exe"
     flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
@@ -56,10 +57,9 @@ def check_clang_staging(root, repository, clang, sysroot):
         raise RuntimeError(f"Private staging allocation failure cleanup failed: {text}")
     backend_probe = root / "clang-backend-allocation-probe.exe"
     status, text = run_command(
-        [clang, *flags, "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", backend_probe,
+        [clang, *flags, "-municode", "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", backend_probe,
          repository / "tests" / "fixtures" / "windows_clang_backend_allocation_probe.c",
-         driver / "toolchain" / "clang_windows.c", driver / "native" / "pe-x64" / "native_pe.c",
-         driver / "native" / "archive" / "native_archive.c", driver / "common" / "native_symbols.c",
+         driver / "toolchain" / "clang_windows.c", driver / "native" / "archive" / "native_archive.c",
          "-ladvapi32", "-lntdll"], root, clang_env)
     if status:
         raise RuntimeError(f"Could not build Clang backend allocation probe: {text}")
@@ -68,6 +68,74 @@ def check_clang_staging(root, repository, clang, sysroot):
     status, text = run_command([backend_probe], root, backend_env)
     if status or "PASS Clang executable backend" not in text or list(parent.iterdir()):
         raise RuntimeError(f"Clang backend allocation failure cleanup failed: {text}")
+    sys.path.insert(0, str(repository / "scripts"))
+    from compiler_sources import sources
+    from library_package_tests import pe_exports
+
+    compiler_probe = root / "library-compiler-probe.exe"
+    includes = [repository / "compiler" / "include", repository / "compiler" / "src",
+                repository / "compiler" / "runtime"]
+    units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
+    status, text = run_command(
+        [tcc, "-std=c99", *(value for path in includes for value in ("-I", path)),
+         "-o", compiler_probe, repository / "tests" / "fixtures" / "c_library_compiler_probe.c",
+         repository / "compiler" / "src" / "compiler.c", *units], root)
+    if status:
+        raise RuntimeError(f"Could not build library compiler probe: {text}")
+    generated, header = root / "library.c", root / "generated.h"
+    status, text = run_command(
+        [compiler_probe, repository / "tests" / "fixtures" / "c_exports.vo4", generated, header,
+         root / "declarations.c", root / "symbols.txt"], root)
+    if status:
+        raise RuntimeError(f"Could not generate Vo4 library C: {text}")
+    library = root / "library.dll"
+    status, text = run_command([backend_probe, generated, header, library], root, backend_env)
+    if status:
+        raise RuntimeError(f"Clang could not build generated Vo4 library: {text}")
+    expected = set(re.findall(r"^(?:vo4_status|uint32_t) (vo4_p[A-Za-z0-9_]+)\(",
+                              header.read_text(encoding="utf-8"), re.MULTILINE))
+    if not expected or pe_exports(library) != expected:
+        raise RuntimeError("Clang library exports differ from its generated header")
+    for fixture in ("c_export_consumer.c", "c_export_threads_consumer.c"):
+        consumer = root / (fixture + ".exe")
+        status, text = run_command([tcc, "-std=c99", "-o", consumer,
+                                    repository / "tests" / "fixtures" / fixture], root)
+        if status:
+            raise RuntimeError(f"Could not build C library consumer: {text}")
+        status, text = run_command([consumer, library], root)
+        if status or "PASS C consumer:" not in text:
+            raise RuntimeError(f"Clang library consumer failed: {text}")
+    linked = root / "linked-library-consumer.exe"
+    for linker in ([tcc, "-std=c99"], [clang, *flags, "-std=c99"]):
+        status, text = run_command(
+            [*linker, "-I", root, "-o", linked,
+             repository / "tests" / "fixtures" / "c_export_link_consumer.c", library], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link Clang library consumer: {text}")
+        status, text = run_command([linked], root)
+        if status:
+            raise RuntimeError(f"Linked Clang library consumer failed: {text}")
+    unicode_library = root / "m\u00e8o.dll"
+    status, text = run_command([backend_probe, generated, header, unicode_library], root, backend_env)
+    if status:
+        raise RuntimeError(f"Clang could not build Unicode-named library: {text}")
+    status, text = run_command([backend_probe, "--check-library", unicode_library], root, backend_env)
+    if status:
+        raise RuntimeError(f"Could not load Unicode-named library: {text}")
+    bad_header = root / "bad-library.h"
+    bad_header.write_text(header.read_text(encoding="utf-8") +
+                          "\nuint32_t vo4_p7_exports_missing(void);\n", encoding="utf-8")
+    rejected = root / "rejected.dll"
+    status, text = run_command([backend_probe, generated, bad_header, rejected], root, backend_env)
+    if not status or rejected.exists() or "could not verify Clang generated output" not in text:
+        raise RuntimeError(f"Clang accepted a library missing a header export: {text}")
+    bad_source = root / "bad-library.c"
+    bad_source.write_bytes(generated.read_bytes() +
+                           b"\n__declspec(dllexport) int unlisted(void) { return 1; }\n")
+    status, text = run_command([backend_probe, bad_source, header, rejected], root, backend_env)
+    if (not status or rejected.exists() or "could not verify Clang generated object" not in text or
+            list(parent.iterdir())):
+        raise RuntimeError(f"Clang accepted an unlisted export or left staging files: {text}")
     for leave_file in (False, True):
         if leave_file:
             stage_env["VO4_TEST_STAGE_PARENT"] = str(parent)
@@ -200,7 +268,7 @@ def main():
                     root, clang_env)
                 if status or "hostile-library-path" not in text:
                     raise RuntimeError(f"Clang LIBRARY_PATH isolation test is not effective: {text}")
-                check_clang_staging(root, repository, clang, args.sysroot.resolve())
+                check_clang_staging(root, repository, clang, args.sysroot.resolve(), tcc)
                 status, text = run_command([toolchain_probe, "--run-clang"], root, clang_env)
                 if status:
                     raise RuntimeError(f"Clang toolchain execution probe failed: {text}")

@@ -10,16 +10,13 @@
 #include "../../native/pe-x64/native_pe.h"
 #include "../../toolchain/clang_windows.h"
 
-static int copy_bytes(HANDLE input, HANDLE output) {
-    unsigned char buffer[8192];
-    DWORD read, written;
-    for (;;) {
-        if (!ReadFile(input, buffer, sizeof(buffer), &read, NULL))
+static int write_bytes(HANDLE output, const unsigned char *data, size_t size) {
+    size_t offset = 0;
+    while (offset < size) {
+        DWORD chunk = size - offset > 1048576 ? 1048576 : (DWORD)(size - offset), written;
+        if (!WriteFile(output, data + offset, chunk, &written, NULL) || written != chunk)
             return 0;
-        if (!read)
-            break;
-        if (!WriteFile(output, buffer, read, &written, NULL) || written != read)
-            return 0;
+        offset += written;
     }
     return FlushFileBuffers(output) != 0;
 }
@@ -66,12 +63,13 @@ static int remove_file(const wchar_t *path) {
     return 0;
 }
 
-static int build_executable(FILE *source, const wchar_t *destination, Vo4ClangStage *provided_stage) {
+static int build_output(FILE *source, FILE *header, const wchar_t *destination,
+                        Vo4ClangStage *provided_stage, const wchar_t *library_name) {
     enum { CAPACITY = 32768, BUFFER_COUNT = 11 };
     wchar_t *buffers = calloc((size_t)CAPACITY * BUFFER_COUNT, sizeof(*buffers));
     if (!source || (!destination && !provided_stage) || !buffers) {
         free(buffers);
-        fputs("could not prepare Clang executable build\n", stderr);
+        fputs("could not prepare Clang output build\n", stderr);
         return 0;
     }
     wchar_t *clang_path = buffers, *linker = buffers + CAPACITY, *sysroot = buffers + CAPACITY * 2;
@@ -79,8 +77,10 @@ static int build_executable(FILE *source, const wchar_t *destination, Vo4ClangSt
     wchar_t *object = buffers + CAPACITY * 5, *binary = buffers + CAPACITY * 6;
     wchar_t *publish = buffers + CAPACITY * 7, *directory = buffers + CAPACITY * 8;
     wchar_t *leaf = buffers + CAPACITY * 9, *target = buffers + CAPACITY * 10, *name;
+    int library = header != NULL;
     Vo4WindowsClang toolchain;
     Vo4ClangStage *stage = NULL, *destination_stage = provided_stage;
+    NativeSymbol *exports = NULL;
     HANDLE staged_input = INVALID_HANDLE_VALUE;
     HANDLE checked_file = INVALID_HANDLE_VALUE, published_file = INVALID_HANDLE_VALUE;
     unsigned char *data = NULL;
@@ -96,7 +96,8 @@ static int build_executable(FILE *source, const wchar_t *destination, Vo4ClangSt
         }
         *name = 0;
     }
-    if (!vo4_windows_clang_toolchain(&toolchain, clang_path, linker, sysroot, 32768) ||
+    if ((library && !native_read_library_exports(header, &exports)) ||
+        !vo4_windows_clang_toolchain(&toolchain, clang_path, linker, sysroot, 32768) ||
         !vo4_clang_stage_create(&stage) ||
         (!provided_stage && !vo4_clang_stage_create_in(directory, &destination_stage)))
         goto cleanup;
@@ -104,9 +105,10 @@ static int build_executable(FILE *source, const wchar_t *destination, Vo4ClangSt
     const wchar_t *publish_root = vo4_clang_stage_path(destination_stage);
     if (vo4_wide_format(input, 32768, L"%ls\\input.c", root) < 0 ||
         vo4_wide_format(object, 32768, L"%ls\\output.o", root) < 0 ||
-        vo4_wide_format(binary, 32768, L"%ls\\output.exe", root) < 0 ||
-        vo4_wide_format(publish, 32768, L"%ls\\candidate.exe", publish_root) < 0 ||
-        vo4_wide_format(target, 32768, provided_stage ? L"%ls\\output.exe" : L"%ls", publish_root) < 0) {
+        vo4_wide_format(binary, 32768, L"%ls\\%ls", root, library ? library_name : L"output.exe") < 0 ||
+        vo4_wide_format(publish, 32768, L"%ls\\candidate.tmp", publish_root) < 0 ||
+        (library ? vo4_wide_format(target, 32768, L"%ls\\%ls", publish_root, library_name) :
+         vo4_wide_format(target, 32768, provided_stage ? L"%ls\\output.exe" : L"%ls", publish_root)) < 0) {
         fputs("Clang staging path is too long\n", stderr);
         goto cleanup;
     }
@@ -129,13 +131,13 @@ static int build_executable(FILE *source, const wchar_t *destination, Vo4ClangSt
         fputs("could not snapshot generated C for Clang\n", stderr);
         goto cleanup;
     }
-    if (!vo4_windows_clang_generated_command(&toolchain, command, 32768, input, object, 0) ||
+    if (!vo4_windows_clang_generated_command(&toolchain, command, 32768, input, object, library) ||
         !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to compile generated C\n", stderr);
         goto cleanup;
     }
     if (!read_locked(object, &checked_file, &data, &size) ||
-        !native_inspect_coff_generated_object(data, size, NULL, NULL)) {
+        !native_inspect_coff_generated_object(data, size, NULL, exports)) {
         fputs("could not verify Clang generated object\n", stderr);
         goto cleanup;
     }
@@ -147,33 +149,31 @@ static int build_executable(FILE *source, const wchar_t *destination, Vo4ClangSt
         goto cleanup;
     }
     checked_file = INVALID_HANDLE_VALUE;
-    if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, NULL, NULL, 0, binary, 0) ||
+    if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, NULL, NULL, 0, binary, library) ||
         !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
-        fputs("Clang failed to link generated executable\n", stderr);
+        fputs("Clang failed to link generated output\n", stderr);
         goto cleanup;
     }
     if (!read_locked(binary, &checked_file, &data, &size) ||
-        !native_inspect_executable_imports(data, size, NULL, NULL)) {
-        fputs("could not verify Clang generated executable\n", stderr);
+        !native_inspect_executable_imports(data, size, NULL, NULL) ||
+        (library && !native_isolate_dll_exports(data, size, exports))) {
+        fputs("could not verify Clang generated output\n", stderr);
         goto cleanup;
     }
-    LARGE_INTEGER position;
-    position.QuadPart = 0;
     published_file = CreateFileW(publish, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_NEW,
                                  FILE_ATTRIBUTE_NORMAL, NULL);
-    if (published_file == INVALID_HANDLE_VALUE || !SetFilePointerEx(checked_file, position, NULL, FILE_BEGIN) ||
-        !copy_bytes(checked_file, published_file)) {
-        fputs("could not stage Clang executable for publication\n", stderr);
+    if (published_file == INVALID_HANDLE_VALUE || !write_bytes(published_file, data, size)) {
+        fputs("could not stage Clang output for publication\n", stderr);
         goto cleanup;
     }
     if (!CloseHandle(published_file)) {
         published_file = INVALID_HANDLE_VALUE;
-        fputs("could not close staged executable\n", stderr);
+        fputs("could not close staged Clang output\n", stderr);
         goto cleanup;
     }
     published_file = INVALID_HANDLE_VALUE;
     if (!MoveFileExW(publish, target, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        fprintf(stderr, "could not publish Clang executable (Windows error %lu)\n", GetLastError());
+        fprintf(stderr, "could not publish Clang output (Windows error %lu)\n", GetLastError());
         goto cleanup;
     }
     publish[0] = 0;
@@ -186,6 +186,7 @@ cleanup:
     if (published_file != INVALID_HANDLE_VALUE && !CloseHandle(published_file))
         ok = 0;
     free(data);
+    native_free_symbols(exports);
     if (!remove_file(input))
         ok = 0;
     if (!remove_file(object))
@@ -200,12 +201,12 @@ cleanup:
         ok = 0;
     free(buffers);
     if (!ok)
-        fputs("could not complete Clang executable build\n", stderr);
+        fputs("could not complete Clang output build\n", stderr);
     return ok;
 }
 
 int vo4_clang_build_executable(FILE *source, const wchar_t *destination) {
-    return build_executable(source, destination, NULL);
+    return build_output(source, NULL, destination, NULL, NULL);
 }
 
 int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination_stage) {
@@ -213,5 +214,21 @@ int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination
         fputs("missing private executable destination\n", stderr);
         return 0;
     }
-    return build_executable(source, NULL, destination_stage);
+    return build_output(source, NULL, NULL, destination_stage, NULL);
+}
+
+int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *destination_stage,
+                                     const wchar_t *library_name) {
+    size_t length = library_name ? wcslen(library_name) : 0;
+    if (!header || !destination_stage || length <= 4 || _wcsicmp(library_name + length - 4, L".dll")) {
+        fputs("invalid private library destination, export header, or DLL name\n", stderr);
+        return 0;
+    }
+    for (size_t i = 0; i < length; ++i) {
+        if (library_name[i] < 32 || wcschr(L"\\/:*?\"<>|", library_name[i])) {
+            fputs("invalid private library name\n", stderr);
+            return 0;
+        }
+    }
+    return build_output(source, header, NULL, destination_stage, library_name);
 }

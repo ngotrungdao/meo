@@ -28,7 +28,14 @@ with bundled LLD and a MinGW sysroot, including paths with spaces and Unicode.
 An isolated child environment excludes compiler search-path variables.
 Separate generated-object and native-link commands have also been exercised
 with real executable and DLL outputs. Export isolation has been checked against
-a real Clang DLL, including removal of an unlisted ordinal export. Direct DLL
+a real Clang DLL, including removal of an unlisted ordinal export. A private
+Clang DLL builder now compiles generated Vo4 library C, checks its object,
+isolates exports to the generated header, and preserves the final DLL name for
+linked consumers. It has passed dynamic, threaded, and directly linked C
+consumer tests and allocation-failure sweeps, but library package publication
+is not yet connected to it. Unicode-named DLLs load by wide path, but an
+LLD-linked consumer failed to load one on a Windows system using code page 1252;
+the generated import name was UTF-8. Direct DLL
 linking and import-provider matching have also been exercised with LLD; import
 matching alone does not establish that every call uses the expected provider.
 These native-validation pieces are not yet connected to the production target
