@@ -51,9 +51,11 @@ driver/
 
 Only directories with existing implementations are created. Mach-O and targets
 such as ESP32, Raspberry Pi Pico, Android, iOS, and macOS are future work, not
-supported merely because they fit this layout. A compiler's host and output
-target are separate choices; for example, an embedded target may have no OS or
-dynamic loader and may require its board SDK.
+supported merely because they fit this layout. A [Pico 2 RP2350 build and
+inconclusive USB-serial hardware experiment](platform-support.md#pico-2-rp2350-feasibility-experiments)
+is documented, but does not implement or establish a supported Pico target. A
+compiler's host and output target are separate choices; for example, an
+embedded target may have no OS or dynamic loader and may require its board SDK.
 
 This is an incremental reorganization, not a finished portability abstraction.
 The CLI retains platform-specific argument handling, while source build
