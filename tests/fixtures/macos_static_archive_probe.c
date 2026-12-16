@@ -1,0 +1,103 @@
+#define main header_probe_main
+#include "linux_native_header_probe.c"
+#undef main
+#include <fcntl.h>
+#include "host/macos/native_macos_stream.h"
+
+#define malloc probe_malloc
+#define calloc probe_calloc
+#define realloc probe_realloc
+#define free probe_free
+#include "host/macos/native_macos_libraries.c"
+#include "native/macho64/native_macho_archive.c"
+#undef free
+#undef realloc
+#undef calloc
+#undef malloc
+#include "native/macho64/native_macho_dylib.c"
+
+static void probe_random(void *data, size_t size) {
+    static unsigned calls;
+    unsigned char *bytes = data;
+    for (size_t i = 0; i < size; ++i)
+        bytes[i] = (unsigned char)(i + (getenv("VO4_TEST_REPEAT_WITNESS") ? 0 : calls * 16));
+    ++calls;
+}
+
+#define malloc probe_malloc
+#define calloc probe_calloc
+#define free probe_free
+#define arc4random_buf probe_random
+#include "host/macos/native_macos_static.c"
+#undef arc4random_buf
+#undef free
+#undef calloc
+#undef malloc
+
+int main(int argc, char **argv) {
+    if (argc != 6 && argc != 7)
+        return 2;
+    FILE *symbols = tmpfile(), *object = fopen(argv[2], "rb");
+    long length = -1;
+    unsigned char *data = NULL;
+    if (!symbols || !object || fputs("add 2 1\n", symbols) == EOF ||
+        (argc == 7 && fputs("subtract 2 1\n", symbols) == EOF) ||
+        fseek(object, 0, SEEK_END) || (length = ftell(object)) <= 0 ||
+        fseek(object, 0, SEEK_SET) || !(data = malloc((size_t)length)) ||
+        fread(data, 1, (size_t)length, object) != (size_t)length || fclose(object))
+        return 2;
+    fail_at = (unsigned)strtoul(argv[5], NULL, 10);
+    unsigned descriptors = 0;
+    for (int i = 3; i < 1024; ++i)
+        if (fcntl(i, F_GETFD) >= 0)
+            ++descriptors;
+    MacNativeSnapshots *snapshots = NULL;
+    MacStaticArchives *prepared = NULL;
+    const char *libraries[] = {argv[1], argc == 7 ? argv[6] : NULL};
+    MacNativeStream streams[] = {{data, (size_t)length, 2}, {NULL, 0, 3}, {NULL, 0, 4}};
+    char linker[4096];
+    int formatted = snprintf(linker, sizeof(linker), "-fuse-ld=%s", argv[4]);
+    int ok = formatted > 0 && (size_t)formatted < sizeof(linker) &&
+             validate_libraries(symbols, libraries, argc == 7 ? 2 : 1, &snapshots, 1) &&
+             vo4_prepare_macos_static_archives(snapshots, streams, 1, &prepared);
+    if (ok) {
+        streams[1].data = vo4_macos_static_archive_data(prepared, 0);
+        streams[1].size = vo4_macos_static_archive_size(prepared, 0);
+        char *arguments[] = {"/usr/bin/clang", linker, "object", "archive", NULL,
+                             "-Wl,-u,_add", NULL, "-o", argv[3], NULL};
+        size_t count = 2;
+        if (argc == 7) {
+            streams[2].data = vo4_macos_static_archive_data(prepared, 1);
+            streams[2].size = vo4_macos_static_archive_size(prepared, 1);
+            arguments[4] = "archive";
+            arguments[6] = "-Wl,-u,_subtract";
+            count = 3;
+        } else {
+            arguments[4] = "-Wl,-u,_add";
+            arguments[5] = "-o";
+            arguments[6] = argv[3];
+            arguments[7] = NULL;
+        }
+        ok = vo4_macos_stream_link("/usr/bin/clang", arguments, streams, count) &&
+             vo4_verify_macos_static_image(argv[3], prepared, 0);
+    }
+    vo4_release_macos_static_archives(prepared);
+    vo4_release_macos_snapshots(snapshots);
+    free(data);
+    for (int i = 3; i < 1024; ++i)
+        if (fcntl(i, F_GETFD) >= 0)
+            --descriptors;
+    for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
+        if (live[i]) {
+            fputs("static archive preparation leaked memory\n", stderr);
+            return 98;
+        }
+    if (descriptors) {
+        fputs("static archive preparation leaked a descriptor\n", stderr);
+        return 98;
+    }
+    if (fclose(symbols))
+        return 2;
+    printf("%d %u\n", ok, attempts);
+    return 0;
+}

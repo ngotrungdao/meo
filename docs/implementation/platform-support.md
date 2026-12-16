@@ -267,9 +267,15 @@ compiler runner also captures Clang object output in memory; a test checks the
 object's symbol names and streams the same bytes to LLVM. Internal validation
 can retain the inspected archive slice and track static and dylib providers
 separately; mixed-image tests cover deferred dylib binding and reject static
-providers resolved as imports. These primitives are not yet connected to
-library builds. Global witness uniqueness, end-to-end integration, static
-provider verification, and mixed builds remain unimplemented.
+providers resolved as imports. An internal preparer generates private
+witnesses, checks object and archive snapshots for collisions, rewrites the
+selected archives, and verifies the resulting image. Tests stream multiple
+prepared archives through LLVM and reject competing providers and collisions.
+These primitives are not yet connected to library builds. Global witness
+uniqueness, including implicit linker inputs, end-to-end integration, and mixed
+builds remain unimplemented. In particular, the tested Apple Clang invocation
+implicitly links `libclang_rt.osx.a`; its universal archive contains multiple
+subtypes for the host CPU. It must not bypass immutable-input collision checks.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It

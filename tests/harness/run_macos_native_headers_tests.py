@@ -871,6 +871,83 @@ def main():
         succeeded, _, _ = map(int, run(library_probe, universal_archive, 0, 12, 0, archive).stdout.split())
         if not succeeded:
             raise RuntimeError("Universal archive snapshot did not preserve the selected slice")
+        if args.lld:
+            static_probe = root / "static-archive-probe"
+            run(cc, "-std=c99", "-I", driver, "-o", static_probe,
+                ROOT / "tests" / "fixtures" / "macos_static_archive_probe.c",
+                driver / "host" / "macos" / "native_macos_stream.c",
+                driver / "toolchain" / "clang_linux.c")
+            static_source, static_object = root / "static-main.c", root / "static-main.o"
+            static_image = root / "static-main"
+            static_source.write_text("#include <stdint.h>\nextern int64_t add(int64_t, int64_t);\n"
+                                     "int main(void) { return add(1,2) != 3; }\n", encoding="utf-8")
+            run(clang, "-c", static_source, "-o", static_object)
+            succeeded, attempts = map(int, run(static_probe, archive, static_object, static_image,
+                                                args.lld.absolute(), 0).stdout.split())
+            if not succeeded or not attempts:
+                raise RuntimeError("Could not link prepared and witnessed archive snapshot")
+            run(static_image)
+            for failure in range(1, attempts + 1):
+                succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
+                                            args.lld.absolute(), failure).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Static archive allocation failure {failure} was not propagated")
+            static_source.write_text(
+                "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b+1; }\n"
+                "int main(void) { return add(1,2) != 4; }\n", encoding="utf-8")
+            run(clang, "-c", static_source, "-o", static_object)
+            succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
+                                        args.lld.absolute(), 0).stdout.split())
+            if succeeded:
+                raise RuntimeError("Static witness accepted a competing object provider")
+            static_source.write_text(
+                "#include <stdint.h>\nextern int64_t add(int64_t, int64_t);\n"
+                "__attribute__((used)) static int vo4_witness_000102030405060708090a0b0c0d0e0f(void) "
+                "{ return 0; }\nint main(void) { return add(1,2) != 3; }\n", encoding="utf-8")
+            run(clang, "-c", static_source, "-o", static_object)
+            succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
+                                        args.lld.absolute(), 0).stdout.split())
+            if succeeded:
+                raise RuntimeError("Static witness accepted a name collision in an object snapshot")
+            malformed_object = root / "static-malformed.o"
+            malformed_object.write_bytes(static_object.read_bytes()[:32])
+            succeeded, _ = map(int, run(static_probe, archive, malformed_object, static_image,
+                                        args.lld.absolute(), 0).stdout.split())
+            if succeeded:
+                raise RuntimeError("Static witness accepted a malformed object snapshot")
+            static_second_object, static_second_archive = root / "static-second.o", root / "static-second.a"
+            run(clang, "-c", second_source, "-o", static_second_object)
+            run("ar", "rcs", static_second_archive, static_second_object)
+            static_source.write_text(
+                "#include <stdint.h>\nextern int64_t add(int64_t, int64_t), subtract(int64_t, int64_t);\n"
+                "int main(void) { return add(1,2) != 3 || subtract(2,1) != 1; }\n", encoding="utf-8")
+            run(clang, "-c", static_source, "-o", static_object)
+            succeeded, attempts = map(int, run(static_probe, archive, static_object, static_image,
+                                                args.lld.absolute(), 0, static_second_archive).stdout.split())
+            if not succeeded:
+                raise RuntimeError("Could not verify providers from multiple archive snapshots")
+            run(static_image)
+            succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
+                                        args.lld.absolute(), 0, static_second_archive,
+                                        environment=dict(env, VO4_TEST_REPEAT_WITNESS="1")).stdout.split())
+            if succeeded:
+                raise RuntimeError("Static archive preparation accepted duplicate witness names")
+            for failure in range(1, attempts + 1):
+                succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
+                                            args.lld.absolute(), failure, static_second_archive).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Multiple archive allocation failure {failure} was not propagated")
+            collision_source, collision_object = root / "static-collision.c", root / "static-collision.o"
+            collision_archive = root / "static-collision.a"
+            collision_source.write_text(
+                "__attribute__((used)) static int vo4_witness_000102030405060708090a0b0c0d0e0f(void) "
+                "{ return 0; }\n", encoding="utf-8")
+            run(clang, "-c", collision_source, "-o", collision_object)
+            run("ar", "rcs", collision_archive, static_second_object, collision_object)
+            succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
+                                        args.lld.absolute(), 0, collision_archive).stdout.split())
+            if succeeded:
+                raise RuntimeError("Static witness accepted a collision in another archive snapshot")
         mixed_c, mixed_image = root / "mixed-snapshot.c", root / "mixed-snapshot"
         mixed_c.write_text("#include <stdint.h>\n#include <stdio.h>\n"
                            "extern int64_t add(int64_t, int64_t), subtract(int64_t, int64_t);\n"
