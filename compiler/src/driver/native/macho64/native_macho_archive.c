@@ -219,3 +219,215 @@ cleanup:
     free(members);
     return ok;
 }
+
+typedef struct {
+    size_t offset, size;
+} MacObjectRange;
+
+static void object_put_u32(unsigned char *data, uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i)
+        data[i] = (unsigned char)(value >> (i * 8));
+}
+
+static int witness_identifier(const char *name) {
+    if (!name || !*name)
+        return 0;
+    for (const unsigned char *c = (const unsigned char *)name; *c; ++c)
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
+              (*c >= '0' && *c <= '9') || *c == '_'))
+            return 0;
+    return 1;
+}
+
+static int object_range(MacObjectRange *ranges, size_t *count, size_t capacity,
+                        size_t size, size_t header_end, uint64_t offset, uint64_t length) {
+    if (!length)
+        return 1;
+    if (offset < header_end || !native_in_range(size, offset, length) || *count == capacity)
+        return 0;
+    size_t start = (size_t)offset, bytes = (size_t)length;
+    for (size_t i = 0; i < *count; ++i)
+        if (start < ranges[i].offset + ranges[i].size && ranges[i].offset < start + bytes)
+            return 0;
+    ranges[(*count)++] = (MacObjectRange){start, bytes};
+    return 1;
+}
+
+int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,
+                                     const char *provider, const char *witness,
+                                     unsigned char **result, size_t *result_size) {
+    MacObjectRange ranges[514], relocations[255];
+    size_t range_count = 0, relocation_count = 0, section_count = 0;
+    size_t symtab = 0, dysymtab = 0, platform = 0;
+    unsigned char *output = NULL;
+    char *provider_name = NULL;
+    int ok = 0;
+    if (!result || !result_size)
+        return 0;
+    *result = NULL;
+    *result_size = 0;
+    if (!data || !witness_identifier(provider) || !witness_identifier(witness) ||
+        !strcmp(provider, witness) || (cpu != 0x0100000cu && cpu != 0x01000007u) ||
+        size < 32 || size > UINT32_MAX || native_u32(data) != 0xfeedfacf ||
+        native_u32(data + 4) != cpu || native_u32(data + 12) != 1)
+        return 0;
+    uint32_t commands = native_u32(data + 16), bytes = native_u32(data + 20);
+    if (commands > bytes / 8 || !native_in_range(size, 32, bytes))
+        return 0;
+    size_t end = 32 + (size_t)bytes, position = 32;
+    for (uint32_t i = 0; i < commands; ++i) {
+        if (end - position < 8)
+            goto cleanup;
+        const unsigned char *command = data + position;
+        uint32_t kind = native_u32(command), length = native_u32(command + 4);
+        if (length < 8 || (length & 7) || length > end - position)
+            goto cleanup;
+        if (kind == 0x19) {
+            if (length < 72)
+                goto cleanup;
+            uint32_t sections = native_u32(command + 64);
+            if (sections > 255 - section_count || sections != (length - 72) / 80 ||
+                (length - 72) % 80)
+                goto cleanup;
+            section_count += sections;
+            for (uint32_t j = 0; j < sections; ++j) {
+                const unsigned char *section = command + 72 + (size_t)j * 80;
+                uint64_t span = native_u64(section + 40);
+                uint32_t offset = native_u32(section + 48), reloc = native_u32(section + 56);
+                uint32_t nreloc = native_u32(section + 60), type = native_u32(section + 64) & 0xffu;
+                int zerofill = type == 1 || type == 0xc || type == 0x12;
+                if ((type != 0 && type != 1 && type != 2 && type != 3 && type != 4 &&
+                     type != 0xb && type != 0xc && type != 0xe && type != 0x12) ||
+                    (!zerofill && !object_range(ranges, &range_count, 514, size, end, offset, span)) ||
+                    (zerofill && nreloc) ||
+                    !object_range(ranges, &range_count, 514, size, end, reloc, (uint64_t)nreloc * 8))
+                    goto cleanup;
+                if (nreloc)
+                    relocations[relocation_count++] = (MacObjectRange){reloc, (size_t)nreloc * 8};
+            }
+        } else if (kind == 2) {
+            if (symtab || length != 24)
+                goto cleanup;
+            symtab = position;
+        } else if (kind == 0xb) {
+            if (dysymtab || length != 80)
+                goto cleanup;
+            dysymtab = position;
+            for (size_t field = 32; field < 80; field += 4)
+                if (native_u32(command + field))
+                    goto cleanup;
+        } else if (kind == 0x32 || kind == 0x24) {
+            if (platform++)
+                goto cleanup;
+        } else if (kind == 0x29) {
+            if (length != 16 ||
+                !object_range(ranges, &range_count, 514, size, end,
+                              native_u32(command + 8), native_u32(command + 12)))
+                goto cleanup;
+        } else {
+            goto cleanup;
+        }
+        position += length;
+    }
+    if (position != end || !symtab || !dysymtab || !platform)
+        goto cleanup;
+    uint32_t symoff = native_u32(data + symtab + 8), nsyms = native_u32(data + symtab + 12);
+    uint32_t stroff = native_u32(data + symtab + 16), strsize = native_u32(data + symtab + 20);
+    uint32_t locals = native_u32(data + dysymtab + 12);
+    uint32_t external = native_u32(data + dysymtab + 16), definitions = native_u32(data + dysymtab + 20);
+    uint32_t undefined = native_u32(data + dysymtab + 24), nundefined = native_u32(data + dysymtab + 28);
+    if (native_u32(data + dysymtab + 8) || locals != external ||
+        (uint64_t)external + definitions != undefined || (uint64_t)undefined + nundefined != nsyms ||
+        nsyms >= 0xffffffu ||
+        !object_range(ranges, &range_count, 514, size, end, symoff, (uint64_t)nsyms * 16) ||
+        !object_range(ranges, &range_count, 514, size, end, stroff, strsize))
+        goto cleanup;
+    size_t provider_length = strlen(provider), witness_length = strlen(witness);
+    if (provider_length > SIZE_MAX - 2 || witness_length > UINT32_MAX - 2 ||
+        strsize > UINT32_MAX - witness_length - 2 ||
+        !(provider_name = malloc(provider_length + 2)))
+        goto cleanup;
+    provider_name[0] = '_';
+    memcpy(provider_name + 1, provider, provider_length + 1);
+    unsigned char index_entry[8] = {0};
+    NativeSymbol symbol = {0};
+    symbol.name = provider_name + 1;
+    if (!inspect_archive_object(data, size, cpu, 0, index_entry, 1,
+                                (const unsigned char *)provider_name, &symbol) ||
+        symbol.local_definitions != 1)
+        goto cleanup;
+    size_t target = SIZE_MAX;
+    for (uint32_t i = 0; i < nsyms; ++i) {
+        const unsigned char *entry = data + symoff + (size_t)i * 16;
+        uint32_t offset = native_u32(entry);
+        if (offset >= strsize || !memchr(data + stroff + offset, 0, strsize - offset))
+            goto cleanup;
+        unsigned type = entry[4];
+        if (i < external) {
+            if (!(type & 0xe0) && (type & 1))
+                goto cleanup;
+        } else if ((type & 0xe0) || !(type & 1) ||
+                   (i < undefined ? !(type & 0x0e) : (type & 0x0e))) {
+            goto cleanup;
+        }
+        const char *name = (const char *)data + stroff + offset;
+        if (name[0] == '_' && !strcmp(name + 1, witness))
+            goto cleanup;
+        if (!strcmp(name, provider_name) && i >= external && i < undefined &&
+            (entry[4] & 0x1f) == 0x0f) {
+            if (target != SIZE_MAX)
+                goto cleanup;
+            target = i;
+        }
+    }
+    if (target == SIZE_MAX)
+        goto cleanup;
+    for (size_t i = 0; i < relocation_count; ++i) {
+        for (size_t j = 0; j < relocations[i].size; j += 8) {
+            const unsigned char *entry = data + relocations[i].offset + j;
+            uint32_t address = native_u32(entry), info = native_u32(entry + 4);
+            if ((address & 0x80000000u) ||
+                ((info & 0x08000000u) && (info & 0xffffffu) >= nsyms))
+                goto cleanup;
+        }
+    }
+    size_t aligned = (size + 7) & ~(size_t)7;
+    uint64_t total = (uint64_t)aligned + ((uint64_t)nsyms + 1) * 16 + strsize + witness_length + 2;
+    if (aligned < size || total > UINT32_MAX || total > SIZE_MAX ||
+        !(output = calloc(1, (size_t)total)))
+        goto cleanup;
+    memcpy(output, data, size);
+    for (size_t i = 0; i < relocation_count; ++i) {
+        for (size_t j = 0; j < relocations[i].size; j += 8) {
+            unsigned char *entry = output + relocations[i].offset + j + 4;
+            uint32_t info = native_u32(entry), index = info & 0xffffffu;
+            if ((info & 0x08000000u) && index >= undefined)
+                object_put_u32(entry, (info & 0xff000000u) | (index + 1));
+        }
+    }
+    unsigned char *new_symbols = output + aligned;
+    memcpy(new_symbols, data + symoff, (size_t)undefined * 16);
+    unsigned char *alias = new_symbols + (size_t)undefined * 16;
+    memcpy(alias, data + symoff + target * 16, 16);
+    object_put_u32(alias, strsize);
+    alias[7] |= 0x02;
+    memcpy(alias + 16, data + symoff + (size_t)undefined * 16, (size_t)nundefined * 16);
+    size_t new_strings = aligned + ((size_t)nsyms + 1) * 16;
+    memcpy(output + new_strings, data + stroff, strsize);
+    output[new_strings + strsize] = '_';
+    memcpy(output + new_strings + strsize + 1, witness, witness_length + 1);
+    object_put_u32(output + symtab + 8, (uint32_t)aligned);
+    object_put_u32(output + symtab + 12, nsyms + 1);
+    object_put_u32(output + symtab + 16, (uint32_t)new_strings);
+    object_put_u32(output + symtab + 20, strsize + (uint32_t)witness_length + 2);
+    object_put_u32(output + dysymtab + 20, definitions + 1);
+    object_put_u32(output + dysymtab + 24, undefined + 1);
+    *result = output;
+    *result_size = (size_t)total;
+    output = NULL;
+    ok = 1;
+cleanup:
+    free(output);
+    free(provider_name);
+    return ok;
+}

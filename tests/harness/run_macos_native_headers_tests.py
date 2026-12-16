@@ -2,6 +2,7 @@
 """Verify macOS native header checks and a manually linked dylib bridge."""
 
 import argparse
+import ctypes
 import os
 from pathlib import Path
 import platform
@@ -132,6 +133,104 @@ def main():
         object_file, archive = root / "scalar.o", root / "scalar.a"
         run(clang, "-std=c99", "-c", provider_source, "-o", object_file)
         run("ar", "rcs", archive, object_file)
+        witness_probe = root / "macho-witness-probe"
+        run(cc, "-std=c99", "-I", driver, "-o", witness_probe,
+            ROOT / "tests" / "fixtures" / "macos_macho_witness_probe.c",
+            driver / "native" / "macho64" / "native_macho_archive.c",
+            driver / "common" / "native_symbols.c")
+        witness_source, witness_object = root / "witness.c", root / "witness.o"
+        witness_source.write_text(
+            "extern int helper(void); int native_value(void) { return helper()+7; }\n"
+            "int other_value(void) { return helper()+6; }\n", encoding="utf-8")
+        run(clang, "-c", witness_source, "-o", witness_object)
+        host_cpu = "0x0100000c" if platform.machine().lower() == "arm64" else "0x01000007"
+        marked, twice = root / "marked.o", root / "marked-twice.o"
+        run(witness_probe, witness_object, marked, "native_value", "vo4_witness_0", host_cpu)
+        run(witness_probe, marked, twice, "other_value", "vo4_witness_1", host_cpu)
+        witness_archive = root / "witness.a"
+        run("ar", "rcs", witness_archive, twice)
+        witness_main = root / "witness-main.c"
+        witness_main.write_text(
+            "int native_value(void); int other_value(void); int helper(void) { return 35; }\n"
+            "int test(void) { return native_value() + other_value(); }\n", encoding="utf-8")
+        witness_library = root / "witness.dylib"
+        run(clang, "-dynamiclib", witness_main, witness_archive, "-Wl,-u,_vo4_witness_0",
+            "-Wl,-u,_vo4_witness_1", "-o", witness_library)
+        linked = ctypes.CDLL(str(witness_library))
+        if linked.test() != 83 or any(
+                ctypes.cast(getattr(linked, provider), ctypes.c_void_p).value !=
+                ctypes.cast(getattr(linked, alias), ctypes.c_void_p).value
+                for provider, alias in (("native_value", "vo4_witness_0"),
+                                        ("other_value", "vo4_witness_1"))):
+            raise RuntimeError("Marked Mach-O object lost a provider or relocation")
+        witness_main.write_text(
+            "__attribute__((weak)) int native_value(void) { return 99; } "
+            "int other_value(void); int helper(void) { return 35; }\n"
+            "int test(void) { return native_value() + other_value(); }\n", encoding="utf-8")
+        conflict = root / "witness-conflict.dylib"
+        run(clang, "-dynamiclib", witness_main, witness_archive, "-Wl,-u,_vo4_witness_0",
+            "-Wl,-u,_vo4_witness_1", "-o", conflict)
+        linked_conflict = ctypes.CDLL(str(conflict))
+        if linked_conflict.test() != 83 or (
+                ctypes.cast(linked_conflict.native_value, ctypes.c_void_p).value !=
+                ctypes.cast(linked_conflict.vo4_witness_0, ctypes.c_void_p).value):
+            raise RuntimeError("Witness did not retain the strong archive provider")
+        original_object = witness_object.read_bytes()
+        command_position = 32
+        symtab_offset = dysymtab_offset = section_with_relocation = version_offset = None
+        for _ in range(struct.unpack_from("<I", original_object, 16)[0]):
+            kind, length = struct.unpack_from("<II", original_object, command_position)
+            if kind == 2:
+                symtab_offset = command_position
+            elif kind == 0xb:
+                dysymtab_offset = command_position
+            elif kind in (0x32, 0x24):
+                version_offset = command_position
+            elif kind == 0x19:
+                for index in range(struct.unpack_from("<I", original_object, command_position + 64)[0]):
+                    section = command_position + 72 + 80 * index
+                    if struct.unpack_from("<I", original_object, section + 60)[0]:
+                        section_with_relocation = section
+            command_position += length
+        if None in (symtab_offset, dysymtab_offset, section_with_relocation, version_offset):
+            raise RuntimeError("Witness fixture did not contain expected Mach-O metadata")
+        symbol_offset = struct.unpack_from("<I", original_object, symtab_offset + 8)[0]
+        reloc_offset = struct.unpack_from("<I", original_object, section_with_relocation + 56)[0]
+        overlap, bad_relocation, bad_groups, bad_symbol_group, unknown_command = (
+            bytearray(original_object) for _ in range(5))
+        struct.pack_into("<I", overlap, section_with_relocation + 56, symbol_offset)
+        struct.pack_into("<I", bad_relocation, reloc_offset + 4, 0x08ffffff)
+        struct.pack_into("<I", bad_groups, dysymtab_offset + 24, 0xffffffff)
+        first_undefined = struct.unpack_from("<I", original_object, dysymtab_offset + 24)[0]
+        bad_symbol_group[symbol_offset + first_undefined * 16 + 4] = 0x0f
+        struct.pack_into("<I", unknown_command, version_offset, 0xc)
+        bad_object = root / "bad-witness.o"
+        preserved = root / "preserved-witness.o"
+        preserved.write_bytes(b"preserved")
+        for contents, provider, witness, cpu in (
+                (original_object[:-1], "native_value", "vo4_witness_0", host_cpu),
+                (original_object, "missing", "vo4_witness_0", host_cpu),
+                (original_object, "native_value", "helper", host_cpu),
+                (original_object, "native_value", "vo4_witness_0",
+                 "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c"),
+                (overlap, "native_value", "vo4_witness_0", host_cpu),
+                (bad_relocation, "native_value", "vo4_witness_0", host_cpu),
+                (bad_groups, "native_value", "vo4_witness_0", host_cpu),
+                (bad_symbol_group, "native_value", "vo4_witness_0", host_cpu),
+                (unknown_command, "native_value", "vo4_witness_0", host_cpu),
+                (twice.read_bytes(), "native_value", "vo4_witness_1", host_cpu)):
+            bad_object.write_bytes(contents)
+            run(witness_probe, bad_object, preserved, provider, witness, cpu, status=1)
+            if preserved.read_bytes() != b"preserved":
+                raise RuntimeError("Rejected witness object changed existing output")
+        other_witness_object, other_marked = root / "witness-other.o", root / "marked-other.o"
+        other_arch = "x86_64" if host_cpu == "0x0100000c" else "arm64"
+        other_cpu = "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c"
+        run(clang, "-target", f"{other_arch}-apple-macos11", "-c", witness_source, "-o", other_witness_object)
+        run(witness_probe, other_witness_object, other_marked, "native_value", "vo4_witness_0", other_cpu)
+        names = run("nm", "-g", other_marked).stdout
+        if "_native_value" not in names or "_vo4_witness_0" not in names:
+            raise RuntimeError("Cross-architecture witness object lost its symbols")
         previous_binary = executable.read_bytes()
         generated.write_text("preserved", encoding="utf-8")
         for options in ([], [unsafe]):
@@ -358,6 +457,13 @@ def main():
                     int, run(library_probe, providers[0], 0, stage, failure).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Library staging failure {failure} was not propagated")
+        succeeded, attempts, _ = map(int, run(library_probe, witness_object, 0, 2, 0).stdout.split())
+        if not succeeded or attempts < 2:
+            raise RuntimeError("Witness allocation probe did not exercise successful marking")
+        for failure in range(1, attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, witness_object, failure, 2, 0).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Witness allocation failure {failure} was not propagated")
         succeeded, attempts, os_attempts = map(int, run(library_probe, archive, 0, 0, 0).stdout.split())
         if not succeeded or not attempts:
             raise RuntimeError("Archive allocation probe did not exercise successful validation")

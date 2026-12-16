@@ -66,7 +66,34 @@ int main(int argc, char **argv) {
     fail_at = (unsigned)strtoul(argv[2], NULL, 10);
     os_fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     MacNativeSnapshots *snapshots = NULL;
-    int ok = validate_libraries(symbols, libraries, 1, atoi(argv[3]) ? &snapshots : NULL);
+    int stage = atoi(argv[3]), ok;
+    if (stage == 2) {
+        FILE *input = fopen(argv[1], "rb");
+        long length;
+        unsigned char *data = NULL, *marked = NULL;
+        size_t marked_size = 0;
+        int read = input && !fseek(input, 0, SEEK_END) && (length = ftell(input)) >= 0 &&
+                   !fseek(input, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
+                   fread(data, 1, (size_t)length, input) == (size_t)length;
+        if (input && fclose(input))
+            read = 0;
+        if (!read) {
+            free(data);
+            fclose(symbols);
+            return 2;
+        }
+#if defined(__aarch64__) || defined(__arm64__)
+        unsigned cpu = 0x0100000cu;
+#else
+        unsigned cpu = 0x01000007u;
+#endif
+        ok = native_mark_macho_witness_object(data, (size_t)length, cpu, "native_value",
+                                              "vo4_witness_0", &marked, &marked_size);
+        probe_free(marked);
+        free(data);
+    } else {
+        ok = validate_libraries(symbols, libraries, 1, stage ? &snapshots : NULL);
+    }
     if (argc == 6)
         ok = ok && snapshots && vo4_verify_macos_native_image(argv[5], snapshots, 0);
     if (!vo4_release_macos_snapshots(snapshots)) {

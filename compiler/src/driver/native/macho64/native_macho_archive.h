@@ -6,4 +6,9 @@
 int native_inspect_macho_archive(const unsigned char *data, size_t size, unsigned cpu,
                                  NativeSymbol *symbols);
 
+/* The caller must ensure witness-name uniqueness across every linker input. */
+int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,
+                                     const char *provider, const char *witness,
+                                     unsigned char **result, size_t *result_size);
+
 #endif
