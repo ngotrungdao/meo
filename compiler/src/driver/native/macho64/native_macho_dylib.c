@@ -162,7 +162,8 @@ static int export_matches(const unsigned char *trie, size_t size, const char *na
 }
 
 int native_inspect_macho_dylib(const unsigned char *data, size_t size, unsigned cpu,
-                               NativeSymbol *symbols, const char **install_name) {
+                               NativeSymbol *symbols, const char **install_name,
+                               unsigned *current_version, unsigned *compatibility_version) {
     if (size < 32 || native_u32(data) != 0xfeedfacf || native_u32(data + 4) != cpu ||
         (native_u32(data + 8) & 0x00ffffffu) != (cpu == 0x01000007u ? 3u : 0u) ||
         native_u32(data + 12) != 6)
@@ -229,6 +230,8 @@ int native_inspect_macho_dylib(const unsigned char *data, size_t size, unsigned 
                 !memchr(command + offset, 0, length - offset))
                 return 0;
             id = (const char *)command + offset;
+            *current_version = native_u32(command + 16);
+            *compatibility_version = native_u32(command + 20);
         } else if (kind == 0x8000001fu) {
             return 0;
         } else if (kind == 0x80000033u || kind == 0x80000022u) {

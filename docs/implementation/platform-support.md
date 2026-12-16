@@ -78,13 +78,14 @@ backend path, or put `clang` on `PATH`. Build with:
 python3 scripts/build.py --clang /usr/bin/clang --output /path/to/vo4c
 ```
 
-The driver stages backend output under a safe fixed-prefix `/tmp` directory,
+The driver stages backend output under a fixed-prefix `/tmp` directory,
 validates the resulting native Mach-O, and publishes it only after validation.
-The experimental native-library linker passes unlinked, read-only regular-file
-snapshots to Clang through inherited `/dev/fd` descriptors. The linked image's
-dependencies and chained imports are checked before publication. Native source
-and package builds have passed local Apple Silicon tests; the arm64 workflow
-still needs to pass. The source loader and temporary stream helpers are reused
+By default, the native-library linker does not pass dylib snapshots to Clang:
+it binds deferred imports to inspected provider identities after linking. The
+linked image's dependencies and chained imports are checked before publication.
+Native source and package builds have passed local Apple Silicon tests; the
+latest committed snapshot-based driver also passed the Apple Silicon workflow.
+The source loader and temporary stream helpers are reused
 from the POSIX-compatible Linux implementation. Apple Silicon is the current
 macOS target.
 Intel macOS is deferred to day-two development. The source driver also has an
@@ -202,7 +203,7 @@ The experiment was not integrated into Vo4. No TinyCC-generated iOS image has
 been device-signed, installed, or executed.
 
 The current driver now includes an experimental arm64 iOS Simulator source
-target, but its Apple Silicon workflow still needs to pass. Device targets,
+target; the latest committed version passed its Apple Silicon workflow. Device targets,
 SDK header compatibility, target-aware stub and native-provider validation,
 broader ABI/runtime tests, and device signing remain future work. An isolated
 Apple Silicon prototype combined Vo4, patched TinyCC, Clang and LLD 23.1.5, Clang headers,
@@ -223,27 +224,43 @@ the user. The driver checks host-architecture macOS
 dylibs without loading them, rejects re-exported dylibs, and requires one
 externally exported code definition for each declared function. Standard
 universal dylibs are supported when they have one compatible host slice; the
-driver snapshots that slice. Fat-64 containers and static archives are not yet
+driver inspects that slice. Fat-64 containers and static archives are not yet
 supported.
 
-For executable builds, the driver creates a private temporary directory and
-opens a regular snapshot through separate read-only and write-only descriptors.
-It unlinks the empty file and removes its directory before writing the inspected
-bytes, closes the writer, and passes only the read-only descriptor to Clang.
-Unlike the earlier shared-memory snapshots, these regular files work with
-Apple Clang's `/dev/fd` inputs. Staging relies on filesystem permissions and
-does not defend against a malicious process running as the same user racing the
-brief named-file setup. Executable builds with native libraries therefore fail
-unless the user explicitly passes `--allow-unsafe-macos-native-snapshots` to
-the source or package build command. Use it only in a trusted environment;
-the flag accepts this risk and does not fix it. Emitting C does not require the
-flag. The resulting Mach-O must use two-level namespace
-bindings; the driver checks each declared function's chained import against
-its validated provider's dependency ordinal before publishing the executable.
+For executable builds, the default path inspects the dylib in memory and asks
+Clang to leave declared native calls unresolved. It inserts the validated
+provider install names and versions into the resulting Mach-O and binds each
+called symbol to its provider's two-level ordinal. The driver ad-hoc signs
+the modified executable with `/usr/bin/codesign` and verifies its chained
+imports and dependencies before publication. This avoids staging dylib bytes
+for Clang and therefore avoids the old snapshot race. It requires a compatible
+Apple linker and chained-fixup format, and fails closed if they differ.
+It also rejects a native call if the linker has already resolved that symbol
+instead of leaving the requested deferred import.
+It does not protect all other build files against a malicious same-user process.
+
+The explicit `--allow-unsafe-macos-native-snapshots` flag selects the earlier
+linker, which passes unlinked read-only regular-file snapshots through
+`/dev/fd`. A malicious process running as the same user can acquire a writable
+descriptor during named-file setup and tamper with the snapshot after unlink.
+Use that flag only in a trusted environment; it accepts this risk.
 Distinct libraries with the same install name and the system runtime install
 name are rejected. Deploy the original dylibs separately using their install
 names; validating a link does not pin the runtime file or prevent loader
-interposition. The inspected TinyCC source at revision
+interposition. On a local Apple Silicon Mac, a separate Clang-built probe
+returned `7` from its original dylib, `9` after that dylib was replaced at the
+same install name, and `11` with a `DYLD_INSERT_LIBRARIES` interposer. This
+demonstrates loader behavior, not every signing policy. An ad-hoc
+hardened-runtime executable in the same experiment could not load even the
+ad-hoc-signed original dylib, so ad-hoc signing is not a drop-in solution.
+Exact runtime identity requires a separately designed and validated
+OS-enforced deployment policy; a same-user process able to replace the
+executable itself is outside ordinary filesystem-permission protection.
+
+The local staging investigation also found that macOS `F_SETLEASE` failed with
+`EPERM` without Apple's private file-lease entitlement. Neither this facility
+nor advisory file locks are a generally available snapshot seal.
+The inspected TinyCC source at revision
 `6b8bc7fc03fc49d4bbf85bf675b17a3eba4ff634` emits flat-namespace bindings for
 ordinary dynamic imports, so validating an input dylib cannot by itself
 guarantee the function selected by the runtime loader. Its dylib reader also
@@ -251,8 +268,8 @@ follows re-exports; an untrusted input must be validated before handing it to
 that reader. The snapshot-input path rejects re-exports instead.
 
 The earlier TinyCC native driver and pointer bridge were exercised on Apple
-Silicon; the Clang snapshot path has passed local Apple Silicon source and
-package tests but still requires its macOS CI matrix. This does not establish
+Silicon; both Clang native-linking paths have passed local Apple Silicon source
+and package tests. This does not establish
 general ABI compatibility. The experimental iOS Simulator path
 does not yet validate native providers or device signing; a successful macOS
 build alone is not sufficient to claim iOS support.

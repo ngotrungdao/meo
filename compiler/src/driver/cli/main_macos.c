@@ -486,20 +486,43 @@ static int build_executable(void *context) {
     char host_source[sizeof(directory) + sizeof("/ios_app_host.m")];
     char *path = NULL;
     char **arguments = NULL;
+    char **deferred_symbols = NULL;
     char (*snapshot_arguments)[32] = NULL;
     FILE *input = NULL, *destination = NULL;
     int host_created = 0;
     size_t snapshot_count = vo4_macos_snapshot_count(output->native->snapshots);
+    int deferred = vo4_macos_snapshots_deferred(output->native->snapshots);
+    size_t called_count = 0, header_padding = 0, allocated_symbols = 0;
+    char padding_argument[32];
+    if (deferred) {
+        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(output->native->snapshots);
+             symbol; symbol = symbol->next)
+            if (symbol->called)
+                ++called_count;
+        for (size_t i = 0; i < snapshot_count; ++i) {
+            size_t length = strlen(vo4_macos_snapshot_name(output->native->snapshots, i));
+            if (length > UINT32_MAX - 32 || header_padding > UINT32_MAX - length - 32) {
+                fputs("native library install names are too long\n", stderr);
+                goto cleanup;
+            }
+            header_padding += (24 + length + 1 + 7) & ~(size_t)7;
+        }
+        snprintf(padding_argument, sizeof(padding_argument), "0x%zx", header_padding);
+    }
     if (output->ios_simulator && (!sdk || !*sdk)) {
         fputs("set VO4_IOS_SIMULATOR_SDK to the path from "
               "'xcrun --sdk iphonesimulator --show-sdk-path'\n", stderr);
         goto cleanup;
     }
-    if (output->native_source_count > SIZE_MAX - 24 ||
-        snapshot_count > SIZE_MAX - output->native_source_count - 24 ||
-        snapshot_count + output->native_source_count + 24 > SIZE_MAX / sizeof(*arguments) ||
-        !(arguments = calloc(snapshot_count + output->native_source_count + 24, sizeof(*arguments))) ||
-        (snapshot_count && !(snapshot_arguments = calloc(snapshot_count, sizeof(*snapshot_arguments))))) {
+    if (output->native_source_count > SIZE_MAX - 28 ||
+        snapshot_count > SIZE_MAX - output->native_source_count - 28 ||
+        called_count > (SIZE_MAX - snapshot_count - output->native_source_count - 28) / 4 ||
+        snapshot_count + output->native_source_count + 28 + called_count * 4 > SIZE_MAX / sizeof(*arguments) ||
+        !(arguments = calloc(snapshot_count + output->native_source_count + 28 + called_count * 4,
+                             sizeof(*arguments))) ||
+        (deferred && called_count && !(deferred_symbols = calloc(called_count, sizeof(*deferred_symbols)))) ||
+        (!deferred && snapshot_count &&
+         !(snapshot_arguments = calloc(snapshot_count, sizeof(*snapshot_arguments))))) {
         fputs("could not allocate native linking arguments\n", stderr);
         goto cleanup;
     }
@@ -530,12 +553,35 @@ static int build_executable(void *context) {
         arguments[n++] = host_source;
     for (size_t i = 0; i < output->native_source_count; ++i)
         arguments[n++] = (char *)output->native_sources[i];
-    for (size_t i = 0; i < snapshot_count; ++i) {
-        int written = snprintf(snapshot_arguments[i], sizeof(snapshot_arguments[i]), "/dev/fd/%d",
-                               vo4_macos_snapshot_fd(output->native->snapshots, i));
-        if (written < 0 || (size_t)written >= sizeof(snapshot_arguments[i]))
-            goto cleanup;
-        arguments[n++] = snapshot_arguments[i];
+    if (deferred) {
+        arguments[n++] = "-Xlinker";
+        arguments[n++] = "-headerpad";
+        arguments[n++] = "-Xlinker";
+        arguments[n++] = padding_argument;
+        for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(output->native->snapshots);
+             symbol; symbol = symbol->next) {
+            if (!symbol->called)
+                continue;
+            size_t length = strlen(symbol->name);
+            if (length > SIZE_MAX - 2 || !(deferred_symbols[allocated_symbols] = malloc(length + 2))) {
+                fputs("could not allocate native import name\n", stderr);
+                goto cleanup;
+            }
+            deferred_symbols[allocated_symbols][0] = '_';
+            memcpy(deferred_symbols[allocated_symbols] + 1, symbol->name, length + 1);
+            arguments[n++] = "-Xlinker";
+            arguments[n++] = "-U";
+            arguments[n++] = "-Xlinker";
+            arguments[n++] = deferred_symbols[allocated_symbols++];
+        }
+    } else {
+        for (size_t i = 0; i < snapshot_count; ++i) {
+            int written = snprintf(snapshot_arguments[i], sizeof(snapshot_arguments[i]), "/dev/fd/%d",
+                                   vo4_macos_snapshot_fd(output->native->snapshots, i));
+            if (written < 0 || (size_t)written >= sizeof(snapshot_arguments[i]))
+                goto cleanup;
+            arguments[n++] = snapshot_arguments[i];
+        }
     }
     arguments[n++] = "-lm";
     if (output->ios_simulator) {
@@ -548,7 +594,7 @@ static int build_executable(void *context) {
     if (child < 0)
         goto cleanup;
     if (!child) {
-        for (size_t i = 0; i < snapshot_count; ++i) {
+        for (size_t i = 0; !deferred && i < snapshot_count; ++i) {
             int snapshot = vo4_macos_snapshot_fd(output->native->snapshots, i);
             int flags = fcntl(snapshot, F_GETFD);
             if (flags < 0 || fcntl(snapshot, F_SETFD, flags & ~FD_CLOEXEC) < 0) {
@@ -566,7 +612,8 @@ static int build_executable(void *context) {
     } while (waited < 0 && errno == EINTR);
     if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
         if (snapshot_count)
-            fputs("native linking failed while linking Vo4 snapshots with Clang\n", stderr);
+            fputs(deferred ? "native linking failed while preparing deferred imports with Clang\n" :
+                  "native linking failed while linking Vo4 snapshots with Clang\n", stderr);
         goto cleanup;
     }
     if (output->ios_simulator ? !is_ios_simulator_executable(built) :
@@ -575,6 +622,27 @@ static int build_executable(void *context) {
               "C backend did not produce an arm64 iOS Simulator executable\n" :
               "C backend did not produce a native macOS executable\n", stderr);
         goto cleanup;
+    }
+    if (deferred) {
+        if (!vo4_bind_macos_native_image(built, output->native->snapshots))
+            goto cleanup;
+        child = fork();
+        if (child < 0) {
+            fputs("could not start macOS code signing\n", stderr);
+            goto cleanup;
+        }
+        if (!child) {
+            execl("/usr/bin/codesign", "codesign", "--force", "--sign", "-", built, (char *)NULL);
+            fprintf(stderr, "could not start macOS code signing: %s\n", strerror(errno));
+            _exit(127);
+        }
+        do {
+            waited = waitpid(child, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+        if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status)) {
+            fputs("could not sign macOS native executable\n", stderr);
+            goto cleanup;
+        }
     }
     if (snapshot_count && !vo4_verify_macos_native_image(built, output->native->snapshots))
         goto cleanup;
@@ -655,6 +723,9 @@ cleanup:
             ok = 0;
         }
     }
+    for (size_t i = 0; i < allocated_symbols; ++i)
+        free(deferred_symbols[i]);
+    free(deferred_symbols);
     free(snapshot_arguments);
     free(arguments);
     if (!ok)

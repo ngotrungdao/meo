@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     fail_at = (unsigned)strtoul(argv[2], NULL, 10);
     os_fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     MacNativeSnapshots *snapshots = NULL;
-    int ok = validate_libraries(symbols, libraries, 1, atoi(argv[3]) ? &snapshots : NULL);
+    int ok = validate_libraries(symbols, libraries, 1, atoi(argv[3]) ? &snapshots : NULL, 0);
     if (ok && snapshots) {
         int snapshot = vo4_macos_snapshot_fd(snapshots, 0);
         int flags = fcntl(snapshot, F_GETFL);

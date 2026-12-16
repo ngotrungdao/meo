@@ -104,18 +104,84 @@ def main():
         providers = [headers / "clang-provider.dylib", root / "helper-provider.dylib"]
         run(clang, "-std=c99", "-dynamiclib", "-o", providers[0], provider_source)
         run(cc, "-std=c99", "-dynamiclib", "-o", providers[1], provider_source)
-        executable.write_bytes(b"previous executable")
-        source.with_suffix(".c").write_text("previous generated C", encoding="utf-8")
-        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
-            status=1, contains=unsafe)
-        if (executable.read_bytes() != b"previous executable" or
-                source.with_suffix(".c").read_text(encoding="utf-8") != "previous generated C"):
-            raise RuntimeError("Rejected native build replaced existing output")
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source)
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Deferred native source build produced incorrect output")
         for library in providers:
             run(compiler, "--emit-c", "--c-header", header, "--native-lib", library, source, generated)
             run(compiler, unsafe, "--c-header", header, "--native-lib", library, source)
             if run(executable).stdout != "3\n":
                 raise RuntimeError("Native scalar source build produced incorrect output")
+        no_snapshot_backend = root / "no-snapshot-backend"
+        no_snapshot_backend.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "if '-c' not in sys.argv and any(arg.startswith('/dev/fd/') for arg in sys.argv):\n"
+            "    sys.exit(10)\n"
+            f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
+        no_snapshot_backend.chmod(0o755)
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            environment=dict(env, VO4_CLANG=str(no_snapshot_backend)))
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Deferred native linking used a library snapshot")
+        previous_deferred = executable.read_bytes()
+        corrupt_backend = root / "corrupt-deferred-backend"
+        corrupt_backend.write_text(
+            f"#!{sys.executable}\n"
+            "import pathlib, struct, subprocess, sys\n"
+            f"status = subprocess.call([{str(clang)!r}] + sys.argv[1:])\n"
+            "if status or '-c' in sys.argv: sys.exit(status)\n"
+            "path = pathlib.Path(sys.argv[sys.argv.index('-o') + 1])\n"
+            "data = bytearray(path.read_bytes())\n"
+            "u32 = lambda p: struct.unpack_from('<I', data, p)[0]\n"
+            "position = 32\n"
+            "for i in range(u32(16)):\n"
+            "    kind, length = struct.unpack_from('<II', data, position)\n"
+            "    if kind == 0x80000034:\n"
+            "        fix = u32(position + 8); break\n"
+            "    position += length\n"
+            "else: sys.exit(11)\n"
+            "imports, strings, count = u32(fix + 8), u32(fix + 12), u32(fix + 16)\n"
+            "for i in range(count):\n"
+            "    entry = fix + imports + i * 4; value = u32(entry)\n"
+            "    start = fix + strings + (value >> 9)\n"
+            "    if data[start:start + 5] == b'_add\\0':\n"
+            "        struct.pack_into('<I', data, entry, (value & ~0x1ff) | 2); break\n"
+            "else: sys.exit(12)\n"
+            "path.write_bytes(data)\n", encoding="utf-8")
+        corrupt_backend.chmod(0o755)
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            status=1, contains="could not bind validated macOS native imports",
+            environment=dict(env, VO4_CLANG=str(corrupt_backend)))
+        if executable.read_bytes() != previous_deferred:
+            raise RuntimeError("Invalid deferred import replaced existing output")
+        versioned = root / "versioned.dylib"
+        run(clang, "-dynamiclib", "-current_version", "3.2", "-compatibility_version", "2.0",
+            "-o", versioned, provider_source)
+        run(compiler, "--c-header", header, "--native-lib", versioned, source)
+        image = executable.read_bytes()
+        position = 32
+        for _ in range(struct.unpack_from("<I", image, 16)[0]):
+            kind, length = struct.unpack_from("<II", image, position)
+            if kind == 0xc:
+                offset, _, current, compatibility = struct.unpack_from("<IIII", image, position + 8)
+                end = image.index(b"\0", position + offset, position + length)
+                if image[position + offset:end] == str(versioned).encode():
+                    if (current, compatibility) != (0x30200, 0x20000):
+                        raise RuntimeError("Deferred link lost dylib version requirements")
+                    break
+            position += length
+        else:
+            raise RuntimeError("Deferred link did not record the versioned dylib")
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Versioned deferred dylib failed at runtime")
+        original_source = source.read_text(encoding="utf-8")
+        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+                          'void main() { print(5); }', encoding="utf-8")
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source)
+        if run(executable).stdout != "5\n":
+            raise RuntimeError("Unused deferred native declaration changed program output")
+        source.write_text(original_source, encoding="utf-8")
         second_source, second_library = root / "second.c", root / "second.dylib"
         second_source.write_text("#include <stdint.h>\nint64_t subtract(int64_t a, int64_t b) { return a-b; }\n",
                                  encoding="utf-8")
@@ -131,6 +197,10 @@ def main():
             "--native-lib", providers[0], multi_source)
         if run(multi_source.with_suffix("")).stdout != "3\n1\n":
             raise RuntimeError("Multiple native providers produced incorrect output")
+        run(compiler, "--c-header", multi_header, "--native-lib", second_library,
+            "--native-lib", providers[0], multi_source)
+        if run(multi_source.with_suffix("")).stdout != "3\n1\n":
+            raise RuntimeError("Deferred multiple native providers produced incorrect output")
         universal = root / "universal.dylib"
         slices = []
         for arch in ("arm64", "x86_64"):
@@ -161,6 +231,11 @@ def main():
             f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
         replacing_backend.chmod(0o755)
         try:
+            run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+                environment=dict(env, VO4_CLANG=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
+            providers[0].write_bytes(original_provider)
+            if run(executable).stdout != "3\n":
+                raise RuntimeError("Deferred link did not preserve the inspected native provider")
             run(compiler, unsafe, "--c-header", header, "--native-lib", providers[0], source,
                 environment=dict(env, VO4_CLANG=str(replacing_backend), VO4_TEST_PROVIDER=str(providers[0])))
         finally:
@@ -292,6 +367,13 @@ def main():
             "shutil.copyfile(os.environ['VO4_TEST_IMAGE'], sys.argv[sys.argv.index('-o') + 1])\n",
             encoding="utf-8")
         fake.chmod(0o755)
+        original_image = root / "existing-linked-image"
+        original_image.write_bytes(previous_binary)
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            status=1, contains="could not bind validated macOS native imports",
+            environment=dict(env, VO4_CLANG=str(fake), VO4_TEST_IMAGE=str(original_image)))
+        if executable.read_bytes() != previous_binary:
+            raise RuntimeError("Rejected deferred link replaced existing output")
         for image in (bad_dependency, bad_import, wrong_provider, bad_addend, bad_segment_address,
                       bad_segment_protection, bad_platform, bad_namespace):
             forged = root / "forged-image"
@@ -427,7 +509,7 @@ void main() {
         run(cc, "-std=c99", "-o", manual, generated, library, "-lm")
         if run(manual).stdout != "42\n42\ntrue\n":
             raise RuntimeError("Manually linked dylib bridge produced incorrect output")
-        run(compiler, unsafe, "--c-header", header, "--native-lib", library, source)
+        run(compiler, "--c-header", header, "--native-lib", library, source)
         if run(executable).stdout != "42\n42\ntrue\n":
             raise RuntimeError("Native dylib bridge source build produced incorrect output")
         helper_library = root / "helper-bridge.dylib"

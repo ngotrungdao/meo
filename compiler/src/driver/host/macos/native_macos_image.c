@@ -11,6 +11,156 @@ static int matches(const char *name, const char *symbol) {
     return name[0] == '_' && !strcmp(name + 1, symbol);
 }
 
+static void put_u32(unsigned char *data, uint32_t value) {
+    data[0] = (unsigned char)value;
+    data[1] = (unsigned char)(value >> 8);
+    data[2] = (unsigned char)(value >> 16);
+    data[3] = (unsigned char)(value >> 24);
+}
+
+static int bind_image(unsigned char *data, size_t size, MacNativeSnapshots *snapshots) {
+    size_t library_count = vo4_macos_snapshot_count(snapshots);
+    NativeSymbol *symbols = vo4_macos_snapshot_symbols(snapshots);
+    size_t position = 32, first_section = size;
+    unsigned ordinal = 0;
+    unsigned char *fixups = NULL;
+    size_t fixups_size = 0;
+    if (size < 32 || native_u32(data) != 0xfeedfacf || native_u32(data + 12) != 2 ||
+        !(native_u32(data + 24) & 0x80) || (native_u32(data + 24) & 0x100))
+        return 0;
+    uint32_t count = native_u32(data + 16), commands = native_u32(data + 20);
+    if (count > commands / 8 || !native_in_range(size, 32, commands))
+        return 0;
+    size_t end = 32 + (size_t)commands;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (end - position < 8)
+            return 0;
+        unsigned char *command = data + position;
+        uint32_t kind = native_u32(command), length = native_u32(command + 4);
+        if (length < 8 || (length & 7) || length > end - position)
+            return 0;
+        if (kind == 0x19) {
+            if (length < 72 || native_u32(command + 64) > (length - 72) / 80)
+                return 0;
+            for (uint32_t j = 0; j < native_u32(command + 64); ++j) {
+                unsigned char *section = command + 72 + (size_t)j * 80;
+                uint32_t offset = native_u32(section + 48);
+                if (offset && offset < first_section)
+                    first_section = offset;
+            }
+        } else if (kind == 0x80000034u) {
+            if (fixups || length != 16)
+                return 0;
+            uint32_t offset = native_u32(command + 8), bytes = native_u32(command + 12);
+            if (!native_in_range(size, offset, bytes) || offset < end)
+                return 0;
+            fixups = data + offset;
+            fixups_size = bytes;
+            if (offset < first_section)
+                first_section = offset;
+        } else if (kind == 0xc || kind == 0x80000018u || kind == 0x8000001fu ||
+                   kind == 0x80000023u || kind == 0x20) {
+            if (length < 24)
+                return 0;
+            uint32_t name_offset = native_u32(command + 8);
+            if (name_offset < 24 || name_offset >= length ||
+                !memchr(command + name_offset, 0, length - name_offset))
+                return 0;
+            const char *name = (const char *)command + name_offset;
+            for (size_t j = 0; j < library_count; ++j)
+                if (!strcmp(name, vo4_macos_snapshot_name(snapshots, j)))
+                    return 0;
+            ++ordinal;
+        }
+        position += length;
+    }
+    if (position != end || !fixups || fixups_size < 28 || ordinal > 0xf0 ||
+        library_count > 0xf0 - ordinal || library_count > UINT32_MAX - count)
+        return 0;
+    size_t needed = 0;
+    for (size_t i = 0; i < library_count; ++i) {
+        size_t length = strlen(vo4_macos_snapshot_name(snapshots, i));
+        if (length > UINT32_MAX - 32 || needed > SIZE_MAX - length - 32)
+            return 0;
+        needed += (24 + length + 1 + 7) & ~(size_t)7;
+    }
+    if (needed > UINT32_MAX - commands || end > first_section || needed > first_section - end)
+        return 0;
+    for (size_t i = 0; i < needed; ++i)
+        if (data[end + i])
+            return 0;
+    if (native_u32(fixups) || native_u32(fixups + 20) != 1 || native_u32(fixups + 24))
+        return 0;
+    uint32_t starts = native_u32(fixups + 4), imports = native_u32(fixups + 8);
+    uint32_t strings = native_u32(fixups + 12);
+    uint32_t entries = native_u32(fixups + 16);
+    if (starts < 28 || starts >= imports || imports > strings || strings > fixups_size ||
+        !native_in_range(strings, imports, (uint64_t)entries * 4))
+        return 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+        symbol->linked_import = 0;
+    for (uint32_t i = 0; i < entries; ++i) {
+        unsigned char *entry = fixups + imports + (size_t)i * 4;
+        uint32_t value = native_u32(entry), offset = value >> 9;
+        if (offset >= fixups_size - strings ||
+            !memchr(fixups + strings + offset, 0, fixups_size - strings - offset))
+            return 0;
+        const char *name = (const char *)fixups + strings + offset;
+        NativeSymbol *found = NULL;
+        for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+            if (symbol->called && matches(name, symbol->name)) {
+                if (found)
+                    return 0;
+                found = symbol;
+            }
+        if (found) {
+            if ((value & 0x1ffu) != 0xfe || found->linked_import ||
+                found->mac_provider >= library_count)
+                return 0;
+            put_u32(entry, (value & ~0x1ffu) | (ordinal + 1 + (unsigned)found->mac_provider));
+            found->linked_import = 1;
+        } else if ((value & 0xffu) == 0xfe) {
+            return 0;
+        }
+    }
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
+        if (symbol->called && !symbol->linked_import)
+            return 0;
+    position = end;
+    for (size_t i = 0; i < library_count; ++i) {
+        const char *name = vo4_macos_snapshot_name(snapshots, i);
+        size_t bytes = strlen(name) + 1, length = (24 + bytes + 7) & ~(size_t)7;
+        put_u32(data + position, 0xc);
+        put_u32(data + position + 4, (uint32_t)length);
+        put_u32(data + position + 8, 24);
+        put_u32(data + position + 16, vo4_macos_snapshot_current_version(snapshots, i));
+        put_u32(data + position + 20, vo4_macos_snapshot_compatibility_version(snapshots, i));
+        memcpy(data + position + 24, name, bytes);
+        position += length;
+    }
+    put_u32(data + 16, count + (uint32_t)library_count);
+    put_u32(data + 20, commands + (uint32_t)needed);
+    return 1;
+}
+
+int vo4_bind_macos_native_image(const char *path, MacNativeSnapshots *snapshots) {
+    FILE *file = fopen(path, "r+b");
+    unsigned char *data = NULL;
+    long length = -1;
+    int ok = file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
+             !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
+             fread(data, 1, (size_t)length, file) == (size_t)length &&
+             bind_image(data, (size_t)length, snapshots) &&
+             !fseek(file, 0, SEEK_SET) &&
+             fwrite(data, 1, (size_t)length, file) == (size_t)length && !fflush(file);
+    if (file && fclose(file))
+        ok = 0;
+    free(data);
+    if (!ok)
+        fputs("could not bind validated macOS native imports\n", stderr);
+    return ok;
+}
+
 static int verify_image(const unsigned char *data, size_t size, MacNativeSnapshots *snapshots) {
     size_t library_count = vo4_macos_snapshot_count(snapshots);
     unsigned *dependencies = calloc(library_count ? library_count : 1, sizeof(*dependencies));
@@ -127,28 +277,29 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
     uint32_t starts = native_u32(fixups + 4), imports = native_u32(fixups + 8);
     uint32_t strings = native_u32(fixups + 12), nimports = native_u32(fixups + 16);
     if (native_u32(fixups) || native_u32(fixups + 20) != 1 || native_u32(fixups + 24) ||
-        !native_in_range(fixups_size, imports, (uint64_t)nimports * 4) ||
-        strings > fixups_size || !native_in_range(fixups_size, starts, 4))
+        starts < 28 || starts >= imports || imports > strings || strings > fixups_size ||
+        !native_in_range(strings, imports, (uint64_t)nimports * 4) ||
+        !native_in_range(imports, starts, 4))
         goto cleanup;
     bound = calloc(nimports ? nimports : 1, 1);
     if (!bound)
         goto cleanup;
     uint32_t nsegments = native_u32(fixups + starts);
     if (nsegments != segment_count ||
-        !native_in_range(fixups_size, (uint64_t)starts + 4, (uint64_t)nsegments * 4))
+        !native_in_range(imports, (uint64_t)starts + 4, (uint64_t)nsegments * 4))
         goto cleanup;
     for (uint32_t i = 0; i < nsegments; ++i) {
         uint32_t offset = native_u32(fixups + starts + 4 + (size_t)i * 4);
         if (!offset)
             continue;
         uint64_t location = (uint64_t)starts + offset;
-        if (!native_in_range(fixups_size, location, 22))
+        if (!native_in_range(imports, location, 22))
             goto cleanup;
         const unsigned char *segment = fixups + (size_t)location;
         uint32_t length = native_u32(segment);
         uint16_t page_size = native_u16(segment + 4), format = native_u16(segment + 6);
         uint16_t pages = native_u16(segment + 20);
-        if (length < 22 || !native_in_range(fixups_size, location, length) ||
+        if (length < 22 || !native_in_range(imports, location, length) ||
             (uint64_t)22 + (uint64_t)pages * 2 > length ||
             page_size < 8 || (page_size & (page_size - 1)) || (format != 2 && format != 6) ||
             !(segments[i].protection & 1) || segments[i].address < image_base ||
