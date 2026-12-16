@@ -54,6 +54,120 @@ static unsigned char *read_probe_file(const char *path, size_t *size) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 15 && !strcmp(argv[1], "--prepare-map")) {
+        size_t map_size = 0, object_size = 0, final_map_size = 0;
+        unsigned char *map = read_probe_file(argv[2], &map_size);
+        unsigned char *object = read_probe_file(argv[5], &object_size), *final_map = NULL;
+        FILE *symbol_file = tmpfile();
+        MacNativeSnapshots *snapshots = NULL;
+        MacStaticArchives *prepared = NULL;
+        const char *libraries[] = {argv[3], argv[4]};
+        MacNativeMapArchive records[] = {{(int)strtol(argv[8], NULL, 10), 3},
+                                          {(int)strtol(argv[9], NULL, 10), 1}};
+        const char *competing = getenv("VO4_TEST_COMPETING_OBJECT");
+        const char *other[] = {argv[5], argv[7], competing};
+        unsigned cpu = (unsigned)strtoul(argv[10], NULL, 0), references[3] = {0};
+        MacNativeMapInputs inputs = {NULL, 0, records, 2, other, 2, argv[6], cpu};
+        MacNativeStream archives[2] = {{0}}, objects[] = {{object, object_size, 0}};
+        unsigned char selected[4], final_selected[4];
+        unsigned start = 0, used = 0;
+        int ok = 0, changed = 0, phase = 0;
+        if (!map || !object || !symbol_file ||
+            fputs("map_dep 0 0\nmap_unused 0 0\nmap_root 0 1\n", symbol_file) == EOF ||
+            !validate_libraries(symbol_file, libraries, 2, &snapshots, 1))
+            goto prepare_map_cleanup;
+        for (size_t i = 0; i < 2; ++i) {
+            archives[i].data = vo4_macos_archive_data(snapshots, i);
+            archives[i].size = vo4_macos_archive_size(snapshots, i);
+            archives[i].argument = i + 4;
+        }
+        start = attempts;
+        unsigned failure = (unsigned)strtoul(argv[14], NULL, 10);
+        fail_at = failure ? start + failure : 0;
+        NativeSymbol *symbols = vo4_macos_snapshot_symbols(snapshots);
+        if (!vo4_macos_parse_link_map(map, map_size, &inputs, selected, sizeof(selected)) ||
+            !vo4_macos_collect_extracted_references(map, map_size, &inputs, archives, 2,
+                                                     symbols, references, 3))
+            goto prepare_map_cleanup;
+        if (getenv("VO4_TEST_EXTRA_WEAK"))
+            references[0] = NATIVE_MACHO_REF_WEAK;
+        if (getenv("VO4_TEST_EXTRA_INVALID"))
+            references[0] |= 16;
+        size_t count = getenv("VO4_TEST_EXTRA_SHORT") ? 2 : 3;
+        if (!vo4_prepare_macos_static_archives_with_references(snapshots, objects, 1,
+                                                               references, count, &prepared))
+            goto prepare_map_cleanup;
+        if (prepared->witness_count != 2 || strcmp(prepared->symbols[0].name, "map_dep") ||
+            strcmp(prepared->symbols[1].name, "map_root"))
+            goto prepare_map_cleanup;
+        phase = 1;
+        char linker[4096];
+        int length = snprintf(linker, sizeof(linker), "-fuse-ld=%s", argv[12]);
+        if (length < 0 || (size_t)length >= sizeof(linker))
+            goto prepare_map_cleanup;
+        for (size_t i = 0; i < 2; ++i) {
+            archives[i].data = vo4_macos_static_archive_data(prepared, i);
+            archives[i].size = vo4_macos_static_archive_size(prepared, i);
+        }
+        char *arguments[15] = {argv[11], "-dynamiclib", linker, argv[5]};
+        size_t argument = 4;
+        if (competing)
+            arguments[argument++] = (char *)competing;
+        archives[0].argument = argument;
+        arguments[argument++] = "first";
+        archives[1].argument = argument;
+        arguments[argument++] = "second";
+        arguments[argument++] = "-Xlinker";
+        arguments[argument++] = "-map";
+        arguments[argument++] = "-Xlinker";
+        size_t map_argument = argument;
+        arguments[argument++] = "map";
+        arguments[argument++] = "-o";
+        arguments[argument++] = argv[13];
+        arguments[argument] = NULL;
+        int fds[2];
+        if (!vo4_macos_stream_link_map(argv[11], arguments, archives, 2, map_argument, 1048576,
+                                        &final_map, &final_map_size, fds))
+            goto prepare_map_cleanup;
+        records[0].fd = fds[0];
+        records[1].fd = fds[1];
+        inputs.output_path = argv[13];
+        if (competing)
+            inputs.other_count = 3;
+        if (!vo4_macos_parse_link_map(final_map, final_map_size, &inputs,
+                                       final_selected, sizeof(final_selected)))
+            goto prepare_map_cleanup;
+        phase = 2;
+        if (memcmp(selected, final_selected, sizeof(selected)))
+            goto prepare_map_cleanup;
+        phase = 3;
+        if (getenv("VO4_TEST_CORRUPT_TRANSITIVE"))
+            prepared->witnesses[0][12] = prepared->witnesses[0][12] == '0' ? '1' : '0';
+        if (!vo4_verify_macos_static_image(argv[13], prepared, 1))
+            goto prepare_map_cleanup;
+        ok = 1;
+prepare_map_cleanup:
+        if (snapshots) {
+            NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
+            changed = !symbol || symbol->called || !symbol->next || symbol->next->called ||
+                      !symbol->next->next || !symbol->next->next->called;
+        }
+        used = attempts - start;
+        vo4_release_macos_static_archives(prepared);
+        vo4_release_macos_snapshots(snapshots);
+        if (symbol_file && fclose(symbol_file))
+            ok = 0;
+        free(final_map);
+        free(map);
+        free(object);
+        for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); ++i)
+            if (live[i]) {
+                fputs("extracted reference preparation leaked memory\n", stderr);
+                return 98;
+            }
+        printf("%d %u %d %d\n", ok, used, changed, phase);
+        return 0;
+    }
     if (argc == 12 && !strcmp(argv[1], "--collect-map")) {
         size_t sizes[3] = {0, 0, 0};
         unsigned char *data[] = {read_probe_file(argv[2], &sizes[0]),

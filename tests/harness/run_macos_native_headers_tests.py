@@ -669,6 +669,41 @@ def main():
                                                         *collect_args, 0).stdout.split())
             if not succeeded or flags != [25, 16, 24] or not attempts:
                 raise RuntimeError("Extracted member references were classified incorrectly")
+            prepared_map_library = root / "map-prepared.dylib"
+            prepare_args = (map_file, *named_archives, map_main_object, map_library,
+                            reported_stubs[0], *descriptors, host_cpu, clang,
+                            args.lld.absolute(), prepared_map_library)
+            succeeded, prepare_attempts, changed, phase = map(int, run(
+                static_probe, "--prepare-map", *prepare_args, 0).stdout.split())
+            if (not succeeded or not prepare_attempts or changed or phase != 3 or
+                    ctypes.CDLL(str(prepared_map_library)).test() != 42):
+                raise RuntimeError("Could not verify transitive static providers without forcing extraction")
+            for failure in range(1, prepare_attempts + 1):
+                succeeded, _, changed, _ = map(int, run(static_probe, "--prepare-map",
+                                                        *prepare_args, failure).stdout.split())
+                if succeeded or changed:
+                    raise RuntimeError(f"Extracted reference preparation failure {failure} was not atomic")
+            for mode in ("VO4_TEST_EXTRA_WEAK", "VO4_TEST_EXTRA_INVALID", "VO4_TEST_EXTRA_SHORT"):
+                succeeded, _, changed, _ = map(int, run(
+                    static_probe, "--prepare-map", *prepare_args, 0,
+                    environment=dict(env, **{mode: "1"})).stdout.split())
+                if succeeded or changed:
+                    raise RuntimeError(f"Invalid extracted references accepted: {mode}")
+            competing_source, competing_object = root / "map-competing.c", root / "map-competing.o"
+            competing_source.write_text("int map_dep(void) { return 41; }\n", encoding="utf-8")
+            run(clang, "-c", competing_source, "-o", competing_object)
+            competing_result = run(
+                static_probe, "--prepare-map", *prepare_args, 0,
+                environment=dict(env, VO4_TEST_COMPETING_OBJECT=str(competing_object)))
+            succeeded, _, changed, phase = map(int, competing_result.stdout.split())
+            if succeeded or changed or phase != 2:
+                raise RuntimeError("Changed archive extraction was not rejected before provider verification: "
+                                   + competing_result.stdout + competing_result.stderr)
+            succeeded, _, changed, phase = map(int, run(
+                static_probe, "--prepare-map", *prepare_args, 0,
+                environment=dict(env, VO4_TEST_CORRUPT_TRANSITIVE="1")).stdout.split())
+            if succeeded or changed or phase != 3:
+                raise RuntimeError("Transitive provider witness was not verified")
             for failure in range(1, attempts + 1):
                 succeeded, _, *flags = map(int, run(static_probe, "--collect-map",
                                                     *collect_args, failure).stdout.split())

@@ -291,8 +291,10 @@ against supplied input identities and rejects unknown paths, malformed records,
 and ambiguous member names. Its callers must still validate every allowed input
 and use the exact streamed bytes. An internal collector checks archive identities
 and gathers references only from members listed as extracted, without changing
-the called symbols or forcing unused members. Production integration and final
-provider verification for transitive references remain unfinished.
+the called symbols or forcing unused members. A two-link experiment uses these
+references to add private witnesses for transitive providers, verifies that
+archive selection is unchanged, and checks their final addresses. It is not yet
+integrated into production or sufficient without controlling every linker input.
 These primitives are not yet connected to library builds. Global witness
 uniqueness, including implicit linker inputs, end-to-end integration, and mixed
 builds remain unimplemented. In particular, the tested Apple Clang invocation

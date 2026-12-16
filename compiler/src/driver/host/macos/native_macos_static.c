@@ -88,9 +88,10 @@ size_t vo4_macos_static_archive_size(const MacStaticArchives *archives, size_t i
            vo4_macos_archive_size(archives->snapshots, index);
 }
 
-int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
-                                      const MacNativeStream *objects, size_t object_count,
-                                      MacStaticArchives **result) {
+static int prepare_static_archives(MacNativeSnapshots *snapshots,
+                                   const MacNativeStream *objects, size_t object_count,
+                                   const unsigned *extracted, size_t extracted_count,
+                                   MacStaticArchives **result) {
 #if defined(__aarch64__) || defined(__arm64__)
     const unsigned cpu = 0x0100000cu;
 #elif defined(__x86_64__)
@@ -117,6 +118,12 @@ int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
             goto cleanup;
         ++symbol_count;
     }
+    if ((extracted && extracted_count != symbol_count) || (!extracted && extracted_count))
+        goto cleanup;
+    for (size_t i = 0; extracted && i < symbol_count; ++i)
+        if (extracted[i] & ~(NATIVE_MACHO_REF_STRONG | NATIVE_MACHO_REF_WEAK |
+                             NATIVE_MACHO_REF_INDIRECT | NATIVE_MACHO_REF_DEFINITION))
+            goto cleanup;
     if (symbol_count > SIZE_MAX / sizeof(*references) ||
         (symbol_count && !(references = calloc(symbol_count, sizeof(*references)))))
         goto cleanup;
@@ -129,13 +136,14 @@ int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
     }
     for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
          symbol; symbol = symbol->next, ++symbol_index) {
+        unsigned flags = references[symbol_index] | (extracted ? extracted[symbol_index] : 0);
         if (symbol->mac_static && !symbol->called &&
-            !(references[symbol_index] & NATIVE_MACHO_REF_STRONG) &&
-            (references[symbol_index] & (NATIVE_MACHO_REF_WEAK | NATIVE_MACHO_REF_INDIRECT))) {
+            !(flags & NATIVE_MACHO_REF_STRONG) &&
+            (flags & (NATIVE_MACHO_REF_WEAK | NATIVE_MACHO_REF_INDIRECT))) {
             fputs("weak or indirect macOS static references require additional verification\n", stderr);
             goto cleanup;
         }
-        if (symbol->mac_static && (symbol->called || (references[symbol_index] & NATIVE_MACHO_REF_STRONG))) {
+        if (symbol->mac_static && (symbol->called || (flags & NATIVE_MACHO_REF_STRONG))) {
             if (symbol->mac_provider >= archive_count || count == SIZE_MAX)
                 goto cleanup;
             ++count;
@@ -163,8 +171,9 @@ int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
         symbol_index = 0;
         for (NativeSymbol *symbol = vo4_macos_snapshot_symbols(snapshots);
              symbol; symbol = symbol->next, ++symbol_index) {
+            unsigned flags = references[symbol_index] | (extracted ? extracted[symbol_index] : 0);
             if (!symbol->mac_static ||
-                (!symbol->called && !(references[symbol_index] & NATIVE_MACHO_REF_STRONG)))
+                (!symbol->called && !(flags & NATIVE_MACHO_REF_STRONG)))
                 continue;
             unsigned char random[16];
             static const char hex[] = "0123456789abcdef";
@@ -227,6 +236,25 @@ cleanup:
     }
     free(references);
     return ok;
+}
+
+int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
+                                      const MacNativeStream *objects, size_t object_count,
+                                      MacStaticArchives **result) {
+    return prepare_static_archives(snapshots, objects, object_count, NULL, 0, result);
+}
+
+int vo4_prepare_macos_static_archives_with_references(MacNativeSnapshots *snapshots,
+                                                      const MacNativeStream *objects, size_t object_count,
+                                                      const unsigned *extracted, size_t symbol_count,
+                                                      MacStaticArchives **result) {
+    if (!extracted) {
+        if (result)
+            *result = NULL;
+        fputs("invalid macOS extracted references\n", stderr);
+        return 0;
+    }
+    return prepare_static_archives(snapshots, objects, object_count, extracted, symbol_count, result);
 }
 
 int vo4_verify_macos_static_image(const char *path, const MacStaticArchives *archives, int library) {

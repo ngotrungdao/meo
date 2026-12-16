@@ -20,6 +20,13 @@ int vo4_macos_collect_extracted_references(const unsigned char *map, size_t map_
 int vo4_prepare_macos_static_archives(MacNativeSnapshots *snapshots,
                                       const MacNativeStream *objects, size_t object_count,
                                       MacStaticArchives **result);
+/* One entry per snapshot symbol, in list order. Extracted references require a
+   trusted link map and unchanged final archive selection; they do not mark
+   symbols called or force extraction. The array must be non-NULL. */
+int vo4_prepare_macos_static_archives_with_references(MacNativeSnapshots *snapshots,
+                                                      const MacNativeStream *objects, size_t object_count,
+                                                      const unsigned *extracted, size_t symbol_count,
+                                                      MacStaticArchives **result);
 void vo4_release_macos_static_archives(MacStaticArchives *archives);
 const unsigned char *vo4_macos_static_archive_data(const MacStaticArchives *archives, size_t index);
 size_t vo4_macos_static_archive_size(const MacStaticArchives *archives, size_t index);
