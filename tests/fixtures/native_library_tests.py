@@ -694,11 +694,16 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
             raise RuntimeError(f"Clang COFF weak alias was ignored as a provider: {text}")
         provider_probe = root / "coff-provider-probe.exe"
         status, text = run_command(
-            [tcc, "-std=c99", "-I", driver, "-o", provider_probe,
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-std=c99", "-I", driver, "-o", provider_probe,
              FIXTURES / "windows_coff_provider_probe.c", driver / "host" / "windows" / "native_libraries.c",
              driver / "host" / "windows" / "native_snapshots.c", driver / "toolchain" / "tcc_windows.c",
+             driver / "host" / "windows" / "clang_staging.c", driver / "toolchain" / "clang_windows.c",
+             driver / "target" / "windows_x64.c",
              driver / "native" / "pe-x64" / "native_pe.c", driver / "native" / "archive" / "native_archive.c",
-             driver / "common" / "native_symbols.c"], root)
+             driver / "native" / "elf64" / "native_elf_object.c",
+             driver / "native" / "elf64" / "native_header_object.c",
+             driver / "common" / "native_symbols.c", "-ladvapi32", "-lntdll"], root, clang_env)
         if status:
             raise RuntimeError(f"Could not build COFF provider accounting probe: {text}")
         toolchain_probe = root / "coff-toolchain-probe.exe"
@@ -710,6 +715,19 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
             raise RuntimeError(f"Could not build COFF toolchain probe: {text}")
         symbols = root / "coff-symbols.txt"
         symbols.write_bytes(b"foo 0 1\n")
+        dll_symbols = root / "coff-dll-symbols.txt"
+        dll_symbols.write_bytes(b"other 0 1\n")
+        dll_provider_env = dict(os.environ, VO4_TEST_COFF_FIRST=str(dll),
+                                VO4_TEST_COFF_SYMBOLS=str(dll_symbols))
+        dll_provider_env.pop("VO4_TEST_COFF_SECOND", None)
+        dll_provider_env.pop("VO4_TEST_COFF_STAGE", None)
+        status, text = run_command([provider_probe], root, dll_provider_env)
+        if status:
+            raise RuntimeError(f"Clang DLL provider was not accepted: {text}")
+        dll_provider_env["VO4_TEST_COFF_SECOND"] = str(isolated)
+        status, text = run_command([provider_probe], root, dll_provider_env)
+        if status == 0 or "multiple explicitly supplied native libraries provide 'other'" not in text:
+            raise RuntimeError(f"Conflicting Clang DLL providers were not rejected: {text}")
         provider_env = dict(os.environ)
         provider_env.update(VO4_TEST_COFF_FIRST=str(path), VO4_TEST_COFF_SYMBOLS=str(symbols))
         provider_env.pop("VO4_TEST_COFF_SECOND", None)
@@ -734,13 +752,24 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
             staged = Path(line)
             if not staged.is_file():
                 raise RuntimeError(f"COFF witness snapshot does not exist: {staged}")
-            try:
-                with exclusive_file(staged):
+            staged_archive = staged.parent / "library.a"
+            original = path.read_bytes()
+            if staged_archive.read_bytes() != original:
+                raise RuntimeError("Clang native snapshot differs from its source")
+            for protected in (staged, staged_archive):
+                try:
+                    with exclusive_file(protected):
+                        pass
+                except OSError:
                     pass
-            except OSError:
-                pass
-            else:
-                raise RuntimeError("COFF witness snapshot allowed exclusive modification")
+                else:
+                    raise RuntimeError(f"Clang native snapshot allowed exclusive modification: {protected}")
+            try:
+                path.write_bytes(b"changed after snapshot")
+                if staged_archive.read_bytes() != original:
+                    raise RuntimeError("Clang native snapshot changed with its source")
+            finally:
+                path.write_bytes(original)
             staged_main, staged_asm, staged_exe = root / "staged-main.c", root / "staged.s", root / "staged.exe"
             staged_object = root / "staged-object.tmp"
             staged_main.write_text("extern int foo(void); int main(void) { return foo() != 99; }",
@@ -770,8 +799,8 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
             _, errors = process.communicate(input="\n", timeout=30)
             if process.returncode:
                 raise RuntimeError(f"COFF witness snapshot probe failed: {errors}")
-        if staged and staged.exists():
-            raise RuntimeError("COFF witness snapshot was not cleaned up")
+        if staged and staged.parent.parent.exists():
+            raise RuntimeError("COFF witness staging directory was not cleaned up")
         source.write_text("void bar(void) {}", encoding="utf-8")
         status, text = run_command([clang, *flags, "-c", source, "-o", obj], root, clang_env)
         if status:
@@ -791,12 +820,12 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
         fail_env = dict(stage_env)
         fail_env.update(VO4_TEST_COFF_FIRST=str(staged_first), VO4_TEST_COFF_SECOND=str(staged_bad),
                         VO4_TEST_COFF_SYMBOLS=str(staged_symbols))
-        before = set(root.glob("vnl*"))
+        before = set(root.glob("vo4-*"))
         result = subprocess.run([str(provider_probe)], cwd=root, env=fail_env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", timeout=30)
         if result.returncode == 0 or "could not prepare Clang native provider witnesses" not in result.stderr:
             raise RuntimeError(f"Invalid staged COFF provider was not rejected: {result.stderr}")
-        if set(root.glob("vnl*")) != before:
+        if set(root.glob("vo4-*")) != before:
             raise RuntimeError("Failed COFF witness staging leaked temporary files")
         main, executable = root / "coff-weak-main.c", root / "coff-weak-main.exe"
         main.write_text("extern int foo(void); int main(void) { return foo() != 99; }", encoding="utf-8")

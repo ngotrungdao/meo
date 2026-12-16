@@ -7,6 +7,7 @@
 #include <wchar.h>
 #include "driver_internal.h"
 #include "native_headers.h"
+#include "clang_backend.h"
 #include "wide_format.h"
 #include "../../toolchain/tcc_windows.h"
 #include "../../native/pe-x64/native_pe.h"
@@ -42,14 +43,18 @@ int driver_save_source_output(void *context, FILE *generated) {
 
 int driver_link_source_output(void *context) {
     WindowsSourceOutput *output = context;
-    if (driver_build_executable_with_native(output->destination, output->executable, output->native->snapshots))
+    if (driver_build_executable_with_native(output->destination, output->executable, output->native->snapshots,
+                                            output->generated,
+                                            !output->native->header_count && !output->native->snapshots))
         return 1;
-    fputs("TCC failed to build the executable. The generated C file was retained.\n", stderr);
+    fputs("C backend failed to build the executable. The generated C file was retained.\n", stderr);
     return 0;
 }
 
 int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *exe_path,
-                                        Vo4NativeSnapshots *snapshots) {
+                                        Vo4NativeSnapshots *snapshots, FILE *generated, int clang) {
+    if (clang)
+        return vo4_clang_build_executable(generated, exe_path);
     static wchar_t backend[32768];
     static wchar_t command[32768];
     wchar_t directory[MAX_PATH], input[MAX_PATH], binary[MAX_PATH], replacement[MAX_PATH] = L"";
@@ -289,9 +294,9 @@ int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
                                 const wchar_t **libraries, size_t library_count) {
-    NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL};
+    NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, 0};
     int ok = driver_validate_native_output(&native, generated, declarations, symbols);
-    if (ok && !driver_build_executable_with_native(c_path, exe_path, native.snapshots)) {
+    if (ok && !driver_build_executable_with_native(c_path, exe_path, native.snapshots, generated, 0)) {
         fputs("backend failed to build package\n", stderr);
         ok = 0;
     }

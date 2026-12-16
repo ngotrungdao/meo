@@ -4,6 +4,7 @@
 #include <windows.h>
 #include "../../native/archive/native_archive.h"
 #include "../../toolchain/tcc_windows.h"
+#include "clang_staging.h"
 #include "native_libraries.h"
 
 typedef struct LibraryIdentity {
@@ -18,8 +19,9 @@ typedef struct SnapshotItem {
 } SnapshotItem;
 
 struct Vo4NativeSnapshots {
-    wchar_t root[MAX_PATH];
+    wchar_t root[32768];
     HANDLE root_handle;
+    Vo4ClangStage *private_stage;
     int root_created;
     wchar_t **paths, **arguments;
     wchar_t **clang_arguments;

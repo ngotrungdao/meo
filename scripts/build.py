@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Vo4 compiler with TinyCC."""
+"""Build the Vo4 compiler."""
 
 import argparse
 import os
@@ -12,26 +12,23 @@ import tempfile
 from compiler_sources import ROOT, sources
 
 
-def build():
+def build(llvm_root, destination):
     if os.name != "nt":
         raise RuntimeError("The Vo4 compiler build currently supports Windows only")
+    llvm_root = llvm_root.resolve()
+    destination = destination.resolve()
+    clang = llvm_root / "llvm" / "bin" / "clang.exe"
+    linker = llvm_root / "llvm" / "bin" / "ld.lld.exe"
+    sysroot = llvm_root / "mingw"
+    if not clang.is_file() or not linker.is_file() or not (sysroot / "include").is_dir() or not (sysroot / "lib").is_dir():
+        raise RuntimeError("LLVM root must contain llvm\\bin\\clang.exe, llvm\\bin\\ld.lld.exe, and a mingw sysroot")
+    if llvm_root != destination and (llvm_root in destination.parents or destination in llvm_root.parents):
+        raise RuntimeError("LLVM root and output directory must be separate or identical")
+    environment = {key: value for key, value in os.environ.items()
+                   if key.upper() in ("SYSTEMROOT", "TEMP", "TMP") and value}
+    if not any(key.upper() == "SYSTEMROOT" for key in environment):
+        raise RuntimeError("SystemRoot is required to run the Windows LLVM toolchain")
     tiny = ROOT / "tiny"
-    destination = ROOT / "dist"
-    backend = destination / "tcc"
-    backend.mkdir(parents=True, exist_ok=True)
-    for name in ("tcc.exe", "libtcc.dll", "include", "lib", "COPYING"):
-        source = tiny / name
-        if source.is_dir():
-            shutil.copytree(source, backend / name, dirs_exist_ok=True)
-        else:
-            shutil.copy2(source, backend / name)
-
-    with tempfile.TemporaryDirectory(prefix="vo4-runtime-") as directory:
-        subprocess.run([str(tiny / "tcc.exe"), "-ar", "x", str(tiny / "lib" / "libtcc1.a")],
-                       cwd=directory, check=True)
-        shutil.copy2(Path(directory) / "crt1.o", backend / "lib" / "crt1.o")
-        shutil.copy2(Path(directory) / "dllcrt1.o", backend / "lib" / "dllcrt1.o")
-
     compiler = ROOT / "compiler" / "src"
     frontend = [compiler / "driver" / "cli" / "main.c", compiler / "compiler.c"]
     frontend += sources("core") + sources("frontend") + sources("sema")
@@ -39,6 +36,8 @@ def build():
         ("host", "windows", "driver_sources.c"), ("host", "windows", "driver_backend.c"),
         ("host", "windows", "driver_compile.c"),
         ("host", "windows", "driver_windows_temp.c"),
+        ("host", "windows", "clang_staging.c"), ("host", "windows", "clang_backend.c"),
+        ("host", "windows", "clang_temp.c"),
         ("host", "windows", "native_headers.c"), ("toolchain", "tcc_windows.c"),
         ("toolchain", "clang_windows.c"),
         ("target", "windows_x64.c"),
@@ -56,13 +55,38 @@ def build():
     units = frontend + sources("codegen") + drivers + [ROOT / "third_party" / "tomlc17" / "tomlc17.c"]
     includes = [ROOT / "compiler" / "include", compiler, ROOT / "compiler" / "runtime",
                 ROOT / "third_party" / "tomlc17"]
-    command = [str(tiny / "tcc.exe"), "-std=c99", "-Wall", "-Wl,--dynamicbase",
-               "-o", str(destination / "vo4c.exe")]
-    for include in includes:
-        command.extend(["-I", str(include)])
-    command.extend(str(unit) for unit in units)
-    command.append("-lshell32")
-    subprocess.run(command, cwd=ROOT, check=True)
+    destination.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="vo4-build-", dir=destination) as directory:
+        built = Path(directory) / "vo4c.exe"
+        command = [str(clang), "--no-default-config", "--target=x86_64-w64-windows-gnu",
+                   f"--sysroot={sysroot}", f"--ld-path={linker}", "-rtlib=libgcc", "-static",
+                   "-std=c99", "-Wall", "-Wl,--dynamicbase", "-o", str(built)]
+        for include in includes:
+            command.extend(["-I", str(include)])
+        command.extend(str(unit) for unit in units)
+        command.extend(["-lshell32", "-ladvapi32", "-lntdll"])
+        subprocess.run(command, cwd=ROOT, env=environment, check=True)
+        backend = destination / "tcc"
+        backend.mkdir(parents=True, exist_ok=True)
+        for name in ("tcc.exe", "libtcc.dll", "include", "lib", "COPYING"):
+            source = tiny / name
+            if source.is_dir():
+                shutil.copytree(source, backend / name, dirs_exist_ok=True)
+            else:
+                shutil.copy2(source, backend / name)
+        runtime = Path(directory) / "runtime"
+        runtime.mkdir()
+        subprocess.run([str(tiny / "tcc.exe"), "-ar", "x", str(tiny / "lib" / "libtcc1.a")],
+                       cwd=runtime, check=True)
+        shutil.copy2(runtime / "crt1.o", backend / "lib" / "crt1.o")
+        shutil.copy2(runtime / "dllcrt1.o", backend / "lib" / "dllcrt1.o")
+        if llvm_root != destination:
+            for name in ("llvm", "mingw"):
+                shutil.copytree(llvm_root / name, destination / name, dirs_exist_ok=True)
+            package_metadata = llvm_root / "MINGW-PACKAGES.txt"
+            if package_metadata.is_file():
+                shutil.copy2(package_metadata, destination / package_metadata.name)
+        os.replace(built, destination / "vo4c.exe")
 
 
 def build_linux(tcc, output):
@@ -168,9 +192,13 @@ if __name__ == "__main__":
             else:
                 build_linux(args.tcc, args.output)
         else:
-            if len(sys.argv) != 1:
-                raise RuntimeError("The Windows build does not accept arguments")
-            build()
+            parser = argparse.ArgumentParser(description=__doc__)
+            parser.add_argument("--llvm-root", type=Path,
+                                help="LLVM bundle root containing llvm and mingw (default: output directory)")
+            parser.add_argument("--output-dir", type=Path, default=ROOT / "dist",
+                                help="Windows compiler and toolchain output directory")
+            args = parser.parse_args()
+            build(args.llvm_root or args.output_dir, args.output_dir)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Vo4 build failed: {error}", file=sys.stderr)
         sys.exit(1)

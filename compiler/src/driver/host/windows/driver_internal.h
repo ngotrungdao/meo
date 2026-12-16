@@ -30,6 +30,7 @@ typedef struct {
     const wchar_t *destination;
     const wchar_t *executable;
     NativeValidation *native;
+    FILE *generated;
 } WindowsSourceOutput;
 
 int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t **headers, size_t header_count,
@@ -44,7 +45,7 @@ int driver_load_project_module(void *context, const char *name, const Vo4Source 
 void driver_release_sources(Vo4Source *sources, size_t count);
 int driver_save_c(FILE *generated, const wchar_t *path);
 int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *exe_path,
-                                        Vo4NativeSnapshots *snapshots);
+                                        Vo4NativeSnapshots *snapshots, FILE *generated, int clang);
 int driver_build_library(const wchar_t *c_path, const wchar_t *dll_path, const wchar_t *header,
                          Vo4NativeSnapshots *snapshots);
 int driver_save_source_output(void *context, FILE *generated);

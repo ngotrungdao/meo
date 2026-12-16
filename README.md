@@ -1,6 +1,6 @@
 # VO4
 
-VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. It uses TinyCC to produce executables on Windows and in experimental Linux and macOS workflows.
+VO4 is an experimental programming language. The compiler is written in C and translates VO4 source into C. On Windows, source and application package builds without native headers or libraries use Clang; other Windows builds and experimental Linux and macOS workflows still use TinyCC.
 
 ## Current implementation status
 
@@ -30,15 +30,28 @@ The allocation-probe tests track live allocation blocks and requested bytes, rej
 
 ## Build on Windows
 
-Provide a Windows TinyCC distribution under the repository's `tiny/` directory. The build expects `tcc.exe`, `libtcc.dll`, `include/`, `lib/`, and `COPYING` there. The Python scripts require Python 3.8 or newer. To clone and build the latest TinyCC for the host, run `python .\scripts\build_tinycc.py` first. The script requires Git and either MSVC C++ build tools or MinGW GCC on Windows, or a C compiler and make on Unix-like systems. It tests the new compiler before replacing `tiny/`; each fresh source checkout is retained in the system temporary directory for manual cleanup. On Unix-like systems the distribution uses the standard `bin/`, `lib/`, and `include/` layout; this alone does not provide full platform support.
+Provide a Windows x86-64 LLVM bundle containing `llvm\bin\clang.exe`,
+`llvm\bin\ld.lld.exe`, Clang resource files, and a MinGW-w64 sysroot in
+`mingw\`. The build uses Clang to compile Vo4 and copies the bundle into
+`dist\`. Alternatively, place the bundle in `dist\` before running the build
+and omit `--llvm-root`. This local bundle is not a release artifact; review
+LLVM and MinGW runtime licenses and corresponding-source requirements before
+redistribution.
+
+Native builds and library package builds still require a Windows TinyCC distribution under
+`tiny\` during the migration. It expects `tcc.exe`, `libtcc.dll`,
+`include\`, `lib\`, and `COPYING`. The Python scripts require Python 3.8 or
+newer. To build TinyCC, run `python .\scripts\build_tinycc.py`; it requires
+Git and a host C toolchain and retains source checkouts in the system temporary
+directory for manual cleanup.
 
 ```powershell
-python .\scripts\build.py
+python .\scripts\build.py --llvm-root C:\path\to\vo4-llvm
 & .\dist\vo4c.exe .\examples\23_string_operations\main.vo4
 python .\tests\harness\run.py
 ```
 
-The regression suite includes a deterministic, five-seed lifetime stress test and sweeps the allocation points it exercises. For optional use-after-free checks, run `python .\tests\harness\run_asan_tests.py` after building VO4. It runs the same stress case and ownership/cleanup fixtures with MSVC AddressSanitizer, only to instrument generated C in temporary test executables; the VO4 compiler and normal executable pipeline continue to use TinyCC exclusively.
+The regression suite includes a deterministic, five-seed lifetime stress test and sweeps the allocation points it exercises. For optional use-after-free checks, run `python .\tests\harness\run_asan_tests.py` after building VO4. It uses MSVC AddressSanitizer to instrument generated C in temporary test executables.
 
 For a focused run of named runtime cases, including their configured allocation-failure sweeps:
 
@@ -54,7 +67,7 @@ To exercise generated runtime code with a Windows Clang/LLD and MinGW sysroot:
 python .\tests\harness\run.py --clang C:\path\to\llvm\bin\clang.exe --sysroot C:\path\to\mingw --test-case weak_returns static_collections
 ```
 
-This selects Clang for the runtime cases; the Vo4 driver and other test probes still use the current TinyCC backend. An unfiltered run also checks Clang command construction and COFF archives against LLD.
+This selects Clang for the runtime cases. An unfiltered run also checks Clang command construction and COFF archives against LLD; some other probes still use TinyCC.
 Most fixtures and individual test suites are under `tests\fixtures`; weak-return fixtures are under `tests\runtime\weak_returns`, and weak-reference lifetime and cleanup fixtures are under `tests\runtime\weak_lifetime`.
 
 The ASan lane enables `VO4_RUNTIME_VALIDATE`, which checks weak-reference counts against live weak locals, inherited object fields, and weak collection entries at stable statement boundaries. These debug checks and their type visitors are excluded from normal generated executables.

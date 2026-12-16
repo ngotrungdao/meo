@@ -151,6 +151,12 @@ def main():
         if exe.read_bytes() != old:
             raise RuntimeError("Failed build modified the previous executable")
         write(app_file, app_source)
+        with exclusive_file(exe):
+            failure(command("app", "build"), "cannot replace package executable")
+        if exe.read_bytes() != old:
+            raise RuntimeError("Failed package publication modified the previous executable")
+        if list((root / "app" / "build").glob("vo4-*")):
+            raise RuntimeError("Failed package publication left private staging directories")
         write("lib/src/app/other.vo4", "module app;")
         failure(command("app", "build"), "module 'app' is visible")
         (root / "lib" / "src" / "app" / "other.vo4").unlink()

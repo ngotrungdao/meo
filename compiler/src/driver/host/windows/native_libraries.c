@@ -8,8 +8,9 @@
 #include "native_library_internal.h"
 #include "../../target/target.h"
 
-int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
-                                  int require_providers, Vo4NativeSnapshots *snapshots) {
+static int validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
+                                     int require_providers, Vo4NativeSnapshots *snapshots,
+                                     const Vo4Target *target) {
     NativeSymbol *symbols = NULL;
     LibraryIdentity *identities = NULL;
     size_t identity_count = 0;
@@ -26,7 +27,11 @@ int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, 
         }
     }
     for (size_t i = 0; i < count; i++) {
-        HANDLE file = CreateFileW(libraries[i], GENERIC_READ, FILE_SHARE_READ, NULL,
+        int locked_clang_snapshot = target == vo4_windows_clang_target() && snapshots &&
+                                    snapshots->private_stage && i < snapshots->count &&
+                                    !wcscmp(libraries[i], snapshots->paths[i]);
+        DWORD share = FILE_SHARE_READ | (locked_clang_snapshot ? FILE_SHARE_WRITE : 0);
+        HANDLE file = CreateFileW(libraries[i], GENERIC_READ, share, NULL,
                                   OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
         if (file == INVALID_HANDLE_VALUE) {
             fprintf(stderr, "could not open native library %zu (Windows error %lu)\n", i + 1, GetLastError());
@@ -78,7 +83,6 @@ int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, 
         }
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             symbol->local_definitions = 0;
-        const Vo4Target *target = vo4_current_target();
         Vo4NativeLibraryInfo library;
         int valid = target->inspect_library(data, size, symbols, &library);
         free(data);
@@ -114,6 +118,18 @@ cleanup:
     free(identities);
     native_free_symbols(symbols);
     return ok;
+}
+
+int vo4_validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
+                                  int require_providers, Vo4NativeSnapshots *snapshots) {
+    return validate_native_libraries(symbol_file, libraries, count, require_providers, snapshots,
+                                     vo4_current_target());
+}
+
+int vo4_validate_clang_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
+                                        int require_providers, Vo4NativeSnapshots *snapshots) {
+    return validate_native_libraries(symbol_file, libraries, count, require_providers, snapshots,
+                                     vo4_windows_clang_target());
 }
 
 static int matches_provider_name(const NativeSymbol *symbol, const char *name) {

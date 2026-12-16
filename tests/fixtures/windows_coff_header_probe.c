@@ -26,7 +26,7 @@ static size_t object(unsigned char *data, unsigned count) {
 static int inspect(unsigned char *data, size_t size, char *name) {
     NativeSymbol symbol = {0};
     symbol.name = name;
-    return vo4_current_target()->inspect_object(data, size, &symbol, VO4_OBJECT_HEADER);
+    return vo4_windows_clang_target()->inspect_object(data, size, &symbol, VO4_OBJECT_HEADER);
 }
 
 static int check(int actual, int expected, const char *description) {

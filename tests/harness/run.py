@@ -63,6 +63,7 @@ def main():
         print("PASS allocation accounting detects intentional leaks", flush=True)
 
         if not focused:
+            python(FIXTURES / "windows_clang_backend_tests.py", "--compiler", compiler)
             manifest = scratch / "package-manifest-probe.exe"
             checked([tcc, "-std=c99", *includes, "-o", manifest, FIXTURES / "package_manifest_probe.c",
                      ROOT / "compiler" / "src" / "driver" / "common" / "package_manifest.c",

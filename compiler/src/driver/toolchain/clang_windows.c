@@ -146,16 +146,31 @@ int vo4_windows_clang_run(const wchar_t *executable, wchar_t *command,
     return 1;
 }
 
-int vo4_windows_clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *command,
-                                      size_t capacity, const wchar_t *source,
-                                      const wchar_t *object, int strict) {
+static int clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                size_t capacity, const wchar_t *source,
+                                const wchar_t *object, int strict, int verify_arity) {
     if (!toolchain || !toolchain->executable || !toolchain->sysroot ||
         !command || !capacity || !source || !object)
         return 0;
     return vo4_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
-        L"-std=c99 -Wno-deprecated-non-prototype %ls-c -x c \"%ls\" -o \"%ls\"",
-        toolchain->executable, toolchain->sysroot, strict ? L"-Werror " : L"", source, object) >= 0;
+        L"-std=c99 -Wno-deprecated-non-prototype -Wno-dll-attribute-on-redeclaration "
+        L"%ls%ls-c -x c \"%ls\" -o \"%ls\"",
+        toolchain->executable, toolchain->sysroot, strict ? L"-Werror " : L"",
+        verify_arity ? L"-Xclang -verify=vo4arity -Xclang -verify-ignore-unexpected=note " : L"",
+        source, object) >= 0;
+}
+
+int vo4_windows_clang_header_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                      size_t capacity, const wchar_t *source,
+                                      const wchar_t *object, int strict) {
+    return clang_header_command(toolchain, command, capacity, source, object, strict, 0);
+}
+
+int vo4_windows_clang_header_arity_command(const Vo4WindowsClang *toolchain, wchar_t *command,
+                                            size_t capacity, const wchar_t *source,
+                                            const wchar_t *object) {
+    return clang_header_command(toolchain, command, capacity, source, object, 1, 1);
 }
 
 int vo4_windows_clang_generated_command(const Vo4WindowsClang *toolchain, wchar_t *command,

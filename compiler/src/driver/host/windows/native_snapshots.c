@@ -74,6 +74,8 @@ int vo4_release_native_snapshots(Vo4NativeSnapshots *snapshots) {
         fprintf(stderr, "could not remove native staging root (Windows error %lu)\n", GetLastError());
         ok = 0;
     }
+    if (!vo4_clang_stage_release(snapshots->private_stage))
+        ok = 0;
     free(snapshots->paths);
     free(snapshots->arguments);
     free(snapshots->items);
@@ -132,7 +134,7 @@ static int write_snapshot_bytes(HANDLE file, const void *buffer, size_t size) {
 }
 
 static int read_clang_snapshot(const wchar_t *path, unsigned char **result, size_t *result_size) {
-    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, NULL);
     unsigned char *data = NULL;
     size_t size = 0, offset = 0;
@@ -270,9 +272,11 @@ int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const cha
             goto cleanup;
         free(data);
         data = NULL;
-        wchar_t path[MAX_PATH], argument[MAX_PATH];
-        if (vo4_wide_format(path, MAX_PATH, L"%ls\\witness.a", item->directory) < 0 ||
-            vo4_wide_format(argument, MAX_PATH, L"%ls\\d%zu\\witness.a", root_leaf, i) < 0 ||
+        wchar_t path[32768], argument[32768];
+        if (vo4_wide_format(path, 32768, L"%ls\\witness.a", item->directory) < 0 ||
+            (snapshots->private_stage ?
+             vo4_wide_format(argument, 32768, L"%ls", path) :
+             vo4_wide_format(argument, 32768, L"%ls\\d%zu\\witness.a", root_leaf, i)) < 0 ||
             !(item->witness_path = copy_wide(path)) ||
             !(item->witness_argument = copy_wide(argument)))
             goto cleanup;
@@ -446,8 +450,8 @@ static int representable_dll_name(const wchar_t *name) {
     return 1;
 }
 
-int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
-                                  Vo4NativeSnapshots **result) {
+static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
+                                     Vo4NativeSnapshots **result, int clang) {
     Vo4NativeSnapshots *snapshots = calloc(1, sizeof(*snapshots));
     LibraryIdentity *identities = NULL;
     wchar_t temp[MAX_PATH];
@@ -462,17 +466,24 @@ int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
     identities = calloc(count ? count : 1, sizeof(*identities));
     if (!snapshots->paths || !snapshots->arguments || !snapshots->items || !identities)
         goto cleanup;
-    length = GetTempPathW(MAX_PATH, temp);
-    if (!length || length >= MAX_PATH || !GetTempFileNameW(temp, L"vnl", 0, snapshots->root))
-        goto cleanup;
-    if (!DeleteFileW(snapshots->root) || !CreateDirectoryW(snapshots->root, NULL))
-        goto cleanup;
-    snapshots->root_created = 1;
-    snapshots->root_handle = CreateFileW(snapshots->root, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                         NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
-    if (snapshots->root_handle == INVALID_HANDLE_VALUE) {
-        snapshots->root_handle = NULL;
-        goto cleanup;
+    if (clang) {
+        if (!vo4_clang_stage_create(&snapshots->private_stage) ||
+            vo4_wide_format(snapshots->root, 32768, L"%ls",
+                            vo4_clang_stage_path(snapshots->private_stage)) < 0)
+            goto cleanup;
+    } else {
+        length = GetTempPathW(MAX_PATH, temp);
+        if (!length || length >= MAX_PATH || !GetTempFileNameW(temp, L"vnl", 0, snapshots->root))
+            goto cleanup;
+        if (!DeleteFileW(snapshots->root) || !CreateDirectoryW(snapshots->root, NULL))
+            goto cleanup;
+        snapshots->root_created = 1;
+        snapshots->root_handle = CreateFileW(snapshots->root, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                             NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (snapshots->root_handle == INVALID_HANDLE_VALUE) {
+            snapshots->root_handle = NULL;
+            goto cleanup;
+        }
     }
     const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
     if (!root_leaf)
@@ -541,15 +552,16 @@ int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
                 }
             }
         }
-        wchar_t directory[MAX_PATH], path[MAX_PATH], argument[MAX_PATH];
+        wchar_t directory[32768], path[32768], argument[32768];
         size_t index = snapshots->count++;
         SnapshotItem *item = &snapshots->items[index];
         item->is_dll = dll;
         identities[index] = identity;
-        if (vo4_wide_format(directory, MAX_PATH, L"%ls\\d%zu", snapshots->root, index) < 0 ||
-            vo4_wide_format(path, MAX_PATH, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
-            vo4_wide_format(argument, MAX_PATH, L"%ls\\d%zu\\%ls", root_leaf, index,
-                        dll ? name : L"library.a") < 0 ||
+        if (vo4_wide_format(directory, 32768, L"%ls\\d%zu", snapshots->root, index) < 0 ||
+            vo4_wide_format(path, 32768, L"%ls\\%ls", directory, dll ? name : L"library.a") < 0 ||
+            (clang ? vo4_wide_format(argument, 32768, L"%ls", path) :
+             vo4_wide_format(argument, 32768, L"%ls\\d%zu\\%ls", root_leaf, index,
+                             dll ? name : L"library.a")) < 0 ||
             !(item->directory = copy_wide(directory)) ||
             !(snapshots->paths[index] = copy_wide(path)) ||
             !(snapshots->arguments[index] = copy_wide(argument))) {
@@ -568,17 +580,46 @@ int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
             CloseHandle(source);
             goto cleanup;
         }
-        if (!CopyFileW(libraries[i], path, TRUE)) {
+        if (clang) {
+            HANDLE output = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                                        NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (output == INVALID_HANDLE_VALUE) {
+                CloseHandle(source);
+                goto cleanup;
+            }
+            item->file_handle = output;
+            item->file_created = 1;
+            LARGE_INTEGER position;
+            position.QuadPart = 0;
+            int copied = SetFilePointerEx(source, position, NULL, FILE_BEGIN) != 0;
+            unsigned char buffer[8192];
+            DWORD copied_bytes;
+            while (copied) {
+                if (!ReadFile(source, buffer, sizeof(buffer), &copied_bytes, NULL)) {
+                    copied = 0;
+                    break;
+                }
+                if (!copied_bytes)
+                    break;
+                copied = write_snapshot_bytes(output, buffer, copied_bytes);
+            }
+            if (!CloseHandle(source) || !FlushFileBuffers(output))
+                copied = 0;
+            if (!copied)
+                goto cleanup;
+        } else {
+            if (!CopyFileW(libraries[i], path, TRUE)) {
+                CloseHandle(source);
+                goto cleanup;
+            }
+            item->file_created = 1;
             CloseHandle(source);
-            goto cleanup;
-        }
-        item->file_created = 1;
-        CloseHandle(source);
-        item->file_handle = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
-                                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (item->file_handle == INVALID_HANDLE_VALUE) {
-            item->file_handle = NULL;
-            goto cleanup;
+            item->file_handle = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
+                                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (item->file_handle == INVALID_HANDLE_VALUE) {
+                item->file_handle = NULL;
+                goto cleanup;
+            }
         }
     }
     *result = snapshots;
@@ -590,5 +631,15 @@ cleanup:
     free(identities);
     vo4_release_native_snapshots(snapshots);
     return ok;
+}
+
+int vo4_snapshot_native_libraries(const wchar_t **libraries, size_t count,
+                                  Vo4NativeSnapshots **result) {
+    return snapshot_native_libraries(libraries, count, result, 0);
+}
+
+int vo4_snapshot_clang_native_libraries(const wchar_t **libraries, size_t count,
+                                        Vo4NativeSnapshots **result) {
+    return snapshot_native_libraries(libraries, count, result, 1);
 }
 

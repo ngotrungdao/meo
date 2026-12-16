@@ -1,5 +1,6 @@
 #include "driver_internal.h"
 #include "driver_windows_temp.h"
+#include "clang_temp.h"
 #include "../../common/source_build.h"
 #include "../../target/target.h"
 #include <stdint.h>
@@ -30,20 +31,27 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
     Vo4Source *sources = NULL;
     ProjectSources project = {0};
     WindowsSourceFiles files = {0};
+    WindowsClangSourceFiles clang_files = {0};
+    int clang = !header_count && !library_count;
     if (!driver_prepare_sources(inputs, count, &sources, &project))
         goto cleanup;
     c_path = with_extension(inputs[0], ".c");
     exe_path = emit_only ? NULL : with_extension(inputs[0], vo4_current_target()->executable_suffix);
-    int files_open = driver_windows_open_source_files(&files);
+    int files_open = clang ? driver_windows_open_clang_source_files(&clang_files) :
+                             driver_windows_open_source_files(&files);
+    FILE *generated = clang ? clang_files.streams[0] : files.generated;
+    FILE *declarations = clang ? clang_files.streams[1] : files.declarations;
+    FILE *symbols = clang ? clang_files.streams[2] : files.symbols;
+    const wchar_t *generated_path = clang ? clang_files.paths[0] : files.generated_path;
     if (!destination)
         destination = c_path;
     if (!files_open || !destination || (!emit_only && !exe_path)) {
         fprintf(stderr, "%s: could not prepare compiler output\n", sources[0].path);
     } else {
-        NativeValidation native = {files.generated_path, headers, header_count,
-                                   libraries, library_count, emit_only, NULL};
-        WindowsSourceOutput output = {destination, exe_path, &native};
-        Vo4SourceBuild build = {sources, count, files.generated, files.declarations, files.symbols,
+        NativeValidation native = {generated_path, headers, header_count,
+                                   libraries, library_count, emit_only, NULL, 0};
+        WindowsSourceOutput output = {destination, exe_path, &native, generated};
+        Vo4SourceBuild build = {sources, count, generated, declarations, symbols,
                                 emit_only, disabled_features, driver_load_project_module, &project,
                                 driver_validate_native_output, &native, driver_save_source_output,
                                 driver_link_source_output, &output};
@@ -53,7 +61,8 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
             status = 1;
     }
 cleanup:
-    if (!driver_windows_close_source_files(&files))
+    if (!(clang ? driver_windows_close_clang_source_files(&clang_files) :
+                  driver_windows_close_source_files(&files)))
         status = 1;
     if (sources)
         driver_release_sources(sources, count);

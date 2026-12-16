@@ -47,7 +47,7 @@ static int run_clang(const wchar_t *executable, wchar_t *command) {
 
 int main(int argc, char **argv) {
     if (argc != 1 && (argc != 2 || (strcmp(argv[1], "--run-clang") && strcmp(argv[1], "--native-link") &&
-                                    strcmp(argv[1], "--compile-generated"))))
+                                    strcmp(argv[1], "--compile-generated") && strcmp(argv[1], "--verify-arity"))))
         return 2;
     Vo4WindowsCToolchain toolchain = {L"C:\\tool chain\\tcc.exe", L"-std=c99"};
     const wchar_t *libraries[] = {L"a lib.a", L"b.a"};
@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
                              L"C:\\tool chain\\mingw"};
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" -std=c99 -Wno-deprecated-non-prototype "
-               L"-Werror -c -x c \"input.c\" -o \"output.o\"";
+               L"-Wno-dll-attribute-on-redeclaration -Werror -c -x c \"input.c\" -o \"output.o\"";
     length = wcslen(expected);
     if (!vo4_windows_clang_header_command(&clang, command, length + 1, L"input.c", L"output.o", 1) ||
         wcscmp(command, expected) ||
@@ -195,7 +195,11 @@ int main(int argc, char **argv) {
         wchar_t *environment = vo4_windows_clang_environment();
         int ok = environment && isolated_environment(environment) &&
                  real_clang && real_linker && real_sysroot && object && executable;
-        if (ok && !strcmp(argv[1], "--compile-generated")) {
+        if (ok && !strcmp(argv[1], "--verify-arity")) {
+            ok = source && vo4_windows_clang_header_arity_command(&real, real_command, 32768,
+                                                                   source, object) &&
+                 run_clang(real_clang, real_command);
+        } else if (ok && !strcmp(argv[1], "--compile-generated")) {
             int library = _wgetenv(L"VO4_TEST_LIBRARY") != NULL;
             ok = source && vo4_windows_clang_generated_command(&real, real_command, 32768,
                                                                  source, object, library) &&

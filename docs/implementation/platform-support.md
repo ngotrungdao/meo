@@ -14,27 +14,36 @@ Linux and macOS drivers do not establish full platform support.
 
 The LLVM migration is in progress. Windows native-header object inspection can
 recognize x86-64 COFF declarations as well as the current TinyCC ELF objects.
+The Windows build script compiles Vo4 itself with a supplied LLVM/MinGW
+bundle. Windows source and application package builds without native headers or
+libraries use Clang; native builds and library package builds still use TinyCC.
 A separately tested COFF archive inspector handles GNU and Microsoft linker
 indexes, counts supported weak function aliases as providers, and rejects
 embedded linker directives. An experimental generated-COFF object check rejects
 native-symbol shadowing and permits only explicitly allowlisted DLL export
-directives. Windows Clang command construction has been tested
+directives. Clang-native header validation, including Unicode paths, struct
+layout checks, and fixed-arity validation, and COFF/DLL provider accounting
+have been exercised separately from the production driver. Windows Clang command construction has been tested
 with bundled LLD and a MinGW sysroot, including paths with spaces and Unicode.
-A test-only isolated child environment excludes compiler search-path variables.
+An isolated child environment excludes compiler search-path variables.
 Separate generated-object and native-link commands have also been exercised
 with real executable and DLL outputs. Export isolation has been checked against
 a real Clang DLL, including removal of an unlisted ordinal export. Direct DLL
 linking and import-provider matching have also been exercised with LLD; import
 matching alone does not establish that every call uses the expected provider.
-These pieces are not yet connected to the production target. This does not establish
-COFF native-library linking support. TinyCC remains the current backend until
-the replacement is validated. The tested Windows LLD 23.1.5 rejects relocatable
+These native-validation pieces are not yet connected to the production target
+and do not establish COFF native-library linking support. The tested Windows
+LLD 23.1.5 rejects relocatable
 `-r` links, so the Linux partial-link provider witness cannot be reused directly.
 Experimental COFF object aliases and PE witness checks have been tested with
 strong and weak providers, including weak-provider substitution. Experimental
 archive rewriting preserves the original index entries and adds witness aliases.
 Marked snapshots remain write-locked while Clang links, and failure cleanup has
-been tested. These pieces do not yet protect the complete production linking
+been tested. A separate private Windows staging helper atomically creates a
+user-restricted directory, locks its resolved ancestors against replacement,
+and removes the directory by handle; restricted-token and cleanup probes pass.
+It protects ordinary source and application package executable staging and experimental Clang native
+snapshots; it does not yet protect the complete production native linking
 pipeline; COMDAT provider sections are currently rejected by the experimental
 marker.
 

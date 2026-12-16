@@ -9,6 +9,8 @@
 #include "../../common/package_build_internal.h"
 #include "../../target/target.h"
 #include "driver_internal.h"
+#include "clang_backend.h"
+#include "clang_temp.h"
 #include "wide_format.h"
 
 static int reserved_output_name(const wchar_t *name) {
@@ -25,10 +27,21 @@ typedef struct {
     Vo4BuildNativePackage build;
     const wchar_t *c_path, *exe_path;
     NativePaths *paths;
+    Vo4ClangStage *clang_stage;
 } PackageNativeBuild;
 
 static int validate_and_build(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     PackageNativeBuild *build = context;
+    if (build->clang_stage) {
+        NativeValidation native = {build->c_path, build->paths->headers, build->paths->header_count,
+                                   build->paths->libraries, build->paths->library_count, 0, NULL, 0};
+        int ok = driver_validate_native_output(&native, generated, declarations, symbols);
+        if (ok)
+            ok = vo4_clang_build_executable_in_stage(generated, build->clang_stage);
+        if (!vo4_release_native_snapshots(native.snapshots))
+            ok = 0;
+        return ok;
+    }
     return build->build(build->c_path, build->exe_path, generated, declarations, symbols,
                         build->paths->headers, build->paths->header_count,
                         build->paths->libraries, build->paths->library_count);
@@ -36,12 +49,13 @@ static int validate_and_build(void *context, FILE *generated, FILE *declarations
 
 typedef struct {
     const wchar_t *directory, *output;
-    wchar_t temp_c[MAX_PATH], temp_exe[MAX_PATH], temp_declarations[MAX_PATH], temp_symbols[MAX_PATH];
+    wchar_t temp_c[MAX_PATH], temp_exe[32768], temp_declarations[MAX_PATH], temp_symbols[MAX_PATH];
     PackageNativeBuild native;
+    WindowsClangSourceFiles clang_files;
     NativeValidation library_native;
     char *display;
     wchar_t stage[MAX_PATH], *header, *library, *published;
-    int committed, library_build, stage_created, stage_reserved;
+    int committed, library_build, stage_created, stage_reserved, clang_app;
 } WindowsPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
@@ -92,19 +106,34 @@ static int prepare_package_output(PackageBuild *build) {
             return 0;
         }
     }
-    DWORD temp_length = GetTempPathW(MAX_PATH, temp_dir);
-    if (!temp_length || temp_length >= MAX_PATH ||
-        !GetTempFileNameW(temp_dir, L"voc", 0, host->temp_c) ||
-        !GetTempFileNameW(temp_dir, L"vod", 0, host->temp_declarations) ||
-        !GetTempFileNameW(temp_dir, L"vos", 0, host->temp_symbols) ||
-        !GetTempFileNameW(host->directory, L"vox", 0, host->temp_exe) ||
-        !(build->generated = _wfopen(host->temp_c, L"w+b")) ||
-        !(build->declarations = _wfopen(host->temp_declarations, L"w+b")) ||
-        !(build->symbols = _wfopen(host->temp_symbols, L"w+b"))) {
-        fputs("cannot create temporary build files\n", stderr);
-        return 0;
+    host->clang_app = !host->library_build && !build->paths->header_count && !build->paths->library_count;
+    if (host->clang_app) {
+        int opened = driver_windows_open_clang_source_files(&host->clang_files);
+        build->generated = host->clang_files.streams[0];
+        build->declarations = host->clang_files.streams[1];
+        build->symbols = host->clang_files.streams[2];
+        host->native.c_path = host->clang_files.paths[0];
+        if (!opened || !vo4_clang_stage_create_in(host->directory, &host->native.clang_stage) ||
+            vo4_wide_format(host->temp_exe, 32768, L"%ls\\output.exe",
+                            vo4_clang_stage_path(host->native.clang_stage)) < 0) {
+            fputs("cannot create secure package build files\n", stderr);
+            return 0;
+        }
+    } else {
+        DWORD temp_length = GetTempPathW(MAX_PATH, temp_dir);
+        if (!temp_length || temp_length >= MAX_PATH ||
+            !GetTempFileNameW(temp_dir, L"voc", 0, host->temp_c) ||
+            !GetTempFileNameW(temp_dir, L"vod", 0, host->temp_declarations) ||
+            !GetTempFileNameW(temp_dir, L"vos", 0, host->temp_symbols) ||
+            !GetTempFileNameW(host->directory, L"vox", 0, host->temp_exe) ||
+            !(build->generated = _wfopen(host->temp_c, L"w+b")) ||
+            !(build->declarations = _wfopen(host->temp_declarations, L"w+b")) ||
+            !(build->symbols = _wfopen(host->temp_symbols, L"w+b"))) {
+            fputs("cannot create temporary build files\n", stderr);
+            return 0;
+        }
+        host->native.c_path = host->temp_c;
     }
-    host->native.c_path = host->temp_c;
     host->native.exe_path = host->temp_exe;
     host->native.paths = build->paths;
     if (host->library_build) {
@@ -130,6 +159,13 @@ static int finish_package_output(PackageBuild *build) {
     if (closed) {
         fputs("cannot finish temporary symbol file\n", stderr);
         return 0;
+    }
+    if (host->clang_app) {
+        host->clang_files.streams[0] = build->generated;
+        host->clang_files.streams[1] = build->declarations;
+        host->clang_files.streams[2] = NULL;
+        if (!driver_windows_close_clang_source_files(&host->clang_files))
+            return 0;
     }
     if (host->library_build) {
         host->display = package_utf8(host->published);
@@ -159,7 +195,24 @@ static int finish_package_output(PackageBuild *build) {
         fputs("cannot display executable path\n", stderr);
         return 0;
     }
-    if (!MoveFileExW(host->temp_exe, host->output, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    const wchar_t *destination = host->output;
+    wchar_t final_path[32768];
+    if (host->clang_app) {
+        const wchar_t *leaf = wcsrchr(host->output, L'\\');
+        if (!leaf || vo4_wide_format(final_path, 32768, L"%ls",
+                                     vo4_clang_stage_path(host->native.clang_stage)) < 0) {
+            fputs("cannot resolve secure package destination\n", stderr);
+            return 0;
+        }
+        wchar_t *stage_leaf = wcsrchr(final_path, L'\\');
+        if (!stage_leaf || vo4_wide_format(stage_leaf, 32768 - (size_t)(stage_leaf - final_path),
+                                           L"%ls", leaf) < 0) {
+            fputs("cannot resolve secure package destination\n", stderr);
+            return 0;
+        }
+        destination = final_path;
+    }
+    if (!MoveFileExW(host->temp_exe, destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         fprintf(stderr, "cannot replace package executable (Windows error %lu)\n", GetLastError());
         return 0;
     }
@@ -265,6 +318,14 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
 cleanup:
     if (!vo4_release_native_snapshots(host.library_native.snapshots))
         status = 1;
+    if (host.clang_app) {
+        host.clang_files.streams[0] = compilation.generated;
+        host.clang_files.streams[1] = compilation.declarations;
+        host.clang_files.streams[2] = compilation.symbols;
+        compilation.generated = compilation.declarations = compilation.symbols = NULL;
+        if (!driver_windows_close_clang_source_files(&host.clang_files))
+            status = 1;
+    }
     if (compilation.generated && fclose(compilation.generated)) {
         fputs("cannot close generated C file\n", stderr);
         status = 1;
@@ -311,10 +372,12 @@ cleanup:
         fprintf(stderr, "cannot remove temporary symbol file (Windows error %lu)\n", GetLastError());
         status = 1;
     }
-    if (*host.temp_exe && !DeleteFileW(host.temp_exe)) {
+    if (*host.temp_exe && !DeleteFileW(host.temp_exe) && GetLastError() != ERROR_FILE_NOT_FOUND) {
         fprintf(stderr, "cannot remove temporary executable (Windows error %lu)\n", GetLastError());
         status = 1;
     }
+    if (!vo4_clang_stage_release(host.native.clang_stage))
+        status = 1;
     if (status && !host.committed && host.library_build) {
         fputs("library build failed; previous bundles preserved\n", stderr);
     } else if (status && !host.committed && output && GetFileAttributesW(output) != INVALID_FILE_ATTRIBUTES) {

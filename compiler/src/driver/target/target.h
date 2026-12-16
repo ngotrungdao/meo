@@ -57,6 +57,7 @@ typedef struct {
 } Vo4Target;
 
 const Vo4Target *vo4_current_target(void);
+const Vo4Target *vo4_windows_clang_target(void);
 int vo4_select_linux_target(const char *name);
 int vo4_write_linux_target_preamble(FILE *output);
 
