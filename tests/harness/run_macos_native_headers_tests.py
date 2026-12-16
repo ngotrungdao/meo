@@ -201,6 +201,85 @@ def main():
                 ctypes.cast(getattr(linked_archive, alias), ctypes.c_void_p).value
                 for provider, alias in zip(archive_arguments[::2], archive_arguments[1::2])):
             raise RuntimeError("Rewritten archive lost a provider, witness, or relocation")
+        verify_arguments = (witness_probe, "--verify-image", archive_library, host_cpu, "library")
+        run(*verify_arguments, *archive_arguments)
+        run(*verify_arguments, "native_value", "vo4_archive_1", status=1)
+        run(*verify_arguments, "native_value", "missing_witness", status=1)
+        run(*verify_arguments, "native_value", "vo4_archive_0",
+            "native_value", "vo4_archive_2", status=1)
+        run(witness_probe, "--verify-image", archive_library, host_cpu, "executable",
+            *archive_arguments, status=1)
+        export_list = root / "witness-exports.txt"
+        export_list.write_text("_test\n", encoding="utf-8")
+        hidden_library = root / "witness-hidden.dylib"
+        run(clang, "-dynamiclib", witness_main, output_archive, "-Wl,-u,_vo4_archive_0",
+            "-Wl,-u,_vo4_archive_1", "-Wl,-u,_vo4_archive_2",
+            "-Wl,-exported_symbols_list," + str(export_list), "-o", hidden_library)
+        run(witness_probe, "--verify-image", hidden_library, host_cpu, "library", *archive_arguments)
+        dynamic_source, dynamic_library = root / "witness-dynamic.c", root / "witness-dynamic.dylib"
+        dynamic_source.write_text("int dynamic_value(void) { return 11; }\n", encoding="utf-8")
+        run(clang, "-dynamiclib", dynamic_source, "-o", dynamic_library)
+        mixed_source, mixed_library = root / "witness-mixed.c", root / "witness-mixed.dylib"
+        mixed_source.write_text(
+            "int native_value(void); int dynamic_value(void); int helper(void) { return 35; }\n"
+            "int test(void) { return native_value() + dynamic_value(); }\n", encoding="utf-8")
+        run(clang, "-dynamiclib", mixed_source, output_archive, dynamic_library,
+            "-Wl,-u,_vo4_archive_0", "-o", mixed_library)
+        if ctypes.CDLL(str(mixed_library)).test() != 53:
+            raise RuntimeError("Mixed witness probe returned the wrong result")
+        run(witness_probe, "--verify-image", mixed_library, host_cpu, "library",
+            "native_value", "vo4_archive_0")
+        damaged_image = root / "witness-damaged.dylib"
+        original_image = archive_library.read_bytes()
+        command_position = 32
+        image_symtab = image_symtab_command = None
+        for _ in range(struct.unpack_from("<I", original_image, 16)[0]):
+            kind, length = struct.unpack_from("<II", original_image, command_position)
+            if kind == 2:
+                image_symtab = struct.unpack_from("<IIII", original_image, command_position + 8)
+                image_symtab_command = command_position
+            command_position += length
+        if not image_symtab:
+            raise RuntimeError("Linked witness image has no symbol table")
+        symoff, nsyms, stroff, strsize = image_symtab
+        witness_entry = None
+        for i in range(nsyms):
+            entry = symoff + i * 16
+            name_offset = struct.unpack_from("<I", original_image, entry)[0]
+            start = stroff + name_offset
+            end = original_image.find(b"\0", start, stroff + strsize)
+            if original_image[start:end] == b"_vo4_archive_0":
+                witness_entry = entry
+                break
+        if witness_entry is None:
+            raise RuntimeError("Linked witness image is missing its witness")
+        for offset, value, fmt in ((witness_entry + 8, 0, "<Q"), (witness_entry + 4, 1, "<B"),
+                                   (witness_entry + 6, 0x80, "<H"), (witness_entry, strsize, "<I"),
+                                   (image_symtab_command + 8, 32, "<I"),
+                                   (image_symtab_command + 16, symoff, "<I")):
+            damaged = bytearray(original_image)
+            struct.pack_into(fmt, damaged, offset, value)
+            damaged_image.write_bytes(damaged)
+            run(witness_probe, "--verify-image", damaged_image, host_cpu, "library",
+                *archive_arguments, status=1)
+        duplicate = bytearray(original_image)
+        other_entry = symoff if symoff != witness_entry else symoff + 16
+        struct.pack_into("<I", duplicate, other_entry, struct.unpack_from("<I", original_image, witness_entry)[0])
+        damaged_image.write_bytes(duplicate)
+        run(witness_probe, "--verify-image", damaged_image, host_cpu, "library",
+            *archive_arguments, status=1)
+        damaged_image.write_bytes(original_image[:32])
+        run(witness_probe, "--verify-image", damaged_image, host_cpu, "library",
+            *archive_arguments, status=1)
+        executable_main = root / "witness-executable.c"
+        executable_main.write_text(
+            "int native_value(void); int helper(void) { return 35; }\n"
+            "int main(void) { return native_value() != 42; }\n", encoding="utf-8")
+        witness_executable = root / "witness-executable"
+        run(clang, executable_main, output_archive, "-Wl,-u,_vo4_archive_0", "-o", witness_executable)
+        run(witness_executable)
+        run(witness_probe, "--verify-image", witness_executable, host_cpu, "executable",
+            "native_value", "vo4_archive_0")
         if args.lld:
             streams = []
             for i in range(2):
@@ -267,6 +346,27 @@ def main():
                     ctypes.cast(getattr(linked_stream, f"vo4_stream_{i}"), ctypes.c_void_p).value
                     for i in range(2)):
                 raise RuntimeError("LLVM streamed archives lost a provider or witness")
+            run(witness_probe, "--verify-image", stream_library, host_cpu, "library",
+                "stream_value_0", "vo4_stream_0", "stream_value_1", "vo4_stream_1")
+            other_arch = "x86_64" if host_cpu == "0x0100000c" else "arm64"
+            other_cpu = "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c"
+            other_source = root / "other-image.c"
+            other_object = root / "other-image.o"
+            other_archive = root / "other-image.a"
+            other_marked = root / "other-image-marked.a"
+            other_image = root / "other-image.dylib"
+            other_source.write_text("int other_provider(void) { return 17; }\n", encoding="utf-8")
+            run(clang, "-target", f"{other_arch}-apple-macos11", "-c", other_source, "-o", other_object)
+            run("ar", "rcs", other_archive, other_object)
+            run(witness_probe, "--archive", other_archive, other_marked, other_cpu,
+                "other_provider", "vo4_other_witness")
+            run(clang, "-target", f"{other_arch}-apple-macos11", "-dynamiclib",
+                f"-fuse-ld={args.lld.absolute()}", other_marked, "-Wl,-u,_vo4_other_witness",
+                "-o", other_image)
+            run(witness_probe, "--verify-image", other_image, other_cpu, "library",
+                "other_provider", "vo4_other_witness")
+            run(witness_probe, "--verify-image", other_image, host_cpu, "library",
+                "other_provider", "vo4_other_witness", status=1)
         preserved_archive = root / "preserved-witness.a"
         preserved_archive.write_bytes(b"preserved")
         broken_archive = root / "broken-witness.a"
@@ -563,7 +663,7 @@ def main():
                     int, run(library_probe, providers[0], 0, stage, failure).stdout.split())
                 if succeeded:
                     raise RuntimeError(f"Library staging failure {failure} was not propagated")
-        for stage, input_path in ((2, witness_object), (3, input_archive)):
+        for stage, input_path in ((2, witness_object), (3, input_archive), (4, archive_library)):
             succeeded, attempts, _ = map(int, run(library_probe, input_path, 0, stage, 0).stdout.split())
             if not succeeded or attempts < 2:
                 raise RuntimeError("Witness allocation probe did not exercise successful marking")

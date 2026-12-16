@@ -4,9 +4,10 @@
 
 int main(int argc, char **argv) {
     int archive = argc > 1 && !strcmp(argv[1], "--archive");
-    if ((!archive && argc != 6) || (archive && (argc < 7 || ((argc - 5) & 1))))
+    int image = argc > 1 && !strcmp(argv[1], "--verify-image");
+    if ((!archive && !image && argc != 6) || ((archive || image) && (argc < 7 || ((argc - 5) & 1))))
         return 2;
-    const char *input_path = argv[archive ? 2 : 1], *output_path = argv[archive ? 3 : 2];
+    const char *input_path = argv[archive || image ? 2 : 1], *output_path = image ? NULL : argv[archive ? 3 : 2];
     FILE *input = fopen(input_path, "rb");
     unsigned char *data = NULL, *marked = NULL;
     size_t size = 0, marked_size = 0;
@@ -18,7 +19,7 @@ int main(int argc, char **argv) {
         ok = 0;
     if (ok) {
         size = (size_t)length;
-        if (archive) {
+        if (archive || image) {
             size_t count = (size_t)(argc - 5) / 2;
             NativeSymbol *symbols = calloc(count, sizeof(*symbols));
             const char **witnesses = calloc(count, sizeof(*witnesses));
@@ -30,8 +31,15 @@ int main(int argc, char **argv) {
                     symbols[i].next = i + 1 < count ? &symbols[i + 1] : NULL;
                     witnesses[i] = argv[6 + i * 2];
                 }
-                ok = native_mark_macho_witness_archive(data, size, (unsigned)strtoul(argv[4], NULL, 0),
-                                                       symbols, witnesses, count, &marked, &marked_size);
+                if (archive)
+                    ok = native_mark_macho_witness_archive(data, size, (unsigned)strtoul(argv[4], NULL, 0),
+                                                           symbols, witnesses, count, &marked, &marked_size);
+                else if (!strcmp(argv[4], "library") || !strcmp(argv[4], "executable"))
+                    ok = native_verify_macho_witness_image(data, size, (unsigned)strtoul(argv[3], NULL, 0),
+                                                           !strcmp(argv[4], "library"),
+                                                           symbols, witnesses, count);
+                else
+                    ok = 0;
             }
             free(witnesses);
             free(symbols);
@@ -40,7 +48,7 @@ int main(int argc, char **argv) {
                                                   argv[3], argv[4], &marked, &marked_size);
         }
     }
-    if (ok) {
+    if (ok && !image) {
         FILE *output = fopen(output_path, "wb");
         ok = output && fwrite(marked, 1, marked_size, output) == marked_size;
         if (output && fclose(output))

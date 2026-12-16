@@ -13,5 +13,9 @@ int native_mark_macho_witness_object(const unsigned char *data, size_t size, uns
 int native_mark_macho_witness_archive(const unsigned char *data, size_t size, unsigned cpu,
                                       NativeSymbol *symbols, const char *const *witnesses,
                                       size_t witness_count, unsigned char **result, size_t *result_size);
+/* Address equality establishes origin only when witness names are unique across all linker inputs. */
+int native_verify_macho_witness_image(const unsigned char *data, size_t size, unsigned cpu, int library,
+                                      NativeSymbol *symbols, const char *const *witnesses,
+                                      size_t witness_count);
 
 #endif

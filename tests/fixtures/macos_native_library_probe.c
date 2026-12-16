@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
     os_fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     MacNativeSnapshots *snapshots = NULL;
     int stage = atoi(argv[3]), ok;
-    if (stage == 2 || stage == 3) {
+    if (stage == 2 || stage == 3 || stage == 4) {
         FILE *input = fopen(argv[1], "rb");
         long length;
         unsigned char *data = NULL, *marked = NULL;
@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
         if (stage == 2) {
             ok = native_mark_macho_witness_object(data, (size_t)length, cpu, "native_value",
                                                   "vo4_witness_0", &marked, &marked_size);
-        } else {
+        } else if (stage == 3) {
             NativeSymbol native = {0}, third = {0};
             const char *names[] = {"vo4_witness_0", "vo4_witness_1"};
             native.name = "native_value";
@@ -98,6 +98,13 @@ int main(int argc, char **argv) {
             third.name = "third_value";
             ok = native_mark_macho_witness_archive(data, (size_t)length, cpu, &native, names, 2,
                                                    &marked, &marked_size);
+        } else {
+            NativeSymbol native = {0}, third = {0};
+            const char *names[] = {"vo4_archive_0", "vo4_archive_2"};
+            native.name = "native_value";
+            native.next = &third;
+            third.name = "third_value";
+            ok = native_verify_macho_witness_image(data, (size_t)length, cpu, 1, &native, names, 2);
         }
         probe_free(marked);
         free(data);

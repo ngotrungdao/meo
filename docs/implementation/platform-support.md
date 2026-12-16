@@ -254,9 +254,12 @@ An internal archive rewriter now inserts alternate-entry witnesses, adjusts
 external relocations for a checked subset of Mach-O objects, and rebuilds the
 BSD archive index; unsupported metadata is rejected. A regression using LLVM
 23.1.5 streamed two rewritten archives larger than 1 MiB concurrently and
-checked provider and witness addresses. These primitives are not yet connected
-to library builds. Globally unique witness names, production streaming and
-cleanup, final provider-origin verification, and mixed providers remain
+checked provider and witness addresses. An internal final-image checker also
+requires each provider and witness to be unique code symbols at the same
+address. It depends on witness names being unique across all linker inputs and
+is not sufficient by itself to establish origin. These primitives are not yet
+connected to library builds. Global witness uniqueness, production streaming
+and cleanup, end-to-end provider verification, and mixed providers remain
 unimplemented.
 
 For executable and standalone library builds, the default path inspects the

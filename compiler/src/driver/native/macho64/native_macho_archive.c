@@ -695,3 +695,149 @@ cleanup:
     free(archive.members);
     return ok;
 }
+
+typedef struct {
+    uint64_t address[2];
+    unsigned section[2], seen[2];
+} MacImageWitness;
+
+int native_verify_macho_witness_image(const unsigned char *data, size_t size, unsigned cpu, int library,
+                                      NativeSymbol *symbols, const char *const *witnesses,
+                                      size_t witness_count) {
+    MacObjectSection sections[256] = {{0}};
+    MacImageWitness *found = NULL;
+    NativeSymbol **providers = NULL;
+    const unsigned char *symtab = NULL;
+    size_t position = 32, section_count = 0, n = 0;
+    uint64_t link_offset = 0, link_size = 0;
+    unsigned platform = 0, have_linkedit = 0;
+    int ok = 0;
+    if (!data || !witnesses || !witness_count ||
+        (cpu != 0x0100000cu && cpu != 0x01000007u) || size < 32 ||
+        native_u32(data) != 0xfeedfacfu || native_u32(data + 4) != cpu ||
+        (native_u32(data + 8) & 0x00ffffffu) != (cpu == 0x01000007u ? 3u : 0u) ||
+        native_u32(data + 12) != (library ? 6u : 2u) ||
+        witness_count > SIZE_MAX / sizeof(*found) || witness_count > SIZE_MAX / sizeof(*providers))
+        return 0;
+    if (!(found = calloc(witness_count, sizeof(*found))) ||
+        !(providers = malloc(witness_count * sizeof(*providers))))
+        goto cleanup;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        if (n == witness_count || !witness_identifier(symbol->name) ||
+            !witness_identifier(witnesses[n]) || !strcmp(symbol->name, witnesses[n]))
+            goto cleanup;
+        for (size_t i = 0; i < n; ++i)
+            if (!strcmp(symbol->name, providers[i]->name) ||
+                !strcmp(witnesses[n], witnesses[i]) ||
+                !strcmp(symbol->name, witnesses[i]) || !strcmp(witnesses[n], providers[i]->name))
+                goto cleanup;
+        providers[n++] = symbol;
+    }
+    if (n != witness_count)
+        goto cleanup;
+    uint32_t commands = native_u32(data + 16), bytes = native_u32(data + 20);
+    if (commands > bytes / 8 || !native_in_range(size, 32, bytes))
+        goto cleanup;
+    size_t end = 32 + (size_t)bytes;
+    for (uint32_t i = 0; i < commands; ++i) {
+        if (end - position < 8)
+            goto cleanup;
+        const unsigned char *command = data + position;
+        uint32_t kind = native_u32(command), length = native_u32(command + 4);
+        if (length < 8 || (length & 7) || length > end - position)
+            goto cleanup;
+        if (kind == 0x19) {
+            if (length < 72)
+                goto cleanup;
+            uint32_t count = native_u32(command + 64), protection = native_u32(command + 60);
+            uint64_t address = native_u64(command + 24), extent = native_u64(command + 32);
+            uint64_t offset = native_u64(command + 40), file_size = native_u64(command + 48);
+            if (count > 255 - section_count || count != (length - 72) / 80 ||
+                (length - 72) % 80 || extent > UINT64_MAX - address || file_size > extent ||
+                !native_in_range(size, offset, file_size))
+                goto cleanup;
+            if (!memcmp(command + 8, "__LINKEDIT\0", 11)) {
+                if (have_linkedit || (protection & 4) || offset < end)
+                    goto cleanup;
+                have_linkedit = 1;
+                link_offset = offset;
+                link_size = file_size;
+            }
+            for (uint32_t j = 0; j < count; ++j) {
+                const unsigned char *section = command + 72 + (size_t)j * 80;
+                uint64_t start = native_u64(section + 32), span = native_u64(section + 40);
+                uint32_t section_offset = native_u32(section + 48), flags = native_u32(section + 64);
+                int executable = (protection & 4) && (flags & 0x80000400u) && !(flags & 0xffu);
+                if (start < address || start - address > extent || span > extent - (start - address) ||
+                    (executable && (!native_in_range(size, section_offset, span) ||
+                                    section_offset < offset ||
+                                    section_offset - offset > file_size ||
+                                    section_offset - offset != start - address ||
+                                    span > file_size - (section_offset - offset))))
+                    goto cleanup;
+                sections[++section_count] = (MacObjectSection){start, span, executable};
+            }
+        } else if (kind == 2) {
+            if (symtab || length != 24)
+                goto cleanup;
+            symtab = command;
+        } else if (kind == 0x32) {
+            if (length < 24 || native_u32(command + 8) != 1 || platform ||
+                native_u32(command + 20) != (length - 24) / 8 || (length - 24) % 8)
+                goto cleanup;
+            platform = 1;
+        } else if (kind == 0x24) {
+            if (length != 16 || platform)
+                goto cleanup;
+            platform = 1;
+        } else if (kind == 0x25 || kind == 0x2f || kind == 0x30) {
+            goto cleanup;
+        }
+        position += length;
+    }
+    if (position != end || !platform || !symtab || !have_linkedit)
+        goto cleanup;
+    uint32_t symoff = native_u32(symtab + 8), nsyms = native_u32(symtab + 12);
+    uint32_t stroff = native_u32(symtab + 16), strsize = native_u32(symtab + 20);
+    uint64_t symbol_bytes = (uint64_t)nsyms * 16;
+    if (symoff < link_offset || stroff < link_offset ||
+        !native_in_range((size_t)link_size, symoff - link_offset, symbol_bytes) ||
+        !native_in_range((size_t)link_size, stroff - link_offset, strsize) ||
+        (symbol_bytes && strsize && symoff < (uint64_t)stroff + strsize &&
+         stroff < (uint64_t)symoff + symbol_bytes))
+        goto cleanup;
+    for (uint32_t i = 0; i < nsyms; ++i) {
+        const unsigned char *entry = data + symoff + (size_t)i * 16;
+        uint32_t name_offset = native_u32(entry);
+        if (name_offset >= strsize || !memchr(data + stroff + name_offset, 0, strsize - name_offset))
+            goto cleanup;
+        const char *name = (const char *)data + stroff + name_offset;
+        if (*name != '_')
+            continue;
+        for (size_t j = 0; j < witness_count; ++j) {
+            int which = !strcmp(name + 1, providers[j]->name) ? 0 :
+                        !strcmp(name + 1, witnesses[j]) ? 1 : -1;
+            if (which < 0)
+                continue;
+            unsigned type = entry[4], section = entry[5];
+            uint64_t address = native_u64(entry + 8);
+            if ((type & 0xeeu) != 0x0eu || (native_u16(entry + 6) & 0x80u) ||
+                !section || section > section_count || !sections[section].executable ||
+                address < sections[section].address ||
+                address - sections[section].address >= sections[section].size || found[j].seen[which]++)
+                goto cleanup;
+            found[j].section[which] = section;
+            found[j].address[which] = address;
+        }
+    }
+    for (size_t i = 0; i < witness_count; ++i)
+        if (!found[i].seen[0] || !found[i].seen[1] ||
+            found[i].section[0] != found[i].section[1] ||
+            found[i].address[0] != found[i].address[1])
+            goto cleanup;
+    ok = 1;
+cleanup:
+    free(providers);
+    free(found);
+    return ok;
+}
