@@ -108,6 +108,21 @@ def main():
             run(compiler, "--c-header", header, "--native-lib", library, source)
             if run(executable).stdout != "3\n":
                 raise RuntimeError("Native scalar source build produced incorrect output")
+        second_source, second_library = root / "second.c", root / "second.dylib"
+        second_source.write_text("#include <stdint.h>\nint64_t subtract(int64_t a, int64_t b) { return a-b; }\n",
+                                 encoding="utf-8")
+        run(clang, "-std=c99", "-dynamiclib", "-o", second_library, second_source)
+        multi_header, multi_source = root / "multi.h", root / "multi.vo4"
+        multi_header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
+                                "int64_t subtract(int64_t, int64_t);\n", encoding="utf-8")
+        multi_source.write_text('extern "C" int64 add(int64 v_a, int64 v_b);\n'
+                                'extern "C" int64 subtract(int64 v_a, int64 v_b);\n'
+                                'void main() { unsafe { print(add(1, 2)); print(subtract(2, 1)); } }\n',
+                                encoding="utf-8")
+        run(compiler, "--c-header", multi_header, "--native-lib", second_library,
+            "--native-lib", providers[0], multi_source)
+        if run(multi_source.with_suffix("")).stdout != "3\n1\n":
+            raise RuntimeError("Multiple native providers produced incorrect output")
         universal = root / "universal.dylib"
         slices = []
         for arch in ("arm64", "x86_64"):
@@ -144,6 +159,25 @@ def main():
             providers[0].write_bytes(original_provider)
         if run(executable).stdout != "3\n":
             raise RuntimeError("Snapshot link did not preserve the inspected native provider")
+        readonly_backend = root / "readonly-backend"
+        readonly_backend.write_text(
+            f"#!{sys.executable}\n"
+            "import errno, fcntl, os, sys\n"
+            "if '-c' not in sys.argv:\n"
+            "    inputs = [arg for arg in sys.argv if arg.startswith('/dev/fd/')]\n"
+            "    if len(inputs) != 1: sys.exit(10)\n"
+            "    fd = int(inputs[0].rsplit('/', 1)[1])\n"
+            "    if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE != os.O_RDONLY: sys.exit(11)\n"
+            "    try: os.write(fd, b'x')\n"
+            "    except OSError as error:\n"
+            "        if error.errno != errno.EBADF: raise\n"
+            "    else: sys.exit(12)\n"
+            f"os.execv({str(clang)!r}, [{str(clang)!r}] + sys.argv[1:])\n", encoding="utf-8")
+        readonly_backend.chmod(0o755)
+        run(compiler, "--c-header", header, "--native-lib", providers[0], source,
+            environment=dict(env, VO4_CLANG=str(readonly_backend)))
+        if run(executable).stdout != "3\n":
+            raise RuntimeError("Read-only native snapshot link produced incorrect output")
         library_probe = root / "library-allocation-probe"
         driver = ROOT / "compiler" / "src" / "driver"
         run(cc, "-std=c99", "-I", driver, "-o", library_probe,
@@ -186,6 +220,7 @@ def main():
         fixup_command = command_offsets[0x80000034][0]
         fixup_offset = struct.unpack_from("<I", previous_binary, fixup_command + 8)[0]
         bad_import = bytearray(previous_binary)
+        wrong_provider = bytearray(previous_binary)
         imports, strings, count = struct.unpack_from("<III", bad_import, fixup_offset + 8)
         for index in range(count):
             entry_offset = fixup_offset + imports + index * 4
@@ -194,6 +229,8 @@ def main():
             if bad_import[name_offset:name_offset + 5] == b"_add\0":
                 add_index = index
                 struct.pack_into("<I", bad_import, entry_offset, (entry & ~0xff) | 0xff)
+                struct.pack_into("<I", wrong_provider, entry_offset,
+                                 (entry & ~0xff) | (2 if (entry & 0xff) != 2 else 1))
                 break
         else:
             raise RuntimeError("Linked image did not record the add import")
@@ -236,6 +273,9 @@ def main():
         struct.pack_into("<I", bad_segment_protection, segment_command + 60, 0)
         bad_platform = bytearray(previous_binary)
         struct.pack_into("<I", bad_platform, command_offsets[0x32][0] + 8, 2)
+        bad_namespace = bytearray(previous_binary)
+        flags = struct.unpack_from("<I", bad_namespace, 24)[0]
+        struct.pack_into("<I", bad_namespace, 24, (flags & ~0x80) | 0x100)
         fake = root / "fake-linker"
         fake.write_text(
             f"#!{sys.executable}\n"
@@ -244,8 +284,8 @@ def main():
             "shutil.copyfile(os.environ['VO4_TEST_IMAGE'], sys.argv[sys.argv.index('-o') + 1])\n",
             encoding="utf-8")
         fake.chmod(0o755)
-        for image in (bad_dependency, bad_import, bad_addend, bad_segment_address,
-                      bad_segment_protection, bad_platform):
+        for image in (bad_dependency, bad_import, wrong_provider, bad_addend, bad_segment_address,
+                      bad_segment_protection, bad_platform, bad_namespace):
             forged = root / "forged-image"
             forged.write_bytes(image)
             run(compiler, "--c-header", header, "--native-lib", providers[0], source,
@@ -309,6 +349,7 @@ def main():
         driver = ROOT / "compiler" / "src" / "driver"
         run(cc, "-std=c99", "-I", driver, "-o", probe,
             ROOT / "tests" / "fixtures" / "linux_native_header_probe.c",
+            driver / "native" / "macho64" / "native_macho_dylib.c",
             driver / "toolchain" / "clang_linux.c")
         succeeded, attempts = map(int, run(probe, header, 0).stdout.split())
         if not succeeded or not attempts:
@@ -333,7 +374,7 @@ def main():
                 "if result.returncode == 0 and '-c' in sys.argv:\n"
                 "    path = pathlib.Path(sys.argv[sys.argv.index('-o') + 1])\n"
                 "    data = bytearray(path.read_bytes())\n"
-                + ("    data[18:20] = b'\\x00\\x00'\n" if corruption == "wrong-architecture"
+                + ("    data[4:8] = b'\\x00\\x00\\x00\\x00'\n" if corruption == "wrong-architecture"
                    else "    data = data[:32]\n")
                 + "    path.write_bytes(data)\n"
                   "sys.exit(result.returncode)\n", encoding="utf-8")

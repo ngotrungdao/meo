@@ -13,18 +13,19 @@ static int matches(const char *name, const char *symbol) {
 
 static int verify_image(const unsigned char *data, size_t size, MacNativeSnapshots *snapshots) {
     size_t library_count = vo4_macos_snapshot_count(snapshots);
-    unsigned char *dependencies = calloc(library_count ? library_count : 1, 1);
+    unsigned *dependencies = calloc(library_count ? library_count : 1, sizeof(*dependencies));
     unsigned char *bound = NULL;
     NativeSymbol *symbols = vo4_macos_snapshot_symbols(snapshots);
     ImageSegment segments[256];
-    unsigned segment_count = 0, platform = 0;
+    unsigned segment_count = 0, platform = 0, dylib_ordinal = 0;
     uint64_t image_base = 0;
     int have_base = 0;
     const unsigned char *fixups = NULL, *symtab = NULL;
     size_t fixups_size = 0, position = 32;
     int ok = 0;
     if (!dependencies || size < 32 || native_u32(data) != 0xfeedfacf ||
-        native_u32(data + 12) != 2)
+        native_u32(data + 12) != 2 || !(native_u32(data + 24) & 0x80) ||
+        (native_u32(data + 24) & 0x100))
         goto cleanup;
 #if defined(__aarch64__) || defined(__arm64__)
     if (native_u32(data + 4) != 0x0100000cu || (native_u32(data + 8) & 0x00ffffffu) != 0)
@@ -84,17 +85,20 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
             platform = 1;
         } else if (kind == 0x25 || kind == 0x2f || kind == 0x30) {
             goto cleanup;
-        } else if (kind == 0xc || kind == 0x80000018u) {
+        } else if (kind == 0xc || kind == 0x80000018u || kind == 0x8000001fu ||
+                   kind == 0x80000023u || kind == 0x20) {
             if (length < 24)
                 goto cleanup;
+            ++dylib_ordinal;
             uint32_t offset = native_u32(command + 8);
             if (offset < 24 || offset >= length || !memchr(command + offset, 0, length - offset))
                 goto cleanup;
             const char *name = (const char *)command + offset;
             for (size_t j = 0; j < library_count; ++j)
                 if (!strcmp(name, vo4_macos_snapshot_name(snapshots, j))) {
-                    if (kind != 0xc || dependencies[j]++)
+                    if (kind != 0xc || dependencies[j] || dylib_ordinal > 0xf0)
                         goto cleanup;
+                    dependencies[j] = dylib_ordinal;
                 }
         }
         position += length;
@@ -102,7 +106,7 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
     if (position != end || !symtab || !fixups || fixups_size < 28 || !platform || !have_base)
         goto cleanup;
     for (size_t i = 0; i < library_count; ++i)
-        if (dependencies[i] != 1)
+        if (!dependencies[i])
             goto cleanup;
     uint32_t symoff = native_u32(symtab + 8), nsyms = native_u32(symtab + 12);
     uint32_t stroff = native_u32(symtab + 16), strsize = native_u32(symtab + 20);
@@ -146,7 +150,7 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
         uint16_t pages = native_u16(segment + 20);
         if (length < 22 || !native_in_range(fixups_size, location, length) ||
             (uint64_t)22 + (uint64_t)pages * 2 > length ||
-            page_size < 8 || (page_size & (page_size - 1)) || format != 2 ||
+            page_size < 8 || (page_size & (page_size - 1)) || (format != 2 && format != 6) ||
             !(segments[i].protection & 1) || segments[i].address < image_base ||
             segments[i].address - image_base != segments[i].offset ||
             native_u64(segment + 8) != segments[i].offset)
@@ -187,7 +191,8 @@ static int verify_image(const unsigned char *data, size_t size, MacNativeSnapsho
         const char *name = (const char *)fixups + strings + offset;
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
             if (symbol->called && matches(name, symbol->name)) {
-                if ((entry & 0x1ffu) != 0xfeu || !bound[i])
+                if (symbol->mac_provider >= library_count ||
+                    (entry & 0x1ffu) != dependencies[symbol->mac_provider] || !bound[i])
                     goto cleanup;
                 symbol->linked_import = 1;
             }

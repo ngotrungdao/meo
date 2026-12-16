@@ -80,13 +80,13 @@ python3 scripts/build.py --clang /usr/bin/clang --output /path/to/vo4c
 
 The driver stages backend output under a safe fixed-prefix `/tmp` directory,
 validates the resulting native Mach-O, and publishes it only after validation.
-The experimental native-library linker attempts to pass inspected shared-memory
-snapshots to Clang through inherited `/dev/fd` descriptors, but the Apple
-Silicon workflow failed to open those inputs. Native-library executable builds
-are therefore not yet validated. The linked image's dependencies and chained
-imports are checked before publication. The source loader and temporary stream
-helpers are reused from the POSIX-compatible Linux implementation. Apple Silicon
-is the current macOS target; the Clang workflow uses an arm64 runner.
+The experimental native-library linker passes unlinked, read-only regular-file
+snapshots to Clang through inherited `/dev/fd` descriptors. The linked image's
+dependencies and chained imports are checked before publication. Native source
+and package builds have passed local Apple Silicon tests; the arm64 workflow
+still needs to pass. The source loader and temporary stream helpers are reused
+from the POSIX-compatible Linux implementation. Apple Silicon is the current
+macOS target.
 Intel macOS is deferred to day-two development. The source driver also has an
 experimental `--target ios-arm64-simulator` path. It links an arm64 executable
 against the iOS Simulator SDK and packages it as an unsigned `.app` with an
@@ -226,14 +226,20 @@ universal dylibs are supported when they have one compatible host slice; the
 driver snapshots that slice. Fat-64 containers and static archives are not yet
 supported.
 
-For executable builds, the driver attempts to link unlinked, private
-shared-memory snapshots of the inspected inputs and checks the resulting Mach-O
-dependencies and actual chained imports before publishing the executable.
-On the Apple Silicon runner, Clang could not open a snapshot through its inherited
-`/dev/fd` path, so this native-library build path remains blocked and needs a
-safe, validated replacement. Distinct libraries with the same install
-name and the system runtime install name are rejected. Deploy the original
-dylibs separately using their install names. The inspected TinyCC source at revision
+For executable builds, the driver creates a private temporary directory and
+opens a regular snapshot through separate read-only and write-only descriptors.
+It unlinks the empty file and removes its directory before writing the inspected
+bytes, closes the writer, and passes only the read-only descriptor to Clang.
+Unlike the earlier shared-memory snapshots, these regular files work with
+Apple Clang's `/dev/fd` inputs. Staging relies on filesystem permissions and
+does not defend against a malicious process running as the same user racing the
+brief named-file setup. The resulting Mach-O must use two-level namespace
+bindings; the driver checks each declared function's chained import against
+its validated provider's dependency ordinal before publishing the executable.
+Distinct libraries with the same install name and the system runtime install
+name are rejected. Deploy the original dylibs separately using their install
+names; validating a link does not pin the runtime file or prevent loader
+interposition. The inspected TinyCC source at revision
 `6b8bc7fc03fc49d4bbf85bf675b17a3eba4ff634` emits flat-namespace bindings for
 ordinary dynamic imports, so validating an input dylib cannot by itself
 guarantee the function selected by the runtime loader. Its dylib reader also
@@ -241,8 +247,9 @@ follows re-exports; an untrusted input must be validated before handing it to
 that reader. The snapshot-input path rejects re-exports instead.
 
 The earlier TinyCC native driver and pointer bridge were exercised on Apple
-Silicon; the Clang snapshot path still requires its macOS CI matrix. This does
-not establish general ABI compatibility. The experimental iOS Simulator path
+Silicon; the Clang snapshot path has passed local Apple Silicon source and
+package tests but still requires its macOS CI matrix. This does not establish
+general ABI compatibility. The experimental iOS Simulator path
 does not yet validate native providers or device signing; a successful macOS
 build alone is not sufficient to claim iOS support.
 

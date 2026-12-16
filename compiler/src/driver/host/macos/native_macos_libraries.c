@@ -5,7 +5,6 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -56,56 +55,78 @@ NativeSymbol *vo4_macos_snapshot_symbols(const MacNativeSnapshots *snapshots) {
 }
 
 static int snapshot_library(const unsigned char *data, size_t size) {
-    int fd = -1;
-    char name[32];
-    for (unsigned attempt = 0; attempt < 16; ++attempt) {
-        unsigned char random[8];
-        arc4random_buf(random, sizeof(random));
-        snprintf(name, sizeof(name), "/v4-%02x%02x%02x%02x%02x%02x%02x%02x",
-                 random[0], random[1], random[2], random[3],
-                 random[4], random[5], random[6], random[7]);
-        fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0);
-        if (fd >= 0 || errno != EEXIST)
-            break;
-    }
-    if (fd < 0) {
-        fprintf(stderr, "could not create native library snapshot: %s\n", strerror(errno));
-        return -1;
-    }
-    if (shm_unlink(name)) {
-        fprintf(stderr, "could not unlink native library snapshot: %s\n", strerror(errno));
-        if (close(fd))
-            fputs("could not close native library snapshot\n", stderr);
-        return -1;
-    }
-    if (fd < 3) {
-        int next = fcntl(fd, F_DUPFD, 3);
-        int closed = close(fd);
-        if (next < 0 || closed) {
-            if (next >= 0 && close(next))
-                fputs("could not close native library snapshot\n", stderr);
-            fputs("could not prepare native library snapshot descriptor\n", stderr);
-            return -1;
-        }
-        fd = next;
-    }
-    int flags = fcntl(fd, F_GETFD);
-    void *mapping = MAP_FAILED;
-    if (flags < 0 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) ||
-        ftruncate(fd, (off_t)size) ||
-        (mapping = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)) == MAP_FAILED) {
-        fputs("could not prepare native library snapshot\n", stderr);
+    char directory[] = "/tmp/vo4-native-XXXXXX";
+    int dir = -1, writer = -1, reader = -1, created = 0, named = 0;
+    struct stat written, read;
+    if (!mkdtemp(directory))
+        goto failure;
+    created = 1;
+    dir = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (dir < 0)
+        goto failure;
+    writer = openat(dir, "snapshot", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0);
+    if (writer < 0)
+        goto failure;
+    named = 1;
+    if (fchmod(writer, 0400))
+        goto failure;
+    reader = openat(dir, "snapshot", O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0);
+    if (reader < 0 || fstat(writer, &written) || fstat(reader, &read) ||
+        !S_ISREG(written.st_mode) || written.st_dev != read.st_dev || written.st_ino != read.st_ino)
+        goto failure;
+    if (unlinkat(dir, "snapshot", 0))
+        goto failure;
+    named = 0;
+    if (close(dir)) {
+        dir = -1;
         goto failure;
     }
-    memcpy(mapping, data, size);
-    if (munmap(mapping, size)) {
-        fputs("could not unmap native library snapshot\n", stderr);
+    dir = -1;
+    if (rmdir(directory))
+        goto failure;
+    created = 0;
+    size_t offset = 0;
+    while (offset < size) {
+        size_t chunk = size - offset > 1048576 ? 1048576 : size - offset;
+        ssize_t count = write(writer, data + offset, chunk);
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count <= 0)
+            goto failure;
+        offset += (size_t)count;
+    }
+    if (close(writer)) {
+        writer = -1;
         goto failure;
     }
-    return fd;
+    writer = -1;
+    if (fstat(reader, &read) || read.st_nlink || read.st_size < 0 ||
+        (uintmax_t)read.st_size != size)
+        goto failure;
+    if (reader < 3) {
+        int next = fcntl(reader, F_DUPFD, 3);
+        int closed = close(reader);
+        reader = next;
+        if (next < 0 || closed)
+            goto failure;
+    }
+    int flags = fcntl(reader, F_GETFD);
+    if (flags < 0 || fcntl(reader, F_SETFD, flags | FD_CLOEXEC))
+        goto failure;
+    return reader;
 failure:
-    if (close(fd))
+    fputs("could not prepare native library snapshot\n", stderr);
+    if (named && unlinkat(dir, "snapshot", 0) && errno != ENOENT)
+        fprintf(stderr, "could not remove native library snapshot in %s: %s\n", directory, strerror(errno));
+    if (writer >= 0 && close(writer))
         fputs("could not close native library snapshot\n", stderr);
+    if (reader >= 0 && close(reader))
+        fputs("could not close native library snapshot\n", stderr);
+    if (dir >= 0 && close(dir))
+        fputs("could not close native library snapshot directory\n", stderr);
+    if (created && rmdir(directory))
+        fprintf(stderr, "could not remove native library snapshot directory %s: %s\n",
+                directory, strerror(errno));
     return -1;
 }
 
@@ -227,8 +248,11 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
             snapshots->names[snapshots->count++] = name;
         }
         for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next)
-            if (symbol->local_definitions)
+            if (symbol->local_definitions) {
                 ++symbol->providers;
+                if (snapshots)
+                    symbol->mac_provider = snapshots->count - 1;
+            }
         free(data);
         data = NULL;
     }

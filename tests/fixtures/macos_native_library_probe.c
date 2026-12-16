@@ -1,9 +1,10 @@
 #define main header_probe_main
 #include "linux_native_header_probe.c"
 #undef main
-#include <sys/mman.h>
+#include <stdarg.h>
 
 static unsigned os_attempts, os_fail_at;
+static char snapshot_directory[sizeof("/tmp/vo4-native-XXXXXX")];
 
 static int fail_os_call(void) {
     if (++os_attempts != os_fail_at)
@@ -12,25 +13,52 @@ static int fail_os_call(void) {
     return 1;
 }
 
-static int probe_shm_open(const char *name, int flags, mode_t mode) {
-    return fail_os_call() ? -1 : shm_open(name, flags, mode);
+static char *probe_mkdtemp(char *path) {
+    if (fail_os_call())
+        return NULL;
+    char *result = mkdtemp(path);
+    if (result)
+        snprintf(snapshot_directory, sizeof(snapshot_directory), "%s", result);
+    return result;
 }
 
-static int probe_shm_unlink(const char *name) {
-    int result = shm_unlink(name);
-    return fail_os_call() ? -1 : result;
+static int probe_open(const char *path, int flags, ...) {
+    mode_t mode = 0;
+    if (flags & O_CREAT) {
+        va_list args;
+        va_start(args, flags);
+        mode = (mode_t)va_arg(args, int);
+        va_end(args);
+    }
+    return fail_os_call() ? -1 : open(path, flags, mode);
 }
 
-static int probe_ftruncate(int fd, off_t size) {
-    return fail_os_call() ? -1 : ftruncate(fd, size);
+static int probe_openat(int fd, const char *path, int flags, mode_t mode) {
+    return fail_os_call() ? -1 : openat(fd, path, flags, mode);
 }
 
-static void *probe_mmap(void *address, size_t size, int protection, int flags, int fd, off_t offset) {
-    return fail_os_call() ? MAP_FAILED : mmap(address, size, protection, flags, fd, offset);
+static int probe_fchmod(int fd, mode_t mode) {
+    return fail_os_call() ? -1 : fchmod(fd, mode);
 }
 
-static int probe_munmap(void *address, size_t size) {
-    int result = munmap(address, size);
+static int probe_fstat(int fd, struct stat *info) {
+    return fail_os_call() ? -1 : fstat(fd, info);
+}
+
+static int probe_unlinkat(int fd, const char *path, int flags) {
+    return fail_os_call() ? -1 : unlinkat(fd, path, flags);
+}
+
+static int probe_rmdir(const char *path) {
+    return fail_os_call() ? -1 : rmdir(path);
+}
+
+static ssize_t probe_write(int fd, const void *data, size_t size) {
+    return fail_os_call() ? -1 : write(fd, data, size);
+}
+
+static int probe_close(int fd) {
+    int result = close(fd);
     return fail_os_call() ? -1 : result;
 }
 
@@ -38,17 +66,25 @@ static int probe_munmap(void *address, size_t size) {
 #define calloc probe_calloc
 #define realloc probe_realloc
 #define free probe_free
-#define shm_open probe_shm_open
-#define shm_unlink probe_shm_unlink
-#define ftruncate probe_ftruncate
-#define mmap probe_mmap
-#define munmap probe_munmap
+#define mkdtemp probe_mkdtemp
+#define open probe_open
+#define openat probe_openat
+#define fchmod probe_fchmod
+#define fstat probe_fstat
+#define unlinkat probe_unlinkat
+#define rmdir probe_rmdir
+#define write probe_write
+#define close probe_close
 #include "host/macos/native_macos_libraries.c"
-#undef munmap
-#undef mmap
-#undef ftruncate
-#undef shm_unlink
-#undef shm_open
+#undef close
+#undef write
+#undef rmdir
+#undef unlinkat
+#undef fstat
+#undef fchmod
+#undef openat
+#undef open
+#undef mkdtemp
 #undef free
 #undef realloc
 #undef calloc
@@ -71,8 +107,27 @@ int main(int argc, char **argv) {
     os_fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     MacNativeSnapshots *snapshots = NULL;
     int ok = validate_libraries(symbols, libraries, 1, atoi(argv[3]) ? &snapshots : NULL);
-    if (!vo4_release_macos_snapshots(snapshots))
-        return 2;
+    if (ok && snapshots) {
+        int snapshot = vo4_macos_snapshot_fd(snapshots, 0);
+        int flags = fcntl(snapshot, F_GETFL);
+        struct stat info;
+        if (flags < 0 || (flags & O_ACCMODE) != O_RDONLY || fstat(snapshot, &info) ||
+            info.st_nlink || write(snapshot, "x", 1) != -1 || errno != EBADF) {
+            fputs("native library snapshot is not unlinked and read-only\n", stderr);
+            return 98;
+        }
+    }
+    if (!vo4_release_macos_snapshots(snapshots)) {
+        if (!os_fail_at)
+            return 2;
+        ok = 0;
+    }
+    struct stat remaining;
+    if (*snapshot_directory &&
+        (!lstat(snapshot_directory, &remaining) || errno != ENOENT)) {
+        fputs("native library snapshot directory was not removed\n", stderr);
+        return 98;
+    }
     for (int i = 3; i < 1024; ++i)
         if (fcntl(i, F_GETFD) >= 0)
             --descriptors;
