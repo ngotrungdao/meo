@@ -3,11 +3,12 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, build_windows_executable, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -38,16 +39,23 @@ def main():
         source.write_text(data["program"], encoding="utf-8")
         header.write_text(data["header"], encoding="utf-8")
         provider.write_text(data["provider"], encoding="utf-8")
-        tcc_command(["-c", "-o", obj, provider])
-        tcc_command(["-ar", "rcs", archive, obj])
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            tcc_command(["-c", "-o", obj, provider])
+            tcc_command(["-ar", "rcs", archive, obj])
         require([compiler, "--c-header", header, "--native-lib", archive, source],
                 "Buffer executable failed to build")
         text = require([exe], "Buffer executable failed")
         if text != data["expected"]:
             raise RuntimeError(f"Buffer executable returned unexpected output: {text}")
         require([compiler, "--emit-c", "--c-header", header, source, output], "Buffer C emission failed")
-        tcc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                     FIXTURES / "allocation_probe.c", archive])
+        if os.name == "nt":
+            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
+                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+        else:
+            tcc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                         FIXTURES / "allocation_probe.c", archive])
         text = require([probe], "Buffer allocation probe failed")
         if text != data["expected"]:
             raise RuntimeError(f"Buffer allocation probe failed: {text}")
@@ -79,8 +87,12 @@ def main():
             source.write_text(f"void main() {{ {fault['Code']} }}", encoding="utf-8")
             require([compiler, "--emit-c", source, output], "Buffer fault fixture failed to compile")
             fault_probe = root / f"fault-{index}.exe"
-            tcc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", fault_probe,
-                         FIXTURES / "allocation_probe.c"])
+            if os.name == "nt":
+                build_windows_executable(compiler, fault_probe, [FIXTURES / "allocation_probe.c"], root,
+                                         include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+            else:
+                tcc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", fault_probe,
+                             FIXTURES / "allocation_probe.c"])
             status, text = run_command([fault_probe], root)
             if status != 1 or fault["Error"] not in text:
                 raise RuntimeError(f"Expected buffer runtime failure '{fault['Error']}': {text}")

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import struct
 import subprocess
 
 
@@ -22,3 +23,111 @@ def windows_clang_environment(clang):
     windows = Path(os.environ["SystemRoot"])
     env["PATH"] = os.pathsep.join(map(str, (clang.parent, windows / "System32", windows)))
     return env
+
+
+def _archive_member(name, content):
+    header = (f"{name:<16}{'0':<12}{'0':<6}{'0':<6}{'100644':<8}"
+              f"{len(content):<10}`\n").encode("ascii")
+    if len(header) != 60:
+        raise RuntimeError("Invalid COFF archive member header")
+    return header + content + (b"\n" if len(content) & 1 else b"")
+
+
+def _coff_defined_symbols(data):
+    if len(data) < 20:
+        raise RuntimeError("Truncated COFF object header")
+    symbol_table = struct.unpack_from("<I", data, 8)[0]
+    symbol_count = struct.unpack_from("<I", data, 12)[0]
+    end = symbol_table + symbol_count * 18
+    if symbol_table < 20 or end > len(data) or end + 4 > len(data):
+        raise RuntimeError("Invalid COFF symbol table")
+    string_size = struct.unpack_from("<I", data, end)[0]
+    if string_size < 4 or end + string_size > len(data):
+        raise RuntimeError("Invalid COFF string table")
+    names = []
+    index = 0
+    while index < symbol_count:
+        offset = symbol_table + index * 18
+        entry = data[offset:offset + 18]
+        section = struct.unpack_from("<h", entry, 12)[0]
+        storage_class, auxiliary_count = entry[16], entry[17]
+        if ((storage_class == 2 and section > 0) or
+                (storage_class == 105 and section == 0 and auxiliary_count == 1)):
+            if entry[:4] == b"\0\0\0\0":
+                name_offset = struct.unpack_from("<I", entry, 4)[0]
+                start = end + name_offset
+                if name_offset < 4 or start >= end + string_size:
+                    raise RuntimeError("Invalid COFF symbol name")
+                finish = data.find(b"\0", start, end + string_size)
+                if finish < 0:
+                    raise RuntimeError("Unterminated COFF symbol name")
+                name = data[start:finish]
+            else:
+                name = entry[:8].split(b"\0", 1)[0]
+            if not name:
+                raise RuntimeError("Empty COFF symbol name")
+            names.append(name)
+        index += 1 + auxiliary_count
+    return names
+
+
+def _indexed_coff_archive(objects):
+    symbol_entries = []
+    for member_index, data in enumerate(objects):
+        symbol_entries.extend((name, member_index) for name in _coff_defined_symbols(data))
+    symbol_table_size = 4 + len(symbol_entries) * 4 + sum(len(name) + 1 for name, _ in symbol_entries)
+    offsets = []
+    cursor = 8 + len(_archive_member("/", bytes(symbol_table_size)))
+    members = []
+    for index, data in enumerate(objects):
+        offsets.append(cursor)
+        member = _archive_member(f"vo4-{index}.obj/", data)
+        members.append(member)
+        cursor += len(member)
+    table = (struct.pack(">I", len(symbol_entries)) +
+             b"".join(struct.pack(">I", offsets[index]) for _, index in symbol_entries) +
+             b"".join(name + b"\0" for name, _ in symbol_entries))
+    return b"!<arch>\n" + _archive_member("/", table) + b"".join(members)
+
+
+def build_windows_coff_archive(compiler, source, archive, cwd, include_dirs=(), extra_flags=()):
+    compiler = Path(compiler).resolve()
+    clang = compiler.parent / "llvm" / "bin" / "clang.exe"
+    sysroot = compiler.parent / "mingw"
+    if not clang.is_file() or not (sysroot / "include").is_dir():
+        raise RuntimeError("Windows compiler bundle is missing Clang or its MinGW sysroot")
+    archive = Path(archive)
+    obj = archive.with_suffix(archive.suffix + ".obj")
+    source = Path(source)
+    source_text = source.read_text(encoding="utf-8")
+    if "__declspec(dllexport)" in source_text:
+        archive_source = archive.with_suffix(archive.suffix + ".c")
+        archive_source.write_text(source_text.replace("__declspec(dllexport)", ""), encoding="utf-8")
+        source = archive_source
+    command = [clang, "--no-default-config", "--target=x86_64-w64-windows-gnu",
+               f"--sysroot={sysroot}", *extra_flags, "-std=c99"]
+    for include_dir in include_dirs:
+        command.extend(["-I", include_dir])
+    command.extend(["-c", "-o", obj, source])
+    status, text = run_command(command, cwd, windows_clang_environment(clang))
+    if status:
+        raise RuntimeError(f"Could not compile COFF provider archive: {text}")
+    archive.write_bytes(_indexed_coff_archive([obj.read_bytes()]))
+
+
+def build_windows_executable(compiler, output, sources, cwd, include_dirs=(), extra_flags=()):
+    compiler = Path(compiler).resolve()
+    clang = compiler.parent / "llvm" / "bin" / "clang.exe"
+    sysroot = compiler.parent / "mingw"
+    linker = clang.parent / "ld.lld.exe"
+    if not clang.is_file() or not linker.is_file() or not (sysroot / "include").is_dir():
+        raise RuntimeError("Windows compiler bundle is missing Clang, LLD, or its MinGW sysroot")
+    command = [clang, "--no-default-config", "--target=x86_64-w64-windows-gnu",
+               f"--sysroot={sysroot}", f"--ld-path={linker}", "-rtlib=libgcc",
+               "-static", "-Wl,--dynamicbase", "-std=c99", *extra_flags]
+    for include_dir in include_dirs:
+        command.extend(["-I", include_dir])
+    command.extend(["-o", output, *sources])
+    status, text = run_command(command, cwd, windows_clang_environment(clang))
+    if status:
+        raise RuntimeError(f"Could not link Windows Clang executable: {text}")

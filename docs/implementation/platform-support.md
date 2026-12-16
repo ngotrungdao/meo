@@ -20,8 +20,9 @@ libraries use Clang, as do native-free library packages with ASCII names.
 Source `--emit-c` with headers and no native libraries also validates with
 Clang. Windows source and application package builds with COFF archives or DLL
 providers also link with Clang. ASCII-named library packages link with Clang
-when their providers are Clang-compatible COFF archives or DLLs. Legacy ELF
-native archives and library packages with non-ASCII names still use TinyCC.
+when their providers are Clang-compatible COFF archives or DLLs. Windows
+linking rejects legacy ELF native archives; emit-C-only validation can still
+inspect them. Library packages with non-ASCII names still use TinyCC.
 A separately tested COFF archive inspector handles GNU and Microsoft linker
 indexes, counts supported weak function aliases as providers, and rejects
 embedded linker directives. An experimental generated-COFF object check rejects
@@ -40,8 +41,8 @@ isolates exports to the generated header, and preserves the final DLL name for
 linked consumers. It has passed dynamic, threaded, and directly linked C
 consumer tests and allocation-failure sweeps. ASCII-named library packages
 with no native providers or supported COFF/DLL providers use private staging
-and inherit normal output-directory permissions when published. Legacy ELF
-archives and non-ASCII library package names still use TinyCC. Unicode-named DLLs load by wide path, but an
+and inherit normal output-directory permissions when published. Non-ASCII
+library package names still use TinyCC. Unicode-named DLLs load by wide path, but an
 LLD-linked consumer failed to load one on a Windows system using code page 1252;
 the generated import name was UTF-8. Direct DLL
 linking and import-provider matching have also been exercised with LLD; import

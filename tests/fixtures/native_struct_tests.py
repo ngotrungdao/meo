@@ -176,12 +176,6 @@ void main() {
                 raise RuntimeError("ar is required for native struct executable tests")
             run(*archiver, archive, obj, bridge_obj)
         library_archive = archive
-        if os.name == "nt":
-            legacy_obj, legacy_bridge_obj = root / "legacy-provider.o", root / "legacy-bridge.o"
-            library_archive = root / "legacy-provider.a"
-            run(cc, "-std=c99", "-I", header_dir, "-c", "-o", legacy_obj, provider)
-            run(cc, "-std=c99", "-I", header_dir, "-c", "-o", legacy_bridge_obj, bridge)
-            run(cc, "-ar", "rcs", library_archive, legacy_obj, legacy_bridge_obj)
         run(compiler, "--c-header", header, "--native-lib", archive, source)
         if run(executable).strip() != expected:
             raise RuntimeError("native struct source build produced the wrong result")

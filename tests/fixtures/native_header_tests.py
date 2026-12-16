@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from test_support import run_command, windows_clang_environment
+from test_support import build_windows_coff_archive, run_command, windows_clang_environment
 
 
 CASES = (
@@ -564,8 +564,8 @@ def main():
             encoding="utf-8"
         )
 
-        def require(command, error):
-            status, text = run_command(command, root)
+        def require(command, error, env=None):
+            status, text = run_command(command, root, env)
             if status:
                 raise RuntimeError(f"{error}: {text}")
             return text
@@ -577,9 +577,19 @@ def main():
             "#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a + b; } int64_t subtract(int64_t a, int64_t b) { return a - b; } double twice(double x) { return 2 * x; } float half(float x) { return x / 2; } void notify(void) {}",
             encoding="utf-8"
         )
-        require([tcc, "-std=c99", "-c", "-o", provider_object, provider], "Native test object failed")
-        require([tcc, "-ar", "rcs", library, provider_object], "Native test archive failed")
-        require([tcc, "-o", exe, output, library], "Generated C did not link with a native archive")
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, library, root)
+            clang = args.clang.resolve() if args.clang else compiler.parent / "llvm" / "bin" / "clang.exe"
+            sysroot = args.sysroot.resolve() if args.sysroot else compiler.parent / "mingw"
+            command = [clang, "--no-default-config", "--target=x86_64-w64-windows-gnu",
+                       f"--sysroot={sysroot}", f"--ld-path={clang.parent / 'ld.lld.exe'}",
+                       "-rtlib=libgcc", "-static", "-std=c99", "-I", root, "-o", exe, output, library]
+            require(command, "Generated C did not link with a native archive",
+                    windows_clang_environment(clang))
+        else:
+            require([tcc, "-std=c99", "-c", "-o", provider_object, provider], "Native test object failed")
+            require([tcc, "-ar", "rcs", library, provider_object], "Native test archive failed")
+            require([tcc, "-o", exe, output, library], "Generated C did not link with a native archive")
         expected = "3\n-1\n4\n1.5"
         text = require([exe], "Generated C execution failed")
         if text != expected:

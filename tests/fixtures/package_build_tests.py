@@ -10,7 +10,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -301,8 +301,13 @@ def main():
                               ("nativecommon", data["archiveCommon"])):
             folder = root / package / "native"
             write(package + "/native/code.c", code)
-            success(run_command([tcc, "-c", "-o", folder / "code.o", folder / "code.c"], root), "Native fixture compile failed")
-            success(run_command([tcc, "-ar", "rcs", folder / "code.a", folder / "code.o"], root), "Native fixture archive failed")
+            if os.name == "nt":
+                build_windows_coff_archive(compiler, folder / "code.c", folder / "code.a", root)
+            else:
+                success(run_command([tcc, "-c", "-o", folder / "code.o", folder / "code.c"], root),
+                        "Native fixture compile failed")
+                success(run_command([tcc, "-ar", "rcs", folder / "code.a", folder / "code.o"], root),
+                        "Native fixture archive failed")
         native_exe = root / "nativeapp" / "build" / "nativeapp.exe"
         build_output("nativeapp", native_exe, "42")
         success(command("nativeapp", "update"), "Native package lockfile update failed")

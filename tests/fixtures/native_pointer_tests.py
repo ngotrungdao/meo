@@ -3,11 +3,12 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, build_windows_executable, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -35,8 +36,11 @@ def main():
         source.write_text(data["program"], encoding="utf-8")
         header.write_text(data["header"], encoding="utf-8")
         provider.write_text(data["provider"], encoding="utf-8")
-        require_tcc(["-c", "-o", obj, provider])
-        require_tcc(["-ar", "rcs", archive, obj])
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            require_tcc(["-c", "-o", obj, provider])
+            require_tcc(["-ar", "rcs", archive, obj])
         require_tcc(["-DVO4_TEST_DLL", "-shared", "-o", dll, provider])
         for library in (archive, dll):
             status, text = run_command([compiler, "--c-header", header, "--native-lib", library, source], root)
@@ -49,8 +53,12 @@ def main():
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
         if status:
             raise RuntimeError(f"Pointer C emission failed: {text}")
-        require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                     FIXTURES / "allocation_probe.c", archive])
+        if os.name == "nt":
+            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
+                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+        else:
+            require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                         FIXTURES / "allocation_probe.c", archive])
         status, text = run_command([probe], root)
         if status or text != data["expected"]:
             raise RuntimeError(f"Pointer allocation probe failed: {text}")
@@ -63,7 +71,11 @@ def main():
         else:
             raise RuntimeError("Pointer allocation failure sweep exceeded its limit")
 
-        require_tcc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", archive])
+        if os.name == "nt":
+            build_windows_executable(compiler, nul_probe, [FIXTURES / "native_cstring_probe.c", archive], root,
+                                     include_dirs=[root])
+        else:
+            require_tcc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", archive])
         status, text = run_command([nul_probe], root)
         if status != 1 or text != "VO4 C string contains NUL":
             raise RuntimeError(f"Embedded NUL was not rejected with cleanup: {text}")

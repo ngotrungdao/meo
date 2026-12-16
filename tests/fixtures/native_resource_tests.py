@@ -3,11 +3,12 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, build_windows_executable, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -38,8 +39,12 @@ def main():
             if status:
                 raise RuntimeError(f"{message}: {text}")
             probe = root / name
-            require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                         FIXTURES / "allocation_probe.c", archive])
+            if os.name == "nt":
+                build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
+                                         include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+            else:
+                require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                             FIXTURES / "allocation_probe.c", archive])
             return probe
 
         def balanced():
@@ -62,8 +67,11 @@ def main():
 
         header.write_text(data["header"], encoding="utf-8")
         provider.write_text(data["provider"], encoding="utf-8")
-        require_tcc(["-c", "-o", obj, provider])
-        require_tcc(["-ar", "rcs", archive, obj])
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            require_tcc(["-c", "-o", obj, provider])
+            require_tcc(["-ar", "rcs", archive, obj])
         probe = build(data["program"], "probe.exe", "Resource fixture failed to compile")
         expected = "true\n42\nfalse\nfalse\n8\n7"
         status, text = run_command([probe], root)

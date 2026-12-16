@@ -3,12 +3,13 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -65,8 +66,11 @@ def main():
 
         shutil.copyfile(FIXTURES / "native_string_fixture.h", header)
         shutil.copyfile(FIXTURES / "native_string_fixture.c", provider)
-        require([tcc, "-c", "-o", obj, provider])
-        require([tcc, "-ar", "rcs", archive, obj])
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            require([tcc, "-c", "-o", obj, provider])
+            require([tcc, "-ar", "rcs", archive, obj])
         user_native, user_builtin = root / "native", root / "builtin"
         user_native.mkdir()
         user_builtin.mkdir()

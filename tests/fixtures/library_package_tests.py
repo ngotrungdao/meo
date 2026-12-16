@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from test_support import build_windows_coff_archive
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -353,8 +354,11 @@ sys.exit(1)
         obj, archive = native / "provider.o", native / "provider.a"
         dll = native / ("provider.dll" if windows else "libprovider.so")
         pic = [] if windows else ["-fPIC"]
-        run([backend, "-std=c99", *pic, "-c", "-o", obj, provider])
-        run([backend, "-ar", "rcs", archive, obj] if windows else ["ar", "rcs", archive, obj])
+        if windows:
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            run([backend, "-std=c99", *pic, "-c", "-o", obj, provider])
+            run(["ar", "rcs", archive, obj])
         run([backend, "-std=c99", "-shared", *pic, "-o", dll, provider])
         source.write_text('module exports; exception Failure { int64 v_code; } '
                           'extern "C" int64 native(int64 v_x); '
@@ -455,9 +459,11 @@ sys.exit(1)
             "#include <stdint.h>\nint64_t native_missing(void);\n" +
             provider.read_text(encoding="utf-8").replace("return x + 1;", "return x + native_missing();"),
             encoding="utf-8")
-        run([backend, "-std=c99", *pic, "-c", "-o", broken_object, broken_source])
-        run([backend, "-ar", "rcs", broken_archive, broken_object] if windows else
-            ["ar", "rcs", broken_archive, broken_object])
+        if windows:
+            build_windows_coff_archive(compiler, broken_source, broken_archive, root)
+        else:
+            run([backend, "-std=c99", *pic, "-c", "-o", broken_object, broken_source])
+            run(["ar", "rcs", broken_archive, broken_object])
         manifest.write_text(native_manifest + "libraries = ['native/broken.a']\n", encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)
         if "native_missing" not in result.stderr:

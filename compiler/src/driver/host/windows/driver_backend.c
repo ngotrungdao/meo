@@ -43,86 +43,13 @@ int driver_save_source_output(void *context, FILE *generated) {
 
 int driver_link_source_output(void *context) {
     WindowsSourceOutput *output = context;
-    int built = output->native->clang_native ?
-        (output->native->snapshots ?
-         vo4_clang_build_native_executable(output->generated, output->executable, output->native->snapshots) :
-         vo4_clang_build_executable(output->generated, output->executable)) :
-        driver_build_executable_with_native(output->destination, output->executable,
-                                            output->native->snapshots, output->generated, 0);
+    int built = output->native->snapshots ?
+        vo4_clang_build_native_executable(output->generated, output->executable, output->native->snapshots) :
+        vo4_clang_build_executable(output->generated, output->executable);
     if (built)
         return 1;
     fputs("C backend failed to build the executable. The generated C file was retained.\n", stderr);
     return 0;
-}
-
-int driver_build_executable_with_native(const wchar_t *c_path, const wchar_t *exe_path,
-                                        Vo4NativeSnapshots *snapshots, FILE *generated, int clang) {
-    if (clang)
-        return vo4_clang_build_executable(generated, exe_path);
-    static wchar_t backend[32768];
-    static wchar_t command[32768];
-    wchar_t directory[MAX_PATH], input[MAX_PATH], binary[MAX_PATH], replacement[MAX_PATH] = L"";
-    wchar_t destination[32768];
-    const wchar_t *input_leaf, *binary_leaf;
-    wchar_t *leaf;
-    DWORD length;
-    Vo4WindowsCToolchain toolchain;
-    STARTUPINFOW startup = {0};
-    PROCESS_INFORMATION child;
-    DWORD status = 1;
-    int ok = 0;
-    if (!vo4_windows_c_toolchain(&toolchain, backend, sizeof(backend) / sizeof(*backend)))
-        return 0;
-    length = GetTempPathW(MAX_PATH, directory);
-    if (!length || length >= MAX_PATH || !GetTempFileNameW(directory, L"voc", 0, input))
-        return 0;
-    if (!GetTempFileNameW(directory, L"vox", 0, binary)) {
-        DeleteFileW(input);
-        return 0;
-    }
-    input_leaf = wcsrchr(input, L'\\') + 1;
-    binary_leaf = wcsrchr(binary, L'\\') + 1;
-    if (!CopyFileW(c_path, input, FALSE))
-        goto cleanup;
-    if (!vo4_windows_executable_command(&toolchain, command, sizeof(command) / sizeof(*command),
-            input_leaf, binary_leaf, snapshots ? vo4_snapshot_arguments(snapshots) : NULL,
-            snapshots ? vo4_snapshot_count(snapshots) : 0,
-            snapshots ? vo4_native_runtime_arguments(snapshots) : NULL, snapshots != NULL))
-        goto command_too_long;
-    startup.cb = sizeof(startup);
-    if (!CreateProcessW(backend, command, NULL, NULL, FALSE, 0, NULL, directory, &startup, &child)) {
-        fprintf(stderr, "could not start bundled TCC (Windows error %lu)\n", GetLastError());
-        goto cleanup;
-    }
-    if (WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0)
-        GetExitCodeProcess(child.hProcess, &status);
-    CloseHandle(child.hThread);
-    CloseHandle(child.hProcess);
-    if (status != 0 || (snapshots && !vo4_verify_native_link(snapshots, binary)))
-        goto cleanup;
-    length = GetFullPathNameW(exe_path, 32768, destination, NULL);
-    if (!length || length >= 32768 || !(leaf = wcsrchr(destination, L'\\')))
-        goto cleanup;
-    if (leaf == destination + 2 && destination[1] == L':')
-        leaf[1] = 0;
-    else
-        *leaf = 0;
-    if (!GetTempFileNameW(destination, L"vob", 0, replacement) ||
-        !CopyFileW(binary, replacement, FALSE) ||
-        !MoveFileExW(replacement, exe_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        fprintf(stderr, "could not save executable (Windows error %lu)\n", GetLastError());
-        goto cleanup;
-    }
-    ok = 1;
-    goto cleanup;
-command_too_long:
-    fputs("native linker command exceeds the Windows command-line limit\n", stderr);
-cleanup:
-    DeleteFileW(input);
-    DeleteFileW(binary);
-    if (*replacement)
-        DeleteFileW(replacement);
-    return ok;
 }
 
 static int isolate_library_exports(const wchar_t *path, const wchar_t *header_path) {
@@ -303,14 +230,13 @@ int driver_validate_native_output(void *context, FILE *generated, FILE *declarat
         if (clang_supported < 0)
             return 0;
         if (!clang_supported) {
-            native->clang_native = 0;
-            if (!vo4_validate_native_libraries(symbols, libraries, library_count,
-                                               has_native && (!native->emit_only || native->library_count),
-                                               native->snapshots) ||
-                (!native->emit_only &&
-                 !vo4_prepare_native_runtime(native->snapshots, symbols, native->library)))
-                return 0;
-            return 1;
+            if (native->emit_only)
+                return vo4_validate_native_libraries(symbols, libraries, library_count,
+                                                     has_native && native->library_count,
+                                                     native->snapshots);
+            fputs("Clang cannot link legacy ELF archives on Windows; rebuild providers as COFF archives\n",
+                  stderr);
+            return 0;
         }
     }
     if (!vo4_validate_clang_native_libraries(symbols, libraries, library_count,
@@ -326,10 +252,9 @@ int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 const wchar_t **libraries, size_t library_count) {
     NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, NULL, 0, 0};
     int ok = driver_validate_native_output(&native, generated, declarations, symbols);
-    int built = ok && (native.clang_native ?
-        (native.snapshots ? vo4_clang_build_native_executable(generated, exe_path, native.snapshots) :
-         vo4_clang_build_executable(generated, exe_path)) :
-        driver_build_executable_with_native(c_path, exe_path, native.snapshots, generated, 0));
+    int built = ok && (native.snapshots ?
+        vo4_clang_build_native_executable(generated, exe_path, native.snapshots) :
+        vo4_clang_build_executable(generated, exe_path));
     if (ok && !built) {
         fputs("backend failed to build package\n", stderr);
         ok = 0;

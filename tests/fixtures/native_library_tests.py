@@ -10,8 +10,9 @@ import subprocess
 import sys
 import tempfile
 
-from package_build_tests import exclusive_file, junction
-from test_support import run_command, windows_clang_environment
+from package_build_tests import exclusive_file
+from test_support import (build_windows_coff_archive, build_windows_executable, run_command,
+                          windows_clang_environment)
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -1198,11 +1199,17 @@ def main():
             if status:
                 raise RuntimeError(f"{name} probe failed: {text}")
         if os.name == "nt":
-            test_coff_archives(compiler, tcc, root, driver, args.clang.resolve() if args.clang else None,
-                               args.sysroot.resolve() if args.sysroot else None)
+            clang = args.clang.resolve() if args.clang else compiler.parent / "llvm" / "bin" / "clang.exe"
+            sysroot = args.sysroot.resolve() if args.sysroot else compiler.parent / "mingw"
+            test_coff_archives(compiler, tcc, root, driver, clang, sysroot)
 
         def write(path, text):
             path.write_text(text, encoding="utf-8")
+
+        def write_executable_sentinel():
+            if exe.exists():
+                exe.unlink()
+            write(exe, "previous executable")
 
         def run(executable, arguments=(), env=None):
             return run_command([executable, *arguments], root, env)
@@ -1216,11 +1223,19 @@ def main():
         def tcc_run(*arguments):
             require(tcc, arguments)
 
+        def make_archive(provider_source, archive_path):
+            if os.name == "nt":
+                build_windows_coff_archive(compiler, provider_source, archive_path, root)
+            else:
+                object_path = archive_path.with_suffix(archive_path.suffix + ".o")
+                tcc_run("-c", "-o", object_path, provider_source)
+                tcc_run("-ar", "rcs", archive_path, object_path)
+
         def reject(arguments, expected):
             write(output, "preserved")
             status, text = run(compiler, arguments)
             if status == 0 or expected not in text or output.read_text(encoding="utf-8") != "preserved":
-                raise RuntimeError(f"Expected native provider failure {expected!r}: {text}")
+                raise RuntimeError(f"Expected native provider failure {expected!r} ({status}): {text}")
 
         def reject_executable(arguments, expected=None):
             status, text = run(compiler, arguments)
@@ -1236,8 +1251,7 @@ def main():
               "BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) { if (reason == DLL_PROCESS_ATTACH) { "
               f'HANDLE f = CreateFileA("{escaped_marker}", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL); '
               "if (f != INVALID_HANDLE_VALUE) CloseHandle(f); } return 1; }")
-        tcc_run("-std=c99", "-c", "-o", obj, provider)
-        tcc_run("-ar", "rcs", archive, obj)
+        make_archive(provider, archive)
         tcc_run("-shared", "-o", dll, provider)
         loader_source, loader = root / "loader.c", root / "loader.exe"
         escaped_dll = str(dll).replace("\\", "\\\\")
@@ -1283,46 +1297,37 @@ def main():
         marker.unlink()
         extensionless = libs / "native"
         shutil.copyfile(dll, extensionless)
-        write(exe, "previous executable")
+        write_executable_sentinel()
         reject_executable(["--c-header", header, "--native-lib", extensionless, source], "must have a filename extension")
         reject_executable(["--c-header", header, "--native-lib", unicode_dll, "--native-lib", dll, source], "same DLL name")
 
-        probe_dir = root / "link-probe"
-        probe_lib = probe_dir / "tcc" / "lib"
-        probe_lib.mkdir(parents=True)
-        probe_compiler, probe_tcc = probe_dir / "vo4c.exe", probe_dir / "tcc" / "tcc.exe"
-        probe_library, probe_marker = probe_dir / "snapshot.a", probe_dir / "marker"
-        shutil.copyfile(compiler, probe_compiler)
-        for name in ("crt1.o", "libtcc1.a", "msvcrt.def", "kernel32.def"):
-            shutil.copyfile(tcc.parent / "lib" / name, probe_lib / name)
-        tcc_run("-o", probe_tcc, FIXTURES / "native_link_backend_probe.c", "-lshell32")
-        shutil.copyfile(archive, probe_library)
-        with junction(probe_dir / "llvm", compiler.parent / "llvm"), \
-             junction(probe_dir / "mingw", compiler.parent / "mingw"):
-            env = os.environ.copy()
-            env.update(VO4_NATIVE_TEST_BACKEND=str(tcc), VO4_NATIVE_TEST_LIBRARY=str(probe_library),
-                       VO4_NATIVE_TEST_MARKER=str(probe_marker))
-            scratch = root / "runtime-failure-temp"
-            scratch.mkdir()
-            failure_env = dict(env, TMP=str(scratch), TEMP=str(scratch))
-            for name in ("crt1.o", "msvcrt.def", "kernel32.def", "libtcc1.a"):
-                runtime = probe_lib / name
-                held = probe_lib / (name + ".held")
-                runtime.rename(held)
-                try:
-                    write(exe, "previous executable")
-                    status, text = run(probe_compiler, ["--c-header", header, "--native-lib", archive, source],
-                                       env=failure_env)
-                    if (status == 0 or "could not prepare bundled TCC runtime" not in text or
-                            exe.read_text(encoding="utf-8") != "previous executable"):
-                        raise RuntimeError(f"Missing runtime {name} did not preserve the executable: {text}")
-                    if list(scratch.iterdir()):
-                        raise RuntimeError(f"Missing runtime {name} left temporary files: {list(scratch.iterdir())}")
-                finally:
-                    held.rename(runtime)
-            require(probe_compiler, ["--c-header", header, "--native-lib", probe_library, source], env=env)
-            if not probe_marker.exists() or probe_marker.read_text(encoding="utf-8") != "locked" or probe_library.read_bytes() != b"changed":
-                raise RuntimeError("Native snapshot was not protected during linking")
+        if os.name == "nt":
+            elf_provider_source = root / "legacy-elf-provider.c"
+            elf_provider_object = root / "legacy-elf-provider.o"
+            elf_archive = root / "legacy-elf-provider.a"
+            write(elf_provider_source, "long long add(long long a, long long b) { return a + b; }\n")
+            status, text = run_command(
+                [clang, "--no-default-config", "--target=x86_64-unknown-linux-gnu",
+                 "-c", elf_provider_source, "-o", elf_provider_object],
+                root, windows_clang_environment(clang))
+            if status:
+                raise RuntimeError(f"Could not compile legacy ELF provider fixture: {text}")
+
+            def archive_member(name, content):
+                header_bytes = (f"{name:<16}{'0':<12}{'0':<6}{'0':<6}{'100644':<8}"
+                                f"{len(content):<10}`\n").encode("ascii")
+                return header_bytes + content + (b"\n" if len(content) & 1 else b"")
+
+            symbol_table = struct.pack(">II", 1, 80) + b"add\0"
+            elf_archive.write_bytes(b"!<arch>\n" + archive_member("/", symbol_table) +
+                                    archive_member("legacy.o/", elf_provider_object.read_bytes()))
+            require(compiler, [*emit, "--native-lib", elf_archive])
+            write_executable_sentinel()
+            status, text = run(compiler, ["--c-header", header, "--native-lib", elf_archive, source])
+            if (status == 0 or "Clang cannot link legacy ELF archives on Windows" not in text or
+                    exe.read_text(encoding="utf-8") != "previous executable"):
+                raise RuntimeError(f"Legacy ELF native archive did not fail clearly: {text}")
+            require(compiler, ["--c-header", header, "--native-lib", archive, source])
         require(exe, expected="3")
         if marker.exists():
             raise RuntimeError("Archive-backed executable unexpectedly loaded the DLL")
@@ -1333,25 +1338,22 @@ def main():
 
         first, second = root / "first.a", root / "second.a"
         write(provider, "#include <stdint.h>\nextern int64_t helper(void); int64_t add(int64_t a, int64_t b) { return a + b + helper(); }")
-        tcc_run("-c", "-o", obj, provider)
-        tcc_run("-ar", "rcs", first, obj)
+        make_archive(provider, first)
         write(provider, "#include <stdint.h>\nint64_t helper(void) { return 4; }")
-        tcc_run("-c", "-o", obj, provider)
-        tcc_run("-ar", "rcs", second, obj)
+        make_archive(provider, second)
         require(compiler, ["--c-header", header, "--native-lib", first, "--native-lib", second, source])
         require(exe, expected="7")
-        write(exe, "previous executable")
+        write_executable_sentinel()
         reject_executable(["--c-header", header, "--native-lib", first, source])
         with exclusive_file(exe):
             status, text = run(compiler, ["--c-header", header, "--native-lib", archive, source])
-            if status == 0 or "could not save executable" not in text:
+            if status == 0 or "could not publish Clang output" not in text:
                 raise RuntimeError(f"Locked executable was unexpectedly replaced: {text}")
         if exe.read_text(encoding="utf-8") != "previous executable":
             raise RuntimeError("Failed executable replacement changed the existing executable")
         weak = root / "weak.a"
         write(provider, "#include <stdint.h>\n__attribute__((weak)) int64_t add(int64_t a, int64_t b) { return a + b; }")
-        tcc_run("-c", "-o", obj, provider)
-        tcc_run("-ar", "rcs", weak, obj)
+        make_archive(provider, weak)
         require(compiler, [*emit, "--native-lib", weak])
 
         modules = [root / name for name in ("app", "a", "b")]
@@ -1380,36 +1382,24 @@ def main():
         write(provider, "__declspec(dllexport) double cos(double x) { return 123.0; }")
         tcc_run("-shared", "-o", collision_dll, provider)
         write(provider, "__attribute__((weak)) double cos(double x) { return 123.0; }")
-        tcc_run("-c", "-o", obj, provider)
-        tcc_run("-ar", "rcs", collision_archive, obj)
+        make_archive(provider, collision_archive)
         for library in (collision_dll, collision_archive):
             require(compiler, [*emit, "--native-lib", library])
-            write(exe, "previous executable")
+            write_executable_sentinel()
             require(compiler, ["--c-header", header, "--native-lib", library, source])
             require(exe, expected="123")
-        write(header, "#include <stdint.h>\nint64_t _start(void);")
-        write(source, 'extern "C" int64 _start(); void main() { unsafe { print(_start()); } }')
-        write(provider, "#include <stdint.h>\n__attribute__((weak)) int64_t _start(void) { return 123; }")
-        runtime = root / "runtime-collision.a"
-        tcc_run("-c", "-o", obj, provider)
-        tcc_run("-ar", "rcs", runtime, obj)
-        write(exe, "previous executable")
-        reject_executable(["--c-header", header, "--native-lib", runtime, source], "conflicts with the bundled TCC runtime")
         write(header, add_header)
-        write(source, "void main() {}")
-        require(compiler, ["--c-header", header, "--native-lib", archive, source])
         write(source, add_source)
+        require(compiler, ["--c-header", header, "--native-lib", archive, source])
         data_dll, data_archive = root / "data.dll", root / "data.a"
         write(provider, "#include <stdint.h>\n__declspec(dllexport) int64_t add = 1;")
         tcc_run("-shared", "-o", data_dll, provider)
-        tcc_run("-c", "-o", obj, provider)
-        tcc_run("-ar", "rcs", data_archive, obj)
+        make_archive(provider, data_archive)
         for library in (data_dll, data_archive):
             reject([*emit, "--native-lib", library], "native symbol 'add' is not a function")
         write(provider, "#include <stdint.h>\nstatic int64_t add(int64_t a, int64_t b) { return a + b; } int another(void) { return 1; }")
-        tcc_run("-c", "-o", obj, provider)
         missing = root / "missing.a"
-        tcc_run("-ar", "rcs", missing, obj)
+        make_archive(provider, missing)
         reject([*emit, "--native-lib", missing], "no explicitly supplied native library provides 'add'")
 
         dll_bytes = bytearray(dll.read_bytes())
@@ -1443,14 +1433,20 @@ def main():
         long_archive = root / "long.a"
         long_archive.write_bytes(long_bytes)
         require(compiler, [*emit, "--native-lib", long_archive])
-        tcc_run("-o", exe, output, long_archive)
+        if os.name == "nt":
+            build_windows_executable(compiler, exe, [output, long_archive], root)
+        else:
+            tcc_run("-o", exe, output, long_archive)
         require(exe, expected="3")
         long_bytes[next_member + len(extra) + 1] = ord("9")
         bad_long = root / "bad-long.a"
         bad_long.write_bytes(long_bytes)
         reject([*emit, "--native-lib", bad_long], "malformed, unsupported, or incompatible")
         wrong_object = archive_bytes[:]
-        wrong_object[next_member + 60 + 18:next_member + 60 + 20] = b"\x03\x00"
+        if os.name == "nt":
+            wrong_object[next_member + 60:next_member + 62] = b"\x4c\x01"
+        else:
+            wrong_object[next_member + 60 + 18:next_member + 60 + 20] = b"\x03\x00"
         wrong_archive = root / "wrong-arch.a"
         wrong_archive.write_bytes(wrong_object)
         reject([*emit, "--native-lib", wrong_archive], "malformed, unsupported, or incompatible")

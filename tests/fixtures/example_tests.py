@@ -9,7 +9,7 @@ import re
 import shutil
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, build_windows_executable, run_command
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,7 +70,17 @@ def main():
                 command.append("-DVO4_EXAMPLE_NATIVE_PROBE")
             elif archive:
                 command.append(archive)
-            require(command, cwd)
+            if os.name == "nt":
+                sources = [FIXTURES / probe_source]
+                if not native and archive:
+                    sources.append(archive)
+                flags = ["-DVO4_RUNTIME_VALIDATE"]
+                if native:
+                    flags.append("-DVO4_EXAMPLE_NATIVE_PROBE")
+                build_windows_executable(compiler, probe, sources, cwd, include_dirs=[folder],
+                                         extra_flags=flags)
+            else:
+                require(command, cwd)
             reset_output()
             require([probe], cwd, expected)
             if native or sweep:
@@ -127,8 +137,11 @@ def main():
 
         def make_archive(folder):
             obj, archive = folder / "api.o", folder / "api.a"
-            require([tcc, "-c", "-o", obj, folder / "api.c"])
-            require([tcc, "-ar", "rcs", archive, obj])
+            if os.name == "nt":
+                build_windows_coff_archive(compiler, folder / "api.c", archive, folder)
+            else:
+                require([tcc, "-c", "-o", obj, folder / "api.c"])
+                require([tcc, "-ar", "rcs", archive, obj])
             return archive
 
         archive = make_archive(root / "54_native_interop")

@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -106,8 +106,11 @@ def main():
         obj, archive = root / "api.o", root / "api.a"
         header.write_text("#include <stdint.h>\nint64_t answer(void);\n", encoding="utf-8")
         provider.write_text("#include <stdint.h>\nint64_t answer(void) { return 42; }\n", encoding="utf-8")
-        require([tcc, "-std=c99", "-c", "-o", obj, provider], "Process native provider build failed")
-        require([tcc, "-ar", "rcs", archive, obj], "Process native provider archive failed")
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            require([tcc, "-std=c99", "-c", "-o", obj, provider], "Process native provider build failed")
+            require([tcc, "-ar", "rcs", archive, obj], "Process native provider archive failed")
         native_app = root / "native" / "app"
         native_app.mkdir(parents=True)
         native_source = native_app / "main.vo4"

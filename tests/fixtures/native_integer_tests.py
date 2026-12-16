@@ -2,10 +2,11 @@
 """Exercise native integer ABI boundaries and failure cleanup."""
 
 import argparse
+import os
 from pathlib import Path
 import tempfile
 
-from test_support import run_command
+from test_support import build_windows_coff_archive, build_windows_executable, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -72,14 +73,21 @@ def main():
 
         def build_probe(name):
             probe = root / name
-            require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                         FIXTURES / "allocation_probe.c", archive])
+            if os.name == "nt":
+                build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
+                                         include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+            else:
+                require_tcc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                             FIXTURES / "allocation_probe.c", archive])
             return probe
 
         header.write_text(HEADER, encoding="utf-8")
         provider.write_text(PROVIDER, encoding="utf-8")
-        require_tcc(["-c", "-o", obj, provider])
-        require_tcc(["-ar", "rcs", archive, obj])
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            require_tcc(["-c", "-o", obj, provider])
+            require_tcc(["-ar", "rcs", archive, obj])
         emit(DECLARATIONS + """\
 T identity<T : value>(T v_value) { return v_value; }
 int64 ordered(int64 v_value) { print(v_value); return v_value; }
