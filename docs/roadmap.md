@@ -72,6 +72,42 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
   Preserve the existing unsafe boundary and validate target ABI and headers. Test range boundaries, aliasing, allocation and registration failures, and exactly-once cleanup; do not assume arbitrary native code honors its ownership contract. Additional syntax requires approval. See the [C ABI expansion plan](design/io-and-native.md#c-abi-expansion-design-and-validation-plan).
 - **Runtime validation:** Exercise generated C and core language behavior, console input/output, UTF-8 handling, static initialization, exceptions, and cleanup on each target. Portable-looking code is not yet a claim of tested platform support. Include partial transfers, backpressure, timeouts, OS errors, and allocation-failure tests where applicable.
 
+**Reusable-library interoperability outlook (planned):** Enable libraries written
+in Vo4 to be consumed by applications in other programming languages through
+well-defined native interfaces. One example is a Vo4 CAD/calculation library
+called from Flutter/Dart via FFI, including on iOS; this goal is not limited to
+Flutter, Dart, CAD, or libraries with third-party dependencies.
+
+Today, explicit top-level `export "C"` functions and standalone library
+packages provide generated C headers and shared libraries on supported
+platforms. The interface is experimental, not a stable ABI; see the
+[current export contract](design/syntax.md#c-library-exports) and
+[platform status](implementation/platform-support.md#experimental-macos-clang-backend).
+The iOS Simulator app path is not an iOS library package.
+
+Work toward this outlook includes:
+
+- Produce and validate Vo4 library artifacts for iOS devices and simulators,
+  including a Vo4-produced static library where appropriate, XCFramework
+  packaging, Xcode integration and applicable signing requirements. Validate
+  on real devices as well as simulators. A library may be entirely Vo4 and need
+  no third-party static archive; producing a Vo4 static library is distinct
+  from securely consuming third-party static archives. The latter requires its
+  own provider validation and snapshot-safety work, as noted above.
+- Validate Flutter/Dart FFI integration as one consumer example, from generated
+  headers and packaging through calls, errors, cleanup and application
+  deployment. Other language consumers should remain possible.
+- Expand the C ABI for practical geometry data and long-lived objects, with
+  explicit representation, ownership, borrowing, release and lifetime rules
+  to prevent leaks and invalid access. Design error propagation and
+  context/thread, reentrancy and concurrency semantics alongside existing
+  experimental behavior; do not assume managed objects can be exposed
+  directly. See the [C ABI expansion plan](design/io-and-native.md#c-abi-expansion-design-and-validation-plan).
+- Add cross-language FFI tests for data and object lifetimes, repeated calls,
+  concurrency, errors, allocation failures and cleanup of partially created
+  resources, including failure paths. Define and validate ABI compatibility
+  before promising stability.
+
 Continue to review the open object-identity collection details listed in §17. The current compiler supports weak and embedded object-identity keys and set elements, including embedded set algebra and automatic expiration of weak entries; see the [collection rules](design/collections.md#6-strings-and-collections) and current tests.
 
 Continue to validate each feature with focused tests before expanding the language. This snapshot should be revised as implementation and test coverage change.
