@@ -29,6 +29,7 @@ struct Vo4NativeSnapshots {
     HANDLE runtime_handles[VO4_WINDOWS_RUNTIME_COUNT];
     NativeSymbol *symbols, *clang_symbols;
     size_t clang_symbol_count;
+    unsigned char clang_marker[32];
     SnapshotItem *items;
     size_t count;
 };

@@ -43,9 +43,13 @@ int driver_save_source_output(void *context, FILE *generated) {
 
 int driver_link_source_output(void *context) {
     WindowsSourceOutput *output = context;
-    if (driver_build_executable_with_native(output->destination, output->executable, output->native->snapshots,
-                                            output->generated,
-                                            !output->native->header_count && !output->native->snapshots))
+    int built = output->native->clang_native ?
+        (output->native->snapshots ?
+         vo4_clang_build_native_executable(output->generated, output->executable, output->native->snapshots) :
+         vo4_clang_build_executable(output->generated, output->executable)) :
+        driver_build_executable_with_native(output->destination, output->executable,
+                                            output->native->snapshots, output->generated, 0);
+    if (built)
         return 1;
     fputs("C backend failed to build the executable. The generated C file was retained.\n", stderr);
     return 0;
@@ -270,42 +274,48 @@ cleanup:
 int driver_validate_native_output(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     NativeValidation *native = context;
     int has_native;
-    int headers_ok;
-    if (native->emit_only && native->header_count && !native->library_count) {
-        enum { CAPACITY = 32768 };
-        wchar_t *paths = calloc((size_t)CAPACITY * 3, sizeof(*paths));
-        Vo4WindowsClang toolchain;
-        if (!paths) {
-            fputs("could not allocate Clang toolchain paths\n", stderr);
-            return 0;
-        }
-        headers_ok = vo4_windows_clang_toolchain(&toolchain, paths, paths + CAPACITY,
+    enum { CAPACITY = 32768 };
+    wchar_t *paths = calloc((size_t)CAPACITY * 3, sizeof(*paths));
+    Vo4WindowsClang toolchain;
+    if (!paths) {
+        fputs("could not allocate Clang toolchain paths\n", stderr);
+        return 0;
+    }
+    int headers_ok = vo4_windows_clang_toolchain(&toolchain, paths, paths + CAPACITY,
                                                  paths + CAPACITY * 2, CAPACITY) &&
                      vo4_validate_clang_native_headers(declarations, symbols, generated, native->generated,
                                                         native->headers, native->header_count, &has_native,
                                                         &toolchain);
-        if (!headers_ok)
-            fputs("Clang native header validation failed\n", stderr);
-        free(paths);
-    } else {
-        headers_ok = vo4_validate_native_headers(declarations, symbols, generated, native->generated,
-                                                  native->headers, native->header_count, &has_native);
-    }
+    if (!headers_ok)
+        fputs("Clang native header validation failed\n", stderr);
+    free(paths);
     if (!headers_ok)
         return 0;
+    native->clang_native = 1;
     const wchar_t **libraries = native->libraries;
     size_t library_count = native->library_count;
-    if (!native->emit_only && library_count) {
-        if (!vo4_snapshot_native_libraries(libraries, library_count, &native->snapshots))
+    if (library_count) {
+        if (!vo4_snapshot_clang_native_libraries(libraries, library_count, &native->snapshots))
             return 0;
         libraries = vo4_snapshot_paths(native->snapshots);
         library_count = vo4_snapshot_count(native->snapshots);
+        int clang_supported = vo4_clang_native_snapshots_supported(native->snapshots);
+        if (clang_supported < 0)
+            return 0;
+        if (!clang_supported) {
+            native->clang_native = 0;
+            if (!vo4_validate_native_libraries(symbols, libraries, library_count,
+                                               has_native && (!native->emit_only || native->library_count),
+                                               native->snapshots) ||
+                (!native->emit_only &&
+                 !vo4_prepare_native_runtime(native->snapshots, symbols, native->library)))
+                return 0;
+            return 1;
+        }
     }
-    if (!vo4_validate_native_libraries(symbols, libraries, library_count,
-                                       has_native && (!native->emit_only || native->library_count),
-                                       native->snapshots))
-        return 0;
-    if (native->snapshots && !vo4_prepare_native_runtime(native->snapshots, symbols, native->library))
+    if (!vo4_validate_clang_native_libraries(symbols, libraries, library_count,
+                                             has_native && (!native->emit_only || native->library_count),
+                                             native->snapshots))
         return 0;
     return 1;
 }
@@ -314,9 +324,13 @@ int driver_build_native_package(const wchar_t *c_path, const wchar_t *exe_path,
                                 FILE *generated, FILE *declarations, FILE *symbols,
                                 const wchar_t **headers, size_t header_count,
                                 const wchar_t **libraries, size_t library_count) {
-    NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, 0};
+    NativeValidation native = {c_path, headers, header_count, libraries, library_count, 0, NULL, 0, 0};
     int ok = driver_validate_native_output(&native, generated, declarations, symbols);
-    if (ok && !driver_build_executable_with_native(c_path, exe_path, native.snapshots, generated, 0)) {
+    int built = ok && (native.clang_native ?
+        (native.snapshots ? vo4_clang_build_native_executable(generated, exe_path, native.snapshots) :
+         vo4_clang_build_executable(generated, exe_path)) :
+        driver_build_executable_with_native(c_path, exe_path, native.snapshots, generated, 0));
+    if (ok && !built) {
         fputs("backend failed to build package\n", stderr);
         ok = 0;
     }

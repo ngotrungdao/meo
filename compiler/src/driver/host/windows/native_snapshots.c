@@ -133,6 +133,54 @@ static int write_snapshot_bytes(HANDLE file, const void *buffer, size_t size) {
     return 1;
 }
 
+static int rename_snapshot_dll(HANDLE file, const wchar_t *name) {
+    UINT codepage = GetACP();
+    BOOL used_default = FALSE;
+    BOOL *used = codepage == CP_UTF8 ? NULL : &used_default;
+    DWORD flags = codepage == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS;
+    int encoded_size = WideCharToMultiByte(codepage, flags, name, -1, NULL, 0, NULL, used);
+    if (!encoded_size || used_default)
+        return 0;
+    char *encoded = malloc((size_t)encoded_size);
+    if (!encoded)
+        return 0;
+    if (!WideCharToMultiByte(codepage, flags, name, -1, encoded, encoded_size, NULL, used) ||
+        used_default) {
+        free(encoded);
+        return 0;
+    }
+    LARGE_INTEGER length, position;
+    if (!GetFileSizeEx(file, &length) || length.QuadPart < 0 ||
+        (uint64_t)length.QuadPart > SIZE_MAX) {
+        free(encoded);
+        return 0;
+    }
+    size_t size = (size_t)length.QuadPart, offset = 0;
+    unsigned char *data = malloc(size ? size : 1);
+    if (!data) {
+        free(encoded);
+        return 0;
+    }
+    position.QuadPart = 0;
+    int ok = SetFilePointerEx(file, position, NULL, FILE_BEGIN) != 0;
+    while (ok && offset < size) {
+        DWORD chunk = size - offset > 1048576 ? 1048576 : (DWORD)(size - offset), read;
+        if (!ReadFile(file, data + offset, chunk, &read, NULL) || read != chunk)
+            ok = 0;
+        else
+            offset += read;
+    }
+    if (ok)
+        ok = native_rename_dll(&data, &size, encoded);
+    position.QuadPart = 0;
+    if (ok)
+        ok = SetFilePointerEx(file, position, NULL, FILE_BEGIN) && write_snapshot_bytes(file, data, size) &&
+             SetEndOfFile(file) && FlushFileBuffers(file);
+    free(data);
+    free(encoded);
+    return ok;
+}
+
 static int read_clang_snapshot(const wchar_t *path, unsigned char **result, size_t *result_size) {
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, NULL);
@@ -200,20 +248,35 @@ cleanup:
     return ok;
 }
 
-int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix) {
+int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix,
+                                        const unsigned char marker[32]) {
     NativeSymbol *subset = NULL;
     size_t *indices = NULL;
     unsigned char *data = NULL, *marked = NULL;
     size_t data_size = 0, marked_size = 0, count = 0;
     int ok = 0;
-    if (!snapshots || !prefix || snapshots->clang_arguments)
+    if (!snapshots || !prefix || !marker || snapshots->clang_arguments)
         return 0;
-    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next)
-        if (symbol->called && !symbol->provider_is_dll) {
-            if (!symbol->provider_context || count == SIZE_MAX / sizeof(NativeSymbol))
+    memcpy(snapshots->clang_marker, marker, sizeof(snapshots->clang_marker));
+    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next) {
+        if (!symbol->called)
+            continue;
+        if (!symbol->name || !symbol->provider_context)
+            goto cleanup;
+        NativeSymbol *prior;
+        for (prior = snapshots->symbols; prior != symbol; prior = prior->next)
+            if (prior->called && !strcmp(prior->name, symbol->name))
+                break;
+        if (prior != symbol) {
+            if (prior->provider_is_dll != symbol->provider_is_dll ||
+                wcscmp(prior->provider_context, symbol->provider_context))
                 goto cleanup;
-            ++count;
+            continue;
         }
+        if (count == SIZE_MAX / sizeof(NativeSymbol))
+            goto cleanup;
+        ++count;
+    }
     if (snapshots->count > SIZE_MAX / sizeof(*snapshots->clang_arguments) ||
         count > SIZE_MAX / sizeof(*indices))
         goto cleanup;
@@ -225,13 +288,23 @@ int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const cha
     if (!snapshots->clang_arguments || !snapshots->clang_symbols || !subset || !indices)
         goto cleanup;
     size_t n = 0;
-    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next)
-        if (symbol->called && !symbol->provider_is_dll) {
-            snapshots->clang_symbols[n].name = symbol->name;
-            snapshots->clang_symbols[n].provider_context = symbol->provider_context;
-            snapshots->clang_symbols[n].next = n + 1 < count ? &snapshots->clang_symbols[n + 1] : NULL;
-            ++n;
-        }
+    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next) {
+        if (!symbol->called)
+            continue;
+        int duplicate = 0;
+        for (NativeSymbol *prior = snapshots->symbols; prior != symbol; prior = prior->next)
+            if (prior->called && !strcmp(prior->name, symbol->name)) {
+                duplicate = 1;
+                break;
+            }
+        if (duplicate)
+            continue;
+        snapshots->clang_symbols[n].name = symbol->name;
+        snapshots->clang_symbols[n].provider_is_dll = symbol->provider_is_dll;
+        snapshots->clang_symbols[n].provider_context = symbol->provider_context;
+        snapshots->clang_symbols[n].next = n + 1 < count ? &snapshots->clang_symbols[n + 1] : NULL;
+        ++n;
+    }
     snapshots->clang_symbol_count = count;
     const wchar_t *root_leaf = wcsrchr(snapshots->root, L'\\');
     if (!root_leaf)
@@ -295,7 +368,7 @@ int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const cha
     for (size_t j = 0; j < count; ++j) {
         size_t matches = 0;
         for (size_t i = 0; i < snapshots->count; ++i)
-            if (!snapshots->items[i].is_dll &&
+            if (snapshots->items[i].is_dll == snapshots->clang_symbols[j].provider_is_dll &&
                 !wcscmp(snapshots->clang_symbols[j].provider_context, snapshots->paths[i]))
                 ++matches;
         if (matches != 1)
@@ -493,7 +566,8 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
         HANDLE source = CreateFileW(libraries[i], GENERIC_READ, FILE_SHARE_READ, NULL,
                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
         if (source == INVALID_HANDLE_VALUE) {
-            fprintf(stderr, "could not open native library %zu (Windows error %lu)\n", i + 1, GetLastError());
+            fprintf(stderr, "could not open native library %zu for snapshot (Windows error %lu)\n",
+                    i + 1, GetLastError());
             goto cleanup;
         }
         BY_HANDLE_FILE_INFORMATION info;
@@ -602,6 +676,10 @@ static int snapshot_native_libraries(const wchar_t **libraries, size_t count,
                 if (!copied_bytes)
                     break;
                 copied = write_snapshot_bytes(output, buffer, copied_bytes);
+            }
+            if (copied && dll && !rename_snapshot_dll(output, name)) {
+                fputs("could not update staged DLL identity\n", stderr);
+                copied = 0;
             }
             if (!CloseHandle(source) || !FlushFileBuffers(output))
                 copied = 0;

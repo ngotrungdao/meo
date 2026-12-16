@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,14 @@ def main():
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     provider_cc = args.provider_cc.resolve() if args.provider_cc else cc
+    provider_flags = []
+    if os.name == "nt":
+        if not args.provider_cc:
+            provider_cc = compiler.parent / "llvm" / "bin" / "clang.exe"
+        provider_flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                          f"--sysroot={compiler.parent / 'mingw'}",
+                          f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
+                          "-rtlib=libgcc", "-static"]
     with tempfile.TemporaryDirectory(prefix="vo4-native-struct-") as directory:
         root = Path(directory)
         header_dir = root / "headers café"
@@ -115,8 +124,8 @@ void main() {
 }
 """, encoding="utf-8")
         run(compiler, "--emit-c", "--c-header", header, source, generated)
-        run(provider_cc, "-std=c99", "-I", header_dir, "-c", "-o", obj, provider)
-        run(provider_cc, "-std=c99", "-I", header_dir, "-c", "-o", bridge_obj, bridge)
+        run(provider_cc, *provider_flags, "-std=c99", "-I", header_dir, "-c", "-o", obj, provider)
+        run(provider_cc, *provider_flags, "-std=c99", "-I", header_dir, "-c", "-o", bridge_obj, bridge)
         generated_cc, generated_flags = cc, []
         generated_obj, generated_bridge = obj, bridge_obj
         if os.name == "nt":
@@ -136,10 +145,43 @@ void main() {
         expected = "42\n42\n-7\n-12\ntrue\ntrue\ntrue\ntrue"
         if run(executable).strip() != expected:
             raise RuntimeError("native struct mutation or aliasing produced the wrong result")
-        archiver = [cc, "-ar"] if os.name == "nt" else [shutil.which("ar")]
-        if not archiver[0]:
-            raise RuntimeError("ar is required for native struct executable tests")
-        run(*archiver, "rcs", archive, obj, bridge_obj)
+        if os.name == "nt":
+            members = ((obj.read_bytes(), ("point_read", "point_update", "point_increment",
+                                           "point_order", "measure_by_value")),
+                       (bridge_obj.read_bytes(), ("measure_bridge",)))
+
+            def ar_member(name, content):
+                header = (f"{name:<16}{0:<12}{0:<6}{0:<6}{0o100644:<8o}{len(content):<10}`\n").encode("ascii")
+                if len(header) != 60:
+                    raise RuntimeError("Invalid generated COFF archive member header")
+                return header + content + (b"\n" if len(content) & 1 else b"")
+
+            index_names = [(symbol, member_index) for member_index, (_, names) in enumerate(members)
+                           for symbol in names]
+            index_names.sort()
+            index = bytearray(struct.pack(">I", len(index_names)) + bytes(
+                4 * len(index_names)) + b"".join(name.encode("ascii") + b"\0" for name, _ in index_names)
+            )
+            first = 8 + len(ar_member("/", index))
+            offsets = [first]
+            offsets.append(first + len(ar_member("provider.o/", members[0][0])))
+            for index_number, (_, member_index) in enumerate(index_names):
+                struct.pack_into(">I", index, 4 + index_number * 4, offsets[member_index])
+            archive.write_bytes(b"!<arch>\n" + ar_member("/", index) +
+                                ar_member("provider.o/", members[0][0]) +
+                                ar_member("bridge.o/", members[1][0]))
+        else:
+            archiver = [shutil.which("ar"), "rcs"]
+            if not archiver[0]:
+                raise RuntimeError("ar is required for native struct executable tests")
+            run(*archiver, archive, obj, bridge_obj)
+        library_archive = archive
+        if os.name == "nt":
+            legacy_obj, legacy_bridge_obj = root / "legacy-provider.o", root / "legacy-bridge.o"
+            library_archive = root / "legacy-provider.a"
+            run(cc, "-std=c99", "-I", header_dir, "-c", "-o", legacy_obj, provider)
+            run(cc, "-std=c99", "-I", header_dir, "-c", "-o", legacy_bridge_obj, bridge)
+            run(cc, "-ar", "rcs", library_archive, legacy_obj, legacy_bridge_obj)
         run(compiler, "--c-header", header, "--native-lib", archive, source)
         if run(executable).strip() != expected:
             raise RuntimeError("native struct source build produced the wrong result")
@@ -148,7 +190,7 @@ void main() {
             module = package / "src" / name
             module.mkdir(parents=True)
             shutil.copyfile(header, package / "api.h")
-            shutil.copyfile(archive, package / "provider.a")
+            shutil.copyfile(archive if kind == "application" else library_archive, package / "provider.a")
             (package / "vo4.toml").write_text(
                 f"[package]\nname = '{name}'\nkind = '{kind}'\n"
                 "[native]\nheaders = ['api.h']\nlibraries = ['provider.a']\n", encoding="utf-8")

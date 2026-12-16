@@ -76,6 +76,10 @@ static int inspect_member(const unsigned char *data, size_t size, size_t offset,
     return native_inspect_elf_object(data, size, offset, index, count, symbols, 0);
 }
 
+static int matches_provider(const NativeSymbol *symbol, const char *name) {
+    return !strcmp(symbol->provider_context, name);
+}
+
 int main(int argc, char **argv) {
     if (argc != 5)
         return 2;
@@ -103,6 +107,10 @@ int main(int argc, char **argv) {
     fail_at = (unsigned)strtoul(argv[4], NULL, 10);
     NativeSymbol symbol = {0};
     symbol.name = argv[2];
+    if (!strcmp(argv[3], "witness-dll")) {
+        symbol.provider_is_dll = 1;
+        symbol.provider_context = "coff-export-check.dll";
+    }
     unsigned char marker[32];
     for (unsigned i = 0; i < 32; ++i)
         marker[i] = (unsigned char)i;
@@ -116,6 +124,8 @@ int main(int argc, char **argv) {
         ? native_mark_coff_witness_object(data, (size_t)length, &symbol, "__vo4_probe_", NULL, &marked, &marked_size)
         : !strcmp(argv[3], "witness")
         ? native_verify_pe_witness(data, (size_t)length, marker, (size_t)strtoul(argv[2], NULL, 10))
+        : !strcmp(argv[3], "witness-dll")
+        ? native_verify_pe_provider_witness(data, (size_t)length, marker, &symbol, matches_provider)
         : !strcmp(argv[3], "object")
         ? native_inspect_runtime_object(data, (size_t)length, &symbol)
         : !strcmp(argv[3], "shared")

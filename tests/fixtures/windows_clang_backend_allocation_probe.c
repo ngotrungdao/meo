@@ -4,6 +4,38 @@
 #include <string.h>
 #include <wchar.h>
 #include "../../compiler/src/driver/toolchain/clang_windows.h"
+#include "../../compiler/src/driver/host/windows/native_libraries.h"
+
+int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix,
+                                        const unsigned char marker[32]) {
+    (void)snapshots;
+    (void)prefix;
+    (void)marker;
+    return 0;
+}
+
+const wchar_t **vo4_clang_snapshot_arguments(Vo4NativeSnapshots *snapshots) {
+    (void)snapshots;
+    return NULL;
+}
+
+NativeSymbol *vo4_clang_snapshot_symbols(Vo4NativeSnapshots *snapshots, size_t *count) {
+    (void)snapshots;
+    *count = 0;
+    return NULL;
+}
+
+size_t vo4_snapshot_count(Vo4NativeSnapshots *snapshots) {
+    (void)snapshots;
+    return 0;
+}
+
+int vo4_verify_clang_native_image(Vo4NativeSnapshots *snapshots, const unsigned char *data, size_t size) {
+    (void)snapshots;
+    (void)data;
+    (void)size;
+    return 0;
+}
 
 static void *allocations[128];
 static unsigned calls, fail_at, live, invalid;

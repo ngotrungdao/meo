@@ -5,7 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <limits.h>
 #include "native_library_internal.h"
+#include "../../native/pe-x64/native_pe.h"
 #include "../../target/target.h"
 
 static int validate_native_libraries(FILE *symbol_file, const wchar_t **libraries, size_t count,
@@ -27,10 +29,9 @@ static int validate_native_libraries(FILE *symbol_file, const wchar_t **librarie
         }
     }
     for (size_t i = 0; i < count; i++) {
-        int locked_clang_snapshot = target == vo4_windows_clang_target() && snapshots &&
-                                    snapshots->private_stage && i < snapshots->count &&
-                                    !wcscmp(libraries[i], snapshots->paths[i]);
-        DWORD share = FILE_SHARE_READ | (locked_clang_snapshot ? FILE_SHARE_WRITE : 0);
+        int locked_snapshot = snapshots && snapshots->private_stage && i < snapshots->count &&
+                              !wcscmp(libraries[i], snapshots->paths[i]);
+        DWORD share = FILE_SHARE_READ | (locked_snapshot ? FILE_SHARE_WRITE : 0);
         HANDLE file = CreateFileW(libraries[i], GENERIC_READ, share, NULL,
                                   OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
         if (file == INVALID_HANDLE_VALUE) {
@@ -132,6 +133,96 @@ int vo4_validate_clang_native_libraries(FILE *symbol_file, const wchar_t **libra
                                      vo4_windows_clang_target());
 }
 
+static int archive_has_elf_members(HANDLE file, uint64_t file_size) {
+    unsigned char header[68];
+    DWORD read;
+    if (file_size < 8 || !ReadFile(file, header, 8, &read, NULL) || read != 8 ||
+        memcmp(header, "!<arch>\n", 8))
+        return 0;
+    uint64_t offset = 8;
+    while (offset < file_size) {
+        if (file_size - offset < 60 ||
+            !ReadFile(file, header, 60, &read, NULL) || read != 60 ||
+            header[58] != '`' || header[59] != '\n')
+            return 0;
+        uint64_t member_size = 0;
+        size_t begin = 48, end = 58;
+        while (begin < end && header[begin] == ' ')
+            ++begin;
+        while (end > begin && header[end - 1] == ' ')
+            --end;
+        if (begin == end)
+            return 0;
+        for (size_t i = begin; i < end; ++i) {
+            if (header[i] < '0' || header[i] > '9' ||
+                member_size > (UINT64_MAX - (unsigned)(header[i] - '0')) / 10)
+                return 0;
+            member_size = member_size * 10 + (unsigned)(header[i] - '0');
+        }
+        uint64_t data_offset = offset + 60;
+        if (member_size > file_size - data_offset)
+            return 0;
+        char name[17];
+        memcpy(name, header, 16);
+        name[16] = 0;
+        for (size_t i = 16; i && name[i - 1] == ' '; --i)
+            name[i - 1] = 0;
+        size_t skip = 0;
+        if (!strcmp(name, "/") || !strcmp(name, "//")) {
+            skip = (size_t)member_size;
+        } else if (!strncmp(name, "#1/", 3)) {
+            char *tail;
+            unsigned long name_size = strtoul(name + 3, &tail, 10);
+            if (!name[3] || *tail || name_size > member_size)
+                return 0;
+            skip = (size_t)name_size;
+        }
+        if (skip < member_size) {
+            unsigned char magic[4];
+            LARGE_INTEGER position;
+            position.QuadPart = (LONGLONG)(data_offset + skip);
+            if (!SetFilePointerEx(file, position, NULL, FILE_BEGIN) ||
+                !ReadFile(file, magic, sizeof(magic), &read, NULL) || read != sizeof(magic))
+                return 0;
+            return !memcmp(magic, "\x7f" "ELF", 4);
+        }
+        offset = data_offset + member_size + (member_size & 1);
+        if (offset > file_size)
+            return 0;
+        LARGE_INTEGER position;
+        position.QuadPart = (LONGLONG)offset;
+        if (!SetFilePointerEx(file, position, NULL, FILE_BEGIN))
+            return 0;
+    }
+    return 0;
+}
+
+int vo4_clang_native_snapshots_supported(Vo4NativeSnapshots *snapshots) {
+    if (!snapshots)
+        return 0;
+    for (size_t i = 0; i < snapshots->count; ++i) {
+        if (snapshots->items[i].is_dll)
+            continue;
+        HANDLE file = CreateFileW(snapshots->paths[i], GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (file == INVALID_HANDLE_VALUE) {
+            fprintf(stderr, "could not inspect staged native library %zu (Windows error %lu)\n",
+                    i + 1, GetLastError());
+            return -1;
+        }
+        LARGE_INTEGER size;
+        int legacy_elf = GetFileSizeEx(file, &size) && size.QuadPart >= 0 &&
+                         archive_has_elf_members(file, (uint64_t)size.QuadPart);
+        if (!CloseHandle(file)) {
+            fputs("could not close staged native library during backend selection\n", stderr);
+            return -1;
+        }
+        if (legacy_elf)
+            return 0;
+    }
+    return 1;
+}
+
 static int matches_provider_name(const NativeSymbol *symbol, const char *name) {
     const wchar_t *path = symbol->provider_context;
     if (!path)
@@ -149,6 +240,23 @@ static int matches_provider_name(const NativeSymbol *symbol, const char *name) {
                   !used_default && !_stricmp(encoded, name);
     free(encoded);
     return matches;
+}
+
+int vo4_verify_clang_native_image(Vo4NativeSnapshots *snapshots, const unsigned char *data, size_t size) {
+    if (!snapshots || !snapshots->private_stage || !snapshots->clang_arguments || !data ||
+        (snapshots->clang_symbol_count && !snapshots->clang_symbols)) {
+        fputs("could not prepare Clang native provider verification\n", stderr);
+        return 0;
+    }
+    for (NativeSymbol *symbol = snapshots->symbols; symbol; symbol = symbol->next)
+        symbol->linked_import = 0;
+    int ok = native_inspect_executable_imports(data, size, snapshots->symbols, matches_provider_name) &&
+             (!snapshots->clang_symbol_count ||
+              native_verify_pe_provider_witness(data, size, snapshots->clang_marker, snapshots->clang_symbols,
+                                                 matches_provider_name));
+    if (!ok)
+        fputs("could not verify Clang native symbol providers in linked output\n", stderr);
+    return ok;
 }
 
 int vo4_verify_native_link(Vo4NativeSnapshots *snapshots, const wchar_t *executable) {

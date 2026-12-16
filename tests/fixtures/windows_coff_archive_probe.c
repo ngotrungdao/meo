@@ -14,9 +14,11 @@ int main(int argc, char **argv) {
                        strcmp(argv[3], "mark-two") && strcmp(argv[3], "mark-archive") &&
                        strcmp(argv[3], "mark-archive-two") && strcmp(argv[3], "mark-archive-offset") &&
                        strcmp(argv[3], "mark-archive-empty") && strcmp(argv[3], "isolate") &&
-                       strcmp(argv[3], "verify-import") &&
+                       strcmp(argv[3], "verify-import") && strcmp(argv[3], "verify-dll") &&
+                       strcmp(argv[3], "verify-mixed") &&
                        strcmp(argv[3], "write-assembly") &&
-                       strcmp(argv[3], "write-unicode"))))
+                       strcmp(argv[3], "write-unicode") && strcmp(argv[3], "write-dll") &&
+                       strcmp(argv[3], "write-mixed"))))
         return 2;
     FILE *file = fopen(argv[1], "rb");
     if (!file)
@@ -47,11 +49,24 @@ int main(int argc, char **argv) {
         unsigned long count = strtoul(argv[2], &end, 10);
         valid = *argv[2] && !*end && count &&
                 native_verify_pe_witness(data, (size_t)length, marker, (size_t)count);
-    } else if (valid && argc == 5 && !strcmp(argv[3], "verify-import")) {
+    } else if (valid && argc == 5 && (!strcmp(argv[3], "verify-import") ||
+                                      !strcmp(argv[3], "verify-dll") || !strcmp(argv[3], "verify-mixed"))) {
         symbol.called = 1;
         symbol.provider_is_dll = 1;
         symbol.provider_context = argv[4];
-        valid = native_inspect_executable_imports(data, (size_t)length, &symbol, matches_provider);
+        NativeSymbol second = {0};
+        if (!strcmp(argv[3], "verify-mixed")) {
+            second.name = "foo";
+            symbol.next = &second;
+        }
+        if (strcmp(argv[3], "verify-import")) {
+            unsigned char marker[32];
+            for (unsigned i = 0; i < 32; ++i)
+                marker[i] = (unsigned char)i;
+            valid = native_verify_pe_provider_witness(data, (size_t)length, marker, &symbol, matches_provider);
+        } else {
+            valid = native_inspect_executable_imports(data, (size_t)length, &symbol, matches_provider);
+        }
     } else if (valid && argc == 5 && !strcmp(argv[3], "isolate")) {
         valid = native_isolate_dll_exports(data, (size_t)length, &symbol);
         if (valid) {
@@ -70,6 +85,12 @@ int main(int argc, char **argv) {
             marker[i] = (unsigned char)i;
         if (!strcmp(argv[3], "write-unicode"))
             symbol.name = "caf\xc3\xa9";
+        symbol.provider_is_dll = !strcmp(argv[3], "write-dll") || !strcmp(argv[3], "write-mixed");
+        NativeSymbol second = {0};
+        if (!strcmp(argv[3], "write-mixed")) {
+            second.name = "foo";
+            symbol.next = &second;
+        }
         FILE *output = fopen(argv[4], "wb");
         if (!output)
             valid = 0;

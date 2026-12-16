@@ -24,6 +24,7 @@ typedef struct NativeValidation {
     int emit_only;
     Vo4NativeSnapshots *snapshots;
     int library;
+    int clang_native;
 } NativeValidation;
 
 typedef struct {

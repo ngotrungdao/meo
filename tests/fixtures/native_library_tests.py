@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from package_build_tests import exclusive_file
+from package_build_tests import exclusive_file, junction
 from test_support import run_command, windows_clang_environment
 
 
@@ -591,6 +591,35 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
              "-static", "-shared", obj, "-o", dll], root, clang_env)
         if status:
             raise RuntimeError(f"Could not link generated COFF DLL export fixture: {text}")
+        cli_header = root / "clang-native-api.h"
+        cli_source = root / "clang-native.vo4"
+        cli_executable = root / ("clang-native.exe" if os.name == "nt" else "clang-native")
+        cli_header.write_text("#include <stdint.h>\nint other(void);\n", encoding="utf-8")
+        cli_source.write_text(
+            'extern "C" c_int other(); void main() { unsafe { print(other()); } }', encoding="utf-8")
+        status, text = run_command(
+            [compiler, "--c-header", cli_header, "--native-lib", dll, cli_source], root)
+        if status:
+            raise RuntimeError(f"Vo4 Clang native DLL build failed: {text}")
+        status, text = run_command([cli_executable], root)
+        if status or text.strip() != "42":
+            raise RuntimeError(f"Vo4 Clang native DLL executable failed: {text}")
+        cli_provider_source = root / "clang-native-provider.c"
+        cli_provider_object = root / "clang-native-provider.o"
+        cli_archive = root / "clang-native-provider.a"
+        cli_provider_source.write_text("int other(void) { return 73; }\n", encoding="utf-8")
+        status, text = run_command([clang, *flags, "-c", cli_provider_source, "-o", cli_provider_object],
+                                   root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not compile Vo4 COFF provider archive: {text}")
+        cli_archive.write_bytes(indexed_archive([(cli_provider_object.read_bytes(), [b"other"])]))
+        status, text = run_command(
+            [compiler, "--c-header", cli_header, "--native-lib", cli_archive, cli_source], root)
+        if status:
+            raise RuntimeError(f"Vo4 Clang native COFF archive build failed: {text}")
+        status, text = run_command([cli_executable], root)
+        if status or text.strip() != "73":
+            raise RuntimeError(f"Vo4 Clang native COFF archive executable failed: {text}")
         status, text = run_command(
             [sys.executable, "-c", "import ctypes, sys; sys.exit(ctypes.CDLL(sys.argv[1]).other() != 42)", dll],
             root)
@@ -639,6 +668,176 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
         status, text = run_command([executable], root)
         if status:
             raise RuntimeError(f"Clang DLL provider execution failed: {text}")
+        dll_witness = root / "dll-witness.s"
+        status, text = run_command([probe, dll, "other", "write-dll", dll_witness], root)
+        if status:
+            raise RuntimeError(f"Could not write DLL provider witness: {text}")
+        for name, declaration, definition, expected in (
+            ("direct", "extern int other(void);", "", True),
+            ("dllimport", "__declspec(dllimport) int other(void);", "", True),
+            ("shadowed", "extern int other(void);", "int other(void) { return 7; }", False),
+        ):
+            main.write_text(f"{declaration} {definition} int main(void) {{ return other() != "
+                            f"{42 if expected else 7}; }}\n", encoding="utf-8")
+            status, text = run_command(
+                [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                 "-static", "-Wl,--dynamicbase",
+                 *(["-Wl,--allow-multiple-definition"] if name == "shadowed" else []),
+                 main, dll_witness, dll, "-o", executable], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not link {name} DLL witness: {text}")
+            status, text = run_command([executable], root)
+            if status:
+                raise RuntimeError(f"{name} DLL witness executable failed: {text}")
+            status, text = run_command([probe, executable, "other", "verify-import", dll.name], root)
+            if status:
+                raise RuntimeError(f"{name} DLL fixture did not retain the expected import: {text}")
+            for provider, accepted in ((dll.name, expected), ("wrong.dll", False)):
+                status, text = run_command([probe, executable, "other", "verify-dll", provider], root)
+                if (status == 0) != accepted:
+                    raise RuntimeError(f"{name} DLL witness provider check failed: {text}")
+            if name == "direct":
+                image = executable.read_bytes()
+                record = image.find(bytes(range(32)))
+                if record < 0:
+                    raise RuntimeError("DLL witness marker not found")
+                tampered = root / "dll-witness-tampered.exe"
+                pe_offset = struct.unpack_from("<I", image, 60)[0]
+                opt = pe_offset + 24
+                base = struct.unpack_from("<Q", image, opt + 24)[0]
+                thunk_rva = struct.unpack_from("<Q", image, record + 32)[0] - base
+                sections_start = opt + struct.unpack_from("<H", image, pe_offset + 20)[0]
+                thunk_offset = None
+                for i in range(struct.unpack_from("<H", image, pe_offset + 6)[0]):
+                    address, size, raw = struct.unpack_from("<III", image, sections_start + i * 40 + 12)
+                    if address <= thunk_rva and thunk_rva + 6 <= address + size:
+                        thunk_offset = raw + thunk_rva - address
+                        break
+                if thunk_offset is None:
+                    raise RuntimeError("DLL witness thunk is not in a section")
+                for case, offset in (("slot", record + 40), ("thunk", thunk_offset),
+                                     ("displacement", thunk_offset + 2), ("marker", record + 48)):
+                    changed = bytearray(image)
+                    changed[offset] ^= 1
+                    tampered.write_bytes(changed)
+                    status, text = run_command([probe, tampered, "other", "verify-dll", dll.name], root)
+                    if status == 0:
+                        raise RuntimeError(f"DLL witness accepted a changed {case}: {text}")
+                for case, name_bytes in (("library", dll.name.encode("ascii") + b"\0"),
+                                         ("symbol", b"other\0")):
+                    name_offset = image.find(name_bytes)
+                    if name_offset < 0:
+                        raise RuntimeError(f"DLL witness import {case} was not found")
+                    changed = bytearray(image)
+                    changed[name_offset] ^= 1
+                    tampered.write_bytes(changed)
+                    status, text = run_command([probe, tampered, "other", "verify-dll", dll.name], root)
+                    if status == 0:
+                        raise RuntimeError(f"DLL witness accepted a changed import {case}: {text}")
+                def dll_image_offset(rva, length):
+                    for i in range(struct.unpack_from("<H", image, pe_offset + 6)[0]):
+                        section = sections_start + i * 40
+                        address, size, raw = struct.unpack_from("<III", image, section + 12)
+                        if address <= rva and rva + length <= address + size:
+                            return raw + rva - address, section
+                    raise RuntimeError(f"DLL witness RVA {rva:#x} is not backed by file data")
+
+                import_rva = struct.unpack_from("<I", image, opt + 120)[0]
+                import_offset, _ = dll_image_offset(import_rva, 20)
+                slot_rva = struct.unpack_from("<Q", image, record + 40)[0] - base
+                entry = import_offset
+                other_entry = None
+                while True:
+                    original, _, _, library_rva, first = struct.unpack_from("<IIIII", image, entry)
+                    if not any(image[entry:entry + 20]):
+                        raise RuntimeError("DLL witness import slot was not found")
+                    library_offset, _ = dll_image_offset(library_rva, len(dll.name) + 1)
+                    if image[library_offset:library_offset + len(dll.name) + 1] == dll.name.encode("ascii") + b"\0":
+                        lookup_offset, _ = dll_image_offset(original + slot_rva - first, 8)
+                        value = struct.unpack_from("<Q", image, lookup_offset)[0]
+                        if value < 0x100000000:
+                            name_offset, _ = dll_image_offset(value + 2, 6)
+                            if image[name_offset:name_offset + 6] == b"other\0":
+                                break
+                    other_entry = entry
+                    entry += 20
+                relocation_rva, relocation_size = struct.unpack_from("<II", image, opt + 152)
+                relocation_offset, relocation_section = dll_image_offset(relocation_rva, relocation_size)
+                section_address, section_raw_size = struct.unpack_from("<II", image, relocation_section + 12)
+                if relocation_rva + relocation_size + 12 > section_address + section_raw_size:
+                    raise RuntimeError("DLL witness relocation section has no room for adversarial fixtures")
+                for case, target in (("thunk", thunk_rva), ("descriptor", import_rva),
+                                     ("lookup", original + slot_rva - first), ("headers", 0x20)):
+                    changed = bytearray(image)
+                    struct.pack_into("<IIHH", changed, relocation_offset + relocation_size,
+                                     target & ~0xFFF, 12, 0xA000 | (target & 0xFFF), 0)
+                    struct.pack_into("<I", changed, opt + 156, relocation_size + 12)
+                    virtual_size = struct.unpack_from("<I", changed, relocation_section + 8)[0]
+                    required = relocation_rva - section_address + relocation_size + 12
+                    struct.pack_into("<I", changed, relocation_section + 8, max(virtual_size, required))
+                    tampered.write_bytes(changed)
+                    status, text = run_command([probe, tampered, "other", "verify-dll", dll.name], root)
+                    if status == 0:
+                        raise RuntimeError(f"DLL witness accepted a relocation into {case}: {text}")
+                if other_entry is None:
+                    other_entry = entry + 20
+                    if not any(image[other_entry:other_entry + 20]):
+                        raise RuntimeError("DLL witness has no second import descriptor")
+                iat_rva, iat_size = struct.unpack_from("<II", image, opt + 208)
+                if slot_rva >= iat_rva + 4:
+                    overlapping_slot = slot_rva - 4
+                elif slot_rva + 12 <= iat_rva + iat_size:
+                    overlapping_slot = slot_rva + 4
+                else:
+                    raise RuntimeError("DLL witness IAT has no room for an overlapping-slot test")
+                changed = bytearray(image)
+                struct.pack_into("<I", changed, other_entry + 16, overlapping_slot)
+                tampered.write_bytes(changed)
+                status, text = run_command([probe, tampered, "other", "verify-dll", dll.name], root)
+                if status == 0:
+                    raise RuntimeError(f"DLL witness accepted overlapping import slots: {text}")
+                status, text = run_command([probe, executable, "extra", "verify-dll", dll.name], root)
+                if status == 0:
+                    raise RuntimeError(f"DLL witness accepted a different symbol: {text}")
+                status, text = run_command([allocation_probe, executable, "other", "witness-dll", "0"], root)
+                if status:
+                    raise RuntimeError(f"DLL witness allocation probe failed: {text}")
+                allocation_result = tuple(map(int, text.split()))
+                if allocation_result[0] != 1 or not allocation_result[2]:
+                    raise RuntimeError(f"DLL witness allocation probe did not verify the image: {text}")
+                for failure in range(1, allocation_result[2] + 1):
+                    status, text = run_command(
+                        [allocation_probe, executable, "other", "witness-dll", str(failure)], root)
+                    if status or int(text.split()[0]) != 0:
+                        raise RuntimeError(f"DLL witness allocation failure {failure} leaked: {text}")
+        status, text = run_command([probe, dll, "other", "write-mixed", dll_witness], root)
+        if status:
+            raise RuntimeError(f"Could not write mixed provider witness: {text}")
+        main.write_text(
+            "extern int other(void); int foo(void) { return 5; } "
+            "__attribute__((alias(\"foo\"))) int __vo4_probe_1(void); "
+            "int main(void) { return other() != 42 || foo() != 5; }\n", encoding="utf-8")
+        status, text = run_command(
+            [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+             "-static", "-Wl,--dynamicbase", main, dll_witness, dll, "-o", executable], root, clang_env)
+        if status:
+            raise RuntimeError(f"Could not link mixed provider witness: {text}")
+        status, text = run_command([probe, executable, "other", "verify-mixed", dll.name], root)
+        if status:
+            raise RuntimeError(f"Mixed DLL and static provider witness failed: {text}")
+        mixed_image = bytearray(executable.read_bytes())
+        mixed_record = mixed_image.find(bytes(range(32)))
+        if mixed_record < 0:
+            raise RuntimeError("Mixed provider witness marker was not found")
+        mixed_image[mixed_record + 56] ^= 1
+        mixed_bad = root / "mixed-witness-tampered.exe"
+        mixed_bad.write_bytes(mixed_image)
+        status, text = run_command([probe, mixed_bad, "other", "verify-mixed", dll.name], root)
+        if status == 0:
+            raise RuntimeError(f"Mixed witness accepted a changed static provider: {text}")
+        status, text = run_command([executable], root)
+        if status:
+            raise RuntimeError(f"Mixed provider witness executable failed: {text}")
         for name, directive in (
             ("extra-option", " -export:other -defaultlib:unwanted.lib"),
             ("export-modifier", " -export:other,DATA"),
@@ -728,9 +927,118 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
         status, text = run_command([provider_probe], root, dll_provider_env)
         if status == 0 or "multiple explicitly supplied native libraries provide 'other'" not in text:
             raise RuntimeError(f"Conflicting Clang DLL providers were not rejected: {text}")
+        dll_stage_env = dict(dll_provider_env, VO4_TEST_COFF_STAGE="1", VO4_TEST_COFF_DLL="1",
+                             VO4_TEST_COFF_VERIFY=str(executable),
+                             VO4_TEST_COFF_REJECT=str(tampered), TEMP=str(root), TMP=str(root))
+        dll_stage_env.pop("VO4_TEST_COFF_SECOND", None)
+        dll_process = subprocess.Popen([str(provider_probe)], cwd=root, env=dll_stage_env,
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       text=True, encoding="utf-8")
+        dll_staged = None
+        try:
+            line = dll_process.stdout.readline().strip()
+            if not line:
+                raise RuntimeError("DLL witness snapshot was not staged")
+            dll_staged = Path(line)
+            if not dll_staged.is_file() or dll_staged.read_bytes() != dll.read_bytes():
+                raise RuntimeError("Clang DLL snapshot differs from its source")
+            try:
+                with exclusive_file(dll_staged):
+                    pass
+            except OSError:
+                pass
+            else:
+                raise RuntimeError("Clang DLL snapshot allowed exclusive modification")
+            status, text = run_command([probe, dll, "other", "write-dll", dll_witness], root)
+            if status:
+                raise RuntimeError(f"Could not write staged DLL witness: {text}")
+            main.write_text("extern int other(void); int main(void) { return other() != 42; }\n",
+                            encoding="utf-8")
+            status, text = run_command(
+                [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                 "-static", "-Wl,--dynamicbase", main, dll_witness, dll_staged, "-o", executable],
+                root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not link protected DLL witness snapshot: {text}")
+            status, text = run_command([probe, executable, "other", "verify-dll", dll.name], root)
+            if status:
+                raise RuntimeError(f"Protected DLL witness snapshot verification failed: {text}")
+        finally:
+            _, errors = dll_process.communicate(input="\n", timeout=30)
+            if dll_process.returncode:
+                raise RuntimeError(f"DLL witness snapshot probe failed: {errors}")
+        if dll_staged and dll_staged.parent.parent.exists():
+            raise RuntimeError("DLL witness staging directory was not cleaned up")
+        mixed_symbols = root / "coff-mixed-symbols.txt"
+        mixed_symbols.write_bytes(b"other 0 1\nfoo 0 1\n")
+        mixed_env = dict(dll_stage_env, VO4_TEST_COFF_MIXED="1", VO4_TEST_COFF_SECOND=str(path),
+                         VO4_TEST_COFF_SYMBOLS=str(mixed_symbols))
+        mixed_env.pop("VO4_TEST_COFF_REJECT", None)
+        mixed_process = subprocess.Popen([str(provider_probe)], cwd=root, env=mixed_env,
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                         text=True, encoding="utf-8")
+        mixed_staged = []
+        try:
+            for _ in range(2):
+                line = mixed_process.stdout.readline().strip()
+                if not line:
+                    raise RuntimeError("Mixed provider witness snapshot was not staged")
+                mixed_staged.append(Path(line))
+            if not all(item.is_file() for item in mixed_staged):
+                raise RuntimeError("Mixed provider witness snapshot is missing")
+            status, text = run_command([probe, dll, "other", "write-mixed", dll_witness], root)
+            if status:
+                raise RuntimeError(f"Could not write mixed snapshot witness: {text}")
+            main.write_text("extern int other(void), foo(void); "
+                            "int main(void) { return other() != 42 || foo() != 99; }\n", encoding="utf-8")
+            status, text = run_command(
+                [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                 "-static", "-Wl,--dynamicbase", main, dll_witness, *mixed_staged, "-o", executable],
+                root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not link mixed provider snapshots: {text}")
+            status, text = run_command([probe, executable, "other", "verify-mixed", dll.name], root)
+            if status:
+                raise RuntimeError(f"Mixed provider snapshots failed verification: {text}")
+            status, text = run_command([executable], root)
+            if status:
+                raise RuntimeError(f"Mixed provider snapshot executable failed: {text}")
+        finally:
+            _, errors = mixed_process.communicate(input="\n", timeout=30)
+            if mixed_process.returncode:
+                raise RuntimeError(f"Mixed provider snapshot probe failed: {errors}")
+        if mixed_staged and mixed_staged[0].parent.parent.exists():
+            raise RuntimeError("Mixed provider snapshot staging directory was not cleaned up")
+        uncalled_symbols = root / "coff-uncalled-symbols.txt"
+        uncalled_symbols.write_bytes(b"other 0 0\n")
+        uncalled_env = dict(dll_stage_env, VO4_TEST_COFF_UNCALLED="1",
+                            VO4_TEST_COFF_SYMBOLS=str(uncalled_symbols))
+        uncalled_env.pop("VO4_TEST_COFF_REJECT", None)
+        uncalled_process = subprocess.Popen([str(provider_probe)], cwd=root, env=uncalled_env,
+                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                            text=True, encoding="utf-8")
+        uncalled_staged = None
+        try:
+            line = uncalled_process.stdout.readline().strip()
+            if not line:
+                raise RuntimeError("Uncalled DLL snapshot was not staged")
+            uncalled_staged = Path(line)
+            main.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+            status, text = run_command(
+                [clang, *flags, f"--ld-path={clang.parent / 'ld.lld.exe'}", "-rtlib=libgcc",
+                 "-static", main, "-o", executable], root, clang_env)
+            if status:
+                raise RuntimeError(f"Could not link uncalled provider fixture: {text}")
+        finally:
+            _, errors = uncalled_process.communicate(input="\n", timeout=30)
+            if uncalled_process.returncode:
+                raise RuntimeError(f"Uncalled provider snapshot probe failed: {errors}")
+        if uncalled_staged and uncalled_staged.parent.parent.exists():
+            raise RuntimeError("Uncalled provider snapshot staging directory was not cleaned up")
         provider_env = dict(os.environ)
         provider_env.update(VO4_TEST_COFF_FIRST=str(path), VO4_TEST_COFF_SYMBOLS=str(symbols))
         provider_env.pop("VO4_TEST_COFF_SECOND", None)
+        provider_env.pop("VO4_TEST_COFF_DLL", None)
         status, text = run_command([provider_probe], root, provider_env)
         if status:
             raise RuntimeError(f"Single weak COFF provider was not accepted: {text}")
@@ -740,7 +1048,8 @@ def test_coff_archives(compiler, tcc, root, driver, clang, sysroot):
             raise RuntimeError(f"Conflicting weak COFF provider was not rejected: {text}")
         stage_env = dict(provider_env)
         stage_env.pop("VO4_TEST_COFF_SECOND", None)
-        stage_env.update(VO4_TEST_COFF_STAGE="1", TEMP=str(root), TMP=str(root))
+        stage_env.update(VO4_TEST_COFF_STAGE="1", VO4_TEST_COFF_VERIFY=str(root / "staged.exe"),
+                         TEMP=str(root), TMP=str(root))
         staged = None
         process = subprocess.Popen([str(provider_probe)], cwd=root, env=stage_env,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -982,39 +1291,41 @@ def main():
         probe_lib = probe_dir / "tcc" / "lib"
         probe_lib.mkdir(parents=True)
         probe_compiler, probe_tcc = probe_dir / "vo4c.exe", probe_dir / "tcc" / "tcc.exe"
-        probe_dll, probe_marker = probe_dir / "snapshot.dll", probe_dir / "marker"
+        probe_library, probe_marker = probe_dir / "snapshot.a", probe_dir / "marker"
         shutil.copyfile(compiler, probe_compiler)
         for name in ("crt1.o", "libtcc1.a", "msvcrt.def", "kernel32.def"):
             shutil.copyfile(tcc.parent / "lib" / name, probe_lib / name)
         tcc_run("-o", probe_tcc, FIXTURES / "native_link_backend_probe.c", "-lshell32")
-        shutil.copyfile(dll, probe_dll)
-        env = os.environ.copy()
-        env.update(VO4_NATIVE_TEST_BACKEND=str(tcc), VO4_NATIVE_TEST_LIBRARY=str(probe_dll),
-                   VO4_NATIVE_TEST_MARKER=str(probe_marker))
-        scratch = root / "runtime-failure-temp"
-        scratch.mkdir()
-        failure_env = dict(env, TMP=str(scratch), TEMP=str(scratch))
-        for name in ("crt1.o", "msvcrt.def", "kernel32.def", "libtcc1.a"):
-            runtime = probe_lib / name
-            held = probe_lib / (name + ".held")
-            runtime.rename(held)
-            try:
-                write(exe, "previous executable")
-                status, text = run(probe_compiler, ["--c-header", header, "--native-lib", archive, source],
-                                   env=failure_env)
-                if (status == 0 or "could not prepare bundled TCC runtime" not in text or
-                        exe.read_text(encoding="utf-8") != "previous executable"):
-                    raise RuntimeError(f"Missing runtime {name} did not preserve the executable: {text}")
-                if list(scratch.iterdir()):
-                    raise RuntimeError(f"Missing runtime {name} left temporary files: {list(scratch.iterdir())}")
-            finally:
-                held.rename(runtime)
-        require(probe_compiler, ["--c-header", header, "--native-lib", probe_dll, source], env=env)
-        if not probe_marker.exists() or probe_marker.read_text(encoding="utf-8") != "locked" or probe_dll.read_text(encoding="utf-8") != "changed":
-            raise RuntimeError("Native snapshot was not protected during linking")
-        shutil.copyfile(dll, root / "snapshot.dll")
+        shutil.copyfile(archive, probe_library)
+        with junction(probe_dir / "llvm", compiler.parent / "llvm"), \
+             junction(probe_dir / "mingw", compiler.parent / "mingw"):
+            env = os.environ.copy()
+            env.update(VO4_NATIVE_TEST_BACKEND=str(tcc), VO4_NATIVE_TEST_LIBRARY=str(probe_library),
+                       VO4_NATIVE_TEST_MARKER=str(probe_marker))
+            scratch = root / "runtime-failure-temp"
+            scratch.mkdir()
+            failure_env = dict(env, TMP=str(scratch), TEMP=str(scratch))
+            for name in ("crt1.o", "msvcrt.def", "kernel32.def", "libtcc1.a"):
+                runtime = probe_lib / name
+                held = probe_lib / (name + ".held")
+                runtime.rename(held)
+                try:
+                    write(exe, "previous executable")
+                    status, text = run(probe_compiler, ["--c-header", header, "--native-lib", archive, source],
+                                       env=failure_env)
+                    if (status == 0 or "could not prepare bundled TCC runtime" not in text or
+                            exe.read_text(encoding="utf-8") != "previous executable"):
+                        raise RuntimeError(f"Missing runtime {name} did not preserve the executable: {text}")
+                    if list(scratch.iterdir()):
+                        raise RuntimeError(f"Missing runtime {name} left temporary files: {list(scratch.iterdir())}")
+                finally:
+                    held.rename(runtime)
+            require(probe_compiler, ["--c-header", header, "--native-lib", probe_library, source], env=env)
+            if not probe_marker.exists() or probe_marker.read_text(encoding="utf-8") != "locked" or probe_library.read_bytes() != b"changed":
+                raise RuntimeError("Native snapshot was not protected during linking")
         require(exe, expected="3")
-        marker.unlink()
+        if marker.exists():
+            raise RuntimeError("Archive-backed executable unexpectedly loaded the DLL")
         unicode_source = libs / "unicode app.vo4"
         shutil.copyfile(source, unicode_source)
         require(compiler, ["--c-header", header, "--native-lib", archive, unicode_source])

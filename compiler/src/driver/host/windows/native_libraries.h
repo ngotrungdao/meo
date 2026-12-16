@@ -24,8 +24,11 @@ int vo4_validate_native_libraries(FILE *symbols, const wchar_t **libraries, size
                                   int require_providers, Vo4NativeSnapshots *snapshots);
 int vo4_validate_clang_native_libraries(FILE *symbols, const wchar_t **libraries, size_t count,
                                         int require_providers, Vo4NativeSnapshots *snapshots);
-int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix);
+int vo4_prepare_clang_witness_snapshots(Vo4NativeSnapshots *snapshots, const char *prefix,
+                                        const unsigned char marker[32]);
 const wchar_t **vo4_clang_snapshot_arguments(Vo4NativeSnapshots *snapshots);
 NativeSymbol *vo4_clang_snapshot_symbols(Vo4NativeSnapshots *snapshots, size_t *count);
+int vo4_verify_clang_native_image(Vo4NativeSnapshots *snapshots, const unsigned char *data, size_t size);
+int vo4_clang_native_snapshots_supported(Vo4NativeSnapshots *snapshots);
 
 #endif

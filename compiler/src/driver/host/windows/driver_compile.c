@@ -32,7 +32,7 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
     ProjectSources project = {0};
     WindowsSourceFiles files = {0};
     WindowsClangSourceFiles clang_files = {0};
-    int clang = !library_count && (!header_count || emit_only);
+    int clang = 1;
     if (!driver_prepare_sources(inputs, count, &sources, &project))
         goto cleanup;
     c_path = with_extension(inputs[0], ".c");
@@ -49,7 +49,7 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
         fprintf(stderr, "%s: could not prepare compiler output\n", sources[0].path);
     } else {
         NativeValidation native = {generated_path, headers, header_count,
-                                   libraries, library_count, emit_only, NULL, 0};
+                                   libraries, library_count, emit_only, NULL, 0, 0};
         WindowsSourceOutput output = {destination, exe_path, &native, generated};
         Vo4SourceBuild build = {sources, count, generated, declarations, symbols,
                                 emit_only, disabled_features, driver_load_project_module, &project,

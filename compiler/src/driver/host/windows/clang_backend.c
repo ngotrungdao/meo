@@ -10,6 +10,30 @@
 #include "../../native/pe-x64/native_pe.h"
 #include "../../toolchain/clang_windows.h"
 
+static int write_native_witness(const wchar_t *path, Vo4NativeSnapshots *snapshots) {
+    unsigned char marker[32];
+    char prefix[128];
+    size_t count = 0;
+    NativeSymbol *symbols;
+    if (!vo4_windows_clang_witness_marker(marker, prefix, sizeof(prefix)) ||
+        !vo4_prepare_clang_witness_snapshots(snapshots, prefix, marker))
+        return 0;
+    symbols = vo4_clang_snapshot_symbols(snapshots, &count);
+    if (!symbols || !count)
+        return 1;
+    FILE *witness = _wfopen(path, L"wb");
+    if (!witness) {
+        fputs("could not create private native provider witness\n", stderr);
+        return 0;
+    }
+    int ok = native_write_coff_witness_assembly(witness, symbols, prefix, marker);
+    if (fclose(witness))
+        ok = 0;
+    if (!ok)
+        fputs("could not write private native provider witness\n", stderr);
+    return ok;
+}
+
 static int write_bytes(HANDLE output, const unsigned char *data, size_t size) {
     size_t offset = 0;
     while (offset < size) {
@@ -64,8 +88,9 @@ static int remove_file(const wchar_t *path) {
 }
 
 static int build_output(FILE *source, FILE *header, const wchar_t *destination,
-                        Vo4ClangStage *provided_stage, const wchar_t *library_name) {
-    enum { CAPACITY = 32768, BUFFER_COUNT = 11 };
+                        Vo4ClangStage *provided_stage, const wchar_t *library_name,
+                        Vo4NativeSnapshots *snapshots) {
+    enum { CAPACITY = 32768, BUFFER_COUNT = 12 };
     wchar_t *buffers = calloc((size_t)CAPACITY * BUFFER_COUNT, sizeof(*buffers));
     if (!source || (!destination && !provided_stage) || !buffers) {
         free(buffers);
@@ -76,7 +101,8 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     wchar_t *command = buffers + CAPACITY * 3, *input = buffers + CAPACITY * 4;
     wchar_t *object = buffers + CAPACITY * 5, *binary = buffers + CAPACITY * 6;
     wchar_t *publish = buffers + CAPACITY * 7, *directory = buffers + CAPACITY * 8;
-    wchar_t *leaf = buffers + CAPACITY * 9, *target = buffers + CAPACITY * 10, *name;
+    wchar_t *leaf = buffers + CAPACITY * 9, *target = buffers + CAPACITY * 10;
+    wchar_t *witness = buffers + CAPACITY * 11, *name;
     int library = header != NULL;
     Vo4WindowsClang toolchain;
     Vo4ClangStage *stage = NULL, *destination_stage = provided_stage;
@@ -84,6 +110,8 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     HANDLE staged_input = INVALID_HANDLE_VALUE;
     HANDLE checked_file = INVALID_HANDLE_VALUE, published_file = INVALID_HANDLE_VALUE;
     unsigned char *data = NULL;
+    NativeSymbol *native_symbols = NULL;
+    size_t native_symbol_count = 0;
     size_t size = 0;
     unsigned long status;
     int ok = 0;
@@ -96,7 +124,8 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         }
         *name = 0;
     }
-    if ((library && !native_read_library_exports(header, &exports)) ||
+    if ((library && snapshots) ||
+        (library && !native_read_library_exports(header, &exports)) ||
         !vo4_windows_clang_toolchain(&toolchain, clang_path, linker, sysroot, 32768) ||
         !vo4_clang_stage_create(&stage) ||
         (!provided_stage && !vo4_clang_stage_create_in(directory, &destination_stage)))
@@ -111,6 +140,14 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
          vo4_wide_format(target, 32768, provided_stage ? L"%ls\\output.exe" : L"%ls", publish_root)) < 0) {
         fputs("Clang staging path is too long\n", stderr);
         goto cleanup;
+    }
+    if (snapshots) {
+        if (vo4_wide_format(witness, 32768, L"%ls\\native-witness.s", root) < 0 ||
+            !write_native_witness(witness, snapshots))
+            goto cleanup;
+        native_symbols = vo4_clang_snapshot_symbols(snapshots, &native_symbol_count);
+        if (!native_symbols || (native_symbol_count && !native_symbols->name))
+            goto cleanup;
     }
     if (!provided_stage) {
         name = wcsrchr(target, L'\\');
@@ -137,7 +174,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         goto cleanup;
     }
     if (!read_locked(object, &checked_file, &data, &size) ||
-        !native_inspect_coff_generated_object(data, size, NULL, exports)) {
+        !native_inspect_coff_generated_object(data, size, native_symbols, exports)) {
         fputs("could not verify Clang generated object\n", stderr);
         goto cleanup;
     }
@@ -149,13 +186,18 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         goto cleanup;
     }
     checked_file = INVALID_HANDLE_VALUE;
-    if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, NULL, NULL, 0, binary, library) ||
+    const wchar_t *witness_argument = snapshots && native_symbol_count ? witness : NULL;
+    const wchar_t *const *native_arguments = snapshots ? vo4_clang_snapshot_arguments(snapshots) : NULL;
+    size_t native_argument_count = snapshots ? vo4_snapshot_count(snapshots) : 0;
+    if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, witness_argument,
+                                           native_arguments, native_argument_count, binary, library) ||
         !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to link generated output\n", stderr);
         goto cleanup;
     }
     if (!read_locked(binary, &checked_file, &data, &size) ||
         !native_inspect_executable_imports(data, size, NULL, NULL) ||
+        (snapshots && !vo4_verify_clang_native_image(snapshots, data, size)) ||
         (library && !native_isolate_dll_exports(data, size, exports))) {
         fputs("could not verify Clang generated output\n", stderr);
         goto cleanup;
@@ -193,6 +235,8 @@ cleanup:
         ok = 0;
     if (!remove_file(binary))
         ok = 0;
+    if (!remove_file(witness))
+        ok = 0;
     if (!remove_file(publish))
         ok = 0;
     if (!provided_stage && !vo4_clang_stage_release(destination_stage))
@@ -206,7 +250,12 @@ cleanup:
 }
 
 int vo4_clang_build_executable(FILE *source, const wchar_t *destination) {
-    return build_output(source, NULL, destination, NULL, NULL);
+    return build_output(source, NULL, destination, NULL, NULL, NULL);
+}
+
+int vo4_clang_build_native_executable(FILE *source, const wchar_t *destination,
+                                      Vo4NativeSnapshots *snapshots) {
+    return build_output(source, NULL, destination, NULL, NULL, snapshots);
 }
 
 int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination_stage) {
@@ -214,7 +263,7 @@ int vo4_clang_build_executable_in_stage(FILE *source, Vo4ClangStage *destination
         fputs("missing private executable destination\n", stderr);
         return 0;
     }
-    return build_output(source, NULL, NULL, destination_stage, NULL);
+    return build_output(source, NULL, NULL, destination_stage, NULL, NULL);
 }
 
 int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *destination_stage,
@@ -230,5 +279,5 @@ int vo4_clang_build_library_in_stage(FILE *source, FILE *header, Vo4ClangStage *
             return 0;
         }
     }
-    return build_output(source, header, NULL, destination_stage, library_name);
+    return build_output(source, header, NULL, destination_stage, library_name, NULL);
 }

@@ -21,6 +21,10 @@ int native_write_coff_witness_assembly(FILE *output, NativeSymbol *symbols,
                                        const char *prefix, const unsigned char marker[32]);
 int native_verify_pe_witness(const unsigned char *data, size_t size,
                              const unsigned char marker[32], size_t count);
+int native_verify_pe_provider_witness(const unsigned char *data, size_t size,
+                                      const unsigned char marker[32], NativeSymbol *symbols,
+                                      NativeImportProviderMatcher matches_provider);
+int native_rename_dll(unsigned char **data, size_t *size, const char *name);
 int native_isolate_dll_exports(unsigned char *data, size_t size, NativeSymbol *symbols);
 int native_inspect_executable_imports(const unsigned char *data, size_t size, NativeSymbol *symbols,
                                       NativeImportProviderMatcher matches_provider);

@@ -265,9 +265,13 @@ int native_write_coff_witness_assembly(FILE *output, NativeSymbol *symbols,
     if (fputc('\n', output) == EOF)
         return 0;
     index = 0;
-    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index)
-        if (fprintf(output, ".quad \"%s\"\n.quad \"%s%zu\"\n", symbol->name, prefix, index) < 0)
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next, ++index) {
+        int written = symbol->provider_is_dll ?
+            fprintf(output, ".quad \"%s\"\n.quad \"__imp_%s\"\n", symbol->name, symbol->name) :
+            fprintf(output, ".quad \"%s\"\n.quad \"%s%zu\"\n", symbol->name, prefix, index);
+        if (written < 0)
             return 0;
+    }
     if (fputs(".byte ", output) == EOF)
         return 0;
     for (unsigned i = 0; i < 32; ++i)
@@ -494,8 +498,111 @@ static int rva_data(const unsigned char *data, size_t size, size_t sections, uns
     return found;
 }
 
-int native_verify_pe_witness(const unsigned char *data, size_t size,
-                             const unsigned char marker[32], size_t count) {
+static int pe_ranges_overlap(uint64_t a, uint64_t a_size, uint64_t b, uint64_t b_size) {
+    return a < b + b_size && b < a + a_size;
+}
+
+static int pe_relocations_overlap(const unsigned char *relocations, size_t size, uint32_t rva, uint64_t length) {
+    for (size_t pos = 0; pos < size;) {
+        if (size - pos < 8)
+            return 1;
+        uint32_t page = native_u32(relocations + pos), block = native_u32(relocations + pos + 4);
+        if ((page & 0xfff) || block < 8 || (block & 3) || block > size - pos)
+            return 1;
+        for (size_t at = pos + 8; at < pos + block; at += 2) {
+            unsigned entry = native_u16(relocations + at), type = entry >> 12;
+            if (!type)
+                continue;
+            uint64_t target = (uint64_t)page + (entry & 0xfff);
+            if (type != 10 || pe_ranges_overlap(target, 8, rva, length))
+                return 1;
+        }
+        pos += block;
+    }
+    return 0;
+}
+
+static int pe_import_slot_matches(const unsigned char *data, size_t size, size_t optional,
+                                  size_t sections, unsigned section_count, uint32_t slot, uint32_t thunk,
+                                  uint32_t record, size_t record_size, const unsigned char *relocations,
+                                  size_t relocation_size, const NativeSymbol *symbol,
+                                  NativeImportProviderMatcher matches_provider) {
+    uint32_t import_rva = native_u32(data + optional + 120);
+    uint32_t import_size = native_u32(data + optional + 124);
+    uint32_t iat_rva = native_u32(data + optional + 208);
+    uint32_t iat_size = native_u32(data + optional + 212);
+    const unsigned char *imports;
+    int executable = 0;
+    if (!matches_provider || !import_rva || import_size < 20 ||
+        !iat_rva || !iat_size ||
+        !rva_data(data, size, sections, section_count, iat_rva, iat_size, NULL, NULL, &executable) ||
+        executable || pe_ranges_overlap(iat_rva, iat_size, thunk, 6) ||
+        pe_ranges_overlap(iat_rva, iat_size, record, record_size) ||
+        pe_ranges_overlap(iat_rva, iat_size, import_rva, import_size) ||
+        pe_relocations_overlap(relocations, relocation_size, thunk, 6) ||
+        pe_relocations_overlap(relocations, relocation_size, import_rva, import_size) ||
+        !rva_data(data, size, sections, section_count, import_rva, import_size, &imports, NULL, NULL))
+        return 0;
+    int found = 0, terminated = 0;
+    for (uint64_t pos = 0; pos <= import_size - 20; pos += 20) {
+        const unsigned char *entry = imports + (size_t)pos;
+        uint32_t original = native_u32(entry), library_rva = native_u32(entry + 12);
+        uint32_t first = native_u32(entry + 16);
+        if (!original && !native_u32(entry + 4) && !native_u32(entry + 8) && !library_rva && !first) {
+            terminated = 1;
+            break;
+        }
+        const unsigned char *library;
+        size_t available;
+        if (!library_rva || !first || !original ||
+            !rva_data(data, size, sections, section_count, library_rva, 1, &library, &available, NULL) ||
+            !memchr(library, 0, available))
+            return 0;
+        size_t library_size = strlen((const char *)library) + 1;
+        if (pe_ranges_overlap(iat_rva, iat_size, library_rva, library_size) ||
+            pe_relocations_overlap(relocations, relocation_size, library_rva, library_size))
+            return 0;
+        uint32_t table = original;
+        for (uint64_t offset = 0;; offset += 8) {
+            const unsigned char *lookup, *iat;
+            if ((uint64_t)table + offset > UINT32_MAX || (uint64_t)first + offset > UINT32_MAX ||
+                (uint64_t)first + offset < iat_rva ||
+                (uint64_t)first + offset + 8 > (uint64_t)iat_rva + iat_size ||
+                !rva_data(data, size, sections, section_count, (uint32_t)(table + offset),
+                          8, &lookup, NULL, NULL) ||
+                !rva_data(data, size, sections, section_count, (uint32_t)(first + offset),
+                          8, &iat, NULL, NULL))
+                return 0;
+            uint64_t value = native_u64(lookup);
+            if (!value) {
+                if (pe_ranges_overlap(iat_rva, iat_size, table, offset + 8) ||
+                    pe_relocations_overlap(relocations, relocation_size, table, offset + 8))
+                    return 0;
+                break;
+            }
+            if ((uint32_t)(first + offset) != slot) {
+                if (pe_ranges_overlap(first + offset, 8, slot, 8))
+                    return 0;
+                continue;
+            }
+            const unsigned char *name;
+            if (found || (value & (UINT64_C(1) << 63)) || value > UINT32_MAX - 2 ||
+                !rva_data(data, size, sections, section_count, (uint32_t)value + 2,
+                          1, &name, &available, NULL) || !memchr(name, 0, available) ||
+                strcmp(symbol->name, (const char *)name) ||
+                pe_ranges_overlap(iat_rva, iat_size, value, strlen((const char *)name) + 3) ||
+                pe_relocations_overlap(relocations, relocation_size, (uint32_t)value,
+                                       strlen((const char *)name) + 3) ||
+                !matches_provider(symbol, (const char *)library) || native_u64(iat) != value)
+                return 0;
+            found = 1;
+        }
+    }
+    return terminated && found;
+}
+
+static int verify_pe_witness(const unsigned char *data, size_t size, const unsigned char marker[32],
+                             size_t count, NativeSymbol *symbols, NativeImportProviderMatcher matches_provider) {
     unsigned char *seen = NULL;
     int ok = 0;
     if (!data || !marker || !count || count > (SIZE_MAX - 64) / 16 ||
@@ -582,25 +689,6 @@ int native_verify_pe_witness(const unsigned char *data, size_t size,
     if (!rva_data(data, size, sections, section_count, record_rva, bytes, &record, NULL, NULL) ||
         record != data + marker_offset)
         return 0;
-    for (size_t i = 0; i < count; ++i) {
-        uint64_t value = native_u64(record + 32 + i * 16);
-        int executable = 0;
-        if (value != native_u64(record + 40 + i * 16) || value < image_base ||
-            value - image_base > UINT32_MAX ||
-            !rva_data(data, size, sections, section_count, (uint32_t)(value - image_base),
-                      1, NULL, NULL, &executable) || !executable)
-            return 0;
-        int in_virtual_section = 0;
-        for (unsigned j = 0; j < section_count; ++j) {
-            const unsigned char *section = data + sections + (size_t)j * 40;
-            uint32_t address = native_u32(section + 12), virtual_size = native_u32(section + 8);
-            uint64_t rva = value - image_base;
-            if (rva >= address && rva - address < virtual_size)
-                in_virtual_section = 1;
-        }
-        if (!in_virtual_section)
-            return 0;
-    }
     uint32_t reloc_rva = native_u32(data + optional + 152);
     uint32_t reloc_size = native_u32(data + optional + 156);
     const unsigned char *relocations;
@@ -609,6 +697,48 @@ int native_verify_pe_witness(const unsigned char *data, size_t size,
          (uint64_t)record_rva < (uint64_t)reloc_rva + reloc_size) ||
         !rva_data(data, size, sections, section_count, reloc_rva, reloc_size, &relocations, NULL, NULL))
         return 0;
+    NativeSymbol *symbol = symbols;
+    for (size_t i = 0; i < count; ++i, symbol = symbol ? symbol->next : NULL) {
+        uint64_t value = native_u64(record + 32 + i * 16);
+        uint64_t provider = native_u64(record + 40 + i * 16);
+        int executable = 0;
+        if (value < image_base || value - image_base > UINT32_MAX ||
+            !rva_data(data, size, sections, section_count, (uint32_t)(value - image_base),
+                      1, NULL, NULL, &executable) || !executable)
+            return 0;
+        if (symbol && symbol->provider_is_dll) {
+            const unsigned char *thunk;
+            uint32_t rva = (uint32_t)(value - image_base);
+            if (optional_size < 216 || native_u32(data + optional + 108) < 13 ||
+                provider < image_base || provider - image_base > UINT32_MAX ||
+                !rva_data(data, size, sections, section_count, rva, 6, &thunk, NULL, &executable) ||
+                !executable || thunk[0] != 0xff || thunk[1] != 0x25)
+                return 0;
+            uint32_t displacement = native_u32(thunk + 2);
+            int64_t signed_displacement = displacement <= INT32_MAX ?
+                                          displacement : (int64_t)displacement - INT64_C(0x100000000);
+            int64_t target = (int64_t)rva + 6 + signed_displacement;
+            if (target < 0 || target > UINT32_MAX || (uint32_t)target != provider - image_base ||
+                !pe_import_slot_matches(data, size, optional, sections, section_count,
+                                        (uint32_t)target, rva, record_rva, bytes, relocations, reloc_size,
+                                        symbol, matches_provider))
+                return 0;
+        } else if (value != provider) {
+            return 0;
+        }
+        int in_virtual_section = 0;
+        for (unsigned j = 0; j < section_count; ++j) {
+            const unsigned char *section = data + sections + (size_t)j * 40;
+            uint32_t address = native_u32(section + 12), virtual_size = native_u32(section + 8);
+            uint64_t rva = value - image_base;
+            uint32_t needed = symbol && symbol->provider_is_dll ? 6 : 1;
+            if (rva >= address && rva - address <= virtual_size &&
+                needed <= virtual_size - (rva - address))
+                in_virtual_section = 1;
+        }
+        if (!in_virtual_section)
+            return 0;
+    }
     seen = calloc(count * 2, 1);
     if (!seen)
         return 0;
@@ -623,7 +753,7 @@ int native_verify_pe_witness(const unsigned char *data, size_t size,
             if (!type)
                 continue;
             uint64_t target = (uint64_t)page + (entry & 0xfff);
-            if (type != 10 || target + 8 > image_size ||
+            if (type != 10 || target < headers_size || target + 8 > image_size ||
                 (target < (uint64_t)reloc_rva + reloc_size && target + 8 > reloc_rva))
                 goto cleanup;
             if (target < (uint64_t)record_rva + bytes && target + 8 > record_rva) {
@@ -646,6 +776,23 @@ cleanup:
     return ok;
 }
 
+int native_verify_pe_witness(const unsigned char *data, size_t size,
+                             const unsigned char marker[32], size_t count) {
+    return verify_pe_witness(data, size, marker, count, NULL, NULL);
+}
+
+int native_verify_pe_provider_witness(const unsigned char *data, size_t size,
+                                      const unsigned char marker[32], NativeSymbol *symbols,
+                                      NativeImportProviderMatcher matches_provider) {
+    size_t count = 0;
+    for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
+        if (!symbol->name || (symbol->provider_is_dll && !matches_provider) || count == SIZE_MAX)
+            return 0;
+        ++count;
+    }
+    return verify_pe_witness(data, size, marker, count, symbols, matches_provider);
+}
+
 static void put32(unsigned char *p, uint32_t value) {
     for (unsigned i = 0; i < 4; ++i)
         p[i] = (unsigned char)(value >> (i * 8));
@@ -654,6 +801,134 @@ static void put32(unsigned char *p, uint32_t value) {
 static void put16(unsigned char *p, uint16_t value) {
     p[0] = (unsigned char)value;
     p[1] = (unsigned char)(value >> 8);
+}
+
+static int pe_align_u32(uint64_t value, uint32_t alignment, uint32_t *result) {
+    if (!alignment || (alignment & (alignment - 1)) ||
+        value > UINT32_MAX - (uint64_t)(alignment - 1))
+        return 0;
+    *result = (uint32_t)((value + alignment - 1) & ~((uint64_t)alignment - 1));
+    return 1;
+}
+
+int native_rename_dll(unsigned char **data_pointer, size_t *size_pointer, const char *name) {
+    if (!data_pointer || !*data_pointer || !size_pointer || !name || !*name)
+        return 0;
+    unsigned char *data = *data_pointer;
+    size_t size = *size_pointer, name_size = strlen(name) + 1;
+    if (size < 64 || memcmp(data, "MZ", 2) || name_size > UINT32_MAX)
+        return 0;
+    uint32_t pe = native_u32(data + 60);
+    if (!native_in_range(size, pe, 24) || memcmp(data + pe, "PE\0\0", 4))
+        return 0;
+    const unsigned char *coff = data + pe + 4;
+    unsigned section_count = native_u16(coff + 2), optional_size = native_u16(coff + 16);
+    size_t optional = (size_t)pe + 24, section_table = optional + optional_size;
+    if (!(native_u16(coff + 18) & 0x2000) ||
+        !section_count || optional_size < 120 || !native_in_range(size, optional, optional_size) ||
+        native_u16(data + optional) != 0x20b || native_u32(data + optional + 108) < 1 ||
+        !native_in_range(size, section_table, (uint64_t)section_count * 40))
+        return 0;
+    uint32_t export_rva = native_u32(data + optional + 112);
+    uint32_t export_size = native_u32(data + optional + 116);
+    const unsigned char *exports;
+    if (!export_rva || export_size < 40 ||
+        !rva_data(data, size, section_table, section_count, export_rva, export_size,
+                  &exports, NULL, NULL))
+        return 0;
+    uint32_t old_name_rva = native_u32(exports + 12);
+    const unsigned char *old_name;
+    size_t old_available;
+    if (!old_name_rva || !rva_data(data, size, section_table, section_count, old_name_rva, 1,
+                                   &old_name, &old_available, NULL))
+        return 0;
+    const unsigned char *old_end = memchr(old_name, 0, old_available);
+    if (!old_end)
+        return 0;
+    size_t old_size = (size_t)(old_end - old_name) + 1;
+    if (name_size <= old_size) {
+        unsigned char *writable = (unsigned char *)old_name;
+        memcpy(writable, name, name_size);
+        memset(writable + name_size, 0, old_size - name_size);
+        return 1;
+    }
+    for (unsigned i = 0; i < section_count; ++i) {
+        const unsigned char *section = data + section_table + (size_t)i * 40;
+        uint32_t virtual_size = native_u32(section + 8), virtual_address = native_u32(section + 12);
+        uint32_t raw_size = native_u32(section + 16), raw_offset = native_u32(section + 20);
+        if (virtual_size > raw_size || name_size > raw_size - virtual_size ||
+            (uint64_t)virtual_address + virtual_size + name_size > UINT32_MAX ||
+            !native_in_range(size, raw_offset, raw_size))
+            continue;
+        unsigned char *padding = data + raw_offset + virtual_size;
+        int unused = 1;
+        for (size_t j = 0; j < name_size; ++j)
+            if (padding[j]) {
+                unused = 0;
+                break;
+            }
+        if (!unused)
+            continue;
+        memcpy(padding, name, name_size);
+        put32((unsigned char *)exports + 12, virtual_address + virtual_size);
+        return 1;
+    }
+
+    uint32_t section_alignment = native_u32(data + optional + 32);
+    uint32_t file_alignment = native_u32(data + optional + 36);
+    uint32_t headers_size = native_u32(data + optional + 60);
+    size_t new_header = section_table + (size_t)section_count * 40;
+    if (section_count == UINT16_MAX || !native_in_range(size, section_table, (uint64_t)section_count * 40) ||
+        new_header > headers_size || 40 > headers_size - new_header)
+        return 0;
+    uint32_t first_raw = UINT32_MAX;
+    uint64_t virtual_end = 0;
+    for (unsigned i = 0; i < section_count; ++i) {
+        const unsigned char *section = data + section_table + (size_t)i * 40;
+        uint32_t virtual_size = native_u32(section + 8), virtual_address = native_u32(section + 12);
+        uint32_t raw_size = native_u32(section + 16), raw_offset = native_u32(section + 20);
+        uint64_t section_end = (uint64_t)virtual_address +
+                               (virtual_size > raw_size ? virtual_size : raw_size);
+        if (section_end > UINT32_MAX || (raw_size && !native_in_range(size, raw_offset, raw_size)))
+            return 0;
+        if (section_end > virtual_end)
+            virtual_end = section_end;
+        if (raw_size && raw_offset < first_raw)
+            first_raw = raw_offset;
+    }
+    if (new_header > first_raw || 40 > first_raw - new_header ||
+        !section_alignment || !file_alignment)
+        return 0;
+    uint32_t virtual_address, raw_offset, raw_size, image_size;
+    if (!pe_align_u32(virtual_end, section_alignment, &virtual_address) ||
+        !pe_align_u32(size, file_alignment, &raw_offset) ||
+        !pe_align_u32(name_size, file_alignment, &raw_size) ||
+        !pe_align_u32((uint64_t)virtual_address + name_size, section_alignment, &image_size))
+        return 0;
+    uint64_t new_size = (uint64_t)raw_offset + raw_size;
+    if (new_size > SIZE_MAX || new_size > UINT32_MAX ||
+        (uint64_t)virtual_address + name_size > UINT32_MAX)
+        return 0;
+    size_t export_offset = (size_t)(exports - data);
+    unsigned char *resized = realloc(data, (size_t)new_size);
+    if (!resized)
+        return 0;
+    memset(resized + size, 0, (size_t)new_size - size);
+    memcpy(resized + raw_offset, name, name_size);
+    unsigned char *header = resized + new_header;
+    memset(header, 0, 40);
+    memcpy(header, ".vo4dll", 7);
+    put32(header + 8, (uint32_t)name_size);
+    put32(header + 12, virtual_address);
+    put32(header + 16, raw_size);
+    put32(header + 20, raw_offset);
+    put32(header + 36, 0x40000040u);
+    put16(resized + pe + 6, (uint16_t)(section_count + 1));
+    put32(resized + optional + 56, image_size);
+    put32(resized + export_offset + 12, virtual_address);
+    *data_pointer = resized;
+    *size_pointer = (size_t)new_size;
+    return 1;
 }
 
 static int overlaps(const unsigned char *a, size_t a_size, const unsigned char *b, size_t b_size) {
