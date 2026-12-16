@@ -871,6 +871,130 @@ def main():
         succeeded, _, _ = map(int, run(library_probe, universal_archive, 0, 12, 0, archive).stdout.split())
         if not succeeded:
             raise RuntimeError("Universal archive snapshot did not preserve the selected slice")
+        runtime = Path(run(clang, "-print-libgcc-file-name").stdout.strip())
+        runtime_slice = root / "clang-runtime-slice.a"
+        runtime_bytes = runtime.read_bytes()
+        if runtime_bytes[:4] == b"\xca\xfe\xba\xbe":
+            runtime_arch = "arm64" if platform.machine().lower() == "arm64" else "x86_64"
+            run("/usr/bin/lipo", "-thin", runtime_arch, "-output", runtime_slice, runtime)
+            cpu_type = 0x0100000c if runtime_arch == "arm64" else 0x01000007
+            cpu_subtype = 0 if runtime_arch == "arm64" else 3
+            entries = struct.unpack_from(">I", runtime_bytes, 4)[0]
+            selected = next(i for i in range(entries)
+                            if struct.unpack_from(">II", runtime_bytes, 8 + i * 20) ==
+                            (cpu_type, cpu_subtype))
+            other_slice = next(i for i in range(entries) if i != selected)
+            for mode in ("duplicate", "overlap", "missing"):
+                malformed = bytearray(runtime_bytes)
+                chosen, different = 8 + selected * 20, 8 + other_slice * 20
+                if mode == "duplicate":
+                    malformed[different:different + 8] = malformed[chosen:chosen + 8]
+                elif mode == "overlap":
+                    malformed[different + 8:different + 16] = malformed[chosen + 8:chosen + 16]
+                    struct.pack_into(">I", malformed, different + 16, 0)
+                else:
+                    struct.pack_into(">I", malformed, chosen + 4, 0xffffffff)
+                bad_runtime = root / f"bad-runtime-{mode}.a"
+                bad_runtime.write_bytes(malformed)
+                succeeded, _, _ = map(int, run(library_probe, bad_runtime, 0, 15, 0, runtime_slice).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Runtime snapshot accepted {mode} universal slices")
+            for arch, cpu, subtype, cpu_arg in (("arm64", 0x0100000c, 0, "0x0100000c"),
+                                                ("x86_64", 0x01000007, 3, "0x01000007")):
+                if not any(struct.unpack_from(">II", runtime_bytes, 8 + i * 20) == (cpu, subtype)
+                           for i in range(entries)):
+                    continue
+                cross_runtime = root / f"clang-runtime-{arch}.a"
+                run("/usr/bin/lipo", "-thin", arch, "-output", cross_runtime, runtime)
+                succeeded, _, _ = map(int, run(library_probe, runtime, 0, 17, 0,
+                                                cpu_arg, cross_runtime).stdout.split())
+                if not succeeded:
+                    raise RuntimeError(f"Runtime snapshot selected the wrong {arch} slice")
+                run(witness_probe, "--check-names", cross_runtime, cpu_arg, "vo4_unoccupied_runtime")
+                cross_bytes = cross_runtime.read_bytes()
+                position, index_data, empty_member = 8, None, None
+                while position < len(cross_bytes):
+                    member_size = int(cross_bytes[position + 48:position + 58])
+                    name_size = int(cross_bytes[position + 3:position + 16])
+                    object_offset = position + 60 + name_size
+                    if position == 8:
+                        index_data = object_offset
+                    else:
+                        load_position = object_offset + 32
+                        has_symtab = False
+                        for _ in range(struct.unpack_from("<I", cross_bytes, object_offset + 16)[0]):
+                            kind, length = struct.unpack_from("<II", cross_bytes, load_position)
+                            has_symtab |= kind == 2
+                            load_position += length
+                        if not has_symtab:
+                            empty_member = position
+                            break
+                    position += 60 + member_size + (member_size & 1)
+                if empty_member is not None and struct.unpack_from("<I", cross_bytes, index_data)[0]:
+                    malformed = bytearray(cross_bytes)
+                    struct.pack_into("<I", malformed, index_data + 8, empty_member)
+                    bad_runtime = root / f"bad-runtime-{arch}-empty-index.a"
+                    bad_runtime.write_bytes(malformed)
+                    run(witness_probe, "--check-names", bad_runtime, cpu_arg,
+                        "vo4_unoccupied_runtime", status=1)
+        else:
+            runtime_slice.write_bytes(runtime_bytes)
+        no_symtab_object = bytearray(witness_object.read_bytes())
+        load_position = 32
+        for _ in range(struct.unpack_from("<I", no_symtab_object, 16)[0]):
+            kind, length = struct.unpack_from("<II", no_symtab_object, load_position)
+            if kind == 2:
+                struct.pack_into("<I", no_symtab_object, load_position, 0x1b)
+                break
+            load_position += length
+        missing_symtab = root / "nonempty-no-symtab.o"
+        missing_symtab.write_bytes(no_symtab_object)
+        run(witness_probe, "--check-names", missing_symtab,
+            "0x0100000c" if platform.machine().lower() == "arm64" else "0x01000007",
+            "vo4_unoccupied_runtime", status=1)
+        thin_runtime = runtime_slice.read_bytes()
+        index_bytes = int(thin_runtime[56:66])
+        first_member = 8 + 60 + index_bytes + (index_bytes & 1)
+        member_name_bytes = int(thin_runtime[first_member + 3:first_member + 16])
+        object_start = first_member + 60 + member_name_bytes
+        load_position = object_start + 32
+        platforms = {}
+        for _ in range(struct.unpack_from("<I", thin_runtime, object_start + 16)[0]):
+            kind, length = struct.unpack_from("<II", thin_runtime, load_position)
+            if kind == 0x32:
+                platforms[struct.unpack_from("<I", thin_runtime, load_position + 8)[0]] = load_position
+            load_position += length
+        if 1 in platforms and 6 in platforms:
+            for name, target, value in (("duplicate-macos", 6, 1), ("catalyst-only", 1, 6),
+                                        ("unsupported", 6, 7)):
+                malformed = bytearray(thin_runtime)
+                struct.pack_into("<I", malformed, platforms[target] + 8, value)
+                bad_runtime = root / f"bad-runtime-platform-{name}.a"
+                bad_runtime.write_bytes(malformed)
+                succeeded, _, _ = map(int, run(library_probe, bad_runtime, 0, 15, 0, runtime_slice).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Runtime snapshot accepted {name} platform metadata")
+        succeeded, attempts, os_attempts = map(
+            int, run(library_probe, runtime, 0, 15, 0, runtime_slice).stdout.split())
+        if not succeeded or not attempts or not os_attempts:
+            raise RuntimeError("Could not snapshot the selected compiler-runtime archive")
+        succeeded, _, _ = map(int, run(library_probe, runtime, 0, 15, 0, runtime_slice,
+                                        environment=dict(env, VO4_TEST_READ_EINTR="1")).stdout.split())
+        if not succeeded:
+            raise RuntimeError("Interrupted compiler runtime read was not retried")
+        for failure in range(1, attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, runtime, failure, 15, 0, runtime_slice).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Compiler runtime allocation failure {failure} was not propagated")
+        for failure in range(1, os_attempts + 1):
+            succeeded, _, _ = map(int, run(library_probe, runtime, 0, 15, failure, runtime_slice).stdout.split())
+            if succeeded:
+                raise RuntimeError(f"Compiler runtime I/O failure {failure} was not propagated")
+        replacement_runtime = root / "replacement-runtime.a"
+        replacement_runtime.write_bytes(runtime_bytes)
+        succeeded, _, _ = map(int, run(library_probe, replacement_runtime, 0, 16, 0).stdout.split())
+        if not succeeded or replacement_runtime.read_bytes() != b"replaced":
+            raise RuntimeError("Compiler runtime snapshot changed after replacing its source")
         if args.lld:
             static_probe = root / "static-archive-probe"
             run(cc, "-std=c99", "-I", driver, "-o", static_probe,
@@ -948,6 +1072,25 @@ def main():
                                         args.lld.absolute(), 0, collision_archive).stdout.split())
             if succeeded:
                 raise RuntimeError("Static witness accepted a collision in another archive snapshot")
+            sdk = Path(run("/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path").stdout.strip())
+            system_stub = sdk / "usr" / "lib" / "libSystem.tbd"
+            static_source.write_text(
+                "#include <stdint.h>\nextern int64_t add(int64_t, int64_t);\n"
+                "extern int64_t __absvdi2(int64_t);\n"
+                "int main(void) { return add(1,2) != 3 || __absvdi2(-7) != 7; }\n",
+                encoding="utf-8")
+            run(clang, "-c", static_source, "-o", static_object)
+            succeeded, attempts = map(int, run(static_probe, archive, static_object, static_image,
+                                                args.lld.absolute(), 0, runtime, system_stub).stdout.split())
+            if not succeeded:
+                raise RuntimeError("Could not link the checked compiler-runtime snapshot")
+            run(static_image)
+            if "___absvdi2" not in run("/usr/bin/nm", static_image).stdout:
+                raise RuntimeError("Linked image did not use the streamed compiler-runtime archive")
+            succeeded, _ = map(int, run(static_probe, archive, static_object, static_image,
+                                        args.lld.absolute(), 0, collision_archive, system_stub).stdout.split())
+            if succeeded:
+                raise RuntimeError("Static witness accepted a compiler-runtime archive collision")
         mixed_c, mixed_image = root / "mixed-snapshot.c", root / "mixed-snapshot"
         mixed_c.write_text("#include <stdint.h>\n#include <stdio.h>\n"
                            "extern int64_t add(int64_t, int64_t), subtract(int64_t, int64_t);\n"

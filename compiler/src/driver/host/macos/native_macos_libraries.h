@@ -26,5 +26,6 @@ NativeSymbol *vo4_macos_snapshot_symbols(const MacNativeSnapshots *snapshots);
 size_t vo4_macos_archive_count(const MacNativeSnapshots *snapshots);
 const unsigned char *vo4_macos_archive_data(const MacNativeSnapshots *snapshots, size_t index);
 size_t vo4_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index);
+int vo4_capture_macos_runtime_archive(const char *path, unsigned char **result, size_t *result_size);
 
 #endif

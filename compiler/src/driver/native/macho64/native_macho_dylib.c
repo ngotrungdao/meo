@@ -12,7 +12,8 @@ static uint32_t big_u32(const unsigned char *data) {
            (uint32_t)data[2] << 8 | data[3];
 }
 
-int native_select_macho_slice(const unsigned char **data, size_t *size, unsigned cpu) {
+static int select_macho_slice(const unsigned char **data, size_t *size, unsigned cpu,
+                              int allow_other_subtypes) {
     const unsigned char *image = *data;
     if (*size < 8 || big_u32(image) != 0xcafebabeu)
         return 1;
@@ -30,8 +31,11 @@ int native_select_macho_slice(const unsigned char **data, size_t *size, unsigned
             !native_in_range(*size, offset, length))
             return 0;
         if (big_u32(entry) == cpu) {
-            if (big_u32(entry + 4) != subtype)
-                return 0;
+            if (big_u32(entry + 4) != subtype) {
+                if (!allow_other_subtypes)
+                    return 0;
+                continue;
+            }
             selected = offset;
             selected_size = length;
             ++matches;
@@ -39,9 +43,28 @@ int native_select_macho_slice(const unsigned char **data, size_t *size, unsigned
     }
     if (matches != 1)
         return 0;
+    if (allow_other_subtypes) {
+        for (uint32_t i = 0; i < count; ++i) {
+            const unsigned char *entry = image + 8 + (size_t)i * 20;
+            size_t offset = big_u32(entry + 8), length = big_u32(entry + 12);
+            if (offset == selected && length == selected_size &&
+                big_u32(entry) == cpu && big_u32(entry + 4) == subtype)
+                continue;
+            if (offset < selected + selected_size && selected < offset + length)
+                return 0;
+        }
+    }
     *data = image + selected;
     *size = selected_size;
     return 1;
+}
+
+int native_select_macho_slice(const unsigned char **data, size_t *size, unsigned cpu) {
+    return select_macho_slice(data, size, cpu, 0);
+}
+
+int native_select_macho_exact_slice(const unsigned char **data, size_t *size, unsigned cpu) {
+    return select_macho_slice(data, size, cpu, 1);
 }
 
 int native_inspect_macho_header_object(const unsigned char *data, size_t size, unsigned cpu,

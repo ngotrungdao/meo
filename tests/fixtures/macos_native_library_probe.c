@@ -32,6 +32,16 @@ static int probe_close(int fd) {
     return fail_os_call() ? -1 : result;
 }
 
+static ssize_t probe_read(int fd, void *data, size_t size) {
+    static int interrupted;
+    if (!interrupted && getenv("VO4_TEST_READ_EINTR")) {
+        interrupted = 1;
+        errno = EINTR;
+        return -1;
+    }
+    return fail_os_call() ? -1 : read(fd, data, size);
+}
+
 #define malloc probe_malloc
 #define calloc probe_calloc
 #define realloc probe_realloc
@@ -39,8 +49,10 @@ static int probe_close(int fd) {
 #define open probe_open
 #define fstat probe_fstat
 #define close probe_close
+#define read probe_read
 #include "host/macos/native_macos_libraries.c"
 #include "native/macho64/native_macho_archive.c"
+#undef read
 #undef close
 #undef fstat
 #undef open
@@ -50,6 +62,27 @@ static int probe_close(int fd) {
 #undef malloc
 #include "native/macho64/native_macho_dylib.c"
 #include "host/macos/native_macos_image.c"
+
+static int matches_file(const unsigned char *data, size_t size, const char *path) {
+    FILE *file = path ? fopen(path, "rb") : NULL;
+    unsigned char buffer[4096];
+    size_t offset = 0, count;
+    int ok = file != NULL;
+    if (file) {
+        while ((count = fread(buffer, 1, sizeof(buffer), file)) != 0) {
+            if (count > size - offset || memcmp(buffer, data + offset, count)) {
+                ok = 0;
+                break;
+            }
+            offset += count;
+        }
+        if (ferror(file) || offset != size)
+            ok = 0;
+        if (fclose(file))
+            ok = 0;
+    }
+    return ok;
+}
 
 int main(int argc, char **argv) {
     if (argc != 5 && argc != 6 && argc != 7)
@@ -130,11 +163,51 @@ int main(int argc, char **argv) {
         }
         probe_free(marked);
         free(data);
+    } else if (stage == 17) {
+        FILE *file = fopen(argv[1], "rb");
+        long length = -1;
+        unsigned char *data = NULL;
+        ok = argc == 7 && file && !fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
+             !fseek(file, 0, SEEK_SET) && (data = malloc(length ? (size_t)length : 1)) &&
+             fread(data, 1, (size_t)length, file) == (size_t)length;
+        if (file && fclose(file))
+            ok = 0;
+        const unsigned char *slice = data;
+        size_t size = length < 0 ? 0 : (size_t)length;
+        if (ok)
+            ok = native_select_macho_exact_slice(&slice, &size, (unsigned)strtoul(argv[5], NULL, 0)) &&
+                 matches_file(slice, size, argv[6]);
+        free(data);
+    } else if (stage == 15 || stage == 16) {
+        unsigned char *runtime = NULL;
+        size_t size = 0;
+        ok = vo4_capture_macos_runtime_archive(argv[1], &runtime, &size);
+        if (ok && stage == 15) {
+            ok = matches_file(runtime, size, argc == 6 ? argv[5] : NULL);
+        } else if (ok && stage == 16) {
+            unsigned char *original = malloc(size);
+            if (!original) {
+                ok = 0;
+            } else {
+                memcpy(original, runtime, size);
+                FILE *file = fopen(argv[1], "wb");
+                int written = file && fwrite("replaced", 1, 8, file) == 8;
+                if (file && fclose(file))
+                    written = 0;
+                ok = written && !memcmp(original, runtime, size);
+                free(original);
+            }
+        }
+        if (!ok && (runtime || size) && (fail_at || os_fail_at)) {
+            fputs("failed runtime snapshot returned partial output\n", stderr);
+            return 98;
+        }
+        probe_free(runtime);
     } else {
         ok = validate_libraries(symbols, libraries, (stage == 11 || stage == 13) ? 2 : 1,
                                 stage ? &snapshots : NULL, stage >= 9);
     }
-    if (ok && stage >= 9) {
+    if (ok && stage >= 9 && stage <= 13) {
         NativeSymbol *add = snapshots->symbols, *subtract = add ? add->next : NULL;
         ok = snapshots->archive_count == 1 && snapshots->count == (stage == 11 || stage == 13 ? 1u : 0u) &&
              snapshots->archives[0].size >= 8 &&
@@ -158,28 +231,11 @@ int main(int argc, char **argv) {
             }
         }
         if (ok && stage == 12) {
-            FILE *file = argc == 6 ? fopen(argv[5], "rb") : NULL;
-            size_t offset = 0, count;
-            unsigned char buffer[4096];
-            if (!file) {
-                ok = 0;
-            } else {
-                while ((count = fread(buffer, 1, sizeof(buffer), file)) != 0) {
-                    if (count > snapshots->archives[0].size - offset ||
-                        memcmp(buffer, snapshots->archives[0].data + offset, count)) {
-                        ok = 0;
-                        break;
-                    }
-                    offset += count;
-                }
-                if (ferror(file) || offset != snapshots->archives[0].size)
-                    ok = 0;
-                if (fclose(file))
-                    ok = 0;
-            }
+            ok = matches_file(snapshots->archives[0].data, snapshots->archives[0].size,
+                              argc == 6 ? argv[5] : NULL);
         }
     }
-    if (argc == 6 && stage != 11 && stage != 12)
+    if (argc == 6 && stage != 11 && stage != 12 && stage != 15 && stage != 16)
         ok = ok && snapshots && vo4_verify_macos_native_image(argv[5], snapshots, 0);
     if (stage == 13)
         ok = ok && vo4_bind_macos_native_image(argv[6], snapshots, 0) &&

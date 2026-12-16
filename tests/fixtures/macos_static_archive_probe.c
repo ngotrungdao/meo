@@ -35,7 +35,7 @@ static void probe_random(void *data, size_t size) {
 #undef malloc
 
 int main(int argc, char **argv) {
-    if (argc != 6 && argc != 7)
+    if (argc != 6 && argc != 7 && argc != 8)
         return 2;
     FILE *symbols = tmpfile(), *object = fopen(argv[2], "rb");
     long length = -1;
@@ -53,20 +53,36 @@ int main(int argc, char **argv) {
             ++descriptors;
     MacNativeSnapshots *snapshots = NULL;
     MacStaticArchives *prepared = NULL;
+    unsigned char *runtime = NULL;
+    size_t runtime_size = 0;
     const char *libraries[] = {argv[1], argc == 7 ? argv[6] : NULL};
     MacNativeStream streams[] = {{data, (size_t)length, 2}, {NULL, 0, 3}, {NULL, 0, 4}};
+    MacNativeStream checked[] = {{data, (size_t)length, 0}, {NULL, 0, 0}};
     char linker[4096];
     int formatted = snprintf(linker, sizeof(linker), "-fuse-ld=%s", argv[4]);
     int ok = formatted > 0 && (size_t)formatted < sizeof(linker) &&
              validate_libraries(symbols, libraries, argc == 7 ? 2 : 1, &snapshots, 1) &&
-             vo4_prepare_macos_static_archives(snapshots, streams, 1, &prepared);
+             (argc != 8 || vo4_capture_macos_runtime_archive(argv[6], &runtime, &runtime_size));
+    if (ok) {
+        checked[1].data = runtime;
+        checked[1].size = runtime_size;
+        ok = vo4_prepare_macos_static_archives(snapshots, checked, argc == 8 ? 2 : 1, &prepared);
+    }
     if (ok) {
         streams[1].data = vo4_macos_static_archive_data(prepared, 0);
         streams[1].size = vo4_macos_static_archive_size(prepared, 0);
         char *arguments[] = {"/usr/bin/clang", linker, "object", "archive", NULL,
                              "-Wl,-u,_add", NULL, "-o", argv[3], NULL};
         size_t count = 2;
-        if (argc == 7) {
+        if (argc == 8) {
+            char *runtime_arguments[] = {"/usr/bin/clang", linker, "-nostdlib", "object", "archive",
+                                         "runtime", "-Wl,-u,_add", "-o", argv[3], argv[7], NULL};
+            streams[0].argument = 3;
+            streams[1].argument = 4;
+            streams[2] = (MacNativeStream){runtime, runtime_size, 5};
+            ok = vo4_macos_stream_link("/usr/bin/clang", runtime_arguments, streams, 3) &&
+                 vo4_verify_macos_static_image(argv[3], prepared, 0);
+        } else if (argc == 7) {
             streams[2].data = vo4_macos_static_archive_data(prepared, 1);
             streams[2].size = vo4_macos_static_archive_size(prepared, 1);
             arguments[4] = "archive";
@@ -78,11 +94,13 @@ int main(int argc, char **argv) {
             arguments[6] = argv[3];
             arguments[7] = NULL;
         }
-        ok = vo4_macos_stream_link("/usr/bin/clang", arguments, streams, count) &&
-             vo4_verify_macos_static_image(argv[3], prepared, 0);
+        if (argc != 8)
+            ok = vo4_macos_stream_link("/usr/bin/clang", arguments, streams, count) &&
+                 vo4_verify_macos_static_image(argv[3], prepared, 0);
     }
     vo4_release_macos_static_archives(prepared);
     vo4_release_macos_snapshots(snapshots);
+    probe_free(runtime);
     free(data);
     for (int i = 3; i < 1024; ++i)
         if (fcntl(i, F_GETFD) >= 0)

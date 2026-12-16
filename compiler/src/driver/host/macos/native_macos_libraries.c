@@ -77,6 +77,74 @@ size_t vo4_macos_archive_size(const MacNativeSnapshots *snapshots, size_t index)
     return snapshots->archives[index].size;
 }
 
+static int read_library_data(int fd, size_t size, unsigned char **result) {
+    unsigned char *data = malloc(size ? size : 1);
+    if (!data)
+        return 0;
+    size_t offset = 0;
+    while (offset < size) {
+        size_t chunk = size - offset > 1048576 ? 1048576 : size - offset;
+        ssize_t bytes = read(fd, data + offset, chunk);
+        if (bytes < 0 && errno == EINTR)
+            continue;
+        if (bytes <= 0) {
+            free(data);
+            return 0;
+        }
+        offset += (size_t)bytes;
+    }
+    *result = data;
+    return 1;
+}
+
+int vo4_capture_macos_runtime_archive(const char *path, unsigned char **result, size_t *result_size) {
+#if defined(__aarch64__) || defined(__arm64__)
+    const unsigned cpu = 0x0100000cu;
+#elif defined(__x86_64__)
+    const unsigned cpu = 0x01000007u;
+#else
+    const unsigned cpu = 0;
+#endif
+    unsigned char *data = NULL;
+    int fd = -1, ok = 0;
+    struct stat info;
+    if (!result || !result_size) {
+        fputs("invalid macOS compiler runtime snapshot output\n", stderr);
+        return 0;
+    }
+    *result = NULL;
+    *result_size = 0;
+    if (!path || !cpu || (fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)) < 0 ||
+        fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_size < 0 ||
+        (uintmax_t)info.st_size > SIZE_MAX || !read_library_data(fd, (size_t)info.st_size, &data))
+        goto cleanup;
+    if (close(fd)) {
+        fd = -1;
+        goto cleanup;
+    }
+    fd = -1;
+    const unsigned char *slice = data;
+    size_t size = (size_t)info.st_size;
+    if (!native_select_macho_exact_slice(&slice, &size, cpu) ||
+        !native_inspect_macho_archive(slice, size, cpu, NULL))
+        goto cleanup;
+    if (slice != data)
+        memmove(data, slice, size);
+    *result_size = size;
+    ok = 1;
+cleanup:
+    if (fd >= 0 && close(fd))
+        ok = 0;
+    if (ok)
+        *result = data;
+    else {
+        free(data);
+        *result_size = 0;
+        fputs("could not capture compatible macOS compiler runtime archive\n", stderr);
+    }
+    return ok;
+}
+
 static int validate_libraries(FILE *symbol_file, const char **libraries, size_t count,
                               MacNativeSnapshots **result, int capture_archives) {
     NativeSymbol *symbols = NULL;
@@ -138,22 +206,10 @@ static int validate_libraries(FILE *symbol_file, const char **libraries, size_t 
             continue;
         }
         identities[seen++] = (MacLibraryIdentity){info.st_dev, info.st_ino};
-        size_t size = (size_t)info.st_size, offset = 0;
-        data = malloc(size ? size : 1);
-        if (!data) {
-            fputs("could not allocate native library data\n", stderr);
+        size_t size = (size_t)info.st_size;
+        if (!read_library_data(fd, size, &data)) {
+            fprintf(stderr, "could not read or allocate native library %zu\n", i + 1);
             goto cleanup;
-        }
-        while (offset < size) {
-            size_t chunk = size - offset > 1048576 ? 1048576 : size - offset;
-            ssize_t bytes = read(fd, data + offset, chunk);
-            if (bytes < 0 && errno == EINTR)
-                continue;
-            if (bytes <= 0) {
-                fprintf(stderr, "could not read native library %zu\n", i + 1);
-                goto cleanup;
-            }
-            offset += (size_t)bytes;
         }
         if (close(fd)) {
             fd = -1;

@@ -275,7 +275,12 @@ These primitives are not yet connected to library builds. Global witness
 uniqueness, including implicit linker inputs, end-to-end integration, and mixed
 builds remain unimplemented. In particular, the tested Apple Clang invocation
 implicitly links `libclang_rt.osx.a`; its universal archive contains multiple
-subtypes for the host CPU. It must not bypass immutable-input collision checks.
+subtypes for the host CPU. An internal capture path selects and inspects the
+exact host slice, including macOS/Mac Catalyst multi-platform and empty
+symbol-free objects. A test
+disables implicit runtime linking, checks the captured archive for witness
+collisions, streams it to LLVM, and executes code extracted from it. Production
+linking does not yet use this path or control all other implicit inputs.
 
 For executable and standalone library builds, the default path inspects the
 dylib in memory and asks Clang to leave declared native calls unresolved. It
