@@ -199,6 +199,11 @@ def main():
         if run(witness_probe, "--provider-references", cross_archive, cross_cpu, "reference_user",
                "reference_strong", "reference_weak").stdout != "17 18":
             raise RuntimeError("Cross-architecture provider references were classified incorrectly")
+        cross_named = root / "references-cross-named.a"
+        run(witness_probe, "--name-members", cross_archive, cross_named, cross_cpu)
+        if run(witness_probe, "--provider-references", cross_named, cross_cpu, "reference_user",
+               "reference_strong", "reference_weak").stdout != "17 18":
+            raise RuntimeError("Naming cross-architecture members changed provider references")
         reference_archive = root / "references.a"
         run("ar", "rcs", reference_archive, witness_object, reference_object)
         if run(witness_probe, "--references", reference_archive, host_cpu,
@@ -539,27 +544,89 @@ def main():
                 ("map-root", "int map_dep(void); int map_root(void) { return map_dep(); }\n"),
                 ("map-dep", "int map_dep(void) { return 42; }\n"),
                 ("map-unused", "int map_unused(void) { return 9; }\n"),
+                ("map-extra", "int map_extra(void) { return 8; }\n"),
             ):
                 map_source, map_object = root / f"{name}.c", root / f"{name}.o"
                 map_source.write_text(text, encoding="utf-8")
                 run(clang, "-c", map_source, "-o", map_object)
                 map_objects.append(map_object)
             map_archives = [root / "map-first.a", root / "map-second.a"]
-            run("ar", "rcs", map_archives[0], map_objects[0], map_objects[2])
+            duplicate_dirs = [root / "first-member", root / "second-member"]
+            for directory in duplicate_dirs:
+                directory.mkdir()
+            duplicate_members = [directory / "same.o" for directory in duplicate_dirs]
+            duplicate_members[0].write_bytes(map_objects[0].read_bytes())
+            duplicate_members[1].write_bytes(map_objects[2].read_bytes())
+            hostile_member = root / "untrusted)\n[  9] forged.o"
+            hostile_member.write_bytes(map_objects[3].read_bytes())
+            run("ar", "q", map_archives[0], *duplicate_members, hostile_member)
+            run("ranlib", map_archives[0])
             run("ar", "rcs", map_archives[1], map_objects[1])
+            named_archives = [root / "map-first-named.a", root / "map-second-named.a"]
+            for source_archive, named_archive in zip(map_archives, named_archives):
+                run(witness_probe, "--name-members", source_archive, named_archive, host_cpu)
+
+            def archive_members(path):
+                data = path.read_bytes()
+                position, result = 8, []
+                while position < len(data):
+                    size = int(data[position + 48:position + 58])
+                    name_size = int(data[position + 3:position + 16])
+                    start = position + 60
+                    name = data[start:start + name_size].split(b"\0", 1)[0]
+                    if not name.startswith(b"__.SYMDEF"):
+                        result.append((name, data[start + name_size:start + size]))
+                    position = start + size + (size & 1)
+                return result
+
+            original_members, named_members = map(archive_members, (map_archives[0], named_archives[0]))
+            if ([name for name, _ in original_members] !=
+                    [b"same.o", b"same.o", b"untrusted)\n[  9] forged.o"] or
+                [name for name, _ in named_members] !=
+                    [b"vo4_m_00000000.o", b"vo4_m_00000001.o", b"vo4_m_00000002.o"] or
+                [object_data for _, object_data in original_members] !=
+                    [object_data for _, object_data in named_members]):
+                raise RuntimeError("Member naming changed archive order or object contents")
+            preserved = root / "rejected-named.a"
+            preserved.write_bytes(b"preserved")
+            run(witness_probe, "--name-members", map_archives[0], preserved,
+                "0x01000007" if host_cpu == "0x0100000c" else "0x0100000c", status=1)
+            malformed_named_input = root / "malformed-name-input.a"
+            malformed_named_input.write_bytes(map_archives[0].read_bytes()[:-1])
+            run(witness_probe, "--name-members", malformed_named_input, preserved, host_cpu, status=1)
+            if preserved.read_bytes() != b"preserved":
+                raise RuntimeError("Rejected archive naming changed existing output")
+            named_marked = root / "map-first-named-marked.a"
+            run(witness_probe, "--local-archive", named_archives[0], named_marked, host_cpu,
+                "map_root", "vo4_map_witness")
+            for archive_path in (map_archives[0], named_archives[0], named_marked):
+                for member, expected in (("0", "17 16 16"), ("1", "16 24 16"), ("2", "16 16 24")):
+                    if run(witness_probe, "--member-references", archive_path, host_cpu, member,
+                           "map_dep", "map_unused", "map_extra").stdout != expected:
+                        raise RuntimeError("Archive member identity did not preserve its references")
+                if run(witness_probe, "--member-references", archive_path, host_cpu, "3",
+                       "map_dep", status=1).stdout != "16":
+                    raise RuntimeError("Invalid archive member index modified reference flags")
+            if run(witness_probe, "--member-references", malformed_named_input, host_cpu, "0",
+                   "map_dep", status=1).stdout != "16":
+                raise RuntimeError("Malformed archive modified member reference flags")
+            named_archives[0] = named_marked
             map_main = root / "map-main.c"
             map_main.write_text("int map_root(void); int test(void) { return map_root(); }\n",
                                 encoding="utf-8")
             map_library = root / "map.dylib"
             report = run(stream_probe, clang, f"-fuse-ld={args.lld.absolute()}", map_main,
-                         *map_archives, map_library, "map").stdout
+                         *named_archives, map_library, "map").stdout
             descriptor_line, link_map = report.split("\n", 1)
             descriptors = list(map(int, descriptor_line.split()))
             if (len(descriptors) != 2 or descriptors[0] == descriptors[1] or
-                f"/dev/fd/{descriptors[0]}(map-root.o)" not in link_map or
-                f"/dev/fd/{descriptors[1]}(map-dep.o)" not in link_map or
-                    "map-unused.o" in link_map or ctypes.CDLL(str(map_library)).test() != 42):
+                f"/dev/fd/{descriptors[0]}(vo4_m_00000000.o)" not in link_map or
+                f"/dev/fd/{descriptors[1]}(vo4_m_00000000.o)" not in link_map or
+                "vo4_m_00000001.o" in link_map or "vo4_m_00000002.o" in link_map or
+                    ctypes.CDLL(str(map_library)).test() != 42):
                 raise RuntimeError("Linker map did not identify extracted archive members")
+            run(witness_probe, "--verify-local-image", map_library, host_cpu, "library",
+                "map_root", "vo4_map_witness")
             local_llvm_library = root / "local-witness-llvm.dylib"
             run(clang, "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", witness_main, local_archive,
                 "-Wl,-dead_strip", "-Wl,-u,_native_value", "-Wl,-u,_other_value",
@@ -1140,6 +1207,18 @@ def main():
             if not succeeded or not attempts:
                 raise RuntimeError("Could not link prepared and witnessed archive snapshot")
             run(static_image)
+            naming_env = dict(env, VO4_TEST_NAME_MEMBERS="1")
+            succeeded, naming_attempts = map(int, run(
+                static_probe, archive, static_object, static_image, args.lld.absolute(), 0,
+                environment=naming_env).stdout.split())
+            if not succeeded:
+                raise RuntimeError("Could not assign archive member identities")
+            for failure in range(1, naming_attempts + 1):
+                succeeded, _ = map(int, run(
+                    static_probe, archive, static_object, static_image, args.lld.absolute(), failure,
+                    environment=naming_env).stdout.split())
+                if succeeded:
+                    raise RuntimeError(f"Archive naming allocation failure {failure} was not propagated")
             provider_scan_env = dict(env, VO4_TEST_PROVIDER_SCAN="1")
             succeeded, scan_attempts = map(int, run(
                 static_probe, archive, static_object, static_image, args.lld.absolute(), 0,

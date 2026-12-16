@@ -78,6 +78,24 @@ int main(int argc, char **argv) {
                                                        provider, provider, &flags, 1) &&
              (flags & NATIVE_MACHO_REF_DEFINITION);
     }
+    if (ok && getenv("VO4_TEST_NAME_MEMBERS")) {
+        unsigned char *named = NULL;
+        size_t named_size = 0;
+#if defined(__aarch64__) || defined(__arm64__)
+        unsigned cpu = 0x0100000cu;
+#else
+        unsigned cpu = 0x01000007u;
+#endif
+        NativeSymbol *provider = vo4_macos_snapshot_symbols(snapshots);
+        unsigned flags = 0;
+        ok = native_macho_name_archive_members(vo4_macos_archive_data(snapshots, 0),
+                                                vo4_macos_archive_size(snapshots, 0), cpu,
+                                                &named, &named_size) && named && named_size &&
+             provider && !provider->next &&
+             native_macho_collect_member_references(named, named_size, cpu, 0, provider, &flags, 1) &&
+             (flags & NATIVE_MACHO_REF_DEFINITION);
+        probe_free(named);
+    }
     if (ok) {
         checked[1].data = runtime;
         checked[1].size = runtime_size;

@@ -1,4 +1,5 @@
 #include "native/macho64/native_macho_archive.h"
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,15 +12,19 @@ int main(int argc, char **argv) {
     int check_names = argc > 1 && !strcmp(argv[1], "--check-names");
     int references = argc > 1 && !strcmp(argv[1], "--references");
     int provider_references = argc > 1 && !strcmp(argv[1], "--provider-references");
-    if ((!archive && !image && !local_object && !check_names && !references && !provider_references && argc != 6) ||
+    int member_references = argc > 1 && !strcmp(argv[1], "--member-references");
+    int name_members = argc > 1 && !strcmp(argv[1], "--name-members");
+    if ((!archive && !image && !local_object && !check_names && !references &&
+         !provider_references && !member_references && !name_members && argc != 6) ||
         ((check_names || references) && argc < 5) ||
-        (provider_references && argc < 6) ||
+        ((provider_references || member_references) && argc < 6) ||
+        (name_members && argc != 5) ||
         (local_object && argc != 7) || ((archive || image) && (argc < 7 || ((argc - 5) & 1))))
         return 2;
     const char *input_path = argv[archive || image || local_object || check_names ||
-                                  references || provider_references ? 2 : 1];
-    const char *output_path = image || check_names || references || provider_references ? NULL :
-                              argv[archive || local_object ? 3 : 2];
+                                  references || provider_references || member_references || name_members ? 2 : 1];
+    const char *output_path = image || check_names || references || provider_references || member_references ? NULL :
+                              argv[archive || local_object || name_members ? 3 : 2];
     FILE *input = fopen(input_path, "rb");
     unsigned char *data = NULL, *marked = NULL;
     size_t size = 0, marked_size = 0;
@@ -31,8 +36,11 @@ int main(int argc, char **argv) {
         ok = 0;
     if (ok) {
         size = (size_t)length;
-        if (references || provider_references) {
-            size_t start = provider_references ? 5 : 4;
+        if (name_members) {
+            ok = native_macho_name_archive_members(data, size, (unsigned)strtoul(argv[4], NULL, 0),
+                                                    &marked, &marked_size);
+        } else if (references || provider_references || member_references) {
+            size_t start = provider_references || member_references ? 5 : 4;
             size_t count = (size_t)argc - start;
             NativeSymbol *symbols = calloc(count, sizeof(*symbols));
             unsigned *flags = calloc(count, sizeof(*flags));
@@ -49,6 +57,13 @@ int main(int argc, char **argv) {
                     provider.name = argv[4];
                     ok = native_macho_collect_provider_references(
                         data, size, (unsigned)strtoul(argv[3], NULL, 0), &provider, symbols, flags, count);
+                } else if (member_references) {
+                    char *end = NULL;
+                    errno = 0;
+                    unsigned long long index = strtoull(argv[4], &end, 10);
+                    ok = *argv[4] && *argv[4] != '-' && end && !*end && !errno && index <= SIZE_MAX &&
+                         native_macho_collect_member_references(data, size, (unsigned)strtoul(argv[3], NULL, 0),
+                                                                 (size_t)index, symbols, flags, count);
                 } else
                     ok = native_macho_collect_references(data, size, (unsigned)strtoul(argv[3], NULL, 0),
                                                           symbols, flags, count);
@@ -101,7 +116,7 @@ int main(int argc, char **argv) {
                                                   argv[3], argv[4], &marked, &marked_size);
         }
     }
-    if (ok && !image && !check_names && !references && !provider_references) {
+    if (ok && !image && !check_names && !references && !provider_references && !member_references) {
         FILE *output = fopen(output_path, "wb");
         ok = output && fwrite(marked, 1, marked_size, output) == marked_size;
         if (output && fclose(output))

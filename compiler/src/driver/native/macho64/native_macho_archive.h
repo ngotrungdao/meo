@@ -23,6 +23,15 @@ int native_macho_collect_provider_references(const unsigned char *data, size_t s
                                              const NativeSymbol *provider, NativeSymbol *symbols,
                                              unsigned *references, size_t symbol_count);
 
+/* ORs references from one zero-based archive member; failure leaves flags unchanged. */
+int native_macho_collect_member_references(const unsigned char *data, size_t size, unsigned cpu,
+                                           size_t member_index, NativeSymbol *symbols,
+                                           unsigned *references, size_t symbol_count);
+
+/* Assigns each archive member a unique name derived from its original index. */
+int native_macho_name_archive_members(const unsigned char *data, size_t size, unsigned cpu,
+                                      unsigned char **result, size_t *result_size);
+
 /* The caller must ensure witness-name uniqueness across every linker input. */
 int native_mark_macho_witness_object(const unsigned char *data, size_t size, unsigned cpu,
                                      const char *provider, const char *witness,
