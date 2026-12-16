@@ -10,7 +10,8 @@
 #include <unistd.h>
 
 static unsigned pipe_attempt, fork_attempt, fcntl_attempt, write_attempt, close_attempt, read_attempt;
-static unsigned fail_pipe, fail_fork, fail_fcntl, fail_write, fail_close, fail_read, fail_alloc;
+static unsigned realloc_attempt;
+static unsigned fail_pipe, fail_fork, fail_fcntl, fail_write, fail_close, fail_read, fail_alloc, fail_realloc;
 static int fcntl_parent_only;
 static pid_t original_pid;
 static volatile sig_atomic_t caught_signal;
@@ -72,6 +73,10 @@ static void *probe_calloc(size_t count, size_t size) {
     return fail_alloc ? NULL : calloc(count, size);
 }
 
+static void *probe_realloc(void *ptr, size_t size) {
+    return ++realloc_attempt == fail_realloc ? NULL : realloc(ptr, size);
+}
+
 #define pipe probe_pipe
 #define fork probe_fork
 #define fcntl probe_fcntl
@@ -79,7 +84,9 @@ static void *probe_calloc(size_t count, size_t size) {
 #define write probe_write
 #define close probe_close
 #define calloc probe_calloc
+#define realloc probe_realloc
 #include "host/macos/native_macos_stream.c"
+#undef realloc
 #undef calloc
 #undef close
 #undef write
@@ -131,7 +138,7 @@ int main(int argc, char **argv) {
         return compare_input(argv[4], argv[6]) && compare_input(argv[5], argv[7]) ? 0 : 1;
     if (argc == 10 && !strcmp(argv[2], "--backend-partial"))
         return 0;
-    if (argc == 10 && !strcmp(argv[2], "--backend-sleep")) {
+    if ((argc == 10 || argc == 14) && !strcmp(argv[2], "--backend-sleep")) {
         char temporary[4096];
         int length = snprintf(temporary, sizeof(temporary), "%s.tmp", argv[3]);
         if (length < 0 || (size_t)length >= sizeof(temporary))
@@ -142,6 +149,22 @@ int main(int argc, char **argv) {
             return 2;
         sleep(5);
         return 0;
+    }
+    if (argc == 14 && (!strcmp(argv[2], "--backend-map") ||
+                       !strcmp(argv[2], "--backend-map-empty"))) {
+        if (!compare_input(argv[4], argv[6]) || !compare_input(argv[5], argv[7]))
+            return 1;
+        FILE *map = fopen(argv[11], "wb");
+        if (!map)
+            return 1;
+        int ok = 1;
+        if (!strcmp(argv[2], "--backend-map"))
+            for (size_t i = 0; i < 200000; ++i)
+                if (fputc('M', map) == EOF) {
+                    ok = 0;
+                    break;
+                }
+        return fclose(map) || !ok ? 1 : 0;
     }
     if (argc != 8)
         return 2;
@@ -155,8 +178,12 @@ int main(int argc, char **argv) {
     }
     char *args[] = {argv[1], "-dynamiclib", argv[2], argv[3], "first", "second",
                     "-Wl,-u,_vo4_stream_0", "-Wl,-u,_vo4_stream_1", "-o", argv[6], NULL};
+    char *map_args[] = {argv[1], "-dynamiclib", argv[2], argv[3], "first", "second",
+                        "-Wl,-u,_vo4_stream_0", "-Wl,-u,_vo4_stream_1",
+                        "-Xlinker", "-map", "-Xlinker", "map", "-o", argv[6], NULL};
     const char *backend = argv[1];
     int interrupt = 0;
+    int map_mode = !strncmp(argv[7], "map", 3);
     if (!strncmp(argv[7], "pipe", 4))
         fail_pipe = (unsigned)strtoul(argv[7] + 4, NULL, 10);
     else if (!strncmp(argv[7], "fork", 4))
@@ -200,10 +227,50 @@ int main(int argc, char **argv) {
         args[6] = "-Wl,-u,_stream_value_0";
         args[7] = "-Wl,-u,_stream_value_1";
     }
-    else if (strcmp(argv[7], "success") && strcmp(argv[7], "bad-slot") &&
+    else if (!strcmp(argv[7], "map-read"))
+        fail_read = 1;
+    else if (!strncmp(argv[7], "map-alloc", 9))
+        fail_realloc = (unsigned)strtoul(argv[7] + 9, NULL, 10);
+    else if (!strcmp(argv[7], "map-pipe"))
+        fail_pipe = 3;
+    else if (!strncmp(argv[7], "map-fork", 8))
+        fail_fork = (unsigned)strtoul(argv[7] + 8, NULL, 10);
+    else if (!strncmp(argv[7], "map-fcntl", 9))
+        fail_fcntl = (unsigned)strtoul(argv[7] + 9, NULL, 10);
+    else if (!strncmp(argv[7], "map-pfcntl", 10)) {
+        fail_fcntl = (unsigned)strtoul(argv[7] + 10, NULL, 10);
+        fcntl_parent_only = 1;
+    }
+    else if (!strncmp(argv[7], "map-close", 9))
+        fail_close = (unsigned)strtoul(argv[7] + 9, NULL, 10);
+    else if (!strcmp(argv[7], "map-interrupt")) {
+        struct sigaction action = {0};
+        action.sa_handler = record_signal;
+        interrupt = SIGINT;
+        if (sigemptyset(&action.sa_mask) || sigaction(interrupt, &action, NULL))
+            return 2;
+        backend = argv[0];
+        map_args[0] = argv[0];
+        map_args[2] = "--backend-sleep";
+    }
+    else if (strcmp(argv[7], "map") && strcmp(argv[7], "map-large") &&
+             strcmp(argv[7], "map-limit") && strcmp(argv[7], "map-empty") &&
+             strcmp(argv[7], "map-bad-slot") &&
+             strcmp(argv[7], "success") && strcmp(argv[7], "bad-slot") &&
              strcmp(argv[7], "argv-zero") && strcmp(argv[7], "duplicate-slot") &&
              strcmp(argv[7], "null-data"))
         return 2;
+    if (map_mode && strcmp(argv[7], "map") && strcmp(argv[7], "map-interrupt")) {
+        backend = argv[0];
+        map_args[0] = argv[0];
+        map_args[2] = !strcmp(argv[7], "map-empty") ? "--backend-map-empty" : "--backend-map";
+        map_args[6] = argv[4];
+        map_args[7] = argv[5];
+    }
+    if (!strcmp(argv[7], "map")) {
+        map_args[6] = "-Wl,-u,_map_root";
+        map_args[7] = "-Wl,-u,_map_root";
+    }
     if (fail_pipe || fail_fork || fail_fcntl || fail_write || fail_close || fail_read || fail_alloc) {
         backend = argv[0];
         args[0] = argv[0];
@@ -224,7 +291,15 @@ int main(int argc, char **argv) {
     for (int i = 3; i < 1024; ++i)
         if (fcntl(i, F_GETFD) >= 0)
             ++descriptors;
-    int ok = vo4_macos_stream_link(backend, args, streams, 2);
+    unsigned char *map = NULL;
+    size_t map_size = 1;
+    int stream_fds[] = {-1, -1};
+    int ok = map_mode ?
+        vo4_macos_stream_link_map(backend, map_args, streams, 2,
+                                  !strcmp(argv[7], "map-bad-slot") ? 4 : 11,
+                                  !strcmp(argv[7], "map-limit") ? 100000 : 1048576,
+                                  &map, &map_size, stream_fds) :
+        vo4_macos_stream_link(backend, args, streams, 2);
     for (int i = 3; i < 1024; ++i)
         if (fcntl(i, F_GETFD) >= 0)
             --descriptors;
@@ -235,14 +310,40 @@ int main(int argc, char **argv) {
     int handler_ok = !interrupt || (!sigaction(interrupt, NULL, &restored) &&
                                     restored.sa_handler == record_signal && caught_signal == interrupt);
     if (descriptors || !children_ok || !handler_ok ||
-        strcmp(args[4], "first") || strcmp(args[5], "second")) {
+        strcmp(args[4], "first") || strcmp(args[5], "second") ||
+        strcmp(map_args[4], "first") || strcmp(map_args[5], "second") ||
+        strcmp(map_args[11], "map") ||
+        (map_mode && !ok && (map || map_size || stream_fds[0] != -1 || stream_fds[1] != -1))) {
         fputs("archive streaming leaked resources or changed arguments\n", stderr);
         free(data[0]);
         free(data[1]);
+        free(map);
         return 1;
     }
     free(data[0]);
     free(data[1]);
+    if (map_mode && ok) {
+        if (!strcmp(argv[7], "map-large")) {
+            if (map_size != 200000) {
+                free(map);
+                return 1;
+            }
+            for (size_t i = 0; i < map_size; ++i)
+                if (map[i] != 'M') {
+                    free(map);
+                    return 1;
+                }
+        } else if (!strcmp(argv[7], "map")) {
+            printf("%d %d\n", stream_fds[0], stream_fds[1]);
+            if (fwrite(map, 1, map_size, stdout) != map_size) {
+                free(map);
+                return 1;
+            }
+        }
+    }
+    free(map);
+    if (map_mode && strcmp(argv[7], "map") && strcmp(argv[7], "map-large"))
+        return ok ? 1 : 0;
     if (interrupt || fail_pipe || fail_fork || fail_fcntl || fail_write || fail_close || fail_read || fail_alloc ||
         !strcmp(argv[7], "early") || !strcmp(argv[7], "bad-slot") ||
         !strcmp(argv[7], "argv-zero") || !strcmp(argv[7], "duplicate-slot") ||

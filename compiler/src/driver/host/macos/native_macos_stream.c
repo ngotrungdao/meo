@@ -14,6 +14,7 @@
 
 typedef struct {
     int read_fd, write_fd;
+    int input_fd;
     pid_t writer;
     char path[64];
     char *original_argument;
@@ -134,9 +135,78 @@ static int reset_child_signals(void) {
     return 1;
 }
 
+static int read_stream_output(int fd, size_t limit, unsigned char **result, size_t *result_size) {
+    unsigned char *output = NULL;
+    size_t length = 0, capacity = 0;
+    int ok = 0;
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK)) {
+        fputs("could not prepare macOS build output pipe\n", stderr);
+        goto cleanup;
+    }
+    for (;;) {
+        unsigned char buffer[65536];
+        if (stream_interrupted)
+            goto cleanup;
+        ssize_t bytes = read(fd, buffer, sizeof(buffer));
+        if (bytes > 0) {
+            if ((size_t)bytes > limit - length) {
+                fputs("macOS build output exceeds its size limit\n", stderr);
+                goto cleanup;
+            }
+            size_t needed = length + (size_t)bytes;
+            if (needed > capacity) {
+                size_t next = capacity ? capacity : sizeof(buffer);
+                if (next > limit)
+                    next = limit;
+                while (next < needed) {
+                    if (next > limit / 2) {
+                        next = limit;
+                        break;
+                    }
+                    next *= 2;
+                }
+                unsigned char *grown = realloc(output, next);
+                if (!grown) {
+                    fputs("could not allocate macOS build output\n", stderr);
+                    goto cleanup;
+                }
+                output = grown;
+                capacity = next;
+            }
+            memcpy(output + length, buffer, (size_t)bytes);
+            length = needed;
+        } else if (!bytes) {
+            break;
+        } else if (errno == EINTR) {
+            continue;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            struct timespec delay = {0, 10000000};
+            if (nanosleep(&delay, NULL) && errno != EINTR) {
+                fputs("could not wait for macOS build output\n", stderr);
+                goto cleanup;
+            }
+        } else {
+            fputs("could not read macOS build output\n", stderr);
+            goto cleanup;
+        }
+    }
+    *result = output;
+    *result_size = length;
+    output = NULL;
+    ok = 1;
+cleanup:
+    free(output);
+    return ok;
+}
+
 static void write_stream_child(MacStreamPipe *pipes, size_t count, size_t index,
-                               const MacNativeStream *stream, const sigset_t *mask) {
+                               const MacNativeStream *stream, const sigset_t *mask,
+                               int map_read_fd, int map_write_fd) {
     if (sigprocmask(SIG_SETMASK, mask, NULL) || !reset_child_signals())
+        _exit(125);
+    if ((map_read_fd >= 0 && close(map_read_fd)) ||
+        (map_write_fd >= 0 && close(map_write_fd)))
         _exit(125);
     for (size_t i = 0; i < count; ++i) {
         if (close(pipes[i].read_fd) || (i != index && close(pipes[i].write_fd)))
@@ -159,12 +229,18 @@ static void write_stream_child(MacStreamPipe *pipes, size_t count, size_t index,
     _exit(0);
 }
 
-int vo4_macos_stream_link(const char *backend, char **arguments,
-                          const MacNativeStream *streams, size_t count) {
+static int stream_link(const char *backend, char **arguments,
+                       const MacNativeStream *streams, size_t count, size_t map_argument,
+                       size_t max_map_size, unsigned char **map, size_t *map_size, int *stream_fds) {
     MacStreamPipe *pipes = NULL;
     MacStreamSignals guard = {0};
     pid_t linker = -1;
     size_t argument_count = 0, initialized = 0;
+    int map_read_fd = -1, map_write_fd = -1;
+    unsigned char *map_output = NULL;
+    size_t map_length = 0;
+    char map_path[64], *original_map_argument = NULL;
+    int capture_map = map != NULL;
     int ok = 0, status, failed = 0, linker_group = 0;
     if (!backend || !*backend || !arguments || !arguments[0] || !streams || !count ||
         count > SIZE_MAX / sizeof(*pipes)) {
@@ -173,9 +249,19 @@ int vo4_macos_stream_link(const char *backend, char **arguments,
     }
     while (arguments[argument_count])
         ++argument_count;
+    if (capture_map && (!map_size || !stream_fds || !max_map_size ||
+                        !map_argument || map_argument >= argument_count)) {
+        fputs("invalid macOS linker map arguments\n", stderr);
+        return 0;
+    }
+    if (capture_map) {
+        *map = NULL;
+        *map_size = 0;
+    }
     for (size_t i = 0; i < count; ++i) {
         if ((!streams[i].data && streams[i].size) || !streams[i].argument ||
-            streams[i].argument >= argument_count) {
+            streams[i].argument >= argument_count ||
+            (capture_map && streams[i].argument == map_argument)) {
             fputs("invalid macOS archive stream\n", stderr);
             return 0;
         }
@@ -202,6 +288,7 @@ int vo4_macos_stream_link(const char *backend, char **arguments,
         }
         pipes[i].read_fd = fds[0];
         pipes[i].write_fd = fds[1];
+        pipes[i].input_fd = fds[0];
         int length = snprintf(pipes[i].path, sizeof(pipes[i].path), "/dev/fd/%d", fds[0]);
         if (fcntl(fds[0], F_SETFD, FD_CLOEXEC) || fcntl(fds[1], F_SETFD, FD_CLOEXEC) ||
             length < 0 || (size_t)length >= sizeof(pipes[i].path)) {
@@ -209,6 +296,24 @@ int vo4_macos_stream_link(const char *backend, char **arguments,
             goto cleanup;
         }
         arguments[streams[i].argument] = pipes[i].path;
+    }
+    if (capture_map) {
+        int fds[2];
+        if (pipe(fds)) {
+            fputs("could not create macOS linker map pipe\n", stderr);
+            goto cleanup;
+        }
+        map_read_fd = fds[0];
+        map_write_fd = fds[1];
+        int length = snprintf(map_path, sizeof(map_path), "/dev/fd/%d", map_write_fd);
+        if (fcntl(map_read_fd, F_SETFD, FD_CLOEXEC) ||
+            fcntl(map_write_fd, F_SETFD, FD_CLOEXEC) ||
+            length < 0 || (size_t)length >= sizeof(map_path)) {
+            fputs("could not prepare macOS linker map pipe\n", stderr);
+            goto cleanup;
+        }
+        original_map_argument = arguments[map_argument];
+        arguments[map_argument] = map_path;
     }
     if (!prepare_stream_signals(&guard)) {
         fputs("could not prepare macOS archive streaming signals\n", stderr);
@@ -221,7 +326,8 @@ int vo4_macos_stream_link(const char *backend, char **arguments,
             goto cleanup;
         }
         if (!child)
-            write_stream_child(pipes, count, i, &streams[i], &guard.previous_mask);
+            write_stream_child(pipes, count, i, &streams[i], &guard.previous_mask,
+                               map_read_fd, map_write_fd);
         pipes[i].writer = child;
     }
     linker = fork();
@@ -236,6 +342,8 @@ int vo4_macos_stream_link(const char *backend, char **arguments,
         for (size_t i = 0; i < count; ++i)
             if (close(pipes[i].write_fd) || fcntl(pipes[i].read_fd, F_SETFD, 0))
                 _exit(125);
+        if (capture_map && (close(map_read_fd) || fcntl(map_write_fd, F_SETFD, 0)))
+            _exit(125);
         execvp(backend, arguments);
         _exit(127);
     }
@@ -256,6 +364,18 @@ int vo4_macos_stream_link(const char *backend, char **arguments,
     if (failed) {
         fputs("could not close macOS archive pipe\n", stderr);
         goto cleanup;
+    }
+    if (capture_map) {
+        if (!close_stream_fd(&map_write_fd) ||
+            !read_stream_output(map_read_fd, max_map_size, &map_output, &map_length) ||
+            !close_stream_fd(&map_read_fd)) {
+            fputs("could not capture macOS linker map\n", stderr);
+            goto cleanup;
+        }
+        if (!map_length) {
+            fputs("macOS linker produced an empty map\n", stderr);
+            goto cleanup;
+        }
     }
     if (stream_interrupted)
         goto cleanup;
@@ -331,6 +451,14 @@ cleanup:
         ok = 0;
     if (linker > 0 && kill(linker_group ? -linker : linker, SIGKILL) && errno != ESRCH)
         fputs("could not stop macOS linker\n", stderr);
+    int map_read_closed = close_stream_fd(&map_read_fd);
+    int map_write_closed = close_stream_fd(&map_write_fd);
+    if (!map_read_closed || !map_write_closed) {
+        fputs("could not close macOS linker map pipe\n", stderr);
+        ok = 0;
+    }
+    if (original_map_argument)
+        arguments[map_argument] = original_map_argument;
     for (size_t i = 0; i < initialized; ++i) {
         if (pipes[i].writer > 0 && kill(pipes[i].writer, SIGKILL) && errno != ESRCH)
             fputs("could not stop macOS archive writer\n", stderr);
@@ -351,17 +479,51 @@ cleanup:
             fputs("could not reap macOS archive writer\n", stderr);
             ok = 0;
         }
-    free(pipes);
-    if (!finish_stream_signals(&guard))
+    int interrupted = guard.installed ? stream_interrupted : 0;
+    if (!restore_stream_signals(&guard)) {
+        fputs("could not restore macOS native build signals\n", stderr);
         ok = 0;
+    }
+    if (interrupted)
+        ok = 0;
+    if (ok && capture_map) {
+        for (size_t i = 0; i < count; ++i)
+            stream_fds[i] = pipes[i].input_fd;
+        *map = map_output;
+        *map_size = map_length;
+        map_output = NULL;
+    }
+    free(map_output);
+    free(pipes);
+    if (interrupted && raise(interrupted))
+        fputs("could not propagate macOS native build signal\n", stderr);
     return ok;
+}
+
+int vo4_macos_stream_link(const char *backend, char **arguments,
+                          const MacNativeStream *streams, size_t count) {
+    return stream_link(backend, arguments, streams, count, 0, 0, NULL, NULL, NULL);
+}
+
+int vo4_macos_stream_link_map(const char *backend, char **arguments,
+                              const MacNativeStream *streams, size_t count, size_t map_argument,
+                              size_t max_map_size, unsigned char **map, size_t *map_size,
+                              int *stream_fds) {
+    if (!map || !map_size) {
+        fputs("invalid macOS linker map output\n", stderr);
+        return 0;
+    }
+    *map = NULL;
+    *map_size = 0;
+    return stream_link(backend, arguments, streams, count, map_argument, max_map_size,
+                       map, map_size, stream_fds);
 }
 
 int vo4_macos_compile_memory(const char *backend, char **arguments,
                              unsigned char **result, size_t *result_size) {
     MacStreamSignals guard = {0};
     unsigned char *output = NULL;
-    size_t length = 0, capacity = 0;
+    size_t length = 0;
     int read_fd = -1, write_fd = -1, ok = 0, status, grouped = 0;
     pid_t child = -1;
     if (!result || !result_size) {
@@ -418,57 +580,8 @@ int vo4_macos_compile_memory(const char *backend, char **arguments,
         fputs("could not close macOS object snapshot pipe\n", stderr);
         goto cleanup;
     }
-    int flags = fcntl(read_fd, F_GETFL, 0);
-    if (flags < 0 || fcntl(read_fd, F_SETFL, flags | O_NONBLOCK)) {
-        fputs("could not read macOS object snapshot\n", stderr);
+    if (!read_stream_output(read_fd, SIZE_MAX, &output, &length))
         goto cleanup;
-    }
-    for (;;) {
-        unsigned char buffer[65536];
-        if (stream_interrupted)
-            goto cleanup;
-        ssize_t bytes = read(read_fd, buffer, sizeof(buffer));
-        if (bytes > 0) {
-            size_t needed = (size_t)bytes;
-            if (needed > SIZE_MAX - length) {
-                fputs("macOS object snapshot is too large\n", stderr);
-                goto cleanup;
-            }
-            needed += length;
-            if (needed > capacity) {
-                size_t next = capacity ? capacity : sizeof(buffer);
-                while (next < needed) {
-                    if (next > SIZE_MAX / 2) {
-                        next = needed;
-                        break;
-                    }
-                    next *= 2;
-                }
-                unsigned char *grown = realloc(output, next);
-                if (!grown) {
-                    fputs("could not allocate macOS object snapshot\n", stderr);
-                    goto cleanup;
-                }
-                output = grown;
-                capacity = next;
-            }
-            memcpy(output + length, buffer, (size_t)bytes);
-            length = needed;
-        } else if (!bytes) {
-            break;
-        } else if (errno == EINTR) {
-            continue;
-        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            struct timespec delay = {0, 10000000};
-            if (nanosleep(&delay, NULL) && errno != EINTR) {
-                fputs("could not wait for macOS object snapshot\n", stderr);
-                goto cleanup;
-            }
-        } else {
-            fputs("could not read macOS object snapshot\n", stderr);
-            goto cleanup;
-        }
-    }
     if (!close_stream_fd(&read_fd)) {
         fputs("could not close macOS object snapshot pipe\n", stderr);
         goto cleanup;

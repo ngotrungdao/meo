@@ -515,7 +515,10 @@ def main():
                      "duplicate-slot", "null-data", "alloc", "pipe1", "pipe2",
                      "fork1", "fork2", "fork3", "fcntl1", "fcntl2", "fcntl3", "fcntl4",
                      "fcntl5", "fcntl6", "pfcntl5", "pfcntl6", "pfcntl7", "pfcntl8",
-                     "read1", "write1", "close1", "close2"):
+                     "read1", "write1", "close1", "close2", "map-large", "map-limit",
+                     "map-empty", "map-read", "map-alloc1", "map-alloc2", "map-pipe", "map-fork1", "map-fork2",
+                     "map-fork3", "map-fcntl5", "map-fcntl6", "map-fcntl7", "map-fcntl8",
+                     "map-pfcntl9", "map-close1", "map-close2", "map-close3", "map-close4", "map-bad-slot"):
             run(stream_probe, clang, "unused", "unused", *stream_inputs, stream_library, mode)
         empty_stream = root / "stream-empty"
         empty_stream.write_bytes(b"")
@@ -527,7 +530,36 @@ def main():
             ready = root / f"stream-backend-ready-{mode}"
             check_interrupted((stream_probe, clang, "unused", ready, *stream_inputs, stream_library, mode),
                               ready, signum, "archive streaming")
+        ready = root / "stream-backend-ready-map"
+        check_interrupted((stream_probe, clang, "unused", ready, *stream_inputs, stream_library,
+                           "map-interrupt"), ready, signal.SIGINT, "linker map capture")
         if args.lld:
+            map_objects = []
+            for name, text in (
+                ("map-root", "int map_dep(void); int map_root(void) { return map_dep(); }\n"),
+                ("map-dep", "int map_dep(void) { return 42; }\n"),
+                ("map-unused", "int map_unused(void) { return 9; }\n"),
+            ):
+                map_source, map_object = root / f"{name}.c", root / f"{name}.o"
+                map_source.write_text(text, encoding="utf-8")
+                run(clang, "-c", map_source, "-o", map_object)
+                map_objects.append(map_object)
+            map_archives = [root / "map-first.a", root / "map-second.a"]
+            run("ar", "rcs", map_archives[0], map_objects[0], map_objects[2])
+            run("ar", "rcs", map_archives[1], map_objects[1])
+            map_main = root / "map-main.c"
+            map_main.write_text("int map_root(void); int test(void) { return map_root(); }\n",
+                                encoding="utf-8")
+            map_library = root / "map.dylib"
+            report = run(stream_probe, clang, f"-fuse-ld={args.lld.absolute()}", map_main,
+                         *map_archives, map_library, "map").stdout
+            descriptor_line, link_map = report.split("\n", 1)
+            descriptors = list(map(int, descriptor_line.split()))
+            if (len(descriptors) != 2 or descriptors[0] == descriptors[1] or
+                f"/dev/fd/{descriptors[0]}(map-root.o)" not in link_map or
+                f"/dev/fd/{descriptors[1]}(map-dep.o)" not in link_map or
+                    "map-unused.o" in link_map or ctypes.CDLL(str(map_library)).test() != 42):
+                raise RuntimeError("Linker map did not identify extracted archive members")
             local_llvm_library = root / "local-witness-llvm.dylib"
             run(clang, "-dynamiclib", f"-fuse-ld={args.lld.absolute()}", witness_main, local_archive,
                 "-Wl,-dead_strip", "-Wl,-u,_native_value", "-Wl,-u,_other_value",

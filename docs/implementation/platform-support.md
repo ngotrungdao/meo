@@ -279,7 +279,11 @@ cannot determine which members the linker will extract and are not used to
 force providers. A member-specific query can instead inspect references from
 the unique indexed member defining a selected provider, without considering
 unused members. Transitive archive dependencies still need extraction and
-provider verification.
+provider verification. An experimental streaming path can capture an LLVM link
+map through a bounded pipe alongside archive streams and report their descriptor
+numbers. A test observes a transitive member in the map without extracting an
+unused member. Map text alone is not trusted as extraction proof: archive
+member names and all linker inputs still need unambiguous validation.
 These primitives are not yet connected to library builds. Global witness
 uniqueness, including implicit linker inputs, end-to-end integration, and mixed
 builds remain unimplemented. In particular, the tested Apple Clang invocation
