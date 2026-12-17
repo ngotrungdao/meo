@@ -24,6 +24,9 @@ int main(void) {
     }
     /* Only normal return after all Vo4 checks reaches this repeating pattern. */
     for (;;) {
+#ifdef VO4_LED_PULSES
+        for (int i = 1; i < VO4_LED_PULSES; ++i) pulse(120, 180);
+#else
         pulse(120, 180);
 #ifdef VO4_LED_INTEROP
         pulse(120, 180);
@@ -31,6 +34,7 @@ int main(void) {
 #ifdef VO4_LED_BUFFER
         pulse(120, 180);
         pulse(120, 180);
+#endif
 #endif
         pulse(120, 2000);
     }

@@ -78,9 +78,18 @@ void sleep_ms(unsigned ms) {
         clock_step = 2;
         return;
     }
+#if defined(VO4_BUFFER_MODE) && VO4_BUFFER_MODE == 3
+    if (ms == 10) {
+        printf("10:%d\\n", led);
+        fflush(stdout);
+        return;
+    }
+#endif
     printf("%u:%d\\n", ms, led);
     fflush(stdout);
-#ifdef VO4_LED_BUFFER
+#ifdef VO4_LED_PULSES
+    if (++count == 7 + 4 * VO4_LED_PULSES + 1) exit(90);
+#elif defined(VO4_LED_BUFFER)
     if (++count == 16) exit(90);
 #elif defined(VO4_LED_INTEROP)
     if (++count == 14) exit(90);
@@ -127,7 +136,7 @@ class LedFixtureTests(unittest.TestCase):
         self.link(exe, shim, interop=interop)
         return exe
 
-    def link(self, exe, entry, wrapper=True, interop=False, buffer=False):
+    def link(self, exe, entry, wrapper=True, interop=False, buffer=False, mode=0):
         sources = [self.root / "stubs.c", entry]
         if wrapper:
             sources.insert(0, HERE / "led_wrapper.c")
@@ -138,6 +147,23 @@ class LedFixtureTests(unittest.TestCase):
         if buffer:
             sources.append(HERE / "buffer_bridge.c")
             flags.append("-DVO4_LED_BUFFER=1")
+            # Keep libc's real registration, but reject a second generated
+            # main entry even if the allocator counters otherwise balance.
+            probe = entry.read_text(encoding="utf-8")
+            marker = "#define main vo4_buffer_generated_main"
+            self.assertEqual(probe.count(marker), 1)
+            guarded = self.root / (exe.stem + "_guarded.c")
+            guarded.write_text(probe.replace(marker, """
+static int registration_count;
+static int checked_atexit(void (*callback)(void)) {
+    if (++registration_count != 1) abort();
+    return atexit(callback);
+}
+#define atexit checked_atexit
+""" + marker), encoding="utf-8")
+            sources[sources.index(entry)] = guarded
+        if mode:
+            flags.extend([f"-DVO4_BUFFER_MODE={mode}", f"-DVO4_LED_PULSES={mode + 4}"])
         if os.name == "nt":
             build_windows_executable(self.compiler, exe, sources, self.root,
                                      include_dirs=[self.root, HERE], extra_flags=flags)
@@ -182,6 +208,91 @@ class LedFixtureTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 90, result.stderr)
                 self.assertIn("VO4 integer arithmetic error", result.stderr)
                 self.assertEqual(timing, START)
+
+    def test_isolated_allocation_failure_resize_and_finite_batch(self):
+        source = (HERE / "buffer_selfcheck.vo4").read_text(encoding="utf-8")
+        program = self.root / "buffer_modes.vo4"
+        program.write_text(source, encoding="utf-8")
+        generated = self.root / "program.c"
+        subprocess.run([str(self.compiler), "--emit-c", "--c-header",
+                        str(HERE / "buffer_bridge.h"), str(program), str(generated)],
+                       cwd=ROOT, check=True, capture_output=True, timeout=60)
+        original_c = generated.read_text(encoding="utf-8")
+        probe = (HERE / "buffer_probe.c").read_text(encoding="utf-8")
+
+        def run(mode, tag, modified_probe=None):
+            entry = HERE / "buffer_probe.c"
+            if modified_probe is not None:
+                entry = self.root / (tag + ".c")
+                entry.write_text(modified_probe, encoding="utf-8")
+            exe = self.root / (tag + (".exe" if os.name == "nt" else ""))
+            self.link(exe, entry, buffer=True, mode=mode)
+            return self.run_exe(exe)
+
+        for mode in (1, 2, 3):
+            with self.subTest(mode=mode):
+                result, timing = run(mode, f"mode{mode}")
+                self.assertEqual(result.returncode, 90, result.stderr)
+                pulses = mode + 4
+                cycle = [(120, 1), (180, 0)] * (pulses - 1) + [(120, 1), (2000, 0)]
+                if mode == 3:
+                    self.assertEqual(timing, START + [(10, 0)] * 128 + cycle +
+                                     cycle + [(120, 1)])
+                    self.assertNotIn("allocation failed", result.stderr)
+                else:
+                    message = "VO4 object allocation failed" if mode == 1 else "VO4 native buffer allocation failed"
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(timing, START + cycle + cycle + [(120, 1)])
+
+        mutations = (
+            (1, "probe_fail_at = 1;", "probe_fail_at = 0;"),
+            (2, "probe_fail_at = probe_attempts + 1;", "probe_fail_at = 0;"),
+            (2, "if (!pointer) return;\n", "if (!pointer) return;\n    if (probe_failed) return;\n"),
+            (2, "probe_resize_released = 1;", "probe_resize_released = 0;"),
+            (2, "if (probe_sizes[i] != sizeof(expected) ||",
+             "((unsigned char *)pointer)[0] ^= 1;\n                if (probe_sizes[i] != sizeof(expected) ||"),
+            (3, "probe_bytes -= probe_sizes[i];", "probe_bytes -= 0;"),
+            (3, "--probe_count;", "probe_count -= 0;"),
+            (3, "return VO4_BUFFER_MODE == 3 ? 128", "return VO4_BUFFER_MODE == 3 ? 127"),
+            (3, "return VO4_BUFFER_MODE == 3 ? 128", "return VO4_BUFFER_MODE == 3 ? 129"),
+            (2, "free(pointer);\n            return;", "free(pointer);\n            probe_free(pointer);\n            return;"),
+            (2, "if (!pointer) return;\n", "if (!pointer) return;\n    pointer = (void *)1;\n"),
+        )
+        for index, (mode, old, new) in enumerate(mutations):
+            with self.subTest(mutation=index):
+                self.assertEqual(probe.count(old), 1)
+                result, timing = run(mode, f"probe_mutation{index}", probe.replace(old, new))
+                self.assertNotIn((120, 1), timing[len(START):])
+                if result.returncode == 90:
+                    tail = timing[len(START):]
+                    # A wrong finite batch length fails only after its measured
+                    # iterations; those checkpoint sleeps are not LED success.
+                    checkpoints = 127 if index == 7 else (129 if index == 8 else 0)
+                    self.assertEqual(tail[:checkpoints], [(10, 0)] * checkpoints)
+                    self.assertEqual(tail[checkpoints:],
+                                     [(1000, 0)] * (len(tail) - checkpoints))
+
+        # A wrong resize result must prevent the finite-batch success pattern.
+        old, new = "s_bytes[15] != 0", "s_bytes[15] != 1"
+        self.assertGreater(source.count(old), 0)
+        program.write_text(source.replace(old, new, 1), encoding="utf-8")
+        subprocess.run([str(self.compiler), "--emit-c", "--c-header",
+                        str(HERE / "buffer_bridge.h"), str(program), str(generated)],
+                       cwd=ROOT, check=True, capture_output=True, timeout=60)
+        result, timing = run(3, "bad_resize")
+        self.assertNotEqual(result.returncode, 90, result.stderr)
+        self.assertEqual(timing, START)
+        self.assertIn("VO4 integer arithmetic error", result.stderr)
+
+        program.write_text(source.replace(old, "s_bytes[16] != 0", 1), encoding="utf-8")
+        subprocess.run([str(self.compiler), "--emit-c", "--c-header",
+                        str(HERE / "buffer_bridge.h"), str(program), str(generated)],
+                       cwd=ROOT, check=True, capture_output=True, timeout=60)
+        result, timing = run(3, "bad_bounds")
+        self.assertNotEqual(result.returncode, 90, result.stderr)
+        self.assertEqual(timing, START)
+        self.assertIn("VO4 native buffer index out of bounds", result.stderr)
+        generated.write_text(original_c, encoding="utf-8")
 
     def test_vo4_calls_sdk_bridge_and_checks_result(self):
         source = (HERE / "interop_selfcheck.vo4").read_text(encoding="utf-8")
@@ -237,7 +348,8 @@ class LedFixtureTests(unittest.TestCase):
         self.assertIn("VO4 native buffer allocation failed", result.stderr)
         self.assertEqual(timing, START + [(1000, 0)] * 9)
 
-        for tag, old, new in (("bad_output", "s_bytes[4] != 90", "s_bytes[4] != 91"),
+        for tag, old, new in (("bad_output", "v_result != 8 || s_bytes[0] != 165",
+                               "v_result != 8 || s_bytes[0] != 166"),
                               ("bad_input", "s_bytes[3] = 128", "s_bytes[3] = 129")):
             with self.subTest(tag=tag):
                 self.assertEqual(source.count(old), 1)
@@ -249,9 +361,12 @@ class LedFixtureTests(unittest.TestCase):
                 bad_exe = self.root / (tag + (".exe" if os.name == "nt" else ""))
                 self.link(bad_exe, HERE / "buffer_probe.c", buffer=True)
                 result, timing = self.run_exe(bad_exe)
-                self.assertNotEqual(result.returncode, 90, result.stderr)
+                # Mode 0 now also enters generated main under the exit
+                # boundary, so an unexpected semantic exit returns nonzero to
+                # the wrapper instead of terminating the host process.
+                self.assertEqual(result.returncode, 90, result.stderr)
                 self.assertIn("VO4 integer arithmetic error", result.stderr)
-                self.assertEqual(timing, START)
+                self.assertEqual(timing, START + [(1000, 0)] * 9)
 
     def test_actual_vo4_stall_cannot_emit_success_before_full_return(self):
         # Stall after the real loop but before the final semantic checks.
@@ -278,6 +393,20 @@ class LedFixtureTests(unittest.TestCase):
             result, timing = self.run_exe(exe)
             self.assertEqual(result.returncode, 90)
             self.assertEqual(timing, START + expected)
+
+    def test_finite_batch_signal_never_reenters_generated_main(self):
+        entry = self.root / "single_entry.c"
+        entry.write_text('#include <stdlib.h>\n'
+                         'int vo4_generated_main(void) {\n'
+                         '    static int calls;\n'
+                         '    if (++calls != 1) abort();\n'
+                         '    return 0;\n}\n')
+        exe = self.root / ("single_entry.exe" if os.name == "nt" else "single_entry")
+        self.link(exe, entry, mode=3)
+        result, timing = self.run_exe(exe)
+        cycle = [(120, 1), (180, 0)] * 6 + [(120, 1), (2000, 0)]
+        self.assertEqual(result.returncode, 90, result.stderr)
+        self.assertEqual(timing, START + cycle + cycle + [(120, 1)])
 
     def test_heartbeat_is_not_the_selfcheck_pattern(self):
         exe = self.root / ("heartbeat.exe" if os.name == "nt" else "heartbeat")

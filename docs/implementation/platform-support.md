@@ -21,14 +21,30 @@ between lookup and open, and previous readers had worker teardown and
 byte-loss/completeness problems. No replacement capture method is established.
 Inspection cannot establish stream completeness or leak freedom.
 
-A [native-buffer and allocation-failure self-check](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-buffer-and-allocation-failure-self-check)
-has been host-tested, cross-built for Pico 2 W, and copied once with user
+A [historical native-buffer and allocation-failure firmware](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-historical-buffer-and-allocation-failure-firmware)
+was host-tested, cross-built for Pico 2 W, and copied once with user
 authorization to a different user-identified Pico 2 W. The user reported
-repeated four short flashes, consistent with a synchronous Vo4/C byte-buffer
-round trip and tracked cleanup after one injected generated-runtime
-allocation failure succeeding. Physical timing was not independently
-measured. The test-only exit hook does not validate normal Pico process
-shutdown or prove leak freedom.
+repeated four short flashes, consistent with that firmware's synchronous
+Vo4/C byte-buffer round trip and tracked cleanup after one injected
+generated-runtime allocation failure. Physical timing was not independently
+measured. That observation describes the earlier image, not the current
+expanded source probes. The current [separate allocation and cleanup
+probes](../../tests/platform/pico2_usb_serial/README.md#current-source-isolated-buffer-allocation-and-cleanup-probes)
+have been host-tested and cross-built for Pico 2 W; the reported 20 host tests
+included one skip and seven Pico 2 W cross-builds succeeded. The temporary
+first-allocation image was copied with user authorization after an
+interrupted attempt of unknown outcome; the copy API returned without
+error. The user reported repeated five short flashes, consistent with the
+first-allocation check succeeding; physical timing was not independently
+measured. The resize-failure image was also copied with user authorization;
+the user reported repeated six short flashes, consistent with its check
+succeeding. The finite-batch image was also copied with user authorization,
+and the user reported repeated seven short flashes, consistent with the
+finite 128-lifetime batch succeeding. The LED pattern does not continue
+testing. These probes intercept generated-translation-unit
+`malloc`/`calloc`/`free`; the failure-mode exit hook does not test actual Pico
+process termination, `atexit`, or normal shutdown. They do not cover all SDK
+or native allocations, prove leak freedom, or establish platform support.
 
 A separate [Vo4-to-SDK interop self-check](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-vo4-to-sdk-interop-self-check)
 has been host-tested, cross-built for Pico 2 W, and copied once with user

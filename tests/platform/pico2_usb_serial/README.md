@@ -1,11 +1,14 @@
 # Pico CDC fixture: offline inspection only
 
-## Pico 2 W: buffer and allocation-failure self-check
+## Pico 2 W: historical buffer and allocation-failure firmware
 
-This fixture is cross-built and host-tested. It was copied once with user
-authorization. The user reported repeated four short flashes on the new
-Pico 2 W, consistent with both checks completing; physical timing was not
-independently measured or captured.
+This subsection records the earlier firmware and hardware observation. It is
+not a description of all checks in the current source tree below.
+
+That earlier fixture was cross-built and host-tested, then copied once with
+user authorization. The user reported repeated four short flashes on the new
+Pico 2 W, consistent with that firmware's checks completing; physical timing
+was not independently measured or captured.
 Generated Vo4 creates an eight-byte `NativeBuffer`,
 writes edge-valued bytes, passes it through an unsafe synchronous C bridge,
 and verifies the returned length and every modified byte. The bridge checks
@@ -48,12 +51,109 @@ The copy alone does not establish execution or LED behavior. The user later
 reported repeated four short flashes; only successful completion of both
 checks reaches that repeating pattern. The image is temporary and must be
 rechecked before use.
-Emit `buffer_selfcheck.vo4` with `--c-header buffer_bridge.h`, pass the
-generated file as `VO4_BUFFER_GENERATED_C` alongside the existing
-`VO4_GENERATED_C` to the LED CMake project, and build
-`vo4_pico2_buffer_selfcheck`.
 **Do not flash again without separate authorization and fresh image and
 unique-device verification.**
+
+## Current source: isolated buffer allocation and cleanup probes
+
+The current `buffer_probe.c`, `buffer_selfcheck.vo4`, bridge, and CMake
+targets add three mode-specific images. These are source-level test scenarios,
+not the earlier firmware or the hardware observation above. They share the
+generated buffer self-check: the first-allocation mode stops before the
+normal buffer exercise, the resize-failure mode reaches the injected resize,
+and the finite batch exercises the normal buffer operations. The host
+regression test `test_isolated_allocation_failure_resize_and_finite_batch`
+exercises all three modes and checks the success-pattern timing; its negative
+mutations ensure corrupted checks do not reach that pattern.
+
+Each image first gives three long startup pulses (600 ms on, 600 ms off),
+then waits 1.5 seconds. Only successful completion of the image's test
+produces its repeating pattern: five short pulses for first-allocation
+failure, six for resize-failure cleanup, and seven for the finite allocation
+batch. Short pulses are nominally 120 ms on with 180 ms between pulses,
+followed by 2 seconds dark. The pulse count identifies the image, not a
+separate diagnostic emitted by the program. Faults, stalls, resets, missing
+or other patterns are inconclusive, not distinct diagnoses; there is no
+runtime timeout.
+
+* `vo4_pico2_first_alloc_selfcheck` injects failure on the first generated
+  runtime allocation and requires zero tracked live blocks and requested
+  bytes at failure and after fatal cleanup.
+* `vo4_pico2_resize_failure_selfcheck` begins with a valid eight-byte buffer,
+  checks its bytes before resize, injects failure for the 16-byte resize
+  allocation, then checks the original bytes again when that backing
+  allocation is actually freed. It also requires zero tracked blocks and
+  bytes after fatal cleanup. Because the runtime treats this as fatal, this
+  does not test recovery by continuing to use the buffer after failed resize.
+* `vo4_pico2_buffer_soak_selfcheck` performs exactly 128 buffer lifetimes in
+  one generated `main`. Each lifetime has seven allocation attempts; after
+  each helper scope returns, the test requires zero tracked blocks and
+  requested bytes and sleeps 10 ms. Its subsequent repeating LED pattern
+  only reports completion; it does not run further allocation tests.
+
+The C probe wraps `malloc`, `calloc`, and `free` in the generated translation
+unit and accounts for its tracked pointers and requested sizes. This does not
+track all Pico SDK or other native allocations. The failure modes use a
+test-only `exit` hook to regain control after fatal cleanup; that hook does
+not exercise actual process termination, `atexit`, or normal shutdown. The
+finite batch checks scoped cleanup at its checkpoints, not shutdown cleanup.
+These probes are not proof of leak freedom, general allocator behavior, or
+Pico platform support.
+
+As of 2026-12-16, the reported host run was 20 tests with one skip, and seven
+Pico 2 W cross-builds succeeded. The three mode images below are temporary
+artifacts:
+
+| Target | Temporary image | SHA-256 |
+| --- | --- | --- |
+| `vo4_pico2_first_alloc_selfcheck` | `C:\v4p-once-1216\build\vo4_pico2_first_alloc_selfcheck.uf2` | `CE3CA941B7BE0101765221B76CDB0E831541E62C335D1A22ED60AE68C901D5E3` |
+| `vo4_pico2_resize_failure_selfcheck` | `C:\v4p-once-1216\build\vo4_pico2_resize_failure_selfcheck.uf2` | `E3826BD5288078DF8DB6B1D3A1CA52BD7CAE35EA000EE2C91C87603FAF40D695` |
+| `vo4_pico2_buffer_soak_selfcheck` | `C:\v4p-once-1216\build\vo4_pico2_buffer_soak_selfcheck.uf2` | `F5369014C3BAB1040A2F3DBFF52ADE79CCC51B42E603C87DCA651E94DFAD22DA` |
+
+On 2026-12-16, an initial first-allocation flash attempt was interrupted;
+its outcome is unknown. The user then reauthorized the copy. The same
+previously user-identified Pico 2 W was present in BOOTSEL mode. After image
+hash, board metadata, UF2 payload, and two unique volume-to-USB parent
+checks, the first-allocation image was copied once to
+`D:\vo4_pico2_first_alloc_selfcheck.uf2`; the copy API returned without
+error. This does not establish execution or LED behavior. The other two
+images had not yet been copied for this test. The user subsequently
+reported repeated five short flashes, consistent with the first-allocation
+check succeeding; physical timing was not independently measured.
+
+After the user reconnected the same Pico 2 W in BOOTSEL mode, the
+resize-failure image's hash, metadata, UF2 payload, and unique device
+identity were checked. It was copied once to
+`D:\vo4_pico2_resize_failure_selfcheck.uf2`; the copy API returned without
+error. The user reported repeated six short flashes, consistent with the
+resize-failure check succeeding; physical timing was not independently
+measured.
+
+After another BOOTSEL reconnection, the finite-batch image's hash, metadata,
+UF2 payload, and unique device identity were checked. It was copied once
+to `D:\vo4_pico2_buffer_soak_selfcheck.uf2`; the copy API returned without
+error. The user reported repeated seven short flashes, consistent with the
+finite 128-lifetime batch succeeding; physical timing was not independently
+measured. The repeating pattern does not continue the allocation test.
+
+To configure the existing Pico SDK fixture for these targets, emit
+`buffer_selfcheck.vo4` with `--c-header buffer_bridge.h` and pass that C file
+as `VO4_BUFFER_GENERATED_C` alongside the required `VO4_GENERATED_C` to the
+LED CMake project. For example, with `$w` set to the temporary workspace used
+by the [Pico 2 W SDK and build instructions](#pico-2-w-sdk-and-build-instructions):
+
+```powershell
+$buffer = (Join-Path $w 'buffer-selfcheck-generated.c').Replace('\','/')
+dist\vo4c.exe --emit-c --c-header tests\platform\pico2_usb_serial\buffer_bridge.h `
+  tests\platform\pico2_usb_serial\buffer_selfcheck.vo4 $buffer
+# Add "-DVO4_BUFFER_GENERATED_C=$buffer" to the existing CMake configure command.
+cmake --build "$w\build" --target vo4_pico2_first_alloc_selfcheck `
+  vo4_pico2_resize_failure_selfcheck vo4_pico2_buffer_soak_selfcheck
+```
+
+This is a fixture cross-build, not a Vo4 Pico package build. The host test
+also exercises the default `vo4_pico2_buffer_selfcheck` target. Further
+copies require authorization and fresh image and unique-device verification.
 
 ## Pico 2 W: Vo4-to-SDK interop self-check
 
@@ -182,6 +282,8 @@ board backends, init failure, the distinct heartbeat, positive and mutated Vo4
 semantics, nonzero return, and stalls; they do not prove physical behavior.
 Generated C was re-emitted identically (SHA-256
 `5D0A060AC3A3A20776F7B9A264A83F46F1FF3FCFB3E866E946A34F79FFDC6A18`).
+
+### Pico 2 W SDK and build instructions
 
 Build commands used, with existing local dependencies:
 
