@@ -10,6 +10,33 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+Final focused checks with fresh compiler builds passed on Windows x64, WSL
+Linux x86-64, and native Apple Silicon macOS: both
+`tests/fixtures/native_pointer_tests.py` (9 injected allocation failures) and
+`tests/fixtures/native_borrowed_string_tests.py` (19) passed, including their
+pointer/const rejection checks. The pointer fixture ran an archive and DLL on
+Windows, an archive and shared object on Linux (using a process-local
+`LD_LIBRARY_PATH` for the shared object), and a dylib on macOS without `DYLD_*`
+environment variables. The borrowed fixture's direct macOS provider was a
+dylib; its allocation probe used an archive. Each fixture was invoked with
+`python3 tests/fixtures/<fixture> --compiler <fresh-compiler> --cc <host-cc>`
+(`python` and the bundled Clang on Windows; GCC on Linux; Apple Clang on
+macOS). Builds used `scripts/build.py --llvm-root <bundle> --output-dir <scratch>`
+on Windows and `scripts/build.py --clang /usr/bin/clang --output <scratch>/vo4c`
+on Linux and macOS. These are focused checks, not full-suite runs, ABI
+certification, or proof of leak freedom.
+
+Fresh compiler builds on Windows x64, WSL Linux x86-64, and native Apple
+Silicon macOS passed `native_borrowed_string_tests.py` (19 injected allocation
+failures), `native_resource_tests.py` (18 failures), and
+`external_declaration_tests.py`, as well as their platform native-header
+suites. Windows also passed the guarded owned `native_string_tests.py`;
+that fixture uses Windows APIs and was not portable to the other two hosts.
+The borrowed fixture checks exact const header signatures, null, bounded UTF-8
+copies, independent results, unsafe rejection and cleanup. These focused
+checks do not establish full platform-suite or C ABI support; see the
+[borrowed string contract](../design/syntax.md#borrowed-native-strings).
+
 Earlier language primitive/runtime verification is separate from the native C
 scalar ABI checks below and is focused evidence, not a platform-support claim.
 On Windows, the full `python tests\harness\run.py` suite passed, including
@@ -32,12 +59,59 @@ not an unmodified harness pass. No full Linux suite was run.
 Focused fixed-width scalar and C-struct tests, and the `char4` C ABI paths,
 have been validated on Windows, WSL Linux x86-64, and native Apple Silicon
 macOS. The corresponding native and package test subsets passed on all three
-platforms; these are not full platform-suite passes. In the most recent
-cross-platform checks, `library_package_tests.py` passed on Windows, Linux,
-and macOS, and the macOS native-header harness passed with 18
-allocation-failure cases. Persistent invalid-`char4` tests for exported-call
-cleanup and output preservation were also run on all three platforms after
-those checks. Full platform suites were not run for this C ABI verification.
+platforms; these are not full platform-suite passes. The generic
+`tests/fixtures/library_package_tests.py` passed on Windows and Linux, and the
+macOS native-header harness passed with 18 allocation-failure cases.
+Persistent invalid-`char4` tests for exported-call cleanup and output
+preservation were also run on all three platforms. Its macOS attempt failed
+before consumer tests at line 138 because it expects `libexports.so`, while
+the macOS artifact is a dylib; this is not a macOS generic-fixture pass. Full
+platform suites were not run for this C ABI verification.
+
+### C enum integer alias probe
+
+Fresh compiler builds passed `native_integer_tests.py` and
+`external_declaration_tests.py` on Windows x64, WSL Linux x86-64, and
+Apple Silicon macOS. The macOS native-header harness also passed, including
+the integer fixture. The probe used actual C enum headers and providers,
+checked integer and function-type compatibility with C `_Generic`, compiled
+the generated integer declarations with the header, and round-tripped both
+values through manually linked and Vo4-linked executables. Wrong signedness
+in either result or parameter was rejected without replacing the output.
+Both `int` and `unsigned int` cases ran on all three hosts. The unsigned
+`UINT_MAX` enumerator requires C23 or a compiler extension in older C modes;
+it is not a portable C99 enum example.
+
+This tests only these target/compiler combinations and known values, not all
+C enum representations, unknown-value conversions at the native boundary,
+or full platform suites. The existing integer fixture also exercises fatal
+cleanup and allocation failures; the enum-specific probe is not an
+allocation-failure sweep. See [C enum syntax](../design/syntax.md#c-enum-calls-through-integer-aliases).
+
+### Exported bool ABI v2
+
+The exported standalone-library `bool` ABI changed from `uint8_t` to C
+`_Bool`, with generated-header type `vo4_bool` (`bool` in C++) and ABI version
+`0x00020000` (major 2). Fresh Windows x64 and WSL Linux x86-64 compiler builds
+passed `tests/fixtures/library_package_tests.py`: its dynamic C consumer
+round-tripped true and false, C11 `_Generic` checks asserted the exact `_Bool`
+parameter and result-pointer function type, and C++ header checks verified
+`vo4_bool` and the C++ `bool` signature. It also checked ABI-version
+compatibility and rejection, major-1/major-2 header conflict rejection,
+context and existing export behavior, symbol isolation, failure preservation,
+and provider cleanup paths. Windows required the harness's temporary
+bundled-Clang target/sysroot/LLD configuration.
+
+On Apple Silicon macOS, a fresh Apple Clang arm64 build passed
+`run_macos_package_tests.py --compiler <fresh> --cc /usr/bin/clang --reference-cc /usr/bin/clang`.
+Additional C11 and C++11 generated-header signature checks and linked/dynamic C
+consumers passed for `_Bool` signatures, true/false values, ABI version
+`0x00020000`, and rejection of the old major. C++ was syntax-checked only; no
+C++ consumer was run. The separate generic fixture failure above does not
+invalidate this platform-specific harness result, but it is not evidence that
+the ELF-specific fixture is portable to macOS. Across these platforms, this
+is focused coverage only: no full platform suites or C ABI certification were
+performed.
 
 The 17 C integer aliases documented in the [syntax contract](../design/syntax.md#initial-c-interoperability-milestone)
 were freshly built with the platform's Clang toolchain and checked on Windows
@@ -85,6 +159,20 @@ optional `--lld` checks. Windows used the bundled Clang/MinGW toolchain with
 the harness's temporary probe configuration. These focused results are not
 full-suite passes, ABI certification, or evidence for exported struct ABI.
 
+### Nested by-value C structs
+
+The nested struct fixture passed on Windows x86-64, and the native-header
+harnesses including it passed on WSL2 Linux x86-64 and Apple Silicon macOS.
+It exercises nested by-value arguments and results, aliased borrows, exact
+nested type checks, and invalid nested `char4` in mutable borrows and returned
+values. Its library cases check `VO4_FATAL`, unchanged output, and release of
+the native owner; a simulated wider-than-64-bit result guard also checks
+release after the call. The guard is forced in generated C, not tested on
+real wider hardware. The fixture has no allocation-failure sweep.
+These are focused results, not full platform or ABI certification: bare-metal
+Linux, 32-bit, and real wider-than-64-bit targets were not tested in this
+verification. See the [contract](../design/syntax.md#scoped-pointers-to-c-structs).
+
 Fresh compiler builds and focused native-header runs also exercised all 17
 aliases as C struct fields on Windows x86-64, WSL Linux x86-64, and native
 Apple Silicon macOS. The field fixture checked construction, reads, writes,
@@ -111,11 +199,55 @@ cases, and the baseline `native_struct_integer_tests.py` passed across the
 three platforms. The specific counts and harness scopes differ between runs;
 none establishes cross-platform ABI certification or proves leak freedom.
 
+### Native pointer fields in C structs
+
+Fresh compiler builds on Windows x64 (bundled Clang/MinGW), WSL Linux x86-64
+(Clang/LLD with GCC probes), and native Apple Silicon macOS (Apple Clang)
+passed `native_struct_pointer_tests.py`, `native_struct_tests.py`,
+`native_struct_c_integer_tests.py`, `native_struct_char4_tests.py`, and
+`native_struct_value_tests.py`. Each platform's native-header harness also
+passed; the macOS run did not enable optional `--lld` checks.
+The pointer fixture checks actual `void *` and `const void *` header member
+types and mismatches, null and non-null reads and writes, repeated aliased
+`c_in`/`c_inout` borrows, and rejection of unsafe pointer conversions and
+ordinary class/struct pointer fields. It checks temporary-file cleanup, not
+a pointer-field-specific allocation-failure sweep. Header harness allocation
+probes cover their own paths. These are focused results, not full-suite
+passes, a leak-freedom proof, or C ABI certification. Other targets were not
+tested in this run.
+
+### Borrowed `cstring` fields in C structs
+
+Fresh Windows x64, WSL Linux x86-64, and native Apple Silicon macOS compiler
+builds passed `tests/fixtures/native_struct_cstring_tests.py` and each
+platform's native-header harness. The fixture accepts the exact C
+`const char *` field and rejects `char *`, `const void *`, `void *`, and
+`const unsigned char *`; it also rejects redundant `cstring?` and use as an
+ordinary managed field. It checks default/null values, preservation of the
+`NativeConstPtr` value, a bounded UTF-8 copy from provider storage with static
+lifetime, and repeated aliased `c_in`/`c_inout` calls that update the field.
+The fixture compiles its C provider directly into its test executable; it does
+not test a cstring-field provider delivered as a package archive or dylib.
+
+The bounded-copy runtime behavior was separately checked by
+`native_borrowed_string_tests.py` on all three platforms, including null,
+unterminated and invalid UTF-8 data, unsafe/type rejections, borrowed lifetime,
+and 19 injected allocation failures. The field-specific fixture itself has no
+allocation-failure sweep. Windows used bundled Clang/MinGW and
+`native_header_tests.py` with the harness-managed Clang configuration;
+WSL Ubuntu x86-64 used Clang/LLD 21.1.8 with GCC probes and
+`run_linux_native_header_tests.py`; native Apple Silicon macOS 27.2.1 used
+Apple Clang 21.0.0 and `run_macos_native_headers_tests.py` (without optional
+`--lld` checks). The Windows compiler used bundled Clang 23.1.5/MinGW.
+These focused checks are not full-suite passes, C ABI certification, or proof
+of leak freedom.
+
 External native declarations have mappings for non-null fixed-width integers,
 `bool` as C `_Bool`, and `float32`/`float64` as C `float`/`double`;
 and non-null `char4` as C `uint32_t`. Standalone-library exports support
-fixed-width integers and `char4`, with exported `bool` remaining `uint8_t`
-0/1. The checks above do not establish every mapping or target ABI. See
+fixed-width integers and `char4`, with exported `bool` using C `_Bool` under
+ABI major 2. This export ABI change does not alter imported external `bool`
+semantics. The checks above do not establish every mapping or target ABI. See
 [external declaration behavior](../design/syntax.md#initial-c-interoperability-milestone)
 and the [C library export contract](../design/syntax.md#c-library-exports).
 
@@ -162,6 +294,89 @@ three platforms in the fresh runs above. These checks are not cross-platform
 ABI certification or proof of leak freedom. See the
 [scoped struct contract](../design/syntax.md#scoped-pointers-to-c-structs)
 for validation and native-code obligations.
+
+### Scalar pointer borrows
+
+Fresh Windows x64, WSL Linux x86-64, and Apple Silicon macOS compiler builds
+passed `native_scalar_pointer_tests.py`. The fixture covers fixed-width signed
+and unsigned values, `float32`/`float64`, `char4`, staged C `_Bool`, and all 17
+staged C integer aliases; repeated-address alias identity; exact C pointee and
+const-qualified header signatures (including rejection of `uint8_t *` for
+`_Bool *`); rejected nullable, mismatched and non-local arguments; and rejection
+of incompatible native pointee types borrowing one local. Alias borrows use
+matching `int64`/`uint64` locals, target input-range checks, checked output
+conversion and once-per-call mutable copyback. Tests also cover argument
+evaluation before staging, void/value/struct-result calls, native resource
+factories, post-call invalid-`char4` rejection, allocation failures, fatal
+cleanup/resource release, output preservation and poisoned library contexts.
+This verifies the focused `c_in`/`c_inout` scalar subset, not the complete C ABI.
+
+On 2026-12-17, fresh builds passed all five focused fixtures on each host:
+`native_scalar_pointer_tests.py`, `native_integer_tests.py`,
+`external_declaration_tests.py` (57 cases plus module checks),
+`native_struct_char4_tests.py`, and `native_struct_value_tests.py`.
+Windows x64 used bundled Clang 23.1.5/MinGW; WSL Linux x86-64 used Clang/LLD
+21.1.8 and GCC 15.2.0 for the explicit C fixtures; the authorized native Apple
+Silicon Mac used Apple Clang 21.0.0 on macOS 27.2.1. No source or test files
+were edited for these runs.
+
+Build commands were `python scripts/build.py` on Windows and
+`python3 scripts/build.py --clang /usr/bin/clang --output <unique-scratch>/vo4c`
+on Linux and macOS. For each of the four C fixtures, run
+`python tests/fixtures/<name>_tests.py --compiler <fresh-compiler> --cc <cc>`
+(use `python3` on Linux/macOS); the declaration fixture takes only
+`--compiler <fresh-compiler>`, not `--cc`. Linux/macOS used
+`VO4_CLANG=/usr/bin/clang`. Windows used the bundled Clang; its header/probe
+run installed and restored the harness helper's temporary GNU-target,
+MinGW-sysroot and LLD configuration.
+
+All three platform native-header harnesses passed as well:
+Windows `native_header_tests.py --compiler <fresh> --cc <clang> --clang <clang> --sysroot <mingw>`
+(13 rejection cases);
+Linux `run_linux_native_header_tests.py --compiler <fresh> --clang /usr/bin/clang --cc /usr/bin/gcc`
+(11 allocation failures, including registered integer/struct/scalar dependencies);
+and macOS `run_macos_native_headers_tests.py --compiler <fresh> --cc /usr/bin/clang --reference-cc /usr/bin/clang`
+(native-header/provider/dylib checks and registered fixtures).
+The macOS optional `--lld` checks and all full platform suites were not run.
+No 32-bit or real wider-than-64-bit target was tested. Native code still must
+honor constness and non-retention; staged copyback is not transactional, and
+fatal conversion does not undo native side effects. See the
+[exact implemented contract](../design/syntax.md#scoped-pointers-to-scalar-values).
+
+Earlier fixed-storage pointer verification (before staged bool/alias support)
+is retained below as historical focused evidence:
+
+On Windows, a fresh build with
+`python .\scripts\build.py --llvm-root .\dist --output-dir .\dist` passed `native_struct_tests.py`,
+`native_scalar_pointer_tests.py`, `native_struct_value_tests.py`,
+`native_struct_char4_tests.py`, `native_struct_c_integer_tests.py`, and
+`native_struct_integer_tests.py`. `native_header_tests.py` also passed with the
+bundled Clang's temporary GNU-target configuration and reported 11 rejection
+cases.
+
+On WSL Linux x86-64, a fresh build using Clang 21.1.8 passed those same six
+fixtures. `run_linux_native_header_tests.py` passed, including 11 allocation
+failures, and reran its native integer/struct/scalar-pointer dependencies.
+
+On Apple Silicon macOS, a fresh Apple Clang build passed
+`native_struct_tests.py`, `native_struct_value_tests.py`,
+`native_scalar_pointer_tests.py`, `native_struct_char4_tests.py`,
+`native_struct_c_integer_tests.py`, and `native_struct_integer_tests.py`.
+On Darwin only, `native_struct_tests.py` omits the unsupported
+`process.argumentCount()` probe; it still builds and runs the native-struct
+application package and builds the library package, loads its bundle/provider,
+calls the exported value function, and destroys the context. This is a
+test-fixture adaptation only: it does not change or relax production process
+behavior. The fixture uses dylib providers on macOS. The
+`run_macos_native_headers_tests.py` harness also passed native-header,
+provider, dylib, and registered scalar-pointer checks; it was run without
+optional `--lld` checks. macOS static archive linking remains unsupported.
+
+No full platform suite was run for this verification. Windows, Linux, and
+macOS support remains experimental and these focused checks are not ABI
+certification. The implemented borrow contract, unsupported nullable and
+general pointer forms, and native non-retention obligations are documented in
+the [scalar pointer syntax section](../design/syntax.md#scoped-pointers-to-scalar-values).
 
 ## Pico 2 RP2350 feasibility experiments
 

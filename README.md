@@ -22,6 +22,15 @@ On Windows, `import builtin.process as process;` provides command-line argument 
 
 An owned `NativeResource` can copy a bounded, NUL-terminated UTF-8 string using `copyUtf8Z` inside `unsafe`. The bound must be the actual readable extent; see the [native string contract](docs/design/syntax.md#owned-native-strings).
 
+A borrowed `cstring` return is a nullable `NativeConstPtr`, not an automatic
+copy. Use `copyUtf8Z` inside `unsafe` with a readable bound while the native
+data remains valid. Header-backed C structs also support borrowed `cstring`
+fields with exact C `const char *` types; they expose nullable
+`NativeConstPtr` values and do not transfer ownership or copy automatically.
+A const pointer cannot be passed to mutable `void *`; see the [borrowed string
+contract](docs/design/syntax.md#borrowed-native-strings) and [C struct
+contract](docs/design/syntax.md#scoped-pointers-to-c-structs).
+
 `NativeBuffer.resize(size)` preserves the retained bytes and zero-initializes growth. Native access must not overlap resizing; see the [native buffer contract](docs/design/syntax.md#initial-c-interoperability-milestone).
 
 For explicitly UTF-8 streams, `native.Utf8Decoder` incrementally decodes bounded `NativeBuffer` slices, while `NativeBuffer.writeUtf8` copies text bytes into a buffer. Use separate decoders for separate streams and call `finish()` at EOF; see the [streaming UTF-8 contract](docs/design/syntax.md#streaming-utf-8).

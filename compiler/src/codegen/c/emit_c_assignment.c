@@ -153,6 +153,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         const char *code = emit_c_lowering_storage_code(value, binding->type, 1);
         if (native_integer_field)
             code = emit_c_native_field_write(binding->native_field_type, code, signed_value);
+        else if (binding->native_field_type == CSTRING)
+            code = emit_c_format("(const char *)(%s)", code);
         fprintf(ctx->output, "    %s = %s;\n", slot,
                 code);
     }

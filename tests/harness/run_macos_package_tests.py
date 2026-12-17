@@ -153,6 +153,10 @@ def main():
                         str(export_library), "-Xlinker", "-rpath", "-Xlinker",
                         str(export_bundle)], check=True, capture_output=True, timeout=60)
         subprocess.run([str(linked_export)], cwd=root, env=env, check=True, capture_output=True, timeout=60)
+        subprocess.run([str(clang), "-x", "c++", "-std=c++11", "-fsyntax-only",
+                        "-I", str(export_bundle),
+                        str(ROOT / "tests" / "fixtures" / "c_export_header_cpp.cpp")],
+                       check=True, capture_output=True, timeout=60)
 
         write("lib/src/lib/main.vo4", 'module lib; public export "C" int64 value() { return 42; }')
         write("scoped/vo4.toml", "[package]\nname = 'scoped'\nkind = 'library'\n"

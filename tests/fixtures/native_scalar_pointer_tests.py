@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Exercise synchronous typed scalar borrows and native fatal cleanup."""
+
+import argparse
+import ctypes
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from native_integer_tests import WIDTHS
+from native_struct_c_integer_tests import ALIASES
+from test_support import build_windows_coff_archive
+
+
+FIXTURES = Path(__file__).resolve().parent
+WIDTHS = WIDTHS[:-1]
+LOW = ("INT8_MIN", "INT16_MIN", "INT32_MIN", "INT64_MIN", "0", "0", "0", "0")
+HIGH = ("INT8_MAX", "INT16_MAX", "INT32_MAX", "INT64_MAX",
+        "UINT8_MAX", "UINT16_MAX", "UINT32_MAX", "UINT64_MAX")
+DECL = "".join(
+    f'extern "C" c_int f_{vo}(c_inout {vo} v_a, c_in {vo} v_b, c_inout {vo} v_c);\n'
+    for vo, _, _, _ in WIDTHS)
+DECL += '''\
+extern "C" struct BorrowResult { int32 v_value as "value"; }
+extern "C" BorrowResult borrow_result(c_inout c_int v_value);
+extern "C" void bool_borrow(c_in bool v_a, c_inout bool v_b);
+extern "C" void bool_input(c_in bool v_a);
+extern "C" void guard(cstring v_text, c_in c_int v_number);
+extern "C" void exception_guard(cstring v_first, c_inout c_int v_number, cstring v_last);
+extern "C" void late_borrow(c_inout c_int v_value, c_int v_marker);
+extern "C" void guard_unsigned(c_in c_unsigned_char v_number);
+extern "C" void incompatible(c_in c_int v_a, c_inout c_long v_b);
+extern "C" void incompatible_fixed(c_in int64 v_a, c_in c_long v_b);
+extern "C" NativePtr open_alias(c_inout c_int v_value);
+extern "C" c_int floats(c_inout float32 v_a, c_in float32 v_alias, c_inout float64 v_b);
+extern "C" void change(c_inout char4 v_a, c_in char4 v_alias, c_int v_kind);
+extern "C" void change_two(c_inout char4 v_a, c_inout char4 v_b, c_int v_kind);
+extern "C" c_int change_result(c_inout char4 v_a, c_int v_kind);
+extern "C" NativePtr open_mutate(c_inout char4 v_a, c_int v_kind);
+extern "C" NativePtr open_resource();
+extern "C" void release_resource(NativePtr v_pointer);
+extern "C" c_int releases();
+'''
+DECL += "".join(
+    f'extern "C" c_int alias_{vo}(c_in {vo} v_a, c_inout {vo} v_b, c_inout {vo} v_c);\n'
+    f'extern "C" {vo} min_{vo}(); extern "C" {vo} max_{vo}();\n'
+    f'extern "C" void limits_{vo}(c_inout {vo} v_a);\n'
+    for vo, *_ in ALIASES)
+HEADER = "#include <stdint.h>\n#include <stddef.h>\n#include <limits.h>\n" + "".join(
+    f"int f_{vo}({c} *, const {c} *, {c} *);\n" for vo, c, _, _ in WIDTHS)
+HEADER += '''\
+struct BorrowResult { int32_t value; };
+struct BorrowResult borrow_result(int *);
+void bool_borrow(const _Bool *, _Bool *);
+void bool_input(const _Bool *);
+void guard(const char *, const int *);
+void exception_guard(const char *, int *, const char *);
+void late_borrow(int *, int);
+void guard_unsigned(const unsigned char *);
+void incompatible(const int *, long *);
+void incompatible_fixed(const int64_t *, const long *);
+void *open_alias(int *);
+int floats(float *, const float *, double *);
+void change(uint32_t *, const uint32_t *, int);
+void change_two(uint32_t *, uint32_t *, int);
+int change_result(uint32_t *, int);
+void *open_mutate(uint32_t *, int);
+void *open_resource(void);
+void release_resource(void *);
+int releases(void);
+'''
+HEADER += "".join(f"int alias_{vo}(const {c} *, {c} *, {c} *);\n"
+                  f"{c} min_{vo}(void); {c} max_{vo}(void); void limits_{vo}({c} *);\n"
+                  for vo, c, *_ in ALIASES)
+PROVIDER = '#include "api.h"\n#include <stdlib.h>\n#include <stdio.h>\n' + "".join(
+    f"int f_{vo}({c} *a, const {c} *b, {c} *d) "
+    f"{{ if (a != b || a != d || *a != {lo}) abort(); "
+    f"*a = {hi}; if (*b != {hi} || *d != {hi}) abort(); return 1; }}\n"
+    for (vo, c, _, _), lo, hi in zip(WIDTHS, LOW, HIGH))
+PROVIDER += '''\
+struct BorrowResult borrow_result(int *v) { *v = 19; return (struct BorrowResult){42}; }
+void bool_borrow(const _Bool *a, _Bool *b) {
+    if (a != b || !*a) abort(); *b = 0; if (*a) abort();
+}
+void bool_input(const _Bool *a) { if (!*a) abort(); *(_Bool *)a = 0; }
+void guard(const char *text, const int *number) { (void)text; (void)number; abort(); }
+void exception_guard(const char *a, int *b, const char *c) { (void)a; (void)b; (void)c; abort(); }
+void late_borrow(int *v, int marker) { if (*v != 1 || marker != 1) abort(); *v = 2; }
+void guard_unsigned(const unsigned char *number) { (void)number; abort(); }
+void incompatible(const int *a, long *b) { (void)a; (void)b; abort(); }
+void incompatible_fixed(const int64_t *a, const long *b) { (void)a; (void)b; abort(); }
+static int live, count, registered;
+static void check(void) { if (live) { fputs("native resource leak\\n", stderr); _Exit(94); } }
+void *open_resource(void) {
+    if (!registered) { if (atexit(check)) abort(); registered = 1; }
+    void *p = malloc(1); if (!p) abort(); ++live; return p;
+}
+void release_resource(void *p) { if (p) { --live; ++count; free(p); } }
+void *open_alias(int *value) { *value = 33; return open_resource(); }
+int releases(void) { return count; }
+int floats(float *a, const float *alias, double *b) {
+    if (a != alias || *a != 0.1f || *b != 0.125) abort();
+    *a = 1.0f / 10.0f + 0.25f; *b = -123.5; return *alias == *a;
+}
+void change(uint32_t *a, const uint32_t *alias, int kind) {
+    if (a != alias) abort();
+    *a = kind == 1 ? 0xd800 : kind == 2 ? 0x110000 :
+         kind == 3 ? UINT32_MAX : 0x10ffff;
+}
+void change_two(uint32_t *a, uint32_t *b, int kind) { *a = 'A'; change(b, b, kind); }
+int change_result(uint32_t *a, int kind) { change(a, a, kind); return 42; }
+void *open_mutate(uint32_t *a, int kind) { change(a, a, kind); return open_resource(); }
+'''
+PROVIDER += "".join(
+    f"int alias_{vo}(const {c} *a, {c} *b, {c} *d) "
+    "{ if (a != b || b != d || *a != 0) abort(); "
+    "*b = 1; if (*a != 1 || *d != 1) abort(); return 1; }\n"
+    f"{c} min_{vo}(void) {{ return {low}; }} {c} max_{vo}(void) {{ return {high}; }}\n"
+    f"void limits_{vo}({c} *v) {{ if (*v != {low}) abort(); *v = {high}; }}\n"
+    for vo, c, low, high, _ in ALIASES)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    flags = []
+    if os.name == "nt":
+        cc = compiler.parent / "llvm" / "bin" / "clang.exe"
+        flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                 f"--sysroot={compiler.parent / 'mingw'}",
+                 f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
+                 "-rtlib=libgcc", "-static"]
+    with tempfile.TemporaryDirectory(prefix="vo4-scalar-borrow-") as directory:
+        root = Path(directory)
+        tmp = root / "tmp"
+        tmp.mkdir()
+        env = dict(os.environ, TMP=str(tmp), TEMP=str(tmp), TMPDIR=str(tmp))
+
+        def run(*command, status=0, contains=None, cwd=root):
+            result = subprocess.run([str(x) for x in command], cwd=cwd, env=env,
+                                    capture_output=True, text=True, encoding="utf-8", timeout=120)
+            text = result.stdout + result.stderr
+            if result.returncode != status or (contains and contains not in text):
+                raise RuntimeError(f"{command}: exit {result.returncode}\n{text}")
+            if list(tmp.iterdir()):
+                raise RuntimeError(f"temporary files left behind: {list(tmp.iterdir())}")
+            return result
+
+        api, provider = root / "api.h", root / "provider.c"
+        source, generated = root / "program.vo4", root / "program.c"
+        executable = root / ("probe.exe" if os.name == "nt" else "probe")
+        api.write_text(HEADER, encoding="utf-8")
+        provider.write_text(PROVIDER, encoding="utf-8")
+        command = [compiler, "--emit-c", "--c-header", api, source, generated]
+        build = [cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+                 "-o", executable, FIXTURES / "allocation_probe.c", provider]
+        if os.name != "nt":
+            build.append("-lm")
+
+        def emit(body):
+            source.write_text(DECL + "void main() { " + body + " }\n", encoding="utf-8")
+            run(*command)
+            run(*build)
+
+        body = ""
+        for vo, _, low, high in WIDTHS:
+            body += (f"{vo} v_{vo} = {low}; unsafe {{ print(f_{vo}(v_{vo}, v_{vo}, v_{vo})); }} "
+                     f"print(v_{vo} == {high}); ")
+        for vo, _, _, _, signed in ALIASES:
+            typ = "int64" if signed else "uint64"
+            body += (f"{typ} v_{vo} = 0; unsafe {{ print(alias_{vo}(v_{vo}, v_{vo}, v_{vo})); }} "
+                     f"print(v_{vo} == 1); "
+                     f"unsafe {{ v_{vo} = min_{vo}(); limits_{vo}(v_{vo}); "
+                     f"print(v_{vo} == max_{vo}()); }} ")
+        body += ("float32 v_f = 0.1; float64 v_d = 0.125; "
+                 "unsafe { print(floats(v_f, v_f, v_d)); } "
+                 "print(v_f == (0.1 + 0.25).toFloat32()); print(v_d == -123.5); "
+                 "char4 v_c = 'a'; unsafe { change(v_c, v_c, 0); } "
+                 "print(v_c.toInt64() == 1114111); "
+                 "bool v_b = true; unsafe { bool_input(v_b); } print(v_b); "
+                 "unsafe { bool_borrow(v_b, v_b); } print(v_b); "
+                 "int64 v_result = 1; unsafe { BorrowResult v_r = borrow_result(v_result); "
+                 "print(v_r.v_value); } print(v_result); "
+                 "unsafe { NativeResource s_owner = new NativeResource(open_alias(v_result), release_resource); } "
+                 "print(v_result); int64 v_late = 0; unsafe { "
+                 "late_borrow(v_late, alias_c_int(v_late, v_late, v_late)); } print(v_late);")
+        emit(body)
+        expected = ["1", "true"] * len(WIDTHS) + ["1", "true", "true"] * len(ALIASES) + [
+            "1", "true", "true", "true", "true", "false", "42", "19", "33", "2"]
+        if run(executable).stdout.splitlines() != expected:
+            raise RuntimeError("scalar values or aliases were not preserved")
+
+        for kind in (1, 2, 3):
+            for operation in (f"change(v_c, v_c, {kind});",
+                              f"change_two(v_c, v_other, {kind});",
+                              f"change_two(v_c, v_c, {kind});",
+                              f"print(change_result(v_c, {kind}));",
+                              f"NativeResource s_other = new NativeResource(open_mutate(v_c, {kind}), release_resource);"):
+                emit("NativeBuffer s_buffer = new NativeBuffer(3); char4 v_c = 'a'; char4 v_other = 'b'; "
+                     "unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); "
+                     + operation + ' print("UNREACHABLE"); }')
+                result = run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+                if "UNREACHABLE" in result.stdout:
+                    raise RuntimeError("invalid scalar reached Vo4")
+        for failure in range(1, 65):
+            result = run(executable, failure, status=1)
+            text = result.stdout + result.stderr
+            if "VO4 invalid Unicode scalar from native function" in text:
+                if failure == 1:
+                    raise RuntimeError("allocation sweep missed failures")
+                break
+            if "allocation failed" not in text.lower():
+                raise RuntimeError(f"unexpected allocation failure {failure}: {text}")
+        else:
+            raise RuntimeError("allocation sweep exceeded limit")
+
+        emit("NativeBuffer s_buffer = new NativeBuffer(3); int64 v_large = 2147483648; "
+             "unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); "
+             'guard("staged", v_large); print("UNREACHABLE"); }')
+        run(executable, status=1, contains="VO4 c_int argument out of range")
+        for failure in range(1, 65):
+            result = run(executable, failure, status=1)
+            text = result.stdout + result.stderr
+            if "VO4 c_int argument out of range" in text:
+                if failure == 1:
+                    raise RuntimeError("input conversion allocation sweep missed failures")
+                break
+            if "allocation failed" not in text.lower():
+                raise RuntimeError(f"unexpected allocation failure {failure}: {text}")
+        else:
+            raise RuntimeError("input conversion allocation sweep exceeded limit")
+        for value in ("2147483648", "-2147483649"):
+            emit(f'int64 v_large = {value}; unsafe {{ guard("staged", v_large); }}')
+            run(executable, status=1, contains="VO4 c_int argument out of range")
+        emit("uint64 v_large = 256; unsafe { guard_unsigned(v_large); }")
+        run(executable, status=1, contains="VO4 c_unsigned_char argument out of range")
+        source.write_text(
+            DECL + 'exception Failure { int64 v_code; } '
+            'string fail_argument() { throw Failure(7); } '
+            'void main() { int64 v_x = 3; unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'try { exception_guard("held", v_x, fail_argument()); } '
+            'catch (Failure v_error) { print(v_error.v_code); print(v_x); } } }', encoding="utf-8")
+        run(*command)
+        run(*build)
+        if run(executable).stdout.splitlines() != ["7", "3"]:
+            raise RuntimeError("exception during argument evaluation changed borrow or skipped cleanup")
+
+        source.write_text(DECL + "void main() {}", encoding="utf-8")
+        for bad in (HEADER.replace("const int8_t *", "int8_t *"),
+                    HEADER.replace("int8_t *, const int8_t *", "const int8_t *, const int8_t *"),
+                    HEADER.replace("int8_t *", "uint8_t *", 1),
+                    HEADER.replace("float *, const float *", "int32_t *, const float *"),
+                    HEADER.replace("const _Bool *", "const uint8_t *"),
+                    HEADER.replace("const _Bool *", "_Bool *"),
+                    HEADER.replace("const int *, int *, int *", "const unsigned int *, int *, int *"),
+                    HEADER.replace("const int *, int *, int *", "int *, int *, int *")):
+            api.write_text(bad, encoding="utf-8")
+            generated.write_text("preserved", encoding="utf-8")
+            run(*command, status=1, contains="C header signature validation failed")
+            if generated.read_text(encoding="utf-8") != "preserved":
+                raise RuntimeError("invalid header modified output")
+        api.write_text(HEADER, encoding="utf-8")
+        const_probe = root / "const_probe.c"
+        const_probe.write_text('#include "api.h"\n'
+                               'int f_int8(int8_t *a, const int8_t *b, int8_t *c) '
+                               '{ *b = 1; return 0; }\n',
+                               encoding="utf-8")
+        run(cc, *flags, "-std=c99", "-fsyntax-only", const_probe, status=1)
+        for program, diagnostic in (
+            (DECL + "void main() { int64 v_x = 1; unsafe { incompatible(v_x, v_x); } }",
+             "identical native pointee types"),
+            (DECL + "void main() { int64 v_x = 1; unsafe { incompatible_fixed(v_x, v_x); } }",
+             "identical native pointee types"),
+            (DECL + "void main() { int32 v_x = 1; unsafe { alias_c_int(v_x, v_x, v_x); } }",
+             "matching non-null local"),
+            ('extern "C" void scalar_probe(c_in int8? v_x); void main() {}', "cannot be nullable"),
+            ('extern "C" void scalar_probe(c_inout char4? v_x); void main() {}', "cannot be nullable"),
+            (DECL + "void main() { int8? v_x = null; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
+            (DECL + "void main() { unsafe { f_int8(1, 1, 1); } }", "matching non-null local"),
+            (DECL + "struct S { int8 v_x; } void main() { S v_s; unsafe { f_int8(v_s.v_x, v_s.v_x, v_s.v_x); } }", "matching non-null local"),
+            (DECL + "void main() { int16 v_x; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
+            (DECL + "void main() { int8 v_x; f_int8(v_x, v_x, v_x); }", "requires an unsafe block"),
+        ):
+            source.write_text(program, encoding="utf-8")
+            run(*command, status=1, contains=diagnostic)
+
+        package = root / "lib"
+        module = package / "src" / "lib"
+        module.mkdir(parents=True)
+        (package / "api.h").write_text(HEADER, encoding="utf-8")
+        (package / "provider.c").write_text(PROVIDER, encoding="utf-8")
+        native = package / ("provider.dylib" if sys.platform == "darwin" else "provider.a")
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, package / "provider.c", native, root)
+        elif sys.platform == "darwin":
+            run(cc, "-std=c99", "-dynamiclib", "-install_name", native, "-o", native, package / "provider.c")
+        else:
+            obj = package / "provider.o"
+            run(cc, "-std=c99", "-fPIC", "-c", package / "provider.c", "-o", obj)
+            run("ar", "rcs", native, obj)
+        (package / "vo4.toml").write_text(
+            "[package]\nname = 'lib'\nkind = 'library'\n"
+            f"[native]\nheaders = ['api.h']\nlibraries = ['{native.name}']\n", encoding="utf-8")
+        (module / "main.vo4").write_text(
+            "module lib; " + DECL +
+            'export "C" int64 run(int64 v_kind, bool v_factory) { char4 v_c = \'a\'; '
+            'unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'if (v_factory) { NativeResource s_other = new NativeResource(open_mutate(v_c, v_kind), release_resource); } '
+            'else { change(v_c, v_c, v_kind); } } return 99; } '
+            'export "C" int64 input_failure(int64 v_number) { unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'guard("staged", v_number); } return 99; } '
+            'export "C" int64 count() { unsafe { return releases(); } }', encoding="utf-8")
+        bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
+        library = bundle / ("lib.dll" if os.name == "nt" else
+                            "liblib.dylib" if sys.platform == "darwin" else "liblib.so")
+        run(sys.executable, Path(__file__).resolve(), "--consumer", library)
+        print("PASS native scalar pointers")
+
+
+def consumer(path):
+    lib = ctypes.CDLL(str(path))
+    prefix = "vo4_p3_lib_"
+    create, destroy, call, count = (getattr(lib, prefix + x) for x in
+                                    ("context_create", "context_destroy", "run", "count"))
+    create.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    destroy.argtypes = [ctypes.c_void_p]
+    call.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_uint8, ctypes.POINTER(ctypes.c_int64)]
+    count.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+    input_failure = getattr(lib, prefix + "input_failure")
+    input_failure.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
+    control = ctypes.c_void_p()
+    if create(ctypes.byref(control)):
+        raise RuntimeError("context creation failed")
+    previous = 0
+    for kind in (1, 2, 3):
+        for factory in (0, 1):
+            context, value = ctypes.c_void_p(), ctypes.c_int64(123)
+            if create(ctypes.byref(context)) or call(context, kind, factory, ctypes.byref(value)) != 7:
+                raise RuntimeError("invalid scalar did not report VO4_FATAL")
+            if value.value != 123 or count(control, ctypes.byref(value)):
+                raise RuntimeError("library result changed or count failed")
+            previous += 1 + factory
+            if value.value != previous:
+                raise RuntimeError("native resource release count mismatch")
+            value.value = 123
+            if call(context, kind, factory, ctypes.byref(value)) != 4 or value.value != 123:
+                raise RuntimeError("library context was not poisoned")
+            if destroy(context) or count(control, ctypes.byref(value)) or value.value != previous:
+                raise RuntimeError("library destruction repeated cleanup")
+    context, value = ctypes.c_void_p(), ctypes.c_int64(123)
+    if create(ctypes.byref(context)) or input_failure(context, 2147483648, ctypes.byref(value)) != 7:
+        raise RuntimeError("input conversion failure did not report VO4_FATAL")
+    previous += 1
+    if value.value != 123 or destroy(context) or count(control, ctypes.byref(value)) or value.value != previous:
+        raise RuntimeError("input conversion failure did not clean up")
+    if destroy(control):
+        raise RuntimeError("library context destruction failed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--consumer":
+        consumer(Path(sys.argv[2]))
+    else:
+        main()

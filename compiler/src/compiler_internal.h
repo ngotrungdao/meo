@@ -73,8 +73,11 @@ enum {
     C_CHAR, C_SIGNED_CHAR, C_UNSIGNED_CHAR, C_SHORT, C_UNSIGNED_SHORT, C_UNSIGNED_INT,
     C_LONG_LONG, C_UNSIGNED_LONG_LONG,
     C_INTMAX_T, C_UINTMAX_T,
-    NATIVE_RESOURCE_ARG, FIRST_STRUCT
+    NATIVE_RESOURCE_ARG, NATIVE_CONST_PTR, FIRST_STRUCT
 };
+static inline int is_native_pointer(Type type) {
+    return type == NATIVE_PTR || type == NATIVE_CONST_PTR;
+}
 static inline int is_integer_type(Type type) {
     return type >= INTEGER && type <= TYPE_UINT64;
 }

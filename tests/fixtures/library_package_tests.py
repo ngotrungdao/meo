@@ -168,7 +168,7 @@ def main():
             if "PASS C consumer: repeated library unload" not in result.stdout:
                 raise RuntimeError(f"Unexpected unload consumer output: {result.stdout}{result.stderr}")
         version_consumer = root / ("c_export_consumer.c.exe" if windows else "c_export_consumer.c.out")
-        for version in (None, 0x00020000):
+        for version in (None, 0x00010000, 0x00030000):
             fake = root / "fake.c"
             fake.write_text(
                 "#include <stdint.h>\n"
@@ -192,6 +192,8 @@ def main():
         run([backend, "-std=c11", '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
              "-o", linked, FIXTURES / "c_export_link_consumer.c", library])
         run([linked])
+        run([backend if windows else clang, "-x", "c++", "-std=c++11", "-fsyntax-only", "-I", bundle,
+             FIXTURES / "c_export_header_cpp.cpp"])
 
         other = build(second)
         other_library = other / ("second.dll" if windows else "libsecond.so")
@@ -219,8 +221,8 @@ int main(void) {
         incompatible = root / "incompatible.h"
         incompatible.write_text(
             (other / "second.h").read_text(encoding="utf-8")
-            .replace("VO4_ABI_VERSION_MAJOR != 1", "VO4_ABI_VERSION_MAJOR != 2")
-            .replace("#define VO4_ABI_VERSION_MAJOR 1", "#define VO4_ABI_VERSION_MAJOR 2"),
+            .replace("VO4_ABI_VERSION_MAJOR != 2", "VO4_ABI_VERSION_MAJOR != 1")
+            .replace("#define VO4_ABI_VERSION_MAJOR 2", "#define VO4_ABI_VERSION_MAJOR 1"),
             encoding="utf-8")
         for first_header, second_header in (("exports.h", "incompatible.h"),
                                              ("incompatible.h", "exports.h")):

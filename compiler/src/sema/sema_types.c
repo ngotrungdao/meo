@@ -53,7 +53,7 @@ static const char *const vo_types[] = {
     "c_int", "c_size_t", "c_long", "c_unsigned_long", "c_ptrdiff_t", "c_intptr_t", "c_uintptr_t",
     "c_char", "c_signed_char", "c_unsigned_char", "c_short", "c_unsigned_short", "c_unsigned_int",
     "c_long_long", "c_unsigned_long_long", "c_intmax_t", "c_uintmax_t",
-    "nativeresource"
+    "nativeresource", "NativeConstPtr"
 };
 
 StructType *find_struct(Token name) {
@@ -140,6 +140,8 @@ Type nullable_type(Type type) {
 Type type_of(const char *text) {
     if (equal(text, "NativePtr"))
         return NATIVE_PTR;
+    if (equal(text, "NativeConstPtr"))
+        return NATIVE_CONST_PTR;
     for (Type type = VOID; type <= TEXT; type++)
         if (equal(text, vo_types[type]))
             return type;

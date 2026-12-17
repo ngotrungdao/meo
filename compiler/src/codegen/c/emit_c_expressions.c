@@ -21,8 +21,8 @@
 
 Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type) {
     Type base = base_value_type(type);
-    if (type == NATIVE_PTR && emit_c_is_null(e))
-        return (Value){"NULL", NATIVE_PTR};
+    if (is_native_pointer(type) && emit_c_is_null(e))
+        return (Value){"NULL", type};
     if (has_nullable_storage(type) && emit_c_is_null(e))
         return (Value){base == TEXT ? "(VoString){0}" :
                        struct_for_type(base) && !struct_for_type(base)->enum_type ?
@@ -94,6 +94,8 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
                            field->native_field_type <= C_UINTMAX_T ?
                            emit_c_native_field_write(field->native_field_type, stored.code, signed_value) :
                            stored.code;
+        if (field->native_field_type == CSTRING)
+            code = emit_c_format("(const char *)(%s)", code);
         if (structure->native_struct)
             values = emit_c_format("%s%s.%s = %s", values, *values ? ", " : "",
                                    emit_c_field_name(field), code);
@@ -301,9 +303,12 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         }
         Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, function, "");
+        NativeBorrow *borrows = NULL;
+        const char *arguments = emit_c_lowering_native_arguments(ctx, e->arguments, function, "", &borrows);
         const char *call = emit_c_format("%s(%s)", emit_c_function_name(function), arguments);
-        if (function->external && function->external_result == C_INT)
+        if (function->external && function->external_result == CSTRING)
+            call = emit_c_format("(const void *)(%s)", call);
+        else if (function->external && function->external_result == C_INT)
             call = emit_c_format("vo_native_int_result(%s)", call);
         else if (function->external && function->external_result == C_SIZE_T)
             call = emit_c_format("vo_native_size_result(%s)", call);
@@ -350,18 +355,10 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             result = emit_c_lowering_temporary(ctx, result);
         }
         StructType *native_result = function->external ? struct_for_type(function->external_result) : NULL;
-        if (native_result) {
-            for (Binding *field = native_result->fields; field; field = field->next) {
-                const char *member = emit_c_format("%s.%s", result.code, emit_c_field_name(field));
-                if (field->type == CHAR4)
-                    fprintf(ctx->output, "    (void)vo_native_char4_result(%s);\n", member);
-                else if (field->native_field_type >= C_INT && field->native_field_type <= C_UINTMAX_T)
-                    fprintf(ctx->output, "    (void)%s;\n",
-                            emit_c_native_field_read(field->native_field_type, member));
-            }
-        }
+        if (native_result)
+            emit_c_validate_native_struct(ctx, native_result, result.code);
         if (function->external)
-            emit_c_validate_native_borrows(ctx, e->arguments, function);
+            emit_c_validate_native_borrows(ctx, e->arguments, function, borrows);
         emit_c_lowering_cleanup_to(ctx, boundary);
         ctx->this_live = 0;
         return emit_c_lowering_owned_result(ctx, result, NULL);

@@ -250,6 +250,113 @@ WIDTHS = (
 )
 
 
+def check_c_enum_interop(compiler, cc, ar):
+    # C enum tags are not inferred by Vo4. An explicitly chosen native
+    # integer alias works only when the C implementation makes it compatible;
+    # convert Vo4 enums explicitly at the call boundary.
+    with tempfile.TemporaryDirectory(prefix="native-enum-tests-") as directory:
+        root = Path(directory)
+        source, output = root / "program.vo4", root / "program.c"
+        header, provider = root / "api.h", root / "api.c"
+        obj, wrapper = root / "api.o", root / "combined.c"
+        native_library = root / ("api.dylib" if sys.platform == "darwin" else "api.a")
+        cc_flags = []
+        if os.name == "nt":
+            cc_flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                        f"--sysroot={compiler.parent / 'mingw'}"]
+
+        def run(command, description):
+            status, text = run_command(command, root)
+            if status:
+                raise RuntimeError(f"{description}: {text}")
+            return text
+
+        for unsigned in (False, True):
+            if unsigned:
+                enum = ("#include <limits.h>\n"
+                        "#if UINT_MAX != 4294967295U\n#error unsupported test width\n#endif\n"
+                        "enum NativeMode { N_LOW = 0, N_HIGH = UINT_MAX };\n")
+                alias, ctype, wrong = "c_unsigned_int", "unsigned int", "c_int"
+                low, high, standard = "0", "4294967295", "c2x"
+            else:
+                enum = "enum NativeMode { N_LOW = -3, N_HIGH = 7 };\n"
+                alias, ctype, wrong = "c_int", "int", "c_unsigned_int"
+                low, high, standard = "-3", "7", "c11"
+            signature = "enum NativeMode native_mode(enum NativeMode);\n"
+            header.write_text(enum + signature, encoding="utf-8")
+            # UINT_MAX enumerators are not strictly C99/C11: require C23
+            # support rather than silently relying on a compiler extension.
+            wrapper.write_text('#include "api.h"\n', encoding="utf-8")
+            status, text = run_command([cc, *cc_flags, f"-std={standard}", "-pedantic-errors",
+                                        "-fsyntax-only", wrapper], root)
+            if status:
+                if unsigned:
+                    print(f"SKIP unsigned C enum (C23 or 32-bit unsigned int unavailable): {text}")
+                    continue
+                raise RuntimeError(f"C enum header is invalid: {text}")
+            wrapper.write_text(
+                '#include "api.h"\n'
+                f'typedef char value_type[_Generic((enum NativeMode)0, {ctype}: 1, default: -1)];\n'
+                f'typedef char function_type[_Generic(&native_mode, {ctype} (*)({ctype}): 1, default: -1)];\n',
+                encoding="utf-8")
+            status, text = run_command([cc, *cc_flags, f"-std={standard}", "-pedantic-errors",
+                                        "-fsyntax-only", wrapper], root)
+            if status:
+                print(f"SKIP C enum not compatible with {ctype}: {text}")
+                continue
+            provider.write_text('#include "api.h"\n'
+                                'enum NativeMode native_mode(enum NativeMode value) {\n'
+                                '    return value == N_LOW ? N_HIGH : N_LOW;\n}\n',
+                                encoding="utf-8")
+            if os.name == "nt":
+                build_windows_coff_archive(compiler, provider, native_library, root, include_dirs=[root])
+            elif sys.platform == "darwin":
+                # Both executables can load the provider without a dyld environment override.
+                run([cc, "-std=c99", "-dynamiclib", "-install_name", native_library,
+                     "-o", native_library, provider], "C enum provider dylib")
+            else:
+                run([cc, "-std=c99", "-c", "-o", obj, provider], "C enum provider compilation")
+                run([ar, "rcs", native_library, obj], "C enum provider archive")
+
+            program = (f'extern "C" {alias} native_mode({alias} v_value);\n'
+                       f'enum Mode : int64 {{ Low = {low}, High = {high} }}\n'
+                       'void main() { unsafe {\n'
+                       '    print(Mode.fromInt64(native_mode(Mode.Low.toInt64()).toInt64()) == Mode.High);\n'
+                       '    print(Mode.fromInt64(native_mode(Mode.High.toInt64()).toInt64()) == Mode.Low);\n'
+                       '} }\n')
+            source.write_text(program, encoding="utf-8")
+            run([compiler, "--emit-c", "--c-header", header, source, output],
+                "C enum header validation")
+            generated = output.read_text(encoding="utf-8")
+            if not re.search(rf"\b{ctype}\s+native_mode\({ctype}\s+\w+\);", generated):
+                raise RuntimeError("Generated C did not declare the expected integer prototype")
+            wrapper.write_text('#include "api.h"\n#include "program.c"\n', encoding="utf-8")
+            exe = root / ("combined.exe" if os.name == "nt" else "combined")
+            if os.name == "nt":
+                build_windows_executable(compiler, exe, [wrapper, native_library], root, include_dirs=[root],
+                                         extra_flags=["-Werror=incompatible-pointer-types"])
+            else:
+                run([cc, "-std=c99", "-Werror", "-I", root, "-o", exe, wrapper, native_library, "-lm"],
+                    "C enum generated prototype and provider link")
+            if run([exe], "C enum generated C roundtrip") != "true\ntrue":
+                raise RuntimeError("C enum generated C roundtrip returned incorrect values")
+            run([compiler, "--c-header", header, "--native-lib", native_library, source],
+                "C enum native library link")
+            exe = root / ("program.exe" if os.name == "nt" else "program")
+            if run([exe], "C enum native library roundtrip") != "true\ntrue":
+                raise RuntimeError("C enum native library roundtrip returned incorrect values")
+
+            for result, argument in ((wrong, alias), (alias, wrong)):
+                source.write_text(f'extern "C" {result} native_mode({argument} v_value); void main() {{}}',
+                                  encoding="utf-8")
+                output.write_text("preserved", encoding="utf-8")
+                status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+                if status == 0 or "C header signature validation failed" not in text or \
+                        output.read_text(encoding="utf-8") != "preserved":
+                    raise RuntimeError(f"C enum signedness mismatch was accepted: {text}")
+            print(f"PASS C enum compatible with {ctype}, validated and linked")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
@@ -257,6 +364,7 @@ def main():
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     ar = find_archiver(cc) if os.name != "nt" else None
+    check_c_enum_interop(compiler, cc, ar)
 
     with tempfile.TemporaryDirectory(prefix="native-integer-tests-") as directory:
         root = Path(directory)

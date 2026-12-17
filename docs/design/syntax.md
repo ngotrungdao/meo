@@ -1281,17 +1281,25 @@ integer types, `float32`, `float64`, `bool`, `char4`, `string`, and
 `NativeBuffer`; results also support `void` and `char4`. Fixed-width integers
 correspond to their exact C `intN_t`/`uintN_t` types, floats to `float`/
 `double`, and `char4` to `uint32_t` containing a Unicode scalar. For this
-library export ABI, `bool` is represented as `uint8_t`; C callers must pass 0
-or 1. C callers passing `char4` must supply a value from U+0000 through
+library export ABI, `bool` uses the actual C `_Bool` type for parameters and
+result pointers. The generated header names this type `vo4_bool` (`_Bool` in
+C and `bool` in C++); the generated implementation uses `_Bool` as well.
+Imported external `bool` parameters and results independently continue to map
+to C `_Bool`. C callers passing `char4` must supply a value from U+0000 through
 U+10FFFF, excluding surrogates; an invalid scalar returns
 `VO4_INVALID_ARGUMENT` without entering Vo4. The generated wrapper publishes a
 `char4` result as `uint32_t` only when it is a valid scalar; if an invalid value
 reaches the result boundary, it returns `VO4_FAILED` without writing the
 result.
-This export representation is distinct from external `bool` parameters and
-results, which use C `_Bool`. Nullable scalar parameters/results, other managed
-values, general pointers, callbacks, generics and C-compatible structs are not
-part of this export contract.
+Nullable scalar parameters/results, other managed values, general pointers,
+callbacks, generics and C-compatible structs are not part of this export
+contract. Nullable Vo4 primitives remain supported inside Vo4, but there is
+deliberately no universal nullable-primitive C ABI representation: C APIs
+express optionality according to each API's own convention, such as a pointer,
+sentinel, or explicit struct. Passing a nullable scalar across this boundary
+requires an API-specific wrapper/conversion that follows that convention.
+Direct nullable-scalar export signatures and a generic generated option struct
+are intentionally out of scope.
 Standalone libraries may use validated native headers and providers as described
 below. Native resources still require their explicit ownership and cleanup rules.
 
@@ -1305,9 +1313,18 @@ library, callers should resolve the version function and compare its result
 with their header's version using `vo4_abi_compatible(actual, required)`.
 The helper accepts matching majors and an actual minor at least as large as
 required. A missing version symbol or incompatible version must be treated as
-an error. ABI versioning does not check that individual package exports are
-present or compatible. This ABI is still experimental; incompatible changes
-must increment the major, while additive compatible changes increment the minor.
+an error. The current ABI is major 2, version `0x00020000`; changing exported
+`bool` from the former `uint8_t` representation to C `_Bool` is a breaking
+change. A new header rejects a previously defined major-1 header macro, and
+dynamic callers must reject a major-1 library version. ABI versioning does not
+check that individual package exports are present or compatible. This ABI is
+still experimental; incompatible changes must increment the major, while
+additive compatible changes increment the minor.
+Focused exported-`bool` ABI checks have passed on Windows x64, WSL Linux
+x86-64, and Apple Silicon macOS; the macOS result used its platform-specific
+package harness rather than the ELF-specific generic library fixture. These
+checks are not full-suite passes or C ABI certification; see
+[platform support](../implementation/platform-support.md#exported-bool-abi-v2).
 The prefix includes the package name's UTF-8 byte length; ASCII letters and
 digits remain unchanged, and each other byte is encoded as an underscore and
 two lowercase hexadecimal digits. This separates names belonging to differently
@@ -1422,16 +1439,24 @@ Linux targets. External scalar declarations support all signed and unsigned
 fixed-width integers with matching C `intN_t`/`uintN_t` types, `bool` with C
 `_Bool`, `float32`/`float64` with C `float`/`double`, and non-null `char4` as
 C `uint32_t`. The same supported scalar mappings are available to the
-experimental Apple Silicon macOS native build paths. Focused fixed-width
-scalar, struct, and `char4` paths have been validated on Windows, WSL Linux
-x86-64, and Apple Silicon macOS; this is not full C ABI certification. Scoped
-C structs support the C integer aliases below, fixed-width integer, `bool`,
-and non-null `char4` fields, alongside `float32` and `float64`. Opaque native
-pointers, call-scoped C strings, native buffers, and local owned native resources are
-also supported. Direct C string returns, nullable primitive arguments or
-results and nullable struct fields,
-callbacks, exported C struct-by-value ABI, and broader resource ownership remain
-unsupported or future work as described below.
+experimental Apple Silicon macOS native build paths. `c_in` and `c_inout`
+also borrow fixed-width integer, `float32`, `float64`, and `char4` scalar
+locals as synchronous C pointers. Focused scalar, struct, and `char4` paths
+have been validated on Windows x64, WSL Linux x86-64, and Apple Silicon macOS;
+this is not full C ABI certification. Scoped C structs support the C integer
+aliases below, fixed-width integer, `bool`, and non-null `char4` fields,
+alongside `float32`, `float64`, opaque native pointer fields, borrowed
+`cstring`/C `const char *` fields exposed as `NativeConstPtr`, and nested
+by-value native C struct fields. Opaque native
+pointers, call-scoped C strings, native buffers, and local owned native
+resources are also supported.
+Borrowed `const char *` returns are supported as nullable `NativeConstPtr` values,
+not automatic strings. Direct nullable primitive arguments/results are
+intentionally out of scope at the C boundary; nullable Vo4 values remain
+supported internally, and API-specific optionality requires a wrapper/conversion
+that follows the C API's actual convention. Nullable value-type struct fields, owned
+`char *` returns, callbacks, exported C struct-by-value ABI, and broader
+resource ownership remain unsupported or future work.
 
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
@@ -1453,8 +1478,18 @@ Non-null fixed-width integers map to their corresponding C `int8_t`, `int16_t`,
 types. `bool` maps to C `_Bool`; `float32` and `float64` map to `float` and
 `double`. Non-null `char4` maps to C `uint32_t`, not C `char` or `wchar_t`;
 supplied-header validation requires the matching `uint32_t` signature.
-`NativePtr` maps to C `void *`, and `void` is allowed as a result.
-External parameters may also use `cstring` for C `const char *`,
+`NativePtr` maps to C `void *`, and `NativeConstPtr` maps to C `const void *`;
+their null values map to null C pointers,
+and `void` is allowed as a result. Nullable Vo4 primitive arguments/results
+are deliberately not mapped to one generic C representation. C APIs encode
+optionality individually (for example with a pointer, sentinel, or explicit
+struct), so crossing that boundary requires an API-specific wrapper/conversion
+using the actual C convention. Direct nullable-scalar external signatures and
+a generic generated option struct are intentionally out of scope; nullable
+Vo4 primitives remain supported internally.
+External declarations may use `cstring` for a C `const char *` result
+(represented by a nullable `NativeConstPtr`), or a C `const char *` parameter.
+External parameters may also use
 `nativebuffer` for C `void *`, or `const nativebuffer` for C `const void *`.
 Supplied-header validation checks the declared C signature against these
 mappings; the declaration and header must agree. A C function's `char4`
@@ -1466,13 +1501,20 @@ an exported-library function is executing, the fatal boundary instead returns
 it. For exported-library `char4` arguments, an invalid scalar is rejected
 with `VO4_INVALID_ARGUMENT` before Vo4 is entered. This leaves result and
 error outputs unchanged and the context reusable. Nullable primitive
-arguments and results, including `char4?`, are not accepted. Calls are direct
-and positional only, with no default arguments or callable values. Arguments
-evaluate left to right. Native calls are synchronous on the calling thread;
-bounded-worker integration is later work.
+arguments and results, including `char4?`, are not accepted. This is an
+intentional C-boundary scope decision, not a claim that Vo4 nullable primitives
+are unsupported internally: C optionality is API-specific, and bindings must
+use a wrapper/conversion for the actual pointer, sentinel, or explicit-struct
+convention. Existing non-null scalar `c_in`/`c_inout` borrows remain supported;
+nullable scalar borrows and arrays are not. Opaque `NativePtr` remains
+nullable, with null represented as C `NULL`. Calls are direct and positional
+only, with no default arguments or callable values. Arguments evaluate left
+to right. Native calls are synchronous on the calling thread; bounded-worker
+integration is later work.
 
 The following C integer aliases are accepted as external function parameters
-and results and as `extern "C" struct` fields. They are ABI declaration types,
+and results, as `c_in`/`c_inout` pointee types, and as `extern "C" struct` fields.
+They are ABI declaration types,
 not ordinary Vo4 value types.
 The generated declaration retains the exact C type shown; supplied-header
 validation checks that type, not just its size.
@@ -1537,6 +1579,35 @@ or greater-than-64-bit target has been tested. See
 [platform support](../implementation/platform-support.md) for focused
 cross-platform evidence and its limits.
 
+### C enum calls through integer aliases
+
+A C enum function may be declared with `c_int` or `c_unsigned_int` only
+when the target compiler makes that enum compatible with the corresponding C
+integer type and supplied-header validation accepts the signature. For example,
+given a header declaring `enum NativeMode { N_LOW = -3, N_HIGH = 7 };` and
+`enum NativeMode native_mode(enum NativeMode);`, a compatible target can use:
+
+```vo4
+extern "C" c_int native_mode(c_int v_value);
+enum Mode : int64 { Low = -3, High = 7 }
+
+void main() {
+    unsafe {
+        Mode v_result = Mode.fromInt64(native_mode(Mode.Low.toInt64()));
+        print(v_result == Mode.High);
+    }
+}
+```
+
+The binding author must align numeric values manually; neither C enum mapping
+nor member-name validation is automatic. `c_int` returns `int64`, while
+`c_unsigned_int` returns `uint64`: convert the latter explicitly to `int64`
+where representable before `fromInt64` or `tryFromInt64`. Unknown values are
+handled by those existing conversions: `fromInt64` raises
+`EnumConversionError`, and `tryFromInt64` returns null. Integer range checks
+still apply. Compatibility depends on the target header and compiler, not on
+the Vo4 enum backing type. See [platform evidence](../implementation/platform-support.md#c-enum-integer-alias-probe).
+
 ### Scoped pointers to C structs
 
 ```vo4
@@ -1570,8 +1641,62 @@ the table above, all fixed-width signed and unsigned integer types (`int8`
 through `int64` and `uint8` through
 `uint64`) with their corresponding C `intN_t`/`uintN_t` member types, `bool`/
 C `_Bool`, `float32`/C `float`, `float64`/C `double`, and non-null `char4`/
-C `uint32_t`. The declared C type must match; matching size alone is not
-sufficient. Alias fields use the table's Vo4 value types and target ranges;
+C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, and
+`cstring`/C `const char *` exposed in Vo4 as `NativeConstPtr`. A field may
+also be an already-defined `extern "C" struct`, embedded by value:
+
+```vo4
+// C header: struct Inner { int x; };
+//           struct Outer { struct Inner inner; };
+extern "C" struct Inner { c_int v_x as "x"; }
+extern "C" struct Outer { Inner v_inner as "inner"; }
+```
+
+The corresponding C member must have the declared struct type, not merely
+an identical layout. Both declarations must define the child before its
+parent; ordinary Vo4 structs, forward-defined children, recursive inline
+structs, and nullable nested values are not supported.
+For `cstring`, the header must use exactly `const char *`, not `char *` or
+`const void *`.
+The declared C type must match; matching size alone is not sufficient.
+Pointer fields are inherently nullable: default initialization and `null`
+produce null pointers; `NativePtr?`, `NativeConstPtr?`, and `cstring?` are not
+valid field types. These fields are opaque and non-owning: the user must
+ensure pointee lifetimes and any required release. Reading or assigning a
+`cstring` field only reads or stores the borrowed address; Vo4 does not
+automatically copy, retain, or free the native string. Its const qualification
+is preserved when converting the field to or from `NativeConstPtr`.
+
+```vo4
+// C header: struct TextView { const char *text; };
+extern "C" struct TextView {
+    cstring v_text as "text";
+}
+```
+
+To obtain an independent Vo4 string, call
+`v_view.v_text.copyUtf8Z(v_readableBytes)` inside `unsafe`. The positive
+bound must be the actual readable byte extent, including the terminating NUL;
+the bytes must remain readable and unchanged during the copy. A null pointer
+or invalid bound/UTF-8 sequence follows the `NativeStringError` behavior
+described in [borrowed native strings](#borrowed-native-strings). The pointer
+remains borrowed and is not released by the copy. Native code and the Vo4
+caller must honor the provider's constness and lifetime contract.
+Neither `NativeConstPtr` nor `cstring` fields are allowed in ordinary managed
+class or struct fields.
+
+```vo4
+// C header: struct Handles { void *mutable_value; const void *readonly_value; };
+extern "C" struct Handles {
+    NativePtr v_mutable as "mutable_value";
+    NativeConstPtr v_readonly as "readonly_value";
+}
+void main() {
+    Handles v_handles = Handles(null, null);
+}
+```
+
+Alias fields use the table's Vo4 value types and target ranges;
 construction and assignment outside those ranges fail with normal cleanup.
 Struct tags must be unique across the program. C
 structs cannot declare Vo4 methods or constructors in this milestone.
@@ -1579,12 +1704,15 @@ structs cannot declare Vo4 methods or constructors in this milestone.
 `c_in` passes `const struct CPoint *`; `c_inout` passes `struct CPoint *`.
 Arguments must be matching, non-null local values, and calls require `unsafe`.
 The actual local is borrowed without copying, so repeated arguments alias and
-other arguments are evaluated before the call as usual. C may mutate through
-`c_inout` but not through a `c_in` pointer. Native code must not free or
+other arguments are evaluated before the call as usual. C may mutate the struct through
+`c_inout` but not through a `c_in` pointer. This constness is shallow: a C
+function can still have mutable effects through a `void *` field. Such native
+effects and pointee validity remain unsafe user responsibilities.
+Native code must not free or
 retain either pointer, return it for later use, or access it after the call.
 These are native-code obligations, not guarantees the compiler can enforce.
-After a native call, each `char4` field of every `c_inout` argument is
-validated as a Unicode scalar, including repeated aliases. An invalid field
+After a native call, each `char4` field, including nested fields, of every
+`c_inout` argument is validated as a Unicode scalar, including repeated aliases. An invalid field
 causes the same fatal cleanup and diagnostic as an invalid native `char4`
 result: an application terminates, while an exported-library call returns
 `VO4_FATAL` and poisons its context. This also applies to native resource
@@ -1596,25 +1724,120 @@ against a naturally laid-out declaration. All fields must be described in C
 order; the compiler cannot detect every omitted member, including a member
 that fits in padding or a flexible array. The binding author must ensure the
 header contains no such omitted fields or unsupported ownership. Packed
-layouts, bitfields, unions, flexible arrays, nested structs, pointer fields,
-nullable fields and managed values are not supported. The emitted C
-includes the supplied headers by resolved path; recompiling it elsewhere
-requires those headers at the recorded paths.
+layouts, bitfields, unions, flexible arrays, other pointer field types, nullable
+value fields and managed values are not supported. The emitted C includes the
+supplied headers by resolved path; recompiling it elsewhere requires those
+headers at the recorded paths.
 
 An imported external function can also accept or return a non-null declared
 C struct by value, as in `translate_point`. The argument must have the exact
 struct type and is copied before the call; a returned value has that same
 declared type. Header validation checks the actual function signature and
-struct definition. Each returned `char4` field is validated before use, even
-when the result is discarded; an invalid scalar causes fatal cleanup and, in
-a library call, `VO4_FATAL` and context poisoning. C integer alias fields use
+struct definition. Each returned `char4` field, including nested fields, is
+validated before use, even when the result is discarded; an invalid scalar
+causes fatal cleanup and, in a library call, `VO4_FATAL` and context poisoning. C integer alias fields use
 the checked mappings above. This does not support struct parameters or
 results in Vo4's exported C library ABI. Focused by-value tests on Windows
-x64, WSL Linux x86-64, and Apple Silicon macOS are not full ABI certification.
+x64, WSL Linux x86-64, and Apple Silicon macOS are not full ABI certification;
+see [nested struct verification](../implementation/platform-support.md#nested-by-value-c-structs).
 
-`NativePtr` is an inherently nullable, opaque, non-owning native address. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in fields or collections, used as a generic type argument, or captured by a closure. Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
+### Scoped pointers to scalar values
 
-`cstring` is only an external parameter type, not a general Vo4 value or return type. Its argument must be a non-null Vo4 `string`. Each argument is copied to a separate NUL-terminated UTF-8 buffer for the duration of the synchronous call; embedded NUL causes an explicit runtime failure with normal cleanup. The C function must not retain, return, free, or use that temporary buffer after the call. Native code can violate this contract, so such calls remain `unsafe`. Returned C strings are deferred.
+Imported `extern "C"` function parameters may use `c_in` or `c_inout` with
+these non-null scalar Vo4 types:
+
+| Vo4 type | Exact C pointee type | `c_in` parameter | `c_inout` parameter |
+| --- | --- | --- | --- |
+| `int8` through `int64` | corresponding `intN_t` | `const intN_t *` | `intN_t *` |
+| `uint8` through `uint64` | corresponding `uintN_t` | `const uintN_t *` | `uintN_t *` |
+| `float32` | `float` | `const float *` | `float *` |
+| `float64` | `double` | `const double *` | `double *` |
+| `char4` | `uint32_t` | `const uint32_t *` | `uint32_t *` |
+| `bool` | `_Bool` | `const _Bool *` | `_Bool *` |
+| All 17 C integer aliases above | exact C type in the alias table | `const T *` | `T *` |
+
+For example, the C declarations for `read_count` and `update_scalar` below
+must use `const int32_t *` and `uint32_t *` respectively:
+
+```vo4
+extern "C" void read_count(c_in int32 v_count);
+extern "C" void update_scalar(c_inout char4 v_scalar);
+// C header: void update_count(int *); void update_flag(_Bool *);
+extern "C" void update_count(c_inout c_int v_count);
+extern "C" void update_flag(c_inout bool v_flag);
+
+void main() {
+    int32 v_count = 4;
+    int64 v_native_count = 4;
+    bool v_flag = true;
+    char4 v_scalar = 'a';
+    unsafe {
+        read_count(v_count);
+        update_scalar(v_scalar);
+        update_count(v_native_count);
+        update_flag(v_flag);
+    }
+}
+```
+
+The supplied header must declare the exact pointee C type and const
+qualification; matching size alone is insufficient. In particular, a `bool`
+pointee is C `_Bool`, not `uint8_t`.
+Arguments must be matching, non-null local variables, and calls require
+`unsafe`; literals, fields, and other expressions are rejected. Fixed-width
+integer, float, and `char4` borrows pass the actual local address without a
+copy. `bool` and C integer aliases instead use exact-C-type staging locals:
+`bool` borrows require a Vo4 `bool` local, signed aliases (including `c_char`)
+require `int64`, and unsigned aliases require `uint64`. The alias itself is
+not a Vo4 local type. Unlike by-value unsigned arguments, signed `int64`
+locals are not accepted for unsigned alias borrows.
+
+Staging reads the local after all other arguments have been evaluated,
+checks the target C argument range before the call, and passes the temporary's
+address. Repeated borrows of one local with the same native pointee type share
+one address, including mixed `c_in`/`c_inout` uses. Borrowing one local with
+different native pointee types in a single call is rejected even if those
+types have the same size or are compatible typedefs on the host. `c_in` is
+read-only by contract and does not copy back staged storage. If any matching
+borrow is `c_inout`, staged storage is converted back once after the native
+call; bool is normalized to true/false and alias results use checked native
+integer conversion. This applies to void calls, value results (including C
+structs), and native resource factories. A fatal result conversion can stop
+execution before copyback completes; copyback is not transactional, and native
+side effects are not rolled back. Existing wider-target conversion limitations
+above also apply to staged aliases; no real wider-than-64-bit target is supported.
+
+These are call-scoped synchronous borrows. Native code must not free, retain,
+return, store, or access a borrowed pointer after the call. These are unsafe
+native-code obligations, not guarantees the compiler can enforce. A `char4`
+passed through `c_inout` is checked as a Unicode scalar after the native call,
+including on void and non-void calls. An invalid value triggers ordinary
+fatal cleanup in an application; during an exported-library call it returns
+`VO4_FATAL`, poisons that context, and cleanup releases owned native resources.
+
+Nullable `c_in`/`c_inout` parameters, arrays, typed pointer return values, and
+other arbitrary typed pointers remain unsupported. This subset does not change
+the separate opaque `NativePtr`/`void *` contract or make scalar borrows
+available as C library export parameters. Focused tests cover these scalar
+borrows on Windows x64, WSL Linux x86-64, and Apple Silicon macOS; see
+[platform support](../implementation/platform-support.md).
+
+`NativePtr` is an inherently nullable, opaque, non-owning native address. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in ordinary class or struct fields or collections, used as a generic type argument, or captured by a closure. The header-backed C struct fields described above are an exception. Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
+
+`NativeConstPtr` has the same nullable, non-owning and opaque restrictions,
+and maps to C `const void *` in external declarations. It cannot be assigned
+to `NativePtr` or passed to a mutable C `void *` parameter. Both pointer
+types support `copyUtf8Z` only inside `unsafe`; the caller must guarantee the
+readable extent and lifetime described below.
+
+`cstring` is an external declaration type, not a general Vo4 value type. A
+parameter argument must be a non-null Vo4 `string`. Each argument is copied to
+a separate NUL-terminated UTF-8 buffer for the duration of the synchronous
+call; embedded NUL causes an explicit runtime failure with normal cleanup. The
+C function must not retain, return, free, or use that temporary buffer after
+the call. Native code can violate this contract, so such calls remain
+`unsafe`. A `cstring` result has a different, borrowed contract described
+[below](#borrowed-native-strings).
 
 `NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed allocation leaves the old buffer intact until normal fatal cleanup. Invalid sizes, allocation failures, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot currently be returned, aliased, captured, stored in fields or collections, used as function parameters or iterated.
 
@@ -1668,7 +1891,7 @@ The constructor requires a direct external `NativePtr` factory call and an exter
 
 ### Owned native strings
 
-The implemented operation covers NUL-terminated UTF-8 data owned by a `NativeResource`; borrowed or static returned pointers and direct `char *` return declarations remain deferred. Where the existing `void *` factory and release signatures do not match a native API, the caller must supply a compatible C adapter.
+The owned operation covers NUL-terminated UTF-8 data owned by a `NativeResource`. Where the existing `void *` factory and release signatures do not match a native API, the caller must supply a compatible C adapter.
 
 `s_resource.copyUtf8Z(v_maxBytes)` is a synchronous operation requiring `unsafe`. The receiver is a strong local `NativeResource`. `v_maxBytes` is a positive `int64` count of bytes guaranteed readable from the native address, **including** the terminator. It is an actual accessibility guarantee supplied by the native API, not a guessed scan limit. The native allocation must stay readable and unchanged throughout the copy. A bad pointer, incorrect bound, concurrent mutation, or other native contract violation can still cause memory corruption or a crash.
 
@@ -1713,6 +1936,50 @@ void main() {
 ```
 
 Regression tests cover empty and multibyte strings, terminator boundaries, invalid UTF-8 and bounds, closed resources, independent result lifetime, source-file and package imports, exceptions and allocation failures. Native allocation/release accounting checks exactly-once release, including conversion and exception-storage failures; guarded-memory tests check bounded reads. These checks are regression evidence, not proof of safety against arbitrary native code.
+
+### Borrowed native strings
+
+`extern "C" cstring native_text();` declares a function returning exactly
+C `const char *`; the supplied header must agree. The call requires `unsafe`
+and produces an inherently nullable `NativeConstPtr` (`NULL` maps to `null`).
+There is no automatic string copy or ownership transfer. The pointer is
+non-owning: Vo4 does not retain or free the native storage, and the caller
+must respect the provider's constness and lifetime rules.
+
+Inside `unsafe`, `v_pointer.copyUtf8Z(v_maxBytes)` synchronously copies the
+first NUL-terminated UTF-8 sequence into an independent Vo4 `string`. The
+positive `int64` bound is the actual readable byte extent, including the NUL;
+the first NUL must occur within it. The pointer and bytes must remain readable
+and unchanged throughout the copy, but need not remain valid afterward. The
+result remains valid independently. Invalid pointers, incorrect bounds or
+concurrent mutation can crash or corrupt memory; the runtime cannot verify
+the native contract. The operation neither retains nor frees the pointer.
+
+`builtin.native.NativeStringError` reports `null` with offset `-1` for a null
+pointer, `bound` with `-1` for a nonpositive or unrepresentable bound,
+`unterminated` with the supplied bound when no NUL is found, and `utf8` with
+the byte offset of the invalid sequence for malformed UTF-8. Null is checked
+before the bound. A failed conversion produces no string; allocation and
+exception-storage failures are fatal with normal cleanup. This does not
+change [owned native strings](#owned-native-strings), and owned `char *`
+returns with matching release are not supported.
+
+```vo4
+import builtin.native as native;
+extern "C" cstring native_text();
+
+void main() {
+    unsafe {
+        NativeConstPtr v_text = native_text();
+        try {
+            string v_copy = v_text.copyUtf8Z(64); // only if 64 bytes are readable
+            print(v_copy);
+        } catch (native.NativeStringError v_error) {
+            print(v_error.v_reason);
+        }
+    }
+}
+```
 
 ### Native calls and build inputs
 

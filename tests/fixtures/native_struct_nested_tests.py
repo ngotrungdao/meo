@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Nested by-value C structs, aliasing, layout checks, and fatal cleanup."""
+
+import argparse
+import ctypes
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+from test_support import build_windows_coff_archive
+
+
+DECL = """\
+extern "C" struct CLeaf {
+    c_int v_number as "number"; bool v_enabled as "enabled";
+    char4 v_scalar as "scalar"; NativePtr v_pointer as "pointer";
+    NativeConstPtr v_const_pointer as "const_pointer"; cstring v_text as "text";
+}
+extern "C" struct CBranch { CLeaf v_leaf as "leaf"; c_size_t v_count as "count"; }
+extern "C" struct COuter { CBranch v_branch as "branch"; c_long v_serial as "serial"; }
+extern "C" struct CWideLeaf { c_uintmax_t v_number as "number"; }
+extern "C" struct CWideOuter { CWideLeaf v_leaf as "leaf"; }
+extern "C" void nested_update(c_inout COuter v_outer, c_in COuter v_alias);
+extern "C" c_int nested_read(c_in COuter v_outer);
+extern "C" void nested_invalidate(c_inout COuter v_outer);
+extern "C" COuter nested_make();
+extern "C" COuter nested_roundtrip(COuter v_value);
+extern "C" COuter nested_invalid_value();
+extern "C" CWideOuter nested_wide_result();
+extern "C" NativePtr open_resource();
+extern "C" void release_resource(NativePtr v_pointer);
+extern "C" c_int releases();
+"""
+
+HEADER = """\
+#include <stdint.h>
+#include <stddef.h>
+struct CLeaf {
+    int number; _Bool enabled; uint32_t scalar; void *pointer;
+    const void *const_pointer; const char *text;
+};
+struct CBranch { struct CLeaf leaf; size_t count; };
+struct COuter { struct CBranch branch; long serial; };
+struct CWideLeaf { uintmax_t number; };
+struct CWideOuter { struct CWideLeaf leaf; };
+void nested_update(struct COuter *, const struct COuter *);
+int nested_read(const struct COuter *);
+void nested_invalidate(struct COuter *);
+struct COuter nested_make(void);
+struct COuter nested_roundtrip(struct COuter);
+struct COuter nested_invalid_value(void);
+struct CWideOuter nested_wide_result(void);
+void *open_resource(void);
+void release_resource(void *);
+int releases(void);
+"""
+
+PROVIDER = """\
+#include "api.h"
+#include <stdio.h>
+#include <stdlib.h>
+static int target, released, live, wide_called;
+static void mark(char event) {
+    FILE *file = fopen("nested-events", "ab");
+    if (!file || fputc(event, file) == EOF || fclose(file)) abort();
+}
+void *open_resource(void) {
+    void *result = malloc(1);
+    if (!result) abort();
+    ++live;
+    return result;
+}
+void release_resource(void *p) {
+    if (p) { --live; ++released; free(p); if (wide_called) mark('c'); }
+}
+int releases(void) { return released; }
+int nested_read(const struct COuter *value) {
+    return value->branch.leaf.number + (value->branch.leaf.enabled ? 100 : 0);
+}
+void nested_update(struct COuter *value, const struct COuter *alias) {
+    if (value != alias || value->branch.leaf.number != 7 ||
+        !value->branch.leaf.enabled || value->branch.leaf.scalar != 'A' ||
+        value->branch.leaf.pointer || value->branch.leaf.const_pointer ||
+        value->branch.leaf.text || value->branch.count != 3 || value->serial != 9)
+        abort();
+    value->branch.leaf.number = 12;
+    value->branch.leaf.enabled = 0;
+    value->branch.leaf.scalar = UINT32_C(0x1f600);
+    value->branch.leaf.pointer = &target;
+    value->branch.leaf.const_pointer = &target;
+    value->branch.leaf.text = "nested";
+    value->branch.count = 4;
+    value->serial = 10;
+}
+void nested_invalidate(struct COuter *value) {
+    value->branch.leaf.scalar = UINT32_C(0xd800);
+}
+struct COuter nested_make(void) {
+    struct COuter value = {{{7, 1, 'A', NULL, NULL, NULL}, 3}, 9};
+    return value;
+}
+struct COuter nested_roundtrip(struct COuter value) {
+    if (value.branch.leaf.number != 7 || !value.branch.leaf.enabled ||
+        value.branch.leaf.scalar != 'A' || value.branch.leaf.pointer ||
+        value.branch.leaf.const_pointer || value.branch.leaf.text ||
+        value.branch.count != 3 || value.serial != 9) abort();
+    value.branch.leaf.number = 42;
+    value.branch.leaf.scalar = UINT32_C(0x1f600);
+    value.branch.count = 8;
+    value.serial = 11;
+    return value;
+}
+struct COuter nested_invalid_value(void) {
+    struct COuter value = nested_make();
+    value.branch.leaf.scalar = UINT32_C(0xd800);
+    return value;
+}
+struct CWideOuter nested_wide_result(void) {
+    struct CWideOuter value = {{1}};
+    mark('x');
+    wide_called = 1;
+    return value;
+}
+"""
+
+VALUE = "COuter(CBranch(CLeaf(7, true, 'A', null, null, null), 3), 9)"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    args = parser.parse_args()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    flags = []
+    if os.name == "nt":
+        cc = compiler.parent / "llvm" / "bin" / "clang.exe"
+        flags = ["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                 f"--sysroot={compiler.parent / 'mingw'}",
+                 f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
+                 "-rtlib=libgcc", "-static"]
+    with tempfile.TemporaryDirectory(prefix="vo4-native-nested-") as directory:
+        root = Path(directory)
+        temp = root / "temp"
+        temp.mkdir()
+        env = dict(os.environ, TMP=str(temp), TEMP=str(temp), TMPDIR=str(temp))
+
+        def run(*command, status=0, contains=None, cwd=root):
+            result = subprocess.run([str(x) for x in command], cwd=cwd, env=env,
+                                    capture_output=True, text=True, encoding="utf-8", timeout=180)
+            text = result.stdout + result.stderr
+            if result.returncode != status or (contains and contains not in text):
+                raise RuntimeError(f"{command}: exit {result.returncode}\n{text}")
+            if list(temp.iterdir()):
+                raise RuntimeError(f"temporary files left behind: {list(temp.iterdir())}")
+            return result
+
+        header, provider = root / "api.h", root / "provider.c"
+        source, generated = root / "program.vo4", root / "program.c"
+        obj, executable = root / "provider.o", root / ("program.exe" if os.name == "nt" else "program")
+        header.write_text(HEADER, encoding="utf-8")
+        provider.write_text(PROVIDER, encoding="utf-8")
+        source.write_text(DECL + """\
+void main() {
+    COuter v_outer = VALUE;
+    COuter v_copy = v_outer;
+    v_outer.v_branch.v_leaf = CLeaf(7, true, 'A', null, null, null);
+    v_outer.v_branch.v_leaf.v_number = 7;
+    print(v_copy == VALUE);
+    print(v_outer == v_copy);
+    unsafe {
+        print(nested_read(v_outer));
+        nested_update(v_outer, v_outer);
+    }
+    print(v_outer == COuter(CBranch(CLeaf(12, false, '😀',
+        v_outer.v_branch.v_leaf.v_pointer, v_outer.v_branch.v_leaf.v_const_pointer,
+        v_outer.v_branch.v_leaf.v_text), 4), 10));
+    print(v_outer.v_branch.v_leaf.v_pointer != null);
+    print(v_outer.v_branch.v_leaf.v_const_pointer != null);
+    print(v_outer.v_branch.v_leaf.v_text != null);
+    unsafe {
+        COuter v_result = nested_make();
+        print(v_result == VALUE);
+        COuter v_roundtrip = nested_roundtrip(v_result);
+        print(v_result == VALUE);
+        print(v_roundtrip == COuter(CBranch(CLeaf(42, true, '😀', null, null, null), 8), 11));
+    }
+}
+""".replace("VALUE", VALUE), encoding="utf-8")
+        command = [compiler, "--emit-c", "--c-header", header, source, generated]
+        run(cc, *flags, "-std=c99", "-c", provider, "-o", obj)
+        run(*command)
+        link = [cc, *flags, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root,
+                "-o", executable, Path(__file__).resolve().parent / "allocation_probe.c", obj]
+        if os.name != "nt":
+            link.append("-lm")
+        run(*link)
+        expected = ["true", "true", "107", "true", "true", "true", "true",
+                    "true", "true", "true"]
+        if run(executable).stdout.splitlines() != expected:
+            raise RuntimeError("nested native struct construction, mutation, or aliasing failed")
+
+        # Force only the generated result helper's width guard. This models an
+        # unsupported wider uintmax_t, not an actual wider platform ABI.
+        source.write_text(DECL + """\
+void main() {
+    unsafe {
+        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
+        nested_wide_result();
+        print("after");
+    }
+}
+""", encoding="utf-8")
+        run(*command)
+        code = generated.read_text(encoding="utf-8")
+        helper = re.search(r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+                           code, re.DOTALL)
+        guard = "if (UINTMAX_MAX > UINT64_MAX)"
+        if not helper or helper.group().count(guard) != 1:
+            raise RuntimeError("could not locate nested uintmax result width guard")
+        code = code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1)
+        generated.write_text(code, encoding="utf-8")
+        run(*link)
+        result = run(executable, status=1, contains="VO4 unsupported C integer width for uintmax_t")
+        events = root / "nested-events"
+        if (result.stdout or result.stderr.strip() != "VO4 unsupported C integer width for uintmax_t" or
+                not events.exists() or events.read_text(encoding="utf-8") != "xc"):
+            raise RuntimeError("nested wide result did not fail after the call and release exactly once")
+        events.unlink()
+
+        # A C tag with an identical layout is still not the declared nested type.
+        bad_header = HEADER.replace(
+            "struct CBranch { struct CLeaf leaf; size_t count; };",
+            "struct CLookalike { int number; _Bool enabled; uint32_t scalar; void *pointer; "
+            "const void *const_pointer; const char *text; };\n"
+            "struct CBranch { struct CLookalike leaf; size_t count; };")
+        header.write_text(bad_header, encoding="utf-8")
+        generated.write_text("preserved", encoding="utf-8")
+        run(*command, status=1, contains="C header signature validation failed")
+        if generated.read_text(encoding="utf-8") != "preserved":
+            raise RuntimeError("wrong nested C tag changed generated output")
+        header.write_text(HEADER, encoding="utf-8")
+
+        invalid_sources = (
+            (DECL + 'struct Ordinary { int64 v_number; } '
+             'extern "C" struct CBad { Ordinary v_field as "field"; } void main() {}',
+             "already-defined C struct type"),
+            ('extern "C" void use_forward(CForward v_value); '
+             'extern "C" struct CBad { CForward v_field as "field"; } '
+             'extern "C" struct CForward { c_int v_number as "number"; } void main() {}',
+             "already-defined C struct type"),
+            ('extern "C" struct CLoop { CLoop v_loop as "loop"; } void main() {}',
+             "recursive inline struct"),
+            ('extern "C" struct CLeaf { c_int v_number as "number"; } '
+             'extern "C" struct CBad { CLeaf? v_field as "field"; } void main() {}',
+             "C struct fields cannot be nullable"),
+            ('extern "C" struct CLeaf { char4? v_bad as "bad"; } void main() {}',
+             "C struct fields cannot be nullable"),
+        )
+        for program, diagnostic in invalid_sources:
+            source.write_text(program, encoding="utf-8")
+            run(*command, status=1, contains=diagnostic)
+
+        # C's own incomplete-layout rule also rejects a child defined after its
+        # by-value parent.
+        source.write_text(
+            'extern "C" struct CLeaf { c_int v_number as "number"; } '
+            'extern "C" struct COuter { CLeaf v_leaf as "leaf"; } void main() {}',
+            encoding="utf-8")
+        header.write_text("#include <stdint.h>\nstruct CLeaf;\n"
+                          "struct COuter { struct CLeaf leaf; };\n"
+                          "struct CLeaf { int number; };\n", encoding="utf-8")
+        run(*command, status=1, contains="C header signature validation failed")
+
+        # The nested char4 validation is fatal at the library boundary and
+        # cleanup must release owners before reporting VO4_FATAL.
+        package = root / "lib"
+        module = package / "src" / "lib"
+        module.mkdir(parents=True)
+        (package / "api.h").write_text(HEADER, encoding="utf-8")
+        (package / "provider.c").write_text(PROVIDER, encoding="utf-8")
+        library = package / ("provider.dylib" if sys.platform == "darwin" else "provider.a")
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, package / "provider.c", library, root)
+        elif sys.platform == "darwin":
+            run(cc, "-std=c99", "-dynamiclib", "-install_name", library,
+                "-o", library, package / "provider.c")
+        else:
+            library_object = package / "provider.o"
+            run(cc, "-std=c99", "-fPIC", "-c", package / "provider.c", "-o", library_object)
+            run("ar", "rcs", library, library_object)
+        (package / "vo4.toml").write_text(
+            "[package]\nname = 'lib'\nkind = 'library'\n"
+            f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n", encoding="utf-8")
+        library_source = "module lib; " + DECL + (
+            'export "C" int64 run() { unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'COuter v_outer; nested_invalidate(v_outer); } return 99; } '
+            'export "C" int64 run_value() { unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'nested_invalid_value(); } return 99; } '
+            'export "C" int64 count() { unsafe { return releases(); } }')
+        (module / "main.vo4").write_text(library_source, encoding="utf-8")
+        bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
+        native_library = bundle / ("lib.dll" if os.name == "nt" else
+                                   "liblib.dylib" if sys.platform == "darwin" else "liblib.so")
+        run(sys.executable, Path(__file__).resolve(), "--consumer", native_library)
+        print("PASS nested native C structs")
+
+
+def consumer(path):
+    library = ctypes.CDLL(str(path))
+    prefix = "vo4_p3_lib_"
+    create = getattr(library, prefix + "context_create")
+    destroy = getattr(library, prefix + "context_destroy")
+    run = getattr(library, prefix + "run")
+    run_value = getattr(library, prefix + "run_value")
+    count = getattr(library, prefix + "count")
+    create.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    destroy.argtypes = [ctypes.c_void_p]
+    run.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+    run_value.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+    count.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+    control, fatal = ctypes.c_void_p(), ctypes.c_void_p()
+    if create(ctypes.byref(control)) or create(ctypes.byref(fatal)):
+        raise RuntimeError("library context creation failed")
+    result = ctypes.c_int64(123)
+    if run(fatal, ctypes.byref(result)) != 7 or result.value != 123:
+        raise RuntimeError("invalid nested char4 did not report VO4_FATAL")
+    released = ctypes.c_int64()
+    if count(control, ctypes.byref(released)) or released.value != 1:
+        raise RuntimeError("nested char4 fatal cleanup did not release its owner")
+    if destroy(fatal) or create(ctypes.byref(fatal)):
+        raise RuntimeError("library fatal context recreation failed")
+    result.value = 123
+    if run_value(fatal, ctypes.byref(result)) != 7 or result.value != 123:
+        raise RuntimeError("invalid by-value nested char4 did not report VO4_FATAL")
+    if count(control, ctypes.byref(released)) or released.value != 2:
+        raise RuntimeError("by-value nested char4 fatal cleanup did not release its owner exactly once")
+    if destroy(fatal) or destroy(control):
+        raise RuntimeError("library context destruction failed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--consumer":
+        consumer(Path(sys.argv[2]))
+    else:
+        main()

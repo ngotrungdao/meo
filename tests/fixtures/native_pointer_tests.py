@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 
 from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
@@ -20,14 +21,16 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "native_pointer_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="native-pointer-tests-") as directory:
         root = Path(directory)
-        source, output, exe = root / "program.vo4", root / "program.c", root / "program.exe"
+        suffix = ".exe" if os.name == "nt" else ""
+        source, output, exe = root / "program.vo4", root / "program.c", root / ("program" + suffix)
         header, provider = root / "api.h", root / "api.c"
-        obj, archive, dll = root / "api.o", root / "api.a", root / "api.dll"
-        probe, nul_probe = root / "allocation.exe", root / "nul-probe.exe"
+        obj, archive = root / "api.o", root / "api.a"
+        shared = root / ("api.dll" if os.name == "nt" else
+                         "api.dylib" if sys.platform == "darwin" else "api.so")
+        probe, nul_probe = root / ("allocation" + suffix), root / ("nul-probe" + suffix)
 
         def require_cc(arguments):
             status, text = run_command([cc, *arguments], root)
@@ -39,17 +42,31 @@ def main():
         provider.write_text(data["provider"], encoding="utf-8")
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
+            require_cc(["-DVO4_TEST_DLL", "-shared", "-o", shared, provider])
+            libraries = (archive, shared)
+            probe_library = archive
+        elif sys.platform == "darwin":
+            require_cc(["-dynamiclib", "-install_name", shared.resolve(), "-o", shared, provider])
+            libraries = (shared,)
+            probe_library = shared
         else:
             require_cc(["-c", "-o", obj, provider])
-            status, text = run_command([ar, "rcs", archive, obj], root)
+            status, text = run_command([find_archiver(cc), "rcs", archive, obj], root)
             if status:
                 raise RuntimeError(f"Native pointer archive failed: {text}")
-        require_cc(["-DVO4_TEST_DLL", "-shared", "-o", dll, provider])
-        for library in (archive, dll):
+            require_cc(["-shared", "-o", shared, provider])
+            libraries = (archive, shared)
+            probe_library = archive
+        for library in libraries:
             status, text = run_command([compiler, "--c-header", header, "--native-lib", library, source], root)
             if status:
                 raise RuntimeError(f"Pointer executable failed to build: {text}")
-            status, text = run_command([exe], root)
+            env = None
+            if sys.platform.startswith("linux") and library == shared:
+                env = os.environ.copy()
+                env["LD_LIBRARY_PATH"] = os.pathsep.join(
+                    filter(None, (str(root), env.get("LD_LIBRARY_PATH"))))
+            status, text = run_command([exe], root, env)
             if status or text != data["expected"]:
                 raise RuntimeError(f"Pointer executable returned unexpected output: {text}")
 
@@ -57,11 +74,11 @@ def main():
         if status:
             raise RuntimeError(f"Pointer C emission failed: {text}")
         if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
+            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", probe_library], root,
                                      include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
         else:
             require_cc(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                         FIXTURES / "allocation_probe.c", archive])
+                         FIXTURES / "allocation_probe.c", probe_library])
         status, text = run_command([probe], root)
         if status or text != data["expected"]:
             raise RuntimeError(f"Pointer allocation probe failed: {text}")
@@ -75,10 +92,10 @@ def main():
             raise RuntimeError("Pointer allocation failure sweep exceeded its limit")
 
         if os.name == "nt":
-            build_windows_executable(compiler, nul_probe, [FIXTURES / "native_cstring_probe.c", archive], root,
+            build_windows_executable(compiler, nul_probe, [FIXTURES / "native_cstring_probe.c", probe_library], root,
                                      include_dirs=[root])
         else:
-            require_cc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", archive])
+            require_cc(["-I", root, "-o", nul_probe, FIXTURES / "native_cstring_probe.c", probe_library])
         status, text = run_command([nul_probe], root)
         if status != 1 or text != "VO4 C string contains NUL":
             raise RuntimeError(f"Embedded NUL was not rejected with cleanup: {text}")

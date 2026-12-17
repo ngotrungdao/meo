@@ -130,8 +130,8 @@ Type parser_type(Parser *p) {
         type = p->generic_signature_probe && name.generic_type ? INTEGER : intern_struct(name)->type;
     }
     if (take(p, "?")) {
-        if (type == NATIVE_PTR)
-            fail("NativePtr is already nullable");
+        if (is_native_pointer(type))
+            fail("%s is already nullable", type_name(type));
         type = nullable_type(type);
         if (!type)
             fail("only value types can be marked nullable");
@@ -176,7 +176,7 @@ Token parser_object_type(Parser *p, int *list_type) {
         } else {
             key = parser_type(p);
         }
-        if (key == NATIVE_PTR)
+        if (is_native_pointer(key))
             fail("native pointers cannot be stored in collections");
         require(p, ">");
         *list_type = intern_map_type(declaration, key, VOID, referent, (Token){0});
@@ -206,7 +206,7 @@ Token parser_object_type(Parser *p, int *list_type) {
         } else {
             value = parser_type(p);
         }
-        if (key == NATIVE_PTR || value == NATIVE_PTR)
+        if (is_native_pointer(key) || is_native_pointer(value))
             fail("native pointers cannot be stored in collections");
         require(p, ">");
         if (value == VOID)
@@ -237,7 +237,7 @@ Token parser_object_type(Parser *p, int *list_type) {
         element = parser_collection_referent(p);
     } else {
         Type value_type = parser_type(p);
-        if (value_type == NATIVE_PTR)
+        if (is_native_pointer(value_type))
             fail("native pointers cannot be stored in collections");
         if (value_type == VOID)
             fail("list elements cannot have type void");
@@ -361,7 +361,7 @@ TypeArgument *parser_type_list(Parser *p) {
             locate(name);
             fail("generic type arguments must be value or object types");
         }
-        if (argument->type == NATIVE_PTR)
+        if (is_native_pointer(argument->type))
             fail("native pointers cannot be used as generic type arguments");
         *tail = argument;
         tail = &argument->next;

@@ -164,8 +164,14 @@ void validate_functions(int require_main) {
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
                 if (parameter->native_pointer) {
                     StructType *structure = struct_for_type(parameter->type);
-                    if (!structure || !structure->native_struct)
+                    if (structure && !structure->native_struct)
                         fail("C pointer parameter '%s' requires a C struct type", parameter->name);
+                    if (!structure &&
+                        !is_integer_type(parameter->type) && parameter->type != FLOAT &&
+                        parameter->type != FLOAT32 && parameter->type != CHAR4 &&
+                        parameter->type != BOOL &&
+                        !(parameter->type >= C_INT && parameter->type <= C_UINTMAX_T))
+                        fail("C pointer parameter '%s' requires a C struct or supported scalar type", parameter->name);
                 } else {
                     StructType *structure = struct_for_type(parameter->type);
                     if (structure && !structure->native_struct)

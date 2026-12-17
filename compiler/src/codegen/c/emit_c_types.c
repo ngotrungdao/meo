@@ -12,7 +12,7 @@ static const char *const c_types[] = {
     "VoWeakControl *", "VoObject *", "void *", "const char *", "void *", "const void *",
     "int", "size_t", "long", "unsigned long", "ptrdiff_t", "intptr_t", "uintptr_t",
     "char", "signed char", "unsigned char", "short", "unsigned short", "unsigned int",
-    "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *"
+    "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *", "const void *"
 };
 
 static uint32_t character_literal_value(const char *text) {

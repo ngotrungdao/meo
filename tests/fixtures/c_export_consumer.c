@@ -26,7 +26,7 @@ typedef int32_t (*Destroy)(VoLibraryContext *);
 typedef int32_t (*Binary)(VoLibraryContext *, int64_t, int64_t, int64_t *);
 typedef int32_t (*Next)(VoLibraryContext *, int64_t *);
 typedef int32_t (*Clear)(VoLibraryContext *);
-typedef int32_t (*Invert)(VoLibraryContext *, uint8_t, uint8_t *);
+typedef int32_t (*Invert)(VoLibraryContext *, _Bool, _Bool *);
 
 #define LOAD(type, variable, name) \
     type variable = (type)load_symbol(library, name); \
@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
     LOAD(Invert, invert, "vo4_p7_exports_invert")
     VoLibraryContext *first = NULL, *second = NULL;
     int64_t result = -1;
-    uint8_t flag = 9;
+    _Bool flag = 0;
     if (create(NULL) != 1 || create(&first) || create(&second))
         return 3;
     if (add(first, 19, 23, &result) || result != 42 ||
@@ -66,7 +66,10 @@ int main(int argc, char **argv) {
         next(first, &result) || result != 1)
         return 5;
     if (invert(first, 1, &flag) || flag != 0 ||
-        invert(first, 2, &flag) != 1 || flag != 0)
+        invert(first, 0, &flag) || flag != 1 ||
+        invert(first, 2, &flag) || flag != 0 ||
+        invert(NULL, 0, &flag) != 1 || flag != 0 ||
+        invert(first, 0, NULL) != 1)
         return 6;
     result = 123;
     if (throw_error(first, &result) != 6 || result != 123 ||

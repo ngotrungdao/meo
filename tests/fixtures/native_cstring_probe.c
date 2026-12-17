@@ -1,5 +1,12 @@
 #include <stdlib.h>
+
+#if defined(_WIN32)
 #include <windows.h>
+#define probe_exit ExitProcess
+#else
+#include <unistd.h>
+#define probe_exit _exit
+#endif
 
 static unsigned live;
 
@@ -18,7 +25,7 @@ static void tracked_free(void *pointer) {
 
 static void check_cleanup(void) {
     if (live)
-        ExitProcess(98);
+        probe_exit(98);
 }
 
 #define malloc tracked_malloc

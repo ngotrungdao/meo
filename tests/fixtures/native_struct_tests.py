@@ -170,12 +170,14 @@ void main() {
             archive.write_bytes(b"!<arch>\n" + ar_member("/", index) +
                                 ar_member("provider.o/", members[0][0]) +
                                 ar_member("bridge.o/", members[1][0]))
+        elif sys.platform == "darwin":
+            archive = root / "provider.dylib"
+            run(provider_cc, "-dynamiclib", "-install_name", archive, "-o", archive, obj, bridge_obj)
         else:
             archiver = [shutil.which("ar"), "rcs"]
             if not archiver[0]:
                 raise RuntimeError("ar is required for native struct executable tests")
             run(*archiver, archive, obj, bridge_obj)
-        library_archive = archive
         run(compiler, "--c-header", header, "--native-lib", archive, source)
         if run(executable).strip() != expected:
             raise RuntimeError("native struct source build produced the wrong result")
@@ -184,14 +186,23 @@ void main() {
             module = package / "src" / name
             module.mkdir(parents=True)
             shutil.copyfile(header, package / "api.h")
-            shutil.copyfile(archive if kind == "application" else library_archive, package / "provider.a")
+            native_library = package / ("provider.dylib" if sys.platform == "darwin" else "provider.a")
+            if sys.platform == "darwin":
+                # The absolute install name lets both the application and ctypes
+                # load the provider without a dyld environment override.
+                run(provider_cc, "-dynamiclib", "-install_name", native_library,
+                    "-o", native_library, obj, bridge_obj)
+            else:
+                shutil.copyfile(archive, native_library)
             (package / "vo4.toml").write_text(
                 f"[package]\nname = '{name}'\nkind = '{kind}'\n"
-                "[native]\nheaders = ['api.h']\nlibraries = ['provider.a']\n", encoding="utf-8")
+                f"[native]\nheaders = ['api.h']\nlibraries = ['{native_library.name}']\n", encoding="utf-8")
             if kind == "application":
-                program = ("module app; import builtin.process as process;\n" +
-                           source.read_text(encoding="utf-8").replace(
-                               "void main() {", "void main() { print(process.argumentCount());", 1))
+                program = "module app;\n" + source.read_text(encoding="utf-8")
+                if sys.platform != "darwin":
+                    program = ("module app; import builtin.process as process;\n" +
+                               source.read_text(encoding="utf-8").replace(
+                                   "void main() {", "void main() { print(process.argumentCount());", 1))
             else:
                 program = ("module lib; " + DECLARATIONS +
                            'export "C" int64 value() { CPoint v_point = CPoint(40, 0); '
@@ -200,13 +211,15 @@ void main() {
             run(compiler, "build", cwd=package)
             if kind == "application":
                 app = package / "build" / ("app.exe" if os.name == "nt" else "app")
-                if run(app).strip() != "0\n" + expected:
+                package_expected = expected if sys.platform == "darwin" else "0\n" + expected
+                if run(app).strip() != package_expected:
                     raise RuntimeError("native struct application package produced the wrong result")
             else:
                 bundles = list((package / "build").glob("*.vo4lib"))
                 if len(bundles) != 1:
                     raise RuntimeError("native struct library bundle was not created")
-                library = bundles[0] / ("lib.dll" if os.name == "nt" else "liblib.so")
+                library = bundles[0] / ("lib.dll" if os.name == "nt" else
+                                        "liblib.dylib" if sys.platform == "darwin" else "liblib.so")
                 check = """\
 import ctypes, sys
 lib = ctypes.CDLL(sys.argv[1])
@@ -270,12 +283,12 @@ if lib.vo4_p3_lib_context_destroy(context): sys.exit(3)
              "portable C identifier"),
             ('struct Point { int64 v_x; } extern "C" void f(c_in Point v_point); void main() {}',
              "requires a C struct type"),
-            ('extern "C" struct CPoint { c_int v_x as "x"; } '
-             'extern "C" CPoint point_make(); void main() {}',
-             "external result type must be"),
-            ('extern "C" struct CPoint { c_int v_x as "x"; } '
-             'extern "C" void point_value(CPoint v_point); void main() {}',
-             "external parameter type must be"),
+            ('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
+             'export "C" CPoint point_make() { return CPoint(1, 2); } void main() {}',
+             "C export result must be"),
+            ('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
+             'export "C" void point_value(CPoint v_point) {} void main() {}',
+             "C export parameters must be"),
         ):
             source.write_text(program, encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", header, source, generated,

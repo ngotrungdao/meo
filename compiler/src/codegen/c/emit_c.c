@@ -51,6 +51,10 @@ static int library_buffer_parameter(Binding *parameter) {
     return parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER;
 }
 
+static const char *library_scalar_type(Type type, int header) {
+    return type == BOOL ? (header ? "vo4_bool" : "_Bool") : emit_c_type(type);
+}
+
 static const char *library_prefix(void) {
     const unsigned char *name = (const unsigned char *)(entry_module ? entry_module->name : "");
     const char *encoded = "";
@@ -63,6 +67,13 @@ static const char *library_prefix(void) {
             encoded = emit_c_format("%s_%02x", encoded, (unsigned)*p);
     }
     return emit_c_format("vo4_p%zu_%s_", length, encoded);
+}
+
+static const char *native_struct_field_type(Binding *field) {
+    StructType *nested = struct_for_type(field->native_field_type);
+    if (nested && nested->native_struct)
+        return emit_c_format("struct %s", nested->name.text);
+    return field->native_field_type == BOOL ? "_Bool" : emit_c_type(field->native_field_type);
 }
 
 static void emit_library_exports(FILE *output, FILE *header) {
@@ -98,11 +109,11 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 }
         }
         fputs("#include <stdint.h>\n#include <stddef.h>\n"
-              "#if defined(VO4_ABI_VERSION_MAJOR) && VO4_ABI_VERSION_MAJOR != 1\n"
+              "#if defined(VO4_ABI_VERSION_MAJOR) && VO4_ABI_VERSION_MAJOR != 2\n"
               "#error Incompatible Vo4 C ABI headers\n"
               "#endif\n"
               "#ifndef VO4_ABI_VERSION_MAJOR\n"
-              "#define VO4_ABI_VERSION_MAJOR 1\n"
+              "#define VO4_ABI_VERSION_MAJOR 2\n"
               "#endif\n"
               "#ifndef VO4_C_ABI_COMPAT_DEFINED\n"
               "#define VO4_C_ABI_COMPAT_DEFINED\n"
@@ -114,13 +125,18 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "#define VO4_C_ABI_TYPES_DEFINED\n"
               "typedef struct VoLibraryContext vo4_context;\n"
               "typedef int32_t vo4_status;\n"
+              "#ifdef __cplusplus\n"
+              "typedef bool vo4_bool;\n"
+              "#else\n"
+              "typedef _Bool vo4_bool;\n"
+              "#endif\n"
               "typedef struct { unsigned char *data; size_t length; } vo4_buffer;\n"
               "typedef struct { const char *name, *path; int32_t line; } vo4_error;\n"
               "enum { VO4_OK, VO4_INVALID_ARGUMENT, VO4_BUSY, VO4_REENTRANT,\n"
               "       VO4_FAILED, VO4_PLATFORM_ERROR, VO4_EXCEPTION, VO4_FATAL, VO4_BUFFER_TOO_SMALL };\n"
               "#endif\n"
               "#ifdef __cplusplus\nextern \"C\" {\n#endif\n", header);
-        fprintf(header, "#define %sABI_VERSION UINT32_C(0x00010000)\n"
+        fprintf(header, "#define %sABI_VERSION UINT32_C(0x00020000)\n"
                         "uint32_t %sabi_version(void);\n"
                         "vo4_status %scontext_create(vo4_context **result);\n"
                         "vo4_status %scontext_destroy(vo4_context *context);\n"
@@ -140,9 +156,9 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 else if (parameter->type == TEXT)
                     fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
                 else
-                    fprintf(header, ", %s argument_%u", emit_c_type(parameter->type), index);
+                    fprintf(header, ", %s argument_%u", library_scalar_type(parameter->type, 1), index);
             if (function->type != VOID)
-                fprintf(header, ", %s *result", function->type == TEXT ? "vo4_buffer" : emit_c_type(function->type));
+                fprintf(header, ", %s *result", function->type == TEXT ? "vo4_buffer" : library_scalar_type(function->type, 1));
             fputs(");\n", header);
         }
         fputs("#ifdef __cplusplus\n}\n#endif\n", header);
@@ -156,7 +172,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "#define VO4_LIBRARY_EXPORT __attribute__((visibility(\"default\")))\n"
           "#endif\n", output);
     fprintf(output, "VO4_LIBRARY_EXPORT uint32_t %sabi_version(void) {\n"
-          "    return UINT32_C(0x00010000);\n"
+          "    return UINT32_C(0x00020000);\n"
           "}\n"
           "VO4_LIBRARY_EXPORT int32_t %scontext_create(VoLibraryContext **result) {\n"
           "    return vo_library_context_create(result);\n"
@@ -186,9 +202,9 @@ static void emit_library_exports(FILE *output, FILE *header) {
             else if (parameter->type == TEXT)
                 fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
             else
-                fprintf(output, ", %s argument_%u", emit_c_type(parameter->type), index);
+                fprintf(output, ", %s argument_%u", library_scalar_type(parameter->type, 0), index);
         if (function->type != VOID)
-            fprintf(output, ", %s *result", function->type == TEXT ? "VoLibraryBuffer" : emit_c_type(function->type));
+            fprintf(output, ", %s *result", function->type == TEXT ? "VoLibraryBuffer" : library_scalar_type(function->type, 0));
         fputs(") {\n", output);
         if (function->type != VOID)
             fputs("    if (!result) return VO4_LIBRARY_INVALID_ARGUMENT;\n", output);
@@ -205,9 +221,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                     if (library_buffer_parameter(previous))
                         fprintf(output, "    if (argument_%u_result == argument_%u_result) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
                                 index, previous_index);
-            } else if (parameter->type == BOOL)
-                fprintf(output, "    if (argument_%u > 1) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
-            else if (parameter->type == CHAR4)
+            } else if (parameter->type == CHAR4)
             fprintf(output, "    if (!vo_char4_valid(argument_%u)) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
             else if (parameter->type == TEXT)
                 fprintf(output, "    if (!argument_%u && argument_%u_length) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
@@ -345,8 +359,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             const char *tag = structure->name.text;
             fprintf(external_declarations, "struct __vo4_shadow_%s {\n", tag);
             for (Binding *field = structure->fields; field; field = field->next)
-                fprintf(external_declarations, "    %s %s;\n",
-                        field->native_field_type == BOOL ? "_Bool" : emit_c_type(field->native_field_type),
+                fprintf(external_declarations, "    %s %s;\n", native_struct_field_type(field),
                         field->native_field_name);
             fprintf(external_declarations,
                     "};\nstruct __vo4_align_native_%s { char c; struct %s value; };\n"
@@ -365,14 +378,13 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
                         "typedef char __vo4_type_%s_%u[__builtin_types_compatible_p("
                         "__typeof__(((struct %s *)0)->%s), %s) ? 1 : -1];\n",
                         tag, index, tag, field->native_field_name,
-                        field->native_field_type == BOOL ? "_Bool" :
-                        emit_c_type(field->native_field_type));
+                        native_struct_field_type(field));
             }
             fprintf(external_declarations, "static void __vo4_fields_%s(void) {\n", tag);
             index = 0;
             for (Binding *field = structure->fields; field; field = field->next, ++index)
                 fprintf(external_declarations, "    %s *p%u = &((struct %s *)0)->%s; (void)p%u;\n",
-                        field->native_field_type == BOOL ? "_Bool" : emit_c_type(field->native_field_type),
+                        native_struct_field_type(field),
                         index, tag, field->native_field_name, index);
             fputs("}\n", external_declarations);
         }

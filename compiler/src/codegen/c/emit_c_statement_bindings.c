@@ -99,9 +99,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    VoOwner %s;\n    VoNativeResource *%s = vo_native_resource_new(&%s, %s);\n",
                 owner, resource, owner, emit_c_function_name(closer));
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        const char *arguments = emit_c_lowering_arguments(ctx, factory->arguments, opener, "");
+        NativeBorrow *borrows = NULL;
+        const char *arguments = emit_c_lowering_native_arguments(ctx, factory->arguments, opener, "", &borrows);
         fprintf(ctx->output, "    %s->handle = %s(%s);\n", resource, emit_c_function_name(opener), arguments);
-        emit_c_validate_native_borrows(ctx, factory->arguments, opener);
+        emit_c_validate_native_borrows(ctx, factory->arguments, opener, borrows);
         emit_c_lowering_cleanup_to(ctx, boundary);
         bind(name, OBJECT);
         locals->list_type = LIST_NATIVE_RESOURCE;

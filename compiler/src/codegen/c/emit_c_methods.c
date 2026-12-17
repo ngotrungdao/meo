@@ -203,6 +203,31 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
         }
     }
     Type receiver_type = hint(e->left);
+    if (is_native_pointer(receiver_type)) {
+        if (e->type_arguments || e->weak_access || !equal(e->token.text, "copyUtf8Z"))
+            fail("%s supports only copyUtf8Z()", type_name(receiver_type));
+        if (!e->unsafe_context)
+            fail("%s.copyUtf8Z requires an unsafe block", type_name(receiver_type));
+        if (!e->arguments || e->arguments->next || e->arguments->argument_label)
+            fail("%s.copyUtf8Z expects one positional bound", type_name(receiver_type));
+        Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
+        Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
+        const char *result = emit_c_format("vo_native_string_result_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_pointer_copy_utf8z(%s, %s);\n",
+                result, pointer.code, bound.code);
+        Token module_name = e->token;
+        module_name.text = "native";
+        Module *module = module_builtin(module_name);
+        Token error_name = {NAME, "NativeStringError", 0, NULL, NULL, module};
+        StructType *error = find_struct(error_name);
+        if (!error || !error->exception_type)
+            fail("missing built-in NativeStringError type");
+        fprintf(ctx->output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
+                result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+                result, result, emit_c_quoted_source_path(e->token.path), e->token.line);
+        ctx->this_live = 0;
+        return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
+    }
     if (receiver_type == TEXT) {
         if (e->type_arguments)
             fail("method '%s' is not generic", e->token.text);

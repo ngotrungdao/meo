@@ -235,7 +235,7 @@ void parser_class_body(Parser *p, Class *class_type) {
         field->protected_member = protected_member;
         if (field->type == VOID)
             fail("field cannot have type void");
-        if (field->type == NATIVE_PTR)
+        if (is_native_pointer(field->type))
             fail("native pointers cannot be stored in class fields");
         require(p, ";");
         for (Binding *previous = field->static_member ? class_type->static_fields : class_type->fields;

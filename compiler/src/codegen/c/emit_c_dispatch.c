@@ -63,8 +63,11 @@ static void named_signature(FILE *output, Function *function, const char *name) 
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
         if (parameter->native_pointer) {
             StructType *structure = struct_for_type(parameter->type);
-            fprintf(output, "%sstruct %s *%s%s", parameter->native_pointer == 1 ? "const " : "",
-                    structure->name.text, emit_c_parameter_name(parameter), parameter->next ? ", " : "");
+            const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+                               parameter->type == BOOL ? "_Bool" :
+                               emit_c_type(parameter->type);
+            fprintf(output, "%s%s *%s%s", parameter->native_pointer == 1 ? "const " : "",
+                    type, emit_c_parameter_name(parameter), parameter->next ? ", " : "");
             continue;
         }
         StructType *native_struct = function->external ? struct_for_type(parameter->type) : NULL;

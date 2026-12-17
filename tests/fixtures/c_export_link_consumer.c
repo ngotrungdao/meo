@@ -6,6 +6,10 @@
 #include <string.h>
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(_Generic(&vo4_p7_exports_invert,
+                        vo4_status (*)(vo4_context *, _Bool, _Bool *): 1,
+                        default: 0),
+               "bool export must use _Bool parameter and result pointer");
 _Static_assert(_Generic(&vo4_p7_exports_echo_char4,
                         vo4_status (*)(vo4_context *, uint32_t, uint32_t *): 1,
                         default: 0),
@@ -26,7 +30,7 @@ _Static_assert(_Generic(&vo4_p7_exports_char4_calls,
 int main(void) {
     vo4_context *context = 0;
     int64_t value = 0;
-    uint8_t flag = 0;
+    vo4_bool flag = 0;
     vo4_buffer text = {0};
     vo4_buffer bytes = {0}, second_bytes = {0};
     vo4_error error = {0};
@@ -35,10 +39,15 @@ int main(void) {
     const unsigned char embedded[] = {'a', 0, 'b'};
     const unsigned char unicode[] = {0xf0, 0x9f, 0x8c, 0x8d};
     uint32_t version = vo4_p7_exports_abi_version();
-    if (!vo4_abi_compatible(version, vo4_p7_exports_ABI_VERSION) ||
+    if (version != UINT32_C(0x00020000) ||
+        vo4_p7_exports_ABI_VERSION != UINT32_C(0x00020000) ||
+        !vo4_abi_compatible(version, vo4_p7_exports_ABI_VERSION) ||
+        !vo4_abi_compatible(UINT32_C(0x00020002), UINT32_C(0x00020001)) ||
+        vo4_abi_compatible(UINT32_C(0x00020000), UINT32_C(0x00020001)) ||
         !vo4_abi_compatible(UINT32_C(0x00010002), UINT32_C(0x00010001)) ||
         vo4_abi_compatible(UINT32_C(0x00010000), UINT32_C(0x00010001)) ||
-        vo4_abi_compatible(UINT32_C(0x00020000), UINT32_C(0x00010000)))
+        vo4_abi_compatible(version, UINT32_C(0x00010000)) ||
+        vo4_abi_compatible(UINT32_C(0x00010000), vo4_p7_exports_ABI_VERSION))
         return 2;
     if (vo4_p7_exports_context_create(&context) != VO4_OK) return 1;
     {
@@ -95,6 +104,9 @@ int main(void) {
     if (vo4_p7_exports_context_create(&context) != VO4_OK ||
         vo4_p7_exports_add(context, 19, 23, &value) != VO4_OK || value != 42 ||
         vo4_p7_exports_invert(context, 0, &flag) != VO4_OK || flag != 1 ||
+        vo4_p7_exports_invert(context, 2, &flag) != VO4_OK || flag != 0 ||
+        vo4_p7_exports_invert(context, 0, NULL) != VO4_INVALID_ARGUMENT ||
+        vo4_p7_exports_invert(NULL, 0, &flag) != VO4_INVALID_ARGUMENT || flag != 0 ||
         vo4_p7_exports_greet(context, (const unsigned char *)"Vo4", 3, &text) != VO4_OK ||
         text.length != 11 || memcmp(text.data, "Hello, Vo4!", 11) ||
         vo4_p7_exports_buffer_release(&text) != VO4_OK || text.data || text.length ||

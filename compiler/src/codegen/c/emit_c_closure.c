@@ -164,7 +164,7 @@ static Binding *closure_captures(Function *lambda) {
         if (local->type == EMBEDDED)
             fail("closure cannot capture embedded object '%s'; capture a weak reference",
                  local->name);
-        if (local->type == NATIVE_PTR)
+        if (is_native_pointer(local->type))
             fail("closure cannot capture native pointer '%s'", local->name);
         Binding *capture = allocate(sizeof(*capture));
         *capture = *local;

@@ -77,7 +77,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
             const char *present = value.present;
             if (value.type == WEAK || value.type == EMBEDDED)
                 present = emit_c_format("(%s != NULL)", emit_c_lowering_target_code(value));
-            if (value.type == NATIVE_PTR)
+            if (is_native_pointer(value.type))
                 present = emit_c_format("(%s != NULL)", value.code);
             if (!present)
                 fail("null comparison requires a nullable value");
@@ -106,7 +106,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         }
         if (emit_c_lowering_nullable(left) || left.type == VOID || left.type == WEAK || left.type == EMBEDDED ||
             left.type == TEXT || structure ||
-            (left.type == NATIVE_PTR && !equal(text, "==") && !equal(text, "!=")) ||
+            (is_native_pointer(left.type) && !equal(text, "==") && !equal(text, "!=")) ||
             ((left.type == BOOL || left.type == CHAR4) &&
              (*text == '<' || *text == '>')))
             fail("operator '%s' cannot compare %s", text, type_name(left.type));

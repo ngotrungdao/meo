@@ -96,6 +96,8 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
         const char *code = emit_c_format("(%s).%s", parent.code, emit_c_field_name(field));
         if (field->native_field_type >= C_INT && field->native_field_type <= C_UINTMAX_T)
             code = emit_c_native_field_read(field->native_field_type, code);
+        else if (field->native_field_type == CSTRING)
+            code = emit_c_format("(const void *)(%s)", code);
         return emit_c_lowering_read_storage(ctx, field->type, code);
     }
     if (!e->weak_access) {

@@ -66,12 +66,25 @@ void parser_native_struct(Parser *p) {
         if (native_type != INVALID) {
             field->native_field_type = native_type;
             field->type = native_unsigned_integer_type(native_type) ? TYPE_UINT64 : INTEGER;
+        } else if (take(p, "cstring")) {
+            /* Unlike a cstring parameter, a field is a borrowed pointer value. */
+            field->native_field_type = CSTRING;
+            field->type = NATIVE_CONST_PTR;
         } else {
             Type type = type_of(p->token.text);
-            if (!is_integer_type(type) && type != CHAR4 && type != BOOL && type != FLOAT && type != FLOAT32)
-                fail("C struct fields must be a C integer alias, fixed-width integer, char4, bool, float32, or float64");
-            field->type = field->native_field_type = type;
-            advance(p);
+            StructType *nested = p->token.kind == NAME ? find_struct(p->token) : NULL;
+            if (nested) {
+                if (!nested->defined || !nested->native_struct)
+                    fail("nested C struct fields require an already-defined C struct type");
+                field->type = field->native_field_type = nested->type;
+                advance(p);
+            } else if (is_integer_type(type) || type == CHAR4 || type == BOOL ||
+                       type == FLOAT || type == FLOAT32 || is_native_pointer(type)) {
+                field->type = field->native_field_type = type;
+                advance(p);
+            } else {
+                fail("C struct fields must be a supported scalar, pointer, or already-defined native C struct type");
+            }
         }
         if (equal(p->token.text, "?"))
             fail("C struct fields cannot be nullable");
@@ -139,7 +152,7 @@ static Type parse_external_type(Parser *p, int result) {
         require(p, "nativebuffer");
         return NATIVE_CONST_BUFFER_ARG;
     }
-    if (!result && equal(p->token.text, "cstring")) {
+    if (equal(p->token.text, "cstring")) {
         advance(p);
         return CSTRING;
     }
@@ -157,11 +170,11 @@ static Type parse_external_type(Parser *p, int result) {
             fail("external C struct types cannot be nullable");
         return named;
     }
-    if (!is_integer_type(type) && type != CHAR4 && type != BOOL && type != FLOAT && type != FLOAT32 && type != NATIVE_PTR &&
+    if (!is_integer_type(type) && type != CHAR4 && type != BOOL && type != FLOAT && type != FLOAT32 && !is_native_pointer(type) &&
         !(result && type == VOID))
         fail("external %s type must be %s", result ? "result" : "parameter",
-             result ? "a fixed-width integer, char4, bool, float32, float64, NativePtr, C integer alias, or void" :
-                      "a fixed-width integer, char4, bool, float32, float64, NativePtr, C integer alias, cstring, nativebuffer, const nativebuffer, or nativeresource");
+             result ? "a fixed-width integer, char4, bool, float32, float64, NativePtr, NativeConstPtr, C integer alias, cstring, or void" :
+                      "a fixed-width integer, char4, bool, float32, float64, NativePtr, NativeConstPtr, C integer alias, cstring, nativebuffer, const nativebuffer, or nativeresource");
     advance(p);
     if (type == CHAR4 && equal(p->token.text, "?"))
         fail("external char4 types cannot be nullable");
@@ -173,7 +186,8 @@ Function *parser_external(Parser *p) {
     function->external = 1;
     require(p, "\"C\"");
     function->external_result = parse_external_type(p, 1);
-    function->type = function->external_result == C_INT || function->external_result == C_CHAR ||
+    function->type = function->external_result == CSTRING ? NATIVE_CONST_PTR :
+                     function->external_result == C_INT || function->external_result == C_CHAR ||
                      function->external_result == C_SIGNED_CHAR || function->external_result == C_SHORT ||
                      function->external_result == C_LONG_LONG || function->external_result == C_LONG ||
                      function->external_result == C_PTRDIFF_T || function->external_result == C_INTPTR_T ? INTEGER :
@@ -198,8 +212,21 @@ Function *parser_external(Parser *p) {
             else if (take(p, "c_inout"))
                 (*parameter)->native_pointer = 2;
             if ((*parameter)->native_pointer) {
-                Token name = parser_named_type(p);
-                (*parameter)->type = intern_struct(name)->type;
+                Type type = type_of(p->token.text);
+                Type alias = native_struct_integer_alias(p);
+                if (alias != INVALID) {
+                    (*parameter)->type = alias;
+                } else if (is_integer_type(type) || type == FLOAT || type == FLOAT32 || type == CHAR4 || type == BOOL) {
+                    (*parameter)->type = type;
+                    advance(p);
+                } else if (type) {
+                    fail("C pointer parameter requires a C struct or supported scalar type");
+                } else {
+                    Token name = parser_named_type(p);
+                    (*parameter)->type = intern_struct(name)->type;
+                }
+                if (equal(p->token.text, "?"))
+                    fail("C pointer parameter cannot be nullable");
             } else {
                 (*parameter)->type = parse_external_type(p, 0);
             }

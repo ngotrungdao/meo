@@ -141,6 +141,8 @@ Type hint(Expression *e) {
             }
         }
         Type receiver_type = hint(e->left);
+        if (is_native_pointer(receiver_type) && equal(e->token.text, "copyUtf8Z"))
+            return TEXT;
         if (receiver_type == TEXT)
             return base_value_type(string_operation(e->token)->result);
         if (is_integer_type(receiver_type) || receiver_type == CHAR4 || receiver_type == FLOAT || receiver_type == FLOAT32 ||

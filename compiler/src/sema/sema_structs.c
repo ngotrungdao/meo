@@ -59,12 +59,15 @@ void validate_structs(void) {
         for (Binding *field = structure->fields; field; field = field->next) {
             Type type = base_value_type(field->type);
             StructType *field_type = struct_for_type(type);
+            if (structure->native_struct && field_type && !field_type->native_struct)
+                fail("C struct field '%s' must use a native C struct type", field->name);
             if (structure->exception_type && type >= FIRST_STRUCT &&
                 (!field_type || !field_type->enum_type))
                 fail("exception field '%s' must be a primitive, string, or enum value", field->name);
             if (!structure->exception_type && field_type && field_type->exception_type)
                 fail("exception values cannot be stored in fields");
-            if (type < INTEGER || (type > TEXT && type != CHAR4 && type < FIRST_STRUCT))
+            if ((type < INTEGER || (type > TEXT && type != CHAR4 && type < FIRST_STRUCT)) &&
+                !(structure->native_struct && is_native_pointer(type)))
                 fail("struct field '%s' requires a primitive, string, supported nullable, or struct value",
                      field->name);
         }

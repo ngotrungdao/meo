@@ -2,19 +2,54 @@
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 
-/* Arguments have already been checked and lowered. Native struct borrows are
+struct NativeBorrow {
+    Binding *local;
+    Type type;
+    const char *temporary;
+    int mutable;
+    NativeBorrow *next;
+};
+
+static int staged_borrow(Type type) {
+    return type == BOOL || (type >= C_INT && type <= C_UINTMAX_T);
+}
+
+void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, const char *value) {
+    if (!structure || !structure->native_struct)
+        return;
+    for (Binding *field = structure->fields; field; field = field->next) {
+        const char *member = emit_c_format("%s.%s", value, emit_c_field_name(field));
+        StructType *nested = struct_for_type(base_value_type(field->type));
+        if (nested && nested->native_struct)
+            emit_c_validate_native_struct(ctx, nested, member);
+        else if (field->type == CHAR4)
+            fprintf(ctx->output, "    (void)vo_native_char4_result(%s);\n", member);
+        else if (field->native_field_type >= C_INT && field->native_field_type <= C_UINTMAX_T)
+            fprintf(ctx->output, "    (void)%s;\n",
+                    emit_c_native_field_read(field->native_field_type, member));
+    }
+}
+
+/* Arguments have already been checked and lowered. Native borrows are
    restricted to locals, so these refer to the same storage used by the call.
    Check every mutable parameter, even when several parameters alias. */
-void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function) {
-    int needs_check = 0;
-    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-        if (parameter->native_pointer == 2) {
-            StructType *structure = struct_for_type(parameter->type);
-            for (Binding *field = structure->fields; field; field = field->next)
-                if (field->type == CHAR4)
-                    needs_check = 1;
+void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,
+                                    NativeBorrow *borrows) {
+    for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next)
+        if (borrow->mutable) {
+            const char *local = emit_c_name("vo_v_", borrow->local->name);
+            const char *value = borrow->type == BOOL ? emit_c_format("!!%s", borrow->temporary) :
+                                emit_c_native_field_read(borrow->type, borrow->temporary);
+            fprintf(ctx->output, "    %s = %s;\n", local, value);
         }
-    if (!needs_check)
+    int needs_validation = 0;
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->native_pointer == 2 &&
+            (parameter->type == CHAR4 || struct_for_type(parameter->type))) {
+            needs_validation = 1;
+            break;
+        }
+    if (!needs_validation)
         return;
     unsigned count = parameter_count(function);
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
@@ -24,14 +59,15 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
             continue;
         StructType *structure = struct_for_type(parameter->type);
         const char *local = emit_c_name("vo_v_", bound[order].input->token.text);
-        for (Binding *field = structure->fields; field; field = field->next)
-            if (field->type == CHAR4)
-                fprintf(ctx->output, "    (void)vo_native_char4_result(%s.%s);\n",
-                        local, emit_c_field_name(field));
+        if (parameter->type == CHAR4)
+            fprintf(ctx->output, "    (void)vo_native_char4_result(%s);\n", local);
+        if (structure)
+            emit_c_validate_native_struct(ctx, structure, local);
     }
 }
 
-const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, Function *function, const char *arguments) {
+const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
+                                            const char *arguments, NativeBorrow **borrows) {
     unsigned count = parameter_count(function);
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
     const char **values = allocate(count * sizeof(*values));
@@ -41,10 +77,36 @@ const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, F
         Value value;
         if (parameter->native_pointer) {
             Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (!local || local->type != parameter->type || local->exception_value ||
+            Type expected = parameter->type >= C_INT && parameter->type <= C_UINTMAX_T ?
+                            (emit_c_native_field_unsigned(parameter->type) ? TYPE_UINT64 : INTEGER) :
+                            parameter->type;
+            if (!local || local->type != expected || local->exception_value ||
                 equal(local->name, "this"))
-                fail("C struct pointer argument requires a matching non-null local");
-            values[bound[order].index] = emit_c_format("&%s", emit_c_name("vo_v_", local->name));
+                fail("C pointer argument requires a matching non-null local");
+            for (unsigned previous = 0; previous < order; ++previous) {
+                Binding *other = bound[previous].parameter;
+                Expression *other_input = bound[previous].input;
+                if (other->native_pointer && other_input->kind == VARIABLE &&
+                    find_local(other_input->token.text) == local && other->type != parameter->type)
+                    fail("C pointer arguments borrowing the same local require identical native pointee types");
+            }
+            if (staged_borrow(parameter->type)) {
+                NativeBorrow *borrow = *borrows;
+                while (borrow && borrow->local != local)
+                    borrow = borrow->next;
+                if (!borrow) {
+                    borrow = allocate(sizeof(*borrow));
+                    borrow->local = local;
+                    borrow->type = parameter->type;
+                    borrow->temporary = emit_c_format("vo_native_borrow_%d", ++ctx->temporary_id);
+                    borrow->next = *borrows;
+                    *borrows = borrow;
+                }
+                if (parameter->native_pointer == 2)
+                    borrow->mutable = 1;
+                values[bound[order].index] = emit_c_format("&%s", borrow->temporary);
+            } else
+                values[bound[order].index] = emit_c_format("&%s", emit_c_name("vo_v_", local->name));
             continue;
         } else if (parameter->type == CSTRING) {
             Value source = emit_c_lowering_expect(ctx, input, TEXT);
@@ -127,9 +189,23 @@ const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, F
         }
         values[bound[order].index] = value.code;
     }
+    for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
+        const char *local = emit_c_name("vo_v_", borrow->local->name);
+        const char *value = borrow->type == BOOL ? emit_c_format("!!%s", local) :
+                            borrow->type == C_INT ? emit_c_format("vo_native_int_arg(%s)", local) :
+                            emit_c_native_field_write(borrow->type, local, 0);
+        fprintf(ctx->output, "    %s %s = %s;\n",
+                borrow->type == BOOL ? "_Bool" : emit_c_type(borrow->type),
+                borrow->temporary, value);
+    }
     for (unsigned index = 0; index < count; index++)
         arguments = emit_c_format("%s%s%s", arguments, *arguments ? ", " : "", values[index]);
     return arguments;
+}
+
+const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, Function *function, const char *arguments) {
+    NativeBorrow *borrows = NULL;
+    return emit_c_lowering_native_arguments(ctx, argument, function, arguments, &borrows);
 }
 
 const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list, Expression *argument) {

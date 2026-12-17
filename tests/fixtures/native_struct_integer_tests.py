@@ -153,7 +153,7 @@ def main():
         api.write_text(header, encoding="utf-8")
         invalid_fields = [(vo + "?", "cannot be nullable") for vo, _, _, _ in WIDTHS if vo != "int64"]
         invalid_fields += [("c_int?", "cannot be nullable"), ("char4?", "cannot be nullable"),
-                           ("text", "C struct fields must be"), ("NativePtr", "C struct fields must be")]
+                           ("text", "C struct fields must be"), ("NativePtr?", "cannot be nullable")]
         for field, diagnostic in invalid_fields:
             source.write_text(f'extern "C" struct Bad {{ {field} v_bad as "bad"; }} void main() {{}}',
                               encoding="utf-8")
