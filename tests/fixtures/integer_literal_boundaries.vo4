@@ -1,0 +1,18 @@
+struct Minimum {
+    int64 v_value;
+}
+
+T identity<T : value>(T v_value) { return v_value; }
+int64? optional(int64? v_value) { return v_value; }
+
+void main() {
+    int64 v_min = -0009223372036854775808;
+    print(v_min == -9223372036854775808);
+    print((optional(-09223372036854775808) ?? 0) == v_min);
+    print(Minimum(-00009223372036854775808).v_value == v_min);
+    print(identity<int64>(-0009223372036854775808) == v_min);
+    print(-0009223372036854775807 == v_min + 1);
+    print(-000000 == 0);
+    float64 v_float = -0009223372036854775808;
+    print(v_float == -9223372036854775808.0);
+}

@@ -27,7 +27,7 @@ as well as implemented subsets.
 
 ## 5. Values and type system
 
-- Primitive types are `bool` (1 byte), `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`, `float32`, `float64`, and `char4` (a 4-byte Unicode scalar). Use explicit-width names for numeric and character types.
+- The designed primitive set is `bool` (1 byte), `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`, `float32`, `float64`, and `char4` (a 4-byte Unicode scalar). The current implementation subset and integer backing-type support are distinguished in [primitive type names](syntax.md#primitive-type-names).
 - Checked integer arithmetic/conversions by default, including overflow, underflow and division by zero. Explicit wrapping/saturating operations. No undefined behavior or global disable. Same debug/release semantics.
 - Lossless implicit conversions only; lossy explicit. Mixed numeric operands require compatible explicit types; no automatic promotion. Bool is not numeric. Literals contextual; default integer int64, floating literal float64.
 - IEEE floating-point semantics including NaN, infinity, signed zero and subnormals. Explicit checked operations; float-to-int truncation with range/NaN/infinity checks; lossy int-to-float explicit; exact conversion and rounding facilities.

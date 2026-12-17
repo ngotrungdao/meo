@@ -4,6 +4,12 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
+static int is_int64_min_magnitude(const char *text) {
+    while (*text == '0')
+        ++text;
+    return equal(text, "9223372036854775808");
+}
+
 Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     const char *text = e->token.text;
     Value left, right;
@@ -122,7 +128,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         expected = FLOAT;
     if (e->kind == NEGATE && expected != FLOAT && expected != FLOAT32 &&
         e->left->token.kind == NUMBER &&
-        e->left->kind == LITERAL && equal(e->left->token.text, "9223372036854775808"))
+        e->left->kind == LITERAL && is_int64_min_magnitude(e->left->token.text))
         return (Value){"INT64_MIN", INTEGER};
     left = emit_c_lowering_lower(ctx, e->left, expected);
     if (emit_c_lowering_nullable(left) || (left.type != INTEGER && left.type != FLOAT && left.type != FLOAT32))

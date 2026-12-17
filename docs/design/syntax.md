@@ -150,13 +150,25 @@ Simple statements end with a required semicolon (`;`). This includes variable de
 
 ## Primitive type names
 
+The names below are part of the designed type set; they do not all denote
+ordinary types accepted by the current compiler. Currently implemented ordinary
+scalar types are `int64`, `float32`, `float64`, and `bool`, along with the
+built-in `string` type.
+
 - Boolean: `bool` (1 byte)
 - Signed integers: `int8`, `int16`, `int32`, `int64`
 - Unsigned integers: `uint8`, `uint16`, `uint32`, `uint64`
 - Floating point: `float32`, `float64`
 - Character: `char4` (a 4-byte Unicode scalar)
 
-Numeric type suffixes give the width in bits. The suffix in `char4` gives the width in bytes. Use these explicit-width spellings in declarations.
+For the designed numeric types, suffixes give the width in bits; the suffix in
+`char4` gives the width in bytes.
+
+Except for `int64`, the fixed-width integer spellings are not currently
+ordinary value types. Fixed-width integer types are accepted as enum backing
+types, and unsigned fixed-width integer types as flags backing types, subject to
+the rules in [enums and switch](#enums-and-switch) and [flags](#flags).
+`char4` and character literals are designed but not implemented.
 
 ## Literals
 
@@ -164,13 +176,14 @@ Numeric type suffixes give the width in bits. The suffix in `char4` gives the wi
 | --- | --- |
 | Boolean | Lowercase `true` and `false` |
 | Null | Lowercase `null` where the type permits null |
-| Character | Single quotes around exactly one Unicode scalar after escape processing, as in `'a'`, `'ế'`, and `'\n'`. The type is `char4`. |
-| Integer | Decimal digits, as in `0`, `23`, and `1000` |
+| Character (designed, not implemented) | Single quotes around exactly one Unicode scalar after escape processing, as in `'a'`, `'ế'`, and `'\n'`. The type is `char4`. |
+| Integer | Decimal digits, as in `0`, `23`, `1000`, and `00023`; leading ASCII zero digits are accepted |
 | Floating point | Decimal fractions and scientific notation, as in `3.14`, `1.0`, and `1e-3`. A decimal point requires digits on both sides. |
 
-Character escapes are `\n`, `\r`, `\t`, `\\`, and `\'`. A leading minus is a unary operator, as in `-23`.
+The designed character escapes are `\n`, `\r`, `\t`, `\\`, and `\'`; character
+literals are not implemented. A leading minus is a unary operator, as in `-23`.
 
-Numeric literals take their type from context when an expected numeric type is available. A literal outside that type's range is a compile-time error. Without an expected type, integer literals default to `int64` and floating-point literals default to `float64`.
+Numeric literals take their type from context when an expected numeric type is available. A literal outside that type's range is a compile-time error. Integer literals may have leading ASCII zero digits. In particular, the `int64` minimum can be written with a leading-minus unary operator and a magnitude with leading zeros, such as `-0009223372036854775808`. Without an expected type, integer literals default to `int64` and floating-point literals default to `float64`.
 
 Hexadecimal and binary literals, digit separators, and numeric suffixes are deferred.
 

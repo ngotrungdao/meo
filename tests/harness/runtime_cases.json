@@ -1,5 +1,10 @@
 [
     {
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "Name": "integer_literal_boundaries"
+    },
+    {
         "Output":  "true\ntrue\n42\ntrue\n2",
         "Status":  0,
         "Name":  "unsafe_blocks",
