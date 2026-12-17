@@ -1,0 +1,48 @@
+// A failed check faults before main can return to the LED wrapper.
+// The helper reads a live weak reference; it does not observe expiration
+// of its local strong object after function return.
+class Hộp {
+    int64 v_giá_trị;
+    Hộp w_liên_kết;
+}
+
+int64 lỗi() {
+    return 1 : 0;
+}
+
+int64 đọc_và_thoát(Hộp w_gốc) {
+    Hộp s_tạm = new Hộp();
+    s_tạm.w_liên_kết = w_gốc;
+    if (w_gốc != null) {
+        Hộp w_bản_sao = s_tạm.w_liên_kết;
+        return w_bản_sao?.v_giá_trị ?? lỗi();
+    }
+    return 0;
+}
+
+void main() {
+    Hộp w_lần_trước;
+    int64 v_lượt;
+    int64 v_tổng;
+    while (v_lượt < 4) {
+        if (w_lần_trước != null) { print(lỗi()); }
+        w_lần_trước?.v_giá_trị = lỗi();
+        Hộp s_hộp = new Hộp();
+        v_lượt = v_lượt + 1;
+        s_hộp.v_giá_trị = v_lượt;
+        w_lần_trước = s_hộp;
+        if (v_lượt == 1) {
+            Hộp w_bỏ_qua = s_hộp;
+            continue;
+        }
+        v_tổng = v_tổng + đọc_và_thoát(w_lần_trước);
+        if (v_lượt == 3) {
+            Hộp w_điểm_dừng = s_hộp;
+            break;
+        }
+    }
+    if (v_lượt != 3) { print(lỗi()); }
+    if (v_tổng != 5) { print(lỗi()); }
+    if (w_lần_trước != null) { print(lỗi()); }
+    if ((w_lần_trước?.v_giá_trị ?? 42) != 42) { print(lỗi()); }
+}

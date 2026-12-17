@@ -1,0 +1,261 @@
+"""Host checks of generated Vo4 semantics and the actual LED wrapper."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
+from test_support import build_windows_executable
+
+HEADER = """\
+#ifndef VO4_LED_CYW43
+#define PICO_DEFAULT_LED_PIN 25
+#endif
+#define GPIO_OUT 1
+#include <stdint.h>
+void gpio_init(unsigned pin);
+void gpio_put(unsigned pin, int value);
+void gpio_set_dir(unsigned pin, int value);
+void sleep_ms(unsigned ms);
+uint64_t time_us_64(void);
+"""
+CYW_HEADER = """\
+#define CYW43_WL_GPIO_LED_PIN 0
+int cyw43_arch_init(void);
+void cyw43_arch_gpio_put(unsigned pin, int value);
+"""
+STUBS = """\
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+static int led;
+static int initialized;
+static int clock_step;
+void gpio_init(unsigned pin) {
+#ifdef VO4_LED_CYW43
+    abort();
+#else
+    if (pin != 25) abort();
+    initialized = 1;
+#endif
+}
+void gpio_put(unsigned pin, int value) {
+    if (pin != 25 || !initialized) abort();
+    led = value;
+}
+void gpio_set_dir(unsigned pin, int value) {
+    if (pin != 25 || value != 1 || !initialized) abort();
+}
+int cyw43_arch_init(void) {
+    if (initialized) abort();
+    if (getenv("FAIL_CYW43_INIT")) return -1;
+    initialized = 1;
+    return 0;
+}
+void cyw43_arch_gpio_put(unsigned pin, int value) {
+    if (pin != 0 || !initialized) abort();
+    led = value;
+}
+uint64_t time_us_64(void) {
+    if (clock_step == 0) {
+        clock_step = 1;
+        return 5000;
+    }
+    if (clock_step != 2) abort();
+    clock_step = 3;
+    return getenv("FAIL_INTEROP_CLOCK") ? 5000 : 25000;
+}
+void sleep_ms(unsigned ms) {
+    static int count;
+    if (clock_step == 1) {
+        if (ms != 20) abort();
+        clock_step = 2;
+        return;
+    }
+    printf("%u:%d\\n", ms, led);
+    fflush(stdout);
+#ifdef VO4_LED_INTEROP
+    if (++count == 14) exit(90);
+#else
+    if (++count == 12) exit(90);
+#endif
+}
+"""
+START = [(600, 1), (600, 0)] * 3 + [(1500, 0)]
+
+
+class LedFixtureTests(unittest.TestCase):
+    wireless = False
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(prefix="vo4-led-test-")
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.root = Path(cls.temp.name)
+        (cls.root / "pico").mkdir()
+        (cls.root / "pico" / "stdlib.h").write_text(HEADER)
+        (cls.root / "pico" / "cyw43_arch.h").write_text(CYW_HEADER)
+        (cls.root / "stubs.c").write_text(STUBS)
+        cls.compiler = ROOT / "dist" / "vo4c.exe"
+        cls.source = (HERE / "led_selfcheck.vo4").read_text(encoding="utf-8")
+
+    def build(self, source, tag, interop=False):
+        root = self.root
+        program = root / (tag + ".vo4")
+        generated = root / (tag + ".c")
+        shim = root / (tag + "_shim.c")
+        exe = root / (tag + (".exe" if os.name == "nt" else ""))
+        program.write_text(source, encoding="utf-8")
+        header = ["--c-header", str(HERE / "interop_bridge.h")] if interop else []
+        subprocess.run([str(self.compiler), "--emit-c", *header, str(program), str(generated)],
+                       cwd=ROOT, check=True, capture_output=True, timeout=60)
+        regenerated = root / (tag + "_regenerated.c")
+        subprocess.run([str(self.compiler), "--emit-c", *header, str(program), str(regenerated)],
+                       cwd=ROOT, check=True, capture_output=True, timeout=60)
+        self.assertEqual(generated.read_bytes(), regenerated.read_bytes())
+        prelude = f'#include "{(HERE / "interop_bridge.h").as_posix()}"\n' if interop else ""
+        shim.write_text(prelude + '#define VO4_RUNTIME_VALIDATE\n#define main vo4_generated_main\n'
+                        f'#include "{generated.as_posix()}"\n')
+        self.link(exe, shim, interop=interop)
+        return exe
+
+    def link(self, exe, entry, wrapper=True, interop=False):
+        sources = [self.root / "stubs.c", entry]
+        if wrapper:
+            sources.insert(0, HERE / "led_wrapper.c")
+        flags = ["-DVO4_LED_CYW43=1"] if self.wireless else []
+        if interop:
+            sources.append(HERE / "interop_bridge.c")
+            flags.append("-DVO4_LED_INTEROP=1")
+        if os.name == "nt":
+            build_windows_executable(self.compiler, exe, sources, self.root,
+                                     include_dirs=[self.root], extra_flags=flags)
+        else:
+            cc = shutil.which("cc")
+            if not cc:
+                self.skipTest("host C compiler not found")
+            subprocess.run([cc, "-std=c99", *flags, "-I", str(self.root),
+                            "-o", str(exe), *map(str, sources)],
+                           check=True, capture_output=True, timeout=120)
+
+    def run_exe(self, exe, env=None):
+        result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10,
+                                env=env)
+        return result, [tuple(map(int, line.split(":"))) for line in result.stdout.splitlines()]
+
+    def test_positive_and_mutated_semantic_checks(self):
+        result, timing = self.run_exe(self.build(self.source, "positive"))
+        self.assertEqual(result.returncode, 90, result.stderr)
+        self.assertEqual(timing, START + [(120, 1), (180, 0), (120, 1),
+                                          (2000, 0), (120, 1)])
+        # The final startup off interval and extra delay are contiguous.
+        self.assertEqual(timing[5:7], [(600, 0), (1500, 0)])
+        self.assertEqual(sum(ms for ms, _ in timing[5:7]), 2100)
+        mutations = (
+            ("w_lần_trước != null", "w_lần_trước == null"),
+            ("v_lượt != 3", "v_lượt != 4"),
+            ("v_tổng != 5", "v_tổng != 6"),
+            ("if (w_lần_trước != null) { print(lỗi()); }\n    if",
+             "if (w_lần_trước == null) { print(lỗi()); }\n    if"),
+            ("?? 42) != 42", "?? 42) != 43"),
+            ("s_hộp.v_giá_trị = v_lượt", "s_hộp.v_giá_trị = 10"),
+            ("return w_bản_sao?.v_giá_trị ?? lỗi();",
+             "return (w_bản_sao?.v_giá_trị ?? lỗi()) + 1;"),
+        )
+        for index, (old, new) in enumerate(mutations):
+            with self.subTest(mutation=old):
+                self.assertEqual(self.source.count(old), 1 if index != 0 else 2)
+                mutated = self.source.replace(old, new, 1)
+                result, timing = self.run_exe(self.build(mutated, f"negative{index}"))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotEqual(result.returncode, 90, result.stderr)
+                self.assertIn("VO4 integer arithmetic error", result.stderr)
+                self.assertEqual(timing, START)
+
+    def test_vo4_calls_sdk_bridge_and_checks_result(self):
+        source = (HERE / "interop_selfcheck.vo4").read_text(encoding="utf-8")
+        exe = self.build(source, "interop", interop=True)
+        result, timing = self.run_exe(exe)
+        self.assertEqual(result.returncode, 90, result.stderr)
+        self.assertEqual(timing, START + [(120, 1), (180, 0), (120, 1),
+                                          (180, 0), (120, 1), (2000, 0),
+                                          (120, 1)])
+        result, timing = self.run_exe(exe, dict(os.environ, FAIL_INTEROP_CLOCK="1"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotEqual(result.returncode, 90)
+        self.assertIn("VO4 integer arithmetic error", result.stderr)
+        self.assertEqual(timing, START)
+
+    def test_interop_bridge_rejects_out_of_range_delays(self):
+        entry = self.root / "interop_bounds.c"
+        entry.write_text(f'#include "{(HERE / "interop_bridge.h").as_posix()}"\n'
+                         'int main(void) { return vo4_pico_elapsed_us(-1) != -1 || '
+                         'vo4_pico_elapsed_us(0) != -1 || vo4_pico_elapsed_us(101) != -1; }\n')
+        exe = self.root / ("interop_bounds.exe" if os.name == "nt" else "interop_bounds")
+        self.link(exe, entry, wrapper=False, interop=True)
+        result = subprocess.run([str(exe)], capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"")
+
+    def test_actual_vo4_stall_cannot_emit_success_before_full_return(self):
+        # Stall after the real loop but before the final semantic checks.
+        source = self.source.replace("    if (v_lượt != 3)",
+                                     "    while (true) {}\n    if (v_lượt != 3)")
+        self.assertNotEqual(source, self.source)
+        exe = self.build(source, "vo4_stall")
+        with self.assertRaises(subprocess.TimeoutExpired) as raised:
+            subprocess.run([str(exe)], capture_output=True, timeout=1)
+        timing = [tuple(map(int, line.split(b":")))
+                  for line in raised.exception.stdout.splitlines()]
+        self.assertEqual(timing, START)
+
+    def test_nonzero_and_stalled_entry_do_not_emit_success_pattern(self):
+        for tag, body, expected in (
+            ("nonzero", "return 7;", [(1000, 0)] * 5),
+            ("stall", "for (;;) sleep_ms(3333);", [(3333, 0)] * 5),
+        ):
+            entry = self.root / (tag + "_entry.c")
+            entry.write_text('#include "pico/stdlib.h"\n'
+                             f'int vo4_generated_main(void) {{ {body} }}\n')
+            exe = self.root / (tag + (".exe" if os.name == "nt" else ""))
+            self.link(exe, entry)
+            result, timing = self.run_exe(exe)
+            self.assertEqual(result.returncode, 90)
+            self.assertEqual(timing, START + expected)
+
+    def test_heartbeat_is_not_the_selfcheck_pattern(self):
+        exe = self.root / ("heartbeat.exe" if os.name == "nt" else "heartbeat")
+        self.link(exe, HERE / "led" / "heartbeat.c", wrapper=False)
+        result, timing = self.run_exe(exe)
+        self.assertEqual(result.returncode, 90)
+        self.assertEqual(timing, [(1000, 1), (1000, 0)] * 6)
+
+    def test_wireless_init_failure_never_signals_or_runs_entry(self):
+        if not self.wireless:
+            self.skipTest("CYW43-specific")
+        entry = self.root / "must_not_run.c"
+        entry.write_text('#include <stdlib.h>\nint vo4_generated_main(void) { abort(); }\n')
+        env = dict(os.environ, FAIL_CYW43_INIT="1")
+        for name, source, wrapper in (
+            ("failed_selfcheck", entry, True),
+            ("failed_heartbeat", HERE / "led" / "heartbeat.c", False),
+        ):
+            exe = self.root / (name + (".exe" if os.name == "nt" else ""))
+            self.link(exe, source, wrapper=wrapper)
+            result, timing = self.run_exe(exe, env)
+            self.assertEqual(result.returncode, 90, result.stderr)
+            self.assertEqual(timing, [(1000, 0)] * 12)
+
+
+class WirelessLedFixtureTests(LedFixtureTests):
+    wireless = True
+
+
+if __name__ == "__main__":
+    unittest.main()

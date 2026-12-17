@@ -16,6 +16,10 @@ allocation-failure behavior. Report actionable failures with reproduction
 details and file locations, along with exact commands and results. Clearly
 identify skipped or blocked checks and residual risks.
 
+When asked for the final check, also review the documentation changes for
+accuracy and consistency with the implementation. Distinguish documentation
+issues from code issues so the coordinator can route fixes appropriately.
+
 Do not edit source or test files or attempt to fix failures. Test commands may
 create their normal build or temporary outputs. Return findings to the
 coordinator and stop.

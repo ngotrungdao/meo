@@ -21,6 +21,71 @@ between lookup and open, and previous readers had worker teardown and
 byte-loss/completeness problems. No replacement capture method is established.
 Inspection cannot establish stream completeness or leak freedom.
 
+A separate [Vo4-to-SDK interop self-check](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-vo4-to-sdk-interop-self-check)
+has been host-tested, cross-built for Pico 2 W, and copied once with user
+authorization. The user reported repeated three short flashes, consistent
+with successful return after generated Vo4 called a C bridge that calls SDK
+timer and delay functions and checked the result. Physical timing was not
+independently measured. This narrow test does not establish peripheral
+support, general target ABI compatibility, or leak freedom.
+
+A separate [earlier `pico2` GPIO-25 LED self-check](../../tests/platform/pico2_usb_serial/README.md#earlier-pico2-gpio-25-led-self-check-copied-once-success-not-observed)
+has been built from generated Vo4 for `pico2`, with host positive and negative
+checks, and copied once to the earlier user-identified board after uniquely matching
+the device and UF2. The copy API returned successfully. The user later
+reported not seeing the repeating double flash; whether the startup pulses
+were seen or the board was replugged is unknown. A subsequent read-only
+Windows inspection found no enumerated Pico USB device or RP2350 volume. This
+does not establish the board's power or physical-connection state, or whether
+the firmware was executing; this LED image disables USB and UART stdio.
+Execution and fixture completion therefore remain unverified, not a pass. It
+checks a specific weak-lifetime subset without USB capture:
+weak expiration across `continue` and `break`, live weak reads, null-safe
+assignment and coalescing, and the expected 3 iterations/sum 5. The actual
+wrapper's startup and normal-success LED timings are documented with the
+fixture.
+The helper's local object is destroyed on return, but no surviving weak
+reference observes it; function-return expiration is not tested.
+Faults, stalls, and nonzero returns are INCONCLUSIVE/FAIL-NOT-PASS, not
+distinct LED outcomes. Its host regression tests genuine Vo4 faults and a
+Vo4 stall with controlled subprocess bounds, plus stubbed entry behavior;
+the prepared firmware has no runtime timeout. The
+self-check does not establish leak freedom, allocation-failure behavior,
+static-owner cleanup, or full platform support. The one authorized copy is
+not evidence of a physical run; do not treat it as a pass or as evidence of
+leak freedom.
+
+The earlier board's actual variant is unknown. The newly connected replacement
+is a Pico 2 W: its LED uses CYW43, not GPIO 25, so the earlier non-W image
+cannot validate its onboard LED. The [W heartbeat](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-heartbeat-copied-onboard-led-flashing-reported)
+was copied once with user authorization; the copy API returned without error.
+The user reported seeing the onboard LED flashing after the heartbeat was
+copied. This is a user-reported physical LED/heartbeat observation on this
+Pico 2 W, not confirmation of the nominal 1-second cadence or a platform
+support guarantee. The heartbeat is host-compiled C, not Vo4 execution, and
+does not establish that Vo4 ran. With separate authorization, the W Vo4
+self-check was copied once after artifact and unique BOOTSEL target checks;
+the copy API returned without error. The user subsequently reported repeated
+double flashes on the physical Pico 2 W, but did not confirm seeing the
+initial startup pulses. The observation was not independently measured or
+captured and makes no exact timing claim. It is consistent with self-check
+success: the wrapper repeats double flashes only after `vo4_generated_main`
+returns normally with zero following the checks; the single startup triple
+can be missed. The generated source uses `VO4_RUNTIME_VALIDATE` and checks
+scope weak expiration across `continue` and `break`, live weak reads,
+null-safe assignment and coalescing, and 3 iterations with sum 5. This narrow
+on-device self-check does not prove leak freedom, fault or allocation-failure
+handling, static root cleanup, or full board/PIO support. A heartbeat is not
+a Vo4 pass. Further flashing requires separate authorization.
+The W and non-W wrapper use the same nominal startup and success flash pattern;
+only the LED backend differs: `pico2_w` uses
+`pico_cyw43_arch_none`/`CYW43_WL_GPIO_LED_PIN`, while `pico2` uses
+`PICO_DEFAULT_LED_PIN`/GPIO 25. The W build used SDK 2.3.1 and the SDK-pinned
+CYW43 driver commit `055d64274b014dd7b1c2fc94d26e8a18face7124` in a temporary
+workspace; the supplied SDK and repository were not modified, and no W driver
+source or firmware binary is vendored by this repository. Third-party licenses
+and binary redistribution conditions must be reviewed before redistribution.
+
 A Windows build-only experiment used the existing `dist\vo4c.exe` to emit C
 for `examples\01_hello\main.vo4` and `examples\05_weak_references\main.vo4`.
 The installed Pico SDK 1.5.1 could not configure `PICO_BOARD=pico2`: it
