@@ -207,6 +207,8 @@ static void emit_library_exports(FILE *output, FILE *header) {
                                 index, previous_index);
             } else if (parameter->type == BOOL)
                 fprintf(output, "    if (argument_%u > 1) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+            else if (parameter->type == CHAR4)
+            fprintf(output, "    if (!vo_char4_valid(argument_%u)) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
             else if (parameter->type == TEXT)
                 fprintf(output, "    if (!argument_%u && argument_%u_length) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
                                 "    size_t bad_%u;\n"
@@ -266,6 +268,9 @@ static void emit_library_exports(FILE *output, FILE *header) {
                                 "                status = vo_library_buffer_copy(&staged_%u, buffer_%u->bytes, buffer_%u->length);\n",
                         index, index, index, index);
         fputs("            vo_cleanup_to(NULL);\n", output);
+        if (function->type == CHAR4)
+            fputs("            if (status == VO4_LIBRARY_OK && !vo_char4_valid(value))\n"
+                  "                status = VO4_LIBRARY_FAILED;\n", output);
         fputs("            if (status == VO4_LIBRARY_OK) {\n", output);
         if (function->type == TEXT)
             fputs("                *result = staged_result;\n", output);
@@ -341,7 +346,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             fprintf(external_declarations, "struct __vo4_shadow_%s {\n", tag);
             for (Binding *field = structure->fields; field; field = field->next)
                 fprintf(external_declarations, "    %s %s;\n",
-                        emit_c_type(field->native_field_type), field->native_field_name);
+                        field->native_field_type == BOOL ? "_Bool" : emit_c_type(field->native_field_type),
+                        field->native_field_name);
             fprintf(external_declarations,
                     "};\nstruct __vo4_align_native_%s { char c; struct %s value; };\n"
                     "struct __vo4_align_shadow_%s { char c; struct __vo4_shadow_%s value; };\n"
@@ -359,7 +365,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             index = 0;
             for (Binding *field = structure->fields; field; field = field->next, ++index)
                 fprintf(external_declarations, "    %s *p%u = &((struct %s *)0)->%s; (void)p%u;\n",
-                        emit_c_type(field->native_field_type), index, tag, field->native_field_name, index);
+                        field->native_field_type == BOOL ? "_Bool" : emit_c_type(field->native_field_type),
+                        index, tag, field->native_field_name, index);
             fputs("}\n", external_declarations);
         }
         fputs("#endif\n", external_declarations);

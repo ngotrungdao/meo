@@ -141,7 +141,10 @@ def main():
         names = {"vo4_p7_exports_" + name for name in
                  ("abi_version", "context_create", "context_destroy", "last_error", "last_error_message", "buffer_release",
                   "add", "next", "clear", "invert", "throw_error", "divide", "greet", "echo", "fail_text",
-                  "transform", "two_buffers", "fail_buffer", "call_transform", "label_buffer")}
+                  "transform", "two_buffers", "fail_buffer", "call_transform", "label_buffer",
+                  "echo_i8", "echo_i16", "echo_i32", "echo_i64",
+                  "echo_u8", "echo_u16", "echo_u32", "echo_u64",
+                  "echo_char4", "char4_calls")}
         if windows:
             exported = pe_exports(library)
         else:
@@ -186,7 +189,7 @@ def main():
             shutil.copyfile(library, root / library.name)
         else:
             env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, (str(bundle), env.get("LD_LIBRARY_PATH"))))
-        run([backend, "-std=c99", '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
+        run([backend, "-std=c11", '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
              "-o", linked, FIXTURES / "c_export_link_consumer.c", library])
         run([linked])
 
@@ -353,6 +356,9 @@ sys.exit(1)
         for declaration, diagnostic in (
             ('export "C" NativePtr bad() { return null; }', "C export result must be"),
             ('export "C" int64 bad(NativePtr v_value) { return 1; }', "C export parameters must be"),
+            ('export "C" uint64? bad() { return null; }', "C export result must be"),
+            ('export "C" void bad(bool? v_value) {}', "C export parameters must be"),
+            ('export "C" char4? bad() { return null; }', "C export result must be"),
             ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
             ('export "C" int64 abi_version() { return 1; }', "reserved C export name"),
             ('export "C" int64 last_error_message() { return 1; }', "reserved C export name"),
@@ -371,17 +377,24 @@ sys.exit(1)
         build(first)
         (native / "api.h").write_text(
             "#include <stdint.h>\nint64_t native(int64_t);\n"
-            "void *native_open(void);\nvoid native_release(void *);\nint64_t native_live(void);\n",
+            "void *native_open(void);\nvoid native_release(void *);\nint64_t native_live(void);\n"
+            "int64_t native_releases(void);\nint64_t native_bad_calls(void);\n"
+            "uint32_t native_bad_char4(int64_t);\n",
             encoding="utf-8")
         provider = native / "provider.c"
         provider.write_text("#include <stdint.h>\n#include <stdlib.h>\n"
                             "#ifdef _WIN32\n#define EXPORT __declspec(dllexport)\n"
                             "#else\n#define EXPORT __attribute__((visibility(\"default\")))\n#endif\n"
-                            "static int64_t live;\n"
+                            "static int64_t live, releases, bad_calls;\n"
                             "EXPORT int64_t native(int64_t x) { return x + 1; }\n"
-                            "EXPORT void *native_open(void) { void *p = malloc(1); if (p) ++live; return p; }\n"
-                            "EXPORT void native_release(void *p) { if (p) { --live; free(p); } }\n"
+                            "EXPORT void *native_open(void) { void *p = malloc(1); if (!p) abort(); ++live; return p; }\n"
+                            "EXPORT void native_release(void *p) { if (p) { --live; ++releases; free(p); } }\n"
                             "EXPORT int64_t native_live(void) { return live; }\n"
+                            "EXPORT int64_t native_releases(void) { return releases; }\n"
+                            "EXPORT int64_t native_bad_calls(void) { return bad_calls; }\n"
+                            "EXPORT uint32_t native_bad_char4(int64_t x) "
+                            "{ if (live != 1) abort(); ++bad_calls; "
+                            "return x ? UINT32_C(0x110000) : UINT32_C(0xd800); }\n"
                             "EXPORT int vo4_p7_exports_not_a_wrapper(void) { return 7; }\n",
                             encoding="utf-8")
         obj, archive = native / "provider.o", native / "provider.a"
@@ -398,13 +411,21 @@ sys.exit(1)
                           'extern "C" NativePtr native_open(); '
                           'extern "C" void native_release(NativePtr v_pointer); '
                           'extern "C" int64 native_live(); '
+                          'extern "C" int64 native_releases(); '
+                          'extern "C" int64 native_bad_calls(); '
+                          'extern "C" char4 native_bad_char4(int64 v_kind); '
                           'export "C" int64 value() { unsafe { '
                           'NativeResource s_resource = new NativeResource(native_open(), native_release); '
                           'return native(41); } } '
                           'export "C" int64 fail() { unsafe { '
                           'NativeResource s_resource = new NativeResource(native_open(), native_release); '
                           'throw Failure(7); } } '
-                          'export "C" int64 live() { unsafe { return native_live(); } }',
+                          'export "C" int64 live() { unsafe { return native_live(); } } '
+                          'export "C" int64 releases() { unsafe { return native_releases(); } } '
+                          'export "C" int64 bad_calls() { unsafe { return native_bad_calls(); } } '
+                          'export "C" char4 bad_char4(int64 v_kind) { unsafe { '
+                          'NativeResource s_resource = new NativeResource(native_open(), native_release); '
+                          'return native_bad_char4(v_kind); } }',
                           encoding="utf-8")
         consumer = root / "native-consumer.c"
         consumer.write_text('#include "exports.h"\n'
@@ -415,6 +436,22 @@ sys.exit(1)
                             'vo4_p7_exports_live(c, &value) || value != 0 || '
                             'vo4_p7_exports_fail(c, &value) != VO4_EXCEPTION || '
                             'vo4_p7_exports_live(c, &value) || value != 0) return 2; } '
+                            'for (int i = 0; i < 2; ++i) { '
+                            'vo4_context *bad = 0; int64_t before = 0, after = 0; '
+                            'uint32_t result = UINT32_C(0x12345678); '
+                            'if (vo4_p7_exports_releases(c, &before) || '
+                            'vo4_p7_exports_context_create(&bad) || '
+                            'vo4_p7_exports_bad_char4(bad, i, &result) != VO4_FATAL || '
+                            'result != UINT32_C(0x12345678)) return 3; '
+                            'if (vo4_p7_exports_live(c, &value) || value != 0 || '
+                            'vo4_p7_exports_releases(c, &after) || after != before + 1 || '
+                            'vo4_p7_exports_bad_calls(c, &value) || value != i + 1) return 4; '
+                            'value = 123; '
+                            'if (vo4_p7_exports_value(bad, &value) != VO4_FAILED || value != 123 || '
+                            'vo4_p7_exports_context_destroy(bad) != VO4_OK || '
+                            'vo4_p7_exports_live(c, &value) || value != 0 || '
+                            'vo4_p7_exports_bad_calls(c, &value) || value != i + 1 || '
+                            'vo4_p7_exports_releases(c, &after) || after != before + 1) return 5; } '
                             'return vo4_p7_exports_context_destroy(c) != VO4_OK; }\n',
                             encoding="utf-8")
         manifest = first / "vo4.toml"
@@ -427,7 +464,8 @@ sys.exit(1)
             exports = pe_exports(native_library) if windows else elf_exports(native_library)
             if exports != {"vo4_p7_exports_" + name for name in
                 ("abi_version", "context_create", "context_destroy", "last_error",
-                 "last_error_message", "buffer_release", "value", "fail", "live")}:
+                 "last_error_message", "buffer_release", "value", "fail", "live", "releases",
+                 "bad_calls", "bad_char4")}:
                 raise RuntimeError(f"Native provider leaked exports from a standalone library: {exports}")
             if windows:
                 consumer_dir = root / ("native-consumer-" + provider_path.suffix[1:])

@@ -17,9 +17,36 @@ Status labels describe the current compiler implementation, not the completeness
 6. **Partial:** Collections, generics, interfaces, inheritance, and documented switch patterns are implemented. Generic functions and methods support `value`, `object`, `unmanaged`, `numeric`, `integer`, `hashable`, and named class/interface constraints within the documented type subset; constraints can be combined with `&`. Generic methods work on classes, structs, and interfaces, including generic types; class generic methods cannot be declared virtual, abstract, or override. Generic interfaces support invariant `value`, `hashable`, `object`, and named class/interface specializations, and classes can extend specialized generic classes, including abstract ones. Static `List`, `Map`, and `Set` roots support normal collection operations and shutdown cleanup, with allocation-failure tests. Direct inheritance from a type parameter and collection/extractor patterns remain unsupported.
 7. **Not implemented:** Stackful coroutines and atomic blocks.
 8. **Not implemented:** Isolates and channels.
-9. **Partial:** Experimental C interoperability supports source-file and package builds on Windows and Linux, local packages on macOS, and Linux-hosted Android targets. Standalone library packages can produce C headers and shared libraries on Windows, Linux, and Apple Silicon macOS. Initial scoped C-struct pointers are implemented; C struct-by-value calls, callbacks, and broader ABI types remain future work. Async I/O remains unimplemented.
+9. **Partial:** Experimental C interoperability supports source-file and package
+   builds on Windows and Linux, local packages on macOS, and Linux-hosted
+   Android targets. Standalone library packages can produce C headers and
+   shared libraries on Windows, Linux, and Apple Silicon macOS. External
+   declarations map non-null fixed-width integers to matching C
+   `intN_t`/`uintN_t`, `bool` to `_Bool`, `float32`/`float64` to
+   `float`/`double`, and non-null `char4` to `uint32_t`; library exports
+   support those fixed-width integers and `char4`, while exported `bool`
+   remains `uint8_t` 0/1. A C-provided `char4` result is scalar-validated
+   after the native call; invalid results cause explicit fatal failure with
+   normal cleanup. C library export arguments reject invalid scalars with
+   `VO4_INVALID_ARGUMENT` before entering Vo4. Scoped C struct fields support
+   fixed-width integer types and `bool` with corresponding C members, in
+   addition to existing `c_int`, `float32`, and `float64`; `char4` fields
+   remain unsupported.
+
+   The prior focused ABI, struct, and native-header checks remain as recorded
+   in [platform support](implementation/platform-support.md). Reported focused
+   Windows checks covered external `char4` signatures and invalid-result
+   cleanup, plus exported `char4` signatures, valid round trips, and rejection
+   of invalid input scalars. The corresponding Linux and macOS `char4` checks
+   have not yet been run. These checks are not full platform-suite passes or
+   cross-platform ABI certification. Nullable primitive arguments/results and
+   struct fields, additional C aliases, C struct-by-value calls, callbacks,
+   and broader ABI types remain unsupported or future work. Async I/O remains
+   unimplemented.
 10. **Partial:** A Windows build and test workflow exists. A standard library, package/build system and broader developer tooling remain future work.
 11. **Partial:** Explicit numeric conversions and nullable/strict string parsing now cover the fixed-width signed and unsigned integers, `float32`, `float64`, `bool` parsing, and `char4`; checked or nullable enum and flags conversions, weak upcasts, `switch` type patterns, `is` type tests, nullable or checked weak object casts, and direct-`if` smart casts are also implemented. The full Windows harness passed, including allocation-failure cases. Focused primitive and related checks passed on native Apple Silicon macOS and WSL Linux x86-64, but neither platform's full suite was run; the standard Linux CLI harness had a stale expected diagnostic and only passed its remaining cases after an in-memory expectation adjustment. See [platform support](implementation/platform-support.md) for the exact verification scope and limitations. Broader smart-cast flow remains planned; follow the design in §5 and §8 and continue testing invalid casts, expired references, and cleanup.
+
+**C interoperability follow-up:** Continue validating the implemented scalar mappings beyond the focused checks and expand native interoperability on Windows, Linux, and Apple Silicon macOS; see [C ABI expansion](#c-abi-expansion) below and the exact [platform verification scope](implementation/platform-support.md). Nullable primitive boundary mappings, additional C aliases, and other ABI questions remain open; do not assume an implicit C representation. The new non-null `char4`/C `uint32_t` mapping has focused Windows evidence only; Linux and macOS `char4` checks remain pending.
 
 **Project generation (planned):** Build a reusable project-generation package in Vo4, initially providing CLI, library, and Pico 2 project templates with Vo4 source. A proposed command is `vo4c create pico2 <path>`; syntax and template details remain open. The host compiler is currently written in C and cannot directly import a Vo4 package today, so compiler/tool integration requires bootstrapping; its method remains an open design.
 
@@ -72,11 +99,11 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
   - Continue validating deferred native binding and its failure paths across supported Apple linkers and OS versions.
   - Implement and validate runtime dylib identity and interposition protection; the opt-in `--require-pinned-native-libraries` currently refuses native-library builds instead of claiming a guarantee.
   - Extend macOS static-library support beyond in-memory `--emit-c` validation to linking, without weakening snapshot safety.
-- **C ABI expansion:** Prioritize broader C interoperability without requiring a shim for common APIs:
-  1. **Scalars and enums:** Vo4 signed and unsigned fixed-width primitive types are implemented, but target-correct C ABI mappings for these types and the native C boolean type remain future work. The existing Vo4 `bool` library-export representation is `uint8_t`; this is not a general C `_Bool` mapping. C-specific types such as `char`, `long`, and pointer-sized integers also remain future work. Define native-boundary checked conversions and full-range unsigned handling; validate enum representations against the target header and compiler.
+- <a id="c-abi-expansion"></a>**C ABI expansion:** Prioritize broader C interoperability without requiring a shim for common APIs:
+  1. **Scalars and enums:** External declarations map non-null fixed-width signed and unsigned integers to their corresponding C `intN_t`/`uintN_t` types, `bool` to C `_Bool`, `float32`/`float64` to `float`/`double`, and non-null `char4` to C `uint32_t` containing a Unicode scalar. Standalone-library exports support the fixed-width integers and `char4`, but exported `bool` remains `uint8_t` 0/1. The `char4` addition has focused Windows checks only; its Linux and macOS checks remain pending. Earlier focused ABI validation spans Windows, WSL Linux x86-64, and native Apple Silicon macOS, with different test scopes on each; see [platform support](implementation/platform-support.md) for harnesses, toolchains, allocation-failure counts, and limits. This is not a full-suite or cross-platform ABI certification. Nullable primitive arguments/results, C-specific types such as `char`, `long`, and pointer-sized integers remain future work. C enum representations and their conversions still require target-header and compiler validation.
   2. **Pointers and strings:** Expand beyond opaque `NativePtr`, byte buffers, and scoped struct borrows to typed pointers and arrays, including constness, nullability, bounds, and lifetimes. Support returned C strings with explicit borrowed or owned storage and matching release rules.
   3. **Callbacks:** Design C function-pointer adapters, synchronous and retained callback lifetimes, thread behavior, error boundaries, unregistration, and cleanup before implementation.
-  4. **Structs and unions:** Expand the currently limited C-struct fields to cover nested structures and pointer fields; separately design unions, bitfields, and other layouts. Enable struct-by-value arguments and results only after calling-convention tests for each supported target and backend. A [historical Linux x86-64 probe](implementation/platform-support.md#linux-x86-64-c-struct-abi-probe) found a TinyCC/GCC mismatch for mixed integer/floating-point structs passed by value.
+  4. **Structs and unions:** Expand the currently limited C-struct fields to cover nested structures and pointer fields; nullable fields and `char4` representation remain unsupported. Separately design unions, bitfields, and other layouts. Enable struct-by-value arguments and results only after calling-convention tests for each supported target and backend. A [historical Linux x86-64 probe](implementation/platform-support.md#linux-x86-64-c-struct-abi-probe) found a TinyCC/GCC mismatch for mixed integer/floating-point structs passed by value.
 
   Preserve the existing unsafe boundary and validate target ABI and headers. Test range boundaries, aliasing, allocation and registration failures, and exactly-once cleanup; do not assume arbitrary native code honors its ownership contract. Additional syntax requires approval. See the [C ABI expansion plan](design/io-and-native.md#c-abi-expansion-design-and-validation-plan).
 - **Runtime validation:** Exercise generated C and core language behavior, console input/output, UTF-8 handling, static initialization, exceptions, and cleanup on each target. Portable-looking code is not yet a claim of tested platform support. Include partial transfers, backpressure, timeouts, OS errors, and allocation-failure tests where applicable.

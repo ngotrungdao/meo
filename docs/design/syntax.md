@@ -1259,11 +1259,11 @@ Host-filesystem validation details, the remaining manifest schema and diagnostic
 ### C library exports
 
 This is an experimental ABI. A `kind = "library"` package can be built as a
-Windows DLL or, using the experimental Linux-hosted driver, a Linux or Android
-shared object. Its entry module is `src/<package-name>/` and must contain at
-least one `.vo4` file. It must not define `main`. Imported modules are compiled
-as needed. Only explicitly marked, top-level, non-generic functions in the
-library package are exported:
+Windows DLL, a Linux shared object using the experimental Linux-hosted driver,
+or an Apple Silicon macOS dylib. Its entry module is `src/<package-name>/` and
+must contain at least one `.vo4` file. It must not define `main`. Imported
+modules are compiled as needed. Only explicitly marked, top-level,
+non-generic functions in the library package are exported:
 
 ```vo4
 module calculator;
@@ -1275,11 +1275,23 @@ export "C" int64 add(int64 v_left, int64 v_right) {
 `public` is independent of `export "C"`: it controls Vo4 module visibility,
 not C exports. C export names must be portable C identifiers and must be unique
 within the package; `main`, `context_create`, and `context_destroy` are
-reserved, as are `abi_version`, `last_error`, `last_error_message`, and `buffer_release`. Parameters support
-`int64`, `float32`, `float64`, `bool`, `string`, and `NativeBuffer`; results also support
-`void`. Numeric values correspond to `int64_t`, `float`, `double`, and
-`uint8_t` in C; boolean arguments must be 0 or 1. Other managed values,
-pointers, callbacks, generics and C-compatible structs are future work.
+reserved, as are `abi_version`, `last_error`, `last_error_message`, and
+`buffer_release`. Parameters support all signed and unsigned fixed-width
+integer types, `float32`, `float64`, `bool`, `char4`, `string`, and
+`NativeBuffer`; results also support `void` and `char4`. Fixed-width integers
+correspond to their exact C `intN_t`/`uintN_t` types, floats to `float`/
+`double`, and `char4` to `uint32_t` containing a Unicode scalar. For this
+library export ABI, `bool` is represented as `uint8_t`; C callers must pass 0
+or 1. C callers passing `char4` must supply a value from U+0000 through
+U+10FFFF, excluding surrogates; an invalid scalar returns
+`VO4_INVALID_ARGUMENT` without entering Vo4. The generated wrapper publishes a
+`char4` result as `uint32_t` only when it is a valid scalar; if an invalid value
+reaches the result boundary, it returns `VO4_FAILED` without writing the
+result.
+This export representation is distinct from external `bool` parameters and
+results, which use C `_Bool`. Nullable scalar parameters/results, other managed
+values, general pointers, callbacks, generics and C-compatible structs are not
+part of this export contract.
 Standalone libraries may use validated native headers and providers as described
 below. Native resources still require their explicit ownership and cleanup rules.
 
@@ -1339,10 +1351,10 @@ Exception payload fields are not formatted.
 | Status | Meaning |
 | --- | --- |
 | `VO4_OK` | Operation completed. |
-| `VO4_INVALID_ARGUMENT` | Null required pointer, invalid boolean, or context from another library. |
+| `VO4_INVALID_ARGUMENT` | Null required pointer, invalid boolean or `char4` scalar, or context from another library. |
 | `VO4_BUSY` | Another thread is already using the context. |
 | `VO4_REENTRANT` | This thread is already executing inside the same library. |
-| `VO4_FAILED` | Context creation or result allocation failed, or a context was poisoned by a fatal error. |
+| `VO4_FAILED` | Context creation or result allocation failed, a `char4` result was invalid, or a context was poisoned by a fatal error. |
 | `VO4_PLATFORM_ERROR` | A platform synchronization or thread-state operation failed. |
 | `VO4_EXCEPTION` | An uncaught Vo4 exception was cleaned up; its type and location are available through `last_error`. |
 | `VO4_FATAL` | A fatal runtime error was cleaned up and the context is poisoned. |
@@ -1403,7 +1415,22 @@ Run `vo4c app/main.vo4` from the project root, or pass the path to the entry fil
 
 ## Initial C interoperability milestone
 
-This milestone is **partially implemented**. The compiler parses external declarations, checks unsafe calls, validates supplied headers and native-library providers, emits C, and links native executables on Windows and experimental Linux targets. Opaque native pointers, call-scoped C strings, native buffers, local owned native resources, and scoped pointers to a limited set of C structs are supported in source-file and package builds. Direct C string returns, callbacks, C struct-by-value calls, additional platform-specific C types and broader resource ownership remain later work.
+This milestone is **partially implemented**. The compiler parses external
+declarations, checks unsafe calls, validates supplied headers and native-library
+providers, emits C, and links native executables on Windows and experimental
+Linux targets. External scalar declarations support all signed and unsigned
+fixed-width integers with matching C `intN_t`/`uintN_t` types, `bool` with C
+`_Bool`, `float32`/`float64` with C `float`/`double`, and non-null `char4` as
+C `uint32_t`. The same supported scalar mappings are available to the
+experimental Apple Silicon macOS native build paths; focused cross-platform
+verification of the new `char4` mapping is still pending. Scoped C structs
+support fixed-width integer and `bool` fields, alongside `c_int`, `float32`,
+and `float64`. Opaque native pointers, call-scoped C strings, native buffers,
+and local owned native resources are also supported. Direct C string returns,
+nullable primitive arguments or results and nullable struct fields, `char4`
+struct fields, callbacks, C struct-by-value calls, additional
+platform-specific C types and broader resource ownership remain unsupported
+or future work as described below.
 
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
@@ -1420,22 +1447,40 @@ void main() {
 
 External declarations are module-private, non-generic, fixed-arity top-level functions using the platform's default C calling convention. The Vo4 name is the exact external C symbol and must be a portable ASCII C identifier; native symbol renaming and overloading are deferred. Other modules use ordinary public Vo4 wrappers. Declarations of the same C symbol in different modules must have matching signatures; conflicts are errors.
 
-Argument and result types include `int64` as C `int64_t`, `float32` as C `float`, `float64` as C `double`, and `NativePtr` as C `void *`; `void` is allowed as a result. External parameters may also use `cstring` for C `const char *`, `nativebuffer` for C `void *`, or `const nativebuffer` for C `const void *`. `bool` is deferred until its ABI is defined. Calls are direct and positional only, with no default arguments or callable values. Arguments evaluate left to right. Native calls are synchronous on the calling thread; bounded-worker integration is later work.
+Non-null fixed-width integers map to their corresponding C `int8_t`, `int16_t`,
+`int32_t`, `int64_t`, `uint8_t`, `uint16_t`, `uint32_t`, and `uint64_t`
+types. `bool` maps to C `_Bool`; `float32` and `float64` map to `float` and
+`double`. Non-null `char4` maps to C `uint32_t`, not C `char` or `wchar_t`;
+supplied-header validation requires the matching `uint32_t` signature.
+`NativePtr` maps to C `void *`, and `void` is allowed as a result.
+External parameters may also use `cstring` for C `const char *`,
+`nativebuffer` for C `void *`, or `const nativebuffer` for C `const void *`.
+Supplied-header validation checks the declared C signature against these
+mappings; the declaration and header must agree. A C function's `char4`
+result is checked after the native call; an invalid scalar terminates with
+`VO4 invalid Unicode scalar from native function` and normal cleanup. Nullable
+primitive arguments and results, including `char4?`, are not accepted. Calls
+are direct and positional only, with no default arguments or callable values.
+Arguments evaluate left to right. Native calls are synchronous on the calling
+thread; bounded-worker integration is later work.
 
 External parameters and results may also use `c_int` for C `int` and `c_size_t` for C `size_t`. Both use `int64` values in Vo4 and are not ordinary Vo4 types. Arguments are checked before the native call: `c_int` must fit C `int`, and `c_size_t` must be nonnegative and fit C `size_t`. C `int` results convert to `int64`; a `size_t` result above `INT64_MAX` fails after the call, so native side effects are not undone. Conversion failures terminate explicitly with normal cleanup. Other platform-specific C types and full filesystem bindings remain future work.
 
 ### Scoped pointers to C structs
 
 ```vo4
-// C header: struct CPoint { int x; };
+// C header: #include <stdint.h>
+//           struct CPoint { int x; int16_t delta; _Bool valid; };
 extern "C" struct CPoint {
     c_int v_x as "x";
+    int16 v_delta as "delta";
+    bool v_valid as "valid";
 }
 extern "C" void read_point(c_in CPoint v_point);
 extern "C" void move_point(c_inout CPoint v_point);
 
 void main() {
-    CPoint v_point = CPoint(40);
+    CPoint v_point = CPoint(40, 2, true);
     unsafe {
         move_point(v_point);
         read_point(v_point);
@@ -1444,11 +1489,14 @@ void main() {
 ```
 
 The private declaration names a C struct tag and maps each Vo4 field to an
-explicit C member name. Initial fields are `c_int`/C `int`, `int64`/`int64_t`,
-`float32`/`float`, and `float64`/`double`. A `c_int` field is an `int64` value
-in Vo4; construction and assignment fail with normal cleanup if it does not
-fit C `int`. Struct tags must be unique across the program. C structs cannot
-declare Vo4 methods or constructors in this milestone.
+explicit C member name. Supported fields are `c_int`/C `int`, all fixed-width
+signed and unsigned integer types (`int8` through `int64` and `uint8` through
+`uint64`) with their corresponding C `intN_t`/`uintN_t` member types, `bool`/
+C `_Bool`, `float32`/C `float`, and `float64`/C `double`. The declared C type
+must match; matching size alone is not sufficient. A `c_int` field is an
+`int64` value in Vo4; construction and assignment fail with normal cleanup if
+it does not fit C `int`. Struct tags must be unique across the program. C
+structs cannot declare Vo4 methods or constructors in this milestone.
 
 `c_in` passes `const struct CPoint *`; `c_inout` passes `struct CPoint *`.
 Arguments must be matching, non-null local values, and calls require `unsafe`.
@@ -1464,10 +1512,11 @@ against a naturally laid-out declaration. All fields must be described in C
 order; the compiler cannot detect every omitted member, including a member
 that fits in padding or a flexible array. The binding author must ensure the
 header contains no such omitted fields or unsupported ownership. Packed
-layouts, bitfields, unions, flexible arrays, nested structs, pointer fields
-and managed values are not supported. The emitted C includes the supplied
-headers by resolved path; recompiling it elsewhere requires those headers at
-the recorded paths. C struct-by-value parameters and results are not supported.
+layouts, bitfields, unions, flexible arrays, nested structs, pointer fields,
+nullable fields, `char4`, and managed values are not supported. The emitted C
+includes the supplied headers by resolved path; recompiling it elsewhere
+requires those headers at the recorded paths. C struct-by-value parameters and
+results are not supported.
 
 `NativePtr` is an inherently nullable, opaque, non-owning native address. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in fields or collections, used as a generic type argument, or captured by a closure. Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
 

@@ -145,6 +145,14 @@ def main():
                                     check=True, capture_output=True, text=True, timeout=60)
             if "PASS C consumer:" not in result.stdout:
                 raise RuntimeError(f"Unexpected C consumer output: {result.stdout}{result.stderr}")
+        linked_export = root / "c-export-linked"
+        # Resolve the library's @rpath install name without a dyld environment override.
+        subprocess.run([str(clang), "-std=c11", '-DVO4_TEST_HEADER="exports.h"',
+                        "-I", str(export_bundle), "-o", str(linked_export),
+                        str(ROOT / "tests" / "fixtures" / "c_export_link_consumer.c"),
+                        str(export_library), "-Xlinker", "-rpath", "-Xlinker",
+                        str(export_bundle)], check=True, capture_output=True, timeout=60)
+        subprocess.run([str(linked_export)], cwd=root, env=env, check=True, capture_output=True, timeout=60)
 
         write("lib/src/lib/main.vo4", 'module lib; public export "C" int64 value() { return 42; }')
         write("scoped/vo4.toml", "[package]\nname = 'scoped'\nkind = 'library'\n"

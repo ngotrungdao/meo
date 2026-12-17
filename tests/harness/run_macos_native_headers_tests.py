@@ -1915,6 +1915,15 @@ void main() {
         if (root / "injected").exists():
             raise RuntimeError("Header path was interpreted by a shell")
         print("PASS macOS native header checks, provider validation, and dylib source builds")
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_integer_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_integer_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_resource_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
 
 
 if __name__ == "__main__":

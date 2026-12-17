@@ -40,11 +40,13 @@ void parser_native_struct(Parser *p) {
             field->native_field_type = C_INT;
         } else {
             Type type = type_of(p->token.text);
-            if (type != INTEGER && type != FLOAT && type != FLOAT32)
-                fail("C struct fields must be c_int, int64, float32, or float64");
+            if (!is_integer_type(type) && type != BOOL && type != FLOAT && type != FLOAT32)
+                fail("C struct fields must be c_int, fixed-width integer, bool, float32, or float64");
             field->type = field->native_field_type = type;
             advance(p);
         }
+        if (equal(p->token.text, "?"))
+            fail("C struct fields cannot be nullable");
         field->name = parser_name(p, 1).text;
         require(p, "as");
         if (p->token.kind != STRING)
@@ -90,12 +92,14 @@ static Type parse_external_type(Parser *p, int result) {
     if (!result && take(p, "nativeresource"))
         return NATIVE_RESOURCE_ARG;
     Type type = type_of(p->token.text);
-    if (type != INTEGER && type != FLOAT && type != FLOAT32 && type != NATIVE_PTR &&
+    if (!is_integer_type(type) && type != CHAR4 && type != BOOL && type != FLOAT && type != FLOAT32 && type != NATIVE_PTR &&
         !(result && type == VOID))
         fail("external %s type must be %s", result ? "result" : "parameter",
-             result ? "int64, float32, float64, NativePtr, c_int, c_size_t, or void" :
-                      "int64, float32, float64, NativePtr, c_int, c_size_t, cstring, nativebuffer, const nativebuffer, or nativeresource");
+             result ? "a fixed-width integer, char4, bool, float32, float64, NativePtr, c_int, c_size_t, or void" :
+                      "a fixed-width integer, char4, bool, float32, float64, NativePtr, c_int, c_size_t, cstring, nativebuffer, const nativebuffer, or nativeresource");
     advance(p);
+    if (type == CHAR4 && equal(p->token.text, "?"))
+        fail("external char4 types cannot be nullable");
     return type;
 }
 

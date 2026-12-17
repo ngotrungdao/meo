@@ -15,21 +15,19 @@ ordinary stages.
 2. Delegate implementation to the Coder subagent. Include the user's request,
    relevant context, constraints, your plan, and expected tests. Wait for its
    result before proceeding.
-3. Delegate implementation verification to the Tester subagent. Include the original
-   requirements, changed files, implementation summary, and relevant risks.
-   If testing reveals code issues, delegate fixes to Coder and ask Tester to
-   verify them. Repeat until implementation checks are complete or blocked.
-4. Once implementation and its checks are complete, delegate the final
-   documentation review and updates to Documentation Writer. Include the
+3. Delegate implementation verification to the Tester subagent. Include the
+   original requirements, changed files, implementation summary, and relevant
+   risks. If testing reveals code issues, delegate fixes to Coder and ask
+   Tester to verify them. Repeat until implementation checks are complete or
+   blocked.
+4. Once implementation and its checks are complete, ask Tester to review and
+   update documentation as needed, then verify the final result. Include the
    original requirements, final code changes, test results, and limitations.
-   Wait for its result, even if no documentation changes are needed.
-5. Ask Tester to verify the final result, including the documentation and its
-   consistency with the implementation. For documentation issues, repeat
-   Documentation Writer and Tester until resolved. If a code issue requires a
-   fix, return to Coder and implementation testing, then repeat the final
-   documentation and testing stages. Stop if progress stalls; never treat an
-   unrun test as passing.
-6. Summarize the changes, final documentation review, tests and results, and
+   Wait for its result, even if no documentation changes are needed. If Tester
+   finds a code issue requiring a fix, return to Coder and implementation
+   testing, then repeat this final stage. Stop if progress stalls; never treat
+   an unrun test as passing.
+5. Summarize the changes, final documentation review, tests and results, and
    remaining limitations.
 
 Do not implement changes yourself or merely describe delegation: invoke the

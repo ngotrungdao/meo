@@ -6,6 +6,7 @@ exception Failure {
 
 class Counter {
     static int64 v_value = 0;
+    static int64 v_char4_calls = 0;
 }
 
 export "C" int64 add(int64 v_left, int64 v_right) {
@@ -24,6 +25,20 @@ export "C" void clear() {
 export "C" bool invert(bool v_value) {
     return v_value == false;
 }
+
+export "C" int8 echo_i8(int8 v_value) { return v_value; }
+export "C" int16 echo_i16(int16 v_value) { return v_value; }
+export "C" int32 echo_i32(int32 v_value) { return v_value; }
+export "C" int64 echo_i64(int64 v_value) { return v_value; }
+export "C" uint8 echo_u8(uint8 v_value) { return v_value; }
+export "C" uint16 echo_u16(uint16 v_value) { return v_value; }
+export "C" uint32 echo_u32(uint32 v_value) { return v_value; }
+export "C" uint64 echo_u64(uint64 v_value) { return v_value; }
+export "C" char4 echo_char4(char4 v_value) {
+    Counter.v_char4_calls = Counter.v_char4_calls + 1;
+    return v_value;
+}
+export "C" int64 char4_calls() { return Counter.v_char4_calls; }
 
 export "C" int64 throw_error() {
     throw Failure(7);

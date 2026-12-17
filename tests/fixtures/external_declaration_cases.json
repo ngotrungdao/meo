@@ -110,9 +110,14 @@
         "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); alias Binary = int64 Function(int64, int64); void main() { Binary v_f = add; }"
     },
     {
-        "Error":  "external result type must be",
+        "Error":  "external char4 types cannot be nullable",
         "Name":  "result_type",
-        "Source":  "extern \"C\" bool test(); void main() {}"
+        "Source":  "extern \"C\" char4? test(); void main() {}"
+    },
+    {
+        "Error":  "external char4 types cannot be nullable",
+        "Name":  "nullable_char4_argument",
+        "Source":  "extern \"C\" void test(char4? v_value); void main() {}"
     },
     {
         "Error":  "external parameter type must be",

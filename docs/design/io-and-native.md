@@ -60,14 +60,38 @@ asynchronous support remain planned.
   contexts to run in parallel; unsafe reentrant calls must be rejected.
   Additional ABI types, ownership and richer error details remain future work;
   see the [current contract](syntax.md#c-library-exports).
-- Initial milestone, partially implemented: Windows Clang-backed source-file and package builds use module-private `extern "C"` declarations and explicit `unsafe` blocks for fixed-arity, direct, positional native calls. ABI values include `int64`/`int64_t`, checked `c_int`/C `int` and `c_size_t`/C `size_t` (both represented as Vo4 `int64`), `float32`/`float`, `float64`/`double`, opaque nullable non-owning `NativePtr`/`void *`, call-scoped `cstring`/`const char *`, `nativebuffer`/`void *` and `const nativebuffer`/`const void *` parameters, and `void` returns. Zero-initialized `NativeBuffer` strong locals support checked byte access, resizing and synchronous native calls. Calls are synchronous; normal Vo4 checks and cleanup remain active. Broader native resource ownership, direct C string returns, `bool`, callbacks, variadics and other platform-specific C types are later work.
+- Initial milestone, partially implemented: Windows Clang-backed source-file
+  and package builds, experimental Linux native builds, and experimental Apple
+  Silicon macOS native build paths use module-private `extern "C"` declarations
+  and explicit `unsafe` blocks for fixed-arity, direct, positional native calls.
+  Non-null fixed-width integer parameters and results map to matching C
+  `intN_t`/`uintN_t`; `bool` maps to C `_Bool`; `float32`/`float64` map to
+  `float`/`double`; non-null `char4` maps to C `uint32_t`, not `char` or
+  `wchar_t`. Supplied headers must declare matching signatures. A C-provided
+  `char4` result is checked as a Unicode scalar; invalid values cause the
+  existing explicit fatal runtime failure with normal cleanup after the native
+  call. Nullable primitive arguments and results remain unsupported. Other ABI
+  values include checked `c_int`/C `int` and `c_size_t`/C `size_t` (both
+  represented as Vo4 `int64`), opaque nullable non-owning `NativePtr`/`void *`,
+  call-scoped `cstring`/`const char *`, `nativebuffer`/`void *` and
+  `const nativebuffer`/`const void *` parameters, and `void` returns.
+  Zero-initialized `NativeBuffer` strong locals support checked byte access,
+  resizing and synchronous native calls. Calls are synchronous; normal Vo4
+  checks and cleanup remain active. In standalone-library exports, fixed-width
+  integers use corresponding C types, floats use `float`/`double`, exported
+  `bool` remains `uint8_t` (0 or 1), and non-null `char4` uses `uint32_t`.
+  C callers supplying an invalid `char4` scalar receive `VO4_INVALID_ARGUMENT`
+  before Vo4 is entered. `char4` fields in C structs and nullable `char4`
+  remain unsupported. Broader native resource ownership, direct C string
+  returns, callbacks, variadics and other platform-specific C types are later
+  work.
 - Local native resource milestone: `NativeResource` strong locals own a handle acquired by a direct external factory and released by a specified `void (NativePtr)` external function. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open handles synchronously. Unsafe native code must honor the unique-ownership and non-retention contracts. Broader ownership, release errors and asynchronous access remain later work.
 - Owned native strings: `NativeResource.copyUtf8Z` performs an unsafe bounded UTF-8 copy to an independent Vo4 string; conversion errors are catchable as `builtin.native.NativeStringError`. The caller must guarantee the readable bound. Borrowed returned strings and direct `char *` returns remain deferred; see the [native string contract](syntax.md#owned-native-strings).
-- Scoped native structs: `extern "C" struct` defines a limited header-backed value, and `c_in`/`c_inout` borrow matching locals for synchronous calls. Field conversions are checked, and repeated borrows preserve aliasing. See the [implemented contract and limits](syntax.md#scoped-pointers-to-c-structs).
+- Scoped native structs: `extern "C" struct` defines a limited header-backed value, and `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support `c_int`/C `int`, all fixed-width signed and unsigned Vo4 integers with corresponding C `intN_t`/`uintN_t` members, `bool`/C `_Bool`, and `float32`/`float64` with C `float`/`double`. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Nullable fields and `char4` remain unsupported. See the [implemented contract and limits](syntax.md#scoped-pointers-to-c-structs).
 - Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
 - Experimental macOS source-file and application package builds accept compatible dylibs using Clang, protected snapshots, and final import checks. See the [macOS Clang backend status](../implementation/platform-support.md#experimental-macos-clang-backend).
 - Compiling C sources included in packages is deferred; consider explicit opt-in support later, after defining toolchain, reproducibility and trust rules.
-- C ABI V1, broader C-compatible structs and additional platform-specific C types (c_long, c_char etc) remain future work. C++ ABI deferred.
+- A complete or stable C ABI remains future work; supported scalar mappings do not complete C interop. Broader C-compatible structs and additional platform-specific C types (`char`, `long`, pointer-sized integers, and others) remain future work. C++ ABI is deferred.
 - Explicit unsafe boundary for unverified native operations, safe library wrappers preferred. No direct managed class/weak/embed exposure or native pointer conversion to managed references. Strings converted, collections via buffers, structs/primitive ABI values.
 - Nonblocking calls direct, blocking calls bounded worker pool, thread-affine calls appropriate thread, async completion notifications. Native workers never access managed heap directly. Async callback adapters validate registration/lifetime and enqueue to owning isolate; synchronous callbacks deferred.
 - NativeBuffer and NativeResource use existing single ownership and automatic matching release; NativePtr is a nonowning unsafe address. NativeBuffer supports bounded byte access and resizing with preserved prefix and zero-initialized growth. Allocation failure preserves the old buffer until fatal cleanup. Native calls are synchronous; asynchronous access, busy exceptions and custom alignment remain future work.
@@ -78,34 +102,33 @@ asynchronous support remain planned.
 
 ### C ABI expansion: design and validation plan
 
-Except for the initial scoped struct pointers described above and in
-[syntax](syntax.md#scoped-pointers-to-c-structs), the following is a design
-target, not an implemented or stable ABI. Additional declaration syntax and
+The scalar subset described above and the initial scoped struct pointers
+described in [syntax](syntax.md#scoped-pointers-to-c-structs) are implemented,
+but are experimental and not a stable ABI. The remaining items below are
+design targets, not implemented behavior. Additional declaration syntax and
 interactions with ordinary Vo4 values remain to be specified and approved.
 
-**Target scalars and enums.** C types are selected for the *target*, not the
-compiler host. Map C `char`, `signed char`, `unsigned char`, `short`,
-`unsigned short`, `int`, `unsigned int`, `long`, `unsigned long`, `long long`,
-`unsigned long long`, `_Bool`, `size_t`, `ptrdiff_t`, `intptr_t`, and
-`uintptr_t` to their actual target C types. Plain `char` has the target's
-signedness and represents a C byte, not the Unicode scalar `char4`. Preserve
-the current checked `c_int` and `c_size_t` conversions; specify conversions
-and range failures for each new type, including unsigned values above
-`INT64_MAX`, before implementing it. C `long`, pointers, `size_t`, and
-`ptrdiff_t` cannot be assumed to have the same width on every target. Validate
-the C header declaration and target compiler's actual types, including `_Bool`,
-rather than inferring ABI compatibility from equal size alone.
+**Target scalars and enums.** The implemented scalar subset maps Vo4 fixed-width
+signed and unsigned integer types to the matching C `intN_t`/`uintN_t` types,
+external `bool` to the target C compiler's `_Bool` type, `float32` and
+`float64` to `float` and `double`, and non-null `char4` parameters/results to
+C `uint32_t` carrying a Unicode scalar. This `char4` mapping is implemented
+for external declarations and standalone-library exports; it does not extend
+to C struct fields. Supplied-header validation checks declared types, not only
+size. Standalone library exports use the fixed-width integer and floating-point
+types, but exported `bool` remains `uint8_t` (0 or 1), not `_Bool`. See the
+syntax guide for `char4` scalar validation and failure behavior; cross-platform
+verification of this addition remains outstanding.
 
-For an initial checked scalar interface, signed C values convert to and from
-Vo4 `int64` only when representable; unsigned C values likewise require a
-nonnegative input and must fit the receiving Vo4 type on return. A returned
-`uintptr_t` or other unsigned value above `INT64_MAX` must not be truncated or
-treated as negative. Full-range unsigned values require a suitable Vo4 value
-representation, not an implicit narrowing conversion. `_Bool` maps to Vo4
-`bool` using the target C compiler's `_Bool` ABI, not an assumed `uint8_t`
-signature. For pointer-sized integers, preserve target width and reject
-unrepresentable conversions. Conversion failures must be explicit and follow
-normal cleanup; a result conversion failure occurs after native side effects.
+The broader target remains open for C `char`, `signed char`, `unsigned char`,
+`short`, `unsigned short`, `int`, `unsigned int`, `long`, `unsigned long`,
+`long long`, `unsigned long long`, `size_t`, `ptrdiff_t`, `intptr_t`, and
+`uintptr_t`. Plain C `char` has target-specific signedness and represents a C
+byte, not the Unicode scalar `char4`. Preserve the existing checked `c_int`
+and `c_size_t` conversions; define behavior for any further aliases, including
+unsigned values above `INT64_MAX`, before adding them. C `long`, pointers,
+`size_t`, and `ptrdiff_t` cannot be assumed to have the same width on every
+target.
 
 C enums must use an explicitly described target C representation and must be
 checked against the actual header and toolchain. A Vo4 enum's chosen integer
@@ -147,23 +170,20 @@ found a TinyCC/GCC mismatch for one mixed struct passed by value. Validate
 each supported Clang target's ABI before enabling that combination. The current
 Vo4 FFI cannot pass structs by value.
 
-Equal size, alignment, and mapped field offsets still cannot prove that two C
-struct definitions are compatible: a header can contain an additional member
-in what the other declaration treats as padding. The implementation must not
-rely on those measurements as proof of compatible declarations. Using the
-header's actual struct definition in generated C is one possible approach,
-but needs a design for header dependencies in source, package, and emitted-C
-builds. Any field conversion must also reject out-of-range values before
-writing native-width storage, and borrowing the same local twice must preserve
-its identity rather than producing separate copies.
+Equal size, alignment, and mapped field offsets cannot prove that two C struct
+definitions are compatible: a header can contain an additional member in what
+the other declaration treats as padding. The implemented subset uses the
+supplied header's actual struct definition in generated C, stores that actual
+struct, and passes the local's address directly. This preserves aliasing
+without staging or copy-back. Field type, offset, size, and alignment checks
+do not prove that the header contains no omitted members; the binding author
+must supply a complete, supported declaration and honor the native lifetime
+contract. The implemented `c_int` conversion rejects out-of-range values
+before writing native-width storage; fixed-width fields use their matching
+Vo4 and C types. Any future field conversion must likewise reject
+out-of-range values.
 
-The implemented subset instead stores the actual header-defined C struct and
-passes the local's address directly. This preserves aliasing without staging or
-copy-back. Field type, offset, size, and alignment checks do not prove that the
-header contains no omitted members; the binding author must supply a complete,
-supported declaration and honor the native lifetime contract.
-
-The initial scoped pointer binding uses this syntax:
+The implemented scoped pointer binding uses this syntax:
 
 ```vo4
 // C header: struct CPoint { int x; };
@@ -177,8 +197,9 @@ extern "C" void move_point(c_inout CPoint v_point);
 `as "x"` names the corresponding C field; `c_in` is a read-only pointer and
 `c_inout` is a mutable pointer for the duration of the call. Arguments must be
 matching non-null locals; multiple borrows of one local alias. Nullable
-pointers, out-only behavior, nested structures, and additional field types
-remain future work.
+pointers, out-only behavior, nested structures, and pointer fields remain
+future work. The currently supported field types and exact header checks are
+specified in [syntax](syntax.md#scoped-pointers-to-c-structs).
 
 For an API that takes or returns a struct by value, a binding author can
 provide a precompiled C bridge that calls that API and exposes only scoped

@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,6 +109,12 @@ def main():
         header.unlink()
         run(*command, status=1, contains="could not read supplied C header")
         print(f"PASS Linux native header validation and {attempts} allocation failures")
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_integer_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_integer_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
 
 
 if __name__ == "__main__":

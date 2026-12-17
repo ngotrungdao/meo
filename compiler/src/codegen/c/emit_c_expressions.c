@@ -296,6 +296,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         const char *call = emit_c_format("%s(%s)", emit_c_function_name(function), arguments);
         if (function->external && function->external_result == C_SIZE_T)
             call = emit_c_format("vo_native_size_result(%s)", call);
+        else if (function->external && function->external_result == CHAR4)
+            call = emit_c_format("vo_native_char4_result(%s)", call);
         Value result = {call, function->type};
         if (result.type == VOID) {
             fprintf(ctx->output, "    %s;\n", result.code);

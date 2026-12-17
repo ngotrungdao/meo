@@ -10,9 +10,10 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
-Recent primitive verification is focused evidence, not a platform-support
-claim. On Windows, the full `python tests\harness\run.py` suite passed,
-including allocation-failure cases.
+Earlier language primitive/runtime verification is separate from the native C
+scalar ABI checks below and is focused evidence, not a platform-support claim.
+On Windows, the full `python tests\harness\run.py` suite passed, including
+allocation-failure cases.
 
 On native Apple Silicon macOS, the compiler built successfully, and focused
 primitive runtime tests and allocation-failure sweeps, the `char4` UTF-8 and
@@ -28,9 +29,64 @@ expectation is present in HEAD. Changing only that expected string in memory,
 without a repository edit, allowed the remaining CLI cases to pass; this is
 not an unmodified harness pass. No full Linux suite was run.
 
-These results do not establish full Windows, macOS, or Linux support or
-cross-platform certification. Nor does language-level support establish C
-ABI mappings for the added types; see [native interop status](../design/syntax.md#c-library-exports).
+The previously recorded scalar ABI subset received focused validation from a
+fresh worktree on Windows, WSL Linux x86-64, and native Apple Silicon macOS;
+those checks predate the `char4` C ABI addition described below. The Windows
+scalar, header, external-declaration, and export checks passed.
+On WSL Linux with Clang/LLD 21.1.8, native integer and header tests passed,
+including 11 header-validation allocation-failure cases; native library and
+provider tests passed, including 22 allocation-failure cases; and standalone
+library/export package tests passed. The baseline
+`native_struct_integer_tests.py` fixture also passed on Windows, WSL Linux
+x86-64, and native Apple Silicon macOS in that independent run. On Apple
+Silicon macOS with Apple Clang 21.0.0, native-header/provider tests and the full
+macOS package harness passed. These are the stated focused checks, not full
+platform-suite passes or cross-platform ABI certification.
+
+External native declarations have mappings for non-null fixed-width integers,
+`bool` as C `_Bool`, and `float32`/`float64` as C `float`/`double`;
+and non-null `char4` as C `uint32_t`. Standalone-library exports support
+fixed-width integers and `char4`, with exported `bool` remaining `uint8_t`
+0/1. The checks above do not establish every mapping or target ABI. See
+[external declaration behavior](../design/syntax.md#initial-c-interoperability-milestone)
+and the [C library export contract](../design/syntax.md#c-library-exports).
+
+Reported focused Windows checks exercised non-null external `char4`
+parameters/results as C `uint32_t`, accepted U+0000 through U+10FFFF scalar
+round trips, rejection of mismatched header types and nullable declarations,
+and fatal cleanup for C-provided surrogate and out-of-range results. The
+runtime diagnostic was `VO4 invalid Unicode scalar from native function`.
+The reported Windows standalone-library package check exercised the generated
+`uint32_t` export signature, valid scalar results, and invalid C argument
+rejection with `VO4_INVALID_ARGUMENT` before Vo4 was entered. These focused
+`char4` tests have not yet been run on Linux or macOS; they are not ABI
+certification. Nullable `char4` and `char4` fields in C structs remain
+unsupported.
+
+Scoped `extern "C" struct` fields now also accept Vo4 fixed-width signed and
+unsigned integers mapped to the matching C `intN_t`/`uintN_t`, and `bool`
+mapped to `_Bool`, alongside the existing `c_int`, `float32`, and `float64`
+fields. The baseline fixed-width/bool field fixture passed on Windows, WSL
+Linux x86-64 with Clang/LLD 21.1.8, and native Apple Silicon macOS. Linux
+native-header coverage also passed including 11 allocation-failure cases;
+separate Linux scratch probes confirmed negative constructor and assignment
+checks and two allocation-failure cleanup cases.
+
+The fixture was then expanded with persistent-constructor and
+persistent-assignment owner checks, nullable-field rejection cases, and an
+allocation sweep. This expanded fixture passed on fresh builds for Windows,
+WSL Linux x86-64, and native Apple Silicon macOS. In each run, injected
+allocation failures at attempts 1–4 were followed by success at attempt 5;
+the sweep also exercised a failure after the native call. For the Linux
+fixture, Clang used its default linker; the compiler itself was built with
+Clang/LLD. A subsequent test-only change tightened negative-case assertions
+to require exit status exactly 1 rather than any nonzero status. That final
+revision was freshly verified on Windows only, not rerun on Linux or macOS;
+the three-platform result applies to the expanded fixture before this
+assertion change. These checks are not cross-platform ABI certification or
+proof of leak freedom. See the
+[scoped struct contract](../design/syntax.md#scoped-pointers-to-c-structs)
+for validation and native-code obligations.
 
 ## Pico 2 RP2350 feasibility experiments
 
@@ -664,6 +720,11 @@ dependencies. Standalone library packages publish a generated C header and a
 shared dylib together in a new `.vo4lib` directory, preserving older bundles.
 Their exported functions are checked against the generated header, and the
 dylib's install name is `@rpath/lib<package>.dylib`.
+The linked export-consumer test in the package harness supplies an explicit
+`-rpath` to the generated bundle to resolve that install name; the harness
+passed with `DYLD_LIBRARY_PATH` and `DYLD_FALLBACK_LIBRARY_PATH` unset. This
+test setup does not guarantee that an arbitrary consumer or deployment has a
+suitable runtime search path.
 Filesystem and process support are not established. Set `VO4_CLANG` to the
 backend path, or put `clang` on `PATH`. Build with:
 

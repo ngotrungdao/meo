@@ -5,6 +5,24 @@
 #include <stdint.h>
 #include <string.h>
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(_Generic(&vo4_p7_exports_echo_char4,
+                        vo4_status (*)(vo4_context *, uint32_t, uint32_t *): 1,
+                        default: 0),
+               "char4 export must use uint32_t parameter/result ABI types");
+_Static_assert(_Generic(&vo4_p7_exports_char4_calls,
+                        vo4_status (*)(vo4_context *, int64_t *): 1,
+                        default: 0),
+               "char4 call counter must use the declared status ABI");
+#endif
+
+#define CHECK_INTEGER(name, type, low, high) do { \
+    type result = 0; \
+    if (vo4_p7_exports_echo_##name(context, low, &result) != VO4_OK || result != (low) || \
+        vo4_p7_exports_echo_##name(context, high, &result) != VO4_OK || result != (high) || \
+        vo4_p7_exports_echo_##name(context, high, NULL) != VO4_INVALID_ARGUMENT) return 3; \
+} while (0)
+
 int main(void) {
     vo4_context *context = 0;
     int64_t value = 0;
@@ -22,6 +40,58 @@ int main(void) {
         vo4_abi_compatible(UINT32_C(0x00010000), UINT32_C(0x00010001)) ||
         vo4_abi_compatible(UINT32_C(0x00020000), UINT32_C(0x00010000)))
         return 2;
+    if (vo4_p7_exports_context_create(&context) != VO4_OK) return 1;
+    {
+        static const uint32_t valid[] = {
+            UINT32_C(0), UINT32_C(0x41), UINT32_C(0x20ac),
+            UINT32_C(0x1f600), UINT32_C(0x10ffff)
+        };
+        uint32_t scalar = UINT32_MAX;
+        int64_t calls_before = -1, calls_after = -1;
+        vo4_error saved_error = {0}, current_error = {0};
+        for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i)
+            if (vo4_p7_exports_echo_char4(context, valid[i], &scalar) != VO4_OK ||
+                scalar != valid[i]) return 4;
+        if (vo4_p7_exports_echo_char4(context, 0, NULL) != VO4_INVALID_ARGUMENT ||
+            vo4_p7_exports_char4_calls(context, &calls_before) != VO4_OK) return 5;
+        if (vo4_p7_exports_throw_error(context, &value) != VO4_EXCEPTION ||
+            vo4_p7_exports_last_error(context, &saved_error) != VO4_OK ||
+            !saved_error.name || strcmp(saved_error.name, "Failure") ||
+            !saved_error.path || saved_error.line <= 0) return 6;
+        for (uint32_t invalid = UINT32_C(0xd800); invalid <= UINT32_C(0xdfff); ++invalid) {
+            scalar = UINT32_C(0x12345678);
+            if (vo4_p7_exports_echo_char4(context, invalid, &scalar) != VO4_INVALID_ARGUMENT ||
+                scalar != UINT32_C(0x12345678))
+                return 6;
+        }
+        scalar = UINT32_C(0x12345678);
+        if (vo4_p7_exports_echo_char4(context, UINT32_C(0x110000), &scalar) != VO4_INVALID_ARGUMENT ||
+            scalar != UINT32_C(0x12345678) ||
+            vo4_p7_exports_echo_char4(context, UINT32_MAX, &scalar) != VO4_INVALID_ARGUMENT ||
+            scalar != UINT32_C(0x12345678) ||
+            vo4_p7_exports_last_error(context, &current_error) != VO4_OK ||
+            !current_error.name || strcmp(current_error.name, saved_error.name) ||
+            !current_error.path || strcmp(current_error.path, saved_error.path) ||
+            current_error.line != saved_error.line ||
+            vo4_p7_exports_char4_calls(context, &calls_after) != VO4_OK ||
+            calls_before != (int64_t)(sizeof(valid) / sizeof(valid[0])) ||
+            calls_after != calls_before) return 7;
+        if (vo4_p7_exports_last_error(context, &current_error) != VO4_OK || current_error.name ||
+            vo4_p7_exports_echo_char4(context, UINT32_C(0x41), &scalar) != VO4_OK ||
+            scalar != UINT32_C(0x41) ||
+            vo4_p7_exports_char4_calls(context, &calls_after) != VO4_OK ||
+            calls_after != calls_before + 1) return 8;
+    }
+    CHECK_INTEGER(i8, int8_t, INT8_MIN, INT8_MAX);
+    CHECK_INTEGER(i16, int16_t, INT16_MIN, INT16_MAX);
+    CHECK_INTEGER(i32, int32_t, INT32_MIN, INT32_MAX);
+    CHECK_INTEGER(i64, int64_t, INT64_MIN, INT64_MAX);
+    CHECK_INTEGER(u8, uint8_t, 0, UINT8_MAX);
+    CHECK_INTEGER(u16, uint16_t, 0, UINT16_MAX);
+    CHECK_INTEGER(u32, uint32_t, 0, UINT32_MAX);
+    CHECK_INTEGER(u64, uint64_t, 0, UINT64_MAX);
+    if (vo4_p7_exports_context_destroy(context) != VO4_OK) return 1;
+    context = 0;
     if (vo4_p7_exports_context_create(&context) != VO4_OK ||
         vo4_p7_exports_add(context, 19, 23, &value) != VO4_OK || value != 42 ||
         vo4_p7_exports_invert(context, 0, &flag) != VO4_OK || flag != 1 ||

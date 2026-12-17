@@ -36,7 +36,8 @@ static void named_signature(FILE *output, Function *function, const char *name) 
         fputs("int main(void)", output);
         return;
     }
-    fprintf(output, "%s %s(", emit_c_type(function->external ? function->external_result : function->type), name);
+    Type result = function->external ? function->external_result : function->type;
+    fprintf(output, "%s %s(", function->external && result == BOOL ? "_Bool" : emit_c_type(result), name);
     if (function->closure_invoke) {
         fputs("VoWeakControl *vo_closure_arg", output);
         if (function->parameters)
@@ -64,7 +65,8 @@ static void named_signature(FILE *output, Function *function, const char *name) 
             continue;
         }
         const char *type = parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER ?
-                           "VoNativeBuffer *" : emit_c_type(parameter->type);
+                           "VoNativeBuffer *" : function->external && parameter->type == BOOL ?
+                           "_Bool" : emit_c_type(parameter->type);
         fprintf(output, "%s %s%s", type,
                 emit_c_parameter_name(parameter),
                 parameter->next ? ", " : "");
