@@ -29,19 +29,21 @@ expectation is present in HEAD. Changing only that expected string in memory,
 without a repository edit, allowed the remaining CLI cases to pass; this is
 not an unmodified harness pass. No full Linux suite was run.
 
-The previously recorded scalar ABI subset received focused validation from a
-fresh worktree on Windows, WSL Linux x86-64, and native Apple Silicon macOS;
-those checks predate the `char4` C ABI addition described below. The Windows
-scalar, header, external-declaration, and export checks passed.
-On WSL Linux with Clang/LLD 21.1.8, native integer and header tests passed,
-including 11 header-validation allocation-failure cases; native library and
-provider tests passed, including 22 allocation-failure cases; and standalone
-library/export package tests passed. The baseline
-`native_struct_integer_tests.py` fixture also passed on Windows, WSL Linux
-x86-64, and native Apple Silicon macOS in that independent run. On Apple
-Silicon macOS with Apple Clang 21.0.0, native-header/provider tests and the full
-macOS package harness passed. These are the stated focused checks, not full
-platform-suite passes or cross-platform ABI certification.
+Focused fixed-width scalar and C-struct tests, and the `char4` C ABI paths,
+have been validated on Windows, WSL Linux x86-64, and native Apple Silicon
+macOS. The corresponding native and package test subsets passed on all three
+platforms; these are not full platform-suite passes. In the most recent
+cross-platform checks, `library_package_tests.py` passed on Windows, Linux,
+and macOS, and the macOS native-header harness passed with 18
+allocation-failure cases. Persistent invalid-`char4` tests for exported-call
+cleanup and output preservation were also run on all three platforms after
+those checks. Full platform suites were not run for this C ABI verification.
+
+Earlier focused details remain useful context: on WSL Linux with Clang/LLD
+21.1.8, native library/provider checks passed with 22 allocation-failure
+cases, and the baseline `native_struct_integer_tests.py` passed across the
+three platforms. The specific counts and harness scopes differ between runs;
+none establishes cross-platform ABI certification or proves leak freedom.
 
 External native declarations have mappings for non-null fixed-width integers,
 `bool` as C `_Bool`, and `float32`/`float64` as C `float`/`double`;
@@ -51,15 +53,15 @@ fixed-width integers and `char4`, with exported `bool` remaining `uint8_t`
 [external declaration behavior](../design/syntax.md#initial-c-interoperability-milestone)
 and the [C library export contract](../design/syntax.md#c-library-exports).
 
-Reported focused Windows checks exercised non-null external `char4`
-parameters/results as C `uint32_t`, accepted U+0000 through U+10FFFF scalar
-round trips, rejection of mismatched header types and nullable declarations,
-and fatal cleanup for C-provided surrogate and out-of-range results. The
-runtime diagnostic was `VO4 invalid Unicode scalar from native function`.
-The reported Windows standalone-library package check exercised the generated
-`uint32_t` export signature, valid scalar results, and invalid C argument
-rejection with `VO4_INVALID_ARGUMENT` before Vo4 was entered. These focused
-`char4` tests have not yet been run on Linux or macOS; they are not ABI
+Focused `char4` checks cover non-null external parameters/results as C
+`uint32_t`, valid scalar round trips, mismatched header types, and nullable
+declaration rejection. An invalid external result in an application triggers
+fatal cleanup and the diagnostic `VO4 invalid Unicode scalar from native
+function`; when reached inside an exported-library callback it returns
+`VO4_FATAL`, performs cleanup, and poisons that context. Persistent exported
+library tests also verify that invalid C arguments return
+`VO4_INVALID_ARGUMENT` before Vo4 is entered, preserving result and error
+outputs and allowing subsequent context use. These focused checks are not ABI
 certification. Nullable `char4` and `char4` fields in C structs remain
 unsupported.
 

@@ -68,9 +68,13 @@ asynchronous support remain planned.
   `intN_t`/`uintN_t`; `bool` maps to C `_Bool`; `float32`/`float64` map to
   `float`/`double`; non-null `char4` maps to C `uint32_t`, not `char` or
   `wchar_t`. Supplied headers must declare matching signatures. A C-provided
-  `char4` result is checked as a Unicode scalar; invalid values cause the
-  existing explicit fatal runtime failure with normal cleanup after the native
-  call. Nullable primitive arguments and results remain unsupported. Other ABI
+  `char4` result is checked as a Unicode scalar after the native call. In an
+  application this triggers the existing fatal runtime cleanup; inside an
+  exported-library call it returns `VO4_FATAL` and poisons the context.
+  Exported-library C arguments with invalid `char4` scalars are rejected with
+  `VO4_INVALID_ARGUMENT` before Vo4 is entered, preserving outputs and error
+  state and leaving the context reusable. Nullable primitive arguments and
+  results remain unsupported. Other ABI
   values include checked `c_int`/C `int` and `c_size_t`/C `size_t` (both
   represented as Vo4 `int64`), opaque nullable non-owning `NativePtr`/`void *`,
   call-scoped `cstring`/`const char *`, `nativebuffer`/`void *` and
@@ -117,8 +121,11 @@ for external declarations and standalone-library exports; it does not extend
 to C struct fields. Supplied-header validation checks declared types, not only
 size. Standalone library exports use the fixed-width integer and floating-point
 types, but exported `bool` remains `uint8_t` (0 or 1), not `_Bool`. See the
-syntax guide for `char4` scalar validation and failure behavior; cross-platform
-verification of this addition remains outstanding.
+syntax guide for `char4` scalar validation and failure behavior. Focused
+`char4` checks have been run on Windows, WSL Linux x86-64, and Apple Silicon
+macOS; this is not full C ABI certification. Nullable boundaries, `char4`
+struct fields, callbacks, struct-by-value calls, and broader ownership remain
+unsupported or open as described above.
 
 The broader target remains open for C `char`, `signed char`, `unsigned char`,
 `short`, `unsigned short`, `int`, `unsigned int`, `long`, `unsigned long`,

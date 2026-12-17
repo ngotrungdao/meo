@@ -1422,13 +1422,14 @@ Linux targets. External scalar declarations support all signed and unsigned
 fixed-width integers with matching C `intN_t`/`uintN_t` types, `bool` with C
 `_Bool`, `float32`/`float64` with C `float`/`double`, and non-null `char4` as
 C `uint32_t`. The same supported scalar mappings are available to the
-experimental Apple Silicon macOS native build paths; focused cross-platform
-verification of the new `char4` mapping is still pending. Scoped C structs
-support fixed-width integer and `bool` fields, alongside `c_int`, `float32`,
-and `float64`. Opaque native pointers, call-scoped C strings, native buffers,
-and local owned native resources are also supported. Direct C string returns,
-nullable primitive arguments or results and nullable struct fields, `char4`
-struct fields, callbacks, C struct-by-value calls, additional
+experimental Apple Silicon macOS native build paths. Focused fixed-width
+scalar, struct, and `char4` paths have been validated on Windows, WSL Linux
+x86-64, and Apple Silicon macOS; this is not full C ABI certification. Scoped
+C structs support fixed-width integer and `bool` fields, alongside `c_int`,
+`float32`, and `float64`. Opaque native pointers, call-scoped C strings, native
+buffers, and local owned native resources are also supported. Direct C string
+returns, nullable primitive arguments or results and nullable struct fields,
+`char4` struct fields, callbacks, C struct-by-value calls, additional
 platform-specific C types and broader resource ownership remain unsupported
 or future work as described below.
 
@@ -1457,12 +1458,18 @@ External parameters may also use `cstring` for C `const char *`,
 `nativebuffer` for C `void *`, or `const nativebuffer` for C `const void *`.
 Supplied-header validation checks the declared C signature against these
 mappings; the declaration and header must agree. A C function's `char4`
-result is checked after the native call; an invalid scalar terminates with
-`VO4 invalid Unicode scalar from native function` and normal cleanup. Nullable
-primitive arguments and results, including `char4?`, are not accepted. Calls
-are direct and positional only, with no default arguments or callable values.
-Arguments evaluate left to right. Native calls are synchronous on the calling
-thread; bounded-worker integration is later work.
+result is checked after the native call. In a generated application, an
+invalid scalar triggers the existing fatal runtime cleanup and diagnostic
+`VO4 invalid Unicode scalar from native function`. If that call occurs while
+an exported-library function is executing, the fatal boundary instead returns
+`VO4_FATAL` and poisons that context; destroy the context rather than reusing
+it. For exported-library `char4` arguments, an invalid scalar is rejected
+with `VO4_INVALID_ARGUMENT` before Vo4 is entered. This leaves result and
+error outputs unchanged and the context reusable. Nullable primitive
+arguments and results, including `char4?`, are not accepted. Calls are direct
+and positional only, with no default arguments or callable values. Arguments
+evaluate left to right. Native calls are synchronous on the calling thread;
+bounded-worker integration is later work.
 
 External parameters and results may also use `c_int` for C `int` and `c_size_t` for C `size_t`. Both use `int64` values in Vo4 and are not ordinary Vo4 types. Arguments are checked before the native call: `c_int` must fit C `int`, and `c_size_t` must be nonnegative and fit C `size_t`. C `int` results convert to `int64`; a `size_t` result above `INT64_MAX` fails after the call, so native side effects are not undone. Conversion failures terminate explicitly with normal cleanup. Other platform-specific C types and full filesystem bindings remain future work.
 
