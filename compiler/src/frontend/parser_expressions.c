@@ -156,6 +156,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         expression = parse_expression(p, 1, depth + 1);
         require(p, ")");
     } else if (p->token.kind == NUMBER || p->token.kind == STRING ||
+               p->token.kind == CHARACTER ||
                p->token.kind == TEMPLATE || equal(p->token.text, "true") ||
                equal(p->token.text, "false") || equal(p->token.text, "null")) {
         expression->kind = LITERAL;

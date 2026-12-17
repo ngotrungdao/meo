@@ -10,6 +10,28 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+Recent primitive verification is focused evidence, not a platform-support
+claim. On Windows, the full `python tests\harness\run.py` suite passed,
+including allocation-failure cases.
+
+On native Apple Silicon macOS, the compiler built successfully, and focused
+primitive runtime tests and allocation-failure sweeps, the `char4` UTF-8 and
+U+0000 probe, the rejection suite, adversarial UBSan checks, and earlier
+focused CLI/package checks passed. The full macOS suite was not run.
+
+On WSL Linux x86-64, a standard compiler build with Clang 21 and an isolated
+extracted LLD 21 succeeded. Focused primitive runtime cases and
+allocation-failure sweeps, the rejection suite, the `char4` UTF-8 and U+0000
+probe, and Linux package tests passed. The standard Linux CLI harness did not
+pass unmodified: one diagnostic expectation was stale, and that stale
+expectation is present in HEAD. Changing only that expected string in memory,
+without a repository edit, allowed the remaining CLI cases to pass; this is
+not an unmodified harness pass. No full Linux suite was run.
+
+These results do not establish full Windows, macOS, or Linux support or
+cross-platform certification. Nor does language-level support establish C
+ABI mappings for the added types; see [native interop status](../design/syntax.md#c-library-exports).
+
 ## Pico 2 RP2350 feasibility experiments
 
 Pico 2 remains experimental, not a supported platform. The USB fixture has

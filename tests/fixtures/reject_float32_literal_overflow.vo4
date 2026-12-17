@@ -1,0 +1,1 @@
+void main() { float32 v_value = 3.5e38; }

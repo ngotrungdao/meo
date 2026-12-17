@@ -34,7 +34,7 @@ MapType *map_type(int id) {
 int map_key_supported(Type type) {
     if (has_nullable_storage(type))
         return map_key_supported(base_value_type(type));
-    if (type == INTEGER || type == BOOL || type == TEXT)
+    if (is_integer_type(type) || type == CHAR4 || type == BOOL || type == TEXT)
         return 1;
     StructType *structure = struct_for_type(type);
     if (!structure || structure->callable_type || structure->exception_type)
@@ -45,8 +45,10 @@ int map_key_supported(Type type) {
     return 1;
 }
 static const char *const vo_types[] = {
-    "invalid", "void", "int64", "float64", "float32", "bool", "string",
-    "int64?", "float64?", "float32?", "bool?", "string?", "object", "weak reference",
+    "invalid", "void", "int64", "int8", "int16", "int32", "uint8", "uint16", "uint32", "uint64",
+    "float64", "float32", "bool", "string",
+    "int64?", "int8?", "int16?", "int32?", "uint8?", "uint16?", "uint32?", "uint64?",
+    "float64?", "float32?", "bool?", "string?", "char4", "char4?", "object", "weak reference",
     "embedded object", "NativePtr", "cstring", "nativebuffer", "const nativebuffer",
     "c_int", "c_size_t", "nativeresource"
 };
@@ -88,6 +90,8 @@ StructType *intern_struct(Token name) {
 }
 
 const char *type_name(Type type) {
+    if (type == NULL_CHAR4)
+        return "char4?";
     if (type <= -FIRST_STRUCT && has_nullable_storage(type)) {
         StructType *structure = struct_for_type(-type);
         size_t length = strlen(structure->name.text);
@@ -104,6 +108,8 @@ const char *type_name(Type type) {
 int has_nullable_storage(Type type) {
     if (type >= NULL_INTEGER && type <= NULL_TEXT)
         return 1;
+    if (type == NULL_CHAR4)
+        return 1;
     if (type <= -FIRST_STRUCT) {
         StructType *structure = struct_for_type(-type);
         return structure != NULL;
@@ -114,12 +120,16 @@ int has_nullable_storage(Type type) {
 Type base_value_type(Type type) {
     if (type >= NULL_INTEGER && type <= NULL_TEXT)
         return type - NULL_INTEGER + INTEGER;
+    if (type == NULL_CHAR4)
+        return CHAR4;
     return type <= -FIRST_STRUCT && has_nullable_storage(type) ? -type : type;
 }
 
 Type nullable_type(Type type) {
     if (type >= INTEGER && type <= TEXT)
         return type - INTEGER + NULL_INTEGER;
+    if (type == CHAR4)
+        return NULL_CHAR4;
     StructType *structure = struct_for_type(type);
     return structure && !structure->exception_type && !structure->callable_type ? -type : INVALID;
 }
@@ -130,6 +140,8 @@ Type type_of(const char *text) {
     for (Type type = VOID; type <= TEXT; type++)
         if (equal(text, vo_types[type]))
             return type;
+    if (equal(text, "char4"))
+        return CHAR4;
     return INVALID;
 }
 

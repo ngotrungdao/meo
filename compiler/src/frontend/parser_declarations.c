@@ -322,7 +322,7 @@ void parser_exception(Parser *p, int exported) {
         Binding *field = allocate(sizeof(*field));
         parser_binding(p, field, 0);
         Type field_type = base_value_type(field->type);
-        if (field_type < INTEGER || (field_type > TEXT && field_type < FIRST_STRUCT)) {
+        if (field_type < INTEGER || (field_type > TEXT && field_type != CHAR4 && field_type < FIRST_STRUCT)) {
             locate(name);
             fail("exception field '%s' must be a primitive, string, or enum value", field->name);
         }

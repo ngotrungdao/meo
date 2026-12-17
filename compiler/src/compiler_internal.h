@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
-typedef enum { END, NAME, NUMBER, STRING, TEMPLATE, SYMBOL } Kind;
+typedef enum { END, NAME, NUMBER, STRING, CHARACTER, TEMPLATE, SYMBOL } Kind;
 typedef struct Module Module;
 typedef struct SourceUnit SourceUnit;
 typedef struct GenericTypeUse GenericTypeUse;
@@ -64,11 +64,16 @@ typedef struct {
 } Parser;
 typedef int Type;
 enum {
-    INVALID, VOID, INTEGER, FLOAT, FLOAT32, BOOL, TEXT,
-    NULL_INTEGER, NULL_FLOAT, NULL_FLOAT32, NULL_BOOL, NULL_TEXT,
+    INVALID, VOID, INTEGER, TYPE_INT8, TYPE_INT16, TYPE_INT32, TYPE_UINT8, TYPE_UINT16, TYPE_UINT32, TYPE_UINT64, FLOAT, FLOAT32, BOOL, TEXT,
+    NULL_INTEGER, NULL_INT8, NULL_INT16, NULL_INT32, NULL_UINT8, NULL_UINT16, NULL_UINT32, NULL_UINT64,
+    NULL_FLOAT, NULL_FLOAT32, NULL_BOOL, NULL_TEXT,
+    CHAR4, NULL_CHAR4,
     OBJECT, WEAK, EMBEDDED, NATIVE_PTR, CSTRING, NATIVE_BUFFER_ARG, NATIVE_CONST_BUFFER_ARG,
     C_INT, C_SIZE_T, NATIVE_RESOURCE_ARG, FIRST_STRUCT
 };
+static inline int is_integer_type(Type type) {
+    return type >= INTEGER && type <= TYPE_UINT64;
+}
 struct TypeArgument {
     Type type;
     TypeArgument *next;
@@ -391,6 +396,7 @@ Binding *object_binding_expected(Expression *e, Class *expected);
 Binding *resolve_list_receiver(Expression *e);
 Type common_list_method(const char *name);
 Type hint(Expression *e);
+Type integer_conversion_target(const char *name);
 const StringOperation *string_operation(Token method);
 int has_fractional_literal(Expression *e);
 void validate_functions(int require_main);

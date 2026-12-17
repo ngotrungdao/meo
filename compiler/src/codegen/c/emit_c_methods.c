@@ -208,22 +208,26 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
             fail("method '%s' is not generic", e->token.text);
         return emit_c_lower_string_method(ctx, e);
     }
-    if ((receiver_type == INTEGER || receiver_type == FLOAT || receiver_type == FLOAT32 ||
+    if ((is_integer_type(receiver_type) || receiver_type == CHAR4 || receiver_type == FLOAT || receiver_type == FLOAT32 ||
          receiver_type == BOOL || receiver_type == INVALID) &&
         (equal(e->token.text, "toFloat64") || equal(e->token.text, "toFloat32") ||
-         equal(e->token.text, "tryToFloat32") || equal(e->token.text, "toInt64") ||
-         equal(e->token.text, "tryToInt64") || equal(e->token.text, "toString"))) {
+         equal(e->token.text, "tryToFloat32") || integer_conversion_target(e->token.text) ||
+         equal(e->token.text, "toString"))) {
         if (e->type_arguments)
             fail("method '%s' is not generic", e->token.text);
         if (e->weak_access || e->arguments)
             fail("numeric conversion '%s' uses '.' and takes no arguments", e->token.text);
         if (equal(e->token.text, "toString")) {
             Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_lower(ctx, e->left, INVALID));
-            if (emit_c_lowering_nullable(receiver) || (receiver.type != INTEGER && receiver.type != FLOAT &&
-                                       receiver.type != FLOAT32 && receiver.type != BOOL))
-                fail("toString requires a non-null numeric or bool value");
+            if (emit_c_lowering_nullable(receiver) || (!is_integer_type(receiver.type) && receiver.type != CHAR4 &&
+                                       receiver.type != FLOAT && receiver.type != FLOAT32 && receiver.type != BOOL))
+                fail("toString requires a non-null numeric, bool, or char4 value");
             Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
-            if (receiver.type == INTEGER)
+            if (receiver.type == CHAR4)
+                fprintf(ctx->output, "    vo_string_append_char4(&%s, %s);\n", result.code, receiver.code);
+            else if (receiver.type == TYPE_UINT64)
+                fprintf(ctx->output, "    vo_string_append_uint(&%s, %s);\n", result.code, receiver.code);
+            else if (is_integer_type(receiver.type))
                 fprintf(ctx->output, "    vo_string_append_int(&%s, %s);\n", result.code, receiver.code);
             else if (receiver.type == BOOL)
                 fprintf(ctx->output, "    vo_string_append(&%s, vo_string_literal(%s ? \"true\" : \"false\"));\n",
@@ -233,17 +237,75 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
                         receiver.code, receiver.type == FLOAT32 ? 9 : 17);
             return result;
         }
-        if (equal(e->token.text, "toFloat64")) {
-            Type source = receiver_type == FLOAT32 ? FLOAT32 : INTEGER;
+        Type target = integer_conversion_target(e->token.text);
+        if (target) {
+            Type source = receiver_type;
+            if (source == INVALID)
+                source = has_fractional_literal(e->left) ? FLOAT : INTEGER;
+            if (!is_integer_type(source) && source != CHAR4 && source != FLOAT && source != FLOAT32)
+                fail("integer conversion requires a numeric value");
             Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
-            return emit_c_lowering_temporary(ctx, (Value){source == INTEGER ?
-                emit_c_format("vo_int64_to_float64(%s)", receiver.code) :
+            const char *present = emit_c_format("vo_conversion_present_%d", ++ctx->temporary_id);
+            fprintf(ctx->output, "    uint8_t %s = 1;\n", present);
+            if (target == CHAR4) {
+                const char *code = source == TYPE_UINT64 ?
+                    emit_c_format("vo_char4_try_from_uint64(%s, &%s)", receiver.code, present) :
+                    is_integer_type(source) || source == CHAR4 ?
+                    emit_c_format("vo_char4_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
+                    emit_c_format("vo_char4_try_from_float64((double)%s, &%s)", receiver.code, present);
+                Value result = emit_c_lowering_temporary(ctx, (Value){code, CHAR4});
+                if (!strncmp(e->token.text, "tryTo", 5))
+                    result.present = present;
+                else
+                    emit_c_conversion_failure(ctx, e, present);
+                return result;
+            }
+            if (target == TYPE_UINT64) {
+                const char *code = source == TYPE_UINT64 ? receiver.code :
+                    (is_integer_type(source) || source == CHAR4) ? emit_c_format("vo_u64_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
+                    emit_c_format("vo_float64_try_uint64(%s, &%s)", receiver.code, present);
+                Value result = emit_c_lowering_temporary(ctx, (Value){code, target});
+                if (!strncmp(e->token.text, "tryTo", 5))
+                    result.present = present;
+                else
+                    emit_c_conversion_failure(ctx, e, present);
+                return result;
+            }
+            Value wide = receiver;
+            if (source == TYPE_UINT64)
+                wide = emit_c_lowering_temporary(ctx, (Value){emit_c_format(
+                    "vo_u64_try_to_int64(%s, UINT64_C(%llu), &%s)", receiver.code,
+                    (unsigned long long)emit_c_integer_max(target), present), INTEGER});
+            else if (!is_integer_type(source) && source != CHAR4)
+                wide = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_float64_try_int64(%s, &%s)", receiver.code, present), INTEGER});
+            Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(
+                "vo_integer_try_range(%s, %s, %s, &%s)", wide.code,
+                target == INTEGER ? "INT64_MIN" : emit_c_format("INT64_C(%lld)", (long long)emit_c_integer_min(target)),
+                target == INTEGER ? "INT64_MAX" : emit_c_format("INT64_C(%lld)", (long long)emit_c_integer_max(target)),
+                present), target});
+            if (!strncmp(e->token.text, "tryTo", 5))
+                result.present = present;
+            else
+                emit_c_conversion_failure(ctx, e, present);
+            return result;
+        }
+        if (equal(e->token.text, "toFloat64")) {
+            Type source = receiver_type == FLOAT32 ? FLOAT32 :
+                          is_integer_type(receiver_type) || receiver_type == CHAR4 ? receiver_type : INTEGER;
+            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
+            return emit_c_lowering_temporary(ctx, (Value){is_integer_type(source) || source == CHAR4 ?
+                emit_c_format(source == TYPE_UINT64 ? "vo_uint64_to_float64(%s)" : "vo_int64_to_float64((int64_t)%s)", receiver.code) :
                 emit_c_format("(double)%s", receiver.code), FLOAT});
         }
-        if (equal(e->token.text, "toFloat32") &&
-            (receiver_type == INTEGER || (receiver_type == INVALID && !has_fractional_literal(e->left)))) {
-            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, INTEGER));
-            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_int64_to_float32(%s)", receiver.code), FLOAT32});
+        if ((equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32")) &&
+            (is_integer_type(receiver_type) || receiver_type == CHAR4 ||
+             (receiver_type == INVALID && !has_fractional_literal(e->left)))) {
+            Type source = is_integer_type(receiver_type) || receiver_type == CHAR4 ? receiver_type : INTEGER;
+            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
+            Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(source == TYPE_UINT64 ? "vo_uint64_to_float32(%s)" : "vo_int64_to_float32((int64_t)%s)", receiver.code), FLOAT32});
+            if (equal(e->token.text, "tryToFloat32"))
+                result.present = "1";
+            return result;
         }
         int to_float = equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32");
         Type source = !to_float && receiver_type == FLOAT32 ? FLOAT32 : FLOAT;

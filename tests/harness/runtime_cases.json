@@ -1,5 +1,76 @@
 [
     {
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "Name": "float_literal_boundaries"
+    },
+    {
+        "Output": "A\né\n😀\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nconversion error\ntrue",
+        "Status": 0,
+        "Name": "char4_primitives",
+        "RuntimeValidation": true,
+        "SweepFaults": true,
+        "AllocationLimit": 64
+    },
+    {
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "Name": "uint64_fault_cleanup",
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nconversion error",
+        "Status": 0,
+        "Name": "integer_width_matrix"
+    },
+    {
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "Name": "integer_width_collections",
+        "RuntimeValidation": true
+    },
+    {
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nconversion error",
+        "Status": 0,
+        "Name": "uint64_boundaries"
+    },
+    {
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "Name": "uint64_overflow"
+    },
+    {
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "Name": "uint64_underflow"
+    },
+    {
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "Name": "uint64_mul_overflow"
+    },
+    {
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nparse error\nconversion error\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "Name": "integer_widths"
+    },
+    {
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "Name": "integer_widths_overflow"
+    },
+    {
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "Name": "integer_widths_mul_overflow"
+    },
+    {
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "Name": "integer_widths_div_overflow"
+    },
+    {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status": 0,
         "Name": "integer_literal_boundaries"

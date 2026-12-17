@@ -25,7 +25,7 @@ static void merge_inferred_type(Type *slot, Type type, Expression *call) {
         return;
     locate(call->token);
     if ((type < INTEGER && !has_nullable_storage(type)) ||
-        (type > NULL_TEXT && !struct_for_type(type)))
+        (type > NULL_CHAR4 && !struct_for_type(type)))
         fail("generic type arguments must be value types");
     if (*slot && *slot != type)
         fail("conflicting inferred types %s and %s for '%s'",

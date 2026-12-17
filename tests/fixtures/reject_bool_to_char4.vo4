@@ -1,0 +1,4 @@
+void main() {
+    bool v_value = false;
+    v_value.toChar4();
+}

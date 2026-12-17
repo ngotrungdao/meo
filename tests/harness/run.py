@@ -129,6 +129,8 @@ def main():
             python(FIXTURES / "test_selection_tests.py")
             python(FIXTURES / "test_generate_unicode_case.py")
             print("PASS Python Unicode generator tests", flush=True)
+            python(FIXTURES / "char4_runtime_probe.py", "--compiler", compiler, "--cc", cc,
+                   "--sysroot", args.sysroot or ROOT / "dist" / "mingw")
         if focused:
             cases = json.loads((HARNESS / "runtime_cases.json").read_text(encoding="utf-8"))
             names = {case["Name"].casefold() for case in cases}

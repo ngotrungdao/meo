@@ -1,0 +1,28 @@
+void main() {
+    print("127".parseInt8().toInt64() == 127);
+    print("-129".tryParseInt8() == null);
+    print("32767".parseInt16().toInt64() == 32767);
+    print("32768".tryParseInt16() == null);
+    print("-32769".tryParseInt16() == null);
+    print("2147483647".parseInt32().toInt64() == 2147483647);
+    print("2147483648".tryParseInt32() == null);
+    print("-2147483649".tryParseInt32() == null);
+    print("255".parseUInt8().toInt64() == 255);
+    print("256".tryParseUInt8() == null);
+    print("65535".parseUInt16().toInt64() == 65535);
+    print("65536".tryParseUInt16() == null);
+    print("4294967295".parseUInt32().toInt64() == 4294967295);
+    print("4294967296".tryParseUInt32() == null);
+    print((65535).toUInt16().tryToInt16() == null);
+    print((32767).toInt16().toUInt32() == 32767);
+    print((4294967295).toUInt32().toUInt64() == 4294967295);
+    print((255).toUInt8().toInt16() == 255);
+    print(((-128).toInt8() % -1) == 0);
+    print(((-32768).toInt16() : 2) == -16384);
+    print((0).toUInt32().tryToInt8() == 0);
+    print("".tryParseUInt64() == null);
+    print("-0".parseUInt64() == 0);
+    print(" 1".tryParseUInt64() == null);
+    try { print(((-1).toInt8()).toUInt64()); }
+    catch (ConversionError v_error) { print("conversion error"); }
+}

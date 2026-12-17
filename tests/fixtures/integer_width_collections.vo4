@@ -1,0 +1,23 @@
+struct Key { uint64 v_key; int8? v_tag; }
+bool seen<T : integer & hashable>(T v_key) {
+    Set<T> s_values = new Set<T>();
+    s_values.add(v_key);
+    return s_values.contains(v_key);
+}
+void main() {
+    uint64 v_max = 18446744073709551615;
+    List<uint64?> s_list = new List<uint64?>();
+    s_list.add(v_max);
+    s_list.add(null);
+    print((s_list[0] ?? 0) == v_max);
+    print(s_list[1] == null);
+    Map<uint64?, int8> s_map = new Map<uint64?, int8>();
+    s_map[v_max] = -128;
+    s_map[null] = 127;
+    print((s_map[v_max] ?? 0) == -128);
+    print((s_map[null] ?? 0) == 127);
+    Map<Key, uint64> s_structs = new Map<Key, uint64>();
+    s_structs[Key(v_max, null)] = v_max;
+    print((s_structs[Key(v_max, null)] ?? 0) == v_max);
+    print(seen<uint64>(v_max));
+}

@@ -386,6 +386,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         fprintf(ctx->output, "typedef struct { uint8_t present; %s value; } %s;\n",
                 base_c, nullable_c);
     }
+    fprintf(ctx->output, "typedef struct { uint8_t present; uint32_t value; } %s;\n\n",
+            emit_c_type(NULL_CHAR4));
     fputc('\n', ctx->output);
     emit_c_runtime_after_types(ctx->output);
     if (has_native_structs)

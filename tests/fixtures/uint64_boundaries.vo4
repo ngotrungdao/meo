@@ -1,0 +1,32 @@
+struct Wide { uint64 v_number; uint64? v_optional; }
+uint64 identity(uint64 v_value) { return v_value; }
+T twice<T : integer>(T v_value) { return v_value + v_value; }
+
+void main() {
+    uint64 v_max = 18446744073709551615;
+    uint64 v_high = 9223372036854775808;
+    print(v_max == "18446744073709551615".parseUInt64());
+    print(v_high > 9223372036854775807);
+    print(identity(v_max) == v_max);
+    print(Wide(v_max, v_high).v_optional == v_high);
+    print((v_max - 1) == 18446744073709551614);
+    print(v_max : 3 == 6148914691236517205);
+    print(v_max % 2 == 1);
+    print(twice<uint64>(v_high - 1) == 18446744073709551614);
+    print(v_max.toString() == "18446744073709551615");
+    print(`${v_max}` == "18446744073709551615");
+    print("18446744073709551616".tryParseUInt64() == null);
+    print("-1".tryParseUInt64() == null);
+    print("+00018446744073709551615".parseUInt64() == v_max);
+    print(v_high.tryToInt64() == null);
+    print(v_max.tryToUInt32() == null);
+    print((9223372036854775807).toUInt64() < v_high);
+    print((-1).tryToUInt64() == null);
+    print((18446744073709551616.0).tryToUInt64() == null);
+    print((-0.5).toUInt64() == 0);
+    print(v_max.toFloat64() == 18446744073709551616.0);
+    print(v_max.toFloat32().toFloat64() == 18446744073709551616.0);
+    print((v_max.tryToFloat32() ?? 0.0).toFloat64() == 18446744073709551616.0);
+    try { print(v_high.toInt64()); }
+    catch (ConversionError v_error) { print("conversion error"); }
+}

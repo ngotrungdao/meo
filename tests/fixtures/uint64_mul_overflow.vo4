@@ -1,0 +1,1 @@
+void main() { uint64 v_high = 9223372036854775808; print(v_high x 2); }

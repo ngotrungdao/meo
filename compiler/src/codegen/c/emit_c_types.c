@@ -5,11 +5,61 @@
 #include <string.h>
 
 static const char *const c_types[] = {
-    "invalid", "void", "int64_t", "double", "float", "uint8_t", "VoString",
-    "VoMaybeInt64", "VoMaybeFloat64", "VoMaybeFloat32", "VoMaybeBool", "VoMaybeString", "invalid",
+    "invalid", "void", "int64_t", "int8_t", "int16_t", "int32_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t",
+    "double", "float", "uint8_t", "VoString",
+    "VoMaybeInt64", "VoMaybeInt8", "VoMaybeInt16", "VoMaybeInt32", "VoMaybeUInt8", "VoMaybeUInt16", "VoMaybeUInt32", "VoMaybeUInt64",
+    "VoMaybeFloat64", "VoMaybeFloat32", "VoMaybeBool", "VoMaybeString", "uint32_t", "VoMaybeChar4", "invalid",
     "VoWeakControl *", "VoObject *", "void *", "const char *", "void *", "const void *",
     "int", "size_t", "void *"
 };
+
+static uint32_t character_literal_value(const char *text) {
+    const unsigned char *cursor = (const unsigned char *)text + 1;
+    if (*cursor == '\\') {
+        switch (*++cursor) {
+        case 'n': return 0x0a;
+        case 'r': return 0x0d;
+        case 't': return 0x09;
+        case '\\': return 0x5c;
+        case '\'': return 0x27;
+        default: fail("internal error: invalid character escape");
+        }
+    }
+    uint32_t value = *cursor++;
+    if (value >= 0xc2 && value <= 0xdf) {
+        value &= 0x1f;
+        value = (value << 6) | (*cursor++ & 0x3f);
+    } else if (value >= 0xe0 && value <= 0xef) {
+        value &= 0x0f;
+        value = (value << 6) | (*cursor++ & 0x3f);
+        value = (value << 6) | (*cursor++ & 0x3f);
+    } else if (value >= 0xf0) {
+        value &= 0x07;
+        value = (value << 6) | (*cursor++ & 0x3f);
+        value = (value << 6) | (*cursor++ & 0x3f);
+        value = (value << 6) | (*cursor++ & 0x3f);
+    }
+    return value;
+}
+
+const char *emit_c_character_literal(const char *text) {
+    return emit_c_format("UINT32_C(0x%08x)", (unsigned)character_literal_value(text));
+}
+
+int64_t emit_c_integer_min(Type type) {
+    static const int64_t limits[] = {INT64_MIN, INT8_MIN, INT16_MIN, INT32_MIN, 0, 0, 0};
+    if (type < INTEGER || type >= TYPE_UINT64)
+        fail("internal error: integer bounds require an int64-representable type");
+    return limits[type - INTEGER];
+}
+
+int64_t emit_c_integer_max(Type type) {
+    static const int64_t limits[] = {INT64_MAX, INT8_MAX, INT16_MAX, INT32_MAX,
+                                     UINT8_MAX, UINT16_MAX, UINT32_MAX};
+    if (type < INTEGER || type >= TYPE_UINT64)
+        fail("internal error: integer bounds require an int64-representable type");
+    return limits[type - INTEGER];
+}
 
 const char *emit_c_type(Type type) {
     if (type <= -FIRST_STRUCT && has_nullable_storage(type)) {

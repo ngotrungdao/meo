@@ -14,7 +14,7 @@ On Windows and experimental Linux, `import builtin.filesystem as fs;` provides s
 
 `import builtin.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/design/syntax.md#built-in-console-input).
 
-Use `tryParseInt64()`, `tryParseFloat32()`, `tryParseFloat64()`, and `tryParseBool()` for nullable parsing, or their `parse...()` counterparts to throw `ConversionError` on failure. Use `trim()` first when surrounding whitespace should be accepted.
+String parsing includes `tryParseInt8()`, `tryParseInt16()`, `tryParseInt32()`, `tryParseInt64()`, `tryParseUInt8()`, `tryParseUInt16()`, `tryParseUInt32()`, `tryParseUInt64()`, `tryParseFloat32()`, `tryParseFloat64()`, `tryParseBool()`, and `tryParseChar4()` for nullable results; their `parse...()` counterparts throw `ConversionError` on failure. Use `trim()` first when surrounding whitespace should be accepted.
 
 Explicit numeric conversions and numeric/boolean `toString()` are available; checked `try...` conversions return `null`, while strict conversions throw `ConversionError`. Finite float formatting is locale-independent and round-trips through its parser. See the [numeric conversion contract](docs/design/syntax.md#numeric-conversions).
 

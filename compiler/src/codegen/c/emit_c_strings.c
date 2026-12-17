@@ -54,14 +54,22 @@ Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
         fprintf(ctx->output, "    %s(&%s, %s);\n", operation->runtime, result.code, arguments);
         return result;
     }
-    if (equal(operation->name, "tryParseInt64") || equal(operation->name, "parseInt64") ||
+    if (((is_integer_type(base_value_type(operation->result)) ||
+          base_value_type(operation->result) == CHAR4) &&
+         (equal(operation->runtime, "vo_string_try_parse_int64") ||
+          equal(operation->runtime, "vo_string_try_parse_uint64") ||
+          equal(operation->runtime, "vo_string_try_parse_char4"))) ||
         equal(operation->name, "tryParseFloat32") || equal(operation->name, "parseFloat32") ||
         equal(operation->name, "tryParseFloat64") || equal(operation->name, "parseFloat64") ||
         equal(operation->name, "tryParseBool") || equal(operation->name, "parseBool")) {
         const char *present = emit_c_format("vo_parse_present_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
         Type type = base_value_type(operation->result);
-        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s, &%s)", operation->runtime, arguments, present), type});
+        Type initial = type == TYPE_UINT64 ? TYPE_UINT64 : is_integer_type(type) ? INTEGER : type;
+        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s, &%s)", operation->runtime, arguments, present), initial});
+        if (initial != type)
+            result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_integer_try_range(%s, INT64_C(%lld), INT64_C(%lld), &%s)",
+                result.code, (long long)emit_c_integer_min(type), (long long)emit_c_integer_max(type), present), type});
         if (operation->result != type)
             result.present = present;
         else
@@ -139,7 +147,10 @@ Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
                     value.present, result.code);
         switch (value.type) {
         case TEXT: fprintf(ctx->output, "    vo_string_append(&%s, %s);\n", result.code, value.code); break;
-        case INTEGER: fprintf(ctx->output, "    vo_string_append_int(&%s, %s);\n", result.code, value.code); break;
+        case CHAR4: fprintf(ctx->output, "    vo_string_append_char4(&%s, %s);\n", result.code, value.code); break;
+        case INTEGER: case TYPE_INT8: case TYPE_INT16: case TYPE_INT32: case TYPE_UINT8: case TYPE_UINT16: case TYPE_UINT32:
+            fprintf(ctx->output, "    vo_string_append_int(&%s, %s);\n", result.code, value.code); break;
+        case TYPE_UINT64: fprintf(ctx->output, "    vo_string_append_uint(&%s, %s);\n", result.code, value.code); break;
         case FLOAT: case FLOAT32:
             fprintf(ctx->output, "    vo_string_append_float(&%s, %s, %d);\n", result.code, value.code,
                     value.type == FLOAT32 ? 9 : 17);
@@ -167,7 +178,10 @@ void emit_c_lowering_print_expression(EmitCContext *ctx, Expression *e) {
             fprintf(ctx->output, "    if (!%s) vo_write(\"null\"); else {\n", value.present);
         switch (value.type) {
         case TEXT: fprintf(ctx->output, "    vo_write_text(%s);\n", value.code); break;
-        case INTEGER: fprintf(ctx->output, "    vo_print_int(%s);\n", value.code); break;
+        case CHAR4: fprintf(ctx->output, "    vo_print_char4(%s);\n", value.code); break;
+        case INTEGER: case TYPE_INT8: case TYPE_INT16: case TYPE_INT32: case TYPE_UINT8: case TYPE_UINT16: case TYPE_UINT32:
+            fprintf(ctx->output, "    vo_print_int(%s);\n", value.code); break;
+        case TYPE_UINT64: fprintf(ctx->output, "    vo_print_uint(%s);\n", value.code); break;
         case FLOAT: fprintf(ctx->output, "    vo_print_float(%s);\n", value.code); break;
         case FLOAT32: fprintf(ctx->output, "    vo_print_float32(%s);\n", value.code); break;
         case BOOL: fprintf(ctx->output, "    vo_write((%s) ? \"true\" : \"false\");\n", value.code); break;

@@ -1,0 +1,28 @@
+void main() {
+    float32 v_min32 = 1.401298464324817e-45;
+    float64 v_min64 = 4.9406564584124654e-324;
+    float32 v_normal32 = 1.1754943508222875e-38;
+    float64 v_normal64 = 2.2250738585072014e-308;
+    print(v_min32 == "1.401298464324817e-45".parseFloat32());
+    print(v_min64 == "4.9406564584124654e-324".parseFloat64());
+    print(v_min32 > 0.0);
+    print(v_min64 > 0.0);
+    print(-1.401298464324817e-45 == -v_min32);
+    print(-4.9406564584124654e-324 == -v_min64);
+    print(v_normal32 == "1.1754943508222875e-38".parseFloat32());
+    print(v_normal64 == "2.2250738585072014e-308".parseFloat64());
+    print(1.0e-45 == v_min32);
+    print(3.0e-324 == v_min64);
+    print(v_min32 < v_normal32);
+    print(v_min64 < v_normal64);
+    print(1.1754943e-38 == v_normal32);
+    print(2.2250738585072012e-308 == v_normal64);
+    float32 v_max32 = 3.4028234663852886e38;
+    float64 v_max64 = 1.7976931348623157e308;
+    print(v_max32 == "3.4028234663852886e38".parseFloat32());
+    print(v_max64 == "1.7976931348623157e308".parseFloat64());
+    float32 v_zero32 = 0.0e-50;
+    float64 v_zero64 = 0.0e-400;
+    print(v_zero32 == 0.0);
+    print(v_zero64 == 0.0);
+}

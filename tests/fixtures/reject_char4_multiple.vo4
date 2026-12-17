@@ -1,0 +1,1 @@
+void main() { char4 v_value = 'ab'; }

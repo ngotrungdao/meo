@@ -14,7 +14,8 @@ static int name_start(unsigned char byte) {
 
 int valid_utf8(const unsigned char *s) {
     while (*s) {
-        unsigned lead = *s++, scalar, count, minimum;
+        unsigned lead = *s++, count, minimum;
+        uint32_t scalar;
         if (lead < 128)
             continue;
         if (lead >= 0xc2 && lead <= 0xdf) {
@@ -85,6 +86,41 @@ void advance(Parser *p) {
             while (isdigit((unsigned char)*s))
                 s++;
         }
+    } else if (*s == '\'') {
+        kind = CHARACTER;
+        s++;
+        if (!*s || *s == '\n' || *s == '\r' || *s == '\'')
+            fail("character literal must contain exactly one Unicode scalar");
+        if (*s == '\\') {
+            s++;
+            if (!*s || !strchr("nrt\\'", *s))
+                fail("invalid character escape");
+            s++;
+        } else {
+            const unsigned char *scalar = (const unsigned char *)s;
+            size_t width = 0;
+            if (*scalar < 0x80)
+                width = 1;
+            else if (*scalar >= 0xc2 && *scalar <= 0xdf)
+                width = 2;
+            else if (*scalar >= 0xe0 && *scalar <= 0xef)
+                width = 3;
+            else if (*scalar >= 0xf0 && *scalar <= 0xf4)
+                width = 4;
+            else
+                fail("character literal is not valid UTF-8");
+            for (size_t i = 1; i < width; ++i)
+                if ((scalar[i] & 0xc0) != 0x80)
+                    fail("character literal is not valid UTF-8");
+            char encoded[5] = {0};
+            memcpy(encoded, scalar, width);
+            if (!valid_utf8((const unsigned char *)encoded))
+                fail("character literal is not a Unicode scalar");
+            s += width;
+        }
+        if (*s != '\'')
+            fail("character literal must contain exactly one Unicode scalar");
+        s++;
     } else if (*s == '"' || *s == 96) {
         char quote = *s++;
         kind = quote == '"' ? STRING : TEMPLATE;

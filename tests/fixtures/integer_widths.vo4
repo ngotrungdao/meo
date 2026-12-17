@@ -1,0 +1,48 @@
+struct Values {
+    int8 v_small;
+    uint32? v_large;
+}
+
+T twice<T : integer>(T v_value) { return v_value + v_value; }
+uint32? echo(uint32? v_value) { return v_value; }
+
+void main() {
+    int8 v_i8 = -00128;
+    int16 v_i16 = -32768;
+    int32 v_i32 = -2147483648;
+    uint8 v_u8 = 255;
+    uint16 v_u16 = 65535;
+    uint32 v_u32 = 4294967295;
+    print(v_i8 == -128);
+    print(v_i16 == -32768);
+    print(v_i32 == -2147483648);
+    print(v_u8 == 255);
+    print(v_u16 == 65535);
+    print(v_u32 == 4294967295);
+    print(Values(v_i8, echo(v_u32)).v_large == v_u32);
+    print((echo(null) ?? 12) == 12);
+    print(twice<int16>(100) == 200);
+    print((v_u32 - 1) == 4294967294);
+    print(v_i8.toInt64() == -128);
+    print(v_u32.toInt64() == 4294967295);
+    print(v_u32.tryToInt32() == null);
+    print((127).toInt8() == 127);
+    print((128).tryToInt8() == null);
+    print((-1).tryToUInt8() == null);
+    print((255.9).toUInt8() == 255);
+    print((256.0).tryToUInt8() == null);
+    print("-128".parseInt8() == v_i8);
+    print("128".tryParseInt8() == null);
+    print("4294967295".parseUInt32() == v_u32);
+    print("4294967296".tryParseUInt32() == null);
+    print("-1".tryParseUInt32() == null);
+    print("bad".tryParseUInt8() == null);
+    try { print("256".parseUInt8()); }
+    catch (ConversionError v_error) { print("parse error"); }
+    try { print((256).toUInt8()); }
+    catch (ConversionError v_conversionError) { print("conversion error"); }
+    print(v_u32.toString() == "4294967295");
+    print(`${v_i8},${v_u32}` == "-128,4294967295");
+    print(v_i8.toFloat64() == -128.0);
+    print(v_u16.toFloat32().toFloat64() == 65535.0);
+}

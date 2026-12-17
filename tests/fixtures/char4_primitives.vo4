@@ -1,0 +1,102 @@
+char4 identityCharacter(char4 v_character) { return v_character; }
+char4? optionalCharacter(char4? v_character) { return v_character; }
+T identity<T : value>(T v_value) { return v_value; }
+
+struct CharacterFields {
+    char4 v_scalar;
+    char4? v_optional;
+}
+
+struct ScalarHolder<T : unmanaged> {
+    T v_value;
+}
+
+class CharacterBox {
+    char4 v_character;
+    char4? v_optional;
+}
+
+void main() {
+    char4 v_ascii = 'A';
+    char4 v_accent = 'é';
+    char4 v_supplementary = '😀';
+    print(v_ascii);
+    print(v_accent);
+    print(v_supplementary);
+    print('\n'.toInt64() == 10);
+    print('\r'.toInt64() == 13);
+    print('\t'.toInt64() == 9);
+    print('\\'.toInt64() == 92);
+    print('\''.toInt64() == 39);
+    print(identityCharacter(v_supplementary) == v_supplementary);
+    print(optionalCharacter(v_accent) == v_accent);
+    print(optionalCharacter(null) == null);
+    CharacterFields v_fields = CharacterFields(v_ascii, v_accent);
+    print(v_fields.v_scalar == 'A' && v_fields.v_optional == 'é');
+    CharacterFields v_empty = CharacterFields('x', null);
+    CharacterBox s_box = new CharacterBox();
+    s_box.v_character = v_ascii;
+    s_box.v_optional = v_supplementary;
+    print(v_empty.v_optional == null && s_box.v_character == v_ascii &&
+          s_box.v_optional == v_supplementary);
+    ScalarHolder<char4> v_generic = ScalarHolder<char4>('é');
+    ScalarHolder<char4?> v_nullable_generic = ScalarHolder<char4?>(null);
+    print(identity('😀') == v_supplementary && v_generic.v_value == v_accent &&
+          v_nullable_generic.v_value == null);
+
+    List<char4> s_values = new List<char4>();
+    s_values.add(v_ascii);
+    s_values.add(v_supplementary);
+    Set<char4> s_set = new Set<char4>();
+    s_set.add(v_accent);
+    print(s_values.count() == 2 && s_values[0] == v_ascii &&
+          s_values[1] == v_supplementary && s_set.contains(v_accent));
+    Map<char4?, char4> s_map = new Map<char4?, char4>();
+    s_map['é'] = v_supplementary;
+    s_map[null] = v_ascii;
+    print(s_map['é'] == v_supplementary && s_map[null] == v_ascii);
+
+    print(v_ascii.toString() == "A");
+    print(v_accent.toString() == "é");
+    print(v_supplementary.toString() == "😀");
+    print("A".parseChar4() == v_ascii);
+    print("é".tryParseChar4() == v_accent);
+    print("😀".parseChar4() == v_supplementary);
+    print("".tryParseChar4() == null);
+    print("ab".tryParseChar4() == null);
+    bool v_parse_failed = false;
+    try {
+        "".parseChar4();
+    } catch (ConversionError v_parse_error) {
+        v_parse_failed = true;
+    }
+    char4 v_nul = (0).toChar4();
+    print(v_nul.toString().byteLength() == 1);
+    print(v_nul.toString().parseChar4() == v_nul);
+
+    print((65).toChar4() == v_ascii);
+    print((65.9).tryToChar4() == v_ascii);
+    uint64 v_large_integer = 18446744073709551615;
+    print((-1).tryToChar4() == null && (55296).tryToChar4() == null &&
+          (1114112).tryToChar4() == null && v_large_integer.tryToChar4() == null &&
+          (1e20).tryToChar4() == null);
+    print(v_supplementary.toInt64() == 128512 &&
+          v_supplementary.toUInt64() == 128512 &&
+          v_supplementary.toFloat64() == 128512.0);
+    print(v_supplementary.toInt32() == 128512);
+    char4 v_max_scalar = (1114111).toChar4();
+    print(v_ascii.toInt64() == 65 &&
+          v_max_scalar.toString().parseChar4() == v_max_scalar &&
+          v_max_scalar.toInt64() == 1114111);
+    try {
+        (55296).toChar4();
+        print(false);
+    } catch (ConversionError v_error) {
+        print("conversion error");
+    }
+
+    print((switch (v_ascii) {
+        case 'A' => 'A',
+        default => 'x'
+    }) == 'A' && v_parse_failed);
+}

@@ -4,8 +4,11 @@
 #include "compiler_internal.h"
 
 const char *emit_c_type(Type type);
+int64_t emit_c_integer_min(Type type);
+int64_t emit_c_integer_max(Type type);
 const char *emit_c_enum_backing_type(int backing);
 int emit_c_enum_backing_unsigned(int backing);
+const char *emit_c_character_literal(const char *text);
 const char *emit_c_enum_integer_literal(StructType *enumeration, uint64_t value);
 const char *emit_c_enum_member(StructType *enumeration, EnumMember *member);
 const char *emit_c_struct_default(StructType *structure);

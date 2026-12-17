@@ -1,6 +1,22 @@
 #include "sema_internal.h"
 #include <string.h>
 
+Type integer_conversion_target(const char *name) {
+    if (!strncmp(name, "tryTo", 5)) name += 5;
+    else if (!strncmp(name, "to", 2)) name += 2;
+    else return INVALID;
+    if (equal(name, "Int64")) return INTEGER;
+    if (equal(name, "Int8")) return TYPE_INT8;
+    if (equal(name, "Int16")) return TYPE_INT16;
+    if (equal(name, "Int32")) return TYPE_INT32;
+    if (equal(name, "UInt8")) return TYPE_UINT8;
+    if (equal(name, "UInt16")) return TYPE_UINT16;
+    if (equal(name, "UInt32")) return TYPE_UINT32;
+    if (equal(name, "UInt64")) return TYPE_UINT64;
+    if (equal(name, "Char4")) return CHAR4;
+    return INVALID;
+}
+
 const StringOperation *string_operation(Token method) {
     static const StringOperation operations[] = {
         {"contains", "vo_string_contains", BOOL, {TEXT}},
@@ -18,12 +34,28 @@ const StringOperation *string_operation(Token method) {
         {"codePointCount", "vo_string_code_point_count", INTEGER, {0}},
         {"tryParseInt64", "vo_string_try_parse_int64", NULL_INTEGER, {0}},
         {"parseInt64", "vo_string_try_parse_int64", INTEGER, {0}},
+        {"tryParseInt8", "vo_string_try_parse_int64", NULL_INT8, {0}},
+        {"parseInt8", "vo_string_try_parse_int64", TYPE_INT8, {0}},
+        {"tryParseInt16", "vo_string_try_parse_int64", NULL_INT16, {0}},
+        {"parseInt16", "vo_string_try_parse_int64", TYPE_INT16, {0}},
+        {"tryParseInt32", "vo_string_try_parse_int64", NULL_INT32, {0}},
+        {"parseInt32", "vo_string_try_parse_int64", TYPE_INT32, {0}},
+        {"tryParseUInt8", "vo_string_try_parse_int64", NULL_UINT8, {0}},
+        {"parseUInt8", "vo_string_try_parse_int64", TYPE_UINT8, {0}},
+        {"tryParseUInt16", "vo_string_try_parse_int64", NULL_UINT16, {0}},
+        {"parseUInt16", "vo_string_try_parse_int64", TYPE_UINT16, {0}},
+        {"tryParseUInt32", "vo_string_try_parse_int64", NULL_UINT32, {0}},
+        {"parseUInt32", "vo_string_try_parse_int64", TYPE_UINT32, {0}},
+        {"tryParseUInt64", "vo_string_try_parse_uint64", NULL_UINT64, {0}},
+        {"parseUInt64", "vo_string_try_parse_uint64", TYPE_UINT64, {0}},
         {"tryParseFloat32", "vo_string_try_parse_float32", NULL_FLOAT32, {0}},
         {"parseFloat32", "vo_string_try_parse_float32", FLOAT32, {0}},
         {"tryParseFloat64", "vo_string_try_parse_float64", NULL_FLOAT, {0}},
         {"parseFloat64", "vo_string_try_parse_float64", FLOAT, {0}},
         {"tryParseBool", "vo_string_try_parse_bool", NULL_BOOL, {0}},
         {"parseBool", "vo_string_try_parse_bool", BOOL, {0}},
+        {"tryParseChar4", "vo_string_try_parse_char4", NULL_CHAR4, {0}},
+        {"parseChar4", "vo_string_try_parse_char4", CHAR4, {0}},
         {"trim", "vo_string_trim", TEXT, {0}},
         {"trimSpace", "vo_string_trim", TEXT, {0}},
         {"trimChars", "vo_string_trim_chars", TEXT, {TEXT}},
@@ -67,6 +99,8 @@ Type hint(Expression *e) {
     Function *function;
     switch (e->kind) {
     case LITERAL:
+        if (e->token.kind == CHARACTER)
+            return CHAR4;
         return e->token.kind == STRING || e->token.kind == TEMPLATE ? TEXT : INVALID;
     case NEW_OBJECT:
         return INVALID;
@@ -109,7 +143,7 @@ Type hint(Expression *e) {
         Type receiver_type = hint(e->left);
         if (receiver_type == TEXT)
             return base_value_type(string_operation(e->token)->result);
-        if (receiver_type == INTEGER || receiver_type == FLOAT || receiver_type == FLOAT32 ||
+        if (is_integer_type(receiver_type) || receiver_type == CHAR4 || receiver_type == FLOAT || receiver_type == FLOAT32 ||
             receiver_type == BOOL || receiver_type == INVALID) {
             if (equal(e->token.text, "toString"))
                 return TEXT;
@@ -117,8 +151,9 @@ Type hint(Expression *e) {
                 return FLOAT;
             if (equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32"))
                 return FLOAT32;
-            if (equal(e->token.text, "toInt64") || equal(e->token.text, "tryToInt64"))
-                return INTEGER;
+            Type target = integer_conversion_target(e->token.text);
+            if (target)
+                return target;
         }
         StructType *structure = struct_for_type(receiver_type);
         if (structure && structure->enum_type) {

@@ -1,0 +1,1 @@
+void main() { int8 v_small = 1; int16 v_large = v_small; }

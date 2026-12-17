@@ -1,0 +1,4 @@
+void main() {
+    uint32 v_value = 4294967295;
+    print(v_value + 1);
+}

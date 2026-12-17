@@ -3,6 +3,8 @@
 #include "emit_c_strings.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
+#include <errno.h>
+#include <stdlib.h>
 
 static int is_int64_min_magnitude(const char *text) {
     while (*text == '0')
@@ -105,7 +107,8 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         if (emit_c_lowering_nullable(left) || left.type == VOID || left.type == WEAK || left.type == EMBEDDED ||
             left.type == TEXT || structure ||
             (left.type == NATIVE_PTR && !equal(text, "==") && !equal(text, "!=")) ||
-            (left.type == BOOL && (*text == '<' || *text == '>')))
+            ((left.type == BOOL || left.type == CHAR4) &&
+             (*text == '<' || *text == '>')))
             fail("operator '%s' cannot compare %s", text, type_name(left.type));
         left = emit_c_lowering_temporary(ctx, left);
         right = emit_c_lowering_expect(ctx, e->right, left.type);
@@ -127,20 +130,49 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     else if (!expected && has_fractional_literal(e))
         expected = FLOAT;
     if (e->kind == NEGATE && expected != FLOAT && expected != FLOAT32 &&
-        e->left->token.kind == NUMBER &&
-        e->left->kind == LITERAL && is_int64_min_magnitude(e->left->token.text))
-        return (Value){"INT64_MIN", INTEGER};
+        e->left->kind == LITERAL && e->left->token.kind == NUMBER &&
+        !has_fractional_literal(e->left)) {
+        Type type = is_integer_type(expected) ? expected : INTEGER;
+        if (type == INTEGER && is_int64_min_magnitude(e->left->token.text))
+            return (Value){"INT64_MIN", INTEGER};
+        if (type == TYPE_UINT64) {
+            errno = 0;
+            unsigned long long magnitude = strtoull(e->left->token.text, NULL, 10);
+            if (errno == ERANGE || magnitude)
+                fail("uint64 literal is out of range");
+            return (Value){"UINT64_C(0)", type};
+        }
+        if (type != INTEGER) {
+            errno = 0;
+            unsigned long long magnitude = strtoull(e->left->token.text, NULL, 10);
+            int64_t minimum = emit_c_integer_min(type);
+            if (errno == ERANGE || magnitude > (uint64_t)(-minimum))
+                fail("%s literal is out of range", type_name(type));
+            return (Value){emit_c_format("(-INT64_C(%llu))", magnitude), type};
+        }
+    }
     left = emit_c_lowering_lower(ctx, e->left, expected);
-    if (emit_c_lowering_nullable(left) || (left.type != INTEGER && left.type != FLOAT && left.type != FLOAT32))
+    if (emit_c_lowering_nullable(left) || (!is_integer_type(left.type) && left.type != FLOAT && left.type != FLOAT32))
         fail("arithmetic requires numeric operands");
-    if (e->kind == NEGATE)
-        return (Value){emit_c_format(left.type == INTEGER ? "vo_sub(0, %s)" : "(-%s)", left.code), left.type};
+    if (e->kind == NEGATE) {
+        const char *code = emit_c_format(is_integer_type(left.type) ? "vo_sub(0, %s)" : "(-%s)", left.code);
+        if (left.type == TYPE_UINT64)
+            code = emit_c_format("vo_u64_sub(0, %s)", left.code);
+        else if (is_integer_type(left.type) && left.type != INTEGER)
+            code = emit_c_format("vo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",
+                                 code, (long long)emit_c_integer_min(left.type), (long long)emit_c_integer_max(left.type));
+        return (Value){code, left.type};
+    }
     left = emit_c_lowering_temporary(ctx, left);
     right = emit_c_lowering_expect(ctx, e->right, left.type);
-    if (left.type == INTEGER) {
+    if (is_integer_type(left.type)) {
         const char *helper = *text == '+' ? "add" : *text == '-' ? "sub" :
                              *text == 'x' ? "mul" : *text == ':' ? "div" : "mod";
-        return (Value){emit_c_format("vo_%s(%s, %s)", helper, left.code, right.code), INTEGER};
+        const char *code = emit_c_format(left.type == TYPE_UINT64 ? "vo_u64_%s(%s, %s)" : "vo_%s(%s, %s)", helper, left.code, right.code);
+        if (left.type != INTEGER && left.type != TYPE_UINT64)
+            code = emit_c_format("vo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",
+                                 code, (long long)emit_c_integer_min(left.type), (long long)emit_c_integer_max(left.type));
+        return (Value){code, left.type};
     }
     if (*text == '%')
         fail("modulo requires integer operands");

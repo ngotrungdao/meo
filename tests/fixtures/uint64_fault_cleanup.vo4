@@ -1,0 +1,6 @@
+void main() {
+    Map<uint64, string> s_values = new Map<uint64, string>();
+    uint64 v_max = 18446744073709551615;
+    s_values[v_max] = `value:${42}`;
+    print(v_max + 1);
+}

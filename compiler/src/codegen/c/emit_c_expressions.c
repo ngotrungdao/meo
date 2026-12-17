@@ -14,6 +14,8 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 #include <errno.h>
+#include <float.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -193,6 +195,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             return (Value){"NULL", WEAK};
         if (equal(text, "true") || equal(text, "false"))
             return (Value){equal(text, "true") ? "1" : "0", BOOL};
+        if (e->token.kind == CHARACTER)
+            return (Value){emit_c_character_literal(text), CHAR4};
         if (e->token.kind == STRING)
             return (Value){emit_c_format("vo_string_literal(%s)", emit_c_quoted_text(text + 1, text + strlen(text) - 1)), TEXT};
         if (e->token.kind == TEMPLATE)
@@ -200,20 +204,25 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         errno = 0;
         if (expected == FLOAT32) {
             float number = strtof(text, NULL);
-            if (errno == ERANGE)
+            /* Some CRTs report ERANGE for representable subnormals, and
+               possibly for a tiny result rounded up to the minimum normal. */
+            if (!isfinite(number) ||
+                (errno == ERANGE && (number == 0.0f || number > FLT_MIN || number < -FLT_MIN)))
                 fail("float32 literal is out of range");
             return (Value){emit_c_format("%.9ef", (double)number), FLOAT32};
         }
         if (expected == FLOAT || strpbrk(text, ".eE")) {
             double number = strtod(text, NULL);
-            if (errno == ERANGE)
+            if (!isfinite(number) ||
+                (errno == ERANGE && (number == 0.0 || number > DBL_MIN || number < -DBL_MIN)))
                 fail("float64 literal is out of range");
             return (Value){emit_c_format("%.17e", number), FLOAT};
         } else {
-            long long number = strtoll(text, NULL, 10);
-            if (errno == ERANGE)
-                fail("int64 literal is out of range");
-            return (Value){emit_c_format("INT64_C(%lld)", number), INTEGER};
+            Type type = is_integer_type(expected) ? expected : INTEGER;
+            unsigned long long number = strtoull(text, NULL, 10);
+            if (errno == ERANGE || (type != TYPE_UINT64 && number > (uint64_t)emit_c_integer_max(type)))
+                fail("%s literal is out of range", type_name(type));
+            return (Value){emit_c_format(type == TYPE_UINT64 ? "UINT64_C(%llu)" : "INT64_C(%llu)", number), type};
         }
     case VARIABLE: {
         Binding *local = find_local(text);

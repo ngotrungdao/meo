@@ -49,7 +49,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeCons
         }
     } else if (entry->constraint == NUMERIC_CONSTRAINT || entry->constraint == INTEGER_CONSTRAINT) {
         Type type = argument->type;
-        if (type != INTEGER &&
+        if (!is_integer_type(type) &&
             (entry->constraint == INTEGER_CONSTRAINT || (type != FLOAT && type != FLOAT32))) {
             locate(use);
             fail("type argument for '%s' must be %s", parameter->name.text,
@@ -87,7 +87,8 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeCons
             Type base = base_value_type(argument->type);
             if (structure)
                 structure->unmanaged_use = use;
-            if ((structure && structure->managed) || ((base < INTEGER || base > BOOL) && !structure)) {
+            if ((structure && structure->managed) ||
+                ((base < INTEGER || (base > BOOL && base != CHAR4)) && !structure)) {
                 locate(use);
                 fail("type argument for '%s' must be an unmanaged value", parameter->name.text);
             }

@@ -123,6 +123,20 @@ int main(int argc, char **argv) {
         {INT64_MAX, UINT32_C(0x5f000000)},
         {INT64_MIN, UINT32_C(0xdf000000)}
     };
+    static const struct { uint64_t value, bits64; uint32_t bits32; } unsigned_values[] = {
+        {UINT64_C(16777217), UINT64_C(0x4170000010000000), UINT32_C(0x4b800000)},
+        {UINT64_C(9007199254740993), UINT64_C(0x4340000000000000), UINT32_C(0x5a000000)},
+        {UINT64_C(9223372036854775808), UINT64_C(0x43e0000000000000), UINT32_C(0x5f000000)},
+        {UINT64_MAX, UINT64_C(0x43f0000000000000), UINT32_C(0x5f800000)}
+    };
+    static const struct { uint64_t bits, value; int present; } unsigned_floats[] = {
+        {UINT64_C(0xbfe0000000000000), 0, 1},
+        {UINT64_C(0xbff0000000000000), 0, 0},
+        {UINT64_C(0x43efffffffffffff), UINT64_C(18446744073709549568), 1},
+        {UINT64_C(0x43f0000000000000), 0, 0},
+        {UINT64_C(0x7ff0000000000000), 0, 0},
+        {UINT64_C(0x7ff8000000000001), 0, 0}
+    };
     static const struct { uint64_t input; int present; uint32_t output; } narrowing[] = {
         {UINT64_C(0x8000000000000000), 1, UINT32_C(0x80000000)},
         {UINT64_C(0x3ff0000010000000), 1, UINT32_C(0x3f800000)},
@@ -207,6 +221,20 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "int64 to float32 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
             }
+        for (size_t i = 0; i < sizeof(unsigned_values) / sizeof(unsigned_values[0]); ++i)
+            if (float_bits(vo_uint64_to_float64(unsigned_values[i].value)) != unsigned_values[i].bits64 ||
+                single_bits(vo_uint64_to_float32(unsigned_values[i].value)) != unsigned_values[i].bits32) {
+                fprintf(stderr, "uint64 to float mismatch at mode %zu, case %zu\n", mode, i);
+                return 1;
+            }
+        for (size_t i = 0; i < sizeof(unsigned_floats) / sizeof(unsigned_floats[0]); ++i) {
+            uint8_t present = 99;
+            uint64_t actual = vo_float64_try_uint64(float_from_bits(unsigned_floats[i].bits), &present);
+            if (present != unsigned_floats[i].present || (present && actual != unsigned_floats[i].value)) {
+                fprintf(stderr, "float64 to uint64 mismatch at mode %zu, case %zu\n", mode, i);
+                return 1;
+            }
+        }
         for (size_t i = 0; i < sizeof(narrowing) / sizeof(narrowing[0]); ++i) {
             uint8_t present = 99;
             float value = vo_float64_try_float32(float_from_bits(narrowing[i].input), &present);

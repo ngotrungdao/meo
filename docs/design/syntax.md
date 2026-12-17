@@ -150,10 +150,8 @@ Simple statements end with a required semicolon (`;`). This includes variable de
 
 ## Primitive type names
 
-The names below are part of the designed type set; they do not all denote
-ordinary types accepted by the current compiler. Currently implemented ordinary
-scalar types are `int64`, `float32`, `float64`, and `bool`, along with the
-built-in `string` type.
+The following ordinary scalar types are implemented, including nullable forms
+where applicable, along with the built-in `string` type:
 
 - Boolean: `bool` (1 byte)
 - Signed integers: `int8`, `int16`, `int32`, `int64`
@@ -161,14 +159,21 @@ built-in `string` type.
 - Floating point: `float32`, `float64`
 - Character: `char4` (a 4-byte Unicode scalar)
 
-For the designed numeric types, suffixes give the width in bits; the suffix in
-`char4` gives the width in bytes.
+Integer and floating-point suffixes give the width in bits; the suffix in
+`char4` gives its 4-byte representation. The fixed-width integer types are
+ordinary value types as well as supported enum backing types; unsigned fixed
+widths can also back flags, subject to [enums and switch](#enums-and-switch)
+and [flags](#flags). `char4` is an ordinary value type representing one Unicode
+scalar, not a string or a C `char`.
+In the current implementation, `char4` and `bool` support equality and
+inequality but not ordering or arithmetic; `char4` can also be printed,
+interpolated, formatted, parsed, and explicitly converted as described below.
 
-Except for `int64`, the fixed-width integer spellings are not currently
-ordinary value types. Fixed-width integer types are accepted as enum backing
-types, and unsigned fixed-width integer types as flags backing types, subject to
-the rules in [enums and switch](#enums-and-switch) and [flags](#flags).
-`char4` and character literals are designed but not implemented.
+These are Vo4 language types, not promises about native C ABI signatures.
+External declarations and C library exports continue to accept only the
+specific native types listed in [C interop declarations](io-and-native.md)
+and [C library exports](#c-library-exports); adding a Vo4 primitive does not
+add its C ABI mapping.
 
 ## Literals
 
@@ -176,28 +181,93 @@ the rules in [enums and switch](#enums-and-switch) and [flags](#flags).
 | --- | --- |
 | Boolean | Lowercase `true` and `false` |
 | Null | Lowercase `null` where the type permits null |
-| Character (designed, not implemented) | Single quotes around exactly one Unicode scalar after escape processing, as in `'a'`, `'ế'`, and `'\n'`. The type is `char4`. |
+| Character | Single quotes around exactly one valid Unicode scalar after escape processing, as in `'a'`, `'ế'`, and `'\n'`. The type is `char4`. |
 | Integer | Decimal digits, as in `0`, `23`, `1000`, and `00023`; leading ASCII zero digits are accepted |
 | Floating point | Decimal fractions and scientific notation, as in `3.14`, `1.0`, and `1e-3`. A decimal point requires digits on both sides. |
 
-The designed character escapes are `\n`, `\r`, `\t`, `\\`, and `\'`; character
-literals are not implemented. A leading minus is a unary operator, as in `-23`.
+The supported character escapes are `\n`, `\r`, `\t`, `\\`, and `\'`. A
+character literal must contain exactly one Unicode scalar: malformed UTF-8,
+surrogates, multiple scalars, and line breaks are rejected. A leading minus is
+a unary operator, as in `-23`.
 
 Numeric literals take their type from context when an expected numeric type is available. A literal outside that type's range is a compile-time error. Integer literals may have leading ASCII zero digits. In particular, the `int64` minimum can be written with a leading-minus unary operator and a magnitude with leading zeros, such as `-0009223372036854775808`. Without an expected type, integer literals default to `int64` and floating-point literals default to `float64`.
+
+In the current implementation, finite floating-point literals that round to a
+representable nonzero value, including subnormals, are accepted even when the
+host conversion routine reports a range error for a subnormal result. Overflow
+and nonzero literals that underflow to zero are compile-time errors; exact zero
+literals are accepted.
 
 Hexadecimal and binary literals, digit separators, and numeric suffixes are deferred.
 
 ### Numeric conversions
 
-`int64` values support `toFloat32()` and `toFloat64()`. Both round to the nearest representable value, with ties to even, independent of the current floating-point rounding mode. Precision can be lost; for example, `9007199254740993` becomes `9007199254740992.0` as `float64`.
+Explicit conversion methods provide the source/target combinations described
+here for non-null integer, floating-point, and `char4` values. Integer targets
+are `Int8`, `Int16`, `Int32`, `Int64`, `UInt8`, `UInt16`, `UInt32`, `UInt64`,
+and `Char4`; use either
+`toTarget()` or `tryToTarget()`, for example `v_value.toUInt64()` and
+`v_value.tryToChar4()`. `toTarget()` returns the value or throws the catchable
+`ConversionError` when it cannot represent the result; `tryToTarget()` returns
+a nullable result, using `null` on failure. The target suffixes are written
+exactly as listed above, so the methods include `toInt8()`, `toUInt64()`,
+`toChar4()` and the corresponding `tryToInt8()`, `tryToUInt64()`,
+`tryToChar4()` forms. `bool` is not numeric and has no numeric conversion
+methods.
 
-Both floating-point types support `tryToInt64()` and `toInt64()`. These truncate toward zero; NaN, infinity, and values outside the signed 64-bit range produce `null` with `tryToInt64()` or throw `ConversionError` with `toInt64()`. Negative zero and subnormal values convert to zero.
+Integer-to-integer conversions check the destination range, including the full
+`uint64` range `0` through `18446744073709551615`. Floating-point-to-integer
+and floating-point-to-`char4` conversions truncate toward zero before checking
+the target range. NaN, infinity, and out-of-range results fail. `char4`
+converts numerically to its Unicode scalar value. Conversion to `char4` also
+rejects values above U+10FFFF and the surrogate range U+D800–U+DFFF. Thus
+`tryToChar4()` can fail even when the value fits in the underlying 32-bit
+representation.
 
-`float32.toFloat64()` widens exactly for finite values. `float64.tryToFloat32()` and `float64.toFloat32()` narrow to the nearest binary32 value, with ties to even and independently of the current rounding mode. Finite values that round to infinity return `null` or throw `ConversionError`, respectively. Infinities and NaNs remain infinity and NaN; NaN payloads are not preserved.
+| Type | Implemented integer range |
+| --- | --- |
+| `int8` | -128 to 127 |
+| `int16` | -32768 to 32767 |
+| `int32` | -2147483648 to 2147483647 |
+| `int64` | -9223372036854775808 to 9223372036854775807 |
+| `uint8` | 0 to 255 |
+| `uint16` | 0 to 65535 |
+| `uint32` | 0 to 4294967295 |
+| `uint64` | 0 to 18446744073709551615 |
 
-`int64`, `float32`, `float64`, and `bool` support `toString()`, using the same formatting as interpolation. For finite floats, `toString()`, interpolation, and `print` use locale-independent decimal formatting with up to 9 significant digits for `float32` or 17 for `float64`, rounded to nearest with ties to even. The output round-trips through the corresponding float parser, including signed zero and subnormals, independently of the current rounding mode. `-0` remains `-0`. Scientific notation is used when the decimal exponent is below -4 or at least the applicable precision; exponent signs are explicit and have at least two digits. This is not a shortest-representation guarantee and can differ from previous host formatting.
+Integer and `char4` values support `toFloat32()` and `toFloat64()`. These
+conversions preserve the `uint64` value's full input range but can lose
+precision. `float32.toFloat64()` widens exactly for finite values.
+`float64.toFloat32()` and `float64.tryToFloat32()` narrow to the nearest
+binary32 value, ties to even.
+Finite values that narrow to infinity throw `ConversionError` or return
+`null`; infinities and NaNs remain infinity and NaN. NaN payloads are not
+preserved. `int64` values above `2^53`, for example, cannot all be represented
+exactly as `float64`.
 
-NaN and infinity retain the host's formatting and are rejected by the strict float parsers. String formatting can allocate. Other numeric conversions do not allocate unless an exception must be raised. Receivers must be non-null and are evaluated once.
+The `toString()` method is implemented for all numeric primitives, `bool`, and
+`char4`. Boolean output is lowercase `true` or `false`; a `char4` is encoded
+as its UTF-8 scalar. Integer formatting, including `uint64`, is decimal.
+Finite float formatting, interpolation, and `print` use locale-independent
+decimal formatting with up to 9 significant digits for `float32` or 17 for
+`float64`, rounded to nearest with ties to even. The output round-trips through
+the corresponding float parser, including signed zero and subnormals,
+independently of the current rounding mode. `-0` remains `-0`. Scientific
+notation is used when the decimal exponent is below -4 or at least the
+applicable precision; exponent signs are explicit and have at least two
+digits. This is not a shortest-representation guarantee and can differ from
+previous host formatting. NaN and infinity retain host formatting and are
+rejected by strict float parsers.
+
+String formatting can allocate. Successful numeric conversions and parsing
+do not allocate; strict failures raise `ConversionError` and follow normal
+exception cleanup. Conversion receivers are evaluated once.
+
+Integer arithmetic on the fixed-width types is checked. Overflow, underflow,
+and division by zero cause the uncatchable integer-arithmetic runtime fault,
+which performs runtime cleanup before process exit; these are not
+`ConversionError` conversion failures. Explicit wrapping and saturating
+operations remain part of the design, but are not implemented.
 
 Parenthesize an integer literal before calling a method, for example `(42).toFloat64()`, because a decimal point immediately following its digits begins a floating-point literal. See [81_numeric_conversion](../../examples/81_numeric_conversion/main.vo4) and [82_conversion_matrix](../../examples/82_conversion_matrix/main.vo4).
 
@@ -207,7 +277,7 @@ Parenthesize an integer literal before calling a method, for example `(42).toFlo
 
 `break;` exits the nearest enclosing loop. `continue;` starts its next condition check. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.
 
-The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean operands support equality and inequality. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. From tightest to loosest, binary operators group as multiplication/division/modulo, addition/subtraction, ordering and object type tests/casts, equality, `&&`, and `||`.
+The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. From tightest to loosest, binary operators group as multiplication/division/modulo, addition/subtraction, ordering and object type tests/casts, equality, `&&`, and `||`.
 
 ```vo4
 void main() {
@@ -374,7 +444,7 @@ Explicitly appending or removing elements in an actively iterated list raises a 
 
 ## Maps
 
-`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe it. Supported value key types are `int64`, `bool`, `string`, enums, flags, structs made recursively from eligible key fields (including nullable fields), and their nullable forms. Value maps support nullable values and structs.
+`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe it. Supported value key types are all signed and unsigned fixed-width integers (`int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, and `uint64`), `char4`, `bool`, `string`, enums, flags, structs made recursively from eligible key fields (including nullable fields), and their nullable forms. Floating-point types and structs containing them are not supported as value keys. Value maps support nullable values and structs.
 
 `Map<weak T, V>` uses non-owning object-identity keys and supports value types, weak references, or embedded objects for `V`. `Map<embed T, V>` constructs and owns fresh key objects with `insert(new T(...), value)`; existing weak references can be used to look up, update, or remove those keys. Missing indexed updates fail rather than adopting the referenced object. Embedded keys are compared by live object identity.
 
@@ -454,10 +524,11 @@ Assignment evaluates and prepares the new string before releasing the previous b
 | `s.replaceAll(old, replacement)` | Replaces non-overlapping matches from left to right. An empty search inserts the replacement at each code-point boundary, including both ends. |
 | `s.byteLength()` | Returns the byte count as `int64`. |
 | `s.codePointCount()` | Returns the Unicode scalar count as `int64`. Combining marks count separately. |
-| `s.tryParseInt64()` | Parses a strict decimal integer and returns `int64?`, or `null` for invalid text or overflow. |
-| `s.tryParseFloat32()`, `s.tryParseFloat64()` | Parse strict decimal floating-point text into nullable values. |
-| `s.tryParseBool()` | Parses exactly `true` or `false` into `bool?`. |
-| `s.parseInt64()`, `s.parseFloat32()`, `s.parseFloat64()`, `s.parseBool()` | Return non-nullable values or throw `ConversionError` for invalid text or overflow. |
+| `s.tryParseInt8()`, `s.tryParseInt16()`, `s.tryParseInt32()`, `s.tryParseInt64()`, `s.tryParseUInt8()`, `s.tryParseUInt16()`, `s.tryParseUInt32()`, `s.tryParseUInt64()` | Parse strict decimal integer text into the named nullable type, or return `null` for invalid text or a value outside that type's range. |
+| `s.parseInt8()`, `s.parseInt16()`, `s.parseInt32()`, `s.parseInt64()`, `s.parseUInt8()`, `s.parseUInt16()`, `s.parseUInt32()`, `s.parseUInt64()` | Return the named non-nullable integer type or throw `ConversionError` for invalid text or overflow. |
+| `s.tryParseFloat32()`, `s.tryParseFloat64()` / `s.parseFloat32()`, `s.parseFloat64()` | Parse strict decimal floating-point text; `try` forms return nullable values, and strict forms throw `ConversionError` on failure. |
+| `s.tryParseBool()` / `s.parseBool()` | Parse exactly `true` or `false`; the `try` form returns `bool?`, and the strict form throws `ConversionError` on failure. |
+| `s.tryParseChar4()` / `s.parseChar4()` | Parse exactly one valid UTF-8 Unicode scalar into `char4?` or `char4`; strict parsing throws `ConversionError` on failure. |
 | `s.containsAny(chars)`, `s.containsRune(codePoint)` | Test for any Unicode scalar in `chars` or a single scalar supplied as `int64`. Invalid scalar numbers return false. |
 | `s.indexOf(part)`, `s.lastIndexOf(part)` | Return a zero-based Unicode scalar offset or `-1` if absent. For an empty search, they return zero and the scalar count, respectively. |
 | `s.slice(start, end)` | Copies a range using zero-based Unicode scalar offsets, with an inclusive start and exclusive end. Both bounds are `int64`. |
@@ -473,11 +544,23 @@ Assignment evaluates and prepares the new string before releasing the previous b
 
 String methods use `.` on a non-null string. Use `??` to supply a value before calling a method on a nullable string.
 
-`tryParseInt64()` accepts one or more ASCII decimal digits, optionally preceded by a single `+` or `-`. It accepts leading zeros, including `-0`, and the entire signed 64-bit range. It rejects whitespace, separators, prefixes, non-ASCII digits, embedded NUL, trailing characters, and out-of-range values. Use `s.trim().tryParseInt64()` to accept surrounding Unicode whitespace. Parsing itself does not allocate or depend on the host locale.
+Integer parsers accept one or more ASCII decimal digits, optionally preceded
+by a single `+` or `-`, and accept leading zeros. Signed parsers accept the
+entire range of their result type. Unsigned parsers accept the full unsigned
+range; `-0` is accepted as zero, but other negative values are rejected. They
+reject whitespace, separators, prefixes, non-ASCII digits, embedded NUL,
+trailing characters, and out-of-range values. Use `s.trim()` first to accept
+surrounding Unicode whitespace. Parsing does not allocate or depend on the
+host locale.
 
-Float parsing accepts an optional sign, ASCII decimal digits with an optional decimal point, and an optional signed `e` or `E` exponent. At least one digit is required in the significand and, when present, in the exponent. It rejects whitespace, separators, non-ASCII digits, embedded NUL, NaN, and infinity. Results round to nearest with ties to even, independently of locale and the floating-point rounding mode; finite overflow fails, while underflow can round to signed zero. Parsing does not allocate.
+Float parsing accepts an optional sign, ASCII decimal digits with an optional decimal point, and an optional signed `e` or `E` exponent. At least one digit is required in the significand and, when present, in the exponent. It rejects whitespace, separators, non-ASCII digits, embedded NUL, NaN, and infinity. Results round to nearest with ties to even, independently of locale and the floating-point rounding mode; representable subnormal results are accepted, finite overflow fails, and underflow can round to signed zero. Parsing does not allocate.
 
 Boolean parsing accepts only the lowercase strings `true` and `false`. The nullable and strict forms use the same accepted input; strict parsing throws the catchable built-in `ConversionError` on failure.
+
+`parseChar4()` accepts exactly one valid UTF-8 encoded Unicode scalar,
+including U+0000. Empty strings, multiple scalars, malformed UTF-8, surrogate
+values, and values above U+10FFFF fail; the nullable form returns `null`, and
+the strict form throws the catchable built-in `ConversionError`.
 
 Case operations are locale-independent and do not normalize text. Use `==` for exact equality and `compare()` for case-sensitive order.
 
@@ -1682,8 +1765,8 @@ void main() {
 - A top-level generic function declares one or more type parameters, each with a constraint such as `T : value`. A call can omit the type arguments, as in `identity("Bình")`, or supply the full list explicitly, as in `identity<string>("Bình")`. For an explicit call, place `<` immediately after the function name.
 - Inference matches positional and named arguments to their parameter types. A typed argument provides its value type. An expected result type can fill an unresolved parameter, as in `string v_text = default_value();` for a function returning `T`. Numeric literals use a type already determined by the call when possible and otherwise default to `int64` or `float64`. A bare `null` needs another source of type information. Missing or conflicting inference produces a compiler error.
 - A `value` type argument can be a supported primitive, string, nullable value, or declared struct. Value parameters use `v_` or `_v_`. A generic function may also return `void`.
-- Function and method parameters can also use `unmanaged`, `numeric`, or `integer`. `unmanaged` accepts supported numeric and boolean values, enums, structs without managed fields (including nested fields), and their nullable forms; it rejects strings and objects. Currently `numeric` accepts only `int64`, `float32`, and `float64`, and `integer` accepts only `int64`. Nullable type arguments do not satisfy `numeric` or `integer`; a parameter of type `T?` may nevertheless use an underlying non-nullable `T` satisfying the constraint.
-- `T : hashable` accepts exactly the supported `Map` key and `Set` element value types, including nullable hashable values and structs with eligible nullable or string fields. It rejects floating-point types (including nullable floats), callable values, objects, and structs containing unsupported fields. Functions, methods, and generic interfaces can use `hashable` directly; generic structs can combine it with `unmanaged`, for example `T : unmanaged & hashable`.
+- Function and method parameters can also use `unmanaged`, `numeric`, or `integer`. `unmanaged` accepts supported numeric and boolean values, `char4`, enums, structs without managed fields (including nested fields), and their nullable forms; it rejects strings and objects. The implemented `numeric` constraint accepts all signed and unsigned integer widths plus `float32` and `float64`; `integer` accepts all signed and unsigned integer widths. Neither constraint includes `bool` or `char4`. Nullable type arguments do not satisfy `numeric` or `integer`; a parameter of type `T?` may nevertheless use an underlying non-nullable `T` satisfying the constraint.
+- `T : hashable` accepts exactly the supported `Map` key and `Set` element value types, including nullable hashable values and structs whose fields are recursively hashable. This includes all fixed-width integer types and `char4`; it rejects floating-point types (including nullable floats), callable values, objects, and structs containing unsupported fields. Functions, methods, and generic interfaces can use `hashable` directly; generic structs can combine it with `unmanaged`, for example `T : unmanaged & hashable`.
 - A function, method, class, or interface type parameter may name a class or interface constraint, such as `T : Base` or `T : Reader<int64>`. The argument must be a class that is the named class or a subclass, or that implements the named interface directly or through a base class. Generic interface and base specializations are invariant; a constraint can refer to other type parameters, as in `T : Reader<U>`. Type names follow the declaration's module visibility rules.
 - Join constraints on one parameter with `&`, for example `T : Base & Reader` or `T : numeric & integer`. The argument must satisfy every constraint. Object constraints, including named classes and interfaces, cannot be combined with value constraints. Generic class parameters must include `object` or a named constraint; generic struct parameters must include `unmanaged`; generic interface parameters must include `value`, `hashable`, `object`, or a named constraint.
 - A named constraint restricts the class type, not ownership. Function parameters still use weak references, and generic class fields use the usual weak or embedded rules. An interface type itself is not currently accepted as an `object` or named-constraint type argument.

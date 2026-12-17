@@ -34,7 +34,7 @@ void validate_structs(void) {
             if (structure->callable_result != VOID &&
                 structure->callable_result != WEAK &&
                 (result < INTEGER ||
-                 (result > TEXT && !result_type) ||
+                 (result > TEXT && result != CHAR4 && !result_type) ||
                  (result_type && result_type->exception_type)))
                 fail("callable '%s' must return void or a value type",
                      structure->name.text);
@@ -47,7 +47,7 @@ void validate_structs(void) {
                     StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
                     Type type = base_value_type(parameter->type);
                     if (type < INTEGER ||
-                        (type > TEXT && !parameter_type) ||
+                        (type > TEXT && type != CHAR4 && !parameter_type) ||
                         (parameter_type && parameter_type->exception_type))
                         fail("callable '%s' parameters must be value types or weak object references",
                              structure->name.text);
@@ -64,7 +64,7 @@ void validate_structs(void) {
                 fail("exception field '%s' must be a primitive, string, or enum value", field->name);
             if (!structure->exception_type && field_type && field_type->exception_type)
                 fail("exception values cannot be stored in fields");
-            if (type < INTEGER || (type > TEXT && type < FIRST_STRUCT))
+            if (type < INTEGER || (type > TEXT && type != CHAR4 && type < FIRST_STRUCT))
                 fail("struct field '%s' requires a primitive, string, supported nullable, or struct value",
                      field->name);
         }
