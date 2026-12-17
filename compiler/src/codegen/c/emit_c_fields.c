@@ -93,8 +93,10 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
                        emit_c_lowering_lower(ctx, e->left, INVALID);
         if (emit_c_lowering_nullable(parent))
             fail("use a fallback before accessing a field of a nullable struct result");
-        return emit_c_lowering_read_storage(ctx, field->type, emit_c_format("(%s).%s", parent.code,
-                                                emit_c_field_name(field)));
+        const char *code = emit_c_format("(%s).%s", parent.code, emit_c_field_name(field));
+        if (field->native_field_type >= C_INT && field->native_field_type <= C_UINTMAX_T)
+            code = emit_c_native_field_read(field->native_field_type, code);
+        return emit_c_lowering_read_storage(ctx, field->type, code);
     }
     if (!e->weak_access) {
         Binding *local = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;

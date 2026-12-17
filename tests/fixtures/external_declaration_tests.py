@@ -50,8 +50,12 @@ def main():
              "Conflicting const and mutable buffer declarations were not rejected"),
             ('c_int native(c_size_t v_value)', 'int64 native(c_size_t v_value)', CONFLICT,
              "Conflicting native integer results were not rejected"),
+            ('c_size_t native(c_size_t v_value)', 'uint64 native(c_size_t v_value)', CONFLICT,
+             "Size ABI result was confused with its ordinary value type"),
             ('c_int native(c_size_t v_value)', 'c_int native(int64 v_value)', CONFLICT,
              "Conflicting native integer parameters were not rejected"),
+            ('c_size_t native(c_size_t v_value)', 'c_size_t native(uint64 v_value)', CONFLICT,
+             "Size ABI parameter was confused with its ordinary value type"),
             ('int64 native(nativeresource v_value)', 'int64 native(NativePtr v_value)', CONFLICT,
              "Conflicting native resource and pointer parameters were not rejected"),
         ):

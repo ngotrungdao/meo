@@ -19,6 +19,33 @@ int parser_portable_c_name(const char *name) {
     return 1;
 }
 
+static int native_unsigned_integer_type(Type type) {
+    return type == C_SIZE_T || type == C_UNSIGNED_LONG || type == C_UINTPTR_T ||
+           type == C_UNSIGNED_CHAR || type == C_UNSIGNED_SHORT || type == C_UNSIGNED_INT ||
+           type == C_UNSIGNED_LONG_LONG || type == C_UINTMAX_T;
+}
+
+static Type native_struct_integer_alias(Parser *p) {
+    static const struct {
+        const char *name;
+        Type type;
+    } aliases[] = {
+        {"c_char", C_CHAR}, {"c_signed_char", C_SIGNED_CHAR},
+        {"c_unsigned_char", C_UNSIGNED_CHAR}, {"c_short", C_SHORT},
+        {"c_unsigned_short", C_UNSIGNED_SHORT}, {"c_int", C_INT},
+        {"c_unsigned_int", C_UNSIGNED_INT}, {"c_long", C_LONG},
+        {"c_unsigned_long", C_UNSIGNED_LONG}, {"c_long_long", C_LONG_LONG},
+        {"c_unsigned_long_long", C_UNSIGNED_LONG_LONG}, {"c_size_t", C_SIZE_T},
+        {"c_ptrdiff_t", C_PTRDIFF_T}, {"c_intptr_t", C_INTPTR_T},
+        {"c_uintptr_t", C_UINTPTR_T}, {"c_intmax_t", C_INTMAX_T},
+        {"c_uintmax_t", C_UINTMAX_T}
+    };
+    for (size_t i = 0; i < sizeof(aliases) / sizeof(aliases[0]); ++i)
+        if (take(p, aliases[i].name))
+            return aliases[i].type;
+    return INVALID;
+}
+
 void parser_native_struct(Parser *p) {
     require(p, "\"C\"");
     require(p, "struct");
@@ -35,13 +62,14 @@ void parser_native_struct(Parser *p) {
     Binding **tail = &structure->fields;
     while (!take(p, "}")) {
         Binding *field = allocate(sizeof(*field));
-        if (take(p, "c_int")) {
-            field->type = INTEGER;
-            field->native_field_type = C_INT;
+        Type native_type = native_struct_integer_alias(p);
+        if (native_type != INVALID) {
+            field->native_field_type = native_type;
+            field->type = native_unsigned_integer_type(native_type) ? TYPE_UINT64 : INTEGER;
         } else {
             Type type = type_of(p->token.text);
-            if (!is_integer_type(type) && type != BOOL && type != FLOAT && type != FLOAT32)
-                fail("C struct fields must be c_int, fixed-width integer, bool, float32, or float64");
+            if (!is_integer_type(type) && type != CHAR4 && type != BOOL && type != FLOAT && type != FLOAT32)
+                fail("C struct fields must be a C integer alias, fixed-width integer, char4, bool, float32, or float64");
             field->type = field->native_field_type = type;
             advance(p);
         }
@@ -77,6 +105,36 @@ static Type parse_external_type(Parser *p, int result) {
         return C_INT;
     if (take(p, "c_size_t"))
         return C_SIZE_T;
+    if (take(p, "c_long"))
+        return C_LONG;
+    if (take(p, "c_unsigned_long"))
+        return C_UNSIGNED_LONG;
+    if (take(p, "c_ptrdiff_t"))
+        return C_PTRDIFF_T;
+    if (take(p, "c_intptr_t"))
+        return C_INTPTR_T;
+    if (take(p, "c_uintptr_t"))
+        return C_UINTPTR_T;
+    if (take(p, "c_char"))
+        return C_CHAR;
+    if (take(p, "c_signed_char"))
+        return C_SIGNED_CHAR;
+    if (take(p, "c_unsigned_char"))
+        return C_UNSIGNED_CHAR;
+    if (take(p, "c_short"))
+        return C_SHORT;
+    if (take(p, "c_unsigned_short"))
+        return C_UNSIGNED_SHORT;
+    if (take(p, "c_unsigned_int"))
+        return C_UNSIGNED_INT;
+    if (take(p, "c_long_long"))
+        return C_LONG_LONG;
+    if (take(p, "c_unsigned_long_long"))
+        return C_UNSIGNED_LONG_LONG;
+    if (take(p, "c_intmax_t"))
+        return C_INTMAX_T;
+    if (take(p, "c_uintmax_t"))
+        return C_UINTMAX_T;
     if (!result && take(p, "const")) {
         require(p, "nativebuffer");
         return NATIVE_CONST_BUFFER_ARG;
@@ -92,11 +150,18 @@ static Type parse_external_type(Parser *p, int result) {
     if (!result && take(p, "nativeresource"))
         return NATIVE_RESOURCE_ARG;
     Type type = type_of(p->token.text);
+    if (!type && p->token.kind == NAME) {
+        Token name = parser_named_type(p);
+        Type named = intern_struct(name)->type;
+        if (equal(p->token.text, "?"))
+            fail("external C struct types cannot be nullable");
+        return named;
+    }
     if (!is_integer_type(type) && type != CHAR4 && type != BOOL && type != FLOAT && type != FLOAT32 && type != NATIVE_PTR &&
         !(result && type == VOID))
         fail("external %s type must be %s", result ? "result" : "parameter",
-             result ? "a fixed-width integer, char4, bool, float32, float64, NativePtr, c_int, c_size_t, or void" :
-                      "a fixed-width integer, char4, bool, float32, float64, NativePtr, c_int, c_size_t, cstring, nativebuffer, const nativebuffer, or nativeresource");
+             result ? "a fixed-width integer, char4, bool, float32, float64, NativePtr, C integer alias, or void" :
+                      "a fixed-width integer, char4, bool, float32, float64, NativePtr, C integer alias, cstring, nativebuffer, const nativebuffer, or nativeresource");
     advance(p);
     if (type == CHAR4 && equal(p->token.text, "?"))
         fail("external char4 types cannot be nullable");
@@ -108,8 +173,16 @@ Function *parser_external(Parser *p) {
     function->external = 1;
     require(p, "\"C\"");
     function->external_result = parse_external_type(p, 1);
-    function->type = function->external_result == C_INT || function->external_result == C_SIZE_T ?
-                     INTEGER : function->external_result;
+    function->type = function->external_result == C_INT || function->external_result == C_CHAR ||
+                     function->external_result == C_SIGNED_CHAR || function->external_result == C_SHORT ||
+                     function->external_result == C_LONG_LONG || function->external_result == C_LONG ||
+                     function->external_result == C_PTRDIFF_T || function->external_result == C_INTPTR_T ? INTEGER :
+                     function->external_result == C_SIZE_T || function->external_result == C_UNSIGNED_LONG ||
+                     function->external_result == C_UINTPTR_T || function->external_result == C_UNSIGNED_CHAR ||
+                     function->external_result == C_UNSIGNED_SHORT || function->external_result == C_UNSIGNED_INT ||
+                     function->external_result == C_UNSIGNED_LONG_LONG ||
+                     function->external_result == C_UINTMAX_T ? TYPE_UINT64 :
+                     function->external_result == C_INTMAX_T ? INTEGER : function->external_result;
     function->name = parser_name(p, 0);
     if (!parser_portable_c_name(function->name.text)) {
         locate(function->name);

@@ -101,6 +101,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         const char *arguments = emit_c_lowering_arguments(ctx, factory->arguments, opener, "");
         fprintf(ctx->output, "    %s->handle = %s(%s);\n", resource, emit_c_function_name(opener), arguments);
+        emit_c_validate_native_borrows(ctx, factory->arguments, opener);
         emit_c_lowering_cleanup_to(ctx, boundary);
         bind(name, OBJECT);
         locals->list_type = LIST_NATIVE_RESOURCE;

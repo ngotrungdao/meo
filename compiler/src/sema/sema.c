@@ -158,11 +158,18 @@ void validate_functions(int require_main) {
                 fail("entry point 'main' cannot be external");
             if (generic_function_export(function->name) >= 0)
                 fail("external function '%s' cannot be overloaded", function->name.text);
+            StructType *result_struct = struct_for_type(function->external_result);
+            if (result_struct && !result_struct->native_struct)
+                fail("external struct result requires a C struct type");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
                 if (parameter->native_pointer) {
                     StructType *structure = struct_for_type(parameter->type);
                     if (!structure || !structure->native_struct)
                         fail("C pointer parameter '%s' requires a C struct type", parameter->name);
+                } else {
+                    StructType *structure = struct_for_type(parameter->type);
+                    if (structure && !structure->native_struct)
+                        fail("external struct parameter '%s' requires a C struct type", parameter->name);
                 }
                 for (Binding *previous = function->parameters; previous != parameter; previous = previous->next)
                     if (equal(parameter->name, previous->name))

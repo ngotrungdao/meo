@@ -1425,13 +1425,13 @@ C `uint32_t`. The same supported scalar mappings are available to the
 experimental Apple Silicon macOS native build paths. Focused fixed-width
 scalar, struct, and `char4` paths have been validated on Windows, WSL Linux
 x86-64, and Apple Silicon macOS; this is not full C ABI certification. Scoped
-C structs support fixed-width integer and `bool` fields, alongside `c_int`,
-`float32`, and `float64`. Opaque native pointers, call-scoped C strings, native
-buffers, and local owned native resources are also supported. Direct C string
-returns, nullable primitive arguments or results and nullable struct fields,
-`char4` struct fields, callbacks, C struct-by-value calls, additional
-platform-specific C types and broader resource ownership remain unsupported
-or future work as described below.
+C structs support the C integer aliases below, fixed-width integer, `bool`,
+and non-null `char4` fields, alongside `float32` and `float64`. Opaque native
+pointers, call-scoped C strings, native buffers, and local owned native resources are
+also supported. Direct C string returns, nullable primitive arguments or
+results and nullable struct fields,
+callbacks, exported C struct-by-value ABI, and broader resource ownership remain
+unsupported or future work as described below.
 
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
@@ -1471,13 +1471,80 @@ and positional only, with no default arguments or callable values. Arguments
 evaluate left to right. Native calls are synchronous on the calling thread;
 bounded-worker integration is later work.
 
-External parameters and results may also use `c_int` for C `int` and `c_size_t` for C `size_t`. Both use `int64` values in Vo4 and are not ordinary Vo4 types. Arguments are checked before the native call: `c_int` must fit C `int`, and `c_size_t` must be nonnegative and fit C `size_t`. C `int` results convert to `int64`; a `size_t` result above `INT64_MAX` fails after the call, so native side effects are not undone. Conversion failures terminate explicitly with normal cleanup. Other platform-specific C types and full filesystem bindings remain future work.
+The following C integer aliases are accepted as external function parameters
+and results and as `extern "C" struct` fields. They are ABI declaration types,
+not ordinary Vo4 value types.
+The generated declaration retains the exact C type shown; supplied-header
+validation checks that type, not just its size.
+
+| Vo4 alias | Exact C type | Vo4 parameter and result type | Checked argument range |
+| --- | --- | --- | --- |
+| `c_char` | `char` | `int64` | `CHAR_MIN` through `CHAR_MAX` |
+| `c_signed_char` | `signed char` | `int64` | `SCHAR_MIN` through `SCHAR_MAX` |
+| `c_unsigned_char` | `unsigned char` | `uint64` | 0 through `UCHAR_MAX` |
+| `c_short` | `short` | `int64` | `SHRT_MIN` through `SHRT_MAX` |
+| `c_unsigned_short` | `unsigned short` | `uint64` | 0 through `USHRT_MAX` |
+| `c_int` | `int` | `int64` | `INT_MIN` through `INT_MAX` |
+| `c_unsigned_int` | `unsigned int` | `uint64` | 0 through `UINT_MAX` |
+| `c_long` | `long` | `int64` | `LONG_MIN` through `LONG_MAX` |
+| `c_unsigned_long` | `unsigned long` | `uint64` | 0 through `ULONG_MAX` |
+| `c_long_long` | `long long` | `int64` | `LLONG_MIN` through `LLONG_MAX` |
+| `c_unsigned_long_long` | `unsigned long long` | `uint64` | 0 through `ULLONG_MAX` |
+| `c_size_t` | `size_t` | `uint64` | 0 through `SIZE_MAX` |
+| `c_ptrdiff_t` | `ptrdiff_t` | `int64` | `PTRDIFF_MIN` through `PTRDIFF_MAX` |
+| `c_intptr_t` | `intptr_t` | `int64` | `INTPTR_MIN` through `INTPTR_MAX` |
+| `c_uintptr_t` | `uintptr_t` | `uint64` | 0 through `UINTPTR_MAX` |
+| `c_intmax_t` | `intmax_t` | `int64` | `INTMAX_MIN` through `INTMAX_MAX` |
+| `c_uintmax_t` | `uintmax_t` | `uint64` | 0 through `UINTMAX_MAX` |
+
+Signed aliases use the Vo4 `int64` source/result range
+`-9223372036854775808` through `9223372036854775807`. Unsigned aliases use the
+Vo4 `uint64` source/result range `0` through `18446744073709551615`; a signed
+`int64` argument is also accepted when it is nonnegative, and is checked
+before conversion. Each argument is additionally limited by the target-C
+range shown in the table. The target's limits (including plain `char`
+signedness) are used; a target C range wider than the mapped Vo4 `int64` or
+`uint64` range is unsupported for conversions that must represent native
+results in Vo4 values. External `c_int` results check for an unsupported wider
+target type; an unrepresentable result fails after the native call, so native
+side effects have already occurred. Most struct field conversions also guard
+wider types, but `c_int` and `c_size_t` field writes do not; do not use these
+field mappings on a wider target. An unrepresentable `c_size_t` result fails
+after the native call, so native side effects have already occurred. Guard
+failures use normal fatal cleanup.
+Values outside the actual target C type's range fail before the native call. Header validation checks
+the declared parameter and result types against these exact C types, not just
+their sizes.
+For typedef-based types, the supplied target header must make the declarations
+visible (normally `<stddef.h>` for `size_t` and `ptrdiff_t`, and `<stdint.h>`
+for `intptr_t`, `uintptr_t`, `intmax_t`, and `uintmax_t`); the compiler's
+target limits determine the checked ranges.
+The `c_int` result width guard and `c_size_t` result conversion reject target
+results that cannot fit Vo4 storage; wider-result behavior was simulated, not
+run on a wider target. No C integer type wider than 64 bits has been tested
+or is claimed here.
+`c_char` uses the target's plain C `char` signedness and limits; it is a C
+byte type, not Vo4 `char4`. The tested Windows x86-64 target uses a 32-bit
+C `long`, while the tested Linux x86-64 and Apple Silicon macOS targets use
+a 64-bit C `long`.
+
+All 17 aliases are also allowed as C struct fields; none is an ordinary
+local/value type or a C library export type. The
+`c_size_t` mapping uses Vo4 `uint64` and covers its full range on tested 64-bit
+targets, including `SIZE_MAX`. Tests simulate an unrepresentable result using
+`unsigned __int128`; this is not evidence from a real wider target. No 32-bit
+or greater-than-64-bit target has been tested. See
+[platform support](../implementation/platform-support.md) for focused
+cross-platform evidence and its limits.
 
 ### Scoped pointers to C structs
 
 ```vo4
 // C header: #include <stdint.h>
 //           struct CPoint { int x; int16_t delta; _Bool valid; };
+//           void read_point(const struct CPoint *);
+//           void move_point(struct CPoint *);
+//           struct CPoint translate_point(struct CPoint);
 extern "C" struct CPoint {
     c_int v_x as "x";
     int16 v_delta as "delta";
@@ -1485,24 +1552,28 @@ extern "C" struct CPoint {
 }
 extern "C" void read_point(c_in CPoint v_point);
 extern "C" void move_point(c_inout CPoint v_point);
+extern "C" CPoint translate_point(CPoint v_point);
 
 void main() {
     CPoint v_point = CPoint(40, 2, true);
     unsafe {
         move_point(v_point);
         read_point(v_point);
+        CPoint v_copy = translate_point(v_point);
     }
 }
 ```
 
 The private declaration names a C struct tag and maps each Vo4 field to an
-explicit C member name. Supported fields are `c_int`/C `int`, all fixed-width
-signed and unsigned integer types (`int8` through `int64` and `uint8` through
+explicit C member name. Supported fields are the 17 C integer aliases in
+the table above, all fixed-width signed and unsigned integer types (`int8`
+through `int64` and `uint8` through
 `uint64`) with their corresponding C `intN_t`/`uintN_t` member types, `bool`/
-C `_Bool`, `float32`/C `float`, and `float64`/C `double`. The declared C type
-must match; matching size alone is not sufficient. A `c_int` field is an
-`int64` value in Vo4; construction and assignment fail with normal cleanup if
-it does not fit C `int`. Struct tags must be unique across the program. C
+C `_Bool`, `float32`/C `float`, `float64`/C `double`, and non-null `char4`/
+C `uint32_t`. The declared C type must match; matching size alone is not
+sufficient. Alias fields use the table's Vo4 value types and target ranges;
+construction and assignment outside those ranges fail with normal cleanup.
+Struct tags must be unique across the program. C
 structs cannot declare Vo4 methods or constructors in this milestone.
 
 `c_in` passes `const struct CPoint *`; `c_inout` passes `struct CPoint *`.
@@ -1512,6 +1583,12 @@ other arguments are evaluated before the call as usual. C may mutate through
 `c_inout` but not through a `c_in` pointer. Native code must not free or
 retain either pointer, return it for later use, or access it after the call.
 These are native-code obligations, not guarantees the compiler can enforce.
+After a native call, each `char4` field of every `c_inout` argument is
+validated as a Unicode scalar, including repeated aliases. An invalid field
+causes the same fatal cleanup and diagnostic as an invalid native `char4`
+result: an application terminates, while an exported-library call returns
+`VO4_FATAL` and poisons its context. This also applies to native resource
+factories; an acquired handle is released during cleanup.
 
 The supplied header's actual struct definition is used in generated C.
 Validation checks declared field types, offsets, total size and alignment
@@ -1520,10 +1597,20 @@ order; the compiler cannot detect every omitted member, including a member
 that fits in padding or a flexible array. The binding author must ensure the
 header contains no such omitted fields or unsupported ownership. Packed
 layouts, bitfields, unions, flexible arrays, nested structs, pointer fields,
-nullable fields, `char4`, and managed values are not supported. The emitted C
+nullable fields and managed values are not supported. The emitted C
 includes the supplied headers by resolved path; recompiling it elsewhere
-requires those headers at the recorded paths. C struct-by-value parameters and
-results are not supported.
+requires those headers at the recorded paths.
+
+An imported external function can also accept or return a non-null declared
+C struct by value, as in `translate_point`. The argument must have the exact
+struct type and is copied before the call; a returned value has that same
+declared type. Header validation checks the actual function signature and
+struct definition. Each returned `char4` field is validated before use, even
+when the result is discarded; an invalid scalar causes fatal cleanup and, in
+a library call, `VO4_FATAL` and context poisoning. C integer alias fields use
+the checked mappings above. This does not support struct parameters or
+results in Vo4's exported C library ABI. Focused by-value tests on Windows
+x64, WSL Linux x86-64, and Apple Silicon macOS are not full ABI certification.
 
 `NativePtr` is an inherently nullable, opaque, non-owning native address. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in fields or collections, used as a generic type argument, or captured by a closure. Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
 
@@ -1612,7 +1699,7 @@ void main() {
     unsafe {
         NativeResource s_result = new NativeResource(native_result(), native_release);
         if (s_result.isOpen()) {
-            int64 v_bound = native_capacity(s_result);
+            int64 v_bound = native_capacity(s_result).toInt64();
             try {
                 string v_text = s_result.copyUtf8Z(v_bound);
                 print(v_text);
@@ -1688,9 +1775,9 @@ host-architecture dylibs, including standard universal binaries, but not
 archives or fat-64 containers. Source builds use `--native-lib` and `--c-header`;
 packages use their manifests. Headers and
 exports are validated without loading the dylibs; re-exports are rejected.
-Executable builds use Clang/LLD, link protected snapshots, and
-verify native dependencies and chained imports. Deploy dylibs separately under
-their install names. Direct struct by-value calls remain unsupported.
+Executable builds use Clang and validated deferred bindings; this does not
+pin the dylib loaded at runtime. Deploy dylibs separately under their install
+names. Imported struct-by-value calls use the limited contract above.
 
 Windows with the bundled Clang/LLD toolchain is the primary supported target.
 Linux and macOS use Clang/LLVM production backends, with platform validation

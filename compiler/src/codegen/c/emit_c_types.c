@@ -10,7 +10,9 @@ static const char *const c_types[] = {
     "VoMaybeInt64", "VoMaybeInt8", "VoMaybeInt16", "VoMaybeInt32", "VoMaybeUInt8", "VoMaybeUInt16", "VoMaybeUInt32", "VoMaybeUInt64",
     "VoMaybeFloat64", "VoMaybeFloat32", "VoMaybeBool", "VoMaybeString", "uint32_t", "VoMaybeChar4", "invalid",
     "VoWeakControl *", "VoObject *", "void *", "const char *", "void *", "const void *",
-    "int", "size_t", "void *"
+    "int", "size_t", "long", "unsigned long", "ptrdiff_t", "intptr_t", "uintptr_t",
+    "char", "signed char", "unsigned char", "short", "unsigned short", "unsigned int",
+    "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *"
 };
 
 static uint32_t character_literal_value(const char *text) {
@@ -59,6 +61,60 @@ int64_t emit_c_integer_max(Type type) {
     if (type < INTEGER || type >= TYPE_UINT64)
         fail("internal error: integer bounds require an int64-representable type");
     return limits[type - INTEGER];
+}
+
+int emit_c_native_field_unsigned(Type type) {
+    return type == C_SIZE_T || type == C_UNSIGNED_LONG || type == C_UINTPTR_T ||
+           type == C_UNSIGNED_CHAR || type == C_UNSIGNED_SHORT || type == C_UNSIGNED_INT ||
+           type == C_UNSIGNED_LONG_LONG || type == C_UINTMAX_T;
+}
+
+const char *emit_c_native_field_read(Type type, const char *code) {
+    const char *helper =
+        type == C_INT ? "vo_native_int_result" :
+        type == C_SIZE_T ? "vo_native_size_result" :
+        type == C_LONG ? "vo_native_long_result" :
+        type == C_UNSIGNED_LONG ? "vo_native_ulong_result" :
+        type == C_PTRDIFF_T ? "vo_native_ptrdiff_result" :
+        type == C_INTPTR_T ? "vo_native_intptr_result" :
+        type == C_UINTPTR_T ? "vo_native_uintptr_result" :
+        type == C_CHAR ? "vo_native_char_result" :
+        type == C_SIGNED_CHAR ? "vo_native_schar_result" :
+        type == C_UNSIGNED_CHAR ? "vo_native_uchar_result" :
+        type == C_SHORT ? "vo_native_short_result" :
+        type == C_UNSIGNED_SHORT ? "vo_native_ushort_result" :
+        type == C_UNSIGNED_INT ? "vo_native_uint_result" :
+        type == C_LONG_LONG ? "vo_native_llong_result" :
+        type == C_UNSIGNED_LONG_LONG ? "vo_native_ullong_result" :
+        type == C_INTMAX_T ? "vo_native_intmax_result" :
+        type == C_UINTMAX_T ? "vo_native_uintmax_result" : NULL;
+    if (!helper)
+        fail("internal error: invalid native C integer field type");
+    return emit_c_format("%s(%s)", helper, code);
+}
+
+const char *emit_c_native_field_write(Type type, const char *code, int signed_value) {
+    const char *helper =
+        type == C_INT ? "vo_native_int_field" :
+        type == C_SIZE_T ? (signed_value ? "vo_native_size_signed_arg" : "vo_native_size_arg") :
+        type == C_LONG ? "vo_native_long_arg" :
+        type == C_UNSIGNED_LONG ? (signed_value ? "vo_native_ulong_signed_arg" : "vo_native_ulong_arg") :
+        type == C_PTRDIFF_T ? "vo_native_ptrdiff_arg" :
+        type == C_INTPTR_T ? "vo_native_intptr_arg" :
+        type == C_UINTPTR_T ? (signed_value ? "vo_native_uintptr_signed_arg" : "vo_native_uintptr_arg") :
+        type == C_CHAR ? "vo_native_char_arg" :
+        type == C_SIGNED_CHAR ? "vo_native_schar_arg" :
+        type == C_UNSIGNED_CHAR ? (signed_value ? "vo_native_uchar_signed_arg" : "vo_native_uchar_arg") :
+        type == C_SHORT ? "vo_native_short_arg" :
+        type == C_UNSIGNED_SHORT ? (signed_value ? "vo_native_ushort_signed_arg" : "vo_native_ushort_arg") :
+        type == C_UNSIGNED_INT ? (signed_value ? "vo_native_uint_signed_arg" : "vo_native_uint_arg") :
+        type == C_LONG_LONG ? "vo_native_llong_arg" :
+        type == C_UNSIGNED_LONG_LONG ? (signed_value ? "vo_native_ullong_signed_arg" : "vo_native_ullong_arg") :
+        type == C_INTMAX_T ? "vo_native_intmax_arg" :
+        type == C_UINTMAX_T ? (signed_value ? "vo_native_uintmax_signed_arg" : "vo_native_uintmax_arg") : NULL;
+    if (!helper)
+        fail("internal error: invalid native C integer field type");
+    return emit_c_format("%s(%s)", helper, code);
 }
 
 const char *emit_c_type(Type type) {

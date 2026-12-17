@@ -29,7 +29,7 @@ void report() {
         if (s_sensor.isOpen() == false) {
             throw SensorError("Unable to open sensor");
         }
-        int64 v_count = sensor_read(s_sensor, s_readings, s_readings.count());
+        int64 v_count = sensor_read(s_sensor, s_readings, s_readings.count()).toInt64();
         if (v_count == 0) {
             throw SensorError("No readings");
         }

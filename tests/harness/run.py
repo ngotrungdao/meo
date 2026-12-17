@@ -103,6 +103,9 @@ def main():
             print("PASS weak collection switch API resets", flush=True)
             python(FIXTURES / "external_declaration_tests.py", "--compiler", compiler)
             python(FIXTURES / "native_struct_integer_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "native_struct_c_integer_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "native_struct_char4_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "native_struct_value_tests.py", "--compiler", compiler, "--cc", cc)
             for name in ("native_header", "native_library", "native_pointer", "native_buffer", "native_integer",
                          "native_resource", "native_string", "utf8_streaming"):
                 arguments = ["--compiler", compiler, "--cc", cc]

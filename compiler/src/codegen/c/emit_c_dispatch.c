@@ -37,7 +37,10 @@ static void named_signature(FILE *output, Function *function, const char *name) 
         return;
     }
     Type result = function->external ? function->external_result : function->type;
-    fprintf(output, "%s %s(", function->external && result == BOOL ? "_Bool" : emit_c_type(result), name);
+    StructType *result_struct = function->external ? struct_for_type(result) : NULL;
+    const char *result_type = result_struct ? emit_c_format("struct %s", result_struct->name.text) :
+                              function->external && result == BOOL ? "_Bool" : emit_c_type(result);
+    fprintf(output, "%s %s(", result_type, name);
     if (function->closure_invoke) {
         fputs("VoWeakControl *vo_closure_arg", output);
         if (function->parameters)
@@ -64,7 +67,9 @@ static void named_signature(FILE *output, Function *function, const char *name) 
                     structure->name.text, emit_c_parameter_name(parameter), parameter->next ? ", " : "");
             continue;
         }
-        const char *type = parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER ?
+        StructType *native_struct = function->external ? struct_for_type(parameter->type) : NULL;
+        const char *type = native_struct ? emit_c_format("struct %s", native_struct->name.text) :
+                           parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER ?
                            "VoNativeBuffer *" : function->external && parameter->type == BOOL ?
                            "_Bool" : emit_c_type(parameter->type);
         fprintf(output, "%s %s%s", type,

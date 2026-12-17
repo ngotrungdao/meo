@@ -40,6 +40,7 @@ const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type
 const char *emit_c_lowering_take_text(Value value);
 const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                      const char *arguments);
+void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function);
 const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *expression, int receiver);
 void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, const char *object);
 const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expression *expression,

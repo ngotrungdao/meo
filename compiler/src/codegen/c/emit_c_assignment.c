@@ -117,13 +117,21 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         return;
     }
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    int native_integer_field = binding->native_field_type >= C_INT &&
+                               binding->native_field_type <= C_UINTMAX_T;
+    int unsigned_native = native_integer_field &&
+                          emit_c_native_field_unsigned(binding->native_field_type);
+    Type inferred = unsigned_native ? hint(s->value) : INVALID;
+    int signed_value = unsigned_native &&
+                       (inferred == INTEGER || (!inferred && s->value->kind == NEGATE));
+    Type expected = signed_value ? INTEGER : binding->type;
     Value value;
     if (binding->type == WEAK)
         value = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, s->value, binding->class_type, binding->list_type), WEAK});
     else if (emit_c_managed_value(binding->type))
         value = emit_c_lowering_expect(ctx, s->value, binding->type);
     else
-        value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, binding->type));
+        value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, expected));
     if (held) {
         fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
         fprintf(ctx->output, "    if (%s) {\n", target);
@@ -143,8 +151,10 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    %s = %s;\n", slot, staged.code);
     } else {
         const char *code = emit_c_lowering_storage_code(value, binding->type, 1);
+        if (native_integer_field)
+            code = emit_c_native_field_write(binding->native_field_type, code, signed_value);
         fprintf(ctx->output, "    %s = %s;\n", slot,
-                binding->native_field_type == C_INT ? emit_c_format("vo_native_int_field(%s)", code) : code);
+                code);
     }
     if (held) {
         fputs("    }", ctx->output);

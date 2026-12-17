@@ -4,7 +4,7 @@ extern "C" c_size_t bytes_sum(const nativebuffer v_data, c_size_t v_length);
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(5);
     unsafe {
-        int64 v_written = text_copy("café", s_bytes, s_bytes.count());
+        uint64 v_written = text_copy("café", s_bytes, s_bytes.count());
         print(v_written);
         print(bytes_sum(s_bytes, v_written));
     }
@@ -13,7 +13,7 @@ void main() {
 
     NativeBuffer s_short = new NativeBuffer(3);
     unsafe {
-        int64 v_short = text_copy("café", s_short, s_short.count());
+        uint64 v_short = text_copy("café", s_short, s_short.count());
         print(v_short);
         print(bytes_sum(s_short, v_short));
     }

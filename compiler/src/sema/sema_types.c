@@ -50,7 +50,10 @@ static const char *const vo_types[] = {
     "int64?", "int8?", "int16?", "int32?", "uint8?", "uint16?", "uint32?", "uint64?",
     "float64?", "float32?", "bool?", "string?", "char4", "char4?", "object", "weak reference",
     "embedded object", "NativePtr", "cstring", "nativebuffer", "const nativebuffer",
-    "c_int", "c_size_t", "nativeresource"
+    "c_int", "c_size_t", "c_long", "c_unsigned_long", "c_ptrdiff_t", "c_intptr_t", "c_uintptr_t",
+    "c_char", "c_signed_char", "c_unsigned_char", "c_short", "c_unsigned_short", "c_unsigned_int",
+    "c_long_long", "c_unsigned_long_long", "c_intmax_t", "c_uintmax_t",
+    "nativeresource"
 };
 
 StructType *find_struct(Token name) {

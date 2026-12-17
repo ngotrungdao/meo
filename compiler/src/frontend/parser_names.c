@@ -11,7 +11,14 @@ static int reserved_name(const char *name) {
         equal(name, "break") || equal(name, "continue") ||
         equal(name, "class") || equal(name, "new") || equal(name, "List") || equal(name, "NativeBuffer") ||
         equal(name, "NativeResource") || equal(name, "nativeresource") ||
-        equal(name, "nativebuffer") || equal(name, "c_int") || equal(name, "c_size_t") ||
+        equal(name, "nativebuffer") ||
+        equal(name, "c_int") || equal(name, "c_size_t") ||
+        equal(name, "c_long") || equal(name, "c_unsigned_long") ||
+        equal(name, "c_ptrdiff_t") || equal(name, "c_intptr_t") || equal(name, "c_uintptr_t") ||
+        equal(name, "c_char") ||
+        equal(name, "c_signed_char") || equal(name, "c_unsigned_char") || equal(name, "c_short") ||
+        equal(name, "c_unsigned_short") || equal(name, "c_unsigned_int") || equal(name, "c_long_long") ||
+        equal(name, "c_unsigned_long_long") || equal(name, "c_intmax_t") || equal(name, "c_uintmax_t") ||
         equal(name, "Map") || equal(name, "Set") ||
         equal(name, "this") || equal(name, "constructor") || equal(name, "extends") ||
         equal(name, "super") || equal(name, "protected") || equal(name, "virtual") ||

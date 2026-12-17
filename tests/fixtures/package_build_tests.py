@@ -345,9 +345,17 @@ def main():
         write("nativea/vo4.toml", native_a)
 
         write("nativedll/vo4.toml", manifest("nativedll", "application", extra="[native]\nheaders = ['native/api.h']\nlibraries = ['native/api.dll']\n"))
-        write("nativedll/src/nativedll/main.vo4", data["dllSource"])
-        write("nativedll/native/api.h", data["dllHeader"])
-        write("nativedll/native/api.c", data["dllProvider"])
+        write("nativedll/src/nativedll/main.vo4", data["dllSource"].replace(
+            "void main() {", 'extern "C" c_size_t native_size_max(); '
+            'extern "C" c_size_t native_size_echo(c_size_t v_value); void main() {').replace(
+            "print(native_count(42));", 'print(native_count(42)); '
+            'uint64 v_max = 18446744073709551615; '
+            'print(native_size_echo(v_max) == native_size_max());'))
+        write("nativedll/native/api.h", data["dllHeader"] +
+              "size_t native_size_max(void);\nsize_t native_size_echo(size_t);\n")
+        write("nativedll/native/api.c", data["dllProvider"] +
+              "\n__declspec(dllexport) size_t native_size_max(void) { return SIZE_MAX; }\n"
+              "__declspec(dllexport) size_t native_size_echo(size_t value) { return value; }\n")
         dll = root / "nativedll" / "native" / "api.dll"
         success(run_command([cc, "-shared", "-o", dll, dll.with_suffix(".c")], root), "DLL fixture failed")
         success(command("nativedll", "build"), "DLL package build failed")
@@ -355,7 +363,7 @@ def main():
         if deployed.exists():
             raise RuntimeError("DLL was unexpectedly deployed by package build")
         shutil.copyfile(dll, deployed)
-        output(root / "nativedll" / "build" / "nativedll.exe", "5\n1\n66\n42\n77\n1\n66")
+        output(root / "nativedll" / "build" / "nativedll.exe", "5\n1\n66\n42\ntrue\n77\n1\n66")
         print("PASS package builds and failure handling", flush=True)
 
 

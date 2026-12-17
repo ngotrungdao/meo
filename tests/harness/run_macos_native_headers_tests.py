@@ -1921,6 +1921,12 @@ void main() {
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_integer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_c_integer_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_value_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(clang)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_resource_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)

@@ -356,11 +356,18 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
                     "offsetof(struct __vo4_align_shadow_%s, value)) ? 1 : -1];\n",
                     tag, tag, tag, tag, tag, tag, tag, tag, tag, tag);
             unsigned index = 0;
-            for (Binding *field = structure->fields; field; field = field->next, ++index)
+            for (Binding *field = structure->fields; field; field = field->next, ++index) {
                 fprintf(external_declarations,
                         "typedef char __vo4_offset_%s_%u[(offsetof(struct %s, %s) == "
                         "offsetof(struct __vo4_shadow_%s, %s)) ? 1 : -1];\n",
                         tag, index, tag, field->native_field_name, tag, field->native_field_name);
+                fprintf(external_declarations,
+                        "typedef char __vo4_type_%s_%u[__builtin_types_compatible_p("
+                        "__typeof__(((struct %s *)0)->%s), %s) ? 1 : -1];\n",
+                        tag, index, tag, field->native_field_name,
+                        field->native_field_type == BOOL ? "_Bool" :
+                        emit_c_type(field->native_field_type));
+            }
             fprintf(external_declarations, "static void __vo4_fields_%s(void) {\n", tag);
             index = 0;
             for (Binding *field = structure->fields; field; field = field->next, ++index)

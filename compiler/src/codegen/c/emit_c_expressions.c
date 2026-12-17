@@ -81,10 +81,19 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
     for (Binding *field = structure->fields; field; field = field->next) {
         if (!argument)
             fail("too few fields for '%s(...)'", structure->name.text);
-        Value value = emit_c_lowering_expect(ctx, argument, field->type);
-        Value stored = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(value, field->type, 0), field->type});
-        const char *code = field->native_field_type == C_INT ?
-                           emit_c_format("vo_native_int_field(%s)", stored.code) : stored.code;
+        int unsigned_native = structure->native_struct &&
+                              emit_c_native_field_unsigned(field->native_field_type);
+        Type inferred = unsigned_native ? hint(argument) : INVALID;
+        int signed_value = unsigned_native &&
+                           (inferred == INTEGER || (!inferred && argument->kind == NEGATE));
+        Type expected = signed_value ? INTEGER : field->type;
+        Value value = emit_c_lowering_expect(ctx, argument, expected);
+        Value stored = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(value, expected, 0), expected});
+        const char *code = structure->native_struct &&
+                           field->native_field_type >= C_INT &&
+                           field->native_field_type <= C_UINTMAX_T ?
+                           emit_c_native_field_write(field->native_field_type, stored.code, signed_value) :
+                           stored.code;
         if (structure->native_struct)
             values = emit_c_format("%s%s.%s = %s", values, *values ? ", " : "",
                                    emit_c_field_name(field), code);
@@ -294,8 +303,40 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, function, "");
         const char *call = emit_c_format("%s(%s)", emit_c_function_name(function), arguments);
-        if (function->external && function->external_result == C_SIZE_T)
+        if (function->external && function->external_result == C_INT)
+            call = emit_c_format("vo_native_int_result(%s)", call);
+        else if (function->external && function->external_result == C_SIZE_T)
             call = emit_c_format("vo_native_size_result(%s)", call);
+        else if (function->external && function->external_result == C_LONG)
+            call = emit_c_format("vo_native_long_result(%s)", call);
+        else if (function->external && function->external_result == C_UNSIGNED_LONG)
+            call = emit_c_format("vo_native_ulong_result(%s)", call);
+        else if (function->external && function->external_result == C_PTRDIFF_T)
+            call = emit_c_format("vo_native_ptrdiff_result(%s)", call);
+        else if (function->external && function->external_result == C_INTPTR_T)
+            call = emit_c_format("vo_native_intptr_result(%s)", call);
+        else if (function->external && function->external_result == C_UINTPTR_T)
+            call = emit_c_format("vo_native_uintptr_result(%s)", call);
+        else if (function->external && function->external_result == C_CHAR)
+            call = emit_c_format("vo_native_char_result(%s)", call);
+        else if (function->external && function->external_result == C_SIGNED_CHAR)
+            call = emit_c_format("vo_native_schar_result(%s)", call);
+        else if (function->external && function->external_result == C_UNSIGNED_CHAR)
+            call = emit_c_format("vo_native_uchar_result(%s)", call);
+        else if (function->external && function->external_result == C_SHORT)
+            call = emit_c_format("vo_native_short_result(%s)", call);
+        else if (function->external && function->external_result == C_UNSIGNED_SHORT)
+            call = emit_c_format("vo_native_ushort_result(%s)", call);
+        else if (function->external && function->external_result == C_UNSIGNED_INT)
+            call = emit_c_format("vo_native_uint_result(%s)", call);
+        else if (function->external && function->external_result == C_LONG_LONG)
+            call = emit_c_format("vo_native_llong_result(%s)", call);
+        else if (function->external && function->external_result == C_UNSIGNED_LONG_LONG)
+            call = emit_c_format("vo_native_ullong_result(%s)", call);
+        else if (function->external && function->external_result == C_INTMAX_T)
+            call = emit_c_format("vo_native_intmax_result(%s)", call);
+        else if (function->external && function->external_result == C_UINTMAX_T)
+            call = emit_c_format("vo_native_uintmax_result(%s)", call);
         else if (function->external && function->external_result == CHAR4)
             call = emit_c_format("vo_native_char4_result(%s)", call);
         Value result = {call, function->type};
@@ -308,6 +349,19 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         } else {
             result = emit_c_lowering_temporary(ctx, result);
         }
+        StructType *native_result = function->external ? struct_for_type(function->external_result) : NULL;
+        if (native_result) {
+            for (Binding *field = native_result->fields; field; field = field->next) {
+                const char *member = emit_c_format("%s.%s", result.code, emit_c_field_name(field));
+                if (field->type == CHAR4)
+                    fprintf(ctx->output, "    (void)vo_native_char4_result(%s);\n", member);
+                else if (field->native_field_type >= C_INT && field->native_field_type <= C_UINTMAX_T)
+                    fprintf(ctx->output, "    (void)%s;\n",
+                            emit_c_native_field_read(field->native_field_type, member));
+            }
+        }
+        if (function->external)
+            emit_c_validate_native_borrows(ctx, e->arguments, function);
         emit_c_lowering_cleanup_to(ctx, boundary);
         ctx->this_live = 0;
         return emit_c_lowering_owned_result(ctx, result, NULL);

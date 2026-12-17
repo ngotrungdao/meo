@@ -39,6 +39,72 @@ allocation-failure cases. Persistent invalid-`char4` tests for exported-call
 cleanup and output preservation were also run on all three platforms after
 those checks. Full platform suites were not run for this C ABI verification.
 
+The 17 C integer aliases documented in the [syntax contract](../design/syntax.md#initial-c-interoperability-milestone)
+were freshly built with the platform's Clang toolchain and checked on Windows
+x86-64 (bundled Clang), WSL Linux x86-64 (Clang/LLD 21.1.8), and native Apple
+Silicon macOS (Apple Clang 21). On each platform,
+`native_integer_tests.py` passed its integer-boundary, native-call,
+allocation-failure, and mismatched-header checks; `external_declaration_tests.py`
+passed all 57 declaration, visibility, and rejection cases. The native-header
+harnesses also passed: Windows `native_header_tests.py` reported 13 rejection
+cases; Linux `run_linux_native_header_tests.py` passed with 11 allocation
+failures; macOS `run_macos_native_headers_tests.py` passed header checks,
+provider validation, and the dylib suite. The changed Windows package fixture
+and examples passed, including a DLL round-trip of `SIZE_MAX`. The Windows
+header harness used a temporary Clang configuration selecting the bundled GNU
+target, sysroot, and LLD; this is a harness setup detail, not a separate
+compiler installation claim.
+
+The focused checks verified exact C declarations and header types, target
+limits, unsigned maxima, native calls, rejection before the call for invalid
+arguments, and fatal cleanup on unsupported or unrepresentable results. On
+the tested Windows target, C `long` is 32 bits; on tested Linux x86-64 and
+Apple Silicon macOS it is 64 bits. Plain C `char` is signed on these tested
+targets, but its signedness remains target-dependent and it is not Vo4
+`char4`. `c_size_t` round-trips the full `uint64` range including `SIZE_MAX`
+on the tested 64-bit targets. The wider-result case simulates a value above
+`UINT64_MAX` with `unsigned __int128`, exercising conversion and fatal cleanup;
+the `c_int` result guard is also simulated with a wider result and verifies
+fatal cleanup after the native call and exactly-once resource release. The
+width-guard tests also simulate wider integer limits. Neither is evidence from
+a real wider target or execution of the wider-target guard branch.
+No 32-bit or greater-than-64-bit target was tested. These focused checks are
+not full platform-suite passes or C ABI certification; nullable C boundaries,
+callbacks, exported struct-by-value ABI, broader ownership, and other incomplete
+interop work remain as described above.
+
+Fresh current-worktree compiler builds passed `native_struct_value_tests.py`
+on Windows x64, WSL Linux x86-64, and native Apple Silicon macOS. The fixture
+exercises imported struct arguments and results, including mixed integer and
+floating-point layouts, copy/evaluation order, header mismatches, invalid
+returned `char4` fields, fatal cleanup and library context poisoning. The
+platform native-header harness and the related `char4`, fixed-width and C
+integer struct fixtures also passed on each platform. Linux used Clang for
+the by-value fixture; macOS used Apple Clang and its header harness omitted
+optional `--lld` checks. Windows used the bundled Clang/MinGW toolchain with
+the harness's temporary probe configuration. These focused results are not
+full-suite passes, ABI certification, or evidence for exported struct ABI.
+
+Fresh compiler builds and focused native-header runs also exercised all 17
+aliases as C struct fields on Windows x86-64, WSL Linux x86-64, and native
+Apple Silicon macOS. The field fixture checked construction, reads, writes,
+mutable borrows, target limits, unsigned maxima, header mismatch rejection,
+nullable rejection, and allocation failures. The fixed-width struct and
+`char4` field fixtures passed on all three; the latter checks aliased mutable
+borrows, invalid post-call scalars, and cleanup. Header checks compare member
+types, offsets, size, and alignment, subject to the omitted-member limits in
+the [struct contract](../design/syntax.md#scoped-pointers-to-c-structs).
+The final focused run freshly built the compiler and passed
+`native_integer_tests.py`, `external_declaration_tests.py`,
+`native_struct_c_integer_tests.py`, `native_struct_char4_tests.py`, and
+`native_struct_integer_tests.py` on all three platforms. The `c_int` result
+width simulation passed on each platform, including the exact single-wrapper
+check and cleanup after the native call. The native-header harnesses passed:
+Windows reported 13 rejection cases, Linux reported 11 allocation-failure
+cases, and macOS reported 18 allocation-failure cases. These focused runs do
+not certify the C ABI, and wider targets remain unsupported; the syntax
+contract documents the remaining wider-field-write limitations.
+
 Earlier focused details remain useful context: on WSL Linux with Clang/LLD
 21.1.8, native library/provider checks passed with 22 allocation-failure
 cases, and the baseline `native_struct_integer_tests.py` passed across the
@@ -57,13 +123,23 @@ Focused `char4` checks cover non-null external parameters/results as C
 `uint32_t`, valid scalar round trips, mismatched header types, and nullable
 declaration rejection. An invalid external result in an application triggers
 fatal cleanup and the diagnostic `VO4 invalid Unicode scalar from native
-function`; when reached inside an exported-library callback it returns
+function`; when reached inside an exported-library call it returns
 `VO4_FATAL`, performs cleanup, and poisons that context. Persistent exported
 library tests also verify that invalid C arguments return
 `VO4_INVALID_ARGUMENT` before Vo4 is entered, preserving result and error
 outputs and allowing subsequent context use. These focused checks are not ABI
-certification. Nullable `char4` and `char4` fields in C structs remain
-unsupported.
+certification. Nullable `char4` boundaries remain unsupported.
+
+Fresh focused runs of `native_struct_char4_tests.py`,
+`native_struct_integer_tests.py`, and the platform native-header harness
+passed on Windows x86-64, WSL Linux x86-64, and native Apple Silicon macOS.
+The char4 fixture checks `uint32_t` fields, multiple and duplicate mutable
+borrows, invalid scalars, fatal cleanup, allocation failures, and library
+output preservation, poisoned contexts, and exact resource release counts.
+The library test uses a COFF archive and DLL on Windows, an archive and `.so`
+on Linux, and a provider dylib and `liblib.dylib` on macOS. The macOS header
+harness was run without its optional `--lld` checks. These focused results
+are not full-suite passes or ABI certification.
 
 Scoped `extern "C" struct` fields now also accept Vo4 fixed-width signed and
 unsigned integers mapped to the matching C `intN_t`/`uintN_t`, and `bool`
@@ -79,14 +155,11 @@ persistent-assignment owner checks, nullable-field rejection cases, and an
 allocation sweep. This expanded fixture passed on fresh builds for Windows,
 WSL Linux x86-64, and native Apple Silicon macOS. In each run, injected
 allocation failures at attempts 1–4 were followed by success at attempt 5;
-the sweep also exercised a failure after the native call. For the Linux
+the sweep also exercised a failure after the native call. For that Linux
 fixture, Clang used its default linker; the compiler itself was built with
-Clang/LLD. A subsequent test-only change tightened negative-case assertions
-to require exit status exactly 1 rather than any nonzero status. That final
-revision was freshly verified on Windows only, not rerun on Linux or macOS;
-the three-platform result applies to the expanded fixture before this
-assertion change. These checks are not cross-platform ABI certification or
-proof of leak freedom. See the
+Clang/LLD. The later exact-exit-status assertion was also verified on all
+three platforms in the fresh runs above. These checks are not cross-platform
+ABI certification or proof of leak freedom. See the
 [scoped struct contract](../design/syntax.md#scoped-pointers-to-c-structs)
 for validation and native-code obligations.
 

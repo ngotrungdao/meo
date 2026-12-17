@@ -65,7 +65,7 @@
         "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(\"bad\", 2)); } }"
     },
     {
-        "Error":  "expected int64, got string",
+        "Error":  "expected uint64, got string",
         "Name":  "abi_wrong_type",
         "Source":  "extern \"C\" c_int native(c_size_t v_n); void main() { unsafe { print(native(\"bad\")); } }"
     },
@@ -173,5 +173,115 @@
         "Error":  "cannot be overloaded or redeclared",
         "Name":  "redeclared",
         "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); extern \"C\" int64 add(int64 v_a, int64 v_b); void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_long_local",
+        "Source":  "void main() { c_long v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_unsigned_long_field",
+        "Source":  "struct NotC { c_unsigned_long v_value; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_ptrdiff_t_export",
+        "Source":  "export \"C\" c_ptrdiff_t value() { return 1; } void main() {}"
+    },
+    {
+        "Error":  "external functions require at least one --c-header",
+        "Name":  "c_intptr_t_native_field",
+        "Source":  "extern \"C\" struct Native { c_intptr_t v_value as \"value\"; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_uintptr_t_local",
+        "Source":  "void main() { c_uintptr_t v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_char_local",
+        "Source":  "void main() { c_char v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_signed_char_local",
+        "Source":  "void main() { c_signed_char v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_unsigned_char_local",
+        "Source":  "void main() { c_unsigned_char v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_short_local",
+        "Source":  "void main() { c_short v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_unsigned_short_local",
+        "Source":  "void main() { c_unsigned_short v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_unsigned_int_local",
+        "Source":  "void main() { c_unsigned_int v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_long_long_local",
+        "Source":  "void main() { c_long_long v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_unsigned_long_long_local",
+        "Source":  "void main() { c_unsigned_long_long v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_unsigned_char_struct_field",
+        "Source":  "struct NotC { c_unsigned_char v_value; } void main() {}"
+    },
+    {
+        "Error":  "external functions require at least one --c-header",
+        "Name":  "c_char_native_struct_field",
+        "Source":  "extern \"C\" struct Native { c_char v_value as \"value\"; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_long_long_export",
+        "Source":  "export \"C\" c_long_long value() { return 1; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_intmax_t_local",
+        "Source":  "void main() { c_intmax_t v_value; }"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_uintmax_t_field",
+        "Source":  "struct NotC { c_uintmax_t v_value; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_intmax_t_field",
+        "Source":  "struct NotC { c_intmax_t v_value; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_intmax_t_export",
+        "Source":  "export \"C\" c_intmax_t value() { return 1; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_uintmax_t_export",
+        "Source":  "export \"C\" c_uintmax_t value() { return 1; } void main() {}"
+    },
+    {
+        "Error":  "expected an identifier",
+        "Name":  "c_uintmax_t_local",
+        "Source":  "void main() { c_uintmax_t v_value; }"
     }
 ]

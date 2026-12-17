@@ -21,7 +21,7 @@ void main() {
             print(v_error.v_offset);
             print(s_message.isOpen());
         }
-        v_saved = s_message.copyUtf8Z(native_capacity(s_message));
+        v_saved = s_message.copyUtf8Z(native_capacity(s_message).toInt64());
         s_message.close();
         print(s_message.isOpen());
         print(v_saved == "café");
