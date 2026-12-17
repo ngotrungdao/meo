@@ -28,6 +28,10 @@ int main(void) {
 #ifdef VO4_LED_INTEROP
         pulse(120, 180);
 #endif
+#ifdef VO4_LED_BUFFER
+        pulse(120, 180);
+        pulse(120, 180);
+#endif
         pulse(120, 2000);
     }
 }

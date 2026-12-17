@@ -1,0 +1,23 @@
+extern "C" int64 vo4_pico_mutate_buffer(nativebuffer v_data, int64 v_length);
+
+void main() {
+    NativeBuffer s_bytes = new NativeBuffer(8);
+    if (s_bytes[0] != 0 || s_bytes[7] != 0) { print(1 : 0); }
+    s_bytes[0] = 0;
+    s_bytes[1] = 1;
+    s_bytes[2] = 127;
+    s_bytes[3] = 128;
+    s_bytes[4] = 255;
+    s_bytes[5] = 42;
+    s_bytes[6] = 85;
+    s_bytes[7] = 170;
+    int64 v_result;
+    unsafe {
+        v_result = vo4_pico_mutate_buffer(s_bytes, s_bytes.count());
+    }
+    if (v_result != 8 || s_bytes[0] != 165 || s_bytes[1] != 164 ||
+        s_bytes[2] != 218 || s_bytes[3] != 37 || s_bytes[4] != 90 ||
+        s_bytes[5] != 143 || s_bytes[6] != 240 || s_bytes[7] != 15) {
+        print(1 : 0);
+    }
+}

@@ -1,5 +1,60 @@
 # Pico CDC fixture: offline inspection only
 
+## Pico 2 W: buffer and allocation-failure self-check
+
+This fixture is cross-built and host-tested. It was copied once with user
+authorization. The user reported repeated four short flashes on the new
+Pico 2 W, consistent with both checks completing; physical timing was not
+independently measured or captured.
+Generated Vo4 creates an eight-byte `NativeBuffer`,
+writes edge-valued bytes, passes it through an unsafe synchronous C bridge,
+and verifies the returned length and every modified byte. The bridge checks
+the incoming bytes and XORs them; it does not call a Pico peripheral.
+
+The test-only C harness intercepts `malloc`, `calloc`, and `free` in the
+generated translation unit and tracks live pointers. It first requires the
+normal run to leave none. It then reruns the generated entrypoint, injects a
+failure on allocation attempt 2 (the buffer's byte allocation in this
+generated program), and requires that an owner existed at the failure and
+that fatal cleanup frees all tracked allocations. Its test-only `exit` hook
+returns control to the harness after runtime fatal cleanup; this is not the
+Pico SDK's actual process-exit behavior. It does not depend on `atexit`.
+It does not cover all allocation sites, arbitrary native or SDK allocations,
+static-root shutdown, callbacks, peripheral I/O, or prove leak freedom.
+
+The LED wrapper gives three long startup pulses, then only after both checks
+pass repeats **four short pulses** followed by 2 seconds dark. Each short
+pulse has a nominal 0.12-second on time and 0.18 seconds between pulses.
+Observe for at least 20 seconds; resets, stalls, faults, darkness, and other
+patterns are inconclusive, not distinct diagnoses. The fixture has no
+timeout. Host tests include bad input/output and a deliberately skipped
+failure-path free, none of which produces the success pattern.
+
+The local prepared image is
+`C:\Users\darte\.copilot\session-state\abc0e37b-ec4c-459a-b99c-2f63438ed127\files\pico-interop\build\vo4_pico2_buffer_selfcheck.uf2`
+(588,288 bytes, SHA-256
+`8F08FAA7BE7818643F5BDB2B36D2FE501707542F12EBE2ECD2BE3E41E114B836`).
+Offline picotool metadata identifies `pico2_w`, RP2350 ARM Secure, SDK 2.3.1.
+The 1,148 RP2350 UF2 payload blocks matched the linked binary, with 44
+zero-padding bytes; one RP2040 compatibility block was present. Windows
+host header validation and the Arm compiler both checked the generated
+declaration against the bridge header. Arm disassembly shows the generated
+call to the bridge. On 2026-12-16, a different USB identity appeared from
+the preceding interop test; the user confirmed it was a different Pico 2 W
+and separately authorized replacing its firmware. After hash and unique
+volume-to-disk-to-USB parent checks, the image was copied once to
+`D:\vo4_pico2_buffer_selfcheck.uf2`; the copy API returned without error.
+The copy alone does not establish execution or LED behavior. The user later
+reported repeated four short flashes; only successful completion of both
+checks reaches that repeating pattern. The image is temporary and must be
+rechecked before use.
+Emit `buffer_selfcheck.vo4` with `--c-header buffer_bridge.h`, pass the
+generated file as `VO4_BUFFER_GENERATED_C` alongside the existing
+`VO4_GENERATED_C` to the LED CMake project, and build
+`vo4_pico2_buffer_selfcheck`.
+**Do not flash again without separate authorization and fresh image and
+unique-device verification.**
+
 ## Pico 2 W: Vo4-to-SDK interop self-check
 
 This separate fixture was built and copied once after user authorization.

@@ -80,7 +80,9 @@ void sleep_ms(unsigned ms) {
     }
     printf("%u:%d\\n", ms, led);
     fflush(stdout);
-#ifdef VO4_LED_INTEROP
+#ifdef VO4_LED_BUFFER
+    if (++count == 16) exit(90);
+#elif defined(VO4_LED_INTEROP)
     if (++count == 14) exit(90);
 #else
     if (++count == 12) exit(90);
@@ -125,7 +127,7 @@ class LedFixtureTests(unittest.TestCase):
         self.link(exe, shim, interop=interop)
         return exe
 
-    def link(self, exe, entry, wrapper=True, interop=False):
+    def link(self, exe, entry, wrapper=True, interop=False, buffer=False):
         sources = [self.root / "stubs.c", entry]
         if wrapper:
             sources.insert(0, HERE / "led_wrapper.c")
@@ -133,14 +135,17 @@ class LedFixtureTests(unittest.TestCase):
         if interop:
             sources.append(HERE / "interop_bridge.c")
             flags.append("-DVO4_LED_INTEROP=1")
+        if buffer:
+            sources.append(HERE / "buffer_bridge.c")
+            flags.append("-DVO4_LED_BUFFER=1")
         if os.name == "nt":
             build_windows_executable(self.compiler, exe, sources, self.root,
-                                     include_dirs=[self.root], extra_flags=flags)
+                                     include_dirs=[self.root, HERE], extra_flags=flags)
         else:
             cc = shutil.which("cc")
             if not cc:
                 self.skipTest("host C compiler not found")
-            subprocess.run([cc, "-std=c99", *flags, "-I", str(self.root),
+            subprocess.run([cc, "-std=c99", *flags, "-I", str(self.root), "-I", str(HERE),
                             "-o", str(exe), *map(str, sources)],
                            check=True, capture_output=True, timeout=120)
 
@@ -202,6 +207,51 @@ class LedFixtureTests(unittest.TestCase):
         result = subprocess.run([str(exe)], capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, b"")
+
+    def test_native_buffer_round_trip_and_allocation_failure_cleanup(self):
+        source = (HERE / "buffer_selfcheck.vo4").read_text(encoding="utf-8")
+        program = self.root / "buffer.vo4"
+        program.write_text(source, encoding="utf-8")
+        subprocess.run([str(self.compiler), "--emit-c", "--c-header",
+                        str(HERE / "buffer_bridge.h"), str(program),
+                        str(self.root / "program.c")],
+                       cwd=ROOT, check=True, capture_output=True, timeout=60)
+        exe = self.root / ("buffer.exe" if os.name == "nt" else "buffer")
+        self.link(exe, HERE / "buffer_probe.c", buffer=True)
+        result, timing = self.run_exe(exe)
+        self.assertEqual(result.returncode, 90, result.stderr)
+        self.assertIn("VO4 native buffer allocation failed", result.stderr)
+        self.assertEqual(timing, START + [(120, 1), (180, 0)] * 3 +
+                         [(120, 1), (2000, 0), (120, 1)])
+
+        probe = (HERE / "buffer_probe.c").read_text(encoding="utf-8")
+        marker = "static void probe_free(void *pointer) {\n"
+        self.assertEqual(probe.count(marker), 1)
+        broken = self.root / "buffer_leak.c"
+        broken.write_text(probe.replace(marker, marker +
+                          "    if (probe_failed && pointer) return;\n"), encoding="utf-8")
+        leak_exe = self.root / ("buffer_leak.exe" if os.name == "nt" else "buffer_leak")
+        self.link(leak_exe, broken, buffer=True)
+        result, timing = self.run_exe(leak_exe)
+        self.assertEqual(result.returncode, 90, result.stderr)
+        self.assertIn("VO4 native buffer allocation failed", result.stderr)
+        self.assertEqual(timing, START + [(1000, 0)] * 9)
+
+        for tag, old, new in (("bad_output", "s_bytes[4] != 90", "s_bytes[4] != 91"),
+                              ("bad_input", "s_bytes[3] = 128", "s_bytes[3] = 129")):
+            with self.subTest(tag=tag):
+                self.assertEqual(source.count(old), 1)
+                program.write_text(source.replace(old, new), encoding="utf-8")
+                subprocess.run([str(self.compiler), "--emit-c", "--c-header",
+                                str(HERE / "buffer_bridge.h"), str(program),
+                                str(self.root / "program.c")],
+                               cwd=ROOT, check=True, capture_output=True, timeout=60)
+                bad_exe = self.root / (tag + (".exe" if os.name == "nt" else ""))
+                self.link(bad_exe, HERE / "buffer_probe.c", buffer=True)
+                result, timing = self.run_exe(bad_exe)
+                self.assertNotEqual(result.returncode, 90, result.stderr)
+                self.assertIn("VO4 integer arithmetic error", result.stderr)
+                self.assertEqual(timing, START)
 
     def test_actual_vo4_stall_cannot_emit_success_before_full_return(self):
         # Stall after the real loop but before the final semantic checks.

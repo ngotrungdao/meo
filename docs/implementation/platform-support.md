@@ -21,6 +21,15 @@ between lookup and open, and previous readers had worker teardown and
 byte-loss/completeness problems. No replacement capture method is established.
 Inspection cannot establish stream completeness or leak freedom.
 
+A [native-buffer and allocation-failure self-check](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-buffer-and-allocation-failure-self-check)
+has been host-tested, cross-built for Pico 2 W, and copied once with user
+authorization to a different user-identified Pico 2 W. The user reported
+repeated four short flashes, consistent with a synchronous Vo4/C byte-buffer
+round trip and tracked cleanup after one injected generated-runtime
+allocation failure succeeding. Physical timing was not independently
+measured. The test-only exit hook does not validate normal Pico process
+shutdown or prove leak freedom.
+
 A separate [Vo4-to-SDK interop self-check](../../tests/platform/pico2_usb_serial/README.md#pico-2-w-vo4-to-sdk-interop-self-check)
 has been host-tested, cross-built for Pico 2 W, and copied once with user
 authorization. The user reported repeated three short flashes, consistent
