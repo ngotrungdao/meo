@@ -185,7 +185,30 @@ Function *parser_external(Parser *p) {
     Function *function = allocate(sizeof(*function));
     function->external = 1;
     require(p, "\"C\"");
-    function->external_result = parse_external_type(p, 1);
+    /* A c_borrow result is nullable and borrowed, never freed by Vo4.
+       The provider must keep a non-null pointer aligned and readable for
+       the immediate scalar copy after the call. */
+    if (take(p, "const")) {
+        require(p, "c_borrow");
+        function->external_borrowed_result = 2;
+    } else if (take(p, "c_borrow")) {
+        function->external_borrowed_result = 1;
+    }
+    if (function->external_borrowed_result) {
+        Type type = type_of(p->token.text);
+        Type alias = native_struct_integer_alias(p);
+        if (alias != INVALID)
+            function->external_result = alias;
+        else if (is_integer_type(type) || type == FLOAT || type == FLOAT32 ||
+                 type == CHAR4 || type == BOOL) {
+            function->external_result = type;
+            advance(p);
+        } else
+            fail("borrowed C result requires a supported scalar type");
+        if (equal(p->token.text, "?"))
+            fail("borrowed C result type cannot be marked nullable");
+    } else
+        function->external_result = parse_external_type(p, 1);
     function->type = function->external_result == CSTRING ? NATIVE_CONST_PTR :
                      function->external_result == C_INT || function->external_result == C_CHAR ||
                      function->external_result == C_SIGNED_CHAR || function->external_result == C_SHORT ||
@@ -197,6 +220,8 @@ Function *parser_external(Parser *p) {
                      function->external_result == C_UNSIGNED_LONG_LONG ||
                      function->external_result == C_UINTMAX_T ? TYPE_UINT64 :
                      function->external_result == C_INTMAX_T ? INTEGER : function->external_result;
+    if (function->external_borrowed_result)
+        function->type = nullable_type(function->type);
     function->name = parser_name(p, 0);
     if (!parser_portable_c_name(function->name.text)) {
         locate(function->name);

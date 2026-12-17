@@ -48,6 +48,21 @@ DECL += "".join(
     f'extern "C" {vo} min_{vo}(); extern "C" {vo} max_{vo}();\n'
     f'extern "C" void limits_{vo}(c_inout {vo} v_a);\n'
     for vo, *_ in ALIASES)
+SCALARS = [(vo, c) for vo, c, _, _ in WIDTHS] + [
+    ("float32", "float"), ("float64", "double"), ("bool", "_Bool"), ("char4", "uint32_t")
+] + [(vo, c) for vo, c, *_ in ALIASES]
+DECL += "".join(f'extern "C" const c_borrow {vo} result_{vo}(c_int v_mode);\n'
+                for vo, _ in SCALARS)
+DECL += '''\
+extern "C" c_borrow int32 mutable_result();
+extern "C" void change_result_storage();
+extern "C" const c_borrow c_int result_alias(c_inout c_int v_value);
+extern "C" const c_borrow bool result_bool_alias(c_inout bool v_value);
+extern "C" const c_borrow c_char result_text(cstring v_text);
+extern "C" c_int result_next();
+extern "C" const c_borrow int32 ordered_result(c_int v_a, c_int v_b);
+extern "C" c_int result_calls();
+'''
 HEADER = "#include <stdint.h>\n#include <stddef.h>\n#include <limits.h>\n" + "".join(
     f"int f_{vo}({c} *, const {c} *, {c} *);\n" for vo, c, _, _ in WIDTHS)
 HEADER += '''\
@@ -74,6 +89,17 @@ int releases(void);
 HEADER += "".join(f"int alias_{vo}(const {c} *, {c} *, {c} *);\n"
                   f"{c} min_{vo}(void); {c} max_{vo}(void); void limits_{vo}({c} *);\n"
                   for vo, c, *_ in ALIASES)
+HEADER += "".join(f"const {c} *result_{vo}(int);\n" for vo, c in SCALARS)
+HEADER += """\
+int32_t *mutable_result(void);
+void change_result_storage(void);
+const int *result_alias(int *);
+const _Bool *result_bool_alias(_Bool *);
+const char *result_text(const char *);
+int result_next(void);
+const int32_t *ordered_result(int, int);
+int result_calls(void);
+"""
 PROVIDER = '#include "api.h"\n#include <stdlib.h>\n#include <stdio.h>\n' + "".join(
     f"int f_{vo}({c} *a, const {c} *b, {c} *d) "
     f"{{ if (a != b || a != d || *a != {lo}) abort(); "
@@ -120,6 +146,32 @@ PROVIDER += "".join(
     f"{c} min_{vo}(void) {{ return {low}; }} {c} max_{vo}(void) {{ return {high}; }}\n"
     f"void limits_{vo}({c} *v) {{ if (*v != {low}) abort(); *v = {high}; }}\n"
     for vo, c, low, high, _ in ALIASES)
+LIMITS = {vo: (lo, hi) for (vo, _, _, _), lo, hi in zip(WIDTHS, LOW, HIGH)}
+LIMITS.update({vo: (lo, hi) for vo, _, lo, hi, _ in ALIASES})
+PROVIDER += "".join(
+    f"const {c} *result_{vo}(int mode) {{ static {c} value; "
+    + (f"if (mode == 4) value = ({c})({LIMITS[vo][0]}); "
+       f"else if (mode == 5) value = ({c})({LIMITS[vo][1]}); else " if vo in LIMITS else "")
+    + (f"value = ({c})(mode == 8 ? 0x10ffff : mode == 3 ? 0xd800 : mode == 6 ? 0x110000 : "
+       f"mode == 7 ? UINT32_MAX : mode == 2 ? 1 : 0); "
+       if vo == "char4" else f"value = ({c})(mode == 2 ? 1 : 0); ")
+    +
+    "return mode == 0 ? 0 : &value; }\n" for vo, c in SCALARS)
+PROVIDER += '''\
+static int calls, sequence;
+static int32_t result_storage = 42;
+int32_t *mutable_result(void) { ++calls; return &result_storage; }
+void change_result_storage(void) { result_storage = 99; }
+const int *result_alias(int *value) { *value = 37; return value; }
+const _Bool *result_bool_alias(_Bool *value) { *value = 0; return value; }
+const char *result_text(const char *text) { return text; }
+int result_next(void) { return ++sequence; }
+const int32_t *ordered_result(int a, int b) {
+    if (a != 1 || b != 2) abort();
+    ++calls; return &result_storage;
+}
+int result_calls(void) { return calls; }
+'''
 
 
 def main():
@@ -189,11 +241,56 @@ def main():
                  "unsafe { NativeResource s_owner = new NativeResource(open_alias(v_result), release_resource); } "
                  "print(v_result); int64 v_late = 0; unsafe { "
                  "late_borrow(v_late, alias_c_int(v_late, v_late, v_late)); } print(v_late);")
+        for vo, _ in SCALARS:
+            body += (f"unsafe {{ print(result_{vo}(0) == null); "
+                     f"print(result_{vo}(1) != null); }} ")
+        for vo, _ in SCALARS:
+            if vo not in ("bool", "char4"):
+                body += (f"unsafe {{ print((result_{vo}(0) ?? 77) == 77); "
+                         f"print((result_{vo}(1) ?? 77) == 0); "
+                         f"print((result_{vo}(2) ?? 77) == 1); }} ")
+        for vo, _, lo, hi in WIDTHS:
+            body += (f"unsafe {{ print((result_{vo}(4) ?? 0) == {lo}); "
+                     f"print((result_{vo}(5) ?? 0) == {hi}); }} ")
+        for vo, *_ in ALIASES:
+            body += (f"unsafe {{ print((result_{vo}(4) ?? 0) == min_{vo}()); "
+                     f"print((result_{vo}(5) ?? 0) == max_{vo}()); }} ")
+        body += ("unsafe { int32? v_copy = mutable_result(); change_result_storage(); mutable_result(); "
+                 "print(v_copy ?? 0); print(ordered_result(result_next(), result_next()) ?? 0); "
+                 "print(result_calls()); "
+                 "int64 v_alias = 1; print(result_alias(v_alias) ?? 0); print(v_alias); "
+                 "bool v_alias_bool = true; print(result_bool_alias(v_alias_bool) ?? true); print(v_alias_bool); "
+                 'print(result_text("A") ?? 0); '
+                 "print(result_bool(1) ?? true); print(result_bool(2) ?? false); "
+                 "print(result_char4(2) != null); print((result_char4(8) ?? 'a').toInt64()); }")
         emit(body)
         expected = ["1", "true"] * len(WIDTHS) + ["1", "true", "true"] * len(ALIASES) + [
-            "1", "true", "true", "true", "true", "false", "42", "19", "33", "2"]
+            "1", "true", "true", "true", "true", "false", "42", "19", "33", "2"] + \
+            ["true", "true"] * len(SCALARS) + ["true"] * (3 * (len(SCALARS) - 2)) + \
+            ["true"] * (2 * (len(WIDTHS) + len(ALIASES))) + \
+            ["42", "99", "3", "37", "37", "false", "false", "65", "false", "true", "true", "1114111"]
         if run(executable).stdout.splitlines() != expected:
             raise RuntimeError("scalar values or aliases were not preserved")
+
+        for operation in ("result_char4(3);", "print(result_char4(3) != null);",
+                          "result_char4(6);", "result_char4(7);"):
+            emit("NativeBuffer s_buffer = new NativeBuffer(3); unsafe { "
+                 "NativeResource s_owner = new NativeResource(open_resource(), release_resource); "
+                 + operation + ' print("UNREACHABLE"); }')
+            result = run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+            if "UNREACHABLE" in result.stdout:
+                raise RuntimeError("invalid borrowed result reached Vo4")
+        for failure in range(1, 65):
+            result = run(executable, failure, status=1)
+            text = result.stdout + result.stderr
+            if "VO4 invalid Unicode scalar from native function" in text:
+                if failure == 1:
+                    raise RuntimeError("borrowed result allocation sweep missed failures")
+                break
+            if "allocation failed" not in text.lower():
+                raise RuntimeError(f"unexpected allocation failure {failure}: {text}")
+        else:
+            raise RuntimeError("borrowed result allocation sweep exceeded limit")
 
         for kind in (1, 2, 3):
             for operation in (f"change(v_c, v_c, {kind});",
@@ -259,7 +356,13 @@ def main():
                     HEADER.replace("const _Bool *", "const uint8_t *"),
                     HEADER.replace("const _Bool *", "_Bool *"),
                     HEADER.replace("const int *, int *, int *", "const unsigned int *, int *, int *"),
-                    HEADER.replace("const int *, int *, int *", "int *, int *, int *")):
+                    HEADER.replace("const int *, int *, int *", "int *, int *, int *"),
+                    HEADER.replace("const int8_t *result_int8", "int8_t *result_int8"),
+                    HEADER.replace("const int8_t *result_int8", "const volatile int8_t *result_int8"),
+                    HEADER.replace("const int8_t *result_int8", "const uint8_t *result_int8"),
+                    HEADER.replace("int32_t *mutable_result", "const int32_t *mutable_result"),
+                    HEADER.replace("const _Bool *result_bool", "const uint8_t *result_bool"),
+                    HEADER.replace("const float *result_float32", "const double *result_float32")):
             api.write_text(bad, encoding="utf-8")
             generated.write_text("preserved", encoding="utf-8")
             run(*command, status=1, contains="C header signature validation failed")
@@ -286,6 +389,11 @@ def main():
             (DECL + "struct S { int8 v_x; } void main() { S v_s; unsafe { f_int8(v_s.v_x, v_s.v_x, v_s.v_x); } }", "matching non-null local"),
             (DECL + "void main() { int16 v_x; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
             (DECL + "void main() { int8 v_x; f_int8(v_x, v_x, v_x); }", "requires an unsafe block"),
+            (DECL + "void main() { result_int8(0); }", "requires an unsafe block"),
+            ('extern "C" c_borrow int8? f(); void main() {}', "cannot be marked nullable"),
+            ('extern "C" c_borrow NativePtr f(); void main() {}', "requires a supported scalar"),
+            ('extern "C" int8? f(); void main() {}', "expected"),
+            ('extern "C" void f(c_borrow int8 v_x); void main() {}', "expected"),
         ):
             source.write_text(program, encoding="utf-8")
             run(*command, status=1, contains=diagnostic)
@@ -316,6 +424,9 @@ def main():
             'export "C" int64 input_failure(int64 v_number) { unsafe { '
             'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
             'guard("staged", v_number); } return 99; } '
+            'export "C" int64 result_failure() { unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'result_char4(3); } return 99; } '
             'export "C" int64 count() { unsafe { return releases(); } }', encoding="utf-8")
         bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
         library = bundle / ("lib.dll" if os.name == "nt" else
@@ -335,6 +446,8 @@ def consumer(path):
     count.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
     input_failure = getattr(lib, prefix + "input_failure")
     input_failure.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
+    result_failure = getattr(lib, prefix + "result_failure")
+    result_failure.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
     control = ctypes.c_void_p()
     if create(ctypes.byref(control)):
         raise RuntimeError("context creation failed")
@@ -360,6 +473,14 @@ def consumer(path):
     previous += 1
     if value.value != 123 or destroy(context) or count(control, ctypes.byref(value)) or value.value != previous:
         raise RuntimeError("input conversion failure did not clean up")
+    context, value = ctypes.c_void_p(), ctypes.c_int64(123)
+    if create(ctypes.byref(context)) or result_failure(context, ctypes.byref(value)) != 7:
+        raise RuntimeError("borrowed result failure did not report VO4_FATAL")
+    if value.value != 123 or result_failure(context, ctypes.byref(value)) != 4 or value.value != 123:
+        raise RuntimeError("borrowed result failure did not poison context")
+    previous += 1
+    if destroy(context) or count(control, ctypes.byref(value)) or value.value != previous:
+        raise RuntimeError("borrowed result failure did not clean up")
     if destroy(control):
         raise RuntimeError("library context destruction failed")
 

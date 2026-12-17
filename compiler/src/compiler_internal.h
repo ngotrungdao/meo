@@ -305,6 +305,8 @@ typedef struct Function {
     int builtin_process;
     int generic_template;
     Type external_result;
+    /* 1: borrowed mutable scalar pointer result; 2: borrowed const pointer. */
+    int external_borrowed_result;
     int external_called;
     unsigned specialization_id;
     TypeArgument *generic_arguments;

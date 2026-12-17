@@ -1451,10 +1451,11 @@ by-value native C struct fields. Opaque native
 pointers, call-scoped C strings, native buffers, and local owned native
 resources are also supported.
 Borrowed `const char *` returns are supported as nullable `NativeConstPtr` values,
-not automatic strings. Direct nullable primitive arguments/results are
-intentionally out of scope at the C boundary; nullable Vo4 values remain
-supported internally, and API-specific optionality requires a wrapper/conversion
-that follows the C API's actual convention. Nullable value-type struct fields, owned
+not automatic strings. Imported `c_borrow` scalar pointer results are copied
+into nullable Vo4 values as described [below](#borrowed-scalar-results).
+There is no generic nullable primitive C ABI; other conventions require an
+API-specific wrapper/conversion. Nullable scalar arguments and exports,
+nullable value-type struct fields, owned
 `char *` returns, callbacks, exported C struct-by-value ABI, and broader
 resource ownership remain unsupported or future work.
 
@@ -1484,9 +1485,9 @@ and `void` is allowed as a result. Nullable Vo4 primitive arguments/results
 are deliberately not mapped to one generic C representation. C APIs encode
 optionality individually (for example with a pointer, sentinel, or explicit
 struct), so crossing that boundary requires an API-specific wrapper/conversion
-using the actual C convention. Direct nullable-scalar external signatures and
-a generic generated option struct are intentionally out of scope; nullable
-Vo4 primitives remain supported internally.
+using the actual C convention. The explicit `c_borrow` result form below
+handles one such pointer convention; direct nullable-scalar arguments and
+exports and a generic generated option struct remain out of scope.
 External declarations may use `cstring` for a C `const char *` result
 (represented by a nullable `NativeConstPtr`), or a C `const char *` parameter.
 External parameters may also use
@@ -1500,12 +1501,10 @@ an exported-library function is executing, the fatal boundary instead returns
 `VO4_FATAL` and poisons that context; destroy the context rather than reusing
 it. For exported-library `char4` arguments, an invalid scalar is rejected
 with `VO4_INVALID_ARGUMENT` before Vo4 is entered. This leaves result and
-error outputs unchanged and the context reusable. Nullable primitive
-arguments and results, including `char4?`, are not accepted. This is an
-intentional C-boundary scope decision, not a claim that Vo4 nullable primitives
-are unsupported internally: C optionality is API-specific, and bindings must
-use a wrapper/conversion for the actual pointer, sentinel, or explicit-struct
-convention. Existing non-null scalar `c_in`/`c_inout` borrows remain supported;
+error outputs unchanged and the context reusable. Nullable primitive argument
+and direct result declarations, including `char4?`, are not accepted.
+`c_borrow` results use an explicit pointer convention instead. Other C
+optionality conventions require a wrapper/conversion. Existing non-null scalar `c_in`/`c_inout` borrows remain supported;
 nullable scalar borrows and arrays are not. Opaque `NativePtr` remains
 nullable, with null represented as C `NULL`. Calls are direct and positional
 only, with no default arguments or callable values. Arguments evaluate left
@@ -1513,7 +1512,7 @@ to right. Native calls are synchronous on the calling thread; bounded-worker
 integration is later work.
 
 The following C integer aliases are accepted as external function parameters
-and results, as `c_in`/`c_inout` pointee types, and as `extern "C" struct` fields.
+and results, as `c_in`/`c_inout` and `c_borrow` pointee types, and as `extern "C" struct` fields.
 They are ABI declaration types,
 not ordinary Vo4 value types.
 The generated declaration retains the exact C type shown; supplied-header
@@ -1808,19 +1807,58 @@ side effects are not rolled back. Existing wider-target conversion limitations
 above also apply to staged aliases; no real wider-than-64-bit target is supported.
 
 These are call-scoped synchronous borrows. Native code must not free, retain,
-return, store, or access a borrowed pointer after the call. These are unsafe
+or store a borrowed pointer, or access it after the call. It may return one only
+through the immediate-copy `c_borrow` result described below, not as an
+escaping opaque pointer. These are unsafe
 native-code obligations, not guarantees the compiler can enforce. A `char4`
 passed through `c_inout` is checked as a Unicode scalar after the native call,
 including on void and non-void calls. An invalid value triggers ordinary
 fatal cleanup in an application; during an exported-library call it returns
 `VO4_FATAL`, poisons that context, and cleanup releases owned native resources.
 
-Nullable `c_in`/`c_inout` parameters, arrays, typed pointer return values, and
+Nullable `c_in`/`c_inout` parameters, arrays, other typed pointer return values, and
 other arbitrary typed pointers remain unsupported. This subset does not change
 the separate opaque `NativePtr`/`void *` contract or make scalar borrows
 available as C library export parameters. Focused tests cover these scalar
 borrows on Windows x64, WSL Linux x86-64, and Apple Silicon macOS; see
 [platform support](../implementation/platform-support.md).
+
+### Borrowed scalar results
+
+Imported functions may declare `c_borrow T` for C `T *` or
+`const c_borrow T` for C `const T *`. `T` is one of the scalar types in
+the table above, including all 17 C integer aliases. For example:
+
+```vo4
+// C header: const int *find_count(void);
+extern "C" const c_borrow c_int find_count();
+void main() {
+    unsafe {
+        int64? v_count = find_count();
+        print(v_count ?? 0);
+    }
+}
+```
+
+The call requires `unsafe` and the supplied header must match the exact
+pointee type and qualification. C `NULL` becomes Vo4 `null`; otherwise Vo4
+immediately copies one scalar into `T?`, so a real zero is present, not null.
+Aliases produce `int64?` or `uint64?` according to the alias table, with
+checked native conversion; they are not Vo4 value types. Do not write `?` in
+the `c_borrow` declaration. An invalid `char4` uses the fatal cleanup and
+library context-poisoning behavior described above.
+
+The pointer is not exposed to Vo4, freed, or transferred. Use provider-owned
+or otherwise separately managed memory whose non-null pointee is valid,
+properly aligned and readable through the immediate copy. The copy precedes
+argument borrow copyback and temporary cleanup. It may therefore point to a
+compatible scalar borrow or a call-scoped `cstring` temporary, provided the
+pointee satisfies those requirements. This exception is only for the
+immediate `c_borrow` copy: C must not retain, free, or use a scoped borrow
+beyond the call, and cannot return it as an escaping opaque pointer. Native
+code can violate these obligations. No owned result management, array or
+arbitrary typed-pointer return is provided. See
+[focused platform evidence](../implementation/platform-support.md#borrowed-scalar-results).
 
 `NativePtr` is an inherently nullable, opaque, non-owning native address. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in ordinary class or struct fields or collections, used as a generic type argument, or captured by a closure. The header-backed C struct fields described above are an exception. Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
 
@@ -1834,9 +1872,10 @@ readable extent and lifetime described below.
 parameter argument must be a non-null Vo4 `string`. Each argument is copied to
 a separate NUL-terminated UTF-8 buffer for the duration of the synchronous
 call; embedded NUL causes an explicit runtime failure with normal cleanup. The
-C function must not retain, return, free, or use that temporary buffer after
-the call. Native code can violate this contract, so such calls remain
-`unsafe`. A `cstring` result has a different, borrowed contract described
+C function must not retain or free that temporary buffer or use it after
+the call. It may return a compatible pointee only for the immediate
+`c_borrow` copy above, not as an escaping pointer. Native code can violate
+this contract, so such calls remain `unsafe`. A `cstring` result has a different, borrowed contract described
 [below](#borrowed-native-strings).
 
 `NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed allocation leaves the old buffer intact until normal fatal cleanup. Invalid sizes, allocation failures, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot currently be returned, aliased, captured, stored in fields or collections, used as function parameters or iterated.

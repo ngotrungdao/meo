@@ -78,8 +78,9 @@ asynchronous support remain planned.
   local address; bool and C aliases use exact-C-type staged storage with checked
   conversion and post-call mutable copyback. Repeated same-type borrows preserve
   alias identity; incompatible pointee types for one local are rejected.
-  Calls require `unsafe`; native code must not free, retain, return, or access
-  the pointer after the synchronous call. Mutable `char4` values are checked
+  Calls require `unsafe`; native code must not free or retain the pointer,
+  or access it after the synchronous call. The only return exception is an
+  immediate-copy `c_borrow` result, not an escaping opaque pointer. Mutable `char4` values are checked
   after the call, with application fatal cleanup or exported-library
   `VO4_FATAL` and context poisoning. A C-provided
   `char4` result is checked as a Unicode scalar after the native call. In an
@@ -87,12 +88,15 @@ asynchronous support remain planned.
   exported-library call it returns `VO4_FATAL` and poisons the context.
   Exported-library C arguments with invalid `char4` scalars are rejected with
   `VO4_INVALID_ARGUMENT` before Vo4 is entered, preserving outputs and error
-  state and leaving the context reusable. Direct nullable primitive arguments
-  and results are intentionally out of scope at this C boundary, while Vo4
-  nullable primitives remain supported internally. C APIs express optionality
-  individually (such as by pointer, sentinel, or explicit struct); crossing
-  the boundary requires an API-specific wrapper/conversion using that API's
-  actual convention. There is no universal nullable-scalar mapping or
+  state and leaving the context reusable. Imported `c_borrow T` and
+  `const c_borrow T` results copy C `T *` and `const T *` into nullable Vo4
+  scalars, including checked `int64?`/`uint64?` for the C aliases. Null
+  remains distinct from zero. The non-null pointee must be valid, aligned and
+  readable through the immediate copy, before borrow copyback and temporary
+  cleanup; no pointer escapes and no ownership transfers. Direct nullable
+  primitive argument and result declarations remain out of scope. Other
+  optionality conventions require an API-specific wrapper/conversion.
+  There is no universal nullable-scalar mapping or
   generated option struct. Nullable `NativePtr` still maps to nullable C
   `void *`, and existing non-null scalar `c_in`/`c_inout` borrows remain
   supported. Other ABI
@@ -132,7 +136,7 @@ asynchronous support remain planned.
 - Local native resource milestone: `NativeResource` strong locals own a handle acquired by a direct external factory and released by a specified `void (NativePtr)` external function. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open handles synchronously. Unsafe native code must honor the unique-ownership and non-retention contracts. Broader ownership, release errors and asynchronous access remain later work.
 - Native strings: `NativeResource.copyUtf8Z`, `NativePtr.copyUtf8Z`, and `NativeConstPtr.copyUtf8Z` perform bounded UTF-8 copies only inside `unsafe`, yielding independent Vo4 strings; conversion errors are catchable as `builtin.native.NativeStringError`. A `cstring` result or C struct field is a nullable `NativeConstPtr` borrowing exactly C `const char *`, not an automatic copy or owned return, and cannot feed mutable `void *`. For a field, reads and writes only access the borrowed pointer; the user must guarantee the pointer's lifetime, constness, and readable bound. Copy with `copyUtf8Z` inside `unsafe` using the actual readable extent. `cstring` parameters still copy for the call. See [owned](syntax.md#owned-native-strings) and [borrowed](syntax.md#borrowed-native-strings) contracts.
 - Scoped native structs: `extern "C" struct` defines a limited header-backed value. Imported external functions can pass and return it by value; `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support the 17 C integer aliases above, fixed-width integers, `bool`/C `_Bool`, `float32`/`float64` with C `float`/`double`, non-null `char4`/C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, borrowed `cstring`/C `const char *` exposed as `NativeConstPtr`, and already-defined native C structs embedded by value. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Pointer fields are nullable but non-owning; ordinary managed struct/class fields still reject native pointers. Invalid returned or mutably borrowed `char4` fields, including nested fields, cause application fatal cleanup or library `VO4_FATAL` and context poisoning. Nullable value fields and exported struct ABI remain unsupported. See the [implemented contract and limits](syntax.md#scoped-pointers-to-c-structs).
-- Scalar borrows: `c_in`/`c_inout` accept non-null fixed-width signed/unsigned integers, `float32`, `float64`, `char4`, `bool`, and all 17 C integer aliases for imported external parameters, as respectively `const T *` or `T *`. Bool uses staged C `_Bool`, not `uint8_t`; aliases stage the exact C type from matching `int64`/`uint64` locals with checked input/output conversion and once-per-call mutable copyback. Repeated same-type borrows share an address. Fixed-width integer, float, and `char4` storage remains borrowed directly. Nullable scoped borrows, arrays, typed pointer returns, and general typed pointers remain outside this subset. See the [scalar pointer contract](syntax.md#scoped-pointers-to-scalar-values).
+- Scalar borrows: `c_in`/`c_inout` accept non-null fixed-width signed/unsigned integers, `float32`, `float64`, `char4`, `bool`, and all 17 C integer aliases for imported external parameters, as respectively `const T *` or `T *`. Bool uses staged C `_Bool`, not `uint8_t`; aliases stage the exact C type from matching `int64`/`uint64` locals with checked input/output conversion and once-per-call mutable copyback. Repeated same-type borrows share an address. Fixed-width integer, float, and `char4` storage remains borrowed directly. The same scalar set supports [immediate-copy `c_borrow` results](syntax.md#borrowed-scalar-results); nullable scoped arguments, arrays, other typed pointer returns, and general typed pointers remain outside this subset. See the [scalar pointer contract](syntax.md#scoped-pointers-to-scalar-values).
 - Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
 - Experimental macOS source-file and application package builds accept compatible dylibs using Clang, protected snapshots, and final import checks. See the [macOS Clang backend status](../implementation/platform-support.md#experimental-macos-clang-backend).
 - Compiling C sources included in packages is deferred; consider explicit opt-in support later, after defining toolchain, reproducibility and trust rules.
@@ -140,7 +144,7 @@ asynchronous support remain planned.
 - Explicit unsafe boundary for unverified native operations, safe library wrappers preferred. No direct managed class/weak/embed exposure or native pointer conversion to managed references. Strings converted, collections via buffers, structs/primitive ABI values.
 - Nonblocking calls direct, blocking calls bounded worker pool, thread-affine calls appropriate thread, async completion notifications. Native workers never access managed heap directly. Async callback adapters validate registration/lifetime and enqueue to owning isolate; synchronous callbacks deferred.
 - NativeBuffer and NativeResource use existing single ownership and automatic matching release; NativePtr is a nonowning unsafe address. NativeBuffer supports bounded byte access and resizing with preserved prefix and zero-initialized growth. Allocation failure preserves the old buffer until fatal cleanup. Native calls are synchronous; asynchronous access, busy exceptions and custom alignment remain future work.
-- Scoped native access cannot escape/return/store/capture/suspend/cross isolates/free borrowed pointer. The earlier illustrative `borrow` syntax is NOT a requirement: use existing safe binding/runtime mechanisms first; seek approval before adding syntax or a new language mechanism.
+- Scoped native access cannot escape/store/capture/suspend/cross isolates/free borrowed pointer. The narrow `c_borrow` immediate-copy return exception does not permit pointer escape. The earlier illustrative `borrow` syntax is NOT a requirement: use existing safe binding/runtime mechanisms first; seek approval before adding syntax or a new language mechanism.
 - Async native access tracked internally, public invalidation immediate, physical reclaim only after native access ends. No second strong owner. Matching release contract includes dependencies, failure and affinity. Restricted native finalizer is not a user destructor.
 - General native ownership transfer prohibited; narrowly trusted bindings may implement explicit native API transfer contract (success/failure, invalidation, final cleanup). No ordinary detach. Manual malloc/free unsafe only. Native diagnostics track registered allocations/handles/borrows/pending releases; arbitrary C internals may be untracked.
 - Native code can violate contracts, corrupt memory, leak or block indefinitely. No safe forced thread kill. This remains an explicit safety boundary and unresolved reclamation limitation.
@@ -215,11 +219,13 @@ borrows preserve identity. Fixed-width signed/unsigned integers, `float32`,
 C aliases use staged exact-C-type storage with checked conversion and mutable
 copyback; aliases require the table's `int64`/`uint64` local mapping.
 Nullable `c_in`/`c_inout` parameters,
-arrays, typed pointer returns, and other arbitrary typed pointers remain
+arrays, other typed pointer returns, and other arbitrary typed pointers remain
 unsupported. Native code must not
-retain, free, or use a borrowed pointer after the call or mutate through a
+retain or free a borrowed pointer, use it after the call, or mutate through a
 const alias. Such native behavior remains an unsafe contract, not something
-Vo4 can enforce. Future pointer forms must distinguish non-null and nullable
+Vo4 can enforce. A compatible borrowed argument or temporary may be returned
+only for the [immediate `c_borrow` scalar copy](syntax.md#borrowed-scalar-results),
+not as an escaping opaque pointer. Future pointer forms must distinguish non-null and nullable
 pointers explicitly; null is never implicitly a valid reference to a struct.
 Longer-lived native pointers, arbitrary dereferencing, and ownership transfer
 require a separate lifetime and ownership design. Existing `NativePtr` remains

@@ -143,7 +143,7 @@ fatal cleanup after the native call and exactly-once resource release. The
 width-guard tests also simulate wider integer limits. Neither is evidence from
 a real wider target or execution of the wider-target guard branch.
 No 32-bit or greater-than-64-bit target was tested. These focused checks are
-not full platform-suite passes or C ABI certification; nullable C boundaries,
+not full platform-suite passes or C ABI certification; other nullable C boundaries,
 callbacks, exported struct-by-value ABI, broader ownership, and other incomplete
 interop work remain as described above.
 
@@ -294,6 +294,23 @@ three platforms in the fresh runs above. These checks are not cross-platform
 ABI certification or proof of leak freedom. See the
 [scoped struct contract](../design/syntax.md#scoped-pointers-to-c-structs)
 for validation and native-code obligations.
+
+### Borrowed scalar results
+
+The supplied final-verification report states that fresh Windows x64 compiler
+builds passed `external_declaration_tests.py` and
+`native_scalar_pointer_tests.py`, and fresh WSL Linux x86-64 and Apple Silicon
+macOS builds passed their full native-header harnesses. The fixtures cover
+null versus zero, scalar and alias limits, const and mutable signatures,
+header mismatches, argument order, copies from staged scalar arguments and
+temporary strings, invalid `char4`, fatal cleanup, allocation-failure sweeps,
+and library context poisoning. Wider-than-64-bit limits were simulated, not
+tested on a real wider target. Full platform suites were not run. These are
+focused results, not C ABI certification; exact invocation details for this
+final verification were not supplied. The established harness commands and
+prerequisites are in the [root README](../../README.md).
+See the [result contract](../design/syntax.md#borrowed-scalar-results) for
+native lifetime and ownership obligations.
 
 ### Scalar pointer borrows
 

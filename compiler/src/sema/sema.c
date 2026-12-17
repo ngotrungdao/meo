@@ -113,7 +113,8 @@ void validate_specialization_types(void) {
 
 static int same_external_signature(Function *left, Function *right) {
     Binding *a = left->parameters, *b = right->parameters;
-    if (left->external_result != right->external_result)
+    if (left->external_result != right->external_result ||
+        left->external_borrowed_result != right->external_borrowed_result)
         return 0;
     for (; a && b; a = a->next, b = b->next)
         if (a->type != b->type || a->native_pointer != b->native_pointer)

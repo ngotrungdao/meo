@@ -40,7 +40,11 @@ static void named_signature(FILE *output, Function *function, const char *name) 
     StructType *result_struct = function->external ? struct_for_type(result) : NULL;
     const char *result_type = result_struct ? emit_c_format("struct %s", result_struct->name.text) :
                               function->external && result == BOOL ? "_Bool" : emit_c_type(result);
-    fprintf(output, "%s %s(", result_type, name);
+    if (function->external_borrowed_result)
+        fprintf(output, "%s%s *%s(", function->external_borrowed_result == 2 ? "const " : "",
+                result_type, name);
+    else
+        fprintf(output, "%s %s(", result_type, name);
     if (function->closure_invoke) {
         fputs("VoWeakControl *vo_closure_arg", output);
         if (function->parameters)

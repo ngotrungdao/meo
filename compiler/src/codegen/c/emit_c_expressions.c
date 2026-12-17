@@ -306,7 +306,28 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, e->arguments, function, "", &borrows);
         const char *call = emit_c_format("%s(%s)", emit_c_function_name(function), arguments);
-        if (function->external && function->external_result == CSTRING)
+        Value borrowed_result = {0};
+        if (function->external_borrowed_result) {
+            /* The provider retains ownership. Copy before borrow copyback or
+               argument cleanup: its pointer may refer to a staged argument. */
+            Type native = function->external_result;
+            const char *pointer = emit_c_format("vo_borrowed_result_%d", ++ctx->temporary_id);
+            const char *storage = emit_c_format("vo_borrowed_value_%d", ++ctx->temporary_id);
+            const char *pointee = native == BOOL ? "_Bool" : emit_c_type(native);
+            const char *read = emit_c_format("*%s", pointer);
+            if (native == CHAR4)
+                read = emit_c_format("vo_native_char4_result(%s)", read);
+            else if (native >= C_INT && native <= C_UINTMAX_T)
+                read = emit_c_native_field_read(native, read);
+            else if (native == BOOL)
+                read = emit_c_format("!!(%s)", read);
+            fprintf(ctx->output, "    %s%s *%s = %s;\n"
+                                 "    %s %s = {0};\n"
+                                 "    if (%s) { %s.value = %s; %s.present = 1; }\n",
+                    function->external_borrowed_result == 2 ? "const " : "", pointee, pointer, call,
+                    emit_c_type(function->type), storage, pointer, storage, read, storage);
+            borrowed_result = (Value){storage, function->type};
+        } else if (function->external && function->external_result == CSTRING)
             call = emit_c_format("(const void *)(%s)", call);
         else if (function->external && function->external_result == C_INT)
             call = emit_c_format("vo_native_int_result(%s)", call);
@@ -345,7 +366,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         else if (function->external && function->external_result == CHAR4)
             call = emit_c_format("vo_native_char4_result(%s)", call);
         Value result = {call, function->type};
-        if (result.type == VOID) {
+        if (function->external_borrowed_result) {
+            result = borrowed_result;
+        } else if (result.type == VOID) {
             fprintf(ctx->output, "    %s;\n", result.code);
             result.code = "(void)0";
         } else if (function->type == WEAK) {
