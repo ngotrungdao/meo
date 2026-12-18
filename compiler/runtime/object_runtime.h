@@ -212,7 +212,7 @@ static const char vo4_object_runtime[] =
     "typedef struct VoOwner {\n"
     "    struct VoOwner *previous;\n"
     "    struct VoOwner *static_next;\n"
-    "    VoObject *object;\n"
+    "    VoObject *volatile object;\n"
     "    VoWeakControl *volatile *weak_slot;\n"
     "    void (*end_observation)(VoObject *, struct VoOwner *);\n"
     "    struct VoOwner *iterator_next, **iterator_previous;\n"

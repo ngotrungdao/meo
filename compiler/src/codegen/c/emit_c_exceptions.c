@@ -56,7 +56,10 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
                         "    } else {\n"
                         "        vo_exception_frame_pop(&%s);\n",
                 frame, frame);
-        emit_c_drop_storage(ctx->output, return_slot, return_type);
+        if (return_type == OBJECT)
+            fprintf(ctx->output, "        vo_native_resource_release(%s.object);\n", return_slot);
+        else
+            emit_c_drop_storage(ctx->output, return_slot, return_type);
         fputs("        vo_exception_forward();\n        abort();\n    }\n", ctx->output);
     } else {
         emit_c_lower_block(ctx, ctx->current_function, context->finally_body, NULL);

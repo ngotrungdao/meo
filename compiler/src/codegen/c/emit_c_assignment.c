@@ -74,6 +74,61 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             fail("exception values are immutable");
         slot = emit_c_name("vo_v_", binding->name);
     }
+    if (binding->native_resource_contract.text) {
+        const char *parent, *field_slot;
+        Binding *field = emit_c_resource_field(ctx, destination, &parent, &field_slot);
+        Expression *source = s->value;
+        if (source && source->kind == TRANSFER &&
+            (source->left->kind == CALL || source->left->kind == FIELD)) {
+            const char *temporary = emit_c_format("vo_field_move_owner_%d", ++ctx->temporary_id);
+            Function *closer = field->native_resource_release;
+            const char *callback = emit_c_resource_callback(closer);
+            int status = closer->parameters->native_release_nonzero;
+            const char *source_parent = NULL, *source_slot = NULL;
+            if (source->left->kind == FIELD) {
+                Binding *from = emit_c_resource_field(ctx, source->left, &source_parent, &source_slot);
+                if (from->native_resource_release != closer)
+                    fail("NativeResource release contracts do not match");
+                fprintf(ctx->output, "    if (&%s == &%s) { fputs(\"VO4 overlapping native resource move\\n\", stderr); vo_cleanup_and_exit(); }\n"
+                        "    if (!%s || !((VoNativeResource *)%s)->handle) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                        field_slot, source_slot, source_slot, source_slot);
+            }
+            fprintf(ctx->output, "    VoOwner %s;\n"
+                    "    (void)vo_native_resource_new_status(&%s, %s, %s);\n",
+                    temporary, temporary, status ? "NULL" : callback, status ? callback : "NULL");
+            if (source_slot)
+                fprintf(ctx->output, "    vo_native_resource_take_field((VoObject *)%s, &%s, &%s);\n",
+                        source_parent, source_slot, temporary);
+            else
+                emit_c_resource_call(ctx, source->left, find_function_call(source->left), closer, temporary);
+            fprintf(ctx->output, "    vo_disarm_owner(&%s);\n"
+                    "    vo_commit_child((VoObject *)%s, &%s, %s.object);\n",
+                    temporary, parent, field_slot, temporary);
+            ctx->this_live = 0;
+            return;
+        }
+        Binding *local = source && source->kind == TRANSFER && source->left->kind == VARIABLE ?
+                         find_local(source->left->token.text) : NULL;
+        if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+            fail("NativeResource field assignment requires transfer of a strong local");
+        if (local->native_resource_release != field->native_resource_release)
+            fail("NativeResource release contracts do not match");
+        const char *source_owner = emit_c_name("vo_owner_", local->name);
+        const char *source_resource = emit_c_name("vo_v_", local->name);
+        const char *temporary = emit_c_format("vo_field_move_owner_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    if (!%s->handle) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+                "    VoOwner %s;\n"
+                "    (void)vo_native_resource_new_status(&%s, %s->release, %s->release_status);\n"
+                "    vo_native_resource_move_local(&%s, &%s);\n"
+                "    %s = (VoNativeResource *)%s.object;\n"
+                "    vo_disarm_owner(&%s);\n"
+                "    vo_commit_child((VoObject *)%s, &%s, %s.object);\n",
+                source_resource, temporary, temporary, source_resource, source_resource,
+                source_owner, temporary, source_resource, source_owner,
+                temporary, parent, field_slot, temporary);
+        ctx->this_live = 0;
+        return;
+    }
     if (binding->type == EMBEDDED) {
         Expression *source = s->value;
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);

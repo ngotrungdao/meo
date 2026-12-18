@@ -41,6 +41,12 @@ const char *emit_c_lowering_take_text(Value value);
 const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                      const char *arguments);
 typedef struct NativeBorrow NativeBorrow;
+Function *emit_c_resource_contract(EmitCContext *ctx, Token release);
+const char *emit_c_resource_callback(Function *release);
+void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
+                          Function *release, const char *owner);
+Binding *emit_c_resource_field(EmitCContext *ctx, Expression *field,
+                              const char **parent, const char **slot);
 const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argument, Function *function,
                                           const char *call);
 const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argument, Function *function,

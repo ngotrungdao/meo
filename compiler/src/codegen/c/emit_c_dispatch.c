@@ -38,7 +38,8 @@ static void named_signature(FILE *output, Function *function, const char *name) 
     }
     Type result = function->external ? function->external_result : function->type;
     StructType *result_struct = function->external ? struct_for_type(result) : NULL;
-    const char *result_type = result_struct ? emit_c_format("struct %s", result_struct->name.text) :
+    const char *result_type = function->native_result_release.text ? "void" :
+                              result_struct ? emit_c_format("struct %s", result_struct->name.text) :
                               function->external && result == BOOL ? "_Bool" : emit_c_type(result);
     if (function->external_borrowed_result || function->external_owned_result || function->external_erased_result)
         fprintf(output, "%s%s *%s(", (function->external_borrowed_result == 2 ||
@@ -47,7 +48,11 @@ static void named_signature(FILE *output, Function *function, const char *name) 
                 result_type, name);
     else
         fprintf(output, "%s %s(", result_type, name);
-    if (function->closure_invoke) {
+    if (function->native_result_release.text) {
+        fputs("VoOwner *vo_result_owner", output);
+        if (function->parameters)
+            fputs(", ", output);
+    } else if (function->closure_invoke) {
         fputs("VoWeakControl *vo_closure_arg", output);
         if (function->parameters)
             fputs(", ", output);

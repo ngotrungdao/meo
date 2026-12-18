@@ -105,6 +105,14 @@ def main():
         success = '''exception Problem { int64 v_code; }
 void thrown() { unsafe {
 ''' + RESOURCE + RVIEW + '''s_v[0] = 9; throw Problem(s_v[0]); } }
+void movedThrow() { unsafe {
+''' + RESOURCE + '''
+try {
+    NativeResource s_m = new NativeResource(transfer s_r);
+    throw Problem(10);
+} catch (Problem v_problem) { print(v_problem.v_code); print(s_r.isOpen()); }
+finally { print(s_r.isOpen()); }
+} }
 void main() {
 ''' + BUFFER + VIEW + '''
 NativeView s_other = new NativeView(s_b, 10, 1);
@@ -115,15 +123,22 @@ s_b.resize(64); NativeView s_new = new NativeView(s_b, 10, 20); print(s_new[0]);
 unsafe {
 ''' + RESOURCE + RVIEW.replace("s_v", "s_rv") + '''
 s_rv[19] = 255; print(s_rv[19]); print(consume(transfer s_r, false)); print(s_rv[19]);
-s_r.close(); reacquire(s_r);
+NativeResource s_moved = new NativeResource(transfer s_r);
+print(s_r.isOpen()); print(s_moved.isOpen()); print(s_rv[19]);
+print(consume(transfer s_moved, false)); print(s_rv[19]);
+NativeResource s_again = new NativeResource(transfer s_moved);
+print(s_moved.isOpen()); print(s_rv[19]);
+s_again.close();
+reacquire(s_r);
 NativeView s_reopened = new NativeView(s_r, 0, 64); print(s_reopened[0]);
 NativeResource s_c = new NativeResource(acquire_const(), release_const);
 NativeView s_read = new NativeView(s_c, 0, 64); print(s_read[63]);
 }
 try { thrown(); } catch (Problem v_problem) { print(v_problem.v_code); }
+movedThrow();
 }
 '''
-        expected = "42\n42\n20\n42\n0\n42\n255\nfalse\n255\n0\n0\n9"
+        expected = "42\n42\n20\n42\n0\n42\n255\nfalse\n255\nfalse\ntrue\n255\nfalse\n255\nfalse\n255\n0\n0\n9\n10\nfalse\nfalse"
         emit(success)
         checked([compiler, "--c-header", header, "--native-lib", native_lib, source])
         assert checked([exe]) == expected
@@ -135,7 +150,8 @@ try { thrown(); } catch (Problem v_problem) { print(v_problem.v_code); }
                 break
             if status != 1 or not re.search(
                     r"VO4 (object allocation|native buffer allocation|weak reference allocation|"
-                    r"weak reference|weak handle acquisition|exception storage) failed|VO4 native view invalid", text):
+                    r"weak reference|weak handle acquisition|exception storage) failed|"
+                    r"VO4 native view invalid|VO4 native resource is closed", text):
                 raise RuntimeError(f"Allocation {failure} failed cleanup: {status}\n{text}")
         else:
             raise RuntimeError("Allocation sweep did not finish")
@@ -156,6 +172,7 @@ try { thrown(); } catch (Problem v_problem) { print(v_problem.v_code); }
             'unsafe {' + RESOURCE + RVIEW + 'consume(transfer s_r, true); print(s_v[0]); }',
             'unsafe {' + RESOURCE + RVIEW + 's_r.close(); reacquire(s_r); print(s_v[0]); }',
             'unsafe {' + RESOURCE + RVIEW + 'consume(transfer s_r, true); reacquire(s_r); print(s_v[0]); }',
+            'unsafe {' + RESOURCE + RVIEW + 'NativeResource s_m = new NativeResource(transfer s_r); s_m.close(); print(s_v[0]); }',
             'unsafe { NativeResource s_r = new NativeResource(null, release); ' + RVIEW + '}',
             'unsafe {' + RESOURCE + 'NativeView s_v = new NativeView(s_r, 9223372036854775807, 1); }',
             # Invalid store must fail before evaluating the RHS.
@@ -173,6 +190,12 @@ try { thrown(); } catch (Problem v_problem) { print(v_problem.v_code); }
             status, text = run_command([probe], root)
             if status != 1 or "VO4 native view invalid" not in text or "999" in text:
                 raise RuntimeError(f"Fault {number}: {status}\n{text}")
+        emit('void main() { unsafe { NativeResource s_r = new NativeResource(null, release); '
+             'NativeResource s_m = new NativeResource(transfer s_r); } }')
+        build_probe()
+        status, text = run_command([probe], root)
+        if status != 1 or "VO4 native resource is closed" not in text:
+            raise RuntimeError(f"Closed move: {status}\n{text}")
 
         rejections = [
             ('void f(NativeView w_v) {} void main() {}', "only as a strong local"),
@@ -192,6 +215,13 @@ try { thrown(); } catch (Problem v_problem) { print(v_problem.v_code); }
              'Check s_f = () { return s_v[0]; }; }', "closure cannot capture strong owner"),
             ('void main() { unsafe { NativeResource s_r = new NativeResource(acquire_const(), release_const); '
              + RVIEW + 's_v[0] = 1; } }', "read-only NativeView"),
+            ('void main() { ' + BUFFER +
+             'NativeResource s_r = new NativeResource(transfer s_b); }', "move requires transfer"),
+            ('void main() { unsafe { NativeResource s_c = new NativeResource(acquire_const(), release_const); '
+             'NativeResource s_m = new NativeResource(transfer s_c); consume(transfer s_m, true); } }',
+             "identical native pointee type and constness"),
+            ('void main() { unsafe { ' + RESOURCE +
+             'NativeResource s_m = new NativeResource(s_r); } }', "constructor expects"),
             # A native extent declaration cannot be made outside unsafe.
             ('void main() { NativeResource s_r = new NativeResource(null, release); ' + RVIEW + '}',
              "requires an unsafe block"),
@@ -228,6 +258,11 @@ try { thrown(); } catch (Problem v_problem) { print(v_problem.v_code); }
             "[package]\nname = 'views'\nkind = 'library'\n"
             f"[native]\nheaders = ['api.h']\nlibraries = ['{packaged_lib.name}']\n")
         (module / "lib.vo4").write_text('module views;\n' + DECL + '''
+class ResourceHolder { NativeResource<release> e_value; }
+NativeResource<release> internal_make() { unsafe {
+    NativeResource s_value = new NativeResource(acquire(), release);
+    return transfer s_value;
+} }
 export "C" int64 read(bool v_bad) {
     NativeBuffer s_b = new NativeBuffer(1);
     NativeView s_v = new NativeView(s_b, 0, 1);
@@ -236,10 +271,12 @@ export "C" int64 read(bool v_bad) {
     return s_v[0];
 }
 export "C" int64 native_read(bool v_bad) { unsafe {
-    NativeResource s_r = new NativeResource(acquire(), release);
+    NativeResource s_r = new NativeResource(transfer internal_make());
     NativeView s_v = new NativeView(s_r, 0, 64);
     s_v[0] = 23;
-    if (v_bad) { s_r.close(); }
+    ResourceHolder s_holder = new ResourceHolder();
+    s_holder.e_value = transfer s_r;
+    if (v_bad) { return s_v[64]; }
     return s_v[0];
 } }
 export "C" int64 closes() { unsafe { return release_count(); } }

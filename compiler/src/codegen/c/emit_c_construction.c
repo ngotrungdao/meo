@@ -17,6 +17,30 @@ struct NativeBorrow {
     NativeBorrow *next;
 };
 
+static Binding *resource_argument(EmitCContext *ctx, Expression *input) {
+    if (input->kind == VARIABLE)
+        return find_local(input->token.text);
+    if (input->kind != FIELD)
+        return NULL;
+    Binding *field = resolve_field(input);
+    if (!field->native_resource_contract.text)
+        return NULL;
+    const char *parent, *slot;
+    field = emit_c_resource_field(ctx, input, &parent, &slot);
+    Binding *binding = allocate(sizeof(*binding));
+    *binding = *field;
+    binding->type = OBJECT;
+    binding->native_resource_parent = parent;
+    binding->native_resource_slot = slot;
+    binding->native_resource_code = emit_c_format("((VoNativeResource *)%s)", slot);
+    return binding;
+}
+
+static const char *resource_code(Binding *binding) {
+    return binding->native_resource_code ? binding->native_resource_code :
+           emit_c_name("vo_v_", binding->name);
+}
+
 static const char *native_policy_condition(Function *function, Binding *parameter,
                                            int policy, const char *raw) {
     if (policy == 1)
@@ -65,8 +89,8 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
         int policy = bound[order].parameter->native_take_policy;
         if (!policy)
             continue;
-        Binding *owner = find_local(bound[order].input->left->token.text);
-        const char *resource = emit_c_name("vo_v_", owner->name);
+        Binding *owner = resource_argument(ctx, bound[order].input->left);
+        const char *resource = resource_code(owner);
         fprintf(ctx->output, "    if (%s) vo_native_resource_consumed(%s);\n",
                 native_policy_condition(function, bound[order].parameter, policy, raw),
                 resource);
@@ -117,15 +141,15 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
             if ((!parameter->native_pointer || parameter->native_struct_array) &&
                 parameter->type != NATIVE_RESOURCE_ARG)
                 continue;
-            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            Binding *local = resource_argument(ctx, input);
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 continue;
             fprintf(ctx->output, "        if (%s && (const void *)%s == %s->handle) %s = 1;\n",
-                    borrow->temporary, borrow->temporary, emit_c_name("vo_v_", local->name), alias);
+                    borrow->temporary, borrow->temporary, resource_code(local), alias);
         }
         fprintf(ctx->output, "        if (%s) %s = 1; else %s->handle = (void *)%s;\n"
                              "    }\n",
-                alias, error, emit_c_name("vo_v_", borrow->local->name), borrow->temporary);
+                alias, error, resource_code(borrow->local), borrow->temporary);
     }
     return error;
 }
@@ -153,12 +177,12 @@ const char *emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *ar
             input = input->left;
         if ((!parameter->native_pointer || parameter->native_struct_array) && parameter->type != NATIVE_RESOURCE_ARG)
             continue;
-        Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+        Binding *local = resource_argument(ctx, input);
         if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
             continue;
         fprintf(ctx->output,
                 "    if (%s && %s == %s->handle) %s = 1;\n",
-                result, result, emit_c_name("vo_v_", local->name), alias);
+                result, result, resource_code(local), alias);
     }
     return alias;
 }
@@ -258,8 +282,8 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
         Binding *parameter = bound[order].parameter;
         if (!parameter->native_take_policy || parameter->native_take_policy == 3)
             continue;
-        Binding *owner = find_local(bound[order].input->left->token.text);
-        const char *resource = emit_c_name("vo_v_", owner->name);
+        Binding *owner = resource_argument(ctx, bound[order].input->left);
+        const char *resource = resource_code(owner);
         /* A policy's retained outcome still owns the pointee, so validate
            mutations just as for typed resource borrows. The transferred
            outcome may already have freed it and is represented by NULL. */
@@ -301,15 +325,15 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
             parameter->native_pointer != 2 || emit_c_is_null(bound[order].input))
             continue;
         StructType *structure = struct_for_type(parameter->type);
-        Binding *binding = find_local(bound[order].input->token.text);
+        Binding *binding = resource_argument(ctx, bound[order].input);
         if (binding && binding->type == OBJECT && binding->list_type == LIST_NATIVE_RESOURCE) {
             if (parameter->type == CHAR4)
                 fprintf(ctx->output, "    (void)vo_native_char4_result(*(uint32_t *)vo_native_resource_borrow(%s));\n",
-                        emit_c_name("vo_v_", binding->name));
+                        resource_code(binding));
             else if (structure)
                 emit_c_validate_native_struct(ctx, structure,
                     emit_c_format("(*(const struct %s *)vo_native_resource_borrow(%s))",
-                                  structure->name.text, emit_c_name("vo_v_", binding->name)));
+                                  structure->name.text,                                   resource_code(binding)));
             continue;
         }
         /* Nullable scalar locals were staged and validated during copyback. */
@@ -338,9 +362,10 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     for (unsigned order = 0; order < count; ++order)
         if (bound[order].parameter->native_take_policy) {
             Expression *input = bound[order].input;
+            if (input->kind == TRANSFER)
+                transfers[bound[order].index] = 1;
             if (input->kind == TRANSFER && input->left->kind == VARIABLE) {
                 Binding *owner = find_local(input->left->token.text);
-                transfers[bound[order].index] = 1;
                 if (owner)
                     for (unsigned other = 0; other < count; ++other) {
                         if (other == order)
@@ -363,7 +388,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             if (input->kind != TRANSFER)
                 fail("native transfer requires explicit transfer of a strong NativeResource local");
             Expression *owner = input->left;
-            Binding *local = owner->kind == VARIABLE ? find_local(owner->token.text) : NULL;
+            Binding *local = resource_argument(ctx, owner);
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 fail("transfer requires a strong NativeResource local");
             if (local->native_resource_pointee != parameter->type ||
@@ -376,7 +401,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         if (input->kind == TRANSFER)
             fail("transfer is only supported for a native transfer parameter");
         if (parameter->native_owned_out) {
-            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            Binding *local = resource_argument(ctx, input);
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 fail("owned output requires a strong NativeResource local");
             if (function == local->native_resource_release)
@@ -495,7 +520,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                 values[bound[order].index] = "NULL";
                 continue;
             }
-            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            Binding *local = resource_argument(ctx, input);
             if (local && local->type == OBJECT && local->list_type == LIST_NATIVE_RESOURCE) {
                 if (function == local->native_resource_release)
                     fail("NativeResource release function cannot borrow its owned resource");
@@ -612,7 +637,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                 emit_c_format("%s->bytes", emit_c_name("vo_v_", buffer->name));
             continue;
         } else if (parameter->type == NATIVE_RESOURCE_ARG) {
-            Binding *resource = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            Binding *resource = resource_argument(ctx, input);
             if (!resource || resource->type != OBJECT || resource->list_type != LIST_NATIVE_RESOURCE)
                 fail("nativeresource argument requires a strong NativeResource local");
             if (resource->native_resource_const)
@@ -683,23 +708,55 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         }
         values[bound[order].index] = value.code;
     }
+    /* Prepare initially empty field slots only after all argument evaluation.
+       Their parent is a strong local and remains alive throughout the call. */
+    for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
+        if (!borrow->owned_out || !borrow->local->native_resource_code)
+            continue;
+        Function *release = borrow->local->native_resource_release;
+        const char *callback = emit_c_resource_callback(release);
+        int status = release->parameters->native_release_nonzero;
+        fprintf(ctx->output, "    vo_native_resource_prepare_field((VoObject *)%s, &%s, %s, %s);\n",
+                borrow->local->native_resource_parent, borrow->local->native_resource_slot,
+                status ? "NULL" : callback, status ? callback : "NULL");
+    }
+    for (unsigned index = 0; index < count; ++index)
+        if (resources[index] && resources[index]->native_resource_code)
+            fprintf(ctx->output, "    if (!%s) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                    resource_code(resources[index]));
+    /* No output may designate the same resource object as another output or
+       input. Field expressions can name the same slot through separate ASTs. */
+    for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
+        if (!borrow->owned_out)
+            continue;
+        for (NativeBorrow *other = *borrows; other != borrow; other = other->next)
+            if (other->owned_out)
+                fprintf(ctx->output, "    if (%s == %s) { fputs(\"VO4 native owned output aliases another resource\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                        resource_code(borrow->local), resource_code(other->local));
+        for (unsigned index = 0; index < count; ++index)
+            if (resources[index])
+                fprintf(ctx->output, "    if (%s == %s) { fputs(\"VO4 native owned output aliases another resource\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                        resource_code(borrow->local), resource_code(resources[index]));
+    }
     /* Check aliases before staging or pointee validation can fail. A broken
        provider may have given several owners the same live handle. */
     for (unsigned index = 0; index < count; ++index)
         for (unsigned other = 0; other < index; ++other)
             if (resources[index] && resources[other] && (transfers[index] || transfers[other])) {
-                const char *keeper = emit_c_name("vo_v_", resources[index]->name);
-                const char *peer = emit_c_name("vo_v_", resources[other]->name);
+                const char *keeper = resource_code(resources[index]);
+                const char *peer = resource_code(resources[other]);
+                fprintf(ctx->output, "    if (%s == %s) { fputs(\"VO4 native transfer aliases another resource\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                        keeper, peer);
                 fprintf(ctx->output, "    if (%s->handle && %s->handle == %s->handle) {\n",
                         keeper, keeper, peer);
                 for (unsigned item = 0; item < count; ++item)
                     for (unsigned earlier = 0; earlier < item; ++earlier)
                         if (resources[item] && resources[earlier] &&
                             resources[item] != resources[earlier]) {
-                            const char *owner = emit_c_name("vo_v_", resources[item]->name);
-                            const char *first = emit_c_name("vo_v_", resources[earlier]->name);
-                            fprintf(ctx->output, "        if (%s->handle && %s->handle == %s->handle) %s->handle = NULL;\n",
-                                    owner, owner, first, owner);
+                            const char *owner = resource_code(resources[item]);
+                            const char *first = resource_code(resources[earlier]);
+                            fprintf(ctx->output, "        if (%s != %s && %s->handle && %s->handle == %s->handle) %s->handle = NULL;\n",
+                                    owner, first, owner, owner, first, owner);
                         }
                 fputs("        fputs(\"VO4 native transfer aliases another resource\\n\", stderr); vo_cleanup_and_exit();\n    }\n", ctx->output);
             }
@@ -708,7 +765,8 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
         if (borrow->array)
             continue;
-        const char *local = emit_c_name("vo_v_", borrow->local->name);
+        const char *local = borrow->owned_out ? resource_code(borrow->local) :
+                            emit_c_name("vo_v_", borrow->local->name);
         if (borrow->erased_pointer) {
             StructType *structure = struct_for_type(borrow->type);
             const char *native = structure ? emit_c_format("struct %s", structure->name.text) :
@@ -790,7 +848,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     for (unsigned index = 0; index < count; ++index)
         if (resources[index]) {
             fprintf(ctx->output, "    void *%s = vo_native_resource_borrow(%s);\n",
-                    values[index], emit_c_name("vo_v_", resources[index]->name));
+                    values[index], resource_code(resources[index]));
             if (resources[index]->native_resource_pointee == CHAR4 &&
                 function->parameters) {
                 /* Typed char4 inputs must be valid just as Vo4 locals are.

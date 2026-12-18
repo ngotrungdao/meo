@@ -119,13 +119,23 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         return value;
     }
     if (binding->list_type == LIST_NATIVE_RESOURCE) {
-        const char *resource = emit_c_name("vo_v_", e->left->token.text);
+        const char *resource;
+        const char *slot = NULL;
+        if (binding->native_resource_contract.text) {
+            const char *parent;
+            binding = emit_c_resource_field(ctx, e->left, &parent, &slot);
+            resource = emit_c_format("((VoNativeResource *)%s)", slot);
+        } else {
+            resource = emit_c_name("vo_v_", e->left->token.text);
+        }
         if (equal(e->token.text, "copyUtf8Z")) {
             if (!e->unsafe_context)
                 fail("NativeResource.copyUtf8Z requires an unsafe block");
             if (!e->arguments || e->arguments->next || e->arguments->argument_label)
                 fail("NativeResource.copyUtf8Z expects one positional bound");
             Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
+            if (slot)
+                fprintf(ctx->output, "    if (!%s) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n", slot);
             const char *result = emit_c_format("vo_native_string_result_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_copy_utf8z(%s, %s);\n",
                     result, resource, bound.code);
@@ -145,11 +155,16 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         if (e->arguments || (!equal(e->token.text, "isOpen") && !equal(e->token.text, "close")))
             fail("NativeResource supports only isOpen(), close(), and copyUtf8Z()");
         if (equal(e->token.text, "isOpen"))
-            return (Value){emit_c_format("(%s->handle != NULL)", resource), BOOL};
+            return (Value){slot ? emit_c_format("(%s && %s->handle != NULL)", slot, resource) :
+                                  emit_c_format("(%s->handle != NULL)", resource), BOOL};
         if (binding->native_resource_release->parameters->native_release_nonzero)
             return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
-                emit_c_format("vo_native_resource_close_status(%s)", resource), NULL_INTEGER}), NULL);
-        fprintf(ctx->output, "    vo_native_resource_close(%s);\n", resource);
+                slot ? emit_c_format("(%s ? vo_native_resource_close_status(%s) : (VoMaybeInt64){0})", slot, resource) :
+                       emit_c_format("vo_native_resource_close_status(%s)", resource), NULL_INTEGER}), NULL);
+        if (slot)
+            fprintf(ctx->output, "    if (%s) vo_native_resource_close(%s);\n", slot, resource);
+        else
+            fprintf(ctx->output, "    vo_native_resource_close(%s);\n", resource);
         return (Value){"(void)0", VOID};
     }
     if (binding->list_type == LIST_NATIVE_BUFFER) {

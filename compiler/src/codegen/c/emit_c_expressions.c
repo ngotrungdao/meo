@@ -290,6 +290,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             function = find_function(e->token);
             require_visible(e->token, function->exported);
         }
+        if (function->native_result_release.text)
+            fail("NativeResource result requires an explicit transfer");
         if (function->builtin_console)
             return emit_c_builtin_console(ctx, e, function);
         if (function->builtin_process)

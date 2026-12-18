@@ -44,9 +44,9 @@ internal fatal identity/constness/overflow cases.
 The current fixture also probes debug validation of duplicate strong-owner
 registrations for one Vo4 object (local/local, local/static and static/static).
 This is not a check for distinct resource objects holding the same native
-handle, nor a move or reparenting test. The current fixture passed on Windows
-x64; the earlier Linux and macOS results above predate these
-duplicate-registration probes.
+handle. The historical Windows run covered those duplicate-registration probes;
+the earlier Linux and macOS results above predate them. The fixture now also
+contains local resource move checks; those historical results predate them.
 The Windows harness now includes the `native_view` fixture; this focused
 evidence does not represent a full harness run.
 ASan/UBSan instrument generated application/allocation/identity probes, not the
@@ -55,10 +55,32 @@ detection enabled; Apple's ASan runs with `detect_leaks=0` (no macOS LSan
 claim). Allocation probes independently track all fixture/provider
 allocations and reject leaks/double frees. These are focused checks, not a
 full-suite pass, ABI certification or proof of native memory validity.
-Other status-release forms remain unimplemented; resource owner moves,
-returns, and owning fields remain planned, with no positive tests. See the
+Other status-release forms remain unimplemented. See the
 [status-release contract](../design/syntax.md#status-returning-releases) and
 [bounded view contract](../design/syntax.md#bounded-native-views).
+
+The local-to-local resource move additions were separately checked with fresh
+Windows x64, WSL Linux x86-64, and isolated Apple Silicon macOS compilers.
+The view fixture exercised 32 injected allocation failures, 20 fatal cases,
+17 rejections and internal library moves; the status-release fixture exercised
+16 injected allocation failures. Linux and macOS application probes used
+ASan/UBSan; those historical results predate resource returns and owning fields.
+
+The typed internal return and owning-field pilot was checked with fresh Windows
+x64, WSL Linux x86-64, and isolated Apple Silicon macOS compilers using
+`tests/fixtures/native_owner_returns_tests.py` and `native_view_tests.py`.
+The Windows regression harness and the Linux and macOS native-header harnesses
+include the owner-returns fixture; the full harnesses were not run to completion.
+The Windows owner-returns fixture and syntax checks passed, but a separate
+Windows transfer-test invocation was interrupted, so no result is claimed for
+that invocation.
+The owner-returns fixture covered 71 allocation failures, six compile-time
+rejections and five fatal cases; the view fixture also exercises internal moves
+and fatal cleanup through primitive/status library exports. Linux and macOS
+generated application probes used ASan/UBSan; the compiler and separately
+built library bundles were not sanitizer-instrumented, and macOS leak detection
+was disabled. These focused results do not certify the C ABI, establish full
+platform support, or extend resource handles to host-language exports.
 
 Final focused checks with fresh compiler builds passed on Windows x64, WSL
 Linux x86-64, and native Apple Silicon macOS: both

@@ -2040,15 +2040,15 @@ Views hold a reference-counted weak control, not a cached address or a pointer
 to a stack owner slot. Owner destruction cannot produce a dangling access.
 Descriptor allocation and weak-control allocation failures clean up normally.
 An exhausted structural epoch never wraps: existing views fail and new view
-creation is refused. Future ownership moves retaining the same live backing
-object should preserve views; **owner moves are not implemented or tested**.
+creation is refused. The resource-owner moves described below retain the
+backing object and preserve its views.
 
 This milestone supports strong-local descriptors with only `count()` and
 indexed byte access. Returning, capturing, field/collection storage, weak
 aliases, ordinary/exported parameters, iteration, view-of-view construction,
 native pointer export and general ownership transfer of views are unsupported
 and rejected. Views do not add callback, concurrency, isolation, additional
-release-status policies or owner-move support.
+release-status policies or general owner-move support.
 
 ### Unsafe bounded native-buffer copies
 
@@ -2221,7 +2221,54 @@ diagnostic channel; failures of the diagnostic sink itself cannot be reported.
 The binding is unsafe: Vo4 cannot verify that native code fulfills these
 promises.
 
-`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource locals cannot be returned, aliased, captured, stored in fields or collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
+`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
+
+A narrow explicit local move is written
+`NativeResource s_next = new NativeResource(transfer s_old);`.
+It requires an open strong resource local; moving a closed local fails fatally
+with normal cleanup. The new owner retains the original resource object,
+release binding, native pointee and constness; existing views remain valid.
+The source becomes closed and can be reopened through a matching owned-output
+binding. Allocating the replacement closed source can fail before the move;
+fatal cleanup still releases the original.
+
+Internal top-level functions can declare a typed release contract, and
+instance class fields can use the same contract:
+
+```vo4
+NativeResource<release_item> makeItem() {
+    unsafe {
+        NativeResource s_item = new NativeResource(acquire_item(), release_item);
+        return transfer s_item;
+    }
+}
+class Holder { NativeResource<release_item> e_item; }
+// With a strong local s_holder:
+// s_holder.e_item = transfer makeItem();
+// NativeResource s_item = new NativeResource(transfer s_holder.e_item);
+```
+
+The contract must name the same external release declaration as the source,
+with a non-nullable exact `c_in T` or `c_inout T` pointer, including constness.
+Both `void` and the documented `c_int` status release are supported.
+Return expressions require explicit `transfer` of a local, supported field,
+or direct resource-returning call. A pending return remains owned through
+`finally`; if a finalizer throws, it is released before propagation.
+Fields start closed; replacement releases an old resource, and a field may be
+moved to or from a local, another supported field, or a direct result call.
+Moving a closed resource or overlapping field onto itself fails fatally.
+Existing views follow the moved object and are invalidated by close, consumed
+transfer, replacement, or destruction. Replacement closed objects may be
+allocated before moving; allocation failure cleans up the original owners.
+
+This pilot only accepts a field whose receiver is a strong local class object;
+weak, nested and static field receivers and resource-returning methods are
+unsupported. A field can receive resource-method calls and be passed to
+compatible synchronous native borrows (`nativeresource` or exact typed
+`c_in`/`c_inout T`), explicit transfer parameters, and owned-output bindings.
+A new `NativeView` still requires a local backing owner. Implicit copies, local
+assignment moves and general object moves remain unsupported. This does not
+change the experimental library C ABI or expose resource handles to hosts.
 
 ### Owned native output slots
 

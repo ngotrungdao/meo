@@ -10,6 +10,9 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     int returned;
     int constructing = function->owner && function == function->owner->constructor;
     Statement *body = function->body;
+    if (function->native_result_release.text &&
+        (function->owner || function->struct_owner || function->c_export))
+        fail("NativeResource returns currently require an internal top-level function");
     reset_bindings();
     ctx->active_exception_context = NULL;
     ctx->catch_depth = 0;
@@ -44,6 +47,14 @@ static void lower_function(EmitCContext *ctx, Function *function) {
         /* A finally exception can longjmp to a catch in this same function. */
         fputs("    VoWeakControl *volatile vo_return_weak = NULL;\n", ctx->output);
         emit_c_lowering_track_weak(ctx, "vo_return_weak");
+    }
+    if (function->native_result_release.text) {
+        Function *release = emit_c_resource_contract(ctx, function->native_result_release);
+        const char *callback = emit_c_resource_callback(release);
+        int status = release->parameters->native_release_nonzero;
+        fprintf(ctx->output, "    VoOwner vo_pending_resource_owner;\n"
+                "    (void)vo_native_resource_new_status(&vo_pending_resource_owner, %s, %s);\n",
+                status ? "NULL" : callback, status ? callback : "NULL");
     }
     if (function->closure_invoke) {
         const char *environment = "vo_closure_environment";
@@ -177,6 +188,14 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
         current_struct = NULL;
         ctx->current_function = NULL;
         reset_bindings();
+        for (Binding *field = class_type->fields; field; field = field->next) {
+            if (!field->native_resource_contract.text)
+                continue;
+            Function *release = emit_c_resource_contract(ctx, field->native_resource_contract);
+            field->native_resource_release = release;
+            field->native_resource_pointee = release->parameters->type;
+            field->native_resource_const = release->parameters->native_pointer == 1;
+        }
         for (Binding *field = class_type->static_fields; field; field = field->next) {
             locate(field->class_name.text ? field->class_name : class_type->name);
             emit_c_static_initializer(ctx, field);

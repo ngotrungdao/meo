@@ -63,18 +63,28 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
     } else {
         binding->type = WEAK;
         binding->class_name = parser_object_type(p, &binding->list_type);
+        if (binding->list_type == LIST_NATIVE_RESOURCE && allow_embedded && take(p, "<")) {
+            binding->native_resource_contract = parser_named_type(p);
+            require(p, ">");
+        }
         int optional = take(p, "?");
         if (binding->list_type == LIST_NATIVE_VIEW)
             fail("NativeView is currently supported only as a strong local");
         if (binding->list_type == LIST_NATIVE_BUFFER)
             fail("NativeBuffer is currently supported only as a strong local");
-        if (binding->list_type == LIST_NATIVE_RESOURCE)
+        if (binding->list_type == LIST_NATIVE_RESOURCE && !binding->native_resource_contract.text)
             fail("NativeResource is currently supported only as a strong local");
         if (binding->list_type == LIST_CHILD_PROCESS)
             fail("ChildProcess is currently supported only as a strong local");
         if (binding->list_type == LIST_UTF8_DECODER)
             fail("Utf8Decoder is currently supported only as a strong local");
         binding->name = parser_name(p, 0).text;
+        if (binding->native_resource_contract.text) {
+            if (optional || !parser_has_prefix(binding->name, 'e'))
+                fail("NativeResource field requires an e_ name and exact release contract");
+            binding->type = EMBEDDED;
+            return;
+        }
         if (!binding->list_type && parser_has_prefix(binding->name, 'v')) {
             binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
                             INTEGER : intern_struct(binding->class_name)->type;

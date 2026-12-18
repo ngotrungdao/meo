@@ -269,6 +269,10 @@ typedef struct Binding {
     int native_resource_const;
     Type native_resource_pointee;
     struct Function *native_resource_release;
+    Token native_resource_contract;
+    /* Codegen-only resource field place; NULL for an ordinary local. */
+    const char *native_resource_code;
+    const char *native_resource_parent, *native_resource_slot;
     Type native_field_type;
     const char *native_field_name;
     unsigned type_parameter;
@@ -365,6 +369,8 @@ typedef struct Function {
     Type type;
     Token result_class_name;
     Class *result_class;
+    /* Explicit internal NativeResource return contract, naming its release. */
+    Token native_result_release;
     Binding *parameters;
     Statement *body;
     Class *owner;

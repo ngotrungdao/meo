@@ -88,7 +88,14 @@ static Function *parse_function(Parser *p, Class *owner, int constructor, int ab
         function->name = p->token;
         require(p, "constructor");
     } else {
-        if (take(p, "weak")) {
+        if (take(p, "NativeResource")) {
+            if (owner || c_export)
+                fail("NativeResource returns currently require an internal top-level function");
+            function->type = OBJECT;
+            require(p, "<");
+            function->native_result_release = parser_named_type(p);
+            require(p, ">");
+        } else if (take(p, "weak")) {
             function->type = WEAK;
             function->result_class_name = parser_weak_result(p, &function->result_class);
         } else {
@@ -303,6 +310,8 @@ void parser_struct_body(Parser *p, StructType *structure) {
         }
         Binding *field = allocate(sizeof(*field));
         parser_binding(p, field, 1);
+        if (field->native_resource_contract.text)
+            fail("NativeResource fields require a class");
         for (Binding *previous = structure->fields; previous; previous = previous->next)
             if (equal(previous->name, field->name))
                 fail("duplicate field '%s'", field->name);

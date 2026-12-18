@@ -179,11 +179,15 @@ Type hint(Expression *e) {
                    equal(e->token.text, "writeUtf8") ? INTEGER : INVALID;
         if (receiver->list_type == LIST_UTF8_DECODER)
             return equal(e->token.text, "decode") ? TEXT : VOID;
-        if (receiver->list_type == LIST_NATIVE_RESOURCE)
+        if (receiver->list_type == LIST_NATIVE_RESOURCE) {
+            if (!receiver->native_resource_release && receiver->native_resource_contract.text)
+                receiver->native_resource_release = find_function(receiver->native_resource_contract);
             return equal(e->token.text, "isOpen") ? BOOL :
                    equal(e->token.text, "copyUtf8Z") ? TEXT :
                    equal(e->token.text, "close") && receiver->native_resource_release &&
+                   receiver->native_resource_release->parameters &&
                    receiver->native_resource_release->parameters->native_release_nonzero ? NULL_INTEGER : VOID;
+        }
         if (receiver->list_type == LIST_CHILD_PROCESS) {
             if (equal(e->token.text, "closeStdin")) return BOOL;
             if (equal(e->token.text, "exitCode")) return NULL_INTEGER;

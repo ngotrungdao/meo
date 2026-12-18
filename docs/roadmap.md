@@ -231,11 +231,12 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
      buffer ranges and unsafe resource extent/lifetime contracts, including
      const reads and fatal invalidation checks. See the
      [bounded view contract](design/syntax.md#bounded-native-views).
-     Stage 3 ownership moves and broader status-returning releases remain
-     incomplete. The `c_int` / `c_release_if_nonzero` release slice is
+     General Stage 3 ownership moves and broader status-returning releases
+     remain incomplete. The `c_int` / `c_release_if_nonzero` release slice is
      implemented; see the [status-release contract](design/syntax.md#status-returning-releases).
-     Stable live backing identity is designed to survive future moves, not a
-     claim that moves work now; no owner-move or reparenting tests exist.
+     The restricted `NativeResource` pilot supports local-to-local moves,
+     typed internal returns, and owning instance fields; it is not general
+     managed-object reparenting or host-language resource-handle exposure.
   3. **Callbacks:** Design C function-pointer adapters, synchronous and retained callback lifetimes, thread behavior, error boundaries, unregistration, and cleanup before implementation.
   4. **Structs and unions:** Imported functions now accept and return the limited header-backed C structs by value, including nested native C struct fields; focused tests cover Windows x64, WSL Linux x86-64, and Apple Silicon macOS, not ABI certification. Exported struct ABI remains unsupported. C structs support inherently nullable, non-owning `NativePtr`/`void *`, `NativeConstPtr`/`const void *`, and borrowed `cstring`/`const char *` fields (the latter exposed as `NativeConstPtr`); the user is responsible for lifetimes, bounds, and release, with no automatic string copy or ownership. Ordinary struct and class fields still reject native pointer types. Expand the limited fields to other pointer types; nullable value fields remain unsupported. Non-null `char4` fields, including nested fields, use C `uint32_t` and are checked after mutable borrows and on returned struct values. Separately design unions, bitfields, and other layouts, and validate additional targets and backends. A [historical Linux x86-64 probe](implementation/platform-support.md#linux-x86-64-c-struct-abi-probe) found a TinyCC/GCC mismatch for mixed integer/floating-point structs passed by value.
 
@@ -247,6 +248,11 @@ in Vo4 to be consumed by applications in other programming languages through
 well-defined native interfaces. One example is a Vo4 CAD/calculation library
 called from Flutter/Dart via FFI, including on iOS; this goal is not limited to
 Flutter, Dart, CAD, or libraries with third-party dependencies.
+This is a product goal, not current integration or platform-support evidence.
+The experimental exported C ABI remains limited and unchanged by the
+`NativeResource` ownership pilot; resource handles are not exported, and
+Flutter, React Native, .NET, callbacks, and host runtime integration are not
+implemented by this work.
 
 Today, explicit top-level `export "C"` functions and standalone library
 packages provide generated C headers and shared libraries on supported

@@ -96,8 +96,11 @@ destruction or resource reacquisition invalidates existing views; unchanged
 resize and an unconsumed conditional transfer preserve them. Invalid access
 fails fatally before touching storage. See [bounded native
 views](docs/design/syntax.md#bounded-native-views).
-Resource owner moves, returns and owning fields are not implemented; no
-move or reparenting tests are claimed.
+Explicit resource moves also support typed internal returns and owning class
+fields under narrow restrictions, preserving resource-backed views. They do
+not expose resource handles through the experimental library ABI or provide
+host-language integration. See the [restricted resource-owner contract](docs/design/syntax.md#owned-native-strings)
+and [platform-specific evidence and limits](docs/implementation/platform-support.md).
 
 For explicitly UTF-8 streams, `native.Utf8Decoder` incrementally decodes bounded `NativeBuffer` slices, while `NativeBuffer.writeUtf8` copies text bytes into a buffer. Use separate decoders for separate streams and call `finish()` at EOF; see the [streaming UTF-8 contract](docs/design/syntax.md#streaming-utf-8).
 

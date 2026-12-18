@@ -178,9 +178,10 @@ asynchronous support remain planned.
   or releases anything it wrote. Existing `c_owned_out` remains unconditional.
   Matching outputs are registered before fallible post-call work. See the
   [owned-output contract](syntax.md#owned-native-output-slots).
-  Returned resource owners and owning resource fields are to use explicit
-  moves, leaving the source closed and preserving the matching release; owner
-  moves, returns, and owning fields remain planned, with no positive tests.
+  Explicit local-to-local moves, typed internal top-level resource returns,
+  and owning instance fields are supported by a narrow `NativeResource`-only
+  pilot. Moves leave the source closed and preserve the matching release.
+  This does not expose resource handles through the C ABI.
   The implemented status-release slice is limited to a `c_int` result with
   `c_release_if_nonzero`. Its one non-nullable release parameter is either
   `NativePtr` or a typed `c_in`/`c_inout T` pointer matching the owner's exact
@@ -211,9 +212,9 @@ asynchronous support remain planned.
   accesses use fatal cleanup, not exceptions. See the
   [view contract](syntax.md#bounded-native-views) and
   [focused fixtures](../../tests/fixtures/native_view_tests.py).
-  A future move retaining the same live backing object is to preserve views;
-  moves and broader status-returning releases remain incomplete; no resource
-  owner-move or reparenting tests exist. Arbitrary native pointers remain
+  Supported resource owner moves retain the backing object and preserve views;
+  broader ownership and status-returning releases remain incomplete.
+  Arbitrary native pointers remain
   unsafe; callbacks/concurrency/isolation are not implemented by this
   milestone.
 - Native code can violate contracts, corrupt memory, leak or block indefinitely. No safe forced thread kill. This remains an explicit safety boundary and unresolved reclamation limitation.

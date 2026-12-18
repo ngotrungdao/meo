@@ -116,8 +116,8 @@ def main():
             python(FIXTURES / "native_struct_value_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_nested_tests.py", "--compiler", compiler, "--cc", cc)
             for name in ("native_header", "native_library", "native_pointer", "native_buffer", "native_integer",
-                         "native_resource", "native_view", "native_string", "native_borrowed_string",
-                         "utf8_streaming"):
+                         "native_resource", "native_view", "native_owner_returns", "native_string",
+                         "native_borrowed_string", "utf8_streaming"):
                 arguments = ["--compiler", compiler, "--cc", cc]
                 if name in ("native_header", "native_library") and args.clang:
                     arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
