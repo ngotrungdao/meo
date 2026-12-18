@@ -1453,9 +1453,12 @@ resources are also supported.
 Borrowed `const char *` returns are supported as nullable `NativeConstPtr` values,
 not automatic strings. Imported `c_borrow` scalar pointer results are copied
 into nullable Vo4 values as described [below](#borrowed-scalar-results).
-There is no generic nullable primitive C ABI; other conventions require an
-API-specific wrapper/conversion. Nullable scalar arguments and exports,
-nullable value-type struct fields, owned
+There is no generic by-value nullable primitive C ABI; other conventions
+require an API-specific wrapper/conversion. Nullable scalar by-value
+arguments and exported nullable scalar types remain unsupported. Imported
+nullable scalar `c_in`/`c_inout` parameters are supported as described in the
+[scoped pointer contract](#scoped-pointers-to-scalar-values). Nullable
+value-type struct fields, owned
 `char *` returns, callbacks, exported C struct-by-value ABI, and broader
 resource ownership remain unsupported or future work.
 
@@ -1504,8 +1507,8 @@ with `VO4_INVALID_ARGUMENT` before Vo4 is entered. This leaves result and
 error outputs unchanged and the context reusable. Nullable primitive argument
 and direct result declarations, including `char4?`, are not accepted.
 `c_borrow` results use an explicit pointer convention instead. Other C
-optionality conventions require a wrapper/conversion. Existing non-null scalar `c_in`/`c_inout` borrows remain supported;
-nullable scalar borrows and arrays are not. Opaque `NativePtr` remains
+optionality conventions require a wrapper/conversion. Scalar `c_in`/`c_inout`
+borrows and typed byte-array views are described below. Opaque `NativePtr` remains
 nullable, with null represented as C `NULL`. Calls are direct and positional
 only, with no default arguments or callable values. Arguments evaluate left
 to right. Native calls are synchronous on the calling thread; bounded-worker
@@ -1743,7 +1746,7 @@ see [nested struct verification](../implementation/platform-support.md#nested-by
 ### Scoped pointers to scalar values
 
 Imported `extern "C"` function parameters may use `c_in` or `c_inout` with
-these non-null scalar Vo4 types:
+these scalar Vo4 types, optionally followed by `?` for a nullable parameter:
 
 | Vo4 type | Exact C pointee type | `c_in` parameter | `c_inout` parameter |
 | --- | --- | --- | --- |
@@ -1782,12 +1785,16 @@ void main() {
 The supplied header must declare the exact pointee C type and const
 qualification; matching size alone is insufficient. In particular, a `bool`
 pointee is C `_Bool`, not `uint8_t`.
-Arguments must be matching, non-null local variables, and calls require
-`unsafe`; literals, fields, and other expressions are rejected. Fixed-width
-integer, float, and `char4` borrows pass the actual local address without a
-copy. `bool` and C integer aliases instead use exact-C-type staging locals:
-`bool` borrows require a Vo4 `bool` local, signed aliases (including `c_char`)
-require `int64`, and unsigned aliases require `uint64`. The alias itself is
+Calls require `unsafe`; literal values, fields, and other expressions are
+rejected except that a nullable parameter accepts the literal `null`.
+Non-null parameters require a matching non-null local. Nullable parameters
+accept `null`, a matching nullable local, or a matching non-null local. This
+does not permit passing a nullable local to a non-null parameter. Fixed-width integer, float,
+and `char4` non-null borrows pass the actual local address without a copy.
+`bool` and C integer aliases instead use exact-C-type staging locals: `bool`
+borrows require a Vo4 `bool` local, signed aliases (including `c_char`)
+require `int64`, and unsigned aliases require `uint64`. For nullable aliases,
+the corresponding local can also be nullable `int64?` or `uint64?`. The alias itself is
 not a Vo4 local type. Unlike by-value unsigned arguments, signed `int64`
 locals are not accepted for unsigned alias borrows.
 
@@ -1806,21 +1813,33 @@ execution before copyback completes; copyback is not transactional, and native
 side effects are not rolled back. Existing wider-target conversion limitations
 above also apply to staged aliases; no real wider-than-64-bit target is supported.
 
+Nullable parameters have the same exact C pointee type and const qualification
+as their non-null counterparts. An absent nullable local is passed as `NULL`;
+`c_inout` does not use pointer nullness to copy back or make the Vo4 value
+present. Present nullable values use call-scoped exact-C-type storage so
+mutations cannot change their presence bit. Repeated nullable borrows of one
+local with the same native pointee type share one address, including mixed
+`c_in`/`c_inout` uses. A non-null local may be borrowed simultaneously by
+nullable and non-null parameters of the same native pointee type, preserving
+the same address and once-per-call staged copyback.
+
 These are call-scoped synchronous borrows. Native code must not free, retain,
 or store a borrowed pointer, or access it after the call. It may return one only
 through the immediate-copy `c_borrow` result described below, not as an
-escaping opaque pointer. These are unsafe
-native-code obligations, not guarantees the compiler can enforce. A `char4`
-passed through `c_inout` is checked as a Unicode scalar after the native call,
-including on void and non-void calls. An invalid value triggers ordinary
-fatal cleanup in an application; during an exported-library call it returns
+escaping opaque pointer. These are unsafe native-code obligations, not
+guarantees the compiler can enforce. A `char4` passed through `c_inout` is
+checked as a Unicode scalar after the native call when the local is present,
+including on void and non-void calls. An invalid value triggers ordinary fatal
+cleanup in an application; during an exported-library call it returns
 `VO4_FATAL`, poisons that context, and cleanup releases owned native resources.
 
-Nullable `c_in`/`c_inout` parameters, arrays, other typed pointer return values, and
-other arbitrary typed pointers remain unsupported. This subset does not change
-the separate opaque `NativePtr`/`void *` contract or make scalar borrows
-available as C library export parameters. Focused tests cover these scalar
-borrows on Windows x64, WSL Linux x86-64, and Apple Silicon macOS; see
+Typed array borrows are described separately; other arbitrary
+typed pointers remain unsupported. See the
+[typed byte-array pointer contract](#typed-byte-array-pointers).
+This subset does not change the separate opaque
+`NativePtr`/`void *` contract or make scalar borrows available as C library
+export parameters. Focused tests cover these scalar borrows on Windows x64,
+WSL Linux x86-64, and Apple Silicon macOS; see
 [platform support](../implementation/platform-support.md).
 
 ### Borrowed scalar results
@@ -1878,7 +1897,7 @@ the call. It may return a compatible pointee only for the immediate
 this contract, so such calls remain `unsafe`. A `cstring` result has a different, borrowed contract described
 [below](#borrowed-native-strings).
 
-`NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed allocation leaves the old buffer intact until normal fatal cleanup. Invalid sizes, allocation failures, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot currently be returned, aliased, captured, stored in fields or collections, used as function parameters or iterated.
+`NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed allocation leaves the old buffer intact until normal fatal cleanup. Invalid sizes, allocation failures, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot currently be returned, captured, stored in fields or collections, passed to ordinary Vo4 function parameters, or iterated. Imported C declarations can borrow them through the native pointer forms described below.
 
 ```vo4
 NativeBuffer s_data = new NativeBuffer(1);
@@ -1889,6 +1908,30 @@ print(s_data[2]); // 0
 ```
 
 `nativebuffer` and `const nativebuffer` are external parameter types only. Both accept a strong `NativeBuffer` local and pass its address without copying for that synchronous unsafe call; lengths must be passed separately. The former maps to C `void *`; the latter maps to C `const void *` and native code must not modify the buffer during the call, including through another alias. A zero-length buffer still supplies a non-null address, but no bytes may be accessed. Native code must not free, retain or return either address, use it after the call, or access outside the buffer. Resizing may change the address and must not overlap native access. Calls are currently synchronous and callbacks into Vo4 are not supported. These rules cannot be enforced inside native code. Custom alignment, asynchronous access and ownership transfer remain future work.
+
+#### Typed byte-array pointers
+
+For C APIs that declare byte pointers, `c_in uint8[]` maps to
+`const uint8_t *` and `c_inout uint8[]` maps to `uint8_t *`. Both accept a
+strong `NativeBuffer` local or a strong `List<uint8>` local. Array parameters
+also support strong lists of fixed-width integers, `float32`, `float64`, and
+`char4`, with the corresponding C scalar pointer type; `char4` uses
+`uint32_t`. The supplied header must match the pointee type and constness.
+
+Storage is borrowed directly after all arguments have been evaluated, so a
+later argument may resize the buffer or grow the list. Repeated compatible
+borrows preserve pointer identity. Pass lengths separately: C must not access
+beyond the current count. An empty list may supply NULL or a non-NULL pointer;
+a zero-length buffer supplies a non-NULL pointer. Neither has accessible
+elements. The pointer is valid only for the synchronous call: native code must
+not free, retain, return, or access it after the call, write through a `c_in`
+pointer, or structurally mutate the list during the call. These obligations
+are not enforced in native code.
+
+After a mutable `char4[]` call, every live element is checked for a Unicode
+scalar. Invalid elements cause fatal cleanup, or `VO4_FATAL` and context
+poisoning inside a library call. Native side effects are not rolled back.
+Other arbitrary typed pointers remain unsupported.
 
 ### Streaming UTF-8
 
@@ -1924,7 +1967,7 @@ void main() {
 }
 ```
 
-The constructor requires a direct external `NativePtr` factory call and an external release declaration with exactly one `NativePtr` parameter and a `void` result. The release name is a constructor-only declaration reference, not a callable value. Owner storage is allocated and tracked before the factory runs, and its result is registered immediately. A null result creates a closed resource. `isOpen()` checks it; `close()` invalidates it and releases an open handle once, and repeated close is harmless. Scope exit, return, exceptions and Vo4 runtime failures also release open handles. These operations do not guarantee flushing; releases that return errors are not supported.
+The constructor requires a direct external factory call and a matching external release declaration with one pointer parameter and a `void` result. A `NativePtr` factory uses a `NativePtr` release; a `c_owned` scalar-pointer factory uses a release with matching pointee type and constness. The release name is a constructor-only declaration reference, not a callable value. Owner storage is allocated and tracked before the factory runs, and its result is registered immediately. A null result creates a closed resource. `isOpen()` checks it; `close()` invalidates it and releases an open handle once, and repeated close is harmless. Scope exit, return, exceptions and Vo4 runtime failures also release open handles. These operations do not guarantee flushing; releases that return errors are not supported.
 
 `nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource locals cannot be returned, aliased, captured, stored in fields or collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. The release function must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
 

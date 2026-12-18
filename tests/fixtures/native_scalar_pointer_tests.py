@@ -51,6 +51,31 @@ DECL += "".join(
 SCALARS = [(vo, c) for vo, c, _, _ in WIDTHS] + [
     ("float32", "float"), ("float64", "double"), ("bool", "_Bool"), ("char4", "uint32_t")
 ] + [(vo, c) for vo, c, *_ in ALIASES]
+DECL += "".join(
+    f'extern "C" c_int nullable_{vo}(c_in {vo}? v_a, c_inout {vo}? v_b, c_inout {vo}? v_c);\n'
+    for vo, _ in SCALARS)
+DECL += "".join(
+    f'extern "C" c_int widen_first_{vo}(c_in {vo}? v_a, c_inout {vo} v_b);\n'
+    f'extern "C" c_int widen_last_{vo}(c_in {vo} v_a, c_inout {vo}? v_b);\n'
+    f'extern "C" c_int widen_mut_first_{vo}(c_inout {vo}? v_a, c_in {vo} v_b);\n'
+    f'extern "C" c_int widen_mut_last_{vo}(c_inout {vo} v_a, c_in {vo}? v_b);\n'
+    for vo, _ in SCALARS)
+DECL += '''\
+extern "C" c_int nullable_mark(c_inout c_int? v_a);
+extern "C" void nullable_late(c_inout c_int? v_a, c_int v_marker);
+extern "C" const c_borrow c_int nullable_result(c_inout c_int? v_a);
+extern "C" NativePtr nullable_open(c_inout char4? v_a);
+extern "C" void nullable_input(c_in bool? v_a);
+extern "C" void nullable_mixed(c_in int8? v_a, c_inout int8? v_b, c_in int8? v_c);
+extern "C" void nullable_bad(c_inout char4? v_a, c_inout char4? v_b, c_int v_kind);
+extern "C" void widen_bad(c_in char4 v_a, c_inout char4? v_b, c_int v_kind);
+extern "C" NativePtr widen_open(c_in char4? v_a, c_inout char4 v_b);
+extern "C" void widen_late(c_in c_int? v_a, c_inout c_int v_b, c_int v_marker);
+extern "C" void widen_guard(cstring v_text, c_inout c_int? v_a);
+extern "C" void widen_exception(cstring v_first, c_inout c_int? v_a, cstring v_last);
+'''
+DECL += "".join(f'extern "C" void nullable_limit_{vo}(c_inout {vo}? v_a);\n'
+                for vo, *_ in WIDTHS + ALIASES)
 DECL += "".join(f'extern "C" const c_borrow {vo} result_{vo}(c_int v_mode);\n'
                 for vo, _ in SCALARS)
 DECL += '''\
@@ -90,6 +115,26 @@ HEADER += "".join(f"int alias_{vo}(const {c} *, {c} *, {c} *);\n"
                   f"{c} min_{vo}(void); {c} max_{vo}(void); void limits_{vo}({c} *);\n"
                   for vo, c, *_ in ALIASES)
 HEADER += "".join(f"const {c} *result_{vo}(int);\n" for vo, c in SCALARS)
+HEADER += "".join(f"int nullable_{vo}(const {c} *, {c} *, {c} *);\n" for vo, c in SCALARS)
+HEADER += "".join(f"int widen_first_{vo}(const {c} *, {c} *);\n"
+                  f"int widen_last_{vo}(const {c} *, {c} *);\n"
+                  f"int widen_mut_first_{vo}({c} *, const {c} *);\n"
+                  f"int widen_mut_last_{vo}({c} *, const {c} *);\n" for vo, c in SCALARS)
+HEADER += """\
+int nullable_mark(int *);
+void nullable_late(int *, int);
+const int *nullable_result(int *);
+void *nullable_open(uint32_t *);
+void nullable_input(const _Bool *);
+void nullable_mixed(const int8_t *, int8_t *, const int8_t *);
+void nullable_bad(uint32_t *, uint32_t *, int);
+void widen_bad(const uint32_t *, uint32_t *, int);
+void *widen_open(const uint32_t *, uint32_t *);
+void widen_late(const int *, int *, int);
+void widen_guard(const char *, int *);
+void widen_exception(const char *, int *, const char *);
+"""
+HEADER += "".join(f"void nullable_limit_{vo}({c} *);\n" for vo, c, *_ in WIDTHS + ALIASES)
 HEADER += """\
 int32_t *mutable_result(void);
 void change_result_storage(void);
@@ -146,6 +191,48 @@ PROVIDER += "".join(
     f"{c} min_{vo}(void) {{ return {low}; }} {c} max_{vo}(void) {{ return {high}; }}\n"
     f"void limits_{vo}({c} *v) {{ if (*v != {low}) abort(); *v = {high}; }}\n"
     for vo, c, low, high, _ in ALIASES)
+PROVIDER += "".join(
+    f"int nullable_{vo}(const {c} *a, {c} *b, {c} *d) "
+    "{ if (!a || !b || !d) { if (a || b || d) abort(); return 0; } "
+    "if (a != b || b != d || *a != 0) abort(); *b = 1; "
+    "if (*a != 1 || *d != 1) abort(); return 1; }\n"
+    for vo, c in SCALARS)
+PROVIDER += "".join(
+    f"int widen_{order}_{vo}(const {c} *a, {c} *b) "
+    "{ if (!a || a != b || *a != 0) abort(); *b = 1; return *a == 1; }\n"
+    for vo, c in SCALARS for order in ("first", "last"))
+PROVIDER += "".join(
+    f"int widen_mut_{order}_{vo}({c} *a, const {c} *b) "
+    "{ if (!a || a != b || *b != 0) abort(); *a = 1; return *b == 1; }\n"
+    for vo, c in SCALARS for order in ("first", "last"))
+PROVIDER += """\
+int nullable_mark(int *a) { if (!a) abort(); *a = 1; return 1; }
+void nullable_late(int *a, int marker) { if (!a || *a != 1 || marker != 1) abort(); *a = 2; }
+const int *nullable_result(int *a) { if (a) *a = 37; return a; }
+void *nullable_open(uint32_t *a) { if (!a) abort(); *a = 0xd800; return open_resource(); }
+void nullable_input(const _Bool *a) { if (!a || !*a) abort(); *(_Bool *)a = 0; }
+void nullable_mixed(const int8_t *a, int8_t *b, const int8_t *c) {
+    if (a || !b || b != c || *b != 0) abort(); *b = 5; if (*c != 5) abort();
+}
+void nullable_bad(uint32_t *a, uint32_t *b, int kind) { change_two(a, b, kind); }
+void widen_bad(const uint32_t *a, uint32_t *b, int kind) {
+    if (a != b) abort(); change(b, a, kind);
+}
+void *widen_open(const uint32_t *a, uint32_t *b) {
+    if (a != b) abort(); *b = 0xd800; return open_resource();
+}
+void widen_late(const int *a, int *b, int marker) {
+    if (a != b || *a != 1 || marker != 1) abort(); *b = 2;
+}
+void widen_guard(const char *text, int *a) { (void)text; (void)a; abort(); }
+void widen_exception(const char *a, int *b, const char *c) { (void)a; (void)b; (void)c; abort(); }
+"""
+PROVIDER += "".join(
+    f"void nullable_limit_{vo}({c} *v) {{ if (!v || *v != {lo}) abort(); *v = {hi}; }}\n"
+    for (vo, c, *_), lo, hi in zip(WIDTHS, LOW, HIGH))
+PROVIDER += "".join(
+    f"void nullable_limit_{vo}({c} *v) {{ if (!v || *v != {lo}) abort(); *v = {hi}; }}\n"
+    for vo, c, lo, hi, _ in ALIASES)
 LIMITS = {vo: (lo, hi) for (vo, _, _, _), lo, hi in zip(WIDTHS, LOW, HIGH)}
 LIMITS.update({vo: (lo, hi) for vo, _, lo, hi, _ in ALIASES})
 PROVIDER += "".join(
@@ -245,6 +332,46 @@ def main():
             body += (f"unsafe {{ print(result_{vo}(0) == null); "
                      f"print(result_{vo}(1) != null); }} ")
         for vo, _ in SCALARS:
+            alias = next((entry for entry in ALIASES if entry[0] == vo), None)
+            typ = ("int64" if alias[4] else "uint64") if alias else vo
+            zero = "false" if vo == "bool" else "result_char4(1)" if vo == "char4" else "0"
+            check = (f"(v_n_{vo} ?? false)" if vo == "bool" else
+                     f"(v_n_{vo} ?? 'a').toInt64() == 1" if vo == "char4" else
+                     f"(v_n_{vo} ?? 0) == 1")
+            body += (f"{typ}? v_n_{vo} = null; unsafe {{ "
+                     f"print(nullable_{vo}(null, null, null)); "
+                     f"print(nullable_{vo}(v_n_{vo}, v_n_{vo}, v_n_{vo})); "
+                     f"v_n_{vo} = {zero}; print(nullable_{vo}(v_n_{vo}, v_n_{vo}, v_n_{vo})); }} "
+                     f"print(v_n_{vo} != null); print({check}); ")
+        for vo, _ in SCALARS:
+            alias = next((entry for entry in ALIASES if entry[0] == vo), None)
+            typ = ("int64" if alias[4] else "uint64") if alias else vo
+            zero = "false" if vo == "bool" else "(result_char4(1) ?? 'a')" if vo == "char4" else "0"
+            check = (f"v_w_{vo}" if vo == "bool" else
+                     f"v_w_{vo}.toInt64() == 1" if vo == "char4" else f"v_w_{vo} == 1")
+            body += (f"unsafe {{ {typ} v_w_{vo} = {zero}; "
+                     f"print(widen_first_{vo}(v_w_{vo}, v_w_{vo})); print({check}); "
+                     f"v_w_{vo} = {zero}; print(widen_last_{vo}(v_w_{vo}, v_w_{vo})); "
+                     f"print({check}); v_w_{vo} = {zero}; "
+                     f"print(widen_mut_first_{vo}(v_w_{vo}, v_w_{vo})); print({check}); "
+                     f"v_w_{vo} = {zero}; print(widen_mut_last_{vo}(v_w_{vo}, v_w_{vo})); "
+                     f"print({check}); }} ")
+        body += ("int64? v_n_late = 0; bool? v_n_input = true; int8? v_n_mix = 0; unsafe { "
+                 "nullable_mixed(null, v_n_mix, v_n_mix); print(v_n_mix ?? 0); "
+                 "nullable_input(v_n_input); nullable_late(v_n_late, nullable_mark(v_n_late)); "
+                 "print(v_n_late ?? 0); print(nullable_result(v_n_late) ?? 0); } "
+                 "print(v_n_late ?? 0); print(v_n_input ?? false); "
+                 "int64 v_w_late = 0; unsafe { widen_late(v_w_late, v_w_late, "
+                 "nullable_mark(v_w_late)); print(nullable_result(v_w_late) ?? 0); } "
+                 "print(v_w_late); bool v_w_const = true; unsafe { nullable_input(v_w_const); } "
+                 "print(v_w_const); ")
+        for vo, _, _, high in WIDTHS:
+            body += (f"unsafe {{ v_n_{vo} = result_{vo}(4); nullable_limit_{vo}(v_n_{vo}); "
+                     f"print((v_n_{vo} ?? 0) == {high}); }} ")
+        for vo, *_ in ALIASES:
+            body += (f"unsafe {{ v_n_{vo} = result_{vo}(4); nullable_limit_{vo}(v_n_{vo}); "
+                     f"print((v_n_{vo} ?? 0) == max_{vo}()); }} ")
+        for vo, _ in SCALARS:
             if vo not in ("bool", "char4"):
                 body += (f"unsafe {{ print((result_{vo}(0) ?? 77) == 77); "
                          f"print((result_{vo}(1) ?? 77) == 0); "
@@ -266,7 +393,10 @@ def main():
         emit(body)
         expected = ["1", "true"] * len(WIDTHS) + ["1", "true", "true"] * len(ALIASES) + [
             "1", "true", "true", "true", "true", "false", "42", "19", "33", "2"] + \
-            ["true", "true"] * len(SCALARS) + ["true"] * (3 * (len(SCALARS) - 2)) + \
+            ["true", "true"] * len(SCALARS) + ["0", "0", "1", "true", "true"] * len(SCALARS) + \
+            ["1", "true"] * (4 * len(SCALARS)) + \
+            ["5", "2", "37", "37", "true", "37", "37", "true"] + ["true"] * len(WIDTHS + ALIASES) + \
+            ["true"] * (3 * (len(SCALARS) - 2)) + \
             ["true"] * (2 * (len(WIDTHS) + len(ALIASES))) + \
             ["42", "99", "3", "37", "37", "false", "false", "65", "false", "true", "true", "1114111"]
         if run(executable).stdout.splitlines() != expected:
@@ -304,6 +434,48 @@ def main():
                 result = run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
                     raise RuntimeError("invalid scalar reached Vo4")
+        emit("char4? v_c = 'a'; unsafe { NativeResource s_owner = "
+             "new NativeResource(open_resource(), release_resource); NativeResource s_other = "
+             "new NativeResource(nullable_open(v_c), release_resource); }")
+        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        for kind in (1, 2, 3):
+            emit("char4 v_c = 'a'; unsafe { NativeResource s_owner = "
+                 "new NativeResource(open_resource(), release_resource); "
+                 f"widen_bad(v_c, v_c, {kind}); }}")
+            run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        emit("char4 v_c = 'a'; unsafe { NativeResource s_owner = "
+             "new NativeResource(open_resource(), release_resource); NativeResource s_other = "
+             "new NativeResource(widen_open(v_c, v_c), release_resource); }")
+        for failure in range(1, 65):
+            result = run(executable, failure, status=1)
+            text = result.stdout + result.stderr
+            if "VO4 invalid Unicode scalar from native function" in text:
+                if failure == 1:
+                    raise RuntimeError("widened allocation sweep missed failures")
+                break
+            if "allocation failed" not in text.lower():
+                raise RuntimeError(f"unexpected widened allocation failure {failure}: {text}")
+        else:
+            raise RuntimeError("widened allocation sweep exceeded limit")
+        for kind in (1, 2, 3):
+            emit("char4? v_c = 'a'; char4? v_other = 'b'; unsafe { NativeResource s_owner = "
+                 "new NativeResource(open_resource(), release_resource); "
+                 f"nullable_bad(v_c, v_other, {kind}); }}")
+            run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        emit("char4? v_c = 'a'; unsafe { NativeResource s_owner = "
+             "new NativeResource(open_resource(), release_resource); NativeResource s_other = "
+             "new NativeResource(nullable_open(v_c), release_resource); }")
+        for failure in range(1, 65):
+            result = run(executable, failure, status=1)
+            text = result.stdout + result.stderr
+            if "VO4 invalid Unicode scalar from native function" in text:
+                if failure == 1:
+                    raise RuntimeError("nullable allocation sweep missed failures")
+                break
+            if "allocation failed" not in text.lower():
+                raise RuntimeError(f"unexpected nullable allocation failure {failure}: {text}")
+        else:
+            raise RuntimeError("nullable allocation sweep exceeded limit")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
@@ -319,6 +491,10 @@ def main():
         emit("NativeBuffer s_buffer = new NativeBuffer(3); int64 v_large = 2147483648; "
              "unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); "
              'guard("staged", v_large); print("UNREACHABLE"); }')
+        run(executable, status=1, contains="VO4 c_int argument out of range")
+        emit("int64 v_large = 2147483648; unsafe { NativeResource s_owner = "
+             "new NativeResource(open_resource(), release_resource); "
+             'widen_guard("held", v_large); }')
         run(executable, status=1, contains="VO4 c_int argument out of range")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
@@ -336,17 +512,22 @@ def main():
             run(executable, status=1, contains="VO4 c_int argument out of range")
         emit("uint64 v_large = 256; unsafe { guard_unsigned(v_large); }")
         run(executable, status=1, contains="VO4 c_unsigned_char argument out of range")
-        source.write_text(
-            DECL + 'exception Failure { int64 v_code; } '
-            'string fail_argument() { throw Failure(7); } '
-            'void main() { int64 v_x = 3; unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'try { exception_guard("held", v_x, fail_argument()); } '
-            'catch (Failure v_error) { print(v_error.v_code); print(v_x); } } }', encoding="utf-8")
-        run(*command)
-        run(*build)
-        if run(executable).stdout.splitlines() != ["7", "3"]:
-            raise RuntimeError("exception during argument evaluation changed borrow or skipped cleanup")
+        emit("int64? v_large = 2147483648; unsafe { NativeResource s_owner = "
+             "new NativeResource(open_resource(), release_resource); "
+             "nullable_c_int(v_large, v_large, v_large); }")
+        run(executable, status=1, contains="VO4 c_int argument out of range")
+        for function in ("exception_guard", "widen_exception"):
+            source.write_text(
+                DECL + 'exception Failure { int64 v_code; } '
+                'string fail_argument() { throw Failure(7); } '
+                'void main() { int64 v_x = 3; unsafe { '
+                'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+                f'try {{ {function}("held", v_x, fail_argument()); }} '
+                'catch (Failure v_error) { print(v_error.v_code); print(v_x); } } }', encoding="utf-8")
+            run(*command)
+            run(*build)
+            if run(executable).stdout.splitlines() != ["7", "3"]:
+                raise RuntimeError("exception during argument evaluation changed borrow or skipped cleanup")
 
         source.write_text(DECL + "void main() {}", encoding="utf-8")
         for bad in (HEADER.replace("const int8_t *", "int8_t *"),
@@ -362,7 +543,9 @@ def main():
                     HEADER.replace("const int8_t *result_int8", "const uint8_t *result_int8"),
                     HEADER.replace("int32_t *mutable_result", "const int32_t *mutable_result"),
                     HEADER.replace("const _Bool *result_bool", "const uint8_t *result_bool"),
-                    HEADER.replace("const float *result_float32", "const double *result_float32")):
+                    HEADER.replace("const float *result_float32", "const double *result_float32"),
+                    HEADER.replace("nullable_int8(const int8_t *", "nullable_int8(int8_t *"),
+                    HEADER.replace("nullable_float32(const float *", "nullable_float32(const double *")):
             api.write_text(bad, encoding="utf-8")
             generated.write_text("preserved", encoding="utf-8")
             run(*command, status=1, contains="C header signature validation failed")
@@ -382,9 +565,18 @@ def main():
              "identical native pointee types"),
             (DECL + "void main() { int32 v_x = 1; unsafe { alias_c_int(v_x, v_x, v_x); } }",
              "matching non-null local"),
-            ('extern "C" void scalar_probe(c_in int8? v_x); void main() {}', "cannot be nullable"),
-            ('extern "C" void scalar_probe(c_inout char4? v_x); void main() {}', "cannot be nullable"),
+            ('extern "C" void f(c_in uint8?[] v_x); void main() {}', "cannot be nullable"),
+            (DECL + "void main() { unsafe { nullable_int8(0, null, null); } }",
+             "matching local"),
+            ('extern "C" void f(c_in c_int? v_a, c_in c_long? v_b); '
+             'void main() { int64? v_x = 0; unsafe { f(v_x, v_x); } }',
+             "identical native pointee types"),
             (DECL + "void main() { int8? v_x = null; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
+            (DECL + "void main() { int8? v_x = 1; unsafe { widen_first_int8(v_x, v_x); } }", "matching non-null local"),
+            (DECL + "void main() { int8? v_x = 1; unsafe { widen_last_int8(v_x, v_x); } }", "matching non-null local"),
+            ('extern "C" void f(c_in c_int? v_a, c_in c_long v_b); '
+             'void main() { int64 v_x = 0; unsafe { f(v_x, v_x); } }',
+             "identical native pointee types"),
             (DECL + "void main() { unsafe { f_int8(1, 1, 1); } }", "matching non-null local"),
             (DECL + "struct S { int8 v_x; } void main() { S v_s; unsafe { f_int8(v_s.v_x, v_s.v_x, v_s.v_x); } }", "matching non-null local"),
             (DECL + "void main() { int16 v_x; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
@@ -427,6 +619,14 @@ def main():
             'export "C" int64 result_failure() { unsafe { '
             'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
             'result_char4(3); } return 99; } '
+            'export "C" int64 nullable_failure() { char4? v_c = \'a\'; unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'NativeResource s_other = new NativeResource(nullable_open(v_c), release_resource); '
+            '} return 99; } '
+            'export "C" int64 widen_failure() { char4 v_c = \'a\'; unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'NativeResource s_other = new NativeResource(widen_open(v_c, v_c), release_resource); '
+            '} return 99; } '
             'export "C" int64 count() { unsafe { return releases(); } }', encoding="utf-8")
         bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
         library = bundle / ("lib.dll" if os.name == "nt" else
@@ -448,6 +648,10 @@ def consumer(path):
     input_failure.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
     result_failure = getattr(lib, prefix + "result_failure")
     result_failure.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+    nullable_failure = getattr(lib, prefix + "nullable_failure")
+    nullable_failure.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+    widen_failure = getattr(lib, prefix + "widen_failure")
+    widen_failure.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
     control = ctypes.c_void_p()
     if create(ctypes.byref(control)):
         raise RuntimeError("context creation failed")
@@ -481,6 +685,22 @@ def consumer(path):
     previous += 1
     if destroy(context) or count(control, ctypes.byref(value)) or value.value != previous:
         raise RuntimeError("borrowed result failure did not clean up")
+    context, value = ctypes.c_void_p(), ctypes.c_int64(123)
+    if create(ctypes.byref(context)) or nullable_failure(context, ctypes.byref(value)) != 7:
+        raise RuntimeError("nullable failure did not report VO4_FATAL")
+    if value.value != 123 or nullable_failure(context, ctypes.byref(value)) != 4 or value.value != 123:
+        raise RuntimeError("nullable failure did not poison context")
+    previous += 2
+    if destroy(context) or count(control, ctypes.byref(value)) or value.value != previous:
+        raise RuntimeError("nullable failure did not release owners exactly once")
+    context, value = ctypes.c_void_p(), ctypes.c_int64(123)
+    if create(ctypes.byref(context)) or widen_failure(context, ctypes.byref(value)) != 7:
+        raise RuntimeError("widened failure did not report VO4_FATAL")
+    if value.value != 123 or widen_failure(context, ctypes.byref(value)) != 4 or value.value != 123:
+        raise RuntimeError("widened failure did not poison context")
+    previous += 2
+    if destroy(context) or count(control, ctypes.byref(value)) or value.value != previous:
+        raise RuntimeError("widened failure did not release owners exactly once")
     if destroy(control):
         raise RuntimeError("library context destruction failed")
 

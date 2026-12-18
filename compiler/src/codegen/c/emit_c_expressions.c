@@ -292,6 +292,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (function->builtin_file)
             return emit_c_builtin_file(ctx, e, function);
         if (function->external) {
+            if (function->external_owned_result)
+                fail("owned C pointer result requires a NativeResource constructor");
             function->external_called = 1;
             if (!e->unsafe_context)
                 fail("call to external function '%s' requires an unsafe block", text);
@@ -313,7 +315,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             Type native = function->external_result;
             const char *pointer = emit_c_format("vo_borrowed_result_%d", ++ctx->temporary_id);
             const char *storage = emit_c_format("vo_borrowed_value_%d", ++ctx->temporary_id);
-            const char *pointee = native == BOOL ? "_Bool" : emit_c_type(native);
+            StructType *structure = struct_for_type(native);
+            const char *pointee = structure ? emit_c_format("struct %s", structure->name.text) :
+                                  native == BOOL ? "_Bool" : emit_c_type(native);
             const char *read = emit_c_format("*%s", pointer);
             if (native == CHAR4)
                 read = emit_c_format("vo_native_char4_result(%s)", read);
@@ -327,6 +331,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                     function->external_borrowed_result == 2 ? "const " : "", pointee, pointer, call,
                     emit_c_type(function->type), storage, pointer, storage, read, storage);
             borrowed_result = (Value){storage, function->type};
+        } else if (function->external_erased_result) {
+            /* Object-pointer conversion to void preserves identity; no copy
+               or ownership operation is performed. */
         } else if (function->external && function->external_result == CSTRING)
             call = emit_c_format("(const void *)(%s)", call);
         else if (function->external && function->external_result == C_INT)
@@ -377,9 +384,16 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         } else {
             result = emit_c_lowering_temporary(ctx, result);
         }
-        StructType *native_result = function->external ? struct_for_type(function->external_result) : NULL;
-        if (native_result)
-            emit_c_validate_native_struct(ctx, native_result, result.code);
+        StructType *native_result = function->external && !function->external_erased_result ?
+                                    struct_for_type(function->external_result) : NULL;
+        if (native_result) {
+            if (function->external_borrowed_result) {
+                fprintf(ctx->output, "    if (%s.present) {\n", result.code);
+                emit_c_validate_native_struct(ctx, native_result, emit_c_format("%s.value", result.code));
+                fputs("    }\n", ctx->output);
+            } else
+                emit_c_validate_native_struct(ctx, native_result, result.code);
+        }
         if (function->external)
             emit_c_validate_native_borrows(ctx, e->arguments, function, borrows);
         emit_c_lowering_cleanup_to(ctx, boundary);

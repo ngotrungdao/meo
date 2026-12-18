@@ -46,6 +46,8 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,
                                     NativeBorrow *borrows);
 void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, const char *value);
+void emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *argument, Function *function,
+                                        const char *result);
 const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *expression, int receiver);
 void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, const char *object);
 const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expression *expression,

@@ -437,6 +437,17 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         emit_c_signature(ctx->output, function);
         fputs(";\n", ctx->output);
     }
+    for (Function *function = functions; function; function = function->next) {
+        if (!function->native_release_thunk)
+            continue;
+        Binding *parameter = function->parameters;
+        StructType *structure = struct_for_type(parameter->type);
+        const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+                           parameter->type == BOOL ? "_Bool" : emit_c_type(parameter->type);
+        fprintf(ctx->output, "static void vo_native_release_thunk_%d(void *handle) { %s((%s%s *)handle); }\n",
+                function->native_release_thunk, emit_c_function_name(function),
+                parameter->native_pointer == 1 ? "const " : "", type);
+    }
     for (StructType *structure = structs; structure; structure = structure->next) {
         if (structure->constructor) {
             emit_c_signature(ctx->output, structure->constructor);

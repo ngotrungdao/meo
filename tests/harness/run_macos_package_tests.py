@@ -21,6 +21,9 @@ def main():
     args = parser.parse_args()
     compiler, cc, clang = args.compiler.resolve(), args.cc.resolve(), args.reference_cc.resolve()
     unsafe = "--allow-unsafe-macos-native-snapshots"
+    subprocess.run([sys.executable, "-B", str(ROOT / "tests" / "fixtures" / "library_stage_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   check=True, timeout=300)
     with tempfile.TemporaryDirectory(prefix="vo4-macos-package-", dir="/tmp") as directory:
         root = Path(directory)
         project = root / "project café;$(touch injected)"

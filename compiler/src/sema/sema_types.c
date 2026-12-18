@@ -53,7 +53,13 @@ static const char *const vo_types[] = {
     "c_int", "c_size_t", "c_long", "c_unsigned_long", "c_ptrdiff_t", "c_intptr_t", "c_uintptr_t",
     "c_char", "c_signed_char", "c_unsigned_char", "c_short", "c_unsigned_short", "c_unsigned_int",
     "c_long_long", "c_unsigned_long_long", "c_intmax_t", "c_uintmax_t",
-    "nativeresource", "NativeConstPtr"
+    "nativeresource", "NativeConstPtr", "c_inout uint8[]", "c_in uint8[]",
+    "c_inout int32[]", "c_in int32[]",
+    "c_inout int64[]", "c_in int64[]", "c_inout int8[]", "c_in int8[]",
+    "c_inout int16[]", "c_in int16[]", "c_inout uint16[]", "c_in uint16[]",
+    "c_inout uint32[]", "c_in uint32[]", "c_inout uint64[]", "c_in uint64[]",
+    "c_inout float64[]", "c_in float64[]", "c_inout float32[]", "c_in float32[]",
+    "c_inout char4[]", "c_in char4[]", "c_inout bool[]", "c_in bool[]"
 };
 
 StructType *find_struct(Token name) {
@@ -93,6 +99,8 @@ StructType *intern_struct(Token name) {
 }
 
 const char *type_name(Type type) {
+    if (type >= NATIVE_C_ARRAY_BASE && type < FIRST_STRUCT)
+        return "C integer array";
     if (type == NULL_CHAR4)
         return "char4?";
     if (type <= -FIRST_STRUCT && has_nullable_storage(type)) {

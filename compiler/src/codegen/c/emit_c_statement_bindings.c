@@ -77,8 +77,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             find_local(factory->left->token.text))
             fail("NativeResource requires a direct external factory call");
         Function *opener = find_function_call(factory);
-        if (!opener || !opener->external || opener->external_result != NATIVE_PTR)
-            fail("NativeResource requires a direct external factory call returning NativePtr");
+        if (!opener || !opener->external ||
+            (!opener->external_owned_result &&
+             (opener->external_result != NATIVE_PTR || opener->external_borrowed_result)))
+            fail("NativeResource requires a direct external factory call returning NativePtr or c_owned pointer");
         if (!factory->unsafe_context)
             fail("call to external function '%s' requires an unsafe block", opener->name.text);
         for (Expression *argument = factory->arguments; argument; argument = argument->next)
@@ -88,24 +90,43 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             fail("NativeResource requires an external release function");
         Function *closer = find_function(release->token);
         if (!closer || !closer->external || closer->external_result != VOID ||
-            !closer->parameters || closer->parameters->type != NATIVE_PTR ||
-            closer->parameters->next)
+            closer->external_borrowed_result || closer->external_owned_result ||
+            !closer->parameters || closer->parameters->next)
+            fail("NativeResource release function must have a matching pointer signature");
+        Binding *parameter = closer->parameters;
+        if (opener->external_owned_result) {
+            if (parameter->native_struct_array || parameter->type != opener->external_result ||
+                parameter->native_pointer != (opener->external_owned_result == 2 ? 1 : 2))
+                fail("NativeResource release function must have a matching pointer signature");
+            if (!closer->native_release_thunk)
+                closer->native_release_thunk = ++ctx->temporary_id;
+        } else if (parameter->type != NATIVE_PTR || parameter->native_pointer) {
             fail("NativeResource release function must have signature void (NativePtr)");
+        }
         require_visible(release->token, closer->exported);
         opener->external_called = 1;
         closer->external_called = 1;
         const char *owner = emit_c_name("vo_owner_", name);
         const char *resource = emit_c_name("vo_v_", name);
         fprintf(ctx->output, "    VoOwner %s;\n    VoNativeResource *%s = vo_native_resource_new(&%s, %s);\n",
-                owner, resource, owner, emit_c_function_name(closer));
+                owner, resource, owner, opener->external_owned_result ?
+                emit_c_format("vo_native_release_thunk_%d", closer->native_release_thunk) :
+                emit_c_function_name(closer));
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, factory->arguments, opener, "", &borrows);
-        fprintf(ctx->output, "    %s->handle = %s(%s);\n", resource, emit_c_function_name(opener), arguments);
+        const char *result = emit_c_format("vo_native_factory_result_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    void *%s = (void *)%s(%s);\n", result, emit_c_function_name(opener), arguments);
+        emit_c_guard_native_factory_result(ctx, factory->arguments, opener, result);
+        /* No fallible work between acquiring a distinct handle and owning it. */
+        fprintf(ctx->output, "    %s->handle = %s;\n", resource, result);
         emit_c_validate_native_borrows(ctx, factory->arguments, opener, borrows);
         emit_c_lowering_cleanup_to(ctx, boundary);
         bind(name, OBJECT);
         locals->list_type = LIST_NATIVE_RESOURCE;
+        locals->native_resource_const = opener->external_owned_result == 2;
+        locals->native_resource_pointee = opener->external_owned_result ? opener->external_result : INVALID;
+        locals->native_resource_release = closer;
         ctx->this_live = 0;
         return;
     }

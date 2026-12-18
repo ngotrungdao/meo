@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Check same-call factory alias cleanup in persistent library contexts."""
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures"
+sys.path.insert(0, str(ROOT / "scripts"))
+from compiler_sources import sources
+from test_support import build_windows_executable
+
+
+def check_library(compiler, cc):
+    with tempfile.TemporaryDirectory(prefix="vo4-library-resource-alias-") as directory:
+        root = Path(directory)
+
+        def run(command):
+            result = subprocess.run([str(x) for x in command], cwd=root,
+                                    capture_output=True, text=True, timeout=180)
+            if result.returncode:
+                raise RuntimeError(f"{command}: {result.returncode}\n{result.stdout}{result.stderr}")
+            return result
+
+        def build(output, inputs, includes):
+            if os.name == "nt":
+                build_windows_executable(compiler, output, inputs, root, include_dirs=includes)
+            else:
+                run([cc, "-std=c99", *(x for path in includes for x in ("-I", path)),
+                     "-o", output, *inputs, "-lm", "-pthread"])
+
+        suffix = ".exe" if os.name == "nt" else ""
+        generator = root / ("generate" + suffix)
+        includes = [ROOT / "compiler" / p for p in ("include", "src", "runtime")]
+        units = [ROOT / "compiler" / "src" / "compiler.c"]
+        units += [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
+        build(generator, [FIXTURES / "native_resource_alias_generate.c", *units], includes)
+        run([generator])
+        # Legitimate width-guard branch simulation: alter only the generated
+        # native-result helper, leaving input checks and the host ABI intact.
+        generated = root / "alias.c"
+        code = generated.read_text(encoding="utf-8")
+        helper = re.search(r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+                           code, re.DOTALL)
+        guard = "if (UINTMAX_MAX > UINT64_MAX)"
+        if not helper or helper.group().count(guard) != 1:
+            raise RuntimeError("could not locate library nullable array result width guard")
+        generated.write_text(code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1),
+                             encoding="utf-8")
+        probe = root / ("probe" + suffix)
+        build(probe, [FIXTURES / "native_resource_alias_probe.c"], [root])
+        result = run([probe])
+        if ("native factory result aliases a borrowed NativeResource handle" not in result.stderr
+                or "invalid Unicode scalar" not in result.stderr
+                or "unsupported C integer width for uintmax_t" not in result.stderr):
+            raise RuntimeError(f"Missing library factory/validation diagnostics: {result.stderr}")
+        print("PASS library factory aliases: exactly-once free, poisoned context, unchanged output, allocation sweeps")
+        print("PASS nullable wide struct arrays: discarded result and owned factory, fatal cleanup and allocation sweeps")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    args = parser.parse_args()
+    check_library(args.compiler.resolve(), args.cc.resolve())

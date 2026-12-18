@@ -185,16 +185,25 @@ Function *parser_external(Parser *p) {
     Function *function = allocate(sizeof(*function));
     function->external = 1;
     require(p, "\"C\"");
-    /* A c_borrow result is nullable and borrowed, never freed by Vo4.
-       The provider must keep a non-null pointer aligned and readable for
-       the immediate scalar copy after the call. */
+    /* A c_borrow result is copied immediately and never freed.  A c_owned
+       result instead transfers a nullable pointer to a NativeResource. */
     if (take(p, "const")) {
-        require(p, "c_borrow");
-        function->external_borrowed_result = 2;
+        if (take(p, "c_owned"))
+            function->external_owned_result = 2;
+        else if (take(p, "c_ptr"))
+            function->external_erased_result = 2;
+        else {
+            require(p, "c_borrow");
+            function->external_borrowed_result = 2;
+        }
+    } else if (take(p, "c_owned")) {
+        function->external_owned_result = 1;
     } else if (take(p, "c_borrow")) {
         function->external_borrowed_result = 1;
+    } else if (take(p, "c_ptr")) {
+        function->external_erased_result = 1;
     }
-    if (function->external_borrowed_result) {
+    if (function->external_borrowed_result || function->external_owned_result || function->external_erased_result) {
         Type type = type_of(p->token.text);
         Type alias = native_struct_integer_alias(p);
         if (alias != INVALID)
@@ -203,8 +212,15 @@ Function *parser_external(Parser *p) {
                  type == CHAR4 || type == BOOL) {
             function->external_result = type;
             advance(p);
+        } else if (!type && p->token.kind == NAME) {
+            Token name = parser_named_type(p);
+            StructType *structure = intern_struct(name);
+            if ((function->external_owned_result || function->external_erased_result) &&
+                (!structure->defined || !structure->native_struct))
+                fail("owned C struct pointer result requires an already-defined C struct type");
+            function->external_result = intern_struct(name)->type;
         } else
-            fail("borrowed C result requires a supported scalar type");
+            fail("C pointer result requires a supported scalar or C struct type");
         if (equal(p->token.text, "?"))
             fail("borrowed C result type cannot be marked nullable");
     } else
@@ -222,6 +238,10 @@ Function *parser_external(Parser *p) {
                      function->external_result == C_INTMAX_T ? INTEGER : function->external_result;
     if (function->external_borrowed_result)
         function->type = nullable_type(function->type);
+    if (function->external_owned_result)
+        function->type = function->external_owned_result == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
+    if (function->external_erased_result)
+        function->type = function->external_erased_result == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
     function->name = parser_name(p, 0);
     if (!parser_portable_c_name(function->name.text)) {
         locate(function->name);
@@ -236,7 +256,18 @@ Function *parser_external(Parser *p) {
                 (*parameter)->native_pointer = 1;
             else if (take(p, "c_inout"))
                 (*parameter)->native_pointer = 2;
-            if ((*parameter)->native_pointer) {
+            else if (take(p, "c_ptr"))
+                (*parameter)->native_erased_pointer = 1;
+            else if (equal(p->token.text, "const")) {
+                advance(p);
+                if (take(p, "c_ptr"))
+                    (*parameter)->native_erased_pointer = 2;
+                else {
+                    require(p, "nativebuffer");
+                    (*parameter)->type = NATIVE_CONST_BUFFER_ARG;
+                }
+            }
+            if ((*parameter)->native_pointer || (*parameter)->native_erased_pointer) {
                 Type type = type_of(p->token.text);
                 Type alias = native_struct_integer_alias(p);
                 if (alias != INVALID) {
@@ -250,9 +281,29 @@ Function *parser_external(Parser *p) {
                     Token name = parser_named_type(p);
                     (*parameter)->type = intern_struct(name)->type;
                 }
-                if (equal(p->token.text, "?"))
-                    fail("C pointer parameter cannot be nullable");
-            } else {
+                if ((*parameter)->native_erased_pointer && (equal(p->token.text, "?") || equal(p->token.text, "[")))
+                    fail("c_ptr pointee cannot be nullable or an array");
+                if (take(p, "?")) {
+                    (*parameter)->native_nullable = 1;
+                }
+                if (take(p, "[")) {
+                    if ((*parameter)->native_nullable)
+                        fail("C array pointer parameter cannot be nullable");
+                    Type array = native_array_kind((*parameter)->type, (*parameter)->native_pointer == 1);
+                    if (!array) {
+                        StructType *structure = struct_for_type((*parameter)->type);
+                        if (!structure || !structure->defined || !structure->native_struct)
+                            fail("C array parameter requires a supported scalar or already-defined C struct type");
+                        (*parameter)->native_struct_array = 1;
+                    }
+                    require(p, "]");
+                    if (array) {
+                        (*parameter)->type = array;
+                        (*parameter)->native_pointer = 0;
+                    }
+                    (*parameter)->native_nullable = take(p, "?");
+                }
+            } else if ((*parameter)->type != NATIVE_CONST_BUFFER_ARG) {
                 (*parameter)->type = parse_external_type(p, 0);
             }
             (*parameter)->name = parser_name(p, 1).text;

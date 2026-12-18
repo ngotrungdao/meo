@@ -30,6 +30,14 @@ extern "C" COuter nested_make();
 extern "C" COuter nested_roundtrip(COuter v_value);
 extern "C" COuter nested_invalid_value();
 extern "C" CWideOuter nested_wide_result();
+extern "C" c_int nested_optional(c_inout COuter? v_outer, c_in COuter? v_alias);
+extern "C" c_int nested_widen(c_in COuter? v_outer, c_inout COuter v_alias);
+extern "C" c_int nested_widen_reverse(c_in COuter v_outer, c_inout COuter? v_alias);
+extern "C" const c_borrow COuter nested_borrow(c_inout COuter? v_outer, c_int v_kind);
+extern "C" c_borrow COuter nested_mutable_borrow(c_inout COuter? v_outer);
+extern "C" c_borrow CWideOuter nested_borrow_wide();
+extern "C" c_owned COuter nested_factory(c_inout COuter? v_outer);
+extern "C" void nested_free(c_inout COuter v_outer);
 extern "C" NativePtr open_resource();
 extern "C" void release_resource(NativePtr v_pointer);
 extern "C" c_int releases();
@@ -53,6 +61,14 @@ struct COuter nested_make(void);
 struct COuter nested_roundtrip(struct COuter);
 struct COuter nested_invalid_value(void);
 struct CWideOuter nested_wide_result(void);
+int nested_optional(struct COuter *, const struct COuter *);
+int nested_widen(const struct COuter *, struct COuter *);
+int nested_widen_reverse(const struct COuter *, struct COuter *);
+const struct COuter *nested_borrow(struct COuter *, int);
+struct COuter *nested_mutable_borrow(struct COuter *);
+struct CWideOuter *nested_borrow_wide(void);
+struct COuter *nested_factory(struct COuter *);
+void nested_free(struct COuter *);
 void *open_resource(void);
 void release_resource(void *);
 int releases(void);
@@ -124,6 +140,56 @@ struct CWideOuter nested_wide_result(void) {
     wide_called = 1;
     return value;
 }
+int nested_optional(struct COuter *a, const struct COuter *b) {
+    if (a != b) abort();
+    if (!a) return 0;
+    a->branch.leaf.number = 55;
+    return b->branch.leaf.number;
+}
+int nested_widen(const struct COuter *a, struct COuter *b) {
+    if (a != b) abort();
+    b->branch.leaf.number = 66;
+    return a->branch.leaf.number;
+}
+int nested_widen_reverse(const struct COuter *a, struct COuter *b) {
+    return nested_widen(a, b);
+}
+struct COuter *nested_mutable_borrow(struct COuter *a) { return a; }
+const struct COuter *nested_borrow(struct COuter *a, int kind) {
+    static struct COuter invalid;
+    if (kind == 3) {
+        invalid = nested_make();
+        if (a) a->branch.leaf.scalar = UINT32_C(0xd800);
+        return &invalid;
+    }
+    if (kind == 1) return NULL;
+    if (kind == 2) {
+        invalid = nested_make();
+        invalid.branch.leaf.scalar = UINT32_C(0xd800);
+        return &invalid;
+    }
+    if (a) {
+        a->branch.leaf.pointer = &target;
+        a->branch.leaf.const_pointer = &target;
+        a->branch.leaf.text = "borrowed";
+    }
+    return a;
+}
+struct CWideOuter *nested_borrow_wide(void) {
+    static struct CWideOuter value = {{1}};
+    mark('x');
+    wide_called = 1;
+    return &value;
+}
+struct COuter *nested_factory(struct COuter *a) {
+    struct COuter *result = malloc(sizeof(*result));
+    if (!result) abort();
+    *result = nested_make();
+    if (a) a->branch.leaf.scalar = UINT32_C(0xd800);
+    mark('x');
+    return result;
+}
+void nested_free(struct COuter *a) { free(a); mark('c'); }
 """
 
 VALUE = "COuter(CBranch(CLeaf(7, true, 'A', null, null, null), 3), 9)"
@@ -187,6 +253,29 @@ void main() {
         COuter v_roundtrip = nested_roundtrip(v_result);
         print(v_result == VALUE);
         print(v_roundtrip == COuter(CBranch(CLeaf(42, true, '😀', null, null, null), 8), 11));
+        COuter? v_optional = null;
+        print(nested_optional(v_optional, v_optional));
+        v_optional = VALUE;
+        print(nested_optional(v_optional, v_optional));
+        print((v_optional ?? VALUE).v_branch.v_leaf.v_number);
+        print(nested_widen(v_result, v_result));
+        print(nested_widen_reverse(v_result, v_result));
+        COuter? v_borrow = nested_borrow(v_optional, 0);
+        print((v_borrow ?? VALUE).v_branch.v_leaf.v_number);
+        print((v_borrow ?? VALUE).v_branch.v_leaf.v_pointer != null);
+        print((v_borrow ?? VALUE).v_branch.v_leaf.v_const_pointer != null);
+        print((v_borrow ?? VALUE).v_branch.v_leaf.v_text != null);
+        v_optional = null;
+        print((v_borrow ?? VALUE).v_branch.v_leaf.v_number);
+        print(nested_borrow(null, 1) == null);
+        v_optional = VALUE;
+        COuter? v_ordered = nested_borrow(v_optional, nested_optional(v_optional, v_optional));
+        print((v_ordered ?? VALUE).v_branch.v_leaf.v_number);
+        COuter? v_mutable_copy = nested_mutable_borrow(v_optional);
+        print((v_mutable_copy ?? VALUE).v_branch.v_leaf.v_number);
+        NativeResource s_typed = new NativeResource(nested_factory(null), nested_free);
+        COuter? v_resource_copy = nested_borrow(s_typed, 0);
+        print((v_resource_copy ?? VALUE).v_branch.v_leaf.v_pointer != null);
     }
 }
 """.replace("VALUE", VALUE), encoding="utf-8")
@@ -199,9 +288,25 @@ void main() {
             link.append("-lm")
         run(*link)
         expected = ["true", "true", "107", "true", "true", "true", "true",
-                    "true", "true", "true"]
+                    "true", "true", "true", "0", "55", "55", "66", "66", "55",
+                    "true", "true", "true", "55", "true", "55", "55", "true"]
         if run(executable).stdout.splitlines() != expected:
             raise RuntimeError("nested native struct construction, mutation, or aliasing failed")
+        # The typed-resource factory and release each record one event.
+        events = root / "nested-events"
+        if events.read_text(encoding="utf-8") != "xc":
+            raise RuntimeError("typed struct resource did not release exactly once")
+        events.unlink()
+
+        # A pointer result may forward-reference a native struct whose nested
+        # by-value fields are defined in order later in the source.
+        declaration = 'extern "C" const c_borrow COuter nested_borrow(c_inout COuter? v_outer, c_int v_kind);\n'
+        source.write_text(declaration + DECL.replace(declaration, "") +
+                          'void main() { unsafe { nested_borrow(null, 1); } }',
+                          encoding="utf-8")
+        run(*command)
+        run(*link)
+        run(executable)
 
         # Force only the generated result helper's width guard. This models an
         # unsupported wider uintmax_t, not an actual wider platform ABI.
@@ -225,10 +330,81 @@ void main() {
         generated.write_text(code, encoding="utf-8")
         run(*link)
         result = run(executable, status=1, contains="VO4 unsupported C integer width for uintmax_t")
-        events = root / "nested-events"
         if (result.stdout or result.stderr.strip() != "VO4 unsupported C integer width for uintmax_t" or
                 not events.exists() or events.read_text(encoding="utf-8") != "xc"):
             raise RuntimeError("nested wide result did not fail after the call and release exactly once")
+        events.unlink()
+
+        # A discarded pointer result must validate its complete shallow copy.
+        source.write_text(DECL + """\
+void main() {
+    unsafe {
+        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
+        nested_borrow(null, 2);
+    }
+}
+""", encoding="utf-8")
+        run(*command)
+        run(*link)
+        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        for failure in range(1, 65):
+            result = run(executable, failure, status=1)
+            text = result.stdout + result.stderr
+            if "VO4 invalid Unicode scalar from native function" in text:
+                if failure == 1:
+                    raise RuntimeError("borrowed struct allocation sweep missed failures")
+                break
+            if "allocation failed" not in text.lower():
+                raise RuntimeError(f"unexpected allocation failure {failure}: {text}")
+        else:
+            raise RuntimeError("borrowed struct allocation sweep exceeded limit")
+
+        source.write_text(DECL + """\
+void main() {
+    COuter? v_value = VALUE;
+    unsafe {
+        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
+        nested_borrow(v_value, 3);
+    }
+}
+""".replace("VALUE", VALUE), encoding="utf-8")
+        run(*command)
+        run(*link)
+        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+
+        source.write_text(DECL + """\
+void main() {
+    COuter? v_value = VALUE;
+    unsafe { NativeResource s_value = new NativeResource(nested_factory(v_value), nested_free); }
+}
+""".replace("VALUE", VALUE), encoding="utf-8")
+        run(*command)
+        run(*link)
+        run(executable, status=1, contains="VO4 invalid Unicode scalar from native function")
+        if events.read_text(encoding="utf-8") != "xc":
+            raise RuntimeError("factory handle leaked after nullable mutable borrow failed")
+        events.unlink()
+
+        source.write_text(DECL + """\
+void main() {
+    unsafe {
+        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
+        nested_borrow_wide();
+    }
+}
+""", encoding="utf-8")
+        run(*command)
+        code = generated.read_text(encoding="utf-8")
+        helper = re.search(r"static uint64_t vo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
+                           code, re.DOTALL)
+        if not helper or helper.group().count(guard) != 1:
+            raise RuntimeError("could not locate borrowed nested uintmax guard")
+        code = code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1)
+        generated.write_text(code, encoding="utf-8")
+        run(*link)
+        run(executable, status=1, contains="VO4 unsupported C integer width for uintmax_t")
+        if events.read_text(encoding="utf-8") != "xc":
+            raise RuntimeError("borrowed wide result did not release its owner")
         events.unlink()
 
         # A C tag with an identical layout is still not the declared nested type.
@@ -242,6 +418,18 @@ void main() {
         run(*command, status=1, contains="C header signature validation failed")
         if generated.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("wrong nested C tag changed generated output")
+        header.write_text(HEADER, encoding="utf-8")
+
+        for invalid in (
+            HEADER.replace("const struct COuter *nested_borrow", "struct COuter *nested_borrow"),
+            HEADER.replace("struct COuter *nested_mutable_borrow", "const struct COuter *nested_mutable_borrow"),
+            HEADER.replace("const struct COuter *nested_borrow", "const struct CBranch *nested_borrow"),
+            HEADER.replace("int nested_optional(struct COuter *, const struct COuter *);",
+                           "int nested_optional(const struct COuter *, const struct COuter *);"),
+            HEADER.replace("struct COuter *nested_factory", "struct CBranch *nested_factory"),
+        ):
+            header.write_text(invalid, encoding="utf-8")
+            run(*command, status=1, contains="C header signature validation failed")
         header.write_text(HEADER, encoding="utf-8")
 
         invalid_sources = (
@@ -259,6 +447,10 @@ void main() {
              "C struct fields cannot be nullable"),
             ('extern "C" struct CLeaf { char4? v_bad as "bad"; } void main() {}',
              "C struct fields cannot be nullable"),
+            (DECL + "void main() { COuter? v_x = null; unsafe { nested_widen(v_x, v_x); } }",
+             "matching non-null local"),
+            (DECL + "void main() { CBranch v_x; unsafe { nested_optional(v_x, v_x); } }",
+             "matching local"),
         )
         for program, diagnostic in invalid_sources:
             source.write_text(program, encoding="utf-8")
@@ -302,6 +494,9 @@ void main() {
             'export "C" int64 run_value() { unsafe { '
             'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
             'nested_invalid_value(); } return 99; } '
+            'export "C" int64 run_borrow() { unsafe { '
+            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'nested_borrow(null, 2); } return 99; } '
             'export "C" int64 count() { unsafe { return releases(); } }')
         (module / "main.vo4").write_text(library_source, encoding="utf-8")
         bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
@@ -318,11 +513,13 @@ def consumer(path):
     destroy = getattr(library, prefix + "context_destroy")
     run = getattr(library, prefix + "run")
     run_value = getattr(library, prefix + "run_value")
+    run_borrow = getattr(library, prefix + "run_borrow")
     count = getattr(library, prefix + "count")
     create.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
     destroy.argtypes = [ctypes.c_void_p]
     run.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
     run_value.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+    run_borrow.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
     count.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
     control, fatal = ctypes.c_void_p(), ctypes.c_void_p()
     if create(ctypes.byref(control)) or create(ctypes.byref(fatal)):
@@ -340,6 +537,15 @@ def consumer(path):
         raise RuntimeError("invalid by-value nested char4 did not report VO4_FATAL")
     if count(control, ctypes.byref(released)) or released.value != 2:
         raise RuntimeError("by-value nested char4 fatal cleanup did not release its owner exactly once")
+    if destroy(fatal) or create(ctypes.byref(fatal)):
+        raise RuntimeError("library fatal context recreation failed")
+    result.value = 123
+    if run_borrow(fatal, ctypes.byref(result)) != 7 or result.value != 123:
+        raise RuntimeError("invalid borrowed struct did not report VO4_FATAL")
+    if run_borrow(fatal, ctypes.byref(result)) != 4 or result.value != 123:
+        raise RuntimeError("borrowed struct fatal context was not poisoned")
+    if count(control, ctypes.byref(released)) or released.value != 3:
+        raise RuntimeError("borrowed struct fatal cleanup did not release its owner exactly once")
     if destroy(fatal) or destroy(control):
         raise RuntimeError("library context destruction failed")
 

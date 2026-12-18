@@ -73,8 +73,65 @@ enum {
     C_CHAR, C_SIGNED_CHAR, C_UNSIGNED_CHAR, C_SHORT, C_UNSIGNED_SHORT, C_UNSIGNED_INT,
     C_LONG_LONG, C_UNSIGNED_LONG_LONG,
     C_INTMAX_T, C_UINTMAX_T,
-    NATIVE_RESOURCE_ARG, NATIVE_CONST_PTR, FIRST_STRUCT
+    NATIVE_RESOURCE_ARG, NATIVE_CONST_PTR, NATIVE_BYTE_ARRAY_ARG, NATIVE_CONST_BYTE_ARRAY_ARG,
+    NATIVE_INT32_ARRAY_ARG, NATIVE_CONST_INT32_ARRAY_ARG,
+    NATIVE_INT64_ARRAY_ARG, NATIVE_CONST_INT64_ARRAY_ARG,
+    NATIVE_INT8_ARRAY_ARG, NATIVE_CONST_INT8_ARRAY_ARG,
+    NATIVE_INT16_ARRAY_ARG, NATIVE_CONST_INT16_ARRAY_ARG,
+    NATIVE_UINT16_ARRAY_ARG, NATIVE_CONST_UINT16_ARRAY_ARG,
+    NATIVE_UINT32_ARRAY_ARG, NATIVE_CONST_UINT32_ARRAY_ARG,
+    NATIVE_UINT64_ARRAY_ARG, NATIVE_CONST_UINT64_ARRAY_ARG,
+    NATIVE_FLOAT64_ARRAY_ARG, NATIVE_CONST_FLOAT64_ARRAY_ARG,
+    NATIVE_FLOAT32_ARRAY_ARG, NATIVE_CONST_FLOAT32_ARRAY_ARG,
+    NATIVE_CHAR4_ARRAY_ARG, NATIVE_CONST_CHAR4_ARRAY_ARG,
+    NATIVE_BOOL_ARRAY_ARG, NATIVE_CONST_BOOL_ARRAY_ARG,
+    NATIVE_C_ARRAY_BASE,
+    FIRST_STRUCT = NATIVE_C_ARRAY_BASE + 2 * (C_UINTMAX_T - C_INT + 1)
 };
+/* Array kinds are paired mutable/const. Alias and bool kinds require staged
+   conversion because their C element types need not match List storage. */
+static inline Type native_array_kind(Type element, int is_const) {
+    Type kind;
+    if (element >= C_INT && element <= C_UINTMAX_T)
+        return NATIVE_C_ARRAY_BASE + 2 * (element - C_INT) + !!is_const;
+    switch (element) {
+    case INTEGER: kind = NATIVE_INT64_ARRAY_ARG; break;
+    case TYPE_INT8: kind = NATIVE_INT8_ARRAY_ARG; break;
+    case TYPE_INT16: kind = NATIVE_INT16_ARRAY_ARG; break;
+    case TYPE_INT32: kind = NATIVE_INT32_ARRAY_ARG; break;
+    case TYPE_UINT8: kind = NATIVE_BYTE_ARRAY_ARG; break;
+    case TYPE_UINT16: kind = NATIVE_UINT16_ARRAY_ARG; break;
+    case TYPE_UINT32: kind = NATIVE_UINT32_ARRAY_ARG; break;
+    case TYPE_UINT64: kind = NATIVE_UINT64_ARRAY_ARG; break;
+    case FLOAT: kind = NATIVE_FLOAT64_ARRAY_ARG; break;
+    case FLOAT32: kind = NATIVE_FLOAT32_ARRAY_ARG; break;
+    case CHAR4: kind = NATIVE_CHAR4_ARRAY_ARG; break;
+    case BOOL: kind = NATIVE_BOOL_ARRAY_ARG; break;
+    default: return INVALID;
+    }
+    return kind + !!is_const;
+}
+static inline Type native_array_element(Type kind) {
+    if (kind < NATIVE_BYTE_ARRAY_ARG || kind >= FIRST_STRUCT)
+        return INVALID;
+    if (kind >= NATIVE_C_ARRAY_BASE)
+        return C_INT + (kind - NATIVE_C_ARRAY_BASE) / 2;
+    switch (NATIVE_BYTE_ARRAY_ARG + ((kind - NATIVE_BYTE_ARRAY_ARG) & ~1)) {
+    case NATIVE_BYTE_ARRAY_ARG: return TYPE_UINT8;
+    case NATIVE_INT32_ARRAY_ARG: return TYPE_INT32;
+    case NATIVE_INT64_ARRAY_ARG: return INTEGER;
+    case NATIVE_INT8_ARRAY_ARG: return TYPE_INT8;
+    case NATIVE_INT16_ARRAY_ARG: return TYPE_INT16;
+    case NATIVE_UINT16_ARRAY_ARG: return TYPE_UINT16;
+    case NATIVE_UINT32_ARRAY_ARG: return TYPE_UINT32;
+    case NATIVE_UINT64_ARRAY_ARG: return TYPE_UINT64;
+    case NATIVE_FLOAT64_ARRAY_ARG: return FLOAT;
+    case NATIVE_FLOAT32_ARRAY_ARG: return FLOAT32;
+    case NATIVE_CHAR4_ARRAY_ARG: return CHAR4;
+    case NATIVE_BOOL_ARRAY_ARG: return BOOL;
+    default: return INVALID;
+    }
+}
 static inline int is_native_pointer(Type type) {
     return type == NATIVE_PTR || type == NATIVE_CONST_PTR;
 }
@@ -191,6 +248,13 @@ typedef struct Binding {
     int static_member;
     int closure_owner;
     int native_pointer;
+    /* Explicitly erased typed C pointer, 1 mutable / 2 const. */
+    int native_erased_pointer;
+    int native_struct_array;
+    int native_nullable;
+    int native_resource_const;
+    Type native_resource_pointee;
+    struct Function *native_resource_release;
     Type native_field_type;
     const char *native_field_name;
     unsigned type_parameter;
@@ -307,6 +371,10 @@ typedef struct Function {
     Type external_result;
     /* 1: borrowed mutable scalar pointer result; 2: borrowed const pointer. */
     int external_borrowed_result;
+    /* Owned scalar or native struct pointers may only be acquired by NativeResource. */
+    int external_owned_result;
+    int external_erased_result;
+    int native_release_thunk;
     int external_called;
     unsigned specialization_id;
     TypeArgument *generic_arguments;

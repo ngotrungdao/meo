@@ -381,7 +381,12 @@ sys.exit(1)
             "#include <stdint.h>\nint64_t native(int64_t);\n"
             "void *native_open(void);\nvoid native_release(void *);\nint64_t native_live(void);\n"
             "int64_t native_releases(void);\nint64_t native_bad_calls(void);\n"
-            "uint32_t native_bad_char4(int64_t);\n",
+            "uint32_t native_bad_char4(int64_t, int *);\n"
+            "struct Leaf { uint32_t ch; const char *text; };\n"
+            "struct Record { struct Leaf leaf; };\n"
+            "struct Record *record_open(void);\n"
+            "struct Record *record_bad(struct Record *, int64_t);\n"
+            "void record_close(struct Record *);\n",
             encoding="utf-8")
         provider = native / "provider.c"
         provider.write_text("#include <stdint.h>\n#include <stdlib.h>\n"
@@ -394,9 +399,18 @@ sys.exit(1)
                             "EXPORT int64_t native_live(void) { return live; }\n"
                             "EXPORT int64_t native_releases(void) { return releases; }\n"
                             "EXPORT int64_t native_bad_calls(void) { return bad_calls; }\n"
-                            "EXPORT uint32_t native_bad_char4(int64_t x) "
-                            "{ if (live != 1) abort(); ++bad_calls; "
+                            "EXPORT uint32_t native_bad_char4(int64_t x, int *a) "
+                            "{ if (live != 1 || !a || a[0] != 3) abort(); a[0] = 4; ++bad_calls; "
                             "return x ? UINT32_C(0x110000) : UINT32_C(0xd800); }\n"
+                            "struct Leaf { uint32_t ch; const char *text; };\n"
+                            "struct Record { struct Leaf leaf; };\n"
+                            "EXPORT struct Record *record_open(void) { "
+                            "struct Record *p = malloc(sizeof(*p)); if (!p) abort(); "
+                            "p->leaf.ch = 65; p->leaf.text = (const char *)(uintptr_t)1; ++live; return p; }\n"
+                            "EXPORT void record_close(struct Record *p) { native_release(p); }\n"
+                            "EXPORT struct Record *record_bad(struct Record *p, int64_t kind) { "
+                            "struct Record *result = record_open(); ++bad_calls; "
+                            "p->leaf.ch = kind ? UINT32_C(0x110000) : UINT32_C(0xd800); return result; }\n"
                             "EXPORT int vo4_p7_exports_not_a_wrapper(void) { return 7; }\n",
                             encoding="utf-8")
         obj, archive = native / "provider.o", native / "provider.a"
@@ -415,7 +429,12 @@ sys.exit(1)
                           'extern "C" int64 native_live(); '
                           'extern "C" int64 native_releases(); '
                           'extern "C" int64 native_bad_calls(); '
-                          'extern "C" char4 native_bad_char4(int64 v_kind); '
+                          'extern "C" char4 native_bad_char4(int64 v_kind, c_inout c_int[] v_a); '
+                          'extern "C" struct Leaf { char4 v_ch as "ch"; cstring v_text as "text"; } '
+                          'extern "C" struct Record { Leaf v_leaf as "leaf"; } '
+                          'extern "C" c_owned Record record_open(); '
+                          'extern "C" c_owned Record record_bad(c_inout Record v_p, int64 v_kind); '
+                          'extern "C" void record_close(c_inout Record v_p); '
                           'export "C" int64 value() { unsafe { '
                           'NativeResource s_resource = new NativeResource(native_open(), native_release); '
                           'return native(41); } } '
@@ -427,7 +446,12 @@ sys.exit(1)
                           'export "C" int64 bad_calls() { unsafe { return native_bad_calls(); } } '
                           'export "C" char4 bad_char4(int64 v_kind) { unsafe { '
                           'NativeResource s_resource = new NativeResource(native_open(), native_release); '
-                          'return native_bad_char4(v_kind); } }',
+                          'List<int64> s_data = new List<int64>(); s_data.add(3); '
+                          'return native_bad_char4(v_kind, s_data); } } '
+                          'export "C" int64 bad_record(int64 v_kind) { unsafe { '
+                          'NativeResource s_p = new NativeResource(record_open(), record_close); '
+                          'NativeResource s_new = new NativeResource(record_bad(s_p, v_kind), record_close); '
+                          'return 99; } }',
                           encoding="utf-8")
         consumer = root / "native-consumer.c"
         consumer.write_text('#include "exports.h"\n'
@@ -454,6 +478,17 @@ sys.exit(1)
                             'vo4_p7_exports_live(c, &value) || value != 0 || '
                             'vo4_p7_exports_bad_calls(c, &value) || value != i + 1 || '
                             'vo4_p7_exports_releases(c, &after) || after != before + 1) return 5; } '
+                            'for (int i = 0; i < 2; ++i) { '
+                            'vo4_context *bad = 0; int64_t before = 0, after = 0, result = 123; '
+                            'if (vo4_p7_exports_releases(c, &before) || '
+                            'vo4_p7_exports_context_create(&bad) || '
+                            'vo4_p7_exports_bad_record(bad, i, &result) != VO4_FATAL || result != 123 || '
+                            'vo4_p7_exports_live(c, &value) || value != 0 || '
+                            'vo4_p7_exports_releases(c, &after) || after != before + 2 || '
+                            'vo4_p7_exports_bad_calls(c, &value) || value != i + 3) return 6; '
+                            'if (vo4_p7_exports_bad_record(bad, i, &result) != VO4_FAILED || result != 123 || '
+                            'vo4_p7_exports_context_destroy(bad) != VO4_OK || '
+                            'vo4_p7_exports_releases(c, &after) || after != before + 2) return 7; } '
                             'return vo4_p7_exports_context_destroy(c) != VO4_OK; }\n',
                             encoding="utf-8")
         manifest = first / "vo4.toml"
@@ -467,7 +502,7 @@ sys.exit(1)
             if exports != {"vo4_p7_exports_" + name for name in
                 ("abi_version", "context_create", "context_destroy", "last_error",
                  "last_error_message", "buffer_release", "value", "fail", "live", "releases",
-                 "bad_calls", "bad_char4")}:
+                 "bad_calls", "bad_char4", "bad_record")}:
                 raise RuntimeError(f"Native provider leaked exports from a standalone library: {exports}")
             if windows:
                 consumer_dir = root / ("native-consumer-" + provider_path.suffix[1:])
@@ -603,6 +638,9 @@ sys.exit(1)
         if run([linked]).stdout.strip() != "42":
             raise RuntimeError("C library example returned an incorrect result")
         print("PASS standalone library bundles, consumers, symbol isolation and failure preservation", flush=True)
+    subprocess.run([sys.executable, "-B", str(FIXTURES / "library_stage_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(backend)],
+                   check=True, timeout=300)
 
 
 if __name__ == "__main__":

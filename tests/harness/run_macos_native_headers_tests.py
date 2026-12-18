@@ -1933,13 +1933,20 @@ void main() {
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_struct_nested_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
-    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_scalar_pointer_tests.py"),
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_typed_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    # Match the larger timeout used for the scalar/pointer matrix on Linux.
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_scalar_pointer_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=1200)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_resource_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_borrowed_string_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_buffer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
 

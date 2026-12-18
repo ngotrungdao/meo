@@ -114,10 +114,15 @@ void validate_specialization_types(void) {
 static int same_external_signature(Function *left, Function *right) {
     Binding *a = left->parameters, *b = right->parameters;
     if (left->external_result != right->external_result ||
-        left->external_borrowed_result != right->external_borrowed_result)
+        left->external_borrowed_result != right->external_borrowed_result ||
+        left->external_owned_result != right->external_owned_result ||
+        left->external_erased_result != right->external_erased_result)
         return 0;
     for (; a && b; a = a->next, b = b->next)
-        if (a->type != b->type || a->native_pointer != b->native_pointer)
+        if (a->type != b->type || a->native_pointer != b->native_pointer ||
+            a->native_erased_pointer != b->native_erased_pointer ||
+            a->native_struct_array != b->native_struct_array ||
+            a->native_nullable != b->native_nullable)
             return 0;
     return !a && !b;
 }
@@ -163,7 +168,7 @@ void validate_functions(int require_main) {
             if (result_struct && !result_struct->native_struct)
                 fail("external struct result requires a C struct type");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-                if (parameter->native_pointer) {
+                if (parameter->native_pointer || parameter->native_erased_pointer) {
                     StructType *structure = struct_for_type(parameter->type);
                     if (structure && !structure->native_struct)
                         fail("C pointer parameter '%s' requires a C struct type", parameter->name);

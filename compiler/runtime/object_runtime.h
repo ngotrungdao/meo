@@ -563,6 +563,7 @@ static const char vo4_object_runtime[] =
     "                       .drop_value = drop, .visit_value = visit};\n"
     "    vo_owners = owner;\n"
     "}\n\n"
+    "static void vo_native_array_drop(void *slot) { free(*(void **)slot); }\n\n"
     "static void vo_track_owner(VoOwner *owner, VoObject *object) {\n"
     "    *owner = (VoOwner){.previous = vo_owners, .object = object};\n"
     "    vo_owners = owner;\n"

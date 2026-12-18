@@ -12,7 +12,13 @@ static const char *const c_types[] = {
     "VoWeakControl *", "VoObject *", "void *", "const char *", "void *", "const void *",
     "int", "size_t", "long", "unsigned long", "ptrdiff_t", "intptr_t", "uintptr_t",
     "char", "signed char", "unsigned char", "short", "unsigned short", "unsigned int",
-    "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *", "const void *"
+    "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *", "const void *",
+    "uint8_t *", "const uint8_t *", "int32_t *", "const int32_t *",
+    "int64_t *", "const int64_t *", "int8_t *", "const int8_t *",
+    "int16_t *", "const int16_t *", "uint16_t *", "const uint16_t *",
+    "uint32_t *", "const uint32_t *", "uint64_t *", "const uint64_t *",
+    "double *", "const double *", "float *", "const float *",
+    "uint32_t *", "const uint32_t *", "_Bool *", "const _Bool *"
 };
 
 static uint32_t character_literal_value(const char *text) {
@@ -118,6 +124,9 @@ const char *emit_c_native_field_write(Type type, const char *code, int signed_va
 }
 
 const char *emit_c_type(Type type) {
+    if (type >= NATIVE_C_ARRAY_BASE && type < FIRST_STRUCT)
+        return emit_c_format("%s%s *", (type - NATIVE_C_ARRAY_BASE) % 2 ? "const " : "",
+                             emit_c_type(native_array_element(type)));
     if (type <= -FIRST_STRUCT && has_nullable_storage(type)) {
         StructType *structure = struct_for_type(-type);
         if (structure->exception_type || structure->callable_type)

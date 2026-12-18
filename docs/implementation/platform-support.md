@@ -328,6 +328,12 @@ factories, post-call invalid-`char4` rejection, allocation failures, fatal
 cleanup/resource release, output preservation and poisoned library contexts.
 This verifies the focused `c_in`/`c_inout` scalar subset, not the complete C ABI.
 
+The follow-up widening of matching non-null locals to nullable scalar pointer
+parameters was checked separately on Windows with the updated scalar pointer
+fixture. It covers both parameter orders, mixed const/mutable borrows, shared
+identity, staged aliases and bool, validation and cleanup. This follow-up has
+not yet been verified on Linux or macOS.
+
 On 2026-12-17, fresh builds passed all five focused fixtures on each host:
 `native_scalar_pointer_tests.py`, `native_integer_tests.py`,
 `external_declaration_tests.py` (57 cases plus module checks),
@@ -391,9 +397,18 @@ optional `--lld` checks. macOS static archive linking remains unsupported.
 
 No full platform suite was run for this verification. Windows, Linux, and
 macOS support remains experimental and these focused checks are not ABI
-certification. The implemented borrow contract, unsupported nullable and
-general pointer forms, and native non-retention obligations are documented in
-the [scalar pointer syntax section](../design/syntax.md#scoped-pointers-to-scalar-values).
+certification. Nullable scalar `c_in`/`c_inout` parameters are implemented
+and tested on those three hosts. Typed array parameters also borrow strong
+lists of fixed-width integers, floats, and `char4`; `uint8[]` also accepts
+`NativeBuffer`. General arbitrary pointer forms remain unsupported. The array
+borrow contract and native non-retention obligations are documented in the
+[array pointer syntax section](../design/syntax.md#typed-byte-array-pointers).
+
+Fresh compiler builds on Windows x64, WSL Linux x86-64, and Apple Silicon
+macOS passed `native_buffer_tests.py` and `native_struct_char4_tests.py`.
+The latter includes mutable `char4[]` validation, aliasing, empty lists,
+factory ownership, allocation failures, and library fatal-context checks.
+These focused runs do not establish ABI certification or leak freedom.
 
 ## Pico 2 RP2350 feasibility experiments
 

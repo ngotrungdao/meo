@@ -1,17 +1,45 @@
 #include "emit_c_lowering.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
+#include "emit_c_values.h"
 
 struct NativeBorrow {
     Binding *local;
     Type type;
     const char *temporary;
     int mutable;
+    int nullable;
+    int array;
     NativeBorrow *next;
 };
 
 static int staged_borrow(Type type) {
     return type == BOOL || (type >= C_INT && type <= C_UINTMAX_T);
+}
+
+/* Only detect an owned result aliasing an owner borrowed by this call. This
+   does not establish ownership of arbitrary C pointers. Argument lowering has
+   already checked these owners after evaluating all arguments; synchronous C
+   borrows cannot change the Vo4 owner slots. Do not register or release an
+   alias: fatal cleanup must leave its release to the existing owner. */
+void emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *argument, Function *function,
+                                        const char *result) {
+    unsigned count = parameter_count(function);
+    CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    for (unsigned order = 0; order < count; ++order) {
+        Binding *parameter = bound[order].parameter;
+        Expression *input = bound[order].input;
+        if ((!parameter->native_pointer || parameter->native_struct_array) && parameter->type != NATIVE_RESOURCE_ARG)
+            continue;
+        Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+        if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+            continue;
+        fprintf(ctx->output,
+                "    if (%s && %s == %s->handle) {\n"
+                "        fputs(\"VO4 native factory result aliases a borrowed NativeResource handle\\n\", stderr);\n"
+                "        vo_cleanup_and_exit();\n"
+                "    }\n", result, result, emit_c_name("vo_v_", local->name));
+    }
 }
 
 void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, const char *value) {
@@ -36,16 +64,66 @@ void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, con
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,
                                     NativeBorrow *borrows) {
     for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next)
-        if (borrow->mutable) {
+        if (!borrow->array && borrow->mutable) {
             const char *local = emit_c_name("vo_v_", borrow->local->name);
+            StructType *structure = struct_for_type(borrow->type);
+            if (structure) {
+                fprintf(ctx->output, "    if (%s_present) {\n", borrow->temporary);
+                emit_c_validate_native_struct(ctx, structure, borrow->temporary);
+                fprintf(ctx->output, "        if (%s.present) %s.value = %s;\n    }\n",
+                        local, local, borrow->temporary);
+                continue;
+            }
             const char *value = borrow->type == BOOL ? emit_c_format("!!%s", borrow->temporary) :
-                                emit_c_native_field_read(borrow->type, borrow->temporary);
-            fprintf(ctx->output, "    %s = %s;\n", local, value);
+                                borrow->type == CHAR4 ? emit_c_format("vo_native_char4_result(%s)", borrow->temporary) :
+                                staged_borrow(borrow->type) ? emit_c_native_field_read(borrow->type, borrow->temporary) :
+                                borrow->temporary;
+            if (borrow->nullable)
+                fprintf(ctx->output, "    if (%s.present) %s.value = %s;\n", local, local, value);
+            else
+                fprintf(ctx->output, "    %s = %s;\n", local, value);
+        }
+    for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next) {
+        StructType *structure = borrow->array ? struct_for_type(borrow->type) : NULL;
+        if (!structure || !borrow->mutable)
+            continue;
+        const char *list = emit_c_name("vo_v_", borrow->local->name);
+        int id = ++ctx->temporary_id;
+        fprintf(ctx->output, "    for (size_t vo_struct_index_%d = 0; vo_struct_index_%d < %s->count; ++vo_struct_index_%d) {\n",
+                id, id, list, id);
+        emit_c_validate_native_struct(ctx, structure,
+            emit_c_format("((%s *)(void *)%s->storage)[vo_struct_index_%d]",
+                          emit_c_type(borrow->type), list, id));
+        fputs("    }\n", ctx->output);
+    }
+    /* Check every staged result before committing any staged list. */
+    for (int commit = 0; commit != 2; ++commit)
+        for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next) {
+            if (!borrow->array || !staged_borrow(borrow->type))
+                continue;
+            const char *list = emit_c_name("vo_v_", borrow->local->name);
+            const char *mutable = borrow->mutable ? "1" : "0";
+            for (NativeBorrow *other = borrows; other; other = other->next)
+                if (other != borrow && other->array && other->type == borrow->type && other->mutable)
+                    mutable = emit_c_format("(%s || %s == %s)", mutable, list,
+                                            emit_c_name("vo_v_", other->local->name));
+            const char *item = emit_c_format("%s[vo_array_i]", borrow->temporary);
+            const char *value = borrow->type == BOOL ? emit_c_format("!!%s", item) :
+                                emit_c_native_field_read(borrow->type, item);
+            const char *stored = borrow->type == BOOL ? "uint8_t" :
+                                 emit_c_native_field_unsigned(borrow->type) ? "uint64_t" : "int64_t";
+            fprintf(ctx->output, "    if (%s_leader && %s) for (size_t vo_array_i = 0; vo_array_i < %s->count; ++vo_array_i) ",
+                    borrow->temporary, mutable, list);
+            if (commit)
+                fprintf(ctx->output, "((%s *)(void *)%s->storage)[vo_array_i] = %s;\n", stored, list, value);
+            else
+                fprintf(ctx->output, "(void)(%s);\n", value);
         }
     int needs_validation = 0;
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-        if (parameter->native_pointer == 2 &&
-            (parameter->type == CHAR4 || struct_for_type(parameter->type))) {
+        if (parameter->type == NATIVE_CHAR4_ARRAY_ARG ||
+            (!parameter->native_struct_array && parameter->native_pointer == 2 &&
+             (parameter->type == CHAR4 || struct_for_type(parameter->type)))) {
             needs_validation = 1;
             break;
         }
@@ -55,9 +133,35 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
     for (unsigned order = 0; order < count; ++order) {
         Binding *parameter = bound[order].parameter;
-        if (parameter->native_pointer != 2)
+        if (parameter->type == NATIVE_CHAR4_ARRAY_ARG) {
+            if (emit_c_is_null(bound[order].input))
+                continue;
+            const char *list = emit_c_name("vo_v_", bound[order].input->token.text);
+            int id = ++ctx->temporary_id;
+            fprintf(ctx->output,
+                    "    for (size_t vo_char4_index_%d = 0; vo_char4_index_%d < %s->count; ++vo_char4_index_%d)\n"
+                    "        (void)vo_native_char4_result(((uint32_t *)(void *)%s->storage)[vo_char4_index_%d]);\n",
+                    id, id, list, id, list, id);
+            continue;
+        }
+        if (parameter->native_struct_array || parameter->native_pointer != 2 || emit_c_is_null(bound[order].input))
             continue;
         StructType *structure = struct_for_type(parameter->type);
+        Binding *binding = find_local(bound[order].input->token.text);
+        if (binding && binding->type == OBJECT && binding->list_type == LIST_NATIVE_RESOURCE) {
+            if (parameter->type == CHAR4)
+                fprintf(ctx->output, "    (void)vo_native_char4_result(*(uint32_t *)vo_native_resource_borrow(%s));\n",
+                        emit_c_name("vo_v_", binding->name));
+            else if (structure)
+                emit_c_validate_native_struct(ctx, structure,
+                    emit_c_format("(*(const struct %s *)vo_native_resource_borrow(%s))",
+                                  structure->name.text, emit_c_name("vo_v_", binding->name)));
+            continue;
+        }
+        /* Nullable scalar locals were staged and validated during copyback. */
+        if (parameter->native_nullable && binding &&
+            binding->type == nullable_type(parameter->type))
+            continue;
         const char *local = emit_c_name("vo_v_", bound[order].input->token.text);
         if (parameter->type == CHAR4)
             fprintf(ctx->output, "    (void)vo_native_char4_result(%s);\n", local);
@@ -71,26 +175,98 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     unsigned count = parameter_count(function);
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
     const char **values = allocate(count * sizeof(*values));
+    Binding **resources = allocate(count * sizeof(*resources));
+    for (unsigned index = 0; index < count; ++index)
+        resources[index] = NULL;
     for (unsigned order = 0; order < count; order++) {
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
         Value value;
+        if (parameter->native_erased_pointer) {
+            /* The declaration supplies the C type; erasure means the unsafe
+               caller must guarantee the exact pointee type, constness,
+               alignment, bounds and provider lifetime. Native callees must
+               not retain or free the argument, and Vo4 must not free it.
+               Never use call-scoped staging as an escaping result. No
+               ownership or cleanup is implied. */
+            Type erased = parameter->native_erased_pointer == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
+            if (erased == NATIVE_CONST_PTR && hint(input) == NATIVE_PTR)
+                erased = NATIVE_PTR;
+            value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, input, erased));
+            values[bound[order].index] = value.code;
+            continue;
+        }
+        if ((native_array_element(parameter->type) || parameter->native_struct_array) && parameter->native_nullable &&
+            emit_c_is_null(input)) {
+            values[bound[order].index] = "NULL";
+            continue;
+        }
+        if (parameter->native_struct_array) {
+            Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!list || list->type != OBJECT || list->list_type != value_list_type(parameter->type))
+                fail("C %s array argument requires a strong List<%s> local",
+                     type_name(parameter->type), type_name(parameter->type));
+            NativeBorrow *borrow = *borrows;
+            while (borrow && (!borrow->array || borrow->local != list))
+                borrow = borrow->next;
+            if (!borrow) {
+                borrow = allocate(sizeof(*borrow));
+                borrow->local = list;
+                borrow->type = parameter->type;
+                borrow->array = 1;
+                borrow->next = *borrows;
+                *borrows = borrow;
+            }
+            if (parameter->native_pointer == 2)
+                borrow->mutable = 1;
+            /* Evaluate storage at the call, after all argument side effects.
+               List slots are populated from actual header-backed struct values;
+               malloc and bytewise moves preserve their alignment and effective type.
+               As for scalar arrays, the caller supplies the correct length; C
+               must not retain, free, or structurally mutate this storage. */
+            values[bound[order].index] =
+                emit_c_format("(%s *)(void *)%s->storage", emit_c_type(parameter->type),
+                              emit_c_name("vo_v_", list->name));
+            continue;
+        }
         if (parameter->native_pointer) {
+            if (parameter->native_nullable && emit_c_is_null(input)) {
+                values[bound[order].index] = "NULL";
+                continue;
+            }
             Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (local && local->type == OBJECT && local->list_type == LIST_NATIVE_RESOURCE) {
+                if (function == local->native_resource_release)
+                    fail("NativeResource release function cannot borrow its owned resource");
+                if (local->native_resource_pointee != parameter->type)
+                    fail("NativeResource C pointer argument requires an identical native pointee type");
+                if (local->native_resource_const && parameter->native_pointer == 2)
+                    fail("const NativeResource cannot be passed to mutable C pointer");
+                resources[bound[order].index] = local;
+                values[bound[order].index] = emit_c_format("vo_native_resource_arg_%d", ++ctx->temporary_id);
+                continue;
+            }
             Type expected = parameter->type >= C_INT && parameter->type <= C_UINTMAX_T ?
                             (emit_c_native_field_unsigned(parameter->type) ? TYPE_UINT64 : INTEGER) :
                             parameter->type;
-            if (!local || local->type != expected || local->exception_value ||
+            int nullable_local = local && parameter->native_nullable &&
+                                 local->type == nullable_type(expected);
+            if (!local || (local->type != expected && !nullable_local) || local->exception_value ||
                 equal(local->name, "this"))
-                fail("C pointer argument requires a matching non-null local");
+                fail(parameter->native_nullable ?
+                     "nullable C pointer argument requires null or a matching local" :
+                     "C pointer argument requires a matching non-null local");
             for (unsigned previous = 0; previous < order; ++previous) {
                 Binding *other = bound[previous].parameter;
                 Expression *other_input = bound[previous].input;
                 if (other->native_pointer && other_input->kind == VARIABLE &&
-                    find_local(other_input->token.text) == local && other->type != parameter->type)
+                    find_local(other_input->token.text) == local &&
+                    other->type != parameter->type)
                     fail("C pointer arguments borrowing the same local require identical native pointee types");
             }
-            if (staged_borrow(parameter->type)) {
+            /* Nullable values always use call-scoped storage: C cannot
+               alter the presence bit, and invalid char4 never enters Vo4. */
+            if (nullable_local || staged_borrow(parameter->type)) {
                 NativeBorrow *borrow = *borrows;
                 while (borrow && borrow->local != local)
                     borrow = borrow->next;
@@ -98,15 +274,64 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                     borrow = allocate(sizeof(*borrow));
                     borrow->local = local;
                     borrow->type = parameter->type;
+                    borrow->nullable = nullable_local;
                     borrow->temporary = emit_c_format("vo_native_borrow_%d", ++ctx->temporary_id);
                     borrow->next = *borrows;
                     *borrows = borrow;
                 }
                 if (parameter->native_pointer == 2)
                     borrow->mutable = 1;
-                values[bound[order].index] = emit_c_format("&%s", borrow->temporary);
+                values[bound[order].index] = nullable_local ?
+                    emit_c_format(struct_for_type(parameter->type) ?
+                                  "(%s_present ? &%s : NULL)" : "(%s.present ? &%s : NULL)",
+                                  struct_for_type(parameter->type) ? borrow->temporary : emit_c_name("vo_v_", local->name),
+                                  borrow->temporary) :
+                    emit_c_format("&%s", borrow->temporary);
             } else
                 values[bound[order].index] = emit_c_format("&%s", emit_c_name("vo_v_", local->name));
+            continue;
+        } else if (native_array_element(parameter->type) &&
+                   !(native_array_element(parameter->type) == TYPE_UINT8 &&
+                     input->kind == VARIABLE && find_local(input->token.text) &&
+                     find_local(input->token.text)->list_type == LIST_NATIVE_BUFFER)) {
+            Type element = native_array_element(parameter->type);
+            Type stored = element >= C_INT && element <= C_UINTMAX_T ?
+                          (emit_c_native_field_unsigned(element) ? TYPE_UINT64 : INTEGER) : element;
+            Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!list || list->type != OBJECT || list->list_type != value_list_type(stored)) {
+                if (element == TYPE_UINT8)
+                    fail("C uint8 array argument requires a strong NativeBuffer local or strong List<uint8> local");
+                fail("C %s array argument requires a strong List<%s> local", type_name(element), type_name(stored));
+            }
+            NativeBorrow *borrow = *borrows;
+            while (borrow && (!borrow->array || borrow->local != list))
+                borrow = borrow->next;
+            if (borrow && borrow->type != element)
+                fail("C array arguments borrowing the same list require identical native element types");
+            if (!borrow) {
+                borrow = allocate(sizeof(*borrow));
+                borrow->local = list;
+                borrow->type = element;
+                borrow->array = 1;
+                borrow->temporary = emit_c_format("vo_native_array_%d", ++ctx->temporary_id);
+                borrow->next = *borrows;
+                *borrows = borrow;
+            }
+            if ((parameter->type - NATIVE_BYTE_ARRAY_ARG) % 2 == 0)
+                borrow->mutable = 1;
+            /* Caller must supply the bounds separately; no size is inferred
+               or checked. Native code must not retain, return, or free this
+               pointer, write through a const pointer, exceed count, or
+               structurally mutate the list (including via a callback) before
+               the call returns. Compatible parameters may alias. Empty lists
+               supply a non-NULL pointer; no elements may be accessed.
+               Storage is obtained only at the call, after all argument evaluation.
+               For directly borrowed types, malloc provides alignment; each live slot is
+               populated by memcpy from an exact element-type temporary, and
+               growth/moves copy live slots with that effective type. In particular,
+               char4 list slots use emit_c_type(CHAR4), i.e. uint32_t. */
+            values[bound[order].index] = staged_borrow(element) ? borrow->temporary :
+                emit_c_format("(%s *)(void *)%s->storage", emit_c_type(element), emit_c_name("vo_v_", list->name));
             continue;
         } else if (parameter->type == CSTRING) {
             Value source = emit_c_lowering_expect(ctx, input, TEXT);
@@ -114,10 +339,13 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             values[bound[order].index] = emit_c_format("%s.bytes", copy.code);
             continue;
         } else if ((parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER) ||
-                   parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG) {
+                   parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG ||
+                   parameter->type == NATIVE_BYTE_ARRAY_ARG || parameter->type == NATIVE_CONST_BYTE_ARRAY_ARG) {
             Binding *buffer = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
                 fail("%s argument requires a strong NativeBuffer local", type_name(parameter->type));
+            /* Dereference only at the eventual call, after all argument evaluation:
+               a later argument may resize this same buffer. */
             values[bound[order].index] = parameter->type == OBJECT ?
                 emit_c_name("vo_v_", buffer->name) :
                 emit_c_format("%s->bytes", emit_c_name("vo_v_", buffer->name));
@@ -126,8 +354,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             Binding *resource = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             if (!resource || resource->type != OBJECT || resource->list_type != LIST_NATIVE_RESOURCE)
                 fail("nativeresource argument requires a strong NativeResource local");
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_native_resource_borrow(%s)", emit_c_name("vo_v_", resource->name)),
-                                      NATIVE_PTR});
+            if (resource->native_resource_const)
+                fail("const NativeResource cannot be passed as mutable nativeresource");
+            resources[bound[order].index] = resource;
+            values[bound[order].index] = emit_c_format("vo_native_resource_arg_%d", ++ctx->temporary_id);
+            continue;
         } else if (parameter->type == C_INT) {
             Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, input, INTEGER));
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_native_int_arg(%s)", source.code), C_INT});
@@ -189,15 +420,102 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         }
         values[bound[order].index] = value.code;
     }
+    /* Stage only after every argument has been evaluated: later arguments
+       may call native code which mutates one of these same locals. */
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
+        if (borrow->array)
+            continue;
         const char *local = emit_c_name("vo_v_", borrow->local->name);
-        const char *value = borrow->type == BOOL ? emit_c_format("!!%s", local) :
-                            borrow->type == C_INT ? emit_c_format("vo_native_int_arg(%s)", local) :
-                            emit_c_native_field_write(borrow->type, local, 0);
+        if (borrow->nullable && struct_for_type(borrow->type)) {
+            fprintf(ctx->output, "    int %s_present = %s.present;\n"
+                                 "    %s %s = {0};\n"
+                                 "    if (%s_present) %s = %s.value;\n",
+                    borrow->temporary, local, emit_c_type(borrow->type), borrow->temporary,
+                    borrow->temporary, borrow->temporary, local);
+            continue;
+        }
+        const char *source = borrow->nullable ? emit_c_format("%s.value", local) : local;
+        const char *value = borrow->type == BOOL ? emit_c_format("!!%s", source) :
+                            borrow->type == C_INT ? emit_c_format("vo_native_int_arg(%s)", source) :
+                            staged_borrow(borrow->type) ? emit_c_native_field_write(borrow->type, source, 0) : source;
+        if (borrow->nullable)
+            value = emit_c_format("(%s.present ? %s : 0)", local, value);
         fprintf(ctx->output, "    %s %s = %s;\n",
                 borrow->type == BOOL ? "_Bool" : emit_c_type(borrow->type),
                 borrow->temporary, value);
     }
+    /* Detect incompatible representations even if two distinct bindings
+       happen to denote the same list at runtime. */
+    for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next)
+        if (borrow->array)
+            for (NativeBorrow *other = *borrows; other != borrow; other = other->next)
+                if (other->array && other->type != borrow->type)
+                    fprintf(ctx->output, "    if ((void *)%s == (void *)%s) { fputs(\"VO4 incompatible native array aliases\\n\", stderr); vo_cleanup_and_exit(); }\n",
+                            emit_c_name("vo_v_", borrow->local->name), emit_c_name("vo_v_", other->local->name));
+    /* Reserve only after all argument side effects, and before obtaining any
+       direct storage pointer. This does not change count or iterator versions.
+       Distinct bindings to the same list naturally share the resulting storage. */
+    for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next)
+        if (borrow->array && !staged_borrow(borrow->type))
+            fprintf(ctx->output, "    vo_require_list(vo_list_reserve(%s, 1));\n",
+                    emit_c_name("vo_v_", borrow->local->name));
+    for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
+        if (!borrow->array || !staged_borrow(borrow->type))
+            continue;
+        const char *list = emit_c_name("vo_v_", borrow->local->name);
+        const char *native = borrow->type == BOOL ? "_Bool" : emit_c_type(borrow->type);
+        const char *stored = borrow->type == BOOL ? "uint8_t" :
+                             emit_c_native_field_unsigned(borrow->type) ? "uint64_t" : "int64_t";
+        const char *source = emit_c_format("((%s *)(void *)%s->storage)[vo_array_i]", stored, list);
+        const char *value = borrow->type == BOOL ? emit_c_format("!!(%s)", source) :
+                            borrow->type == C_INT ? emit_c_format("vo_native_int_arg(%s)", source) :
+                            emit_c_native_field_write(borrow->type, source, 0);
+        fprintf(ctx->output, "    void *%s_owned = NULL; VoOwner %s_owner;\n"
+                "    vo_track_value(&%s_owner, &%s_owned, vo_native_array_drop, NULL);\n"
+                "    %s *%s = NULL; int %s_leader = 1;\n",
+                borrow->temporary, borrow->temporary, borrow->temporary, borrow->temporary,
+                native, borrow->temporary, borrow->temporary);
+        for (NativeBorrow *other = *borrows; other != borrow; other = other->next)
+            if (other->array && other->type == borrow->type)
+                fprintf(ctx->output, "    if (%s == %s) { %s = %s; %s_leader = 0; }\n",
+                        list, emit_c_name("vo_v_", other->local->name), borrow->temporary,
+                        other->temporary, borrow->temporary);
+        fprintf(ctx->output,
+                "    if (%s_leader) {\n"
+                "        if (%s->count > SIZE_MAX / sizeof(*%s)) { fputs(\"VO4 native array allocation failed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+                "        %s_owned = malloc((%s->count ? %s->count : 1) * sizeof(*%s));\n"
+                "        if (!%s_owned) { fputs(\"VO4 native array allocation failed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+                "        %s = %s_owned;\n"
+                "        for (size_t vo_array_i = 0; vo_array_i < %s->count; ++vo_array_i) %s[vo_array_i] = %s;\n"
+                "    }\n", borrow->temporary, list, borrow->temporary,
+                borrow->temporary, list, list, borrow->temporary, borrow->temporary,
+                borrow->temporary, borrow->temporary, list, borrow->temporary, value);
+    }
+    /* Check every resource after all argument evaluation, not when its
+       argument is encountered: a later expression may close it. */
+    for (unsigned index = 0; index < count; ++index)
+        if (resources[index]) {
+            fprintf(ctx->output, "    void *%s = vo_native_resource_borrow(%s);\n",
+                    values[index], emit_c_name("vo_v_", resources[index]->name));
+            if (resources[index]->native_resource_pointee == CHAR4 &&
+                function->parameters) {
+                /* Typed char4 inputs must be valid just as Vo4 locals are.
+                   Void-resource borrows make no pointee guarantee. */
+                Binding *parameter = function->parameters;
+                for (unsigned i = 0; i < index; ++i)
+                    parameter = parameter->next;
+                if (parameter->native_pointer)
+                    fprintf(ctx->output, "    (void)vo_native_char4_result(*(const uint32_t *)%s);\n",
+                            values[index]);
+            }
+            StructType *structure = struct_for_type(resources[index]->native_resource_pointee);
+            Binding *parameter = function->parameters;
+            for (unsigned i = 0; i < index; ++i)
+                parameter = parameter->next;
+            if (structure && parameter->native_pointer)
+                emit_c_validate_native_struct(ctx, structure,
+                    emit_c_format("(*(const struct %s *)%s)", structure->name.text, values[index]));
+        }
     for (unsigned index = 0; index < count; index++)
         arguments = emit_c_format("%s%s%s", arguments, *arguments ? ", " : "", values[index]);
     return arguments;

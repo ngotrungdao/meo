@@ -55,11 +55,11 @@
                       "Source":  "void f(NativeBuffer w_buffer) {} void main() {}"
                   },
                   {
-                      "Error":  "external result type must be",
+                      "Error":  "expected an identifier",
                       "Source":  "extern \"C\" nativebuffer native_fill(); void main() {}"
                   },
                   {
-                      "Error":  "external result type must be",
+                      "Error":  "expected 'c_borrow'",
                       "Source":  "extern \"C\" const nativebuffer native_fill(); void main() {}"
                   },
                   {

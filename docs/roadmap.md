@@ -35,12 +35,20 @@ Status labels describe the current compiler implementation, not the completeness
    nullable C pointers immediately into nullable Vo4 scalars, including
    `int64?`/`uint64?` for the aliases; the pointer does not escape or transfer
    ownership. The copy precedes copyback and temporary cleanup; see the
-   [contract](design/syntax.md#borrowed-scalar-results). Nullable scalar arguments,
-   arrays, other typed pointer returns, and general typed pointers remain unsupported.
+   [contract](design/syntax.md#borrowed-scalar-results). Nullable scalar
+   `c_in`/`c_inout` arguments are implemented: `null` passes `NULL`, nullable
+   locals use call-scoped staging, and copyback does not change presence.
+   Typed array parameters borrow strong lists of fixed-width integers, floats,
+   or `char4` directly; `uint8[]` also accepts `NativeBuffer`. Lengths are
+   passed separately, and mutable `char4[]` elements are validated after the
+   call; see the
+   [typed byte-array pointer contract](design/syntax.md#typed-byte-array-pointers).
+   General arbitrary typed pointers remain unsupported.
    Borrowed `cstring`/C `const char *` returns map to nullable `NativeConstPtr`;
    `copyUtf8Z` inside `unsafe` makes an explicitly bounded independent string
    copy. Const pointers cannot feed mutable C `void *` parameters.
-   Owned `char *` returns and automatic conversion remain unsupported.
+   A `c_owned c_char` result can be held in a `NativeResource` with a matching
+   release; automatic string conversion remains unsupported.
    Mutable borrowed `char4` is checked after the call, with application fatal cleanup
    or library `VO4_FATAL` and context poisoning. Library exports support those
    fixed-width integers, `char4`, and `bool` as C `_Bool` (`vo4_bool` in the

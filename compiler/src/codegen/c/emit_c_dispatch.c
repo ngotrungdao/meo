@@ -40,8 +40,10 @@ static void named_signature(FILE *output, Function *function, const char *name) 
     StructType *result_struct = function->external ? struct_for_type(result) : NULL;
     const char *result_type = result_struct ? emit_c_format("struct %s", result_struct->name.text) :
                               function->external && result == BOOL ? "_Bool" : emit_c_type(result);
-    if (function->external_borrowed_result)
-        fprintf(output, "%s%s *%s(", function->external_borrowed_result == 2 ? "const " : "",
+    if (function->external_borrowed_result || function->external_owned_result || function->external_erased_result)
+        fprintf(output, "%s%s *%s(", (function->external_borrowed_result == 2 ||
+                                       function->external_owned_result == 2 ||
+                                       function->external_erased_result == 2) ? "const " : "",
                 result_type, name);
     else
         fprintf(output, "%s %s(", result_type, name);
@@ -65,12 +67,13 @@ static void named_signature(FILE *output, Function *function, const char *name) 
     else if (!function->parameters)
         fputs("void", output);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-        if (parameter->native_pointer) {
+        if (parameter->native_pointer || parameter->native_erased_pointer) {
             StructType *structure = struct_for_type(parameter->type);
             const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
                                parameter->type == BOOL ? "_Bool" :
                                emit_c_type(parameter->type);
-            fprintf(output, "%s%s *%s%s", parameter->native_pointer == 1 ? "const " : "",
+            fprintf(output, "%s%s *%s%s", (parameter->native_pointer == 1 ||
+                    parameter->native_erased_pointer == 2) ? "const " : "",
                     type, emit_c_parameter_name(parameter), parameter->next ? ", " : "");
             continue;
         }
