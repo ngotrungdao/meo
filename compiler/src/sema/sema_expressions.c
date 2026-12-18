@@ -111,7 +111,7 @@ Type hint(Expression *e) {
         return BOOL;
     case INDEX: {
         int list_type = resolve_list_receiver(e)->list_type;
-        if (list_type == LIST_NATIVE_BUFFER)
+        if (list_type == LIST_NATIVE_BUFFER || list_type == LIST_NATIVE_VIEW)
             return INTEGER;
         if (list_type < 0)
             return base_value_type(map_type(list_type)->value);
@@ -171,6 +171,8 @@ Type hint(Expression *e) {
         if (structure)
             return method_hint(e, resolve_struct_method(e, structure));
         Binding *receiver = object_binding(e->left);
+        if (receiver->list_type == LIST_NATIVE_VIEW)
+            return equal(e->token.text, "count") ? INTEGER : INVALID;
         if (receiver->list_type == LIST_NATIVE_BUFFER)
             return equal(e->token.text, "count") ? INTEGER :
                    equal(e->token.text, "resize") ? VOID :
@@ -179,7 +181,9 @@ Type hint(Expression *e) {
             return equal(e->token.text, "decode") ? TEXT : VOID;
         if (receiver->list_type == LIST_NATIVE_RESOURCE)
             return equal(e->token.text, "isOpen") ? BOOL :
-                   equal(e->token.text, "copyUtf8Z") ? TEXT : VOID;
+                   equal(e->token.text, "copyUtf8Z") ? TEXT :
+                   equal(e->token.text, "close") && receiver->native_resource_release &&
+                   receiver->native_resource_release->parameters->native_release_nonzero ? NULL_INTEGER : VOID;
         if (receiver->list_type == LIST_CHILD_PROCESS) {
             if (equal(e->token.text, "closeStdin")) return BOOL;
             if (equal(e->token.text, "exitCode")) return NULL_INTEGER;

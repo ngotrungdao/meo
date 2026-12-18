@@ -197,6 +197,8 @@ void parser_class_body(Parser *p, Class *class_type) {
             } else {
                 field->class_name = parser_object_type(p, &field->list_type);
                 int optional = take(p, "?");
+                if (field->list_type == LIST_NATIVE_VIEW)
+                    fail("NativeView is currently supported only as a strong local");
                 if (field->list_type == LIST_NATIVE_BUFFER)
                     fail("NativeBuffer is currently supported only as a strong local");
                 if (field->list_type == LIST_NATIVE_RESOURCE)

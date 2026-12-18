@@ -25,6 +25,13 @@ An owned `NativeResource` can copy a bounded, NUL-terminated UTF-8 string using 
 Explicit `c_owned_out T` parameters acquire synchronous C `T **` outputs into
 pre-registered, initially closed `NativeResource` locals, independently of the
 function's status result. See the [owned output contract](docs/design/syntax.md#owned-native-output-slots).
+Conditional `c_owned_out_if_*` forms apply an independent raw-result predicate
+to each output: bool, integer (including exact literal equality/inequality), or
+pointer-nullness. A matching output is acquired immediately; on mismatch Vo4
+does not read the slot or acquire ownership, and C remains responsible for any
+value written there. The unconditional `c_owned_out` behavior is unchanged.
+See the [predicate and ownership contract](docs/design/syntax.md#owned-native-output-slots)
+and [focused platform evidence](docs/implementation/platform-support.md#conditional-owned-outputs).
 
 Typed array parameters borrow strong lists for the synchronous call; only
 `uint8[]` also accepts `NativeBuffer`. Optional `T[]?` distinguishes `null`
@@ -58,6 +65,17 @@ and consume matching owners only when their declared conditions hold. See the
 [conditional transfer](docs/design/syntax.md#conditional-native-ownership-transfer-pilot)
 contracts.
 
+`NativeResource` also supports `c_int` releases declared with
+`c_release_if_nonzero`. The unsafe binding contract requires C to consume the
+handle on every return. Explicit `close()` returns the raw status as `int64?`,
+or `null` when no C release call was made, and does not print a diagnostic.
+Automatic cleanup prints one fixed stderr line for each nonzero result,
+continues releasing other resources, and preserves a primary error; zero
+results produce no diagnostic. Library cleanup has only this best-effort
+stderr reporting, not a structured diagnostic channel. Other release status
+types and predicates remain planned. See
+[status releases](docs/design/syntax.md#status-returning-releases).
+
 A borrowed `cstring` return is a nullable `NativeConstPtr`, not an automatic
 copy. Use `copyUtf8Z` inside `unsafe` with a readable bound while the native
 data remains valid. Header-backed C structs also support borrowed `cstring`
@@ -68,6 +86,18 @@ contract](docs/design/syntax.md#borrowed-native-strings) and [C struct
 contract](docs/design/syntax.md#scoped-pointers-to-c-structs).
 
 `NativeBuffer.resize(size)` preserves the retained bytes and zero-initializes growth. Native access must not overlap resizing; see the [native buffer contract](docs/design/syntax.md#initial-c-interoperability-milestone).
+
+`NativeView s_view = new NativeView(s_buffer, offset, count);` creates a
+strong-local descriptor for bounded, non-owning byte access. A
+`NativeResource` backing instead requires an explicit `unsafe` extent/lifetime
+contract; const resources yield read-only views.
+A successful size-changing resize, close, consumed transfer, backing-owner
+destruction or resource reacquisition invalidates existing views; unchanged
+resize and an unconsumed conditional transfer preserve them. Invalid access
+fails fatally before touching storage. See [bounded native
+views](docs/design/syntax.md#bounded-native-views).
+Resource owner moves, returns and owning fields are not implemented; no
+move or reparenting tests are claimed.
 
 For explicitly UTF-8 streams, `native.Utf8Decoder` incrementally decodes bounded `NativeBuffer` slices, while `NativeBuffer.writeUtf8` copies text bytes into a buffer. Use separate decoders for separate streams and call `finish()` at EOF; see the [streaming UTF-8 contract](docs/design/syntax.md#streaming-utf-8).
 
@@ -126,6 +156,9 @@ Most fixtures and individual test suites are under `tests\fixtures`; weak-return
 The ASan lane enables `VO4_RUNTIME_VALIDATE`, which checks weak-reference counts against live weak locals, inherited object fields, and weak collection entries at stable statement boundaries. These debug checks and their type visitors are excluded from normal generated executables.
 
 The ASan lane also includes negative self-tests that intentionally duplicate a tracked weak slot or add an unmatched weak retain and require the exact-count validator to reject both.
+At stable-state validation, the debug runtime also rejects multiple strong
+owner registrations for the same Vo4 object. This does not detect distinct
+resource objects wrapping the same native handle.
 
 The compiler and its bundled local backend are built under `dist/`. The sample executable is written beside its source.
 To regenerate Unicode case data, run `python .\scripts\generate_unicode_case.py <data-directory>` with the Unicode 16.0.0 UCD files and license.

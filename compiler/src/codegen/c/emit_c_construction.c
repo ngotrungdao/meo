@@ -12,8 +12,27 @@ struct NativeBorrow {
     int array;
     int erased_pointer;
     int owned_out;
+    Binding *owned_out_parameter;
+    const char *owned_out_eligible;
     NativeBorrow *next;
 };
+
+static const char *native_policy_condition(Function *function, Binding *parameter,
+                                           int policy, const char *raw) {
+    if (policy == 1)
+        return raw;
+    if (policy == 5)
+        return emit_c_format("(%s != NULL)", raw);
+    if (policy == 2 || policy == 4)
+        return emit_c_format("!(%s)", raw);
+    if (policy == 6 || policy == 7)
+        return emit_c_format("(%s %s 0)", raw, policy == 6 ? "==" : "!=");
+    if (policy == 8 || policy == 9)
+        return emit_c_format("(%s %s (%s)%s)", raw, policy == 8 ? "==" : "!=",
+                             emit_c_type(function->external_result),
+                             emit_c_native_transfer_literal(parameter));
+    return "1";
+}
 
 /* Capture the raw ABI result and disown before ANY fallible postcall work.
    Never infer consumption from an output address: C can free then reuse it. */
@@ -48,34 +67,38 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
             continue;
         Binding *owner = find_local(bound[order].input->left->token.text);
         const char *resource = emit_c_name("vo_v_", owner->name);
-        if (policy == 6 || policy == 7)
-            fprintf(ctx->output, "    if (%s %s 0) %s->handle = NULL;\n",
-                    raw, policy == 6 ? "==" : "!=", resource);
-        else if (policy == 8 || policy == 9)
-            fprintf(ctx->output, "    if (%s %s (%s)%s) %s->handle = NULL;\n",
-                    raw, policy == 8 ? "==" : "!=", emit_c_type(function->external_result),
-                    emit_c_native_transfer_literal(bound[order].parameter), resource);
-        else if (policy == 1 || policy == 5)
-            fprintf(ctx->output, "    if (%s) %s->handle = NULL;\n", raw, resource);
-        else if (policy == 2 || policy == 4)
-            fprintf(ctx->output, "    if (!%s) %s->handle = NULL;\n", raw, resource);
-        else
-            fprintf(ctx->output, "    %s->handle = NULL;\n", resource);
+        fprintf(ctx->output, "    if (%s) vo_native_resource_consumed(%s);\n",
+                native_policy_condition(function, bound[order].parameter, policy, raw),
+                resource);
     }
     return raw;
 }
 
-/* Commit ALL distinct outputs without allocating, converting, validating, or
-   failing. An alias is never registered twice. Defer the fatal until any
-   independently owned direct factory result has also been registered. The
-   unsafe binding promises unique ownership on EVERY return. Compare current
-   owner slots only: a consumed input's old address can be a new allocation,
-   not evidence of aliasing (nor can we detect C secretly retaining it). */
+/* Commit ALL distinct eligible outputs without allocating, converting,
+   validating, or failing. An alias is never registered twice. Defer the fatal
+   until any independently owned direct factory result has also been
+   registered. The unsafe binding promises unique ownership on each eligible
+   return. Compare current owner slots only: a consumed input's old address can
+   be a new allocation, not evidence of aliasing (nor can we detect C secretly
+   retaining it). */
 const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argument, Function *function,
-                                         NativeBorrow *borrows) {
+                                         NativeBorrow *borrows, const char *raw_result) {
     const char *error = NULL;
     unsigned count = parameter_count(function);
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    /* Compute only result predicates here. In particular, a nonmatching slot
+       is not read even for alias checks or later validation. */
+    for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next) {
+        if (!borrow->owned_out)
+            continue;
+        borrow->owned_out_eligible =
+            emit_c_format("vo_native_owned_output_eligible_%d", ++ctx->temporary_id);
+        const char *condition = borrow->owned_out_parameter->native_owned_out_conditional ?
+            native_policy_condition(function, borrow->owned_out_parameter,
+                                    borrow->owned_out_parameter->native_owned_out_policy,
+                                    raw_result) : "1";
+        fprintf(ctx->output, "    int %s = %s;\n", borrow->owned_out_eligible, condition);
+    }
     for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next) {
         if (!borrow->owned_out)
             continue;
@@ -84,7 +107,8 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
             fprintf(ctx->output, "    int %s = 0;\n", error);
         }
         const char *alias = emit_c_format("vo_native_output_alias_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    int %s = 0;\n", alias);
+        fprintf(ctx->output, "    if (%s) {\n    int %s = 0;\n",
+                borrow->owned_out_eligible, alias);
         for (unsigned order = 0; order < count; ++order) {
             Binding *parameter = bound[order].parameter;
             Expression *input = bound[order].input;
@@ -96,10 +120,11 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
             Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 continue;
-            fprintf(ctx->output, "    if (%s && (const void *)%s == %s->handle) %s = 1;\n",
+            fprintf(ctx->output, "        if (%s && (const void *)%s == %s->handle) %s = 1;\n",
                     borrow->temporary, borrow->temporary, emit_c_name("vo_v_", local->name), alias);
         }
-        fprintf(ctx->output, "    if (%s) %s = 1; else %s->handle = (void *)%s;\n",
+        fprintf(ctx->output, "        if (%s) %s = 1; else %s->handle = (void *)%s;\n"
+                             "    }\n",
                 alias, error, emit_c_name("vo_v_", borrow->local->name), borrow->temporary);
     }
     return error;
@@ -161,7 +186,8 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
                                     NativeBorrow *borrows) {
     for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next)
         if (borrow->owned_out) {
-            fprintf(ctx->output, "    if (%s) {\n", borrow->temporary);
+            fprintf(ctx->output, "    if (%s && %s) {\n",
+                    borrow->owned_out_eligible, borrow->temporary);
             if (borrow->type == CHAR4)
                 fprintf(ctx->output, "    (void)vo_native_char4_result(*%s);\n", borrow->temporary);
             emit_c_validate_native_struct(ctx, struct_for_type(borrow->type),
@@ -300,6 +326,8 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
 
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows) {
+    if (function->parameters && function->parameters->native_release_nonzero)
+        fail("status release function is only usable by NativeResource");
     unsigned count = parameter_count(function);
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
     const char **values = allocate(count * sizeof(*values));
@@ -366,6 +394,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             borrow->type = parameter->type;
             borrow->erased_pointer = parameter->native_erased_pointer;
             borrow->owned_out = 1;
+            borrow->owned_out_parameter = parameter;
             borrow->temporary = emit_c_format("vo_native_owned_output_%d", ++ctx->temporary_id);
             borrow->next = *borrows;
             *borrows = borrow;

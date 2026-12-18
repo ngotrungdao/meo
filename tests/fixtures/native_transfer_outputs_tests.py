@@ -21,6 +21,7 @@ extern "C" c_int combo_literal_eq(c_take_if_eq(-7) Combo v_p, c_owned_out Combo 
 extern "C" c_int combo_literal_ne(c_take_if_ne(-7) Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, c_owned_out Combo v_c, c_inout char4 v_ch, c_inout c_uintmax_t[] v_values, c_int v_mode);
 extern "C" c_owned Combo combo_pair(c_take_if_null Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
 extern "C" c_owned Combo combo_pair_always(c_take_always Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
+extern "C" c_int combo_mixed(c_take_if_nonzero Combo v_input, c_owned_out_if_zero Combo v_out, c_int v_result);
 '''
 PARAMS = ('Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, '
           'c_owned_out Combo v_c, c_inout char4 v_ch, '
@@ -41,6 +42,7 @@ struct Combo *combo_direct(struct Combo *, int);
 struct Combo *combo_direct_null(struct Combo *, int);
 struct Combo *combo_pair(struct Combo *, struct Combo *, struct Combo **, int);
 struct Combo *combo_pair_always(struct Combo *, struct Combo *, struct Combo **, int);
+int combo_mixed(struct Combo *, struct Combo **, int);
 '''
 CPARAMS = 'struct Combo *, struct Combo **, struct Combo **, struct Combo **, uint32_t *, uintmax_t *, int'
 for result, name in (("_Bool", "combo_call"), ("int", "combo_status"),
@@ -150,6 +152,23 @@ def check(compiler, cc, asan=False):
             if status or text != expected + "\nB\n9" or events.count("O") != events.count("C") + events.count("V"):
                 raise RuntimeError(f"combined application {name}/{mode}: {status} {events}\n{text}")
 
+        for mode, expected in ((0, "0\ntrue\ntrue"), (1, "1\nfalse\nfalse")):
+            emit(DECL + f'''void main() {{ unsafe {{
+                NativeResource s_input = new NativeResource(combo_open({mode}), combo_close);
+                NativeResource s_out = new NativeResource(null, combo_close);
+                print(combo_mixed(transfer s_input, s_out, {mode}));
+                print(s_input.isOpen()); print(s_out.isOpen());
+            }} }}''')
+            exe = root / "mixed.exe"
+            cbuild(exe, [FIXTURES / "allocation_probe.c",
+                         FIXTURES / "native_transfer_outputs_provider.c"], [root])
+            status, text = run_command([exe], root)
+            events = (root / "combo-calls").read_text()
+            (root / "combo-calls").unlink()
+            if status or text != expected or events.count("T") != 1 or \
+                    events.count("O") != events.count("C") + events.count("V"):
+                raise RuntimeError(f"mixed conditional output/transfer mode {mode}: {status} {events}\n{text}")
+
         # Generate the same calls through the embeddable library API.
         program = ("module pilot; " + DECL +
                    'export "C" int64 exercise(int64 v_mode, bool v_factory) { unsafe {' +
@@ -183,6 +202,13 @@ export "C" int64 pair_always(int64 v_mode) { unsafe {
     NativeResource s_result = new NativeResource(
         combo_pair_always(transfer s_a, transfer s_b, s_out, v_mode), combo_close);
     NativeBuffer s_post_pair = new NativeBuffer(1);
+    return 42;
+} }
+export "C" int64 mixed(int64 v_mode) { unsafe {
+    NativeResource s_input = new NativeResource(combo_open(v_mode), combo_close);
+    NativeResource s_out = new NativeResource(null, combo_close);
+    combo_mixed(transfer s_input, s_out, v_mode);
+    NativeBuffer s_post_mixed = new NativeBuffer(1);
     return 42;
 } }
 export "C" int64 literal(int64 v_mode, bool v_neq) { unsafe {
@@ -249,7 +275,7 @@ int main(void) {
                    [root, FIXTURES], ["-DCOMBO_REAL_ALLOC", "-fsanitize=address",
                                       "-fno-omit-frame-pointer", "-g", "-O0"])
             checked([probe])
-        invalid = ('module pilot; extern "C" int8 invalid(c_take_if_eq(128) int8 v_p); '
+        invalid = ('module pilot; extern "C" int8 invalid(c_owned_out_if_eq(128) int8 v_p); '
                    'export "C" int64 value() { return 7; }')
         generator.write_text(generator.read_text(encoding="utf-8").replace(
             json.dumps(program), json.dumps(invalid)), encoding="utf-8")
@@ -265,7 +291,7 @@ int main(void) {
             if "vo_native_transfer_literal_out_of_range" not in str(error):
                 raise
         else:
-            raise RuntimeError("generated C accepted an out-of-range transfer predicate")
+            raise RuntimeError("generated C accepted an out-of-range owned-output predicate")
         print("PASS transfer + owned outputs/factory: multi-policy reuse, retained aliases, p/p/q, direct aliases, "
               "char4/staged-array fatals, library poison/sentinels, allocation sweeps (pool + malloc)")
 

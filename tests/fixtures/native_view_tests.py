@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Bounded byte views: end-to-end access, invalidation, rejection and cleanup."""
+import argparse
+import ctypes
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+
+from test_support import (build_windows_coff_archive, build_windows_executable,
+                          find_archiver, run_command as support_run_command)
+
+FIXTURES = Path(__file__).resolve().parent
+DECL = '''
+extern "C" c_owned uint8 acquire();
+extern "C" const c_owned uint8 acquire_const();
+extern "C" void release(c_inout uint8 v_p);
+extern "C" void release_const(c_in uint8 v_p);
+extern "C" bool consume(c_take_if_true uint8 v_p, bool v_yes);
+extern "C" void reacquire(c_owned_out uint8 v_p);
+extern "C" int64 release_count();
+'''
+HEADER = '''
+#include <stdint.h>
+uint8_t *acquire(void); const uint8_t *acquire_const(void);
+void release(uint8_t *); void release_const(const uint8_t *);
+_Bool consume(uint8_t *, _Bool); void reacquire(uint8_t **);
+int64_t release_count(void);
+'''
+PROVIDER = '''
+#include "api.h"
+#include <stdlib.h>
+uint8_t *acquire(void) { return calloc(64, 1); }
+const uint8_t *acquire_const(void) { return acquire(); }
+static int64_t released;
+int64_t release_count(void) { return released; }
+void release(uint8_t *p) { ++released; free(p); }
+void release_const(const uint8_t *p) { release((void *)p); }
+_Bool consume(uint8_t *p, _Bool yes) { if (yes) release(p); return yes; }
+void reacquire(uint8_t **p) { *p = acquire(); }
+'''
+BUFFER = 'NativeBuffer s_b = new NativeBuffer(32); '
+VIEW = 'NativeView s_v = new NativeView(s_b, 10, 20); '
+RESOURCE = 'NativeResource s_r = new NativeResource(acquire(), release); '
+RVIEW = 'NativeView s_v = new NativeView(s_r, 10, 20); '
+
+
+def run_command(command, cwd):
+    status, text = support_run_command(command, cwd)
+    # Fatal fixtures intentionally exit 1. Never mistake a sanitizer failure
+    # during their cleanup for the expected fatal exit.
+    if re.search(r"AddressSanitizer|LeakSanitizer|UndefinedBehaviorSanitizer|runtime error:", text):
+        raise RuntimeError(f"Sanitizer failure: {command}\n{text}")
+    return status, text
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--asan", action="store_true")
+    args = parser.parse_args()
+    compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    with tempfile.TemporaryDirectory(prefix="native-view-") as directory:
+        root = Path(directory)
+        source, output = root / "program.vo4", root / "program.c"
+        header, provider, archive = root / "api.h", root / "api.c", root / "api.a"
+        exe = root / ("program.exe" if os.name == "nt" else "program")
+        probe = root / ("probe.exe" if os.name == "nt" else "probe")
+        header.write_text(HEADER)
+        provider.write_text(PROVIDER)
+
+        def checked(command, cwd=root):
+            status, text = run_command(command, cwd)
+            if status:
+                raise RuntimeError(f"{command}: {status}\n{text}")
+            return text
+
+        if os.name == "nt":
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            checked([cc, "-fPIC", "-c", provider, "-o", root / "api.o"])
+            checked([find_archiver(cc), "rcs", archive, root / "api.o"])
+        native_lib = archive
+        if sys.platform == "darwin":
+            native_lib = root / "libapi.dylib"
+            checked([cc, "-dynamiclib", "-install_name", native_lib, provider, "-o", native_lib])
+
+        def emit(body):
+            source.write_text(DECL + body, encoding="utf-8")
+            checked([compiler, "--emit-c", "--c-header", header, source, output])
+
+        def build_probe(extra=(), fixture="allocation_probe.c"):
+            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE", *extra]
+            if args.asan:
+                flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
+            if os.name == "nt":
+                build_windows_executable(compiler, probe, [FIXTURES / fixture],
+                                         root, include_dirs=[root], extra_flags=flags)
+            else:
+                checked([cc, *flags, "-I", root, FIXTURES / fixture, "-o", probe])
+
+        success = '''exception Problem { int64 v_code; }
+void thrown() { unsafe {
+''' + RESOURCE + RVIEW + '''s_v[0] = 9; throw Problem(s_v[0]); } }
+void main() {
+''' + BUFFER + VIEW + '''
+NativeView s_other = new NativeView(s_b, 10, 1);
+s_v[0] = 42; print(s_b[10]); print(s_other[0]); print(s_v.count());
+s_b.resize(32); print(s_v[0]);
+NativeView s_empty = new NativeView(s_b, 32, 0); print(s_empty.count());
+s_b.resize(64); NativeView s_new = new NativeView(s_b, 10, 20); print(s_new[0]);
+unsafe {
+''' + RESOURCE + RVIEW.replace("s_v", "s_rv") + '''
+s_rv[19] = 255; print(s_rv[19]); print(consume(transfer s_r, false)); print(s_rv[19]);
+s_r.close(); reacquire(s_r);
+NativeView s_reopened = new NativeView(s_r, 0, 64); print(s_reopened[0]);
+NativeResource s_c = new NativeResource(acquire_const(), release_const);
+NativeView s_read = new NativeView(s_c, 0, 64); print(s_read[63]);
+}
+try { thrown(); } catch (Problem v_problem) { print(v_problem.v_code); }
+}
+'''
+        expected = "42\n42\n20\n42\n0\n42\n255\nfalse\n255\n0\n0\n9"
+        emit(success)
+        checked([compiler, "--c-header", header, "--native-lib", native_lib, source])
+        assert checked([exe]) == expected
+        build_probe()
+        assert checked([probe]) == expected
+        for failure in range(1, 100):
+            status, text = run_command([probe, failure], root)
+            if status == 0 and text == expected:
+                break
+            if status != 1 or not re.search(
+                    r"VO4 (object allocation|native buffer allocation|weak reference allocation|"
+                    r"weak reference|weak handle acquisition|exception storage) failed|VO4 native view invalid", text):
+                raise RuntimeError(f"Allocation {failure} failed cleanup: {status}\n{text}")
+        else:
+            raise RuntimeError("Allocation sweep did not finish")
+        allocations = failure - 1
+
+        faults = [
+            BUFFER + VIEW + 'print(s_v[20]);',
+            BUFFER + VIEW + 'print(s_v[-1]);',
+            BUFFER + VIEW + 's_v[0] = 256;',
+            BUFFER + VIEW + 's_b.resize(64); print(s_v[0]);',
+            BUFFER + VIEW + 's_b.resize(1); s_b.resize(32); print(s_v[0]);',
+            BUFFER + 'NativeView s_v = new NativeView(s_b, 33, 0);',
+            BUFFER + 'NativeView s_v = new NativeView(s_b, 0, -1);',
+            BUFFER + 'NativeView s_v = new NativeView(s_b, -1, 0);',
+            BUFFER + 'NativeView s_v = new NativeView(s_b, 9223372036854775807, 1);',
+            'NativeBuffer s_b = new NativeBuffer(0); NativeView s_v = new NativeView(s_b, 0, 0); print(s_v[0]);',
+            'unsafe {' + RESOURCE + RVIEW + 's_r.close(); print(s_v[0]); }',
+            'unsafe {' + RESOURCE + RVIEW + 'consume(transfer s_r, true); print(s_v[0]); }',
+            'unsafe {' + RESOURCE + RVIEW + 's_r.close(); reacquire(s_r); print(s_v[0]); }',
+            'unsafe {' + RESOURCE + RVIEW + 'consume(transfer s_r, true); reacquire(s_r); print(s_v[0]); }',
+            'unsafe { NativeResource s_r = new NativeResource(null, release); ' + RVIEW + '}',
+            'unsafe {' + RESOURCE + 'NativeView s_v = new NativeView(s_r, 9223372036854775807, 1); }',
+            # Invalid store must fail before evaluating the RHS.
+            BUFFER + VIEW + 's_v[20] = sideEffect();',
+            # Fatal errors must bypass catch, while cleaning the owner/view.
+            BUFFER + VIEW + 'try { print(s_v[20]); } catch (Problem v_p) { print(999); }',
+            # Recheck after RHS evaluation can structurally mutate the buffer.
+            BUFFER + VIEW + 's_v[0] = mutate(s_b);',
+        ]
+        for number, body in enumerate(faults):
+            emit('exception Problem { int64 v_code; } '
+                 'export "C" int64 mutate(NativeBuffer s_data) { s_data.resize(1); return 1; } '
+                 'int64 sideEffect() { print(999); return 1; } void main() {' + body + '}')
+            build_probe()
+            status, text = run_command([probe], root)
+            if status != 1 or "VO4 native view invalid" not in text or "999" in text:
+                raise RuntimeError(f"Fault {number}: {status}\n{text}")
+
+        rejections = [
+            ('void f(NativeView w_v) {} void main() {}', "only as a strong local"),
+            ('NativeView escape() {} void main() {}', "only as a strong local"),
+            ('weak NativeView escape() {} void main() {}', "only as a strong local"),
+            ('void main() { List<NativeView> s_values = new List<NativeView>(); }',
+             "only as a strong local"),
+            ('extern "C" void escape(NativeView v_view); void main() {}', "only as a strong local"),
+            ('class Holder { NativeView e_v; } void main() {}', "only as a strong local"),
+            ('class Holder { static NativeView s_v; } void main() {}', "only as a strong local"),
+            ('void main() { NativeView w_v; }', "only as a strong local"),
+            ('void main() {' + BUFFER + VIEW + 's_v.resize(1); }', "supports only"),
+            ('void main() {' + BUFFER + VIEW + 'NativeView s_alias = new NativeView(s_v, 0, 1); }',
+             "requires a strong NativeBuffer or NativeResource"),
+            ('void main() {' + BUFFER + VIEW + 'for (int64 v_byte in s_v) {} }', "iteration is not supported"),
+            ('alias Check = int64 Function(); void main() {' + BUFFER + VIEW +
+             'Check s_f = () { return s_v[0]; }; }', "closure cannot capture strong owner"),
+            ('void main() { unsafe { NativeResource s_r = new NativeResource(acquire_const(), release_const); '
+             + RVIEW + 's_v[0] = 1; } }', "read-only NativeView"),
+            # A native extent declaration cannot be made outside unsafe.
+            ('void main() { NativeResource s_r = new NativeResource(null, release); ' + RVIEW + '}',
+             "requires an unsafe block"),
+        ]
+        for body, error in rejections:
+            source.write_text(DECL + body, encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+            if not status or error not in text:
+                raise RuntimeError(f"Expected rejection {error}: {status}\n{text}")
+        emit("void main() {}")
+        build_probe(fixture="native_view_runtime_probe.c")
+        checked([probe])
+        for mode in range(1, 8):
+            status, text = run_command([probe, mode], root)
+            if status != 1 or "VO4 native view invalid" not in text:
+                raise RuntimeError(f"Runtime identity mode {mode}: {status}\n{text}")
+        for mode in range(8, 11):
+            status, text = run_command([probe, mode], root)
+            if not status or "VO4 runtime invariant failed: object has multiple strong owners" not in text:
+                raise RuntimeError(f"Duplicate owner mode {mode}: {status}\n{text}")
+        # Actual standalone library entry points: fatal poisoning is context-local,
+        # outputs remain untouched, and destroy is safe after the fatal unwind.
+        package = root / "views"
+        module = package / "src" / "views"
+        module.mkdir(parents=True)
+        shutil.copy2(header, package / header.name)
+        packaged_lib = package / native_lib.name
+        if sys.platform == "darwin":
+            checked([cc, "-dynamiclib", "-install_name", packaged_lib,
+                     provider, "-o", packaged_lib])
+        else:
+            shutil.copy2(native_lib, packaged_lib)
+        (package / "vo4.toml").write_text(
+            "[package]\nname = 'views'\nkind = 'library'\n"
+            f"[native]\nheaders = ['api.h']\nlibraries = ['{packaged_lib.name}']\n")
+        (module / "lib.vo4").write_text('module views;\n' + DECL + '''
+export "C" int64 read(bool v_bad) {
+    NativeBuffer s_b = new NativeBuffer(1);
+    NativeView s_v = new NativeView(s_b, 0, 1);
+    s_v[0] = 11;
+    if (v_bad) { s_b.resize(2); }
+    return s_v[0];
+}
+export "C" int64 native_read(bool v_bad) { unsafe {
+    NativeResource s_r = new NativeResource(acquire(), release);
+    NativeView s_v = new NativeView(s_r, 0, 64);
+    s_v[0] = 23;
+    if (v_bad) { s_r.close(); }
+    return s_v[0];
+} }
+export "C" int64 closes() { unsafe { return release_count(); } }
+''')
+        bundle = Path(checked([compiler, "build"], package).splitlines()[-1])
+        library_name = ("views.dll" if os.name == "nt" else
+                        "libviews.dylib" if sys.platform == "darwin" else "libviews.so")
+        library = ctypes.CDLL(str(bundle / library_name))
+        create = library.vo4_p5_views_context_create
+        destroy = library.vo4_p5_views_context_destroy
+        read = library.vo4_p5_views_read
+        native_read = library.vo4_p5_views_native_read
+        closes = library.vo4_p5_views_closes
+        create.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+        destroy.argtypes = [ctypes.c_void_p]
+        read.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.POINTER(ctypes.c_int64)]
+        native_read.argtypes = read.argtypes
+        closes.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)]
+        a, b = ctypes.c_void_p(), ctypes.c_void_p()
+        assert create(ctypes.byref(a)) == 0 and create(ctypes.byref(b)) == 0
+        result = ctypes.c_int64(123)
+        assert read(a, True, ctypes.byref(result)) == 7 and result.value == 123  # VO4_FATAL
+        assert read(a, False, ctypes.byref(result)) == 4 and result.value == 123  # VO4_FAILED
+        assert read(b, False, ctypes.byref(result)) == 0 and result.value == 11
+        c = ctypes.c_void_p()
+        assert create(ctypes.byref(c)) == 0
+        result.value = 123
+        assert native_read(c, True, ctypes.byref(result)) == 7 and result.value == 123
+        assert native_read(c, False, ctypes.byref(result)) == 4 and result.value == 123
+        assert closes(b, ctypes.byref(result)) == 0 and result.value == 1
+        assert native_read(b, False, ctypes.byref(result)) == 0 and result.value == 23
+        assert closes(b, ctypes.byref(result)) == 0 and result.value == 2
+        assert destroy(a) == 0 and destroy(b) == 0 and destroy(c) == 0
+        # Release the DLL before TemporaryDirectory cleanup on Windows.
+        if os.name == "nt":
+            import _ctypes
+            _ctypes.FreeLibrary(library._handle)
+        print(f"Native views: success, {allocations} allocation failures, "
+              f"{len(faults)} fatals, {len(rejections)} rejections, runtime identity and library contexts"
+              + (" (ASan/UBSan)" if args.asan else ""))
+
+
+if __name__ == "__main__":
+    main()

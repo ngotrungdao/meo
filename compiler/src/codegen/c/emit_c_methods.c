@@ -177,6 +177,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver, T
 Value emit_c_lower_index(EmitCContext *ctx, Expression *e) {
     Binding *binding = resolve_list_receiver(e);
     if (binding->list_type == LIST_UTF8_DECODER || binding->list_type == LIST_CHILD_PROCESS ||
+        binding->list_type == LIST_NATIVE_VIEW ||
         binding->list_type == LIST_NATIVE_RESOURCE || binding->list_type == LIST_NATIVE_BUFFER)
         return emit_c_builtin_receiver(ctx, e, binding);
     return emit_c_lowering_collection_operation(ctx, e, binding);

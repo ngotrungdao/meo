@@ -318,7 +318,7 @@ static Binding *lookup_binding(Expression *e) {
             return binding;
         }
         if (list->list_type >= LIST_VALUE_BASE || list->list_type == LIST_UTF8_DECODER || list->list_type == LIST_CHILD_PROCESS || list->list_type == LIST_NATIVE_BUFFER ||
-            list->list_type == LIST_NATIVE_RESOURCE)
+            list->list_type == LIST_NATIVE_RESOURCE || list->list_type == LIST_NATIVE_VIEW)
             return NULL;
         binding = allocate(sizeof(*binding));
         binding->type = list->list_type == LIST_WEAK ? WEAK : EMBEDDED;
@@ -364,7 +364,7 @@ Function *resolve_bound_method(Expression *e, Binding **receiver) {
 
 Class *reference_class(Token name, int list_type) {
     if (list_type < 0 || list_type >= LIST_VALUE_BASE || list_type == LIST_UTF8_DECODER || list_type == LIST_CHILD_PROCESS || list_type == LIST_NATIVE_BUFFER ||
-        list_type == LIST_NATIVE_RESOURCE)
+        list_type == LIST_NATIVE_RESOURCE || list_type == LIST_NATIVE_VIEW)
         return NULL;
     Class *type = require_class(name);
     if (list_type == LIST_EMBED && type->interface_type)

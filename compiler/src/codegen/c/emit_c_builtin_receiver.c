@@ -18,6 +18,17 @@ static void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) 
 }
 
 Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding) {
+    if (binding->list_type == LIST_NATIVE_VIEW) {
+        const char *view = emit_c_name("vo_v_", binding->name);
+        if (e->kind == METHOD) {
+            if (!equal(e->token.text, "count") || e->arguments)
+                fail("NativeView supports only count() and indexed byte access");
+            return (Value){emit_c_format("(int64_t)%s->length", view), INTEGER};
+        }
+        Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->right, INTEGER));
+        return emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("vo_native_view_get(%s, %s)", view, index.code), INTEGER});
+    }
     if (binding->list_type == LIST_UTF8_DECODER) {
         const char *decoder = emit_c_name("vo_v_", binding->name);
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -135,6 +146,9 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
             fail("NativeResource supports only isOpen(), close(), and copyUtf8Z()");
         if (equal(e->token.text, "isOpen"))
             return (Value){emit_c_format("(%s->handle != NULL)", resource), BOOL};
+        if (binding->native_resource_release->parameters->native_release_nonzero)
+            return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
+                emit_c_format("vo_native_resource_close_status(%s)", resource), NULL_INTEGER}), NULL);
         fprintf(ctx->output, "    vo_native_resource_close(%s);\n", resource);
         return (Value){"(void)0", VOID};
     }

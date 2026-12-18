@@ -64,6 +64,8 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         binding->type = WEAK;
         binding->class_name = parser_object_type(p, &binding->list_type);
         int optional = take(p, "?");
+        if (binding->list_type == LIST_NATIVE_VIEW)
+            fail("NativeView is currently supported only as a strong local");
         if (binding->list_type == LIST_NATIVE_BUFFER)
             fail("NativeBuffer is currently supported only as a strong local");
         if (binding->list_type == LIST_NATIVE_RESOURCE)
@@ -103,6 +105,8 @@ static void parse_object_local(Parser *p, Statement *node) {
     int optional = take(p, "?");
     node->token = parser_name(p, 0);
     name = node->token.text;
+    if (node->list_type == LIST_NATIVE_VIEW && !parser_has_prefix(name, 's'))
+        fail("NativeView is currently supported only as a strong local");
     if (node->list_type == LIST_NATIVE_BUFFER && !parser_has_prefix(name, 's'))
         fail("NativeBuffer is currently supported only as a strong local");
     if (node->list_type == LIST_NATIVE_RESOURCE && !parser_has_prefix(name, 's'))
@@ -144,6 +148,7 @@ static void parse_object_local(Parser *p, Statement *node) {
     node->constructor = parser_object_type(p, &node->list_constructor);
     require(p, "(");
     node->value = allocate(sizeof(*node->value));
+    node->value->unsafe_context = p->unsafe_depth != 0;
     parser_arguments(p, node->value, 0);
 }
 

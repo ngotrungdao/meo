@@ -44,7 +44,7 @@ typedef struct NativeBorrow NativeBorrow;
 const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argument, Function *function,
                                           const char *call);
 const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argument, Function *function,
-                                   NativeBorrow *borrows);
+                                   NativeBorrow *borrows, const char *raw_result);
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows);
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,

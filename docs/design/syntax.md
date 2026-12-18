@@ -1463,9 +1463,10 @@ arguments and exported nullable scalar types remain unsupported. Imported
 nullable scalar `c_in`/`c_inout` parameters are supported as described in the
 [scoped pointer contract](#scoped-pointers-to-scalar-values). Nullable
 value-type struct fields, automatic owned-string conversion, callbacks,
-exported C struct-by-value ABI, general ownership transfer, and ownership
-forms beyond the typed `c_owned`/`c_owned_out` contracts and the narrow
-explicit native transfer contracts remain unsupported or future work.
+exported C struct-by-value ABI, general ownership transfer beyond the typed
+`c_owned`/`c_owned_out` contracts (including their implemented conditional
+output predicates), and forms beyond the narrow explicit native transfer
+contracts remain unsupported or future work.
 
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
@@ -1967,6 +1968,88 @@ pointee. `c_owned` and `c_owned_out` are separate unique-ownership forms.
 `NativePtr` and `NativeConstPtr` remain non-owning values; their lifetime and
 any required release remain the caller's responsibility.
 
+### Bounded native views
+
+```vo4
+NativeBuffer s_buffer = new NativeBuffer(100);
+NativeView s_view = new NativeView(s_buffer, 10, 20);
+s_view[0] = 42;        // byte 10 of s_buffer
+print(s_view.count()); // 20; metadata only, does not access the backing
+print(s_view[19]);     // last byte in the view
+// print(s_view[20]);  // fatal before touching storage
+```
+
+Views use the existing explicit strong-local `new` construction syntax, rather
+than introducing owner-returning `.view()` expressions. A view owns its small
+descriptor, **not** the backing storage. Its first argument must be a strong
+`NativeBuffer` or `NativeResource` local (including a supported buffer export
+parameter). All three arguments are positional. Offsets and counts are
+nonnegative `int64` byte quantities; their sum must fit both `int64` and
+`size_t`. Buffer ranges must lie within the current buffer length. Empty views
+are allowed, including at the end of a buffer, but have no valid index.
+
+For native memory the same construction requires `unsafe`:
+
+```vo4
+unsafe {
+    NativeResource s_data = new NativeResource(native_open(), native_close);
+    // Binding-specific promise: s_data's address exposes at least 64 readable/
+    // writable bytes which remain accessible until close or consumed transfer.
+    NativeView s_native = new NativeView(s_data, 0, 64);
+    s_native[0] = 42;
+    s_data.close();
+    // print(s_native[0]); // fatal: closed, checked before accessing native memory
+}
+```
+
+The resource must be open, including for an empty view. Its handle must be an
+actual byte-addressable memory base, not an integer-like OS handle. The caller
+promises that the entire declared half-open range
+`[offset, offset + count)` is accessible for the view's lifetime while the owner
+remains open; a mutable resource promises writable as well as readable memory.
+Pointer-address overflow is rejected, but Vo4 **cannot verify native extent,
+external lifetime, alignment requirements, concurrent access, or this contract**.
+Native code must not free, replace, resize or asynchronously use the storage
+behind Vo4's back. Contract violations can still cause memory corruption or
+native faults outside cleanup guarantees. Arbitrary `NativePtr`/`NativeConstPtr`
+values cannot back views because they supply no tracked owning lifetime.
+Typed `const c_owned T` resources and closed owners with const release
+signatures produce read-only views: reads work, indexed writes are rejected
+at compile time, with an additional runtime write guard.
+
+Indexed reads return `int64` bytes (0–255); stores require that same range.
+Every access checks weak backing identity, open state, structural epoch,
+and bounds **before** touching storage. A store checks before evaluating its
+value, then rechecks after value evaluation, which may mutate the owner.
+Invalid creation, invalidated/out-of-range access, or invalid stored bytes use
+the existing fatal cleanup path, not a catchable exception. Exported-library
+calls return `VO4_FATAL`, leave outputs untouched and poison only that context.
+Ordinary argument/value exceptions retain their existing unwind behavior.
+
+Any successful size-changing resize invalidates **all** existing buffer views,
+even if their ranges still fit or the buffer is later resized back.
+Unchanged-size resize preserves views. Allocation failure preserves storage
+and identity until normal fatal cleanup. Byte writes do not invalidate views;
+overlapping views observe each other's writes. Closing or consuming a resource
+invalidates all its views. A conditional transfer which does not consume it
+preserves views. Reacquiring an owned output into a previously closed/consumed
+owner never revives old views, even if the native allocator reuses the address.
+Create a new view for the new storage.
+
+Views hold a reference-counted weak control, not a cached address or a pointer
+to a stack owner slot. Owner destruction cannot produce a dangling access.
+Descriptor allocation and weak-control allocation failures clean up normally.
+An exhausted structural epoch never wraps: existing views fail and new view
+creation is refused. Future ownership moves retaining the same live backing
+object should preserve views; **owner moves are not implemented or tested**.
+
+This milestone supports strong-local descriptors with only `count()` and
+indexed byte access. Returning, capturing, field/collection storage, weak
+aliases, ordinary/exported parameters, iteration, view-of-view construction,
+native pointer export and general ownership transfer of views are unsupported
+and rejected. Views do not add callback, concurrency, isolation, additional
+release-status policies or owner-move support.
+
 ### Unsafe bounded native-buffer copies
 
 `NativePtr` and `NativeConstPtr` provide `copyToBuffer(buffer, bufferOffset,
@@ -2098,23 +2181,67 @@ void main() {
 }
 ```
 
-The constructor requires a direct external factory call and a matching external release declaration with one pointer parameter and a `void` result. A `NativePtr` factory uses a `NativePtr` release; a `c_owned T` scalar or complete/incomplete native-struct pointer factory uses a release with matching pointee type and constness. Typed `c_in`/`c_inout` resource borrows use that same exact declared pointee, with const resources restricted to read-only borrows. The release name is a constructor-only declaration reference, not a callable value. Owner storage is allocated and tracked before the factory runs, and its result is registered immediately. A null result creates a closed resource. `isOpen()` checks it; `close()` invalidates it and releases an open handle once, and repeated close is harmless. Scope exit, return, exceptions and Vo4 runtime failures also release open handles. These operations do not guarantee flushing; releases that return errors are not supported.
+The constructor requires a direct external factory call and a matching external release declaration with one pointer parameter and either a `void` result or the status-release contract below. A `NativePtr` factory uses a `NativePtr` release; a `c_owned T` scalar or complete/incomplete native-struct pointer factory uses a release with matching pointee type and constness. Typed `c_in`/`c_inout` resource borrows use that same exact declared pointee, with const resources restricted to read-only borrows. The release name is a constructor-only declaration reference, not a callable value. Owner storage is allocated and tracked before the factory runs, and its result is registered immediately. A null result creates a closed resource. `isOpen()` checks it; `close()` invalidates it and releases an open handle once, and repeated close is harmless. Scope exit, return, exceptions and Vo4 runtime failures also release open handles. These operations do not guarantee flushing.
 
-`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource locals cannot be returned, aliased, captured, stored in fields or collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. The release function must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
+#### Status-returning releases
+
+The implemented status slice is a C `int` result (`c_int`) with a
+binding-specific nonzero failure predicate:
+
+```vo4
+extern "C" NativePtr native_open();
+extern "C" c_int native_close(c_release_if_nonzero NativePtr v_handle);
+void main() { unsafe {
+    NativeResource s_resource = new NativeResource(native_open(), native_close);
+    int64? v_status = s_resource.close();
+    // null means no native call; otherwise v_status is the exact C int.
+} }
+```
+
+Typed owners instead use `c_release_if_nonzero c_inout T` or
+`c_release_if_nonzero c_in T`, matching the factory's pointee and constness.
+The release declaration must have exactly this one non-nullable parameter and
+a `c_int` result; the annotation is only usable as a `NativeResource` release,
+not as a directly callable C function. Typed `T` must match the factory's exact
+pointee type and constness. An initially closed owner can use
+`new NativeResource(null, native_close)`. The generated C verifies that target
+`int` fits `int64`; normal C header signature checks apply. Other result types
+and release predicates are not implemented.
+
+**Binding contract:** the C release consumes the handle on **every return**,
+including nonzero failure. It must return normally and must not abort, longjmp,
+suspend, or re-enter Vo4. Vo4 invalidates the owner and its views before the
+call. Explicit close returns the raw status, or null if already closed, and
+does not report failures. A zero status emits no automatic-cleanup diagnostic;
+each nonzero status prints a fixed failure line to stderr. Automatic scope,
+exception, fatal, and library cleanup continues after each such failure,
+without allocating or replacing a primary exception, fatal outcome, or
+library-call result. Stderr reporting is best effort, not a structured library
+diagnostic channel; failures of the diagnostic sink itself cannot be reported.
+The binding is unsafe: Vo4 cannot verify that native code fulfills these
+promises.
+
+`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource locals cannot be returned, aliased, captured, stored in fields or collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
 
 ### Owned native output slots
 
 For synchronous APIs returning ownership through `T **`, bind an explicit
-`c_owned_out T` parameter (or `const c_owned_out T` for `const T **`):
+`c_owned_out T` parameter (or `const c_owned_out T` for `const T **`).
+For APIs that transfer an output only under a raw-result condition, use one of
+`c_owned_out_if_true T`, `c_owned_out_if_false T`,
+`c_owned_out_if_zero T`, `c_owned_out_if_nonzero T`,
+`c_owned_out_if_null T`, `c_owned_out_if_nonnull T`,
+`c_owned_out_if_eq(N) T`, or `c_owned_out_if_ne(N) T`. Prefix any form with
+`const` when the pointee is const:
 
 ```vo4
-extern "C" c_int text_open(c_owned_out c_char v_out);
+extern "C" c_int text_open(c_owned_out_if_nonzero c_char v_out);
 extern "C" void text_release(c_inout c_char v_text);
 void main() {
     NativeResource s_text = new NativeResource(null, text_release);
     unsafe {
         int64 v_status = text_open(s_text);
-        // Status is independent of ownership: even an error may produce a handle.
+        // The output is owned only when the raw status is nonzero.
         if (s_text.isOpen()) { print(s_text.copyUtf8Z(64)); }
         print(v_status);
     }
@@ -2123,7 +2250,7 @@ void main() {
 
 The readable bound in this example must be guaranteed by the actual C API.
 The `null` constructor pre-registers an initially closed strong owner. Its
-release must be an external `void` function with exactly one non-nullable
+release must be an external `void` function or an implemented status-release binding with exactly one non-nullable
 typed pointer parameter: `c_inout T` for mutable ownership or `c_in T` for
 const ownership. This fixes the owner's exact native pointee and constness;
 even ABI-compatible but differently declared types cannot substitute.
@@ -2139,24 +2266,44 @@ exactly typed `T *` initialized to NULL, never a cast from `void **`.
 Neither the slot nor its address escapes or becomes an ordinary Vo4 pointer.
 Borrowed `c_inout c_ptr` outputs do not adopt ownership and cannot use an owner.
 
-**Binding contract:** on **every** return, irrespective of status, each slot
-must contain NULL or a unique owned handle releasable by that owner's release.
+**Binding contract:** `c_owned_out` requires that on **every** return,
+irrespective of status, each slot contain NULL or a unique owned handle
+releasable by that owner's release. For a conditional form, the condition
+controls that contract independently for each slot: when it matches, C must
+write NULL or a unique owned handle for that owner's release; when it does not
+match, C retains or releases whatever it wrote and transfers no outstanding
+ownership to Vo4. On a nonmatching result Vo4 does not read, compare, validate,
+free, or otherwise evaluate that slot; it may be indeterminate or dangling.
+C remains responsible for fulfilling these unsafe binding contracts.
 C must not free or retain the slot, retain its address, release an existing
 borrowed handle, or use it asynchronously. APIs with a different error-path
 contract need a C adapter; Vo4 does not assume that C releases outputs on error.
-All distinct non-NULL outputs are registered immediately upon return, before
-any fallible result conversion, copyback, or scalar/nested-struct validation.
-NULL leaves an owner closed. Output status is returned normally and is not
-replaced with a success-shaped value. Acquired handles remain owned on native
-error status and are released once by close, scope exit, exceptions, or fatal
-cleanup.
+All distinct eligible non-NULL outputs are registered immediately upon return,
+before any fallible result conversion, copyback, or scalar/nested-struct
+validation. Nonmatching slots are left untouched. NULL leaves an owner closed.
+Output status is returned normally and is not replaced with a success-shaped
+value. Acquired handles remain owned on native error status and are released
+once by close, scope exit, exceptions, or fatal cleanup.
 
-Same-call output aliases of existing borrowed owners, or duplicate outputs,
-are contract errors: Vo4 registers each distinct new handle once before
-failing, and never releases an alias twice. This is not a global provenance
-check; uniqueness and validity outside those detectable aliases remain the
-unsafe caller's responsibility. Fatal library calls poison their context and
-leave exported result slots unchanged, not the already-acquired owner state.
+Same-call eligible output aliases of existing current owners, or duplicate
+eligible outputs, are contract errors: Vo4 registers each distinct new handle
+once before failing, and never releases an alias twice. Ineligible slots are
+not inspected by alias checks. Consumed transfer inputs are cleared before
+these checks, so a freed address immediately reused for an output is treated as
+a new handle rather than an alias of its former owner. This is not a global
+provenance check; uniqueness and validity outside those detectable aliases
+remain the unsafe caller's responsibility. Fatal library calls poison their
+context and leave exported result slots unchanged, not the already-acquired
+owner state.
+
+The conditional predicate uses the exact raw C result, before Vo4 conversion.
+`true`/`false` require `_Bool`; `zero`/`nonzero` and `eq`/`ne` require an
+integer result; `null`/`nonnull` require a pointer result. For `eq(N)` and
+`ne(N)`, `N` is a decimal integer literal, optionally negative, in
+`-9223372036854775808` through `18446744073709551615`, and must also fit the
+target C result type. Both normal header validation and generated C enforce
+that target limit. `c_owned_out` is the unconditional policy; the conditional
+forms do not add an unconditional `always` spelling.
 Releases must not fail, suspend, or re-enter Vo4; directly invoking the
 registered release on its owner is rejected, and library entry rejects
 reentry. No general detach, callbacks, or concurrency is introduced; the

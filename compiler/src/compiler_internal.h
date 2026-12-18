@@ -166,7 +166,7 @@ typedef struct CallableParameter {
     struct Class *class_type;
     struct CallableParameter *next;
 } CallableParameter;
-enum { LIST_NONE, LIST_EMBED, LIST_WEAK, LIST_NATIVE_BUFFER, LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_VALUE_BASE };
+enum { LIST_NONE, LIST_EMBED, LIST_WEAK, LIST_NATIVE_BUFFER, LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_NATIVE_VIEW, LIST_VALUE_BASE };
 /* Collection tags must stay positive even when nullable types have negative IDs. */
 static inline int value_list_type(Type type) {
     return LIST_VALUE_BASE + (type < 0 ? -type * 2 + 1 : type * 2);
@@ -251,11 +251,17 @@ typedef struct Binding {
     /* Explicitly erased typed C pointer, 1 mutable / 2 const. */
     int native_erased_pointer;
     int native_owned_out;
+    /* 1: every return; 2: result-predicate-controlled registration. */
+    int native_owned_out_conditional;
+    /* Owned-output predicate codes match native_take_policy. */
+    int native_owned_out_policy;
     /* Binding-author ownership contract. 1: raw _Bool true, 2: raw _Bool
        false, 3: every return (void or raw _Bool), 4: NULL pointer,
        5: non-NULL pointer, 6: integer zero, 7: integer nonzero,
        8: integer equal to literal, 9: integer not equal to literal. */
     int native_take_policy;
+    /* Status release consumes its handle on every return; nonzero is failure. */
+    int native_release_nonzero;
     uint64_t native_take_magnitude;
     int native_take_negative;
     int native_struct_array;

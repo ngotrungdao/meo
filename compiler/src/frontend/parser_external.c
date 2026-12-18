@@ -20,6 +20,32 @@ static void parse_native_take_literal(Parser *p, Binding *parameter) {
     require(p, ")");
 }
 
+static int parse_native_owned_out_predicate(Parser *p, Binding *parameter, int is_const) {
+    static const struct {
+        const char *name;
+        int policy;
+    } predicates[] = {
+        {"c_owned_out_if_true", 1}, {"c_owned_out_if_false", 2},
+        {"c_owned_out_if_null", 4}, {"c_owned_out_if_nonnull", 5},
+        {"c_owned_out_if_zero", 6}, {"c_owned_out_if_nonzero", 7},
+        {"c_owned_out_if_eq", 8}, {"c_owned_out_if_ne", 9}
+    };
+    for (size_t i = 0; i < sizeof(predicates) / sizeof(predicates[0]); ++i) {
+        if (!take(p, predicates[i].name))
+            continue;
+        parameter->native_owned_out = 1;
+        parameter->native_owned_out_conditional = 1;
+        parameter->native_owned_out_policy = predicates[i].policy;
+        parameter->native_pointer = 2;
+        parameter->native_erased_pointer = is_const ? 2 : 1;
+        if (parameter->native_owned_out_policy == 8 ||
+            parameter->native_owned_out_policy == 9)
+            parse_native_take_literal(p, parameter);
+        return 1;
+    }
+    return 0;
+}
+
 int parser_portable_c_name(const char *name) {
     static const char *keywords[] = {
         "auto", "break", "case", "char", "const", "continue", "default", "do", "double",
@@ -277,6 +303,14 @@ Function *parser_external(Parser *p) {
     if (!take(p, ")")) {
         for (;;) {
             *parameter = allocate(sizeof(**parameter));
+            if (take(p, "c_release_if_nonzero")) {
+                (*parameter)->native_release_nonzero = 1;
+                if (take(p, "c_in"))
+                    (*parameter)->native_pointer = 1;
+                else if (take(p, "c_inout"))
+                    (*parameter)->native_pointer = 2;
+            } else if (!strncmp(p->token.text, "c_release_", 10))
+                fail("unsupported native release policy '%s'; only c_release_if_nonzero is implemented", p->token.text);
             if (take(p, "c_take_if_true")) {
                 (*parameter)->native_take_policy = 1;
                 (*parameter)->native_pointer = 2;
@@ -306,6 +340,8 @@ Function *parser_external(Parser *p) {
                 (*parameter)->native_take_policy = 9;
                 (*parameter)->native_pointer = 2;
                 parse_native_take_literal(p, *parameter);
+            } else if (parse_native_owned_out_predicate(p, *parameter, 0)) {
+                /* The predicate is evaluated against the raw C result. */
             } else if (take(p, "c_owned_out")) {
                 (*parameter)->native_owned_out = 1;
                 (*parameter)->native_pointer = 2;
@@ -347,6 +383,8 @@ Function *parser_external(Parser *p) {
                     (*parameter)->native_take_policy = 9;
                     (*parameter)->native_pointer = 1;
                     parse_native_take_literal(p, *parameter);
+                } else if (parse_native_owned_out_predicate(p, *parameter, 1)) {
+                    /* The predicate is evaluated against the raw C result. */
                 } else if (take(p, "c_owned_out")) {
                     (*parameter)->native_owned_out = 1;
                     (*parameter)->native_pointer = 2;

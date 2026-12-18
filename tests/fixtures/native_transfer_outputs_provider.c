@@ -127,3 +127,13 @@ struct Combo *combo_pair_always(struct Combo *a, struct Combo *b,
     if ((uintptr_t)*out == old) ++combo_reuses;
     return mode ? combo_open(0) : NULL;
 }
+int combo_mixed(struct Combo *input, struct Combo **out, int result) {
+    ++combo_calls; combo_event('T');
+    if (result) {
+        combo_free(input, 1);
+        *out = input; /* Deliberately stale: the zero-only output is ineligible. */
+    } else {
+        *out = combo_open(0);
+    }
+    return result;
+}

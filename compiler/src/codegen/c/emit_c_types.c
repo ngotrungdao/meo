@@ -235,6 +235,8 @@ void emit_c_enum_type(FILE *output, StructType *enumeration) {
 
 
 const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type) {
+    if (list_type == LIST_NATIVE_VIEW)
+        return "NativeView";
     if (list_type == LIST_NATIVE_BUFFER)
         return "NativeBuffer";
     if (list_type == LIST_NATIVE_RESOURCE)

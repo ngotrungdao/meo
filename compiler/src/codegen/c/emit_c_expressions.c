@@ -335,7 +335,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                         raw, call);
                 call = raw;
             }
-            const char *error = emit_c_acquire_native_outputs(ctx, e->arguments, function, borrows);
+            const char *error = emit_c_acquire_native_outputs(ctx, e->arguments, function, borrows, call);
             fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native owned output aliases an owned handle\\n\", stderr); vo_cleanup_and_exit(); }\n", error);
         }
         Value borrowed_result = {0};

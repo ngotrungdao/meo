@@ -92,6 +92,8 @@ TypePattern *parser_type_pattern(Parser *p, int object_qualifier) {
 }
 
 Token parser_named_type(Parser *p) {
+    if (equal(p->token.text, "NativeView"))
+        fail("NativeView is currently supported only as a strong local");
     TypeArgument *argument = parser_current_type_argument(p);
     if (argument && argument->type == OBJECT)
         fail("object type parameter '%s' requires a weak function parameter or a generic type argument",
@@ -166,6 +168,10 @@ Token parser_weak_result(Parser *p, Class **class_type) {
 Token parser_object_type(Parser *p, int *list_type) {
     *list_type = LIST_NONE;
     Token declaration = p->token;
+    if (take(p, "NativeView")) {
+        *list_type = LIST_NATIVE_VIEW;
+        return declaration;
+    }
     if (take(p, "NativeBuffer")) {
         *list_type = LIST_NATIVE_BUFFER;
         return declaration;

@@ -363,23 +363,23 @@ def main():
             emit(DECL + body)
             code = output.read_text(encoding="utf-8")
             old_calls = re.findall(r"    _Bool (vo_native_take_result_\d+) = [^\n]+;\n"
-                                   r"    if \(\1\) \w+->handle = NULL;\n", code)
+                                   r"    if \(\1\) vo_native_resource_consumed\(\w+\);\n", code)
             false_calls = re.findall(r"    _Bool (vo_native_take_result_\d+) = [^\n]+;\n"
-                                     r"    if \(!\1\) \w+->handle = NULL;\n", code)
+                                     r"    if \(!\(\1\)\) vo_native_resource_consumed\(\w+\);\n", code)
             bool_total = code.count("_Bool vo_native_take_result_")
             always_direct = len(re.findall(
                 r"    _Bool (vo_native_take_result_\d+) = [^\n]+;\n"
-                r"    \w+->handle = NULL;\n", code))
+                r"    if \(1\) vo_native_resource_consumed\(\w+\);\n", code))
             void_direct = len(re.findall(
                 r"    [A-Za-z_]\w*\([^\n]*\);\n"
-                r"    \w+->handle = NULL;\n", code))
+                r"    if \(1\) vo_native_resource_consumed\(\w+\);\n", code))
             pointer_direct = len(re.findall(
                 r"    (?:const )?(?:void|char|int|uint32_t|struct Item) \*+\s*"
                 r"(vo_native_take_result_\d+) = [^\n]+;\n"
-                r"    if \(!?\1\) \w+->handle = NULL;\n", code))
+                r"    if \((?:!\(\1\)|\(\1 != NULL\))\) vo_native_resource_consumed\(\w+\);\n", code))
             integer_direct = len(re.findall(
                 r"    [^\n;]+ (vo_native_take_result_\d+) = [^\n]+;\n"
-                r"    if \(\1 (?:==|!=) 0\) \w+->handle = NULL;\n", code))
+                r"    if \(\(\1 (?:==|!=) 0\)\) vo_native_resource_consumed\(\w+\);\n", code))
             if (bool_total != expected_transfers or
                     len(old_calls) + len(false_calls) + always_direct != bool_total or
                     void_direct != expected_void_transfers or

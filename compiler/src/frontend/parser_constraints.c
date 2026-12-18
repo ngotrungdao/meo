@@ -6,7 +6,7 @@ static int same_pattern_name(Token left, Token right) {
     if (!left.qualified && !right.qualified &&
         (equal(left.text, "List") || equal(left.text, "Map") ||
          equal(left.text, "Set") || equal(left.text, "NativeBuffer") ||
-         equal(left.text, "NativeResource")))
+         equal(left.text, "NativeResource") || equal(left.text, "NativeView")))
         return equal(left.text, right.text);
     return equal(left.text, right.text) && token_module(left) == token_module(right);
 }

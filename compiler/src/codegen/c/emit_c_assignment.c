@@ -12,6 +12,16 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     const char *strong_receiver = NULL;
     if (destination->kind == INDEX) {
         Binding *list = resolve_list_receiver(destination);
+        if (list->list_type == LIST_NATIVE_VIEW) {
+            if (list->native_resource_const)
+                fail("cannot write through a read-only NativeView");
+            const char *view = emit_c_name("vo_v_", list->name);
+            Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, destination->right, INTEGER));
+            fprintf(ctx->output, "    (void)vo_native_view_check(%s, %s, 1);\n", view, index.code);
+            Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, INTEGER));
+            fprintf(ctx->output, "    vo_native_view_set(%s, %s, %s);\n", view, index.code, value.code);
+            return;
+        }
         if (list->list_type == LIST_NATIVE_BUFFER) {
             const char *buffer = emit_c_name("vo_v_", destination->left->token.text);
             Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, destination->right, INTEGER));

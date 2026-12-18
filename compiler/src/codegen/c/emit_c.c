@@ -80,8 +80,12 @@ static void emit_native_transfer_literal_checks(FILE *output, int guard) {
     unsigned index = 0;
     for (Function *function = functions; function; function = function->next)
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-            if (!function->external || (parameter->native_take_policy != 8 &&
-                                        parameter->native_take_policy != 9))
+            int transfer_literal = parameter->native_take_policy == 8 ||
+                                   parameter->native_take_policy == 9;
+            int output_literal = parameter->native_owned_out_conditional &&
+                                 (parameter->native_owned_out_policy == 8 ||
+                                  parameter->native_owned_out_policy == 9);
+            if (!function->external || (!transfer_literal && !output_literal))
                 continue;
             if (!index && guard)
                 fputs("#ifndef VO4_NATIVE_TRANSFER_LITERAL_CHECKS\n"
@@ -469,12 +473,21 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         if (!function->native_release_thunk)
             continue;
         Binding *parameter = function->parameters;
+        if (parameter->native_release_nonzero)
+            fputs("#if INT_MAX > INT64_MAX || INT_MIN < INT64_MIN\n"
+                  "#error C int must fit in int64_t for native release status\n"
+                  "#endif\n", ctx->output);
         StructType *structure = struct_for_type(parameter->type);
         const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
                            parameter->type == BOOL ? "_Bool" : emit_c_type(parameter->type);
-        fprintf(ctx->output, "static void vo_native_release_thunk_%d(void *handle) { %s((%s%s *)handle); }\n",
-                function->native_release_thunk, emit_c_function_name(function),
-                parameter->native_pointer == 1 ? "const " : "", type);
+        if (parameter->native_release_nonzero && !parameter->native_pointer)
+            fprintf(ctx->output, "static int64_t vo_native_release_thunk_%d(void *handle) { return (int64_t)%s(handle); }\n",
+                    function->native_release_thunk, emit_c_function_name(function));
+        else
+            fprintf(ctx->output, "static %s vo_native_release_thunk_%d(void *handle) { %s%s((%s%s *)handle); }\n",
+                    parameter->native_release_nonzero ? "int64_t" : "void",
+                    function->native_release_thunk, parameter->native_release_nonzero ? "return (int64_t)" : "",
+                    emit_c_function_name(function), parameter->native_pointer == 1 ? "const " : "", type);
     }
     for (StructType *structure = structs; structure; structure = structure->next) {
         if (structure->constructor) {

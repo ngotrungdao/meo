@@ -10,7 +10,7 @@ static int reserved_name(const char *name) {
         equal(name, "while") || equal(name, "for") || equal(name, "in") ||
         equal(name, "break") || equal(name, "continue") ||
         equal(name, "class") || equal(name, "new") || equal(name, "List") || equal(name, "NativeBuffer") ||
-        equal(name, "NativeResource") || equal(name, "nativeresource") ||
+        equal(name, "NativeResource") || equal(name, "NativeView") || equal(name, "nativeresource") ||
         equal(name, "nativebuffer") ||
         equal(name, "c_int") || equal(name, "c_size_t") ||
         equal(name, "c_long") || equal(name, "c_unsigned_long") ||
@@ -32,7 +32,12 @@ static int reserved_name(const char *name) {
         equal(name, "c_take_if_false") || equal(name, "c_take_always") ||
         equal(name, "c_take_if_null") || equal(name, "c_take_if_nonnull") ||
         equal(name, "c_take_if_zero") || equal(name, "c_take_if_nonzero") ||
-        equal(name, "c_take_if_eq") || equal(name, "c_take_if_ne");
+        equal(name, "c_take_if_eq") || equal(name, "c_take_if_ne") ||
+        equal(name, "c_release_if_nonzero") ||
+        equal(name, "c_owned_out_if_true") || equal(name, "c_owned_out_if_false") ||
+        equal(name, "c_owned_out_if_zero") || equal(name, "c_owned_out_if_nonzero") ||
+        equal(name, "c_owned_out_if_null") || equal(name, "c_owned_out_if_nonnull") ||
+        equal(name, "c_owned_out_if_eq") || equal(name, "c_owned_out_if_ne");
 }
 
 int vo4_valid_module_name(const char *name) {

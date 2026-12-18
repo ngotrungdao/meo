@@ -127,13 +127,53 @@ static int same_external_signature(Function *left, Function *right) {
         if (a->type != b->type || a->native_pointer != b->native_pointer ||
             a->native_erased_pointer != b->native_erased_pointer ||
             a->native_owned_out != b->native_owned_out ||
+            a->native_owned_out_conditional != b->native_owned_out_conditional ||
+            a->native_owned_out_policy != b->native_owned_out_policy ||
             a->native_take_policy != b->native_take_policy ||
+            a->native_release_nonzero != b->native_release_nonzero ||
             a->native_take_magnitude != b->native_take_magnitude ||
             a->native_take_negative != b->native_take_negative ||
             a->native_struct_array != b->native_struct_array ||
             a->native_nullable != b->native_nullable)
             return 0;
     return !a && !b;
+}
+
+static void validate_native_result_policy(Function *function, int policy, int owned_output) {
+    int pointer_policy = policy == 4 || policy == 5;
+    int integer_policy = policy >= 6 && policy <= 9;
+    int pointer_result =
+        function->external_owned_result || function->external_borrowed_result ||
+        function->external_erased_result || function->external_result == NATIVE_PTR ||
+        function->external_result == NATIVE_CONST_PTR ||
+        function->external_result == CSTRING;
+    int bool_result = function->external_result == BOOL &&
+                      !function->external_borrowed_result &&
+                      !function->external_owned_result &&
+                      !function->external_erased_result;
+    int integer_result = !function->external_borrowed_result &&
+                         !function->external_owned_result &&
+                         !function->external_erased_result &&
+                         (is_integer_type(function->external_result) ||
+                          (function->external_result >= C_INT &&
+                           function->external_result <= C_UINTMAX_T));
+    if (pointer_policy && !pointer_result) {
+        if (owned_output)
+            fail("conditional owned outputs using nullness require a C pointer result");
+        fail("c_take_if_null and c_take_if_nonnull require a C pointer result");
+    }
+    if (integer_policy && !integer_result) {
+        if (owned_output)
+            fail("conditional owned outputs using integer predicates require an integer result (use true/false for bool)");
+        if (policy <= 7)
+            fail("c_take_if_zero and c_take_if_nonzero require an integer result (use true/false for bool)");
+        fail("c_take_if_eq and c_take_if_ne require an integer result (use true/false for bool)");
+    }
+    if ((policy == 1 || policy == 2) && !bool_result) {
+        if (owned_output)
+            fail("c_owned_out_if_true and c_owned_out_if_false require a bool (_Bool) result");
+        fail("c_take_if_true and c_take_if_false require a bool (_Bool) result");
+    }
 }
 
 void validate_functions(int require_main) {
@@ -181,39 +221,20 @@ void validate_functions(int require_main) {
             if (result_struct && !result_struct->native_struct)
                 fail("external struct result requires a C struct type");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-                if (parameter->native_take_policy) {
-                    int pointer_policy = parameter->native_take_policy == 4 ||
-                                         parameter->native_take_policy == 5;
-                    int integer_policy = parameter->native_take_policy == 6 ||
-                                         parameter->native_take_policy == 7 ||
-                                         parameter->native_take_policy == 8 ||
-                                         parameter->native_take_policy == 9;
-                    int pointer_result =
-                        (function->external_owned_result || function->external_borrowed_result ||
-                         function->external_erased_result ||
-                         function->external_result == NATIVE_PTR ||
-                         function->external_result == NATIVE_CONST_PTR ||
-                         function->external_result == CSTRING);
-                    int bool_result = function->external_result == BOOL &&
-                                      !function->external_borrowed_result &&
-                                      !function->external_owned_result &&
-                                      !function->external_erased_result;
-                    int integer_result = !function->external_borrowed_result &&
-                                         !function->external_owned_result &&
-                                         !function->external_erased_result &&
-                                         (is_integer_type(function->external_result) ||
-                                          (function->external_result >= C_INT &&
-                                           function->external_result <= C_UINTMAX_T));
-                    if (pointer_policy && !pointer_result)
-                        fail("c_take_if_null and c_take_if_nonnull require a C pointer result");
-                    if (integer_policy && !integer_result) {
-                        if (parameter->native_take_policy <= 7)
-                            fail("c_take_if_zero and c_take_if_nonzero require an integer result (use true/false for bool)");
-                        fail("c_take_if_eq and c_take_if_ne require an integer result (use true/false for bool)");
-                    }
-                    if ((parameter->native_take_policy == 1 || parameter->native_take_policy == 2) && !bool_result)
-                        fail("c_take_if_true and c_take_if_false require a bool (_Bool) result");
+                if (parameter->native_release_nonzero) {
+                    if (function->parameters != parameter || parameter->next ||
+                        function->external_result != C_INT ||
+                        function->external_owned_result || function->external_borrowed_result ||
+                        function->external_erased_result || parameter->native_take_policy ||
+                        parameter->native_owned_out || parameter->native_erased_pointer ||
+                        parameter->native_nullable || parameter->native_struct_array ||
+                        (!parameter->native_pointer && parameter->type != NATIVE_PTR))
+                        fail("c_release_if_nonzero requires c_int result and exactly one non-nullable NativePtr or typed c_in/c_inout pointer");
                 }
+                if (parameter->native_take_policy)
+                    validate_native_result_policy(function, parameter->native_take_policy, 0);
+                if (parameter->native_owned_out_conditional)
+                    validate_native_result_policy(function, parameter->native_owned_out_policy, 1);
                 if (parameter->native_pointer || parameter->native_erased_pointer) {
                     StructType *structure = struct_for_type(parameter->type);
                     if (structure && structure->native_opaque && parameter->native_struct_array)

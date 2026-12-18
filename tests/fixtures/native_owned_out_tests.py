@@ -103,6 +103,100 @@ for vo, c in (("c_char", "char"), ("c_int", "int")):
     PROVIDER += (f'int out_const_{vo}(const {c} **p) {{ if (!p || *p) abort(); *p = open_{vo}(1); return -2; }} '
                  f'void close_out_const_{vo}(const {c} *p) {{ native_close((void *)p); }}\n')
 
+DECL += '''
+extern "C" bool out_cond_bool(c_owned_out_if_true Record v_yes, c_owned_out_if_false Record v_no, bool v_result);
+extern "C" bool out_cond_const(const c_owned_out_if_true Record v_out);
+extern "C" c_int out_cond_int(c_owned_out_if_zero Record v_zero, c_owned_out_if_nonzero Record v_nonzero, c_owned_out_if_eq(-7) Record v_eq, c_owned_out_if_ne(-7) Record v_ne, c_int v_result);
+extern "C" NativePtr out_cond_pointer(c_owned_out_if_null Record v_null, c_owned_out_if_nonnull Record v_nonnull, c_int v_result);
+extern "C" c_int out_cond_freed(c_owned_out_if_nonzero Record v_out);
+extern "C" c_int out_cond_invalid(c_owned_out_if_nonzero Record v_out);
+extern "C" c_int out_cond_bad_borrow(c_owned_out_if_nonzero Record v_out, c_inout char4 v_ch);
+extern "C" c_owned Record out_cond_factory(c_owned_out_if_nonnull Record v_out, c_int v_mode);
+extern "C" c_owned Record out_cond_transfer_factory(c_take_if_nonnull Record v_first, c_take_if_nonnull Record v_second, c_owned_out_if_nonnull Record v_a, c_owned_out_if_nonnull Record v_b, c_int v_mode);
+extern "C" void out_void(c_owned_out Record v_out);
+'''
+HEADER += '''
+_Bool out_cond_bool(struct Record **, struct Record **, _Bool);
+_Bool out_cond_const(const struct Record **);
+int out_cond_int(struct Record **, struct Record **, struct Record **, struct Record **, int);
+void *out_cond_pointer(struct Record **, struct Record **, int);
+int out_cond_freed(struct Record **);
+int out_cond_invalid(struct Record **);
+int out_cond_bad_borrow(struct Record **, uint32_t *);
+struct Record *out_cond_factory(struct Record **, int);
+struct Record *out_cond_transfer_factory(struct Record *, struct Record *, struct Record **, struct Record **, int);
+void out_void(struct Record **);
+'''
+PROVIDER += '''
+static struct Record *out_cond_value(int eligible) {
+    return eligible ? open_record(1) : (struct Record *)(uintptr_t)1;
+}
+_Bool out_cond_bool(struct Record **yes, struct Record **no, _Bool result) {
+    *yes = out_cond_value(result != 0);
+    *no = out_cond_value(result == 0);
+    return result;
+}
+_Bool out_cond_const(const struct Record **out) {
+    *out = open_record(1);
+    return 1;
+}
+int out_cond_int(struct Record **zero, struct Record **nonzero, struct Record **eq,
+                 struct Record **ne, int result) {
+    *zero = out_cond_value(result == 0);
+    *nonzero = out_cond_value(result != 0);
+    *eq = out_cond_value(result == -7);
+    *ne = out_cond_value(result != -7);
+    return result;
+}
+void *out_cond_pointer(struct Record **null_out, struct Record **nonnull_out, int result) {
+    *null_out = out_cond_value(result == 0);
+    *nonnull_out = out_cond_value(result != 0);
+    return result == 0 ? NULL : (void *)(uintptr_t)1;
+}
+int out_cond_freed(struct Record **out) {
+    struct Record *released = open_record(1);
+    native_close(released);
+    *out = released;
+    return 0;
+}
+int out_cond_invalid(struct Record **out) {
+    *out = open_record(1);
+    (*out)->leaf.ch = 0xd800;
+    return 1;
+}
+int out_cond_bad_borrow(struct Record **out, uint32_t *ch) {
+    *out = open_record(1);
+    *ch = 0xd800;
+    return 1;
+}
+struct Record *out_cond_factory(struct Record **out, int mode) {
+    if (!mode) {
+        *out = (struct Record *)(uintptr_t)1;
+        return NULL;
+    }
+    if (mode == 2) {
+        *out = open_record(1);
+        return *out;
+    }
+    *out = open_record(1);
+    return open_record(1);
+}
+struct Record *out_cond_transfer_factory(struct Record *first, struct Record *second,
+        struct Record **a, struct Record **b, int mode) {
+    if (!mode) {
+        *a = (struct Record *)(uintptr_t)1;
+        *b = (struct Record *)(uintptr_t)1;
+        return NULL;
+    }
+    native_close(first);
+    native_close(second);
+    *a = open_record(1);
+    *b = open_record(1);
+    return open_record(1);
+}
+void out_void(struct Record **out) { *out = open_record(1); }
+'''
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -178,6 +272,11 @@ void main() { unsafe {
     print(out_pair(s_a, s_b, s_old, 0));
     s_a.close(); s_b.close();
     NativeResource s_factory = new NativeResource(out_factory(s_a, 0), close_record);
+    NativeResource s_cond_yes = new NativeResource(null, close_record);
+    NativeResource s_cond_no = new NativeResource(null, close_record);
+    out_cond_bool(s_cond_yes, s_cond_no, true);
+    NativeResource s_cond_out = new NativeResource(null, close_record);
+    NativeResource s_cond_factory = new NativeResource(out_cond_factory(s_cond_out, 1), close_record);
 } try { throwing(); } catch (Problem v_later) { print(v_later.v_code); }
 ''' + "".join(
     f'unsafe {{ NativeResource s_{vo} = new NativeResource(null, close_{vo}); print(out_{vo}(s_{vo})); }}\n'
@@ -320,8 +419,117 @@ void main() { unsafe {
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or "C header signature validation failed" not in text:
                 raise RuntimeError(f"owned output ABI mismatch accepted: {wrong}\n{text}")
+        header.write_text(original)
+
+        conditional = build('''void main() { unsafe {
+            NativeResource s_yes = new NativeResource(null, close_record);
+            NativeResource s_no = new NativeResource(null, close_record);
+            print(out_cond_bool(s_yes, s_no, true));
+            print(s_yes.isOpen()); print(s_no.isOpen()); s_yes.close();
+            print(out_cond_bool(s_yes, s_no, false));
+            print(s_yes.isOpen()); print(s_no.isOpen()); s_no.close();
+            NativeResource s_zero = new NativeResource(null, close_record);
+            NativeResource s_nonzero = new NativeResource(null, close_record);
+            NativeResource s_eq = new NativeResource(null, close_record);
+            NativeResource s_ne = new NativeResource(null, close_record);
+            print(out_cond_int(s_zero, s_nonzero, s_eq, s_ne, 0));
+            print(s_zero.isOpen()); print(s_nonzero.isOpen()); print(s_eq.isOpen()); print(s_ne.isOpen());
+            s_zero.close(); s_ne.close();
+            print(out_cond_int(s_zero, s_nonzero, s_eq, s_ne, -7));
+            print(s_zero.isOpen()); print(s_nonzero.isOpen()); print(s_eq.isOpen()); print(s_ne.isOpen());
+            s_nonzero.close(); s_eq.close();
+            NativeResource s_null = new NativeResource(null, close_record);
+            NativeResource s_nonnull = new NativeResource(null, close_record);
+            NativePtr v_null = out_cond_pointer(s_null, s_nonnull, 0);
+            print(v_null == null); print(s_null.isOpen()); print(s_nonnull.isOpen()); s_null.close();
+            NativePtr v_nonnull = out_cond_pointer(s_null, s_nonnull, 1);
+            print(v_nonnull != null); print(s_null.isOpen()); print(s_nonnull.isOpen()); s_nonnull.close();
+            NativeResource s_freed = new NativeResource(null, close_record);
+            print(out_cond_freed(s_freed)); print(s_freed.isOpen());
+            NativeResource s_factory_out = new NativeResource(null, close_record);
+            NativeResource s_factory_null = new NativeResource(out_cond_factory(s_factory_out, 0), close_record);
+            print(s_factory_null.isOpen()); print(s_factory_out.isOpen());
+            NativeResource s_factory_out2 = new NativeResource(null, close_record);
+            NativeResource s_factory = new NativeResource(out_cond_factory(s_factory_out2, 1), close_record);
+            print(s_factory.isOpen()); print(s_factory_out2.isOpen());
+            NativeResource s_const_cond = new NativeResource(null, close_const_record);
+            print(out_cond_const(s_const_cond)); print(s_const_cond.isOpen()); s_const_cond.close();
+            NativeResource s_fa = new NativeResource(open_record(1), close_record);
+            NativeResource s_fb = new NativeResource(open_record(1), close_record);
+            NativeResource s_oa = new NativeResource(null, close_record);
+            NativeResource s_ob = new NativeResource(null, close_record);
+            NativeResource s_fr0 = new NativeResource(
+                out_cond_transfer_factory(transfer s_fa, transfer s_fb, s_oa, s_ob, 0), close_record);
+            print(s_fa.isOpen()); print(s_fb.isOpen()); print(s_oa.isOpen()); print(s_ob.isOpen()); print(s_fr0.isOpen());
+            NativeResource s_fc = new NativeResource(open_record(1), close_record);
+            NativeResource s_fd = new NativeResource(open_record(1), close_record);
+            NativeResource s_oc = new NativeResource(null, close_record);
+            NativeResource s_od = new NativeResource(null, close_record);
+            NativeResource s_fr1 = new NativeResource(
+                out_cond_transfer_factory(transfer s_fc, transfer s_fd, s_oc, s_od, 1), close_record);
+            print(s_fc.isOpen()); print(s_fd.isOpen()); print(s_oc.isOpen()); print(s_od.isOpen()); print(s_fr1.isOpen());
+            NativeResource s_void_out = new NativeResource(null, close_record);
+            out_void(s_void_out); print(s_void_out.isOpen()); s_void_out.close();
+        } }''')
+        status, text, _ = run(conditional)
+        expected = ("true\ntrue\nfalse\nfalse\nfalse\ntrue\n"
+                    "0\ntrue\nfalse\nfalse\ntrue\n"
+                    "-7\nfalse\ntrue\ntrue\nfalse\n"
+                    "true\ntrue\nfalse\ntrue\nfalse\ntrue\n"
+                    "0\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n"
+                    "true\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n")
+        if status or text != expected.rstrip("\n"):
+            raise RuntimeError(f"conditional owned outputs failed: {status}\nactual={text!r}\nexpected={expected!r}")
+
+        for operation, error, opened in (
+            ("NativeResource s_out = new NativeResource(null, close_record); "
+             "NativeResource s_factory = new NativeResource(out_cond_factory(s_out, 2), close_record);",
+             "factory result aliases", 1),
+            ("NativeResource s_out = new NativeResource(null, close_record); out_cond_invalid(s_out);",
+             "invalid Unicode scalar", 1),
+            ("NativeResource s_out = new NativeResource(null, close_record); char4 v_ch = 'A'; "
+             "out_cond_bad_borrow(s_out, v_ch);",
+             "invalid Unicode scalar", 1),
+        ):
+            exe = build("void main() { unsafe {" + operation + "} }")
+            status, text, events = run(exe)
+            if status != 1 or error not in text or events.count("O") != opened:
+                raise RuntimeError(f"conditional owned-output fatal {operation}: {status}\n{events}\n{text}")
+
+        # Predicate/result incompatibilities are diagnosed before codegen.
+        for declaration, error in (
+            ('extern "C" c_int wrong(c_owned_out_if_true c_int v_p);', "require a bool"),
+            ('extern "C" bool wrong(c_owned_out_if_zero c_int v_p);', "require an integer result"),
+            ('extern "C" c_int wrong(c_owned_out_if_null c_int v_p);', "require a C pointer result"),
+            ('extern "C" void wrong(c_owned_out_if_nonzero c_int v_p);', "require an integer result"),
+        ):
+            source.write_text(declaration + " void main() {}", encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", source, output], root)
+            if status == 0 or error not in text:
+                raise RuntimeError(f"invalid conditional output predicate accepted: {declaration}\n{text}")
+
+        # Target C range checks are emitted for output literals as for transfers.
+        source.write_text(DECL + ' extern "C" c_signed_char bad(c_owned_out_if_eq(128) Record v_p); void main() {}',
+                          encoding="utf-8")
+        header.write_text(original + "\nsigned char bad(struct Record **);\n")
+        status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+        header.write_text(original)
+        if status == 0 or "vo_native_transfer_literal_out_of_range" not in text:
+            raise RuntimeError(f"header validation accepted out-of-range owned-output literal: {text}")
+
+        source.write_text(DECL + '''void main() { unsafe {
+            NativeResource s_a = new NativeResource(null, close_record);
+            NativeResource s_b = new NativeResource(null, close_record);
+            out_cond_bool(s_a, s_b, true);
+        } }''', encoding="utf-8")
+        header.write_text(original.replace("_Bool out_cond_bool(", "int out_cond_bool("))
+        status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+        header.write_text(original)
+        if status == 0 or "C header signature validation failed" not in text:
+            raise RuntimeError(f"conditional output header mismatch accepted: {text}")
         print("PASS owned outputs: status, null/error ownership, scalar/const/struct ABI, aliases, exceptions, fatal cleanup, OOM sweep")
         print("PASS owned-output alias ledger: [p,old,q], [p,p,q], [q,p,p], factory result vs outputs; each allocation freed exactly once")
+        print("PASS conditional owned outputs: bool/int/pointer policies, ineligible poison/freed slots, direct owned results, fatal validation")
 
 
 if __name__ == "__main__":

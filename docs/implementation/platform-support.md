@@ -10,6 +10,56 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+### Status-returning native release slice
+
+The `c_int` / `c_release_if_nonzero` contract is implemented for erased,
+typed mutable, and typed const owners. Focused
+`tests/fixtures/native_release_status_tests.py` runs passed on Windows x64,
+WSL Linux x86-64 (ASan/UBSan application probe), and an isolated Apple Silicon
+macOS copy. They cover raw status boundaries, repeated/closed close, view and
+transfer interactions, owned-output reuse, multiple automatic failures,
+exception/fatal and library cleanup, target-header mismatch, and 13 injected
+allocation failures. The library bundle and compiler were not sanitizer
+instrumented. Explicit zero is returned without a diagnostic; automatic cleanup
+prints one stderr line for each nonzero status and continues. Other release
+policies and result types remain planned; these checks are not ABI
+certification or a full-suite pass. See the
+[binding contract](../design/syntax.md#status-returning-releases).
+
+### Bounded native view milestone
+
+Fresh Windows x64, WSL Linux x86-64 and independent, user-authorized SSH
+Apple Silicon macOS compiler builds passed
+`tests/fixtures/native_view_tests.py --compiler <fresh-compiler>
+--cc <host-clang>` (with `--asan` on Linux and macOS). The fixture covers
+buffer/resource access, const reads and rejected writes, range/overflow/empty
+views, resize/close/transfer/reacquire invalidation, retained conditional
+transfers, unchanged resize, exceptions, fatal cleanup, allocation-failure
+sweeps, unsupported escapes and independent exported-library contexts.
+Internal C probes additionally exercise failed resize without invalidation,
+weak backing destruction, same-address reacquisition and epoch exhaustion.
+The final focused run swept 24 injected allocation failures, checked 19
+language-level fatal cases and 14 compile-time rejections, and exercised seven
+internal fatal identity/constness/overflow cases.
+The current fixture also probes debug validation of duplicate strong-owner
+registrations for one Vo4 object (local/local, local/static and static/static).
+This is not a check for distinct resource objects holding the same native
+handle, nor a move or reparenting test. The current fixture passed on Windows
+x64; the earlier Linux and macOS results above predate these
+duplicate-registration probes.
+The Windows harness now includes the `native_view` fixture; this focused
+evidence does not represent a full harness run.
+ASan/UBSan instrument generated application/allocation/identity probes, not the
+compiler or the separately built library bundle. Linux runs with leak
+detection enabled; Apple's ASan runs with `detect_leaks=0` (no macOS LSan
+claim). Allocation probes independently track all fixture/provider
+allocations and reject leaks/double frees. These are focused checks, not a
+full-suite pass, ABI certification or proof of native memory validity.
+Other status-release forms remain unimplemented; resource owner moves,
+returns, and owning fields remain planned, with no positive tests. See the
+[status-release contract](../design/syntax.md#status-returning-releases) and
+[bounded view contract](../design/syntax.md#bounded-native-views).
+
 Final focused checks with fresh compiler builds passed on Windows x64, WSL
 Linux x86-64, and native Apple Silicon macOS: both
 `tests/fixtures/native_pointer_tests.py` (9 injected allocation failures) and
@@ -418,8 +468,39 @@ transfer policies are documented and tested separately above.
 
 Native-header harnesses and 32-bit/real-wider-than-64-bit coverage remain
 platform- and target-specific limitations; no full suite or ABI certification
-is claimed. The new fixtures are listed as focused evidence only until their
-exact invocation has been run and recorded for a particular build.
+is claimed. These fixtures provide focused evidence only; exact invocations
+are recorded per platform below where independently verified.
+
+### Conditional owned outputs
+
+The owned-output fixture exercises independently predicated outputs for bool,
+integer zero/nonzero and exact literal equality/inequality, and pointer
+nullness. It checks matching and nonmatching slots (including deliberately
+invalid nonmatching values), const output typing, aliases, owned factory
+results, transfer interaction, fatal validation, and allocation-failure
+cleanup. Matching outputs are registered immediately upon native return,
+before fallible post-call work;
+nonmatching slots are not read or included in alias checks. Existing
+unconditional `c_owned_out` behavior remains separately exercised.
+
+Focused Windows and WSL Linux x86-64 compiler builds passed
+`native_owned_out_tests.py` and `native_transfer_outputs_tests.py`; the WSL
+`native_transfer_outputs_tests.py --asan` run also passed. Its ASan probe is
+limited to selected real-allocation library cases, not the complete test
+matrix or all ownership paths. A fresh Apple Silicon macOS 27.2.1 compiler build
+passed both fixtures using Apple Clang. That validation ran from an isolated
+temporary copy with:
+
+```sh
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4-cond-owned-ZCJ1cU/vo4c
+python3 tests/fixtures/native_owned_out_tests.py --compiler /tmp/vo4-cond-owned-ZCJ1cU/vo4c --cc /usr/bin/clang
+python3 tests/fixtures/native_transfer_outputs_tests.py --compiler /tmp/vo4-cond-owned-ZCJ1cU/vo4c --cc /usr/bin/clang
+```
+
+The temporary copy and build output were removed after the checks. The macOS
+compiler build emitted warnings; both fixtures passed. These are
+focused checks, not full platform suites, macOS ASan coverage, C ABI
+certification, or proof of leak freedom.
 
 ### Scalar pointer borrows
 
