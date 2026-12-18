@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 from test_support import build_windows_coff_archive, build_windows_executable
+from abi_v2_tests import (BASELINE, check_versions, compile_clients,
+                          exercise_additive_binary_upgrade, run_clients)
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -129,6 +131,45 @@ def main():
                     f"build_entries={entries})")
             return bundle
 
+        # Compile old clients before generating their current library; never use its header.
+        baseline_objects = compile_clients(root, backend, backend if windows else clang, env)
+        baseline_source = (BASELINE / "exports.vo4").read_text(encoding="utf-8")
+        baseline_package = package("baseline", "")
+        # Package name is part of the frozen application contract.
+        (baseline_package / "vo4.toml").write_text(
+            "[package]\nname = 'exports'\nkind = 'library'\n", encoding="utf-8")
+        (baseline_package / "src" / "baseline").rename(baseline_package / "src" / "exports")
+        (baseline_package / "src" / "exports" / "lib.vo4").write_text(baseline_source, encoding="utf-8")
+        baseline_bundle = build(baseline_package)
+        baseline_library = baseline_bundle / ("exports.dll" if windows else "libexports.so")
+        original_baseline_bytes = baseline_library.read_bytes()
+        run_clients(root, baseline_objects, baseline_library, env, "windows" if windows else "linux")
+        check_versions(root, backend, baseline_library, env, "windows" if windows else "linux")
+        # Same ABI version and symbols, but an intentionally broken application behavior.
+        changed = baseline_source.replace("return v_a + v_b;", "return v_a + v_b + 1;")
+        if changed == baseline_source:
+            raise RuntimeError("Baseline negative control did not alter the source")
+        (baseline_package / "src" / "exports" / "lib.vo4").write_text(changed, encoding="utf-8")
+        bad_bundle = build(baseline_package)
+        run_clients(root, baseline_objects, bad_bundle / baseline_library.name, env,
+                    "windows" if windows else "linux", negative=True)
+        original_exports = pe_exports(baseline_library) if windows else elf_exports(baseline_library)
+        added_symbol = "vo4_p7_exports_additive"
+        additive_source = baseline_source + (
+            '\nexport "C" int64 additive(int64 v_value) { return v_value + 77; }\n')
+
+        def build_additive_library():
+            (baseline_package / "src" / "exports" / "lib.vo4").write_text(
+                additive_source, encoding="utf-8")
+            return build(baseline_package) / baseline_library.name
+
+        exercise_additive_binary_upgrade(
+            root, baseline_objects, baseline_library, build_additive_library, env,
+            "windows" if windows else "linux", original_exports, added_symbol,
+            pe_exports if windows else elf_exports)
+        if baseline_library.read_bytes() != original_baseline_bytes:
+            raise RuntimeError("The original ABI library changed during additive upgrade validation")
+
         bundle = build(first)
         if not windows:
             reference = root / "directory-mode"
@@ -192,8 +233,10 @@ def main():
         run([backend, "-std=c11", '-DVO4_TEST_HEADER="exports.h"', "-I", bundle,
              "-o", linked, FIXTURES / "c_export_link_consumer.c", library])
         run([linked])
-        run([backend if windows else clang, "-x", "c++", "-std=c++11", "-fsyntax-only", "-I", bundle,
-             FIXTURES / "c_export_header_cpp.cpp"])
+        cpp_linked = root / ("cpp-linked.exe" if windows else "cpp-linked")
+        run([backend if windows else clang, "-std=c++11", "-I", bundle, "-o", cpp_linked,
+             FIXTURES / "c_export_header_cpp.cpp", library])
+        run([cpp_linked])
 
         other = build(second)
         other_library = other / ("second.dll" if windows else "libsecond.so")

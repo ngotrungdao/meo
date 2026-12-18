@@ -10,6 +10,17 @@ The implementation is a subset of the broader design. Custom exceptions, typed a
 
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
+Standalone C libraries currently use experimental ABI v2
+(`0x00020000`). The intended compiler/runtime ABI contract preserves existing
+ABI behavior within a major version; it does not freeze application-specific
+export names, signatures, or behavior. A frozen C/C++ client baseline has
+focused same-compiler and cross-generation evidence on Windows x64, Linux x64,
+and Apple Silicon macOS, not universal ABI stability or support for every
+platform. The historical comparison covers one representative package and one
+older compiler revision only, established by separate manual builds; the
+generic comparison script does not verify compiler provenance. See the [C library contract](docs/design/syntax.md#c-library-exports)
+and [platform evidence](docs/implementation/platform-support.md#exported-bool-abi-v2).
+
 On Windows and experimental Linux, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. Linux no-replace rename requires kernel and filesystem support for `renameat2`. See the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
 
 `import builtin.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/design/syntax.md#built-in-console-input).

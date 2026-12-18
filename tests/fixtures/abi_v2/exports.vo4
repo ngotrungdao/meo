@@ -1,0 +1,31 @@
+// Frozen ABI v2 baseline package contract. Do not extend or regenerate.
+module exports;
+exception Failure { int64 v_code; }
+export "C" int8 echo_i8(int8 v_value) { return v_value; }
+export "C" int16 echo_i16(int16 v_value) { return v_value; }
+export "C" int32 echo_i32(int32 v_value) { return v_value; }
+export "C" int64 echo_i64(int64 v_value) { return v_value; }
+export "C" uint8 echo_u8(uint8 v_value) { return v_value; }
+export "C" uint16 echo_u16(uint16 v_value) { return v_value; }
+export "C" uint32 echo_u32(uint32 v_value) { return v_value; }
+export "C" uint64 echo_u64(uint64 v_value) { return v_value; }
+export "C" float32 echo_f32(float32 v_value) { return v_value; }
+export "C" float64 echo_f64(float64 v_value) { return v_value; }
+export "C" bool invert(bool v_value) { return v_value == false; }
+export "C" char4 echo_char4(char4 v_value) { return v_value; }
+export "C" int64 add(int64 v_a, int64 v_b) { return v_a + v_b; }
+export "C" void succeed() { }
+export "C" string echo(string v_value) { return v_value; }
+export "C" int64 transform(NativeBuffer s_data) {
+    if (s_data.count() > 0) { s_data[0] = 255; }
+    s_data.resize(s_data.count() + 1);
+    s_data[s_data.count() - 1] = 128;
+    return s_data.count();
+}
+export "C" string fail_text(string v_value) { throw Failure(7); }
+export "C" void fail_buffer(NativeBuffer s_data) {
+    s_data.resize(4);
+    throw Failure(7);
+}
+export "C" int64 throw_error() { throw Failure(7); }
+export "C" int64 divide(int64 v_a, int64 v_b) { return v_a : v_b; }

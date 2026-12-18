@@ -10,6 +10,52 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+### Generated C-export shared-library sanitizer lane
+
+`python3 -B tests/harness/run_c_export_sanitizers.py --cc /usr/bin/clang
+--sanitizers` is an optional focused Linux/macOS lane. It builds the compiler
+API probe separately, generates C and builds the actual runtime as a shared
+image with ASan/UBSan, checks instrumentation symbols, and compiles separate C
+and C++ clients with the same sanitizers. Child-only use-after-free and signed
+overflow controls execute inside that image. Linux also enables LSan and
+requires a child leak control. The lane covers scalar/bool/string/NativeBuffer
+outputs and release, exceptions, fatal poison/destroy, frozen ABI v2 clients,
+and allocation-failure sweeps using a test-only allocation ledger in the
+shared image. Each of the three independent sweeps now requires recorded
+allocator NULL injection before accepting its final success, with error/fatal,
+unchanged-output and zero-live-allocation checks for the failures. Focused
+reruns on Windows, WSL and macOS also rejected disabled-injection child controls
+for every sweep in both shared-image and standalone modes. The allocation sweep
+starts after context creation; it is not exhaustive.
+Each disabled-injection control must return its sweep's exit code and exact
+`VO4 allocation ledger: missing injection in <sweep> sweep` diagnostic line,
+emitted only at the actual ledger rejection after cleanup. All six controls
+must also be free of ASan/UBSan/LSan diagnostics despite their nonzero exits.
+Deliberate sanitizer-fault controls remain separate and require a nonzero exit
+and their expected sanitizer report. Successful no-argument allocation probes
+emit no ledger-mismatch diagnostic; expected native allocation-failure
+diagnostics may still appear on stderr. Process-free result-validator regressions
+reject missing/wrong or cross-stream diagnostic lines and reports from each
+sanitizer on either stream:
+`python3 -B -m unittest discover -s tests/harness -p test_c_export_sanitizers.py -v`.
+The compiler itself and package-driver bundle build are not
+sanitized by this lane.
+
+Focused runs passed on WSL x86-64 with ASan/UBSan/LSan and on an isolated
+Apple Silicon macOS snapshot with ASan/UBSan. Apple ASan uses
+`detect_leaks=0`; the ledger is not a substitute for general leak detection.
+Windows x64 passed the same lane without `--sanitizers` using the bundled
+Clang/MinGW; its bundled Clang ASan link probe failed because
+`libclang_rt.asan_dynamic.dll.a` and
+`libclang_rt.asan_dynamic_runtime_thunk.a` were absent. This lane explicitly
+rejects Windows sanitizer mode; no Windows sanitizer result is claimed.
+The diagnostic-validation fix and its process-free regressions were rerun on
+Windows (Python 3.15.2, non-sanitized), WSL (Python 3.14.4, ASan/UBSan/LSan),
+and an isolated snapshot on the authorized Apple Silicon Mac (Python 3.9.6,
+ASan/UBSan, LSan disabled). No Python 3.8 runtime result is claimed.
+These checks do not certify the experimental ABI or imply stability, general
+leak freedom, callback or concurrency support.
+
 ### Status-returning native release slice
 
 The `c_int` / `c_release_if_nonzero` contract is implemented for erased,
@@ -246,12 +292,216 @@ On Apple Silicon macOS, a fresh Apple Clang arm64 build passed
 `run_macos_package_tests.py --compiler <fresh> --cc /usr/bin/clang --reference-cc /usr/bin/clang`.
 Additional C11 and C++11 generated-header signature checks and linked/dynamic C
 consumers passed for `_Bool` signatures, true/false values, ABI version
-`0x00020000`, and rejection of the old major. C++ was syntax-checked only; no
-C++ consumer was run. The separate generic fixture failure above does not
+`0x00020000`, and rejection of the old major. At that time, C++ was
+syntax-checked only. The separate generic fixture failure above does not
 invalidate this platform-specific harness result, but it is not evidence that
-the ELF-specific fixture is portable to macOS. Across these platforms, this
-is focused coverage only: no full platform suites or C ABI certification were
-performed.
+the ELF-specific fixture is portable to macOS.
+
+A subsequent fresh Windows x64, WSL Linux x86-64, and Apple Silicon macOS run
+linked and executed the C++11 consumer against the generated shared library.
+It checked the ABI version, integer and `bool` calls, string-buffer release,
+exception reporting, and context destruction. Windows and Linux used
+`library_package_tests.py`; macOS used `run_macos_package_tests.py`.
+These checks do not establish full platform support or certify the C ABI.
+
+The frozen `tests/fixtures/abi_v2` package, generated major-2 header, and
+C/C++ client expectations additionally test old-header clients against fresh
+libraries on Windows x64, WSL Linux x86-64, and Apple Silicon macOS (arm64).
+The fixed header checks 64-bit pointer and `size_t` widths, status values,
+struct layouts, and representative scalar, buffer, exception, cleanup, and
+context-poisoning behavior. The version probe rejects a missing version
+symbol and major 1 or 3, while accepting a higher minor in major 2. A
+temporary package with the same version and symbols but intentionally changed
+behavior verifies that both linked clients detect a mismatch. The clients
+exercise a representative package contract, not every possible C signature.
+Application developers may separately change their own export names,
+signatures, and behavior; a matching library ABI version does not guarantee
+application-level compatibility.
+
+The package fixtures now add an end-to-end additive replacement check on
+Windows x64, WSL Linux x86-64, and Apple Silicon macOS. Each fixture builds
+the frozen-v2 package and a second build of that same package with one
+additional, separately named export. It links the frozen C and C++ client
+executables once against an isolated deployment of the first library, runs
+both, exits those processes, replaces only the deployed library, verifies its
+bytes and added export, and reruns the exact same executable files. SHA-256
+checks ensure neither executable changed between runs. A separate test-only
+helper object, linked into each executable once, observes the image containing
+the imported ABI-version function from inside that process (`GetModuleHandleExW`
+on Windows; `dladdr` on Linux/macOS). It reports the loaded image path and whether
+the additive symbol resolves to that same image; the harness requires the canonical
+isolated deployment path and the expected symbol absence/presence before/after
+replacement. A Windows regression builds a DLL with a real forwarded additive
+export and verifies that resolution into another DLL is not counted as same-image.
+The POSIX probe uses `RTLD_NOLOAD`, not a load of the expected
+library. The frozen client source and header are unchanged. The frozen client
+checks cover scalar and string/buffer calls, void results, errors, fatal
+status, cleanup, and destroy-only poisoned-context behavior. The major-version
+rejection checks and deliberately behavior-incompatible negative control
+remain in place.
+
+The Windows fixture places the DLL beside the clients and replaces it only
+after their processes exit; Linux uses a deployment-local
+`LD_LIBRARY_PATH`; macOS links an explicit `@rpath` to the isolated deployment.
+An intentional wrong-search control reruns both unchanged executables with a
+child-only search path to the original build (`LD_LIBRARY_PATH`,
+`DYLD_LIBRARY_PATH`, or Windows `PATH`). On Windows only, the deployed DLL is
+temporarily moved aside because application-directory lookup precedes `PATH`;
+it is restored in `finally`. The control requires successful client behavior
+and in-process evidence of the original image with no additive symbol, then
+requires the deployment-path assertion to reject it. Loader errors or ordinary
+application failures cannot satisfy this control. Both clients must subsequently
+pass again against the deployed replacement. No preload or global loader/tool
+configuration changes are used.
+Those additive-upgrade checks use two builds of the current compiler to
+simulate a library release. By themselves they do not compare libraries
+generated by different compiler revisions, advance a real minor version, or
+certify the ABI. Application-specific signature, name, and behavior
+compatibility still needs its own contract and validation; callbacks,
+concurrency, and isolation are not part of this step.
+This focused run passed with a fresh compiler and
+`library_package_tests.py` on Windows and WSL Linux, and with a fresh compiler
+and `run_macos_package_tests.py` on an isolated Apple Silicon source snapshot.
+
+#### Historical compiler cross-generation probe
+
+The separate, opt-in `tests/fixtures/abi_cross_generation_tests.py` compares
+two caller-supplied compiler binaries for the frozen representative package.
+**It does not verify either binary's source or revision.** The required
+`--acknowledge-unverified-provenance` flag acknowledges that the revision and
+compiler origins are caller-supplied, unverified metadata. Its local Git checks
+inspect candidate sources, not how either executable was built. Different
+compiler or library hashes do not prove provenance: even a current compiler
+with an appended byte can pass. Ordinary suite runs do not invoke this lane or
+perform its Git checks. The opt-in lane reads local Git metadata only; it does
+not fetch or require network access. The ordinary README build/test commands do
+not need Git or network access for these ABI checks.
+
+Separately, the documented manual historical comparison used commit
+`4218f7d4e18f711a4690970a803991694fd26f67` (`Fix: add C interopt`). That
+revision's source contains the ABI major 2 marker, and its
+`compiler/src/codegen/c/emit_c.c` differs from the current worktree source.
+The later source adds native-C generation checks and release-thunk emission;
+this makes the comparison a real code-generation change, but does not imply
+that the historical compiler implemented every current inbound native-FFI
+feature.
+For each target in the recorded manual runs, both binaries were built separately: the historical compiler
+from a local `git archive` of that exact commit, and the current compiler from
+the current worktree. Independent Tester also performed a genuine documented
+comparison and confirmed Windows, WSL and Mac behavior on the then-final code.
+That manually established build provenance is separate from the generic
+script's guarantees. The lane prints candidate source and compiler artifact
+hashes and rejects equal compiler artifacts or candidate sources failing the
+ABI-major/source-difference checks; none of those checks links a binary to source.
+The historical and current emitter source SHA-256 values were
+`bbec3e70119398aa31190969630f6d8ae4a893236451f0d5ff3475a9919bd261` and
+`4428284b65580b37f031c20b357e0af505ccc06dfb4beb288a09236e19c42d32`.
+
+On each platform, this lane builds the identical frozen package separately
+with both compilers, checks the exact `0x00020000` runtime version, the
+major-version rejection controls, and equality of the two libraries' export
+sets. It compiles the frozen C11 and C++11 clients once against the supplied old-compiler
+library in a private deployment, then runs those exact executable bytes again
+after replacing only that library with the current compiler's output. Each
+process reports the actual in-process library image containing the imported
+version function; SHA-256 checks ensure the old clients remain byte-for-byte
+unchanged. Both generated-library artifacts differed in the recorded manual
+runs; this difference is not provenance evidence. To repeat those manual
+steps, first build binaries on the
+target OS from the specified archive and current worktree respectively. Make
+`<scratch>/oldsrc`, `<scratch>/oldbin`, and `<scratch>/currentbin` under a
+private temporary directory, then extract the historical sources:
+
+```text
+git archive --format=tar --output=<scratch>/old.tar 4218f7d4e18f711a4690970a803991694fd26f67
+tar -xf <scratch>/old.tar -C <scratch>/oldsrc
+```
+
+On Linux or macOS build each compiler separately with that host's Clang:
+
+```text
+python3 <scratch>/oldsrc/scripts/build.py --clang <clang> --output <scratch>/oldbin/vo4c
+python3 scripts/build.py --clang <clang> --output <scratch>/currentbin/vo4c
+```
+
+On Windows, point each build at the same installed LLVM/MinGW bundle and use
+separate output directories:
+
+```text
+python <scratch>/oldsrc/scripts/build.py --llvm-root <llvm-mingw-bundle> --output-dir <scratch>/oldbin
+python scripts/build.py --llvm-root <llvm-mingw-bundle> --output-dir <scratch>/currentbin
+```
+
+Then run:
+
+```text
+python3 tests/fixtures/abi_cross_generation_tests.py \
+  --repo <local-repository> \
+  --old-revision 4218f7d4e18f711a4690970a803991694fd26f67 \
+  --old-compiler <historical-vo4c> \
+  --current-compiler <current-worktree-vo4c> --cc <target-clang> \
+  --acknowledge-unverified-provenance
+```
+
+On Windows use `python`, and provide `--sysroot <mingw-sysroot>`. The compiler
+builds must each be made for the host being tested; an old header or foreign
+target binary is not a substitute. Windows x64, WSL Linux x86-64, and the
+authorized Apple Silicon macOS host passed the recorded manual comparison.
+The originally recorded historical/current compiler artifact SHA-256 values
+below identify those artifacts, not their source provenance:
+
+| Target | Historical compiler | Current compiler |
+| --- | --- | --- |
+| Windows x64 | `83331ac50c71aa1e56ebe52fa18448b7615d35f61e6452fbaaa30f191996a3e7` | `21ff2968ef226c0c9b5a4dc3bfd9ca15d58fcf9097111b9fc7e7b62115f13090` |
+| WSL Linux x86-64 | `e2ede8145f8638d11c0e8c9e0f4a2e339d954147133809c3209578af905488f9` | `ca47bc46648514f88a2c07da27d9d0ebaaab8fe2ab830ebe4dbbe4d0d0dd3f79` |
+| Apple Silicon macOS | `9bcafb2ca06dc600e1d9d0696e4a41f1852193267491376247b4caac3a5ed3e5` | `54223c3ed4daf1f2747e45b47ef7849a2f0dcf9b46356153a7246f78bcbb4609` |
+
+The opt-in regression `tests/fixtures/abi_cross_generation_provenance_tests.py`
+takes `--compiler <current-vo4c> --cc <target-clang>` (and Windows `--sysroot`),
+copies the compiler to private scratch and appends a byte, then verifies that
+the lane requires acknowledgement, rejects identical compiler artifacts, and
+that a successful comparison reports
+unverified origins rather than certifying the impostor's revision.
+Windows copies the compiler's adjacent LLVM/MinGW bundle into that scratch
+directory. This regression passed on Windows using the existing `dist/vo4c.exe`,
+on WSL with a fresh compiler, and in the final documentation review on the
+authorized Apple Silicon Mac with a fresh compiler built in an isolated local
+Git checkout. On each target, the lane rejected missing acknowledgement and
+byte-identical compiler artifacts, then passed its appended-byte impostor only
+with explicit acknowledgement; C and C++ frozen clients passed against both
+generated libraries. This is not compiler-source provenance proof, a new
+genuine historical-build comparison, or a full-suite result.
+
+This is focused evidence for one compiler revision, one unchanged package/API,
+and these target environments only. It does not certify
+all signatures or future versions, and says nothing about an app changing its
+own exports or behavior. The application author owns that compatibility
+contract. Callbacks, concurrency, and isolation remain out of scope; poisoned
+contexts remain destroy-only.
+
+The loaded-image assurance fix was also checked with the focused
+`tests/fixtures/abi_upgrade_tests.py` lane on Windows x64, WSL Linux x86-64, and
+the authorized SSH Apple Silicon Mac using an isolated source snapshot and
+own-scratch cleanup. All three passed both clients' original, replacement,
+wrong-search rejection, and restored-deployment runs, plus the version and
+behavior-incompatible controls. Windows used the existing `dist/vo4c.exe`;
+Linux and macOS built fresh compilers. The focused command is
+`python3 -B tests/fixtures/abi_upgrade_tests.py --compiler <vo4c> --cc <clang>`;
+on Windows use `python` and add `--sysroot <mingw>`. Its private Windows Clang
+copy/config does not modify the shared toolchain. This rerun was not a rerun of
+the full package harnesses or an independent testing-stage review.
+
+The Windows x64 and WSL Linux x86-64 focused package checks were independently
+rerun after the successful-void and poisoned-context fixes. The implementation
+rerun also passed on Apple Silicon macOS; Independent Tester separately
+confirmed Windows and WSL and the real-forwarder check, but did not report an
+independent Mac rerun. In this final review, an isolated source snapshot was
+therefore rerun independently on an authorized Apple Silicon macOS host; it
+passed the focused C and C++ original, additive
+replacement, wrong-search rejection, and restored-deployment controls.
+No sanitizer, full-suite, or 32-bit result is claimed. These checks do not
+certify every signature, environment, or platform; the compiler ABI remains
+experimental and does not promise universal ABI stability.
 
 The 17 C integer aliases documented in the [syntax contract](../design/syntax.md#initial-c-interoperability-milestone)
 were freshly built with the platform's Clang toolchain and checked on Windows

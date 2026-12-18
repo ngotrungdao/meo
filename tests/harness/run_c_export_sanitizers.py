@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Focused generated C-export shared-library and client checks; opt in to sanitizers."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures"
+sys.path.insert(0, str(ROOT / "scripts"))
+from compiler_sources import sources
+
+
+def missing_injection_diagnostic(sweep):
+    return "VO4 allocation ledger: missing injection in %s sweep" % sweep
+
+
+def validate_result(result, expect=0, contains=None, diagnostic=None):
+    """Ordinary results, including ledger controls, must be sanitizer-clean.
+
+    Deliberate sanitizer faults use the separate fault() path below.
+    """
+    streams = (result.stdout, result.stderr)
+    if (result.returncode != expect or
+            (contains and not any(contains in stream for stream in streams)) or
+            (diagnostic is not None and
+             not any(diagnostic in stream.splitlines() for stream in streams)) or
+            any(marker in stream for stream in streams for marker in
+                ("AddressSanitizer", "UndefinedBehaviorSanitizer", "runtime error:",
+                 "LeakSanitizer"))):
+        raise RuntimeError("Command %r exited %s (expected %s, diagnostic %r):"
+                           "\nstdout:\n%s\nstderr:\n%s" %
+                           (result.args, result.returncode, expect, diagnostic, *streams))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cc", required=True, help="host Clang executable")
+    parser.add_argument("--sanitizers", action="store_true", help="enable ASan/UBSan (Linux/macOS)")
+    args = parser.parse_args()
+    windows = os.name == "nt"
+    mac = sys.platform == "darwin"
+    if not (windows or mac or sys.platform.startswith("linux")):
+        parser.error("unsupported host")
+    if windows and args.sanitizers:
+        parser.error("Windows shared-library sanitizer lane not implemented; use the non-sanitized lane")
+    cc = str(Path(args.cc).resolve())
+    base = [cc]
+    if windows:
+        bundle = Path(cc).parent.parent.parent
+        base += ["--no-default-config", "--target=x86_64-w64-windows-gnu",
+                 "--sysroot=" + str(bundle / "mingw"),
+                 "--ld-path=" + str(bundle / "llvm" / "bin" / "ld.lld.exe"),
+                 "-rtlib=libgcc", "-static"]
+    flags = (["-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+              "-fno-sanitize-recover=all", "-g", "-O0"] if args.sanitizers else [])
+    env = dict(os.environ)
+    if args.sanitizers:
+        env["ASAN_OPTIONS"] = "detect_leaks=" + ("0" if mac else "1") + ":halt_on_error=1"
+        env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
+        print("ASan/UBSan enabled; " + ("macOS LSan disabled" if mac else "Linux LSan enabled"), flush=True)
+    else:
+        print("NON-SANITIZED regression; no sanitizer evidence", flush=True)
+
+    with tempfile.TemporaryDirectory(prefix="vo4-c-export-sanitizers-") as directory:
+        root = Path(directory)
+        if windows:
+            env["PATH"] = str(root) + os.pathsep + env.get("PATH", "")
+        elif not mac:
+            env["LD_LIBRARY_PATH"] = str(root)
+        else:
+            for key in list(env):
+                if key.startswith("DYLD_"):
+                    del env[key]
+
+        def run(command, expect=0, contains=None, diagnostic=None):
+            command = [str(x) for x in command]
+            result = subprocess.run(command, cwd=root, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, encoding="utf-8", errors="replace", timeout=180)
+            validate_result(result, expect, contains, diagnostic)
+            return result
+
+        def fault(command, diagnostic):
+            result = subprocess.run([str(x) for x in command], cwd=root, env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    encoding="utf-8", errors="replace", timeout=60)
+            text = result.stdout + result.stderr
+            if result.returncode == 0 or diagnostic not in text:
+                raise RuntimeError("Negative control %r exited %s without %r:\n%s" %
+                                   (command, result.returncode, diagnostic, text))
+            print("PASS child negative control: " + diagnostic, flush=True)
+
+        includes = [ROOT / "compiler" / "include", ROOT / "compiler" / "src",
+                    ROOT / "compiler" / "runtime"]
+        units = [p for group in ("core", "sema", "frontend", "codegen") for p in sources(group)]
+        probe = root / ("compiler.exe" if windows else "compiler")
+        run([*base, "-std=c99", *[x for p in includes for x in ("-I", p)],
+             FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
+             *units, "-o", probe, *([] if windows else ["-lm"])])
+
+        def generate(source):
+            run([probe, source, root / "library.c", root / "generated.h",
+                 root / "declarations.c", root / "symbols.txt"])
+
+        libname = "exports.dll" if windows else "libexports.dylib" if mac else "libexports.so"
+        library = root / libname
+        shared = ["-dynamiclib"] if mac else ["-shared"]
+        if not windows:
+            shared += ["-fPIC"]
+        libs = [] if windows else ["-pthread", "-lm"]
+        rpath = ["-Wl,-rpath," + str(root)] if not windows else []
+        exe_suffix = ".exe" if windows else ""
+
+        def build_client(name, source, standard, extra=(), link=True):
+            exe = root / (name + exe_suffix)
+            run([*base, "-std=" + standard, *flags, "-I", root, *extra, source,
+                 *([library, *rpath] if link else []), "-o", exe,
+                 *(["-ldl"] if not link and not windows and not mac else [])])
+            return exe
+
+        generate(FIXTURES / "c_exports.vo4")
+        # The allocation fixture wraps the actual generated translation unit in
+        # the shared image; controls are exported only by this test image.
+        run([*base, "-std=c99", *flags, *shared, "-DVO4_RUNTIME_VALIDATE",
+             "-DVO4_ALLOCATION_LIBRARY", "-I", root,
+             FIXTURES / "c_export_allocation_probe.c", "-o", library, *libs])
+        if args.sanitizers:
+            symbols = run(["nm", "-u", library]).stdout
+            if "__asan_" not in symbols or "__ubsan_" not in symbols:
+                raise RuntimeError("Shared library missing ASan/UBSan instrumentation symbols:\n" + symbols)
+            print("PASS shared image references ASan and UBSan instrumentation", flush=True)
+            source = root / "fault.c"
+            source.write_text("int vo4_test_asan_fault(void);\n"
+                              "int main(void) { return vo4_test_asan_fault(); }\n", encoding="ascii")
+            fault([build_client("fault", source, "c11")], "AddressSanitizer: heap-use-after-free")
+            source.write_text("int vo4_test_ubsan_fault(void);\n"
+                              "int main(void) { return vo4_test_ubsan_fault(); }\n", encoding="ascii")
+            fault([build_client("ubsan-fault", source, "c11")], "runtime error: signed integer overflow")
+            if not mac:
+                source.write_text("#include <stdlib.h>\nint main(void) { "
+                                  "void *p = malloc(37); if (!p) return 2; "
+                                  "((volatile char *)p)[0] = 1; return 0; }\n", encoding="ascii")
+                fault([build_client("leak", source, "c11", link=False)],
+                      "LeakSanitizer: detected memory leaks")
+
+        run([build_client("linked", FIXTURES / "c_export_link_consumer.c", "c11")])
+        (root / "exports.h").write_bytes((root / "generated.h").read_bytes())
+        run([build_client("cpp", FIXTURES / "c_export_header_cpp.cpp", "c++11")])
+        dynamic = build_client("dynamic", FIXTURES / "c_export_consumer.c", "c99", link=False)
+        run([dynamic, library], contains="PASS C consumer: contexts, exports, exceptions and fatal cleanup")
+        allocation = build_client("allocation", FIXTURES / "c_export_allocation_probe.c", "c99",
+                                  extra=["-DVO4_ALLOCATION_CLIENT"])
+        run([allocation])
+        standalone = build_client("allocation-standalone", FIXTURES / "c_export_allocation_probe.c",
+                                  "c99", extra=["-DVO4_RUNTIME_VALIDATE", *libs], link=False)
+        run([standalone])
+        for mode, executable in (("shared", allocation), ("standalone", standalone)):
+            for sweep, name in enumerate(("greet", "two_buffers", "label_buffer"), 1):
+                run([executable, "--disable-injection=" + str(sweep)], expect=15 + sweep,
+                    diagnostic=missing_injection_diagnostic(name))
+                print("PASS %s child rejects disabled injection: %s" % (mode, name), flush=True)
+        print("PASS C/C++ shared exports, poison cleanup and shared allocation-failure ledger", flush=True)
+
+        generate(FIXTURES / "abi_v2" / "exports.vo4")
+        run([*base, "-std=c99", *flags, *shared, "-DVO4_LIBRARY_RUNTIME",
+             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        if args.sanitizers:
+            symbols = run(["nm", "-u", library]).stdout
+            if "__asan_" not in symbols or "__ubsan_" not in symbols:
+                raise RuntimeError("Baseline shared image lacks sanitizer instrumentation:\n" + symbols)
+        for source, standard in (("client.c", "c11"), ("client.cpp", "c++11")):
+            client = build_client("baseline-" + source, FIXTURES / "abi_v2" / source, standard,
+                                  extra=["-I", FIXTURES / "abi_v2"])
+            run([client])
+        print("PASS frozen ABI v2 C/C++ clients against generated shared image", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(error, file=sys.stderr)
+        sys.exit(1)

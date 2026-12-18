@@ -11,6 +11,16 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
+from abi_v2_tests import (BASELINE, check_versions, compile_clients,
+                          exercise_additive_binary_upgrade, run_clients)
+
+
+def dylib_exports(path):
+    result = subprocess.run(["nm", "-gjU", str(path)], check=True, capture_output=True,
+                            text=True, timeout=30)
+    return {name[1:] if name.startswith("_") else name
+            for name in result.stdout.splitlines()}
 
 
 def main():
@@ -133,6 +143,36 @@ def main():
             raise RuntimeError("Invalid source changed a previous library bundle")
         write("lib/src/lib/main.vo4", lib_source)
 
+        baseline_objects = compile_clients(root, clang, clang, env)
+        baseline_source = (BASELINE / "exports.vo4").read_text(encoding="utf-8")
+        write("baseline/vo4.toml", "[package]\nname = 'exports'\nkind = 'library'\n")
+        write("baseline/src/exports/main.vo4", baseline_source)
+        baseline_bundle = Path(run("baseline", "build").stdout.strip())
+        baseline_library = baseline_bundle / "libexports.dylib"
+        original_baseline_bytes = baseline_library.read_bytes()
+        run_clients(root, baseline_objects, baseline_library, env, "macos")
+        check_versions(root, clang, baseline_library, env, "macos")
+        changed = baseline_source.replace("return v_a + v_b;", "return v_a + v_b + 1;")
+        if changed == baseline_source:
+            raise RuntimeError("Baseline negative control did not alter the source")
+        write("baseline/src/exports/main.vo4", changed)
+        bad_bundle = Path(run("baseline", "build").stdout.strip())
+        run_clients(root, baseline_objects, bad_bundle / baseline_library.name, env, "macos", negative=True)
+        original_exports = dylib_exports(baseline_library)
+        added_symbol = "vo4_p7_exports_additive"
+        additive_source = baseline_source + (
+            '\nexport "C" int64 additive(int64 v_value) { return v_value + 77; }\n')
+
+        def build_additive_library():
+            write("baseline/src/exports/main.vo4", additive_source)
+            return Path(run("baseline", "build").stdout.strip()) / baseline_library.name
+
+        exercise_additive_binary_upgrade(
+            root, baseline_objects, baseline_library, build_additive_library, env,
+            "macos", original_exports, added_symbol, dylib_exports)
+        if baseline_library.read_bytes() != original_baseline_bytes:
+            raise RuntimeError("The original ABI library changed during additive upgrade validation")
+
         write("exports/vo4.toml", "[package]\nname = 'exports'\nkind = 'library'\n")
         write("exports/src/exports/main.vo4",
               (ROOT / "tests" / "fixtures" / "c_exports.vo4").read_text(encoding="utf-8"))
@@ -156,10 +196,12 @@ def main():
                         str(export_library), "-Xlinker", "-rpath", "-Xlinker",
                         str(export_bundle)], check=True, capture_output=True, timeout=60)
         subprocess.run([str(linked_export)], cwd=root, env=env, check=True, capture_output=True, timeout=60)
-        subprocess.run([str(clang), "-x", "c++", "-std=c++11", "-fsyntax-only",
-                        "-I", str(export_bundle),
-                        str(ROOT / "tests" / "fixtures" / "c_export_header_cpp.cpp")],
+        cpp_export = root / "cpp-export-linked"
+        subprocess.run([str(clang), "-std=c++11", "-I", str(export_bundle), "-o", str(cpp_export),
+                        str(ROOT / "tests" / "fixtures" / "c_export_header_cpp.cpp"),
+                        str(export_library), "-Xlinker", "-rpath", "-Xlinker", str(export_bundle)],
                        check=True, capture_output=True, timeout=60)
+        subprocess.run([str(cpp_export)], cwd=root, env=env, check=True, capture_output=True, timeout=60)
 
         write("lib/src/lib/main.vo4", 'module lib; public export "C" int64 value() { return 42; }')
         write("scoped/vo4.toml", "[package]\nname = 'scoped'\nkind = 'library'\n"
