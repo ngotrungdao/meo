@@ -208,6 +208,10 @@ void parser_class_body(Parser *p, Class *class_type) {
                 field->name = parser_name(p, 0).text;
                 if (!field->list_type && parser_has_prefix(field->name, 'v')) {
                     field->type = intern_struct(field->class_name)->type;
+                    StructType *structure = struct_for_type(field->type);
+                    structure->value_use = field->class_name;
+                    if (structure->native_opaque)
+                        fail("opaque C struct '%s' cannot be stored in a field", structure->name.text);
                     if (optional)
                         field->type = parser_nullable_named_struct(field->class_name);
                     if (take(p, "="))

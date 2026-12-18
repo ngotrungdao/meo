@@ -58,6 +58,10 @@ void parser_native_struct(Parser *p) {
     structure->name = name;
     structure->defined = 1;
     structure->native_struct = 1;
+    if (take(p, ";")) {
+        structure->native_opaque = 1;
+        return;
+    }
     require(p, "{");
     Binding **tail = &structure->fields;
     while (!take(p, "}")) {
@@ -74,6 +78,8 @@ void parser_native_struct(Parser *p) {
             Type type = type_of(p->token.text);
             StructType *nested = p->token.kind == NAME ? find_struct(p->token) : NULL;
             if (nested) {
+                if (nested->native_opaque)
+                    fail("opaque C struct '%s' cannot be stored in a field", nested->name.text);
                 if (!nested->defined || !nested->native_struct)
                     fail("nested C struct fields require an already-defined C struct type");
                 field->type = field->native_field_type = nested->type;
@@ -252,7 +258,11 @@ Function *parser_external(Parser *p) {
     if (!take(p, ")")) {
         for (;;) {
             *parameter = allocate(sizeof(**parameter));
-            if (take(p, "c_in"))
+            if (take(p, "c_owned_out")) {
+                (*parameter)->native_owned_out = 1;
+                (*parameter)->native_pointer = 2;
+                (*parameter)->native_erased_pointer = 1;
+            } else if (take(p, "c_in"))
                 (*parameter)->native_pointer = 1;
             else if (take(p, "c_inout"))
                 (*parameter)->native_pointer = 2;
@@ -260,12 +270,25 @@ Function *parser_external(Parser *p) {
                 (*parameter)->native_erased_pointer = 1;
             else if (equal(p->token.text, "const")) {
                 advance(p);
-                if (take(p, "c_ptr"))
+                if (take(p, "c_owned_out")) {
+                    (*parameter)->native_owned_out = 1;
+                    (*parameter)->native_pointer = 2;
+                    (*parameter)->native_erased_pointer = 2;
+                } else if (take(p, "c_ptr"))
                     (*parameter)->native_erased_pointer = 2;
                 else {
                     require(p, "nativebuffer");
                     (*parameter)->type = NATIVE_CONST_BUFFER_ARG;
                 }
+            }
+            /* c_in/c_inout qualifies the pointer slot; the optional const
+               before c_ptr independently qualifies its pointee. */
+            if ((*parameter)->native_pointer && !(*parameter)->native_owned_out) {
+                if (take(p, "const")) {
+                    require(p, "c_ptr");
+                    (*parameter)->native_erased_pointer = 2;
+                } else if (take(p, "c_ptr"))
+                    (*parameter)->native_erased_pointer = 1;
             }
             if ((*parameter)->native_pointer || (*parameter)->native_erased_pointer) {
                 Type type = type_of(p->token.text);
@@ -281,12 +304,21 @@ Function *parser_external(Parser *p) {
                     Token name = parser_named_type(p);
                     (*parameter)->type = intern_struct(name)->type;
                 }
-                if ((*parameter)->native_erased_pointer && (equal(p->token.text, "?") || equal(p->token.text, "[")))
+                if ((*parameter)->native_erased_pointer && !(*parameter)->native_pointer &&
+                    (equal(p->token.text, "?") || equal(p->token.text, "[")))
                     fail("c_ptr pointee cannot be nullable or an array");
                 if (take(p, "?")) {
+                    if ((*parameter)->native_owned_out)
+                        fail("owned output slot cannot be nullable");
                     (*parameter)->native_nullable = 1;
                 }
+                if ((*parameter)->native_erased_pointer && (*parameter)->native_pointer &&
+                    equal(p->token.text, "["))
+                    fail("pointer-to-pointer argument cannot be an array");
                 if (take(p, "[")) {
+                    StructType *pointee = struct_for_type((*parameter)->type);
+                    if (pointee && pointee->native_opaque)
+                        fail("opaque C struct '%s' cannot be an array element", pointee->name.text);
                     if ((*parameter)->native_nullable)
                         fail("C array pointer parameter cannot be nullable");
                     Type array = native_array_kind((*parameter)->type, (*parameter)->native_pointer == 1);

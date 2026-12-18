@@ -76,6 +76,12 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         if (!binding->list_type && parser_has_prefix(binding->name, 'v')) {
             binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
                             INTEGER : intern_struct(binding->class_name)->type;
+            StructType *structure = struct_for_type(binding->type);
+            if (structure) {
+                structure->value_use = binding->class_name;
+                if (structure->native_opaque)
+                    fail("opaque C struct '%s' cannot be used as a value", structure->name.text);
+            }
             if (optional)
                 binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
                                 nullable_type(INTEGER) : parser_nullable_named_struct(binding->class_name);
@@ -108,6 +114,10 @@ static void parse_object_local(Parser *p, Statement *node) {
     if (!node->list_type && parser_has_prefix(name, 'v')) {
         node->kind = DECLARE;
         node->type = intern_struct(node->class_name)->type;
+        StructType *structure = struct_for_type(node->type);
+        structure->value_use = node->class_name;
+        if (structure->native_opaque)
+            fail("opaque C struct '%s' cannot be used as a value", structure->name.text);
         if (optional)
             node->type = parser_nullable_named_struct(node->class_name);
         if (take(p, "="))

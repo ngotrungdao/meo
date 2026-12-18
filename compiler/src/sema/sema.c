@@ -66,6 +66,8 @@ void validate_parameters(Function *function) {
     if (function->type == WEAK)
         weak_result_class(function);
     StructType *result = struct_for_type(base_value_type(function->type));
+    if (!function->external && result && result->native_opaque)
+        fail("opaque C struct '%s' cannot be returned by value", result->name.text);
     if (result && result->exception_type) {
         locate(function->name);
         fail("functions cannot return exception values");
@@ -74,6 +76,9 @@ void validate_parameters(Function *function) {
         if (parameter->type == VOID)
             fail("parameter '%s' cannot have type void", parameter->name);
         StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
+        if (parameter_type && parameter_type->native_opaque &&
+            !parameter->native_pointer && !parameter->native_erased_pointer)
+            fail("opaque C struct '%s' cannot be passed by value", parameter_type->name.text);
         if (parameter_type && parameter_type->exception_type) {
             locate(function->name);
             fail("functions cannot accept exception values");
@@ -121,6 +126,7 @@ static int same_external_signature(Function *left, Function *right) {
     for (; a && b; a = a->next, b = b->next)
         if (a->type != b->type || a->native_pointer != b->native_pointer ||
             a->native_erased_pointer != b->native_erased_pointer ||
+            a->native_owned_out != b->native_owned_out ||
             a->native_struct_array != b->native_struct_array ||
             a->native_nullable != b->native_nullable)
             return 0;
@@ -165,11 +171,17 @@ void validate_functions(int require_main) {
             if (generic_function_export(function->name) >= 0)
                 fail("external function '%s' cannot be overloaded", function->name.text);
             StructType *result_struct = struct_for_type(function->external_result);
+            if (result_struct && result_struct->native_opaque &&
+                (!function->external_owned_result && !function->external_erased_result))
+                fail("opaque C struct '%s' cannot be returned by value or copied with c_borrow",
+                     result_struct->name.text);
             if (result_struct && !result_struct->native_struct)
                 fail("external struct result requires a C struct type");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
                 if (parameter->native_pointer || parameter->native_erased_pointer) {
                     StructType *structure = struct_for_type(parameter->type);
+                    if (structure && structure->native_opaque && parameter->native_struct_array)
+                        fail("opaque C struct '%s' cannot be an array element", structure->name.text);
                     if (structure && !structure->native_struct)
                         fail("C pointer parameter '%s' requires a C struct type", parameter->name);
                     if (!structure &&
@@ -180,6 +192,8 @@ void validate_functions(int require_main) {
                         fail("C pointer parameter '%s' requires a C struct or supported scalar type", parameter->name);
                 } else {
                     StructType *structure = struct_for_type(parameter->type);
+                    if (structure && structure->native_opaque)
+                        fail("opaque C struct '%s' cannot be passed by value", structure->name.text);
                     if (structure && !structure->native_struct)
                         fail("external struct parameter '%s' requires a C struct type", parameter->name);
                 }

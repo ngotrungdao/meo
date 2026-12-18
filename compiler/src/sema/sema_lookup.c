@@ -187,6 +187,9 @@ Class *require_class(Token name) {
     Class *class_type = find_class(name);
     if (!class_type) {
         locate(name);
+        StructType *structure = find_struct(name);
+        if (structure && structure->native_opaque)
+            fail("opaque C struct '%s' cannot be used as an object reference", name.text);
         if (find_struct(name))
             fail("struct '%s' is a value and cannot be used as an object reference", name.text);
         if (generic_interface_export(name) >= 0)

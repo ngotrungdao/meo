@@ -354,7 +354,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (has_native_structs) {
         fputs("#ifdef VO4_NATIVE_STRUCT_CHECKS\n", external_declarations);
         for (StructType *structure = structs; structure; structure = structure->next) {
-            if (!structure->native_struct)
+            if (!structure->native_struct || structure->native_opaque)
                 continue;
             const char *tag = structure->name.text;
             fprintf(external_declarations, "struct __vo4_shadow_%s {\n", tag);

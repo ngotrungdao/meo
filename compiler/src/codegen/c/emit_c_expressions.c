@@ -52,6 +52,8 @@ Type emit_c_lowering_probe_value_type(EmitCContext *ctx, Expression *input, Type
 }
 
 static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *structure) {
+    if (structure->native_opaque)
+        fail("opaque C struct '%s' cannot be constructed", structure->name.text);
     Expression *argument = e->arguments;
     if (structure->constructor || structure->managed) {
         const char *slot = emit_c_format("vo_constructed_value_%d", ++ctx->temporary_id);
@@ -308,6 +310,30 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, e->arguments, function, "", &borrows);
         const char *call = emit_c_format("%s(%s)", emit_c_function_name(function), arguments);
+        int owned_outputs = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+            owned_outputs |= parameter->native_owned_out;
+        if (owned_outputs) {
+            /* Capture the exact native result, then own every output BEFORE
+               any checked result conversion (including c_borrow dereference). */
+            if (function->external_result == VOID) {
+                fprintf(ctx->output, "    %s;\n", call);
+                call = "(void)0";
+            } else {
+                const char *raw = emit_c_format("vo_native_raw_result_%d", ++ctx->temporary_id);
+                StructType *structure = struct_for_type(function->external_result);
+                const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+                                   function->external_result == BOOL ? "_Bool" :
+                                   emit_c_type(function->external_result);
+                fprintf(ctx->output, "    %s%s%s %s = %s;\n",
+                        (function->external_borrowed_result == 2 || function->external_erased_result == 2) ? "const " : "",
+                        type, (function->external_borrowed_result || function->external_erased_result) ? " *" : "",
+                        raw, call);
+                call = raw;
+            }
+            const char *error = emit_c_acquire_native_outputs(ctx, e->arguments, function, borrows);
+            fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native owned output aliases an owned handle\\n\", stderr); vo_cleanup_and_exit(); }\n", error);
+        }
         Value borrowed_result = {0};
         if (function->external_borrowed_result) {
             /* The provider retains ownership. Copy before borrow copyback or

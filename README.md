@@ -6,7 +6,7 @@ VO4 is an experimental programming language. The compiler is written in C and tr
 
 The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, and a subset of generics. Examples under `examples/` and tests under `tests/` show the implemented surface.
 
-The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented for Windows x64, using Clang for supported COFF/DLL providers. Coroutines and tasks, isolates and channels, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](docs/roadmap.md#16-implementation-roadmap) and [syntax decisions](docs/design/syntax.md).
+The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented on experimental Windows, Linux, and Apple Silicon macOS paths, using each host's Clang toolchain and compatible providers. Native calls remain an explicit unsafe boundary. Coroutines and tasks, isolates and channels, callbacks, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](docs/roadmap.md#16-implementation-roadmap), [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone), and [platform scope](docs/implementation/platform-support.md).
 
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
@@ -21,6 +21,38 @@ Explicit numeric conversions and numeric/boolean `toString()` are available; che
 On Windows, `import builtin.process as process;` provides command-line argument access, exit status, and owned child processes with bounded binary streaming; see the [process contract](docs/design/syntax.md#built-in-process-arguments) and [streaming contract](docs/design/syntax.md#streaming-child-processes).
 
 An owned `NativeResource` can copy a bounded, NUL-terminated UTF-8 string using `copyUtf8Z` inside `unsafe`. The bound must be the actual readable extent; see the [native string contract](docs/design/syntax.md#owned-native-strings).
+
+Explicit `c_owned_out T` parameters acquire synchronous C `T **` outputs into
+pre-registered, initially closed `NativeResource` locals, independently of the
+function's status result. See the [owned output contract](docs/design/syntax.md#owned-native-output-slots).
+
+Typed array parameters borrow strong lists for the synchronous call; only
+`uint8[]` also accepts `NativeBuffer`. Optional `T[]?` distinguishes `null`
+(a NULL pointer) from present-empty storage (a non-NULL pointer with zero
+elements). Bool and the 17 C integer alias arrays use staged exact-C-type
+storage; header-backed native struct arrays are also supported. `c_ptr T` and
+`const c_ptr T` provide non-owning typed pointer results and pointer-to-pointer
+slots; `c_in` versus `c_inout` controls outer-slot constness, while `const`
+qualifies the pointee. Nullable slots distinguish a NULL outer pointer from a
+NULL inner pointer value. Incomplete `extern "C" struct Tag;` declarations
+are pointer-only. Header checks validate declared types and qualifiers, but
+these unsafe interfaces do not validate the actual address, pointee, bounds,
+lifetime, or provenance; the caller must enforce the C contracts. See
+[typed arrays](docs/design/syntax.md#typed-byte-array-pointers),
+[opaque pointers and pointer slots](docs/design/syntax.md#native-opaque-pointer-types),
+and [pointer-to-pointer parameters](docs/design/syntax.md#native-opaque-pointer-types).
+
+`NativePtr` and `NativeConstPtr` also provide bounded
+`copyToBuffer(buffer, bufferOffset, nativeOffset, nativeBound, count)`;
+mutable `NativePtr` provides `copyFromBuffer` with the same arguments.
+Invalid ranges and NULL pointers with nonzero count fail fatally, not with a
+catchable exception. The supplied bound does not validate native memory.
+`c_owned T` supports typed scalar and native-struct handles, including opaque
+incomplete struct tags. `c_owned_out T` registers NULL or unique C outputs on
+every return, independent of status, into matching initially closed
+`NativeResource` locals. These are narrow ownership forms, not general
+ownership transfer or `detach`; see the [owned resource](docs/design/syntax.md#owned-native-strings)
+and [owned output](docs/design/syntax.md#owned-native-output-slots) contracts.
 
 A borrowed `cstring` return is a nullable `NativeConstPtr`, not an automatic
 copy. Use `copyUtf8Z` inside `unsafe` with a readable bound while the native

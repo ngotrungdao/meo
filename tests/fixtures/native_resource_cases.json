@@ -13,7 +13,7 @@
                       "Source":  "extern \"C\" NativePtr native_open(cstring v_name, int64 v_mode);\r\nextern \"C\" void native_close(NativePtr v_handle);\r\nextern \"C\" int64 native_use(nativeresource v_handle); void main() { NativeResource s_r = new NativeResource(native_open(\"x\", 1), native_close); }"
                   },
                   {
-                      "Error":  "direct external factory call",
+                      "Error":  "exact typed pointer signature",
                       "Source":  "extern \"C\" NativePtr native_open(cstring v_name, int64 v_mode);\r\nextern \"C\" void native_close(NativePtr v_handle);\r\nextern \"C\" int64 native_use(nativeresource v_handle); void main() { unsafe { NativeResource s_r = new NativeResource(null, native_close); } }"
                   },
                   {

@@ -250,6 +250,7 @@ typedef struct Binding {
     int native_pointer;
     /* Explicitly erased typed C pointer, 1 mutable / 2 const. */
     int native_erased_pointer;
+    int native_owned_out;
     int native_struct_array;
     int native_nullable;
     int native_resource_const;
@@ -267,6 +268,10 @@ struct StructType {
     int defined, ordered;
     int managed;
     int native_struct;
+    /* Explicit extern "C" struct Tag;: declared, but never a value/layout. */
+    int native_opaque;
+    /* Retain value uses parsed before a later opaque declaration. */
+    Token value_use;
     int exception_type;
     int enum_type, flags_type;
     int enum_backing;

@@ -10,14 +10,51 @@ struct NativeBorrow {
     int mutable;
     int nullable;
     int array;
+    int erased_pointer;
+    int owned_out;
     NativeBorrow *next;
 };
+
+/* Commit ALL distinct outputs without allocating, converting, validating, or
+   failing. An alias is never registered twice. Defer the fatal until any
+   independently owned direct factory result has also been registered. */
+const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argument, Function *function,
+                                         NativeBorrow *borrows) {
+    const char *error = NULL;
+    unsigned count = parameter_count(function);
+    CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next) {
+        if (!borrow->owned_out)
+            continue;
+        if (!error) {
+            error = emit_c_format("vo_native_output_error_%d", ++ctx->temporary_id);
+            fprintf(ctx->output, "    int %s = 0;\n", error);
+        }
+        const char *alias = emit_c_format("vo_native_output_alias_%d", ++ctx->temporary_id);
+        fprintf(ctx->output, "    int %s = 0;\n", alias);
+        for (unsigned order = 0; order < count; ++order) {
+            Binding *parameter = bound[order].parameter;
+            Expression *input = bound[order].input;
+            if ((!parameter->native_pointer || parameter->native_struct_array) &&
+                parameter->type != NATIVE_RESOURCE_ARG)
+                continue;
+            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+                continue;
+            fprintf(ctx->output, "    if (%s && (const void *)%s == %s->handle) %s = 1;\n",
+                    borrow->temporary, borrow->temporary, emit_c_name("vo_v_", local->name), alias);
+        }
+        fprintf(ctx->output, "    if (%s) %s = 1; else %s->handle = (void *)%s;\n",
+                alias, error, emit_c_name("vo_v_", borrow->local->name), borrow->temporary);
+    }
+    return error;
+}
 
 static int staged_borrow(Type type) {
     return type == BOOL || (type >= C_INT && type <= C_UINTMAX_T);
 }
 
-/* Only detect an owned result aliasing an owner borrowed by this call. This
+/* Only detect an owned result aliasing an owner borrowed or acquired by this call. This
    does not establish ownership of arbitrary C pointers. Argument lowering has
    already checked these owners after evaluating all arguments; synchronous C
    borrows cannot change the Vo4 owner slots. Do not register or release an
@@ -43,7 +80,7 @@ void emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *argument,
 }
 
 void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, const char *value) {
-    if (!structure || !structure->native_struct)
+    if (!structure || !structure->native_struct || structure->native_opaque)
         return;
     for (Binding *field = structure->fields; field; field = field->next) {
         const char *member = emit_c_format("%s.%s", value, emit_c_field_name(field));
@@ -64,8 +101,19 @@ void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, con
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,
                                     NativeBorrow *borrows) {
     for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next)
-        if (!borrow->array && borrow->mutable) {
+        if (borrow->owned_out) {
+            fprintf(ctx->output, "    if (%s) {\n", borrow->temporary);
+            if (borrow->type == CHAR4)
+                fprintf(ctx->output, "    (void)vo_native_char4_result(*%s);\n", borrow->temporary);
+            emit_c_validate_native_struct(ctx, struct_for_type(borrow->type),
+                                         emit_c_format("(*%s)", borrow->temporary));
+            fputs("    }\n", ctx->output);
+        } else if (!borrow->array && borrow->mutable) {
             const char *local = emit_c_name("vo_v_", borrow->local->name);
+            if (borrow->erased_pointer) {
+                fprintf(ctx->output, "    %s = %s;\n", local, borrow->temporary);
+                continue;
+            }
             StructType *structure = struct_for_type(borrow->type);
             if (structure) {
                 fprintf(ctx->output, "    if (%s_present) {\n", borrow->temporary);
@@ -122,7 +170,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
     int needs_validation = 0;
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
         if (parameter->type == NATIVE_CHAR4_ARRAY_ARG ||
-            (!parameter->native_struct_array && parameter->native_pointer == 2 &&
+            (!parameter->native_erased_pointer && !parameter->native_struct_array && parameter->native_pointer == 2 &&
              (parameter->type == CHAR4 || struct_for_type(parameter->type)))) {
             needs_validation = 1;
             break;
@@ -144,7 +192,8 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
                     id, id, list, id, list, id);
             continue;
         }
-        if (parameter->native_struct_array || parameter->native_pointer != 2 || emit_c_is_null(bound[order].input))
+        if (parameter->native_erased_pointer || parameter->native_struct_array ||
+            parameter->native_pointer != 2 || emit_c_is_null(bound[order].input))
             continue;
         StructType *structure = struct_for_type(parameter->type);
         Binding *binding = find_local(bound[order].input->token.text);
@@ -182,6 +231,73 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
         Value value;
+        if (parameter->native_owned_out) {
+            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+                fail("owned output requires a strong NativeResource local");
+            if (function == local->native_resource_release)
+                fail("NativeResource release function cannot acquire its owned resource");
+            if (local->native_resource_pointee != parameter->type ||
+                local->native_resource_const != (parameter->native_erased_pointer == 2))
+                fail("owned output requires identical native pointee type and constness");
+            for (unsigned previous = 0; previous < order; ++previous) {
+                Expression *other = bound[previous].input;
+                if (other->kind == VARIABLE && find_local(other->token.text) == local)
+                    fail("owned output owner cannot appear more than once in a call");
+            }
+            NativeBorrow *borrow = allocate(sizeof(*borrow));
+            borrow->local = local;
+            borrow->type = parameter->type;
+            borrow->erased_pointer = parameter->native_erased_pointer;
+            borrow->owned_out = 1;
+            borrow->temporary = emit_c_format("vo_native_owned_output_%d", ++ctx->temporary_id);
+            borrow->next = *borrows;
+            *borrows = borrow;
+            values[bound[order].index] = emit_c_format("&%s", borrow->temporary);
+            continue;
+        }
+        for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next)
+            if (borrow->owned_out && input->kind == VARIABLE &&
+                find_local(input->token.text) == borrow->local)
+                fail("owned output owner cannot appear more than once in a call");
+        if (parameter->native_erased_pointer && parameter->native_pointer) {
+            /* Stage an exact T* object, never a void** cast. Its address is
+               call-scoped, while the value copied back is non-owning: the
+               provider must retain ownership and ensure its lifetime. Erased
+               locals give no assurance of type, validity, or alignment.
+               Differently qualified T* objects cannot safely share storage
+               under C's aliasing rules, even for an input-only view. */
+            if (parameter->native_nullable && emit_c_is_null(input)) {
+                values[bound[order].index] = "NULL";
+                continue;
+            }
+            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            Type expected = parameter->native_erased_pointer == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
+            if (!local || local->exception_value ||
+                (local->type != expected &&
+                 !(parameter->native_pointer == 1 && expected == NATIVE_CONST_PTR &&
+                   local->type == NATIVE_PTR)))
+                fail("C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local");
+            NativeBorrow *borrow = *borrows;
+            while (borrow && (borrow->array || borrow->local != local))
+                borrow = borrow->next;
+            if (borrow && (!borrow->erased_pointer || borrow->type != parameter->type ||
+                           borrow->erased_pointer != parameter->native_erased_pointer))
+                fail("C pointer-to-pointer aliases require identical native pointee types and constness");
+            if (!borrow) {
+                borrow = allocate(sizeof(*borrow));
+                borrow->local = local;
+                borrow->type = parameter->type;
+                borrow->erased_pointer = parameter->native_erased_pointer;
+                borrow->temporary = emit_c_format("vo_native_borrow_%d", ++ctx->temporary_id);
+                borrow->next = *borrows;
+                *borrows = borrow;
+            }
+            if (parameter->native_pointer == 2)
+                borrow->mutable = 1;
+            values[bound[order].index] = emit_c_format("&%s", borrow->temporary);
+            continue;
+        }
         if (parameter->native_erased_pointer) {
             /* The declaration supplies the C type; erasure means the unsafe
                caller must guarantee the exact pointee type, constness,
@@ -356,6 +472,8 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                 fail("nativeresource argument requires a strong NativeResource local");
             if (resource->native_resource_const)
                 fail("const NativeResource cannot be passed as mutable nativeresource");
+            if (function == resource->native_resource_release)
+                fail("NativeResource release function cannot borrow its owned resource");
             resources[bound[order].index] = resource;
             values[bound[order].index] = emit_c_format("vo_native_resource_arg_%d", ++ctx->temporary_id);
             continue;
@@ -426,6 +544,17 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         if (borrow->array)
             continue;
         const char *local = emit_c_name("vo_v_", borrow->local->name);
+        if (borrow->erased_pointer) {
+            StructType *structure = struct_for_type(borrow->type);
+            const char *native = structure ? emit_c_format("struct %s", structure->name.text) :
+                                 borrow->type == BOOL ? "_Bool" : emit_c_type(borrow->type);
+            fprintf(ctx->output, "    %s%s *%s = %s;\n",
+                    borrow->erased_pointer == 2 ? "const " : "", native,
+                    borrow->temporary, borrow->owned_out ? "NULL" : local);
+            if (borrow->owned_out)
+                fprintf(ctx->output, "    if (%s->handle) { fputs(\"VO4 native owned output resource is already open\\n\", stderr); vo_cleanup_and_exit(); }\n", local);
+            continue;
+        }
         if (borrow->nullable && struct_for_type(borrow->type)) {
             fprintf(ctx->output, "    int %s_present = %s.present;\n"
                                  "    %s %s = {0};\n"

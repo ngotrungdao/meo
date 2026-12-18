@@ -143,9 +143,11 @@ fatal cleanup after the native call and exactly-once resource release. The
 width-guard tests also simulate wider integer limits. Neither is evidence from
 a real wider target or execution of the wider-target guard branch.
 No 32-bit or greater-than-64-bit target was tested. These focused checks are
-not full platform-suite passes or C ABI certification; other nullable C boundaries,
-callbacks, exported struct-by-value ABI, broader ownership, and other incomplete
-interop work remain as described above.
+not full platform-suite passes or C ABI certification; other nullable C
+boundaries, callbacks, exported struct-by-value ABI, general ownership
+transfer beyond the typed `c_owned`/`c_owned_out` forms, automatic
+owned-string conversion, and other incomplete interop work remain as
+described above.
 
 Fresh current-worktree compiler builds passed `native_struct_value_tests.py`
 on Windows x64, WSL Linux x86-64, and native Apple Silicon macOS. The fixture
@@ -312,6 +314,44 @@ prerequisites are in the [root README](../../README.md).
 See the [result contract](../design/syntax.md#borrowed-scalar-results) for
 native lifetime and ownership obligations.
 
+### Typed arrays, opaque pointers, and owned outputs
+
+The current worktree has focused native fixtures for typed arrays,
+type-erased pointers, and owned `T **` outputs. The typed-array suite checks
+signed/unsigned fixed-width values, `float32`, `float64`, `char4`, `bool`, and
+the 17 C integer aliases; staging and mutable copyback use exact C types.
+Optional array parameters cover `null`, present-empty lists/buffers,
+present-empty identity, bounds, and native non-retention. Header-backed native
+struct arrays cover nested layout validation and char4 validation.
+
+The opaque-pointer fixture checks `c_ptr T` and `const c_ptr T` results,
+pointer identity, mutable/const pointer-to-pointer slots (including outer
+slot-const qualification), multi-level const, opaque incomplete C tags, exact
+native-header types, and unsafe `copyToBuffer`/`copyFromBuffer` operations.
+Copy tests cover exact half-open ranges, NULL only with zero count, invalid
+negative/overflowing/out-of-range arguments, overlap-safe behavior, and an
+exception from an argument expression before any copy. Invalid ranges and
+NULL with nonzero count take fatal cleanup rather than a catchable exception.
+The fixture does not verify the caller's actual pointee type, pointee
+contents, readable/writable bounds, or native lifetime after type erasure;
+those remain unsafe caller obligations.
+
+The owned-output fixture checks pre-registration, NULL and present handles,
+matching typed release functions, duplicate-owner guards, multiple distinct
+outputs, and once-only releases. It checks that status is returned unchanged
+and ownership is registered on success and error status, and that all distinct
+owned outputs are registered before later native conversion/copyback failure.
+It also exercises exception/fatal cleanup and context poisoning. The binding
+contract requires every C return path to leave each output NULL or a unique
+handle matching the registered release; Vo4 does not assume C releases an
+output on error. These checks preserve the explicit restriction against
+general ownership transfer and `detach`.
+
+Native-header harnesses and 32-bit/real-wider-than-64-bit coverage remain
+platform- and target-specific limitations; no full suite or ABI certification
+is claimed. The new fixtures are listed as focused evidence only until their
+exact invocation has been run and recorded for a particular build.
+
 ### Scalar pointer borrows
 
 Fresh Windows x64, WSL Linux x86-64, and Apple Silicon macOS compiler builds
@@ -398,11 +438,15 @@ optional `--lld` checks. macOS static archive linking remains unsupported.
 No full platform suite was run for this verification. Windows, Linux, and
 macOS support remains experimental and these focused checks are not ABI
 certification. Nullable scalar `c_in`/`c_inout` parameters are implemented
-and tested on those three hosts. Typed array parameters also borrow strong
-lists of fixed-width integers, floats, and `char4`; `uint8[]` also accepts
-`NativeBuffer`. General arbitrary pointer forms remain unsupported. The array
-borrow contract and native non-retention obligations are documented in the
-[array pointer syntax section](../design/syntax.md#typed-byte-array-pointers).
+and tested on those three hosts. The supported typed-array elements include
+fixed-width integers, floats, `char4`, bool, all 17 C aliases, and
+header-backed native structs; only `uint8[]` also accepts `NativeBuffer`.
+Bool and aliases use staged exact-C-type storage; compatible array borrows
+preserve identity and empty lists supply non-NULL pointers. Explicit `c_ptr T`
+results and pointer slots, including opaque incomplete tags, are also
+implemented. These declared opaque pointer forms do not add arbitrary
+dereferencing or pointer arithmetic. See the [typed array contract](../design/syntax.md#typed-byte-array-pointers)
+and [opaque pointer contract](../design/syntax.md#native-opaque-pointer-types).
 
 Fresh compiler builds on Windows x64, WSL Linux x86-64, and Apple Silicon
 macOS passed `native_buffer_tests.py` and `native_struct_char4_tests.py`.

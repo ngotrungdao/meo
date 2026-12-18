@@ -49,17 +49,32 @@ def check_library(compiler, cc):
         guard = "if (UINTMAX_MAX > UINT64_MAX)"
         if not helper or helper.group().count(guard) != 1:
             raise RuntimeError("could not locate library nullable array result width guard")
-        generated.write_text(code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1),
-                             encoding="utf-8")
+        code = code.replace(helper.group(), helper.group().replace(guard, "if (1)", 1), 1)
+        # Count only the dedicated converted c_int array allocation, not
+        # unrelated list or runtime allocations.
+        code, sites = re.subn(r"(_owned = )malloc(\([^;\n]+\);)", r"\1stage_malloc\2", code)
+        if sites != 1:
+            raise RuntimeError(f"expected one staged array allocation, found {sites}")
+        generated.write_text(code, encoding="utf-8")
         probe = root / ("probe" + suffix)
         build(probe, [FIXTURES / "native_resource_alias_probe.c"], [root])
         result = run([probe])
         if ("native factory result aliases a borrowed NativeResource handle" not in result.stderr
                 or "invalid Unicode scalar" not in result.stderr
-                or "unsupported C integer width for uintmax_t" not in result.stderr):
+                or "unsupported C integer width for uintmax_t" not in result.stderr
+                or "native owned output aliases an owned handle" not in result.stderr):
             raise RuntimeError(f"Missing library factory/validation diagnostics: {result.stderr}")
+        if result.stdout:
+            raise RuntimeError(f"fatal library call produced output: {result.stdout}")
+        pointer = run([probe, "pointer"])
+        if pointer.stdout or "invalid Unicode scalar" not in pointer.stderr:
+            raise RuntimeError(f"missing pointer-out fatal diagnostic or unexpected output: "
+                               f"{pointer.stdout}{pointer.stderr}")
         print("PASS library factory aliases: exactly-once free, poisoned context, unchanged output, allocation sweeps")
         print("PASS nullable wide struct arrays: discarded result and owned factory, fatal cleanup and allocation sweeps")
+        print("PASS pointer-out with invalid nested char4: staged array and owner cleanup, poisoned context")
+        print("PASS owned outputs: immediate registration, duplicate/borrow aliases, error status, fatal/exception cleanup, poisoned contexts and allocation sweeps")
+        print("PASS owned-output alias ledger: [p,old,q], [p,p,q], [q,p,p], factory result vs outputs; each allocation freed exactly once, poisoned contexts")
 
 
 if __name__ == "__main__":

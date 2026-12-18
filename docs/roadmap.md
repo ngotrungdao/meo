@@ -39,16 +39,35 @@ Status labels describe the current compiler implementation, not the completeness
    `c_in`/`c_inout` arguments are implemented: `null` passes `NULL`, nullable
    locals use call-scoped staging, and copyback does not change presence.
    Typed array parameters borrow strong lists of fixed-width integers, floats,
-   or `char4` directly; `uint8[]` also accepts `NativeBuffer`. Lengths are
-   passed separately, and mutable `char4[]` elements are validated after the
-   call; see the
-   [typed byte-array pointer contract](design/syntax.md#typed-byte-array-pointers).
-   General arbitrary typed pointers remain unsupported.
+   `char4`, bool, all 17 C aliases, or already-defined header-backed native
+   structs; only `uint8[]` also accepts `NativeBuffer`. Bool and C aliases use
+   staged exact-C-type storage with checked conversion and mutable copyback;
+   typed scalar and native-struct arrays use matching typed storage. Lengths
+   are separate. Optional `[]?` distinguishes `null` (NULL pointer) from
+   present-empty storage (non-NULL pointer, zero count); compatible repeated
+   borrows of one list preserve identity. Mutable char4 values and native
+   struct char4 fields are validated after calls. See the
+   [typed array contract](design/syntax.md#typed-byte-array-pointers).
+   Explicit `c_ptr T` and `const c_ptr T` results and pointer slots support
+   typed but type-erased non-owning addresses, with separately qualified
+   outer slot and inner pointee constness. Nullable slots distinguish a NULL
+   outer pointer from a NULL inner pointer. Incomplete `extern "C" struct`
+   tags are pointer-only. These features do not add dereferencing, provenance,
+   ownership, or lifetime guarantees; arbitrary pointer arithmetic and
+   dereference remain unsupported.
+   `c_owned_out T` slots acquire NULL or unique typed native outputs on every
+   return, independently of status, into matching initially closed
+   `NativeResource` locals. General ownership transfer and detach remain
+   prohibited. The [native pointer contract](design/syntax.md#native-opaque-pointer-types)
+   and [owned output contract](design/syntax.md#owned-native-output-slots)
+   define the details and caller obligations.
    Borrowed `cstring`/C `const char *` returns map to nullable `NativeConstPtr`;
    `copyUtf8Z` inside `unsafe` makes an explicitly bounded independent string
    copy. Const pointers cannot feed mutable C `void *` parameters.
-   A `c_owned c_char` result can be held in a `NativeResource` with a matching
-   release; automatic string conversion remains unsupported.
+   `c_owned` scalar and complete/incomplete native-struct pointers can be held
+   in a `NativeResource` with an exact matching typed release; typed
+   `c_in`/`c_inout` borrows are supported. Automatic string conversion remains
+   unsupported.
    Mutable borrowed `char4` is checked after the call, with application fatal cleanup
    or library `VO4_FATAL` and context poisoning. Library exports support those
    fixed-width integers, `char4`, and `bool` as C `_Bool` (`vo4_bool` in the
@@ -94,13 +113,15 @@ Status labels describe the current compiler implementation, not the completeness
    parameters/results, scoped pointer parameters, and C struct fields, with
    checked target ranges; none is a C library export type. See
    [platform support](implementation/platform-support.md) for scope and
-   limitations. Nullable primitive arguments, direct result declarations and struct fields,
-   callbacks, exported C struct-by-value ABI, and broader ownership and ABI types
-   remain unsupported or future work. Async I/O remains unimplemented.
+   limitations. Nullable primitive by-value arguments/results and struct
+   fields, callbacks, exported C struct-by-value ABI, general ownership
+   transfer beyond the typed `c_owned`/`c_owned_out` contracts, automatic
+   owned-string conversion, and broader ABI types remain unsupported or future
+   work. Async I/O remains unimplemented.
 10. **Partial:** A Windows build and test workflow exists. A standard library, package/build system and broader developer tooling remain future work.
 11. **Partial:** Explicit numeric conversions and nullable/strict string parsing now cover the fixed-width signed and unsigned integers, `float32`, `float64`, `bool` parsing, and `char4`; checked or nullable enum and flags conversions, weak upcasts, `switch` type patterns, `is` type tests, nullable or checked weak object casts, and direct-`if` smart casts are also implemented. The full Windows harness passed, including allocation-failure cases. Focused primitive and related checks passed on native Apple Silicon macOS and WSL Linux x86-64, but neither platform's full suite was run; the standard Linux CLI harness had a stale expected diagnostic and only passed its remaining cases after an in-memory expectation adjustment. See [platform support](implementation/platform-support.md) for the exact verification scope and limitations. Broader smart-cast flow remains planned; follow the design in §5 and §8 and continue testing invalid casts, expired references, and cleanup.
 
-**C interoperability follow-up:** Continue validating the implemented scalar mappings, scalar pointer borrows and borrowed scalar results, and imported C struct by-value calls beyond the focused checks and expand native interoperability on Windows, Linux, and Apple Silicon macOS; see [C ABI expansion](#c-abi-expansion) below and the exact [platform verification scope](implementation/platform-support.md). The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves `SIZE_MAX` on tested 64-bit targets; this remains focused evidence, not C interop certification. The 17 C integer aliases listed in the syntax contract are implemented for external function parameters, results, scoped pointer parameters, borrowed scalar results, and C struct fields with target-C header checks and target-range guards. None is an export type. A [focused C enum probe](implementation/platform-support.md#c-enum-integer-alias-probe) passed through compatible `c_int` and `c_unsigned_int` signatures on these three hosts; align Vo4 numeric values manually and explicitly convert results, with no automatic mapping or member-name validation. There is no generic nullable scalar FFI: `c_borrow` handles the explicit pointer-result convention, while other conventions require an API-specific wrapper/conversion. Callbacks, exported struct ABI, and other ABI and ownership questions remain open. Focused non-null `char4`/C `uint32_t` paths have also been checked on Windows, Linux, and macOS, but these tests do not certify the C ABI.
+**C interoperability follow-up:** Continue validating the implemented scalar mappings, scalar pointer borrows and borrowed scalar results, typed arrays, explicit `c_ptr` results/slots, `c_owned` handles and `c_owned_out` slots, and imported C struct by-value calls beyond the focused checks; expand native interoperability on Windows, Linux, and Apple Silicon macOS. See [C ABI expansion](#c-abi-expansion) below and the exact [platform verification scope](implementation/platform-support.md). The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves `SIZE_MAX` on tested 64-bit targets; this remains focused evidence, not C interop certification. The 17 C integer aliases listed in the syntax contract are implemented for external function parameters, results, scoped pointer parameters, borrowed scalar results, arrays, and C struct fields with target-C header checks and target-range guards. None is an export type. A [focused C enum probe](implementation/platform-support.md#c-enum-integer-alias-probe) passed through compatible `c_int` and `c_unsigned_int` signatures on these three hosts; align Vo4 numeric values manually and explicitly convert results, with no automatic mapping or member-name validation. There is no generic nullable scalar FFI: `c_borrow` handles the explicit pointer-result convention, while other conventions require an API-specific wrapper/conversion. Callbacks, exported struct ABI, general ownership transfer and other ABI questions remain open. Focused non-null `char4`/C `uint32_t` paths have also been checked on Windows, Linux, and macOS, but these tests do not certify the C ABI.
 
 **Project generation (planned):** Build a reusable project-generation package in Vo4, initially providing CLI, library, and Pico 2 project templates with Vo4 source. A proposed command is `vo4c create pico2 <path>`; syntax and template details remain open. The host compiler is currently written in C and cannot directly import a Vo4 package today, so compiler/tool integration requires bootstrapping; its method remains an open design.
 
@@ -155,7 +176,7 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
   - Extend macOS static-library support beyond in-memory `--emit-c` validation to linking, without weakening snapshot safety.
 - <a id="c-abi-expansion"></a>**C ABI expansion:** Prioritize broader C interoperability without requiring a shim for common APIs:
   1. **Scalars and enums:** External declarations map non-null fixed-width signed and unsigned integers to their corresponding C `intN_t`/`uintN_t` types, `bool` to C `_Bool`, `float32`/`float64` to `float`/`double`, and non-null `char4` to C `uint32_t` containing a Unicode scalar. Standalone-library exports support the fixed-width integers and `char4`, and exported `bool` uses C `_Bool` (`vo4_bool` in the generated header, C++ `bool`). Export ABI version `0x00020000` (major 2) intentionally breaks compatibility with the earlier `uint8_t` bool representation; headers reject mixed major versions and dynamically loaded libraries must pass the runtime version check. Imported external `bool` remains C `_Bool`. The 17 C integer pseudo-types listed in the syntax contract are implemented for external function parameters, results, and C struct fields with C type checks and target-range guards; none is a library-export type. Focused scalar and alias paths have been checked on Windows x86-64, WSL Linux x86-64, and Apple Silicon macOS; these are not full-suite passes or C ABI certification. No 32-bit or real greater-than-64-bit target was tested; width-guard tests simulate limits beyond the mapped Vo4 `int64`/`uint64` ranges, with guard gaps noted in the syntax contract. Direct nullable primitive arguments/results are outside the C ABI scope; the explicit `c_borrow` result handles nullable pointers by immediate scalar copy. Other C optionality conventions require an API-specific wrapper/conversion. No universal generated option struct is planned. C enum representations and their conversions still require target-header and compiler validation.
-  2. **Pointers and strings:** Build on opaque `NativePtr`, byte buffers, scoped C struct borrows, the implemented scalar `c_in`/`c_inout` borrows, and [borrowed scalar results](design/syntax.md#borrowed-scalar-results). See the [exact staging and copyback limits](design/syntax.md#scoped-pointers-to-scalar-values) and [three-platform focused evidence](implementation/platform-support.md#scalar-pointer-borrows); full platform suites were not run for this verification. Borrowed `const char *` returns and bounded unsafe copies are implemented; `cstring` fields in imported C structs are also supported as borrowed `const char *` exposed as nullable `NativeConstPtr`, with exact header checking and no automatic copy or ownership. `cstring` parameters remain call-scoped copies. Add other typed pointers and arrays only after specifying constness, nullability, bounds, and lifetimes. Design owned C string returns and matching release rules.
+  2. **Pointers and strings:** Implemented forms include opaque `NativePtr`, byte buffers and bounded unsafe copies, scoped C struct borrows, scalar `c_in`/`c_inout` borrows, typed scalar/alias/native-struct arrays, `c_ptr T` results and pointer-to-pointer slots, opaque incomplete C tags, `c_owned` typed scalar/struct handles, `c_owned_out T` outputs, and [borrowed scalar results](design/syntax.md#borrowed-scalar-results). See the [staging and copyback limits](design/syntax.md#scoped-pointers-to-scalar-values), [typed array and pointer contracts](design/syntax.md#typed-byte-array-pointers), [opaque pointer contract](design/syntax.md#native-opaque-pointer-types), and [owned output contract](design/syntax.md#owned-native-output-slots). Borrowed `const char *` returns and bounded `copyUtf8Z` copies are implemented; `cstring` fields in imported C structs are supported as borrowed `NativeConstPtr`, with exact header checking and no automatic copy or ownership. `cstring` parameters remain call-scoped copies. Arbitrary dereferencing, pointer arithmetic, and additional typed forms remain unsupported until their constness, nullability, bounds, and lifetime contracts are specified. General owned-string conversion remains future work.
   3. **Callbacks:** Design C function-pointer adapters, synchronous and retained callback lifetimes, thread behavior, error boundaries, unregistration, and cleanup before implementation.
   4. **Structs and unions:** Imported functions now accept and return the limited header-backed C structs by value, including nested native C struct fields; focused tests cover Windows x64, WSL Linux x86-64, and Apple Silicon macOS, not ABI certification. Exported struct ABI remains unsupported. C structs support inherently nullable, non-owning `NativePtr`/`void *`, `NativeConstPtr`/`const void *`, and borrowed `cstring`/`const char *` fields (the latter exposed as `NativeConstPtr`); the user is responsible for lifetimes, bounds, and release, with no automatic string copy or ownership. Ordinary struct and class fields still reject native pointer types. Expand the limited fields to other pointer types; nullable value fields remain unsupported. Non-null `char4` fields, including nested fields, use C `uint32_t` and are checked after mutable borrows and on returned struct values. Separately design unions, bitfields, and other layouts, and validate additional targets and backends. A [historical Linux x86-64 probe](implementation/platform-support.md#linux-x86-64-c-struct-abi-probe) found a TinyCC/GCC mismatch for mixed integer/floating-point structs passed by value.
 

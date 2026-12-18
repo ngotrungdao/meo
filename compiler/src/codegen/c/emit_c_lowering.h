@@ -41,6 +41,8 @@ const char *emit_c_lowering_take_text(Value value);
 const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                      const char *arguments);
 typedef struct NativeBorrow NativeBorrow;
+const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argument, Function *function,
+                                   NativeBorrow *borrows);
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows);
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,

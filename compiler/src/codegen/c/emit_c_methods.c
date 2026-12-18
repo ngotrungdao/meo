@@ -204,6 +204,40 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
     }
     Type receiver_type = hint(e->left);
     if (is_native_pointer(receiver_type)) {
+        if (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")) {
+            int write = equal(e->token.text, "copyFromBuffer");
+            if (e->type_arguments || e->weak_access)
+                fail("%s.%s requires an ordinary method call", type_name(receiver_type), e->token.text);
+            if (!e->unsafe_context)
+                fail("%s.%s requires an unsafe block", type_name(receiver_type), e->token.text);
+            if (write && receiver_type != NATIVE_PTR)
+                fail("NativeConstPtr cannot copy into native memory");
+            Expression *arg = e->arguments;
+            Expression *args[5];
+            for (int i = 0; i < 5; ++i) {
+                if (!arg || arg->argument_label)
+                    fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
+                args[i] = arg;
+                arg = arg->next;
+            }
+            if (arg)
+                fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
+            Binding *buffer = args[0]->kind == VARIABLE ? find_local(args[0]->token.text) : NULL;
+            if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+                fail("%s requires a strong NativeBuffer local", e->token.text);
+            const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+            Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
+            Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[1], INTEGER));
+            Value native_offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[2], INTEGER));
+            Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[3], INTEGER));
+            Value count = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[4], INTEGER));
+            fprintf(ctx->output, "    vo_native_pointer_copy_%s(%s, %s, %s, %s, %s, %s);\n",
+                    write ? "from_buffer" : "to_buffer", pointer.code,
+                    emit_c_name("vo_v_", buffer->name), offset.code, native_offset.code, bound.code, count.code);
+            emit_c_lowering_cleanup_to(ctx, boundary);
+            ctx->this_live = 0;
+            return (Value){"(void)0", VOID};
+        }
         if (e->type_arguments || e->weak_access || !equal(e->token.text, "copyUtf8Z"))
             fail("%s supports only copyUtf8Z()", type_name(receiver_type));
         if (!e->unsafe_context)

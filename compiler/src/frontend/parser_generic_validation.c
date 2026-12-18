@@ -76,6 +76,10 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeCons
             argument->type = structure->type;
         }
         StructType *structure = struct_for_type(base_value_type(argument->type));
+        if (structure && structure->native_opaque) {
+            locate(use);
+            fail("opaque C struct '%s' cannot be used as a generic value argument", structure->name.text);
+        }
         if (structure && structure->exception_type) {
             locate(use);
             fail("exception type '%s' cannot be used as a generic argument", structure->name.text);

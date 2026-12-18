@@ -105,6 +105,8 @@ def main():
             python(FIXTURES / "native_struct_integer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_pointer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_typed_pointer_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "native_owned_out_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "native_opaque_pointer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_cstring_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_c_integer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_char4_tests.py", "--compiler", compiler, "--cc", cc)

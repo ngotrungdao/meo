@@ -104,6 +104,10 @@ static void emit_callable_type(FILE *output, StructType *callable, const char *n
 }
 
 void emit_c_struct(FILE *output, StructType *structure) {
+    if (structure->native_opaque) {
+        fprintf(output, "typedef struct %s %s;\n", structure->name.text, emit_c_type(structure->type));
+        return;
+    }
     if (structure->enum_type)
         return;
     const char *name = emit_c_type(structure->type);

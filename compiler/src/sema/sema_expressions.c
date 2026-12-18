@@ -143,6 +143,9 @@ Type hint(Expression *e) {
         Type receiver_type = hint(e->left);
         if (is_native_pointer(receiver_type) && equal(e->token.text, "copyUtf8Z"))
             return TEXT;
+        if (is_native_pointer(receiver_type) &&
+            (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")))
+            return VOID;
         if (receiver_type == TEXT)
             return base_value_type(string_operation(e->token)->result);
         if (is_integer_type(receiver_type) || receiver_type == CHAR4 || receiver_type == FLOAT || receiver_type == FLOAT32 ||
@@ -245,6 +248,8 @@ Type hint(Expression *e) {
         }
         StructType *structure = e->specialization ? NULL : find_struct(e->token);
         if (structure) {
+            if (structure->native_opaque)
+                fail("opaque C struct '%s' cannot be constructed", structure->name.text);
             require_visible(e->token, structure->exported);
             return structure->type;
         }

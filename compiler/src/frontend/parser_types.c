@@ -114,13 +114,18 @@ Token parser_named_type(Parser *p) {
 Type parser_nullable_named_struct(Token name) {
     if ((!name.generic_type && find_class(name)) || generic_class_export(name) >= 0)
         fail("only value types can be marked nullable");
-    Type type = nullable_type(intern_struct(name)->type);
+    StructType *structure = intern_struct(name);
+    structure->value_use = name;
+    if (structure->native_opaque)
+        fail("opaque C struct '%s' cannot be a nullable value", name.text);
+    Type type = nullable_type(structure->type);
     if (!type)
         fail("only value types can be marked nullable");
     return type;
 }
 
 Type parser_type(Parser *p) {
+    Token use = p->token;
     Type type = parser_current_type(p);
     if (type) {
         advance(p);
@@ -128,6 +133,12 @@ Type parser_type(Parser *p) {
         Token name = parser_named_type(p);
         name = parser_generic_suffix(p, name);
         type = p->generic_signature_probe && name.generic_type ? INTEGER : intern_struct(name)->type;
+    }
+    StructType *structure = struct_for_type(base_value_type(type));
+    if (structure) {
+        structure->value_use = use;
+        if (structure->native_opaque)
+            fail("opaque C struct '%s' cannot be used as a value or collection element", structure->name.text);
     }
     if (take(p, "?")) {
         if (is_native_pointer(type))

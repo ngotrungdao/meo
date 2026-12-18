@@ -16,6 +16,11 @@ void validate_structs(void) {
             fail("catch type '%s' is not an exception", structure->name.text);
         if (!structure->defined)
             fail("unknown struct '%s'", structure->name.text);
+        if (structure->native_opaque && structure->value_use.text) {
+            locate(structure->value_use);
+            fail("opaque C struct '%s' is only usable through C pointer forms and NativeResource",
+                 structure->name.text);
+        }
         if (structure->native_struct)
             for (StructType *other = structs; other != structure; other = other->next)
                 if (other->native_struct && equal(other->name.text, structure->name.text))
@@ -59,6 +64,8 @@ void validate_structs(void) {
         for (Binding *field = structure->fields; field; field = field->next) {
             Type type = base_value_type(field->type);
             StructType *field_type = struct_for_type(type);
+            if (field_type && field_type->native_opaque)
+                fail("opaque C struct '%s' cannot be stored in a field", field_type->name.text);
             if (structure->native_struct && field_type && !field_type->native_struct)
                 fail("C struct field '%s' must use a native C struct type", field->name);
             if (structure->exception_type && type >= FIRST_STRUCT &&
