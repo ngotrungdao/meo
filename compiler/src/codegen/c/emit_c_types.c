@@ -21,6 +21,15 @@ static const char *const c_types[] = {
     "uint32_t *", "const uint32_t *", "_Bool *", "const _Bool *"
 };
 
+const char *emit_c_native_transfer_literal(const Binding *parameter) {
+    unsigned long long magnitude = (unsigned long long)parameter->native_take_magnitude;
+    if (!parameter->native_take_negative)
+        return emit_c_format("UINT64_C(%llu)", magnitude);
+    if (parameter->native_take_magnitude == (uint64_t)INT64_MAX + 1)
+        return "(-INT64_C(9223372036854775807) - INT64_C(1))";
+    return emit_c_format("(-INT64_C(%llu))", magnitude);
+}
+
 static uint32_t character_literal_value(const char *text) {
     const unsigned char *cursor = (const unsigned char *)text + 1;
     if (*cursor == '\\') {

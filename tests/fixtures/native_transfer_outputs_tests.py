@@ -17,6 +17,10 @@ extern "C" c_owned Combo combo_open(c_int v_mode);
 extern "C" void combo_close(c_inout Combo v_p);
 extern "C" c_owned Combo combo_direct(c_take_if_nonnull Combo v_p, c_int v_mode);
 extern "C" c_owned Combo combo_direct_null(c_take_if_null Combo v_p, c_int v_mode);
+extern "C" c_int combo_literal_eq(c_take_if_eq(-7) Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, c_owned_out Combo v_c, c_inout char4 v_ch, c_inout c_uintmax_t[] v_values, c_int v_mode);
+extern "C" c_int combo_literal_ne(c_take_if_ne(-7) Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, c_owned_out Combo v_c, c_inout char4 v_ch, c_inout c_uintmax_t[] v_values, c_int v_mode);
+extern "C" c_owned Combo combo_pair(c_take_if_null Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
+extern "C" c_owned Combo combo_pair_always(c_take_always Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
 '''
 PARAMS = ('Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, '
           'c_owned_out Combo v_c, c_inout char4 v_ch, '
@@ -35,11 +39,14 @@ struct Combo { uint32_t ch; int mode; };
 struct Combo *combo_open(int); void combo_close(struct Combo *);
 struct Combo *combo_direct(struct Combo *, int);
 struct Combo *combo_direct_null(struct Combo *, int);
+struct Combo *combo_pair(struct Combo *, struct Combo *, struct Combo **, int);
+struct Combo *combo_pair_always(struct Combo *, struct Combo *, struct Combo **, int);
 '''
 CPARAMS = 'struct Combo *, struct Combo **, struct Combo **, struct Combo **, uint32_t *, uintmax_t *, int'
 for result, name in (("_Bool", "combo_call"), ("int", "combo_status"),
                      ("void", "combo_always"), ("struct Combo *", "combo_factory"),
-                     ("struct Combo *", "combo_factory_null")):
+                     ("struct Combo *", "combo_factory_null"),
+                     ("int", "combo_literal_eq"), ("int", "combo_literal_ne")):
     HEADER += f"{result} {name}({CPARAMS});\n"
 ARGS = "transfer s_input, s_a, s_b, s_c, v_ch, s_values, v_mode"
 BODY = '''
@@ -160,6 +167,39 @@ export "C" int64 direct(int64 v_mode) { unsafe {
     }
     return 42;
 } }
+export "C" int64 pair(int64 v_mode) { unsafe {
+    NativeResource s_a = new NativeResource(combo_open(v_mode), combo_close);
+    NativeResource s_b = new NativeResource(combo_open(v_mode), combo_close);
+    NativeResource s_out = new NativeResource(null, combo_close);
+    NativeResource s_result = new NativeResource(
+        combo_pair(transfer s_a, transfer s_b, s_out, v_mode), combo_close);
+    NativeBuffer s_post_pair = new NativeBuffer(1);
+    return 42;
+} }
+export "C" int64 pair_always(int64 v_mode) { unsafe {
+    NativeResource s_a = new NativeResource(combo_open(v_mode), combo_close);
+    NativeResource s_b = new NativeResource(combo_open(v_mode), combo_close);
+    NativeResource s_out = new NativeResource(null, combo_close);
+    NativeResource s_result = new NativeResource(
+        combo_pair_always(transfer s_a, transfer s_b, s_out, v_mode), combo_close);
+    NativeBuffer s_post_pair = new NativeBuffer(1);
+    return 42;
+} }
+export "C" int64 literal(int64 v_mode, bool v_neq) { unsafe {
+    NativeResource s_input = new NativeResource(combo_open(v_mode), combo_close);
+    NativeResource s_a = new NativeResource(null, combo_close);
+    NativeResource s_b = new NativeResource(null, combo_close);
+    NativeResource s_c = new NativeResource(null, combo_close);
+    char4 v_ch = 'A';
+    List<uint64> s_values = new List<uint64>(); s_values.add(4);
+    if (v_neq) {
+        combo_literal_ne(transfer s_input, s_a, s_b, s_c, v_ch, s_values, v_mode);
+    } else {
+        combo_literal_eq(transfer s_input, s_a, s_b, s_c, v_ch, s_values, v_mode);
+    }
+    NativeBuffer s_post = new NativeBuffer(1);
+    return 42;
+} }
 export "C" int64 value() { return 7; }''')
         generator = root / "generate.c"
         generator.write_text('''
@@ -209,7 +249,24 @@ int main(void) {
                    [root, FIXTURES], ["-DCOMBO_REAL_ALLOC", "-fsanitize=address",
                                       "-fno-omit-frame-pointer", "-g", "-O0"])
             checked([probe])
-        print("PASS transfer + owned outputs/factory: reuse, retained aliases, p/p/q, direct aliases, "
+        invalid = ('module pilot; extern "C" int8 invalid(c_take_if_eq(128) int8 v_p); '
+                   'export "C" int64 value() { return 7; }')
+        generator.write_text(generator.read_text(encoding="utf-8").replace(
+            json.dumps(program), json.dumps(invalid)), encoding="utf-8")
+        cbuild(gen_exe, [generator, *units],
+               [ROOT / "compiler" / p for p in ("include", "src", "runtime")])
+        checked([gen_exe])
+        consumer = root / "consumer.c"
+        consumer.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        try:
+            cbuild(root / "invalid.exe", [root / "combo.c", consumer],
+                   flags=["-DVO4_LIBRARY_RUNTIME", "-DVO4_NATIVE_TRANSFER_LITERAL_CHECKS=1"])
+        except RuntimeError as error:
+            if "vo_native_transfer_literal_out_of_range" not in str(error):
+                raise
+        else:
+            raise RuntimeError("generated C accepted an out-of-range transfer predicate")
+        print("PASS transfer + owned outputs/factory: multi-policy reuse, retained aliases, p/p/q, direct aliases, "
               "char4/staged-array fatals, library poison/sentinels, allocation sweeps (pool + malloc)")
 
 

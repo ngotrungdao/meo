@@ -76,6 +76,31 @@ static const char *native_struct_field_type(Binding *field) {
     return field->native_field_type == BOOL ? "_Bool" : emit_c_type(field->native_field_type);
 }
 
+static void emit_native_transfer_literal_checks(FILE *output, int guard) {
+    unsigned index = 0;
+    for (Function *function = functions; function; function = function->next)
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+            if (!function->external || (parameter->native_take_policy != 8 &&
+                                        parameter->native_take_policy != 9))
+                continue;
+            if (!index && guard)
+                fputs("#ifndef VO4_NATIVE_TRANSFER_LITERAL_CHECKS\n"
+                      "#define VO4_NATIVE_TRANSFER_LITERAL_CHECKS 1\n", output);
+            const char *type = emit_c_type(function->external_result);
+            const char *literal = emit_c_native_transfer_literal(parameter);
+            if (parameter->native_take_negative)
+                fprintf(output, "typedef char vo_native_transfer_literal_out_of_range_%u"
+                        "[(((%s)-1 < (%s)0) && ((intmax_t)(%s)%s == %s)) ? 1 : -1];\n",
+                        ++index, type, type, type, literal, literal);
+            else
+                fprintf(output, "typedef char vo_native_transfer_literal_out_of_range_%u"
+                        "[(((%s)%s >= (%s)0) && ((uintmax_t)(%s)%s == %s)) ? 1 : -1];\n",
+                        ++index, type, literal, type, type, literal, literal);
+        }
+    if (index && guard)
+        fputs("#endif\n", output);
+}
+
 static void emit_library_exports(FILE *output, FILE *header) {
     const char *prefix = library_prefix();
     if (header) {
@@ -351,6 +376,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
                     parameter_count(function), function->external_called);
         }
     }
+    if (external_declarations)
+        emit_native_transfer_literal_checks(external_declarations, 1);
     if (has_native_structs) {
         fputs("#ifdef VO4_NATIVE_STRUCT_CHECKS\n", external_declarations);
         for (StructType *structure = structs; structure; structure = structure->next) {
@@ -400,6 +427,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     ctx->output = destination;
     fputs("#ifdef VO4_IOS_APP\n#define main vo4_program_main\n#endif\n", ctx->output);
     emit_c_runtime_prefix(ctx->output);
+    emit_native_transfer_literal_checks(ctx->output, 0);
     fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
           "#else\n#define VO4_INTERNAL\n#endif\n", ctx->output);
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next)

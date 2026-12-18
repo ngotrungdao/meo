@@ -253,8 +253,11 @@ typedef struct Binding {
     int native_owned_out;
     /* Binding-author ownership contract. 1: raw _Bool true, 2: raw _Bool
        false, 3: every return (void or raw _Bool), 4: NULL pointer,
-       5: non-NULL pointer, 6: integer zero, 7: integer nonzero. */
+       5: non-NULL pointer, 6: integer zero, 7: integer nonzero,
+       8: integer equal to literal, 9: integer not equal to literal. */
     int native_take_policy;
+    uint64_t native_take_magnitude;
+    int native_take_negative;
     int native_struct_array;
     int native_nullable;
     int native_resource_const;

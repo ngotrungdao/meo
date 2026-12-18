@@ -128,6 +128,8 @@ static int same_external_signature(Function *left, Function *right) {
             a->native_erased_pointer != b->native_erased_pointer ||
             a->native_owned_out != b->native_owned_out ||
             a->native_take_policy != b->native_take_policy ||
+            a->native_take_magnitude != b->native_take_magnitude ||
+            a->native_take_negative != b->native_take_negative ||
             a->native_struct_array != b->native_struct_array ||
             a->native_nullable != b->native_nullable)
             return 0;
@@ -178,17 +180,14 @@ void validate_functions(int require_main) {
                      result_struct->name.text);
             if (result_struct && !result_struct->native_struct)
                 fail("external struct result requires a C struct type");
-            int transfer_count = 0;
-            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-                transfer_count += parameter->native_take_policy != 0;
-            if (transfer_count > 1)
-                fail("native transfer supports only one transfer parameter");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
                 if (parameter->native_take_policy) {
                     int pointer_policy = parameter->native_take_policy == 4 ||
                                          parameter->native_take_policy == 5;
                     int integer_policy = parameter->native_take_policy == 6 ||
-                                         parameter->native_take_policy == 7;
+                                         parameter->native_take_policy == 7 ||
+                                         parameter->native_take_policy == 8 ||
+                                         parameter->native_take_policy == 9;
                     int pointer_result =
                         (function->external_owned_result || function->external_borrowed_result ||
                          function->external_erased_result ||
@@ -199,8 +198,6 @@ void validate_functions(int require_main) {
                                       !function->external_borrowed_result &&
                                       !function->external_owned_result &&
                                       !function->external_erased_result;
-                    int void_result = parameter->native_take_policy == 3 &&
-                                      function->external_result == VOID;
                     int integer_result = !function->external_borrowed_result &&
                                          !function->external_owned_result &&
                                          !function->external_erased_result &&
@@ -209,11 +206,13 @@ void validate_functions(int require_main) {
                                            function->external_result <= C_UINTMAX_T));
                     if (pointer_policy && !pointer_result)
                         fail("c_take_if_null and c_take_if_nonnull require a C pointer result");
-                    if (integer_policy && !integer_result)
-                        fail("c_take_if_zero and c_take_if_nonzero require an integer result (use true/false for bool)");
-                    if (!pointer_policy && !integer_policy && !bool_result && !void_result)
-                        fail("c_take_if_true and c_take_if_false require a bool (_Bool) result; "
-                             "c_take_always supports void or bool (_Bool) result only");
+                    if (integer_policy && !integer_result) {
+                        if (parameter->native_take_policy <= 7)
+                            fail("c_take_if_zero and c_take_if_nonzero require an integer result (use true/false for bool)");
+                        fail("c_take_if_eq and c_take_if_ne require an integer result (use true/false for bool)");
+                    }
+                    if ((parameter->native_take_policy == 1 || parameter->native_take_policy == 2) && !bool_result)
+                        fail("c_take_if_true and c_take_if_false require a bool (_Bool) result");
                 }
                 if (parameter->native_pointer || parameter->native_erased_pointer) {
                     StructType *structure = struct_for_type(parameter->type);

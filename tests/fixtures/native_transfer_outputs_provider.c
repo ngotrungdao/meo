@@ -75,6 +75,14 @@ int combo_status(struct Combo *p, struct Combo **a, struct Combo **b,
         struct Combo **c, uint32_t *ch, uintmax_t *values, int mode) {
     return combo_call(p, a, b, c, ch, values, mode) ? -7 : 0;
 }
+int combo_literal_eq(struct Combo *p, struct Combo **a, struct Combo **b,
+        struct Combo **c, uint32_t *ch, uintmax_t *values, int mode) {
+    return combo_status(p, a, b, c, ch, values, mode);
+}
+int combo_literal_ne(struct Combo *p, struct Combo **a, struct Combo **b,
+        struct Combo **c, uint32_t *ch, uintmax_t *values, int mode) {
+    return combo_call(p, a, b, c, ch, values, mode) ? 42 : -7;
+}
 void combo_always(struct Combo *p, struct Combo **a, struct Combo **b,
         struct Combo **c, uint32_t *ch, uintmax_t *values, int mode) {
     if (!combo_call(p, a, b, c, ch, values, mode)) abort();
@@ -98,4 +106,24 @@ struct Combo *combo_direct(struct Combo *p, int mode) {
 }
 struct Combo *combo_direct_null(struct Combo *p, int mode) {
     return combo_direct(p, mode);
+}
+struct Combo *combo_pair(struct Combo *a, struct Combo *b,
+                         struct Combo **out, int mode) {
+    ++combo_calls; combo_event('T');
+    uintptr_t old = (uintptr_t)(mode ? b : a);
+    if (mode) combo_free(b, 1); else combo_free(a, 1);
+    *out = combo_open(0);
+    if ((uintptr_t)*out == old) ++combo_reuses;
+    if (mode == 2) a->ch = 0xd800;
+    return mode ? combo_open(0) : NULL;
+}
+struct Combo *combo_pair_always(struct Combo *a, struct Combo *b,
+                                struct Combo **out, int mode) {
+    ++combo_calls; combo_event('T');
+    uintptr_t old = (uintptr_t)a;
+    combo_free(a, 1);
+    if (mode) combo_free(b, 1);
+    *out = combo_open(0);
+    if ((uintptr_t)*out == old) ++combo_reuses;
+    return mode ? combo_open(0) : NULL;
 }

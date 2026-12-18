@@ -31,7 +31,8 @@ static int reserved_name(const char *name) {
         equal(name, "transfer") || equal(name, "c_take_if_true") ||
         equal(name, "c_take_if_false") || equal(name, "c_take_always") ||
         equal(name, "c_take_if_null") || equal(name, "c_take_if_nonnull") ||
-        equal(name, "c_take_if_zero") || equal(name, "c_take_if_nonzero");
+        equal(name, "c_take_if_zero") || equal(name, "c_take_if_nonzero") ||
+        equal(name, "c_take_if_eq") || equal(name, "c_take_if_ne");
 }
 
 int vo4_valid_module_name(const char *name) {

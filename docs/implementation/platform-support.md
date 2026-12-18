@@ -39,26 +39,71 @@ checks do not establish full platform-suite or C ABI support; see the
 
 ### Conditional native ownership transfer pilot
 
-The focused `tests/fixtures/native_transfer_tests.py` transfer, resource,
-owned-output, and external-declaration checks passed on Windows x64, WSL Linux
-x86-64, and native Apple Silicon macOS. The Linux and macOS native-header
-harnesses also passed with the transfer fixture included. Subsequent persisted
-edge tests passed on all three platforms. Coverage includes exact C `_Bool`
-header validation and constness, transfer accepted only for an explicitly
-transferred matching `NativeResource`, true results that free or retain the
-handle, false results that preserve it, post-call scalar and nested-struct
-validation, closed-owner rejection, exception/fatal cleanup, and application
-and library allocation-failure sweeps.
+The current implementation supports several binding-declared transfer
+policies, including multiple transferred `NativeResource` parameters in one
+call. Fresh Windows-focused runs passed
+`tests/fixtures/native_transfer_tests.py`,
+`tests/fixtures/native_transfer_outputs_tests.py`,
+`tests/fixtures/native_resource_tests.py`,
+`tests/fixtures/native_owned_out_tests.py`, and
+`tests/fixtures/external_declaration_tests.py`. The added multi-transfer cases
+exercise bool, integer, pointer/nullness and void-result policies, retained
+and consumed owners, ordinary/borrowed and owned-output arguments, factory
+results, argument-evaluation exceptions, validation and allocation-failure
+cleanup, duplicate owners, and distinct owners with aliased handles.
 
-The fixture's direct command is
-`python tests/fixtures/native_transfer_tests.py --compiler <fresh-compiler> --cc <host-cc>`
-(use `python3` on Linux/macOS). On Windows, `<host-cc>` is the bundled Clang;
-the Linux and macOS runs used their available host C compilers. The focused
-platform results do not imply that the full suites or other architectures were
-tested. The optional WSL `--asan` lane was reported as passing by the
-implementation team but was not independently verified here and is not part
-of the verified results. This is focused evidence, not C ABI certification or
-proof of leak freedom. See the [transfer contract](../design/syntax.md#conditional-native-ownership-transfer-pilot).
+On Ubuntu WSL2 Linux x86-64, a fresh Clang/LLD 21.1.8 compiler build
+passed both `native_transfer_tests.py --asan` and
+`native_transfer_outputs_tests.py --asan` with GCC 15.2.0. The transfer
+fixture also invokes the combined fixture. The combined fixture's ASan
+probe covers its real-allocation library cases, including multi-transfer
+and owned outputs; the transfer fixture's separate ASan probes cover
+selected single-transfer immediate-free cases, not its whole matrix.
+The ordinary fixture runs include allocation-failure sweeps and the
+multi-transfer cases listed above.
+
+The user reported a fresh Apple Silicon macOS compiler build and a passing
+`native_transfer_tests.py` run, including its combined transfer-and-owned-output
+fixture, using:
+
+```sh
+python3 scripts/build.py --clang /usr/bin/clang --output /tmp/vo4-multitransfer
+python3 tests/fixtures/native_transfer_tests.py --compiler /tmp/vo4-multitransfer --cc /usr/bin/clang
+```
+
+The compiler build emitted warnings. This reported macOS result was not
+independently verified here; it does not establish a full suite or ASan pass.
+
+The later `c_take_if_eq(N)` / `c_take_if_ne(N)` changes passed fresh compiler
+builds and `native_transfer_tests.py` on Windows, WSL Linux with `--asan`, and
+Apple Silicon macOS over SSH. Windows also passed
+`native_transfer_outputs_tests.py`, `native_resource_tests.py`, and
+`external_declaration_tests.py`. The transfer fixture also
+executes the combined owned-output fixture. Literal-predicate tests cover
+matching and nonmatching results, signed/unsigned boundaries, target-type
+rejections, multi-owner cleanup and allocation failures. WSL ASan covers only
+the fixture's selected probes, including real-allocation owned-output cases,
+not the complete matrix. These are focused results, not full suites or ABI
+certification.
+
+The predecessor allowed one explicitly `transfer`-marked `NativeResource`
+parameter per call alongside other parameters, including owned outputs. Its
+policies included `c_take_if_true`, `c_take_if_false`, `c_take_always`,
+`c_take_if_zero`, `c_take_if_nonzero`, `c_take_if_null`, and
+`c_take_if_nonnull`; it was not limited to a sole pointer parameter or to
+`c_take_if_true`.
+Implementation-team reports said the earlier focused transfer, resource,
+owned-output, and external-declaration checks passed on Windows x64, WSL Linux
+x86-64, and Apple Silicon macOS. Linux and macOS native-header suite passes
+were also reported separately for those earlier checks; they do not establish
+that the later combined transfer-plus-owned-output fixture was included in
+those header runs. Separately, that later combined fixture was user-reported
+passing on Linux with `--asan` and on macOS. These historical reports do not
+exercise the current multiple-transfer changes, and were not independently
+verified here. No full platform-suite run or C ABI certification is claimed.
+The focused checks are not proof of leak freedom.
+See the
+[transfer contract](../design/syntax.md#conditional-native-ownership-transfer-pilot).
 
 Earlier language primitive/runtime verification is separate from the native C
 scalar ABI checks below and is focused evidence, not a platform-support claim.
@@ -168,10 +213,9 @@ a real wider target or execution of the wider-target guard branch.
 No 32-bit or greater-than-64-bit target was tested. These focused checks are
 not full platform-suite passes or C ABI certification; other nullable C
 boundaries, callbacks, exported struct-by-value ABI, general ownership
-transfer beyond the typed `c_owned`/`c_owned_out` forms and the narrow
-`c_take_if_true` pilot, automatic
-owned-string conversion, and other incomplete interop work remain as
-described above.
+transfer beyond the typed `c_owned`/`c_owned_out` forms and the explicit
+`NativeResource` transfer policies, automatic owned-string conversion, and
+other incomplete interop work remain as described above.
 
 Fresh current-worktree compiler builds passed `native_struct_value_tests.py`
 on Windows x64, WSL Linux x86-64, and native Apple Silicon macOS. The fixture
@@ -369,8 +413,8 @@ It also exercises exception/fatal cleanup and context poisoning. The binding
 contract requires every C return path to leave each output NULL or a unique
 handle matching the registered release; Vo4 does not assume C releases an
 output on error. These checks preserve the explicit restriction against
-general ownership transfer and `detach`; the separate narrow
-`c_take_if_true` pilot is documented and tested independently above.
+general ownership transfer and `detach`; API-specific `NativeResource`
+transfer policies are documented and tested separately above.
 
 Native-header harnesses and 32-bit/real-wider-than-64-bit coverage remain
 platform- and target-specific limitations; no full suite or ABI certification

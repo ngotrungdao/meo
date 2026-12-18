@@ -1450,9 +1450,9 @@ alongside `float32`, `float64`, opaque native pointer fields, borrowed
 by-value native C struct fields. Opaque native pointers, call-scoped C strings,
 native buffers, local owned native resources, typed list/`NativeBuffer` array
 borrows, and explicit type-erased `c_ptr` pointer results and pointer-to-pointer
-parameters are also supported. A narrow `c_take_if_true` transfer pilot is
-implemented for one explicitly transferred `NativeResource` parameter and an
-exact C `_Bool` result; it is not general ownership transfer. The remaining
+parameters are also supported. Explicit `NativeResource` transfers with
+binding-declared result policies are supported as described below; they do not
+provide general ownership transfer. The remaining
 scope and native contracts are qualified below.
 Borrowed `const char *` returns are supported as nullable `NativeConstPtr` values,
 not automatic strings. Imported `c_borrow` scalar pointer results are copied
@@ -1465,7 +1465,7 @@ nullable scalar `c_in`/`c_inout` parameters are supported as described in the
 value-type struct fields, automatic owned-string conversion, callbacks,
 exported C struct-by-value ABI, general ownership transfer, and ownership
 forms beyond the typed `c_owned`/`c_owned_out` contracts and the narrow
-`c_take_if_true` pilot remain unsupported or future work.
+explicit native transfer contracts remain unsupported or future work.
 
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
@@ -2160,14 +2160,14 @@ leave exported result slots unchanged, not the already-acquired owner state.
 Releases must not fail, suspend, or re-enter Vo4; directly invoking the
 registered release on its owner is rejected, and library entry rejects
 reentry. No general detach, callbacks, or concurrency is introduced; the
-narrow conditional transfer pilot below is the only implemented additional
+explicit transfer contract below is the only implemented additional
 ownership-transfer form.
 
 ### Conditional native ownership transfer (pilot)
 
-The pilot supports only a synchronous external C function whose sole parameter
-is annotated `c_take_if_true` (or `const c_take_if_true` for a const pointee)
-and whose exact result type is Vo4 `bool`, mapped to C `_Bool`:
+Synchronous external C declarations may annotate one or more parameters with
+an explicit transfer policy. For example, `c_take_if_true` uses the exact
+Vo4 `bool` / C `_Bool` result:
 
 ```vo4
 extern "C" struct Item { c_int v_id as "id"; }
@@ -2194,31 +2194,70 @@ The matching C declaration is `_Bool queue_take(struct Item *item);`.
 `NativeResource` local whose native pointee type and constness exactly match
 the parameter; a closed owner is rejected before native entry. The pointee
 must be a supported scalar or C struct pointee (a complete header-backed
-struct or a declared incomplete opaque tag). The declaration must have
-exactly this one parameter and an exact `bool` result; other parameters,
-result forms, nullability, and arrays are rejected. Calls require `unsafe`.
-The declaration uses the default C calling convention; other signatures or
-conventions require an API-specific C adapter that exposes this supported
-shape.
+struct or a declared incomplete opaque tag). Transfer parameters cannot be
+nullable or arrays; calls require `unsafe` and the default C calling convention.
+Other ordinary, borrowed and owned-output parameters may accompany them.
 
-The binding author must explicitly guarantee the ownership meaning of the
-raw C result: **true means C owns the handle; false means Vo4 continues to own
-it.** This is an API contract, not a generic inference that true means
-success. Immediately after the call, Vo4 clears its owner on true without
-releasing or accessing the pointee; C may already have freed it. On false,
-Vo4 retains the owner and validates applicable Vo4 invariants, including
-`char4` and nested struct fields, before continuing. Subsequent scope exit,
-explicit close, exception cleanup, or fatal cleanup releases a still-open
-owner once. Allocation-failure behavior is covered by the focused transfer
-fixture, but this is not a proof of leak freedom.
+| Parameter annotation | Owner consumed when | Required raw C result |
+| --- | --- | --- |
+| `c_take_if_true`, `c_take_if_false` | `_Bool` is true, false respectively | `bool` / `_Bool` |
+| `c_take_if_zero`, `c_take_if_nonzero` | integer is zero, nonzero respectively | supported integer, not `bool` or `char4` |
+| `c_take_if_eq(N)`, `c_take_if_ne(N)` | integer equals, differs from `N` respectively | supported integer, not `bool` or `char4` |
+| `c_take_if_null`, `c_take_if_nonnull` | pointer is NULL, non-NULL respectively | pointer result, including `NativePtr`, `NativeConstPtr`, `cstring`, `c_ptr`, `c_borrow`, or `c_owned` |
+| `c_take_always` | on every return | any supported result, including `void` |
+
+`N` is a decimal integer literal, optionally preceded by `-`, in the range
+`-9223372036854775808` through `18446744073709551615`. It must also be
+representable by the target C result type; target header validation and
+generated C reject out-of-range literals. Named constants, expressions, masks,
+and ranges are not supported. The comparison uses the exact raw result type,
+without converting a signed result to an unsigned comparison.
+
+Each annotation also permits `const` before it for a const pointee. Policies
+are independent: all conditions refer to the **same exact raw result**, not
+a converted or success-shaped value. Opposite policies or `always` may be
+combined where their result requirements agree. For example:
+
+```vo4
+extern "C" c_int exchange(c_take_if_zero Item v_first,
+                          c_take_if_nonzero Item v_second,
+                          c_take_always Item v_third);
+// exchange(transfer s_first, transfer s_second, transfer s_third)
+
+extern "C" c_int submit(c_take_if_eq(42) Item v_item);
+// submit(transfer s_item) consumes s_item only if the raw result is 42.
+```
+
+The binding author guarantees each condition's meaning on every return; zero,
+true, or NULL does not inherently mean success. Arguments are evaluated in
+source order; after their side effects the owners must still be open. The
+external C call itself remains positional; an enclosing Vo4 call may use
+named arguments and evaluate a transfer call as an argument value. If argument
+evaluation throws or fails before native entry, no transfer has occurred. The
+same owner cannot appear as another argument of the call. Distinct resource
+owners with the same handle, when at least one is transferred, are rejected
+before native entry; fatal cleanup releases that handle once. This check is
+limited to owners visible in the call, not arbitrary native aliases.
+
+The call executes once. Immediately on return all consumed owners are cleared
+without releasing or reading their pointees, before output acquisition,
+result conversion, validation or other fallible work. C may already have
+freed them. Retained owners remain responsible for release and their applicable
+`char4` and nested-struct invariants are validated. Owned outputs and direct
+factory results are acquired independently on every return under their own
+unique-ownership contract. Aliases are checked against *current* owners,
+not old addresses of consumed inputs: C may free and immediately reuse those
+addresses. Scope exit, close, exceptions and fatal cleanup release each
+remaining owned handle once; native contract violations outside detectable
+aliases remain unsafe.
 
 The C implementation must honor the binding's contract on every call. Vo4
 cannot infer, enforce, or roll back native ownership behavior; a mismatched
 binary, invalid pointer, or native contract violation can still leak, corrupt
 memory, or crash. This pilot adds no general `forget`/`detach`, no managed
-object or `NativePtr` transfer, no multi-parameter or non-`bool` result
-variant, and no false/always/null condition modes. Other C ownership patterns
-need an API-specific adapter or remain unsupported.
+object or `NativePtr` transfer. Other ownership predicates, asynchronous
+transfers and other C calling conventions need an API-specific adapter or
+remain unsupported.
 
 ### Owned native strings
 

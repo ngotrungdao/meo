@@ -49,6 +49,17 @@ extern "C" const c_borrow c_int borrowed_null(c_take_if_null Item v_p);
 extern "C" c_borrow char4 borrowed_invalid(c_take_if_nonnull Item v_p);
 extern "C" const c_borrow c_int pointer_mixed(cstring v_text, c_take_if_nonnull Item v_p, c_inout char4 v_ch, c_int v_after);
 extern "C" c_int status_const(const c_take_if_zero Item v_p);
+extern "C" c_int pair_status(c_take_if_zero Item v_a, c_take_if_nonzero Item v_b, c_take_always Item v_c, c_int v_result);
+extern "C" void pair_void(c_take_always Item v_a, c_take_always Item v_b);
+extern "C" c_owned Item pair_factory(c_take_if_null Item v_a, c_take_if_nonnull Item v_b, c_owned_out Item v_out, c_int v_result);
+extern "C" bool pair_borrow(c_in Item v_b, c_take_if_true Item v_a, c_take_if_false Item v_c);
+extern "C" bool pair_bool(c_take_if_true Item v_a, c_take_if_false Item v_b, bool v_result);
+extern "C" cstring pair_text(c_take_if_null Item v_a, c_take_if_nonnull Item v_b, c_int v_result);
+extern "C" c_borrow char4 pair_invalid(c_take_if_null Item v_a, c_take_if_nonnull Item v_b);
+extern "C" c_ptr Item pair_pointer(c_take_if_null Item v_a, c_take_if_nonnull Item v_b, c_int v_result);
+extern "C" c_int pair_literal(c_take_if_eq(42) Item v_a, c_take_if_ne(42) Item v_b, c_inout char4 v_ch, c_int v_result);
+extern "C" int64 literal_min(const c_take_if_eq(-9223372036854775808) Item v_p, bool v_match);
+extern "C" uint64 pair_max(c_take_if_eq(18446744073709551615) Item v_a, c_take_if_ne(18446744073709551615) Item v_b, bool v_match);
 '''
 HEADER = '''
 #include <stdint.h>
@@ -79,6 +90,19 @@ const char *text_nonnull(struct Item *);
 const int *borrowed_null(struct Item *); uint32_t *borrowed_invalid(struct Item *);
 const int *pointer_mixed(const char *, struct Item *, uint32_t *, int);
 int status_const(const struct Item *);
+int pair_status(struct Item *, struct Item *, struct Item *, int);
+void pair_void(struct Item *, struct Item *);
+struct Item *pair_factory(struct Item *, struct Item *, struct Item **, int);
+_Bool pair_borrow(const struct Item *, struct Item *, struct Item *);
+_Bool pair_bool(struct Item *, struct Item *, _Bool);
+const char *pair_text(struct Item *, struct Item *, int);
+uint32_t *pair_invalid(struct Item *, struct Item *);
+struct Item *pair_pointer(struct Item *, struct Item *, int);
+int pair_literal(struct Item *, struct Item *, uint32_t *, int);
+int64_t literal_min(const struct Item *, _Bool);
+uint64_t pair_max(struct Item *, struct Item *, _Bool);
+int8_t literal_invalid(int8_t *);
+uint8_t literal_invalid_unsigned(int8_t *);
 '''
 PROVIDER = r'''
 #include "api.h"
@@ -202,6 +226,48 @@ const int *pointer_mixed(const char *text, struct Item *p, uint32_t *ch, int aft
     return NULL;
 }
 int status_const(const struct Item *p) { mark('S'); freed((void *)p, 'C'); return 0; }
+int pair_status(struct Item *a, struct Item *b, struct Item *c, int result) {
+    mark('Q'); if (!result) freed(a, 'C'); else freed(b, 'C');
+    if (result == -7) a->leaf.ch = 0xd800;
+    freed(c, 'C'); return result;
+}
+void pair_void(struct Item *a, struct Item *b) {
+    mark('Q'); freed(a, 'C'); freed(b, 'C');
+}
+struct Item *pair_factory(struct Item *a, struct Item *b, struct Item **out, int result) {
+    mark('Q'); if (result) freed(b, 'C'); else freed(a, 'C');
+    *out = acquire(0);
+    return result ? acquire(0) : NULL;
+}
+_Bool pair_borrow(const struct Item *b, struct Item *a, struct Item *c) {
+    (void)b; (void)a; (void)c; mark('Q'); return 0;
+}
+_Bool pair_bool(struct Item *a, struct Item *b, _Bool result) {
+    mark('Q'); freed(result ? a : b, 'C'); return result;
+}
+const char *pair_text(struct Item *a, struct Item *b, int result) {
+    mark('Q'); freed(result ? b : a, 'C'); return result ? "ok" : NULL;
+}
+uint32_t *pair_invalid(struct Item *a, struct Item *b) {
+    (void)a; mark('Q'); freed(b, 'C'); return &invalid;
+}
+struct Item *pair_pointer(struct Item *a, struct Item *b, int result) {
+    static struct Item value;
+    mark('Q'); freed(result ? b : a, 'C'); return result ? &value : NULL;
+}
+int pair_literal(struct Item *a, struct Item *b, uint32_t *ch, int result) {
+    mark('Q'); freed(result == 42 ? a : b, 'C');
+    *ch = result == -7 ? 0xd800 : 66;
+    return result;
+}
+int64_t literal_min(const struct Item *p, _Bool match) {
+    mark('Q'); if (match) freed((void *)p, 'C');
+    return match ? INT64_MIN : -1;
+}
+uint64_t pair_max(struct Item *a, struct Item *b, _Bool match) {
+    mark('Q'); freed(match ? a : b, 'C');
+    return match ? UINT64_MAX : UINT64_C(2);
+}
 '''
 # Cover all existing exact scalar pointee types, const and opaque pointers.
 for vo, c in SCALARS + [("Opaque", "struct Opaque")]:
@@ -668,6 +734,104 @@ void main() { unsafe {
         if args.asan:
             check_asan(root, emit, cbuild, run, provider)
 
+        def multi(body):
+            emit(DECL + body)
+            exe = root / "multi.exe"
+            cbuild(exe, [FIXTURES / "allocation_probe.c", archive], [root],
+                   ["-DVO4_RUNTIME_VALIDATE"])
+            return exe
+
+        owners = (OWNER.replace("s_item", "s_a").replace("MODE", "0") +
+                  OWNER.replace("s_item", "s_b").replace("MODE", "0") +
+                  OWNER.replace("s_item", "s_c").replace("MODE", "0"))
+        for result in (42, -1):
+            exe = multi("void main() { unsafe {" + owners +
+                       "char4 v_ch = 'A'; "
+                       f"print(pair_literal(transfer s_a, transfer s_b, v_ch, {result}));"
+                       "print(s_a.isOpen()); print(s_b.isOpen()); print(v_ch); } }")
+            sweep(exe, f"{result}\n{str(result != 42).lower()}\n"
+                      f"{str(result == 42).lower()}\nB")
+        exe = multi("void main() { unsafe {" + owners +
+                   "char4 v_ch = 'A'; pair_literal(transfer s_a, transfer s_b, v_ch, -7); } }")
+        status, text, events = run(exe)
+        if status != 1 or "invalid Unicode scalar" not in text or events.count("C") != 1:
+            raise RuntimeError(f"literal transfer fatal cleanup: {status} {events}\n{text}")
+        for match in (False, True):
+            value = str(match).lower()
+            exe = multi("void main() { unsafe {"
+                       "NativeResource s_item = new NativeResource(acquire_const(0), release_const);"
+                       f"literal_min(transfer s_item, {value}); print(s_item.isOpen()); }} }}")
+            sweep(exe, str(not match).lower())
+            exe = multi("void main() { unsafe {" + owners +
+                       f"pair_max(transfer s_a, transfer s_b, {value});"
+                       "print(s_a.isOpen()); print(s_b.isOpen()); } }")
+            sweep(exe, f"{str(not match).lower()}\n{str(match).lower()}")
+        for result in (0, 1):
+            expected_pair = f"{str(result != 0).lower()}\n{str(result == 0).lower()}"
+            exe = multi("void main() { unsafe {" + owners +
+                        f"print(pair_bool(transfer s_a, transfer s_b, {str(bool(result)).lower()}));"
+                        "print(s_a.isOpen()); print(s_b.isOpen()); } }")
+            sweep(exe, f"{str(bool(result)).lower()}\n"
+                       f"{str(result == 0).lower()}\n{str(result != 0).lower()}")
+            for name in ("pair_text", "pair_pointer"):
+                exe = multi("void main() { unsafe {" + owners +
+                            f"{'NativeConstPtr' if name == 'pair_text' else 'NativePtr'} "
+                            f"v_p = {name}(transfer s_a, transfer s_b, {result});"
+                            "print(s_a.isOpen()); print(s_b.isOpen()); } }")
+                sweep(exe, expected_pair)
+            exe = multi("int64 side() { print(7); return " + str(result) + "; } "
+                        "void main() { unsafe {" + owners +
+                        "print(pair_status(transfer s_a, transfer s_b, transfer s_c, side()));"
+                        "print(s_a.isOpen()); print(s_b.isOpen()); print(s_c.isOpen()); } }")
+            sweep(exe, f"7\n{result}\n{str(result != 0).lower()}\n"
+                       f"{str(result == 0).lower()}\nfalse")
+            exe = multi("void main() { unsafe {" + owners +
+                        "NativeResource s_out = new NativeResource(null, release);"
+                        "NativeResource s_result = new NativeResource("
+                        f"pair_factory(transfer s_a, transfer s_b, s_out, {result}), release);"
+                        "print(s_a.isOpen()); print(s_b.isOpen()); print(s_out.isOpen());"
+                        "print(s_result.isOpen()); } }")
+            sweep(exe, f"{str(result != 0).lower()}\n{str(result == 0).lower()}\n"
+                       f"true\n{str(result != 0).lower()}")
+        exe = multi("void main() { unsafe {" + owners +
+                    "pair_void(transfer s_a, transfer s_b);"
+                    "print(s_a.isOpen()); print(s_b.isOpen()); } }")
+        sweep(exe, "false\nfalse")
+        exe = multi("void main() { unsafe {" + owners +
+                    "pair_status(transfer s_a, transfer s_b, transfer s_c, -7); } }")
+        status, text, events = run(exe)
+        if status != 1 or "invalid Unicode scalar" not in text or events.count("C") != 2:
+            raise RuntimeError(f"multiple retained validation: {status} {events}\n{text}")
+        exe = multi("void main() { unsafe {" + owners +
+                    "pair_invalid(transfer s_a, transfer s_b); } }")
+        status, text, events = run(exe)
+        if status != 1 or "invalid Unicode scalar" not in text or events.count("C") != 1:
+            raise RuntimeError(f"multiple borrowed result validation: {status} {events}\n{text}")
+        exe = multi("exception Stop { int64 v_code; } "
+                    "int64 later() { throw Stop(8); } "
+                    "void main() { unsafe {" + owners +
+                    "try { pair_status(transfer s_a, transfer s_b, transfer s_c, later()); } "
+                    "catch (Stop v_e) { print(v_e.v_code); } "
+                    "print(s_a.isOpen()); print(s_b.isOpen()); print(s_c.isOpen()); } }")
+        sweep(exe, "8\ntrue\ntrue\ntrue", "OOOVVV")
+        # All argument orders, including duplicate borrowed owners, must fail
+        # before native entry and cleanup each actual handle once.
+        for call in ("pair_borrow(s_a, transfer s_b, transfer s_c);",
+                     "pair_borrow(s_c, transfer s_b, transfer s_a);",
+                     "pair_borrow(s_b, transfer s_a, transfer s_c);"):
+            setup = (OWNER.replace("s_item", "s_a").replace("MODE", "0") +
+                     "NativeResource s_b = new NativeResource(duplicate(), release);"
+                     "NativeResource s_c = new NativeResource(duplicate(), release);")
+            exe = multi("void main() { unsafe {" + setup + call + "} }")
+            status, text, events = run(exe)
+            if status != 1 or "native transfer aliases another resource" not in text or events != "OV":
+                raise RuntimeError(f"multiple aliases: {status} {events}\n{text}")
+        for call in ("pair_status(transfer s_a, transfer s_a, transfer s_c, 0);",
+                     "pair_borrow(s_a, transfer s_b, transfer s_a);",
+                     "pair_borrow(s_a, transfer s_a, transfer s_c);"):
+            emit(DECL + "void main() { unsafe {" + owners + call + "} }",
+                 "transfer owner cannot also be passed")
+
         for body, error in (
             (OWNER + "queue_take(s_item);", "requires explicit transfer"),
             (OWNER + "queue_false(s_item);", "requires explicit transfer"),
@@ -682,8 +846,6 @@ void main() { unsafe {
             ("NativeResource s_item = new NativeResource(null, release_other); queue_take(transfer s_item);", "pointee type and constness"),
             ("NativeResource s_item = new NativeResource(acquire_const(1), release_const); queue_take(transfer s_item);", "pointee type and constness"),
             (OWNER + "const_take(transfer s_item);", "pointee type and constness"),
-            (OWNER + "NativeResource s_other = new NativeResource(take_null(transfer s_item), poison);",
-             "native transfer cannot be used as a NativeResource factory"),
             (OWNER + "transfer s_item;", "only supported for a native transfer parameter"),
             (OWNER + "bool v_bad = transfer s_item;", "only supported for a native transfer parameter"),
             ("List<int64> s_values = new List<int64>(); queue_take(transfer s_values);", "strong NativeResource"),
@@ -718,17 +880,20 @@ bool generic_named<T : unmanaged>({required T v_item}) { return true; }
             emit(DECL + "void main() { NativeResource s_item = new NativeResource(null, release); " +
                  call + " }", "requires an unsafe block")
         for declaration, error in (
+            ('extern "C" bool bad(c_take_if_eq(42) Item v_p);', "require an integer result"),
+            ('extern "C" c_borrow c_int bad(c_take_if_ne(-1) Item v_p);', "require an integer result"),
+            ('extern "C" c_int bad(c_take_if_eq(1.5) Item v_p);', "requires an integer literal"),
+            ('extern "C" c_int bad(c_take_if_eq(foo) Item v_p);', "requires an integer literal"),
+            ('extern "C" c_int bad(c_take_if_eq(18446744073709551616) Item v_p);', "literal is out of range"),
+            ('extern "C" c_int bad(c_take_if_eq(-9223372036854775809) Item v_p);', "literal is out of range"),
             ('extern "C" c_int bad(c_take_if_true Item v_p);', "bool (_Bool) result"),
             ('extern "C" void bad(c_take_if_false Item v_p);', "bool (_Bool) result"),
             ('extern "C" c_int bad(c_take_if_false Item v_p);', "bool (_Bool) result"),
-            ('extern "C" c_int bad(c_take_always Item v_p);', "void or bool (_Bool) result only"),
             ('extern "C" void bad(c_take_if_null Item v_p);', "require a C pointer result"),
             ('extern "C" c_int bad(c_take_if_nonnull Item v_p);', "require a C pointer result"),
             ('extern "C" bool bad(c_take_if_null Item v_p);', "require a C pointer result"),
             ('extern "C" Item bad(c_take_if_nonnull Item v_p);', "require a C pointer result"),
             ('extern "C" NativePtr bad(c_take_if_false Item v_p);', "bool (_Bool) result"),
-            ('extern "C" NativePtr bad(c_take_if_null Item v_p, c_take_if_nonnull Item v_q);', "only one transfer parameter"),
-            ('extern "C" bool bad(c_take_if_true Item v_p, c_take_if_false Item v_q);', "only one transfer parameter"),
             ('extern "C" bool bad(c_take_if_zero Item v_p);', "require an integer result"),
             ('extern "C" void bad(c_take_if_nonzero Item v_p);', "require an integer result"),
             ('extern "C" float64 bad(c_take_if_zero Item v_p);', "require an integer result"),
@@ -736,8 +901,6 @@ bool generic_named<T : unmanaged>({required T v_item}) { return true; }
             ('extern "C" NativePtr bad(c_take_if_zero Item v_p);', "require an integer result"),
             ('extern "C" c_borrow c_int bad(c_take_if_zero Item v_p);', "require an integer result"),
             ('extern "C" c_owned Item bad(c_take_if_zero Item v_p);', "require an integer result"),
-            ('extern "C" c_int bad(c_take_if_zero Item v_p, c_take_if_nonzero Item v_q);', "only one transfer parameter"),
-            ('extern "C" c_owned Item bad(c_take_always Item v_p);', "void or bool (_Bool) result only"),
             ('extern "C" c_owned bool bad(c_take_if_true Item v_p);', "bool (_Bool) result"),
             ('extern "C" c_owned c_int bad(c_take_if_nonzero Item v_p);', "require an integer result"),
             ('extern "C" bool bad(c_take_if_true Item? v_p);', "cannot be nullable or an array"),
@@ -748,6 +911,15 @@ bool generic_named<T : unmanaged>({required T v_item}) { return true; }
             ('struct Managed { string v_text; } extern "C" bool bad(c_take_if_true Managed v_p);', "requires a C struct type"),
         ):
             emit(DECL + declaration + "void main() {}", error)
+
+        for result_type, name, literal in (
+            ("int8", "literal_invalid", "128"),
+            ("int8", "literal_invalid", "-129"),
+            ("uint8", "literal_invalid_unsigned", "-1"),
+            ("uint8", "literal_invalid_unsigned", "256"),
+        ):
+            emit(f'extern "C" {result_type} {name}(c_take_if_eq({literal}) int8 v_p);'
+                 "void main() {}", "C header signature validation failed")
 
         abi_program = DECL + "void main() { unsafe {" + OWNER.replace("MODE", "1") + "queue_take(transfer s_item); } }"
         for wrong in ("int queue_take(struct Item *);",
@@ -909,6 +1081,10 @@ def check_module_signatures(compiler, root, cbuild, checked):
     integer_policies = (
         'extern "C" c_int native(c_take_if_zero char4 v_p);',
         'extern "C" c_int native(c_take_if_nonzero char4 v_p);',
+        'extern "C" c_int native(c_take_if_eq(42) char4 v_p);',
+        'extern "C" c_int native(c_take_if_eq(43) char4 v_p);',
+        'extern "C" c_int native(c_take_if_ne(42) char4 v_p);',
+        'extern "C" c_int native(c_take_if_eq(-1) char4 v_p);',
         'extern "C" c_int native(c_inout char4 v_p);',
     )
     for i, first in enumerate(integer_policies):

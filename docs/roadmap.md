@@ -61,19 +61,43 @@ Status labels describe the current compiler implementation, not the completeness
    prohibited. The [native pointer contract](design/syntax.md#native-opaque-pointer-types)
    and [owned output contract](design/syntax.md#owned-native-output-slots)
    define the details and caller obligations.
-   A narrow `c_take_if_true` transfer pilot is also implemented: one explicit
-   `transfer` of a matching `NativeResource` to a sole typed pointer parameter,
-   with an exact C `_Bool` result. The binding author, not the compiler,
-   defines what true and false mean for ownership. True closes the Vo4 owner
-   without releasing or accessing its pointee; false retains and validates
-   the still-owned pointee. Other signatures and transfer modes are not
-   implemented. See the [pilot contract](design/syntax.md#conditional-native-ownership-transfer-pilot).
-   Focused transfer, resource, owned-output, and external-declaration suites,
-   including persisted transfer edge cases, passed on Windows x64, WSL Linux
-   x86-64, and Apple Silicon macOS; Linux and macOS native-header harnesses
-   also passed. These were focused checks, not full platform-suite runs. The
-   optional WSL AddressSanitizer lane was reported but is not independently
-   verified here. See [platform evidence](implementation/platform-support.md#conditional-native-ownership-transfer-pilot).
+   Explicit native ownership transfer supports API-specific boolean, integer
+   (including equality/inequality to a literal), pointer-nullness, and
+   unconditional policies, including multiple transfer parameters in one call.
+   The binding author, not the compiler, defines when C takes ownership. See the
+   [implemented contract](design/syntax.md#conditional-native-ownership-transfer-pilot).
+   The predecessor allowed one explicitly `transfer`-marked
+   `NativeResource` parameter per call alongside other parameters, including
+   owned outputs, with `c_take_if_true`, `c_take_if_false`, `c_take_always`,
+   `c_take_if_zero`, `c_take_if_nonzero`, `c_take_if_null`, and
+   `c_take_if_nonnull` policies. Earlier focused transfer, resource,
+   owned-output, and
+   external-declaration checks were reported passing on Windows x64, WSL Linux
+   x86-64, and Apple Silicon macOS. Linux and macOS native-header suite passes
+   were also reported separately for those checks; they do not show that the
+   later combined transfer-plus-owned-output fixture was included. That
+   combined fixture was separately user-reported passing on Linux with
+   `--asan` and on macOS. These historical reports do not cover the current
+   multiple-transfer policies and were not independently verified here.
+   For the earlier multiple-transfer changes, fresh Windows-focused runs of
+   `native_transfer_tests.py`, `native_transfer_outputs_tests.py`,
+   `native_resource_tests.py`, `native_owned_out_tests.py`, and
+   `external_declaration_tests.py` passed. On WSL2 Linux x86-64, both transfer
+   fixtures passed with `--asan` using a fresh Clang/LLD compiler and GCC
+   probes. ASan covers the combined fixture's real-allocation library cases,
+   including multiple transfers, and selected single-transfer immediate-free
+   cases in the transfer fixture, not the entire transfer matrix. The user
+   reported that a fresh Apple Silicon macOS build and `native_transfer_tests.py`
+   passed, including its combined transfer-and-owned-output fixture. This
+   macOS result was not independently verified here. The later literal-predicate
+   changes passed the focused transfer fixture on Windows, WSL Linux with
+   `--asan`, and Apple Silicon macOS. Windows also passed the combined
+   owned-output fixture, resource tests, and external-declaration tests.
+   ASan coverage remains limited to the fixture's selected probes, not its
+   entire test matrix.
+   These are focused checks, not full platform-suite runs or proof of leak
+   freedom. See
+   [platform evidence](implementation/platform-support.md#conditional-native-ownership-transfer-pilot).
    Borrowed `cstring`/C `const char *` returns map to nullable `NativeConstPtr`;
    `copyUtf8Z` inside `unsafe` makes an explicitly bounded independent string
    copy. Const pointers cannot feed mutable C `void *` parameters.
@@ -129,13 +153,13 @@ Status labels describe the current compiler implementation, not the completeness
    limitations. Nullable primitive by-value arguments/results and struct
    fields, callbacks, exported C struct-by-value ABI, general ownership
    transfer beyond the typed `c_owned`/`c_owned_out` contracts and the narrow
-   `c_take_if_true` pilot, automatic
+   explicit transfer policies, automatic
    owned-string conversion, and broader ABI types remain unsupported or future
    work. Async I/O remains unimplemented.
 10. **Partial:** A Windows build and test workflow exists. A standard library, package/build system and broader developer tooling remain future work.
 11. **Partial:** Explicit numeric conversions and nullable/strict string parsing now cover the fixed-width signed and unsigned integers, `float32`, `float64`, `bool` parsing, and `char4`; checked or nullable enum and flags conversions, weak upcasts, `switch` type patterns, `is` type tests, nullable or checked weak object casts, and direct-`if` smart casts are also implemented. The full Windows harness passed, including allocation-failure cases. Focused primitive and related checks passed on native Apple Silicon macOS and WSL Linux x86-64, but neither platform's full suite was run; the standard Linux CLI harness had a stale expected diagnostic and only passed its remaining cases after an in-memory expectation adjustment. See [platform support](implementation/platform-support.md) for the exact verification scope and limitations. Broader smart-cast flow remains planned; follow the design in §5 and §8 and continue testing invalid casts, expired references, and cleanup.
 
-**C interoperability follow-up:** Continue validating the implemented scalar mappings, scalar pointer borrows and borrowed scalar results, typed arrays, explicit `c_ptr` results/slots, `c_owned` handles, `c_owned_out` slots, the narrow `c_take_if_true` transfer pilot, and imported C struct by-value calls beyond the focused checks; expand native interoperability on Windows, Linux, and Apple Silicon macOS. See [C ABI expansion](#c-abi-expansion) below and the exact [platform verification scope](implementation/platform-support.md). The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves `SIZE_MAX` on tested 64-bit targets; this remains focused evidence, not C interop certification. The 17 C integer aliases listed in the syntax contract are implemented for external function parameters, results, scoped pointer parameters, borrowed scalar results, arrays, and C struct fields with target-C header checks and target-range guards. None is an export type. A [focused C enum probe](implementation/platform-support.md#c-enum-integer-alias-probe) passed through compatible `c_int` and `c_unsigned_int` signatures on these three hosts; align Vo4 numeric values manually and explicitly convert results, with no automatic mapping or member-name validation. There is no generic nullable scalar FFI: `c_borrow` handles the explicit pointer-result convention, while other conventions require an API-specific wrapper/conversion. Callbacks, exported struct ABI, broader ownership transfer and other ABI questions remain open. Focused non-null `char4`/C `uint32_t` paths have also been checked on Windows, Linux, and macOS, but these tests do not certify the C ABI.
+**C interoperability follow-up:** Continue validating the implemented scalar mappings, scalar pointer borrows and borrowed scalar results, typed arrays, explicit `c_ptr` results/slots, `c_owned` handles, `c_owned_out` slots, explicit native transfer policies, and imported C struct by-value calls beyond the focused checks; expand native interoperability on Windows, Linux, and Apple Silicon macOS. See [C ABI expansion](#c-abi-expansion) below and the exact [platform verification scope](implementation/platform-support.md). The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves `SIZE_MAX` on tested 64-bit targets; this remains focused evidence, not C interop certification. The 17 C integer aliases listed in the syntax contract are implemented for external function parameters, results, scoped pointer parameters, borrowed scalar results, arrays, and C struct fields with target-C header checks and target-range guards. None is an export type. A [focused C enum probe](implementation/platform-support.md#c-enum-integer-alias-probe) passed through compatible `c_int` and `c_unsigned_int` signatures on these three hosts; align Vo4 numeric values manually and explicitly convert results, with no automatic mapping or member-name validation. There is no generic nullable scalar FFI: `c_borrow` handles the explicit pointer-result convention, while other conventions require an API-specific wrapper/conversion. Callbacks, exported struct ABI, broader ownership transfer and other ABI questions remain open. Focused non-null `char4`/C `uint32_t` paths have also been checked on Windows, Linux, and macOS, but these tests do not certify the C ABI.
 
 **Project generation (planned):** Build a reusable project-generation package in Vo4, initially providing CLI, library, and Pico 2 project templates with Vo4 source. A proposed command is `vo4c create pico2 <path>`; syntax and template details remain open. The host compiler is currently written in C and cannot directly import a Vo4 package today, so compiler/tool integration requires bootstrapping; its method remains an open design.
 

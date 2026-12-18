@@ -1,5 +1,24 @@
 #include "parser_internal.h"
+#include <errno.h>
+#include <stdlib.h>
 #include <string.h>
+
+static void parse_native_take_literal(Parser *p, Binding *parameter) {
+    char *end;
+    require(p, "(");
+    int negative = take(p, "-");
+    if (p->token.kind != NUMBER || strpbrk(p->token.text, ".eExX"))
+        fail("native transfer predicate requires an integer literal");
+    errno = 0;
+    unsigned long long magnitude = strtoull(p->token.text, &end, 10);
+    if (errno == ERANGE || *end || magnitude > UINT64_MAX ||
+        (negative && magnitude > (uint64_t)INT64_MAX + 1))
+        fail("native transfer predicate literal is out of range");
+    parameter->native_take_magnitude = (uint64_t)magnitude;
+    parameter->native_take_negative = negative && magnitude != 0;
+    advance(p);
+    require(p, ")");
+}
 
 int parser_portable_c_name(const char *name) {
     static const char *keywords[] = {
@@ -279,6 +298,14 @@ Function *parser_external(Parser *p) {
             } else if (take(p, "c_take_if_nonzero")) {
                 (*parameter)->native_take_policy = 7;
                 (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_take_if_eq")) {
+                (*parameter)->native_take_policy = 8;
+                (*parameter)->native_pointer = 2;
+                parse_native_take_literal(p, *parameter);
+            } else if (take(p, "c_take_if_ne")) {
+                (*parameter)->native_take_policy = 9;
+                (*parameter)->native_pointer = 2;
+                parse_native_take_literal(p, *parameter);
             } else if (take(p, "c_owned_out")) {
                 (*parameter)->native_owned_out = 1;
                 (*parameter)->native_pointer = 2;
@@ -312,6 +339,14 @@ Function *parser_external(Parser *p) {
                 } else if (take(p, "c_take_if_nonzero")) {
                     (*parameter)->native_take_policy = 7;
                     (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_take_if_eq")) {
+                    (*parameter)->native_take_policy = 8;
+                    (*parameter)->native_pointer = 1;
+                    parse_native_take_literal(p, *parameter);
+                } else if (take(p, "c_take_if_ne")) {
+                    (*parameter)->native_take_policy = 9;
+                    (*parameter)->native_pointer = 1;
+                    parse_native_take_literal(p, *parameter);
                 } else if (take(p, "c_owned_out")) {
                     (*parameter)->native_owned_out = 1;
                     (*parameter)->native_pointer = 2;

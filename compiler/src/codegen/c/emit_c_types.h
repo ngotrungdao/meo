@@ -9,6 +9,7 @@ int64_t emit_c_integer_max(Type type);
 int emit_c_native_field_unsigned(Type type);
 const char *emit_c_native_field_read(Type type, const char *code);
 const char *emit_c_native_field_write(Type type, const char *code, int signed_value);
+const char *emit_c_native_transfer_literal(const Binding *parameter);
 const char *emit_c_enum_backing_type(int backing);
 int emit_c_enum_backing_unsigned(int backing);
 const char *emit_c_character_literal(const char *text);

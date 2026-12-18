@@ -21,42 +21,48 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
                                           const char *call) {
     unsigned count = parameter_count(function);
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    int has_transfer = 0;
+    for (unsigned order = 0; order < count; ++order)
+        has_transfer |= bound[order].parameter->native_take_policy != 0;
+    if (!has_transfer)
+        return call;
+    const char *raw = "(void)0";
+    if (function->external_result == VOID) {
+        fprintf(ctx->output, "    %s;\n", call);
+    } else {
+        raw = emit_c_format("vo_native_take_result_%d", ++ctx->temporary_id);
+        StructType *structure = struct_for_type(function->external_result);
+        const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
+                           function->external_result == BOOL ? "_Bool" :
+                           emit_c_type(function->external_result);
+        fprintf(ctx->output, "    %s%s%s %s = %s;\n",
+                (function->external_owned_result == 2 ||
+                 function->external_borrowed_result == 2 ||
+                 function->external_erased_result == 2) ? "const " : "",
+                type, (function->external_owned_result || function->external_borrowed_result ||
+                       function->external_erased_result) ? " *" : "", raw, call);
+    }
     for (unsigned order = 0; order < count; ++order) {
         int policy = bound[order].parameter->native_take_policy;
         if (!policy)
             continue;
         Binding *owner = find_local(bound[order].input->left->token.text);
         const char *resource = emit_c_name("vo_v_", owner->name);
-        if (function->external_result == VOID) {
-            fprintf(ctx->output, "    %s;\n    %s->handle = NULL;\n", call, resource);
-            return "(void)0";
-        }
-        const char *raw = emit_c_format("vo_native_take_result_%d", ++ctx->temporary_id);
-        if (policy >= 4) {
-            StructType *structure = struct_for_type(function->external_result);
-            const char *type = structure ? emit_c_format("struct %s", structure->name.text) :
-                               function->external_result == BOOL ? "_Bool" :
-                               emit_c_type(function->external_result);
-            fprintf(ctx->output, "    %s%s%s %s = %s;\n",
-                    (function->external_owned_result == 2 ||
-                     function->external_borrowed_result == 2 ||
-                     function->external_erased_result == 2) ? "const " : "",
-                    type, (function->external_owned_result || function->external_borrowed_result ||
-                           function->external_erased_result) ? " *" : "", raw, call);
-        } else
-            fprintf(ctx->output, "    _Bool %s = %s;\n", raw, call);
         if (policy == 6 || policy == 7)
             fprintf(ctx->output, "    if (%s %s 0) %s->handle = NULL;\n",
                     raw, policy == 6 ? "==" : "!=", resource);
+        else if (policy == 8 || policy == 9)
+            fprintf(ctx->output, "    if (%s %s (%s)%s) %s->handle = NULL;\n",
+                    raw, policy == 8 ? "==" : "!=", emit_c_type(function->external_result),
+                    emit_c_native_transfer_literal(bound[order].parameter), resource);
         else if (policy == 1 || policy == 5)
             fprintf(ctx->output, "    if (%s) %s->handle = NULL;\n", raw, resource);
         else if (policy == 2 || policy == 4)
             fprintf(ctx->output, "    if (!%s) %s->handle = NULL;\n", raw, resource);
         else
             fprintf(ctx->output, "    %s->handle = NULL;\n", resource);
-        return raw;
     }
-    return call;
+    return raw;
 }
 
 /* Commit ALL distinct outputs without allocating, converting, validating, or
@@ -298,22 +304,26 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
-    Binding *transfer_owner = NULL;
-    unsigned transfer_index = count;
+    int *transfers = allocate(count * sizeof(*transfers));
+    for (unsigned index = 0; index < count; ++index)
+        transfers[index] = 0;
     for (unsigned order = 0; order < count; ++order)
         if (bound[order].parameter->native_take_policy) {
             Expression *input = bound[order].input;
             if (input->kind == TRANSFER && input->left->kind == VARIABLE) {
-                transfer_owner = find_local(input->left->token.text);
-                transfer_index = bound[order].index;
+                Binding *owner = find_local(input->left->token.text);
+                transfers[bound[order].index] = 1;
+                if (owner)
+                    for (unsigned other = 0; other < count; ++other) {
+                        if (other == order)
+                            continue;
+                        Expression *value = bound[other].input;
+                        if (bound[other].parameter->native_take_policy && value->kind == TRANSFER)
+                            value = value->left;
+                        if (value->kind == VARIABLE && find_local(value->token.text) == owner)
+                            fail("native transfer owner cannot also be passed as another argument");
+                    }
             }
-        }
-    if (transfer_owner)
-        for (unsigned order = 0; order < count; ++order) {
-            Expression *input = bound[order].input;
-            if (!bound[order].parameter->native_take_policy && input->kind == VARIABLE &&
-                find_local(input->token.text) == transfer_owner)
-                fail("native transfer owner cannot also be passed as another argument");
         }
     for (unsigned index = 0; index < count; ++index)
         resources[index] = NULL;
@@ -644,6 +654,26 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         }
         values[bound[order].index] = value.code;
     }
+    /* Check aliases before staging or pointee validation can fail. A broken
+       provider may have given several owners the same live handle. */
+    for (unsigned index = 0; index < count; ++index)
+        for (unsigned other = 0; other < index; ++other)
+            if (resources[index] && resources[other] && (transfers[index] || transfers[other])) {
+                const char *keeper = emit_c_name("vo_v_", resources[index]->name);
+                const char *peer = emit_c_name("vo_v_", resources[other]->name);
+                fprintf(ctx->output, "    if (%s->handle && %s->handle == %s->handle) {\n",
+                        keeper, keeper, peer);
+                for (unsigned item = 0; item < count; ++item)
+                    for (unsigned earlier = 0; earlier < item; ++earlier)
+                        if (resources[item] && resources[earlier] &&
+                            resources[item] != resources[earlier]) {
+                            const char *owner = emit_c_name("vo_v_", resources[item]->name);
+                            const char *first = emit_c_name("vo_v_", resources[earlier]->name);
+                            fprintf(ctx->output, "        if (%s->handle && %s->handle == %s->handle) %s->handle = NULL;\n",
+                                    owner, owner, first, owner);
+                        }
+                fputs("        fputs(\"VO4 native transfer aliases another resource\\n\", stderr); vo_cleanup_and_exit();\n    }\n", ctx->output);
+            }
     /* Stage only after every argument has been evaluated: later arguments
        may call native code which mutates one of these same locals. */
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
@@ -751,21 +781,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                 emit_c_validate_native_struct(ctx, structure,
                     emit_c_format("(*(const struct %s *)%s)", structure->name.text, values[index]));
         }
-    if (transfer_index < count && resources[transfer_index])
-        for (unsigned index = 0; index < count; ++index)
-            if (index != transfer_index && resources[index]) {
-                const char *keeper = emit_c_name("vo_v_", resources[index]->name);
-                fprintf(ctx->output, "    if (%s == %s) {\n", values[transfer_index], values[index]);
-                /* If invalid provider behavior created several owners for
-                   one address, fatal cleanup must release it only once. */
-                for (unsigned other = 0; other < count; ++other)
-                    if (other != index && resources[other]) {
-                        const char *owner = emit_c_name("vo_v_", resources[other]->name);
-                        fprintf(ctx->output, "        if (%s != %s && %s == %s) %s->handle = NULL;\n",
-                                owner, keeper, values[other], values[index], owner);
-                    }
-                fputs("        fputs(\"VO4 native transfer aliases another resource\\n\", stderr); vo_cleanup_and_exit();\n    }\n", ctx->output);
-            }
     for (unsigned index = 0; index < count; index++)
         arguments = emit_c_format("%s%s%s", arguments, *arguments ? ", " : "", values[index]);
     return arguments;
