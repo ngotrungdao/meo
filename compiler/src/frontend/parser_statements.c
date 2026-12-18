@@ -282,6 +282,8 @@ Statement *parser_statement(Parser *p, int depth) {
         node->kind = RETURN;
         if (!equal(p->token.text, ";"))
             node->value = parse_expression(p, 1, 0);
+    } else if (equal(p->token.text, "transfer")) {
+        fail("transfer is only supported for a native transfer parameter");
     } else if (starts_owner(p)) {
         parse_object_local(p, node);
     } else {

@@ -82,6 +82,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             (!opener->external_owned_result &&
              (opener->external_result != NATIVE_PTR || opener->external_borrowed_result))))
             fail("NativeResource requires a direct external factory call returning NativePtr or c_owned pointer");
+        if (!closed && !opener->external_owned_result)
+            for (Binding *argument = opener->parameters; argument; argument = argument->next)
+                if (argument->native_take_policy)
+                    fail("native transfer cannot be used as a NativeResource factory");
         if (!closed && !factory->unsafe_context)
             fail("call to external function '%s' requires an unsafe block", opener->name.text);
         for (Expression *argument = factory->arguments; argument; argument = argument->next)
@@ -126,12 +130,15 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             NativeBorrow *borrows = NULL;
             const char *arguments = emit_c_lowering_native_arguments(ctx, factory->arguments, opener, "", &borrows);
+            const char *call = emit_c_commit_native_transfer(ctx, factory->arguments, opener,
+                emit_c_format("%s(%s)", emit_c_function_name(opener), arguments));
             const char *result = emit_c_format("vo_native_factory_result_%d", ++ctx->temporary_id);
-            fprintf(ctx->output, "    void *%s = (void *)%s(%s);\n", result, emit_c_function_name(opener), arguments);
+            fprintf(ctx->output, "    void *%s = (void *)%s;\n", result, call);
             const char *output_error = emit_c_acquire_native_outputs(ctx, factory->arguments, opener, borrows);
-            emit_c_guard_native_factory_result(ctx, factory->arguments, opener, result);
+            const char *result_alias = emit_c_guard_native_factory_result(ctx, factory->arguments, opener, result);
             /* No fallible work between acquiring a distinct handle and owning it. */
-            fprintf(ctx->output, "    %s->handle = %s;\n", resource, result);
+            fprintf(ctx->output, "    if (!%s) %s->handle = %s;\n", result_alias, resource, result);
+            fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native factory result aliases a borrowed NativeResource handle\\n\", stderr); vo_cleanup_and_exit(); }\n", result_alias);
             if (output_error)
                 fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native owned output aliases an owned handle\\n\", stderr); vo_cleanup_and_exit(); }\n", output_error);
             emit_c_validate_native_borrows(ctx, factory->arguments, opener, borrows);

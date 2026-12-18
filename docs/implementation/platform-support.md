@@ -37,6 +37,29 @@ copies, independent results, unsafe rejection and cleanup. These focused
 checks do not establish full platform-suite or C ABI support; see the
 [borrowed string contract](../design/syntax.md#borrowed-native-strings).
 
+### Conditional native ownership transfer pilot
+
+The focused `tests/fixtures/native_transfer_tests.py` transfer, resource,
+owned-output, and external-declaration checks passed on Windows x64, WSL Linux
+x86-64, and native Apple Silicon macOS. The Linux and macOS native-header
+harnesses also passed with the transfer fixture included. Subsequent persisted
+edge tests passed on all three platforms. Coverage includes exact C `_Bool`
+header validation and constness, transfer accepted only for an explicitly
+transferred matching `NativeResource`, true results that free or retain the
+handle, false results that preserve it, post-call scalar and nested-struct
+validation, closed-owner rejection, exception/fatal cleanup, and application
+and library allocation-failure sweeps.
+
+The fixture's direct command is
+`python tests/fixtures/native_transfer_tests.py --compiler <fresh-compiler> --cc <host-cc>`
+(use `python3` on Linux/macOS). On Windows, `<host-cc>` is the bundled Clang;
+the Linux and macOS runs used their available host C compilers. The focused
+platform results do not imply that the full suites or other architectures were
+tested. The optional WSL `--asan` lane was reported as passing by the
+implementation team but was not independently verified here and is not part
+of the verified results. This is focused evidence, not C ABI certification or
+proof of leak freedom. See the [transfer contract](../design/syntax.md#conditional-native-ownership-transfer-pilot).
+
 Earlier language primitive/runtime verification is separate from the native C
 scalar ABI checks below and is focused evidence, not a platform-support claim.
 On Windows, the full `python tests\harness\run.py` suite passed, including
@@ -145,7 +168,8 @@ a real wider target or execution of the wider-target guard branch.
 No 32-bit or greater-than-64-bit target was tested. These focused checks are
 not full platform-suite passes or C ABI certification; other nullable C
 boundaries, callbacks, exported struct-by-value ABI, general ownership
-transfer beyond the typed `c_owned`/`c_owned_out` forms, automatic
+transfer beyond the typed `c_owned`/`c_owned_out` forms and the narrow
+`c_take_if_true` pilot, automatic
 owned-string conversion, and other incomplete interop work remain as
 described above.
 
@@ -345,7 +369,8 @@ It also exercises exception/fatal cleanup and context poisoning. The binding
 contract requires every C return path to leave each output NULL or a unique
 handle matching the registered release; Vo4 does not assume C releases an
 output on error. These checks preserve the explicit restriction against
-general ownership transfer and `detach`.
+general ownership transfer and `detach`; the separate narrow
+`c_take_if_true` pilot is documented and tested independently above.
 
 Native-header harnesses and 32-bit/real-wider-than-64-bit coverage remain
 platform- and target-specific limitations; no full suite or ABI certification

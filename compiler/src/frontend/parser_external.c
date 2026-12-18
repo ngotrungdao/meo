@@ -258,7 +258,28 @@ Function *parser_external(Parser *p) {
     if (!take(p, ")")) {
         for (;;) {
             *parameter = allocate(sizeof(**parameter));
-            if (take(p, "c_owned_out")) {
+            if (take(p, "c_take_if_true")) {
+                (*parameter)->native_take_policy = 1;
+                (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_take_if_false")) {
+                (*parameter)->native_take_policy = 2;
+                (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_take_always")) {
+                (*parameter)->native_take_policy = 3;
+                (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_take_if_null")) {
+                (*parameter)->native_take_policy = 4;
+                (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_take_if_nonnull")) {
+                (*parameter)->native_take_policy = 5;
+                (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_take_if_zero")) {
+                (*parameter)->native_take_policy = 6;
+                (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_take_if_nonzero")) {
+                (*parameter)->native_take_policy = 7;
+                (*parameter)->native_pointer = 2;
+            } else if (take(p, "c_owned_out")) {
                 (*parameter)->native_owned_out = 1;
                 (*parameter)->native_pointer = 2;
                 (*parameter)->native_erased_pointer = 1;
@@ -270,7 +291,28 @@ Function *parser_external(Parser *p) {
                 (*parameter)->native_erased_pointer = 1;
             else if (equal(p->token.text, "const")) {
                 advance(p);
-                if (take(p, "c_owned_out")) {
+                if (take(p, "c_take_if_true")) {
+                    (*parameter)->native_take_policy = 1;
+                    (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_take_if_false")) {
+                    (*parameter)->native_take_policy = 2;
+                    (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_take_always")) {
+                    (*parameter)->native_take_policy = 3;
+                    (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_take_if_null")) {
+                    (*parameter)->native_take_policy = 4;
+                    (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_take_if_nonnull")) {
+                    (*parameter)->native_take_policy = 5;
+                    (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_take_if_zero")) {
+                    (*parameter)->native_take_policy = 6;
+                    (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_take_if_nonzero")) {
+                    (*parameter)->native_take_policy = 7;
+                    (*parameter)->native_pointer = 1;
+                } else if (take(p, "c_owned_out")) {
                     (*parameter)->native_owned_out = 1;
                     (*parameter)->native_pointer = 2;
                     (*parameter)->native_erased_pointer = 2;
@@ -283,7 +325,8 @@ Function *parser_external(Parser *p) {
             }
             /* c_in/c_inout qualifies the pointer slot; the optional const
                before c_ptr independently qualifies its pointee. */
-            if ((*parameter)->native_pointer && !(*parameter)->native_owned_out) {
+            if ((*parameter)->native_pointer && !(*parameter)->native_owned_out &&
+                !(*parameter)->native_take_policy) {
                 if (take(p, "const")) {
                     require(p, "c_ptr");
                     (*parameter)->native_erased_pointer = 2;
@@ -307,6 +350,9 @@ Function *parser_external(Parser *p) {
                 if ((*parameter)->native_erased_pointer && !(*parameter)->native_pointer &&
                     (equal(p->token.text, "?") || equal(p->token.text, "[")))
                     fail("c_ptr pointee cannot be nullable or an array");
+                if ((*parameter)->native_take_policy &&
+                    (equal(p->token.text, "?") || equal(p->token.text, "[")))
+                    fail("native transfer pointee cannot be nullable or an array");
                 if (take(p, "?")) {
                     if ((*parameter)->native_owned_out)
                         fail("owned output slot cannot be nullable");

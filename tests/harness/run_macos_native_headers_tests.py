@@ -1946,6 +1946,9 @@ void main() {
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_owned_out_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_transfer_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_opaque_pointer_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)

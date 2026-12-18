@@ -27,7 +27,11 @@ static int reserved_name(const char *name) {
         equal(name, "module") || equal(name, "import") || equal(name, "public") || equal(name, "as") ||
         equal(name, "enum") || equal(name, "flags") || equal(name, "switch") || equal(name, "case") ||
         equal(name, "default") || equal(name, "static") || equal(name, "is") ||
-        equal(name, "extern") || equal(name, "unsafe");
+        equal(name, "extern") || equal(name, "unsafe") ||
+        equal(name, "transfer") || equal(name, "c_take_if_true") ||
+        equal(name, "c_take_if_false") || equal(name, "c_take_always") ||
+        equal(name, "c_take_if_null") || equal(name, "c_take_if_nonnull") ||
+        equal(name, "c_take_if_zero") || equal(name, "c_take_if_nonzero");
 }
 
 int vo4_valid_module_name(const char *name) {

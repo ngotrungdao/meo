@@ -237,6 +237,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                 fail("%s literal is out of range", type_name(type));
             return (Value){emit_c_format(type == TYPE_UINT64 ? "UINT64_C(%llu)" : "INT64_C(%llu)", number), type};
         }
+    case TRANSFER:
+        fail("transfer is only supported for a native transfer parameter");
+        return (Value){0};
     case VARIABLE: {
         Binding *local = find_local(text);
         if (!local) {
@@ -309,7 +312,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, e->arguments, function, "", &borrows);
-        const char *call = emit_c_format("%s(%s)", emit_c_function_name(function), arguments);
+        const char *call = emit_c_commit_native_transfer(ctx, e->arguments, function,
+            emit_c_format("%s(%s)", emit_c_function_name(function), arguments));
         int owned_outputs = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
             owned_outputs |= parameter->native_owned_out;

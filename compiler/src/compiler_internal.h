@@ -194,7 +194,7 @@ MapType *map_type(int id);
 int map_key_supported(Type type);
 typedef enum {
     LITERAL, VARIABLE, CALL, NEGATE, BINARY, FIELD, NEW_OBJECT, INDEX, METHOD, SWITCH_EXPRESSION,
-    LAMBDA, CAST, TYPE_TEST
+    LAMBDA, CAST, TYPE_TEST, TRANSFER
 } ExpressionKind;
 typedef enum { SWITCH_CONSTANT, SWITCH_NULL, SWITCH_TYPE, SWITCH_STRUCT, SWITCH_DEFAULT } SwitchPatternKind;
 typedef struct SwitchBinding {
@@ -251,6 +251,10 @@ typedef struct Binding {
     /* Explicitly erased typed C pointer, 1 mutable / 2 const. */
     int native_erased_pointer;
     int native_owned_out;
+    /* Binding-author ownership contract. 1: raw _Bool true, 2: raw _Bool
+       false, 3: every return (void or raw _Bool), 4: NULL pointer,
+       5: non-NULL pointer, 6: integer zero, 7: integer nonzero. */
+    int native_take_policy;
     int native_struct_array;
     int native_nullable;
     int native_resource_const;

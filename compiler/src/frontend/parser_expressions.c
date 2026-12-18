@@ -135,7 +135,10 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     if (depth > 256)
         fail("expression nesting limit exceeded");
     expression->token = p->token;
-    if (take(p, "-") || take(p, "~")) {
+    if (take(p, "transfer")) {
+        expression->kind = TRANSFER;
+        expression->left = parse_expression(p, 11, depth + 1);
+    } else if (take(p, "-") || take(p, "~")) {
         expression->kind = NEGATE;
         expression->left = parse_expression(p, 11, depth + 1);
     } else if (take(p, "switch")) {

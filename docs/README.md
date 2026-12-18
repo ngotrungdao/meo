@@ -45,7 +45,7 @@ For example, the older [strong/weak/embedded overview](history/strong-weak-embed
 prohibits static strong properties, but the
 [corrected specification](design/master-specification.md#0-the-foundational-decisions--read-these-first)
 records a later approved exception for class static strong roots. Instance
-strong fields and ownership transfer remain prohibited.
+strong fields and managed-object ownership transfer remain prohibited.
 
 ## Working with these documents
 

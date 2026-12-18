@@ -103,6 +103,7 @@ Type hint(Expression *e) {
             return CHAR4;
         return e->token.kind == STRING || e->token.kind == TEMPLATE ? TEXT : INVALID;
     case NEW_OBJECT:
+    case TRANSFER:
         return INVALID;
     case CAST:
         return WEAK;
