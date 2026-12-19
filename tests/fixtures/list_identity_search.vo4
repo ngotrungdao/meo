@@ -28,7 +28,9 @@ void main() {
         print(s_observers.indexOf(null) == -1);
     }
     print(w_expired == null && s_observers.indexOf(w_expired) == -1);
-    print(s_observers.contains(null) == false && s_observers.indexOf(null) == -1);
+    print(s_observers.contains(null) == false && s_observers.indexOf(null) == -1 &&
+          s_observers.lastIndexOf(null) == -1 && s_observers.remove(null) == false &&
+          s_observers.removeAll(null) == 0 && s_observers.count() == 1);
     print(s_observers.removeExpired() == 0 && s_observers.contains(w_expired) == false);
 
     List<embed Note> s_owned = new List<embed Note>();
@@ -36,7 +38,10 @@ void main() {
     s_owned.add(new Note());
     Note w_second = s_owned[1];
     print(s_owned.indexOf(s_owned[0]) == 0 && s_owned.contains(w_second));
-    print(s_owned.indexOf(null) == -1 && s_owned.contains(w_expired) == false);
+    print(s_owned.indexOf(null) == -1 && s_owned.lastIndexOf(null) == -1 &&
+          s_owned.contains(null) == false && s_owned.remove(null) == false &&
+          s_owned.removeAll(null) == 0 && s_owned.count() == 2 &&
+          s_owned.contains(w_expired) == false && w_second != null);
     s_owned.insertAt(0, new Note());
     s_owned.reserve(24);
     print(s_owned.indexOf(w_second) == 2);

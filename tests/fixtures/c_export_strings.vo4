@@ -1,0 +1,33 @@
+module structexports;
+
+exception StringFailure { int32 v_code; }
+
+export "C" int64 string_roundtrip(c_array List<string> w_input,
+                                   c_array_out List<string> w_output,
+                                   c_array_out List<string> w_second) {
+    int64 v_index = 0;
+    while (v_index < (w_input?.count() ?? 0)) {
+        string v_item = w_input?.[v_index] ?? "";
+        w_output?.add(v_item);
+        w_second?.add(v_item);
+        v_index = v_index + 1;
+    }
+    return v_index;
+}
+
+export "C" bool strings_null(c_array List<string> w_input) {
+    return w_input == null;
+}
+
+export "C" void string_failure(c_array_out List<string> w_output) {
+    w_output?.add("allocated" + " string");
+    throw StringFailure(1);
+}
+
+export "C" void string_fatal(c_array_out List<string> w_output) {
+    w_output?.add("allocated" + " string");
+    int32 v_fault = 1 : 0;
+}
+
+export "C" void empty_integer(c_array_out List<int32> w_output) {
+}

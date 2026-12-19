@@ -246,6 +246,17 @@ def main():
             (FIXTURES / "c_exports_structs.vo4").read_text(encoding="utf-8"))
         struct_bundle = build(struct_package)
         struct_library = struct_bundle / ("structexports.dll" if windows else "libstructexports.so")
+        generated_image = root / "generated.c"
+        run([compiler, "--emit-c", struct_package / "src" / "structexports" / "lib.vo4",
+             generated_image])
+        allocation_probe = root / ("array-allocation" + (".exe" if windows else ""))
+        allocation_flags = [] if windows else ["-pthread"]
+        run([backend, "-O2", "-std=c11", "-I", root, "-I", struct_bundle,
+             "-I", ROOT / "compiler" / "runtime", "-o", allocation_probe,
+             FIXTURES / "c_export_array_allocation_probe.c", *allocation_flags])
+        result = run([allocation_probe])
+        if "PASS typed array result allocation-failure sweep" not in result.stdout:
+            raise RuntimeError(f"Unexpected array allocation probe output: {result.stdout}{result.stderr}")
         for source_name, compiler_name, standard, output_name in (
                 ("c_export_struct_consumer.c", backend, "c11", "struct-consumer"),
                 ("c_export_struct_consumer.cpp", cpp_backend,
@@ -261,6 +272,20 @@ def main():
             result = run([executable])
             if result.returncode:
                 raise RuntimeError(f"{source_name} rejected exported C structs: {result.stderr}")
+        dynamic_source = FIXTURES / "c_export_array_dynamic_consumer.c"
+        dynamic_flags = [] if windows or sys.platform == "darwin" else ["-ldl"]
+        dynamic_c = root / ("array-dynamic-c" + (".exe" if windows else ""))
+        run([backend, "-std=c11", "-I", struct_bundle, "-o", dynamic_c,
+             dynamic_source, *dynamic_flags])
+        result = run([dynamic_c, struct_library])
+        if "PASS C/C++ dynamic typed-array consumer" not in result.stdout:
+            raise RuntimeError(f"Unexpected dynamic C consumer output: {result.stdout}{result.stderr}")
+        dynamic_cpp = root / ("array-dynamic-cpp" + (".exe" if windows else ""))
+        run([cpp_backend, "-x", "c++", "-std=c++11", "-I", struct_bundle,
+             "-o", dynamic_cpp, dynamic_source, *dynamic_flags])
+        result = run([dynamic_cpp, struct_library])
+        if "PASS C/C++ dynamic typed-array consumer" not in result.stdout:
+            raise RuntimeError(f"Unexpected dynamic C++ consumer output: {result.stdout}{result.stderr}")
 
         collision = package("collision", '''module collision;
 import alpha;

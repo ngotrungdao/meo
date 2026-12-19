@@ -19,6 +19,8 @@ void parser_function_parameters(Parser *p, Function *function) {
                 (*parameter)->library_array = 1;
             else if (function->c_export && take(p, "c_array_inout"))
                 (*parameter)->library_array = 2;
+            else if (function->c_export && take(p, "c_array_out"))
+                (*parameter)->library_array = 3;
             else if (function->c_export && take(p, "c_in"))
                 (*parameter)->library_struct_pointer = 1;
             else if (function->c_export && take(p, "c_inout"))

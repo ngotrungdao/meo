@@ -16,6 +16,9 @@ struct Nested {
     char4 v_marker;
 }
 
+struct SmallA { int32 v_value; }
+struct SmallB { int32 v_value; }
+
 export "C" Mixed transform(Mixed v_value) {
     return Mixed(v_value.v_fraction + 1.5, v_value.v_count - 3,
                  v_value.v_total + v_value.v_total, v_value.v_enabled == false);
@@ -159,4 +162,58 @@ export "C" int32 update_array_and_buffer(c_array_inout List<int32> w_values,
     }
     if (s_data.count() > 0) { s_data[0] = 9; }
     return 1;
+}
+
+export "C" int32 create_value_arrays(
+        c_array_out List<int8> w_i8, c_array_out List<int16> w_i16,
+        c_array_out List<int32> w_i32, c_array_out List<int64> w_i64,
+        c_array_out List<uint8> w_u8, c_array_out List<uint16> w_u16,
+        c_array_out List<uint32> w_u32, c_array_out List<uint64> w_u64,
+        c_array_out List<float32> w_f32, c_array_out List<float64> w_f64,
+        c_array_out List<bool> w_bool, c_array_out List<char4> w_char4,
+        c_array_out List<Nested> w_nested) {
+    w_i8?.add(-8);
+    w_i16?.add(-1600);
+    w_i32?.add(-32000);
+    w_i64?.add(-64000);
+    w_u8?.add(8);
+    w_u16?.add(1600);
+    w_u32?.add(32000);
+    w_u64?.add(64000);
+    w_f32?.add(1.25);
+    w_f64?.add(2.5);
+    w_bool?.add(true);
+    w_char4?.add('🙂');
+    w_nested?.add(Nested(Mixed(3.5, 42, 6.25, true), 'z'));
+    return 13;
+}
+
+export "C" int32 create_output_pair(c_array_out List<int32> w_values,
+                                    c_array_out List<Nested> w_nested) {
+    w_values?.add(17);
+    w_values?.add(19);
+    w_nested?.add(Nested(Mixed(2.5, 23, 7.5, false), 'q'));
+    return 2;
+}
+
+export "C" void create_empty_array(c_array_out List<int32> w_values) {
+}
+
+export "C" void create_empty_float(c_array_out List<float32> w_values) {
+}
+
+export "C" void create_empty_small_a(c_array_out List<SmallA> w_values) {
+}
+
+export "C" void create_empty_small_b(c_array_out List<SmallB> w_values) {
+}
+
+export "C" int32 fail_array_result(c_array_out List<int32> w_values) {
+    w_values?.add(999);
+    throw PointerFailure(23);
+}
+
+export "C" int32 fatal_array_result(c_array_out List<int32> w_values) {
+    w_values?.add(77);
+    return 1 : 0;
 }

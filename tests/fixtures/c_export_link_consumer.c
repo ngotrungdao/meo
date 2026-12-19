@@ -40,8 +40,8 @@ int main(void) {
     const unsigned char embedded[] = {'a', 0, 'b'};
     const unsigned char unicode[] = {0xf0, 0x9f, 0x8c, 0x8d};
     uint32_t version = vo4_p7_exports_abi_version();
-    if (version != UINT32_C(0x00020000) ||
-        vo4_p7_exports_ABI_VERSION != UINT32_C(0x00020000) ||
+    if (version != UINT32_C(0x00020001) ||
+        vo4_p7_exports_ABI_VERSION != UINT32_C(0x00020001) ||
         !vo4_abi_compatible(version, vo4_p7_exports_ABI_VERSION) ||
         !vo4_abi_compatible(UINT32_C(0x00020002), UINT32_C(0x00020001)) ||
         vo4_abi_compatible(UINT32_C(0x00020000), UINT32_C(0x00020001)) ||

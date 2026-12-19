@@ -101,9 +101,10 @@ def main():
              FIXTURES / "c_library_compiler_probe.c", ROOT / "compiler" / "src" / "compiler.c",
              *units, "-o", probe, *([] if windows else ["-lm"])])
 
-        def generate(source):
+        def generate(source, source_path=None):
             run([probe, source, root / "library.c", root / "generated.h",
-                 root / "declarations.c", root / "symbols.txt"])
+                 root / "declarations.c", root / "symbols.txt",
+                 *([source_path] if source_path else [])])
 
         libname = "exports.dll" if windows else "libexports.dylib" if mac else "libexports.so"
         library = root / libname
@@ -164,6 +165,63 @@ def main():
                 print("PASS %s child rejects disabled injection: %s" % (mode, name), flush=True)
         print("PASS C/C++ shared exports, poison cleanup and shared allocation-failure ledger", flush=True)
 
+        # Exercise the typed-output path in the generated image itself.  The
+        # standalone allocation probe includes exactly this translation unit.
+        generate(FIXTURES / "c_exports_structs.vo4", "structexports/structexports.vo4")
+        (root / "structexports.h").write_bytes((root / "generated.h").read_bytes())
+        (root / "generated.c").write_bytes((root / "library.c").read_bytes())
+        run([*base, "-std=c99", *flags, "-O2", *shared, "-DVO4_LIBRARY_RUNTIME",
+             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        if args.sanitizers:
+            symbols = run(["nm", "-u", library]).stdout
+            if "__asan_" not in symbols or "__ubsan_" not in symbols:
+                raise RuntimeError("Typed-array shared image lacks sanitizer instrumentation:\n" + symbols)
+        for source, standard in (("c_export_struct_consumer.c", "c11"),
+                                 ("c_export_struct_consumer.cpp", "c++11")):
+            client = build_client("typed-" + source, FIXTURES / source, standard,
+                                  extra=["-O2"])
+            run([client])
+        client = build_client("typed-threads", FIXTURES / "c_export_array_threads_consumer.c",
+                              "c11", extra=["-O2", *([] if windows else ["-pthread"])])
+        run([client])
+        for standard, extra in (("c11", []), ("c++11", ["-x", "c++"])):
+            client = build_client("typed-dynamic-" + standard,
+                                  FIXTURES / "c_export_array_dynamic_consumer.c", standard,
+                                  extra=["-O2", *extra], link=False)
+            run([client, library], contains="PASS C/C++ dynamic typed-array consumer")
+        sweep = build_client("typed-allocation", FIXTURES / "c_export_array_allocation_probe.c",
+                             "c11", extra=["-O2", *libs], link=False)
+        run([sweep], contains="PASS typed array result allocation-failure sweep")
+        print("PASS optimized typed-array output image, C/C++ clients and allocation sweep", flush=True)
+
+        generate(FIXTURES / "c_export_strings.vo4", "structexports/structexports.vo4")
+        run([probe, FIXTURES / "c_export_strings_inout_reject.vo4", root / "reject.c",
+             root / "reject.h", root / "reject_declarations.c", root / "reject_symbols.txt",
+             "structexports/structexports.vo4"], expect=1,
+            contains="c_array_inout does not yet support string elements")
+        (root / "structexports.h").write_bytes((root / "generated.h").read_bytes())
+        (root / "generated.c").write_bytes((root / "library.c").read_bytes())
+        run([*base, "-std=c99", *flags, "-O2", *shared, "-DVO4_LIBRARY_RUNTIME",
+             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        for standard, source in (("c11", "c_export_strings_consumer.c"),
+                                 ("c++11", "c_export_strings_consumer.cpp")):
+            client = build_client("strings-" + standard, FIXTURES / source,
+                                  standard, extra=["-O2"])
+            run([client])
+        sweep = build_client("strings-allocation", FIXTURES / "c_export_strings_allocation.c",
+                             "c11", extra=["-O2", *libs], link=False)
+        run([sweep], contains="PASS string array allocation-failure sweep")
+        run([*base, "-std=c99", *flags, "-O2", *shared, "-DVO4_STRING_ALLOCATION_LIBRARY",
+             "-I", root, FIXTURES / "c_export_strings_allocation.c", "-o", library, *libs])
+        if args.sanitizers:
+            symbols = run(["nm", "-u", library]).stdout
+            if "__asan_" not in symbols or "__ubsan_" not in symbols:
+                raise RuntimeError("String-array shared image lacks sanitizer instrumentation:\n" + symbols)
+        sweep = build_client("strings-shared-allocation",
+                             FIXTURES / "c_export_strings_allocation_client.c", "c11")
+        run([sweep], contains="PASS string array allocation-failure sweep")
+        print("PASS string arrays C/C++ and allocation sweep", flush=True)
+
         generate(FIXTURES / "abi_v2" / "exports.vo4")
         run([*base, "-std=c99", *flags, *shared, "-DVO4_LIBRARY_RUNTIME",
              "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
@@ -176,6 +234,23 @@ def main():
                                   extra=["-I", FIXTURES / "abi_v2"])
             run([client])
         print("PASS frozen ABI v2 C/C++ clients against generated shared image", flush=True)
+
+        # Extend a temporary copy only: the frozen source/header/client remain unchanged.
+        upgraded = root / "upgraded.vo4"
+        upgraded.write_text((FIXTURES / "abi_v2" / "exports.vo4").read_text(encoding="utf-8") +
+                            "\nexport \"C\" void string_output(c_array_out List<string> w_values) "
+                            "{ w_values?.add(\"new\"); }\n", encoding="utf-8")
+        generate(upgraded)
+        if "#define vo4_p7_exports_ABI_VERSION UINT32_C(0x00020002)" not in (
+                root / "generated.h").read_text(encoding="utf-8"):
+            raise RuntimeError("String-array upgrade did not advertise ABI 2.2")
+        run([*base, "-std=c99", *flags, *shared, "-DVO4_LIBRARY_RUNTIME",
+             "-DVO4_RUNTIME_VALIDATE", root / "library.c", "-o", library, *libs])
+        for source, standard in (("client.c", "c11"), ("client.cpp", "c++11")):
+            client = build_client("upgraded-" + source, FIXTURES / "abi_v2" / source, standard,
+                                  extra=["-I", FIXTURES / "abi_v2"])
+            run([client])
+        print("PASS frozen ABI v2 clients against ABI 2.2 string-array image", flush=True)
 
 
 if __name__ == "__main__":

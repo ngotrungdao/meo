@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in ABI-v2 comparison of two supplied compilers; provenance is unverified."""
+"""Opt-in ABI-v2 compatibility comparison; compiler provenance is unverified."""
 
 import argparse
 import hashlib
@@ -85,8 +85,8 @@ def build_library(root, label, compiler, source, env, library_name):
     return library
 
 
-def compile_exact_version_check(root, cc, env):
-    source = root / "abi-exact-version.c"
+def compile_major_version_check(root, cc, env):
+    source = root / "abi-major-version.c"
     source.write_text(
         "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n"
         "#ifdef _WIN32\n"
@@ -95,17 +95,18 @@ def compile_exact_version_check(root, cc, env):
         "extern uint32_t vo4_p7_exports_abi_version(void);\n"
         "#endif\n"
         "__attribute__((constructor)) static void check_version(void) {\n"
-        "    if (vo4_p7_exports_abi_version() != UINT32_C(0x00020000)) {\n"
-        "        fputs(\"unexpected exact ABI version\\n\", stderr); exit(87);\n"
+        "    uint32_t version = vo4_p7_exports_abi_version();\n"
+        "    if (version < UINT32_C(0x00020000) || version >= UINT32_C(0x00030000)) {\n"
+        "        fputs(\"incompatible ABI major version\\n\", stderr); exit(87);\n"
         "    }\n"
         "}\n", encoding="utf-8")
-    obj = root / "abi-exact-version.o"
+    obj = root / "abi-major-version.o"
     subprocess.run([str(cc), "-std=c11", "-c", str(source), "-o", str(obj)],
                    env=env, check=True, capture_output=True, timeout=120)
     return obj
 
 
-def build_and_run_clients(root, cc, objects, exact_version_obj, deployment, library,
+def build_and_run_clients(root, cc, objects, major_version_obj, deployment, library,
                           env, platform_name):
     deployed_library = deployment / library.name
     shutil.copyfile(library, deployed_library)
@@ -134,7 +135,7 @@ def build_and_run_clients(root, cc, objects, exact_version_obj, deployment, libr
                  if platform_name == "macos" else
                  ["-Wl,-rpath," + str(deployment)] if platform_name == "linux" else [])
         subprocess.run(
-            [str(linker), str(obj), str(image_probe), str(exact_version_obj),
+            [str(linker), str(obj), str(image_probe), str(major_version_obj),
              str(deployed_library), *rpath,
              *(["-ldl"] if platform_name == "linux" else []), "-o", str(executable)],
             env=child_env, check=True, capture_output=True, timeout=120)
@@ -224,7 +225,7 @@ def main():
         env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(temporary)
         test_cc = configure_c_driver(root, cc, args.sysroot, env, platform_name)
         objects = compile_clients(root, test_cc, test_cc, env)
-        exact_version_obj = compile_exact_version_check(root, test_cc, env)
+        major_version_obj = compile_major_version_check(root, test_cc, env)
         library_name = {"windows": "exports.dll", "linux": "libexports.so",
                         "macos": "libexports.dylib"}[platform_name]
         frozen_source = (BASELINE / "exports.vo4").read_text(encoding="utf-8")
@@ -255,7 +256,7 @@ def main():
         deployment = root / "deployment"
         deployment.mkdir()
         deployed_library, run_phase, child_env, executables = build_and_run_clients(
-            root, test_cc, objects, exact_version_obj, deployment, old_library, env,
+            root, test_cc, objects, major_version_obj, deployment, old_library, env,
             platform_name)
         staged = deployment / (deployed_library.name + ".replacement")
         shutil.copyfile(current_library, staged)

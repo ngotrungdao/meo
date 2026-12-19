@@ -52,16 +52,20 @@ asynchronous support remain planned.
   Functions intended for the C interface must be explicitly marked; ordinary
   public Vo4 functions are not automatically C exports. Experimental compiler
   support top-level `export "C"` functions and generate C wrappers
-  and a header for primitive values. Standalone library builds are available
+  and a header for the implemented primitive, unmanaged-struct and array
+  forms. Standalone library builds are available
   but this is not a stable public ABI. Exported functions
   return a status code to C and write successful non-void results through an
   output parameter. Exported `bool` parameters and result pointers use C
   `_Bool`, exposed as `vo4_bool` in generated headers (`bool` in C++). The
-  current exported ABI version is `0x00020000` (major 2), a breaking change
-  from major 1, which used `uint8_t` for exported `bool`. The planned C API
-  uses explicit runtime contexts with independent state, allowing different
-  contexts to run in parallel; unsafe reentrant calls must be rejected.
-  Additional ABI types, ownership and richer error details remain future work;
+  exported ABI version is `0x00020002` for string array exports and
+  `0x00020001` otherwise (major 2); ABI version
+  `0x00020000` introduced the breaking change from major 1, which used
+  `uint8_t` for exported `bool`. The generated API uses explicit runtime
+  contexts with independent state; different contexts may run in parallel,
+  while unsafe reentrant use of one context is rejected. Additional ABI types
+  and general ownership conversion remain future work; the supported
+  array-output ownership and release rules are specified separately.
   see the [current contract](syntax.md#c-library-exports).
 - Initial milestone, partially implemented: Windows Clang-backed source-file
   and package builds, experimental Linux native builds, and experimental Apple
@@ -221,36 +225,39 @@ asynchronous support remain planned.
 
 ### C ABI expansion: design and validation plan
 
-The scalar subset described above, limited unmanaged struct exports by value
-and copy-in `c_in`/copy-in-out `c_inout` pointers, imported struct values, and scoped struct pointers
-described in [syntax](syntax.md#scoped-pointers-to-c-structs) are implemented,
-but are experimental and not a stable ABI. The remaining items below are
-design targets, not implemented behavior. Additional declaration syntax and
-interactions with ordinary Vo4 values remain to be specified and approved.
+The scalar subset, limited unmanaged struct exports by value and
+copy-in/copy-in-out `c_in`/`c_inout` pointers, imported struct values, scoped
+struct pointers, typed primitive/struct array parameters, owned typed
+`c_array_out` results, and immutable `List<string>` input/output arrays are
+implemented as experimental ABI slices, not a stable or complete ABI. The
+[syntax contract](syntax.md#c-library-exports) describes their exact
+representations and limits. Remaining work includes nested dynamic
+collections, direct collection returns, managed/ownership-bearing struct
+results, and mutable string-array copyback; additional declaration forms and
+their interactions with ordinary Vo4 values require specification and tests.
 
-**Proposed copy-first collection boundary (not implemented).** A typed array
-input could use `const T *items, size_t count`, with NULL accepted only for
-zero count. Before dereferencing, reject counts above `INT64_MAX` or
-`SIZE_MAX / sizeof(T)` and validate every element, including nested `char4`.
-Copy into an owned Vo4 list before invoking user code. The function's ordinary
-list parameter is a weak reference, so construction must register the list
-owner before acquiring its weak control and before any further allocation.
-Both must unwind exactly once on fatal and exception paths.
+**Further recursive collection boundary (not implemented).** The existing
+array forms copy supported elements across the boundary; they do not represent
+an arbitrary recursive collection tree. A future nested representation needs
+recursive type and release metadata, with each completed child recorded before
+the next allocation can fail. Partially built results must already be
+registered for fatal cleanup and must not escape on errors. Output slots need
+overlap checks, all inputs must be copied before publication, and every output
+must commit only after all conversions succeed. Mutable copyback, aliasing
+between nested inputs, and ownership of reused result slots still require
+specification and tests.
 
-An owned output could use a package-specific descriptor with `T *data`,
-`size_t count`, and an opaque owner token, returned through a result pointer,
-with a matching package release function. The caller must release successful
-results through that same library before unload; empty results and repeated
-release behavior must be specified. Nested strings, struct arrays and
-collections need recursive copy and release metadata rather than a shallow
-`free`; the owner must record each completed child before the next allocation
-can fail. Partially built results must already be registered with fatal cleanup,
-and must not escape on errors. All output slots must be checked for overlapping
-byte ranges, all inputs copied before publishing, and every output committed
-only after all conversions succeed. This is a proposed representation, not
-final syntax or an ABI guarantee; mutable copyback, aliasing between nested
-inputs, and ownership of reused result slots still require specification and
-tests.
+Current implementation obstacle: collection tags record only one list element
+type; the parser does not represent `List<List<int32>>`, and nested index
+expressions therefore cannot carry the inner list type. Ordinary weak-list
+entries also reject null and automatically disappear when their target dies,
+so they cannot directly represent a nullable inner slot or own an output
+subtree. Nested exports need a compatible language-level representation and
+cleanup, not just nested C descriptors. An unconnected nullable-slot runtime
+experiment was removed rather than expose untested or inconsistent semantics.
+If nullable nested slots are introduced, their search and removal semantics
+must agree, without changing ordinary weak or embedded lists, and construction
+and recursive destruction need allocation-failure, overflow, and lifetime tests.
 
 **Target scalars and enums.** The implemented scalar subset maps Vo4 fixed-width
 signed and unsigned integer types to the matching C `intN_t`/`uintN_t` types,

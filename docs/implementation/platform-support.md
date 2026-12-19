@@ -41,6 +41,21 @@ sanitizer on either stream:
 The compiler itself and package-driver bundle build are not
 sanitized by this lane.
 
+The expanded lane additionally runs the `c_array_out` fixture at `-O2`,
+including C and C++ linked and dynamically loaded clients against the actual
+generated shared image, and a separate allocation-failure sweep including the
+generated translation unit. WSL x86-64 passed with ASan/UBSan and Linux LSan
+enabled for both image and clients; Windows x64 passed without sanitizers.
+These checks include wrong-type releases for both nonempty and empty arrays.
+They do not cover managed or nested dynamic collection outputs.
+The updated output lane additionally checks wrong-context empty arrays in C
+and C++, stale copies across context destruction, same-sized distinct scalar
+and struct types, token exhaustion and partial-output cleanup, and token
+uniqueness on separate context threads. It passed on Windows x64 without
+sanitizers and WSL x86-64 with ASan/UBSan/LSan; this update has not been run
+on macOS. These output checks do not resolve the independent input-array
+review.
+
 Separately, `tests/fixtures/library_stage_tests.py` builds the generated
 struct fixture as an optimized shared image with a separate consumer. A WSL
 Linux x86-64 run used ASan/UBSan with LSan enabled; an isolated Apple Silicon
@@ -644,9 +659,33 @@ build and `run_macos_package_tests.py`, including allocation-failure staging
 and an optimized shared-image check, then built a separate struct-export
 library and ran the C and C++ struct-and-array consumers. All passed; this
 macOS run did not enable sanitizers. These focused results do not cover dynamic
-nested collection handles/results, managed or string array elements, or
+nested collection handles/results, string array elements at that time, or
 ownership-bearing struct results. Arbitrary struct pointers outside the
 annotated `c_in`/`c_inout` forms remain unsupported.
+
+An additional Windows x64 check with a fresh compiler build exercised the new
+`c_array_out` ownership path in a generated DLL. C11 and C++11 consumers
+compiled against its typed header; separate dynamically loaded C and C++
+clients ran array creation, nested struct data, empty and exceptional results,
+overlap rejection, wrong-context/double/stale release, a fatal call followed
+by release while the context was poisoned, `VO4_BUSY` destruction with live
+arrays, and final context destruction/unload. An optimized generated-image
+allocation-injection probe swept failures through multi-array staging and
+verified unchanged outputs and zero outstanding allocations after cleanup.
+Independent Tester also ran the `c_array_out` C and C++ clients on WSL
+Linux x86-64, compiling them with GCC/G++ against a Clang-built library.
+Those Windows and WSL output checks were not output-specific sanitizer runs.
+The earlier user-reported macOS C/C++ array checks cover the then-existing
+array-parameter ABI only.
+The additive array-output symbols advance generated library headers/runtime
+versions to ABI `0x00020001`; frozen ABI `0x00020000` clients require the same
+major and remain compatible with a library reporting the newer minor.
+
+The string-array increment has focused Windows x64 C/C++ generated-DLL checks
+and WSL Linux x86-64 C/C++ generated-shared-image checks with
+ASan/UBSan/LSan, including allocation-failure sweeps. These are not an
+independent review or a certification of array inputs. String array exports
+report ABI `0x00020002`; mutable string-array copyback remains unsupported.
 
 The earlier optimized regression for ordinary locals across caught exceptions
 has been addressed for eligible unmanaged bindings by using durable generated

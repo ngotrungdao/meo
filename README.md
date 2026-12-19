@@ -11,8 +11,9 @@ The implementation is a subset of the broader design. Custom exceptions, typed a
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
 Standalone C libraries currently use experimental ABI v2
-(`0x00020000`). The intended compiler/runtime ABI contract preserves existing
-ABI behavior within a major version; it does not freeze application-specific
+(`0x00020001`, or `0x00020002` with string arrays), including additive owned typed array outputs. The intended
+compiler/runtime ABI contract preserves existing ABI behavior within a major
+version; it does not freeze application-specific
 export names, signatures, or behavior. A frozen C/C++ client baseline has
 focused same-compiler and cross-generation evidence on Windows x64, Linux x64,
 and Apple Silicon macOS, not universal ABI stability or support for every
@@ -59,6 +60,17 @@ lifetime, or provenance; the caller must enforce the C contracts. See
 [typed arrays](docs/design/syntax.md#typed-byte-array-pointers),
 [opaque pointers and pointer slots](docs/design/syntax.md#native-opaque-pointer-types),
 and [pointer-to-pointer parameters](docs/design/syntax.md#native-opaque-pointer-types).
+
+Standalone-library exports also support `c_array_out List<T>` for typed
+primitive and unmanaged-struct outputs, plus `List<string>` input and owned
+string-array output. Successful output descriptors must be released exactly
+once with the matching function from the same loaded library and live context;
+they are not direct collection returns. The implementation does not support
+mutable string-array copyback, recursive dynamic collections such as
+`List<List<int32>>`, general collection handles, or ownership-bearing struct
+results. The string-array form requires ABI `0x00020002`; see the
+[export contract](docs/design/syntax.md#c-library-exports) and
+[focused platform evidence](docs/implementation/platform-support.md#exported-vo4-struct-values).
 
 `NativePtr` and `NativeConstPtr` also provide bounded
 `copyToBuffer(buffer, bufferOffset, nativeOffset, nativeBound, count)`;

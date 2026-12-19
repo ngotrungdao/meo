@@ -1,0 +1,2 @@
+module structexports;
+export "C" void forbidden(c_array_inout List<string> w_strings) {}

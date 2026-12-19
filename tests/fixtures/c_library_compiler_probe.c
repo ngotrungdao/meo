@@ -14,7 +14,8 @@ static const void *resolve(void *context, const void *requester, const char *nam
 static int load(void *context, const void *owner, const char *name,
                 const Vo4Source **sources, size_t *count) {
     (void)context;
-    if (owner != &package || strcmp(name, "exports"))
+    if (owner != &package ||
+        (strcmp(name, "exports") && strcmp(name, "structexports")))
         return 0;
     *sources = &input;
     *count = 1;
@@ -28,7 +29,7 @@ static int validate(void *context, FILE *generated, FILE *declarations, FILE *sy
 }
 
 int main(int argc, char **argv) {
-    if (argc != 6)
+    if (argc != 6 && argc != 7)
         return 2;
     FILE *source = fopen(argv[1], "rb");
     FILE *generated = fopen(argv[2], "wb");
@@ -46,7 +47,7 @@ int main(int argc, char **argv) {
     if (!text || fread(text, 1, (size_t)length, source) != (size_t)length)
         return 2;
     text[length] = 0;
-    input.path = "exports\\exports.vo4";
+    input.path = argc == 7 ? argv[6] : "exports\\exports.vo4";
     input.text = text;
     int ok = vo4_generate_scoped_native_library_with_options(&input, 1, generated, &package,
               resolve, load, NULL, declarations, symbols, header, validate, NULL, 0);

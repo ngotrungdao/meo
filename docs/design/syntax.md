@@ -1352,6 +1352,15 @@ retain the caller's pointer. `NULL` with length zero denotes a null list;
 a non-NULL pointer with length zero denotes a present empty list. A NULL
 pointer with nonzero length is invalid.
 
+`c_array List<string>` also accepts `const vo4_string_view *`, whose elements
+contain `const unsigned char *data` and `size_t length`. Each element is
+borrowed only for the call and copied into managed list storage; bytes need not
+be terminated and may include NUL. Each must be valid UTF-8. A null element
+pointer is valid only with zero length; either null or non-null with zero length
+means the empty string. Invalid UTF-8 or pointer/length pairs return
+`VO4_INVALID_ARGUMENT`; individual byte lengths must not exceed `INT64_MAX`
+or equal `SIZE_MAX`. `c_array_inout List<string>` is not supported.
+
 For `c_array_inout`, the Vo4 list must have its original length when the call
 returns; changing its length returns `VO4_FAILED`. The caller owns the
 provided memory, and Vo4 does not return or retain an allocation, so no
@@ -1361,10 +1370,63 @@ invalid arguments, or a changed list length leave all caller outputs
 unchanged. Mutable array ranges must not overlap the result slot, another
 mutable output array, a mutable struct-pointer output, or a `NativeBuffer`
 output descriptor. Read-only input arrays may alias because they are copied
-before the call. These are pointer-and-length parameter forms, not general
-collection handles, array results, or ownership transfer. Managed/string
-elements, dynamic nested collections, and ownership-bearing struct results
-remain unsupported; neither `vo4_buffer` nor its release contract is changed.
+before the call.
+
+An exported function can also declare `c_array_out List<T> w_values`. The
+library creates a present, initially empty Vo4 list for the call; the function
+may append or otherwise mutate it. The C signature receives a pointer to a
+generated, element-typed array descriptor instead of caller storage. The
+descriptor contains `T *data`, `size_t length`, `size_t element_size`, and an
+opaque token. Each element type has a package-prefixed descriptor typedef and
+matching `array_release_<type>` function in the generated header. Nested
+unmanaged struct arrays use the same namespaced struct types as struct values.
+The generated element pointer is naturally aligned and has the declared
+element type; `char4` values and nested struct fields are validated recursively
+before publication.
+
+`c_array_out List<string>` uses `vo4_string_view` elements. The descriptor
+array and all nonempty UTF-8 byte sequences are one library-owned allocation;
+empty strings have null data and zero length. Strings are validated and
+deep-copied before publication. Element data is read-only and remains valid
+until the typed array is released; do not free it separately or alter the
+element descriptors. The usual array descriptor release and rollback rules
+apply to the whole allocation.
+
+Initialize an output descriptor to all zeroes before calling. Nonzero
+descriptors and null descriptor pointers are invalid. A successful empty
+result is distinct from failure and from a nullable collection: it has
+`data == NULL`, `length == 0`, `element_size == sizeof(T)`, and a nonzero
+ownership token. A nonempty result has a library-allocated typed array. The
+caller must release each successful descriptor exactly once with the
+type-specific release function from the same library and the same live
+`vo4_context`. Successful release frees the allocation and zeros that
+descriptor. A descriptor may be copied or moved to transfer responsibility,
+but copies share one ownership record, not independent allocations: release
+exactly one copy, and do not access the data through any alias afterward.
+An invalid, stale-copy, double-released, wrong-type, or wrong-context
+descriptor is rejected without freeing or changing it. Tokens are never
+reused within a loaded library image, including after context destruction;
+if the token space is exhausted, new array outputs fail without publication.
+This is not a defense against deliberately forged descriptors. Stale
+descriptors must not be used after the library is unloaded. Keep the library loaded
+until all array descriptors are released and their context is destroyed.
+Destroying a context with outstanding array results returns `VO4_BUSY` and
+leaves the context usable. Array release is safe even if a later call has
+poisoned the context, because it only releases the library-owned C allocation.
+This lifecycle is separate from `vo4_buffer` and `buffer_release`; neither
+their layout nor their existing ownership contract changes.
+
+All array output allocations and element conversions are staged. Exceptions,
+fatal errors, allocation failures, invalid output values, invalid arguments,
+or overlapping mutable output ranges leave every caller output unchanged.
+An array output descriptor must not overlap another mutable output descriptor,
+the scalar/struct result slot, a mutable struct-pointer output, a mutable
+`c_array_inout` range, or a `NativeBuffer` output descriptor. Read-only inputs
+may alias outputs because the wrapper copies them before calling Vo4. Direct
+function returns remain scalar/string/struct values; collection output uses
+the explicit `c_array_out` parameter form. Other managed elements, nested
+dynamic collections, general collection handles, and ownership-bearing struct
+results remain unsupported.
 Nullable Vo4 primitives remain supported inside Vo4, but there is
 deliberately no universal nullable-primitive C ABI representation: C APIs
 express optionality according to each API's own convention, such as a pointer,
@@ -1385,9 +1447,12 @@ library, callers should resolve the version function and compare its result
 with their header's version using `vo4_abi_compatible(actual, required)`.
 The helper accepts matching majors and an actual minor at least as large as
 required. A missing version symbol or incompatible version must be treated as
-an error. The current ABI is major 2, version `0x00020000`; changing exported
-`bool` from the former `uint8_t` representation to C `_Bool` is a breaking
-change. A new header rejects a previously defined major-1 header macro, and
+an error. The current ABI is major 2: libraries with string array exports report
+`0x00020002`, and other libraries report `0x00020001`. Version
+`0x00020000` introduced the breaking change from exported `bool` as `uint8_t`
+to C `_Bool`, `0x00020001` adds owned typed array outputs, and `0x00020002`
+adds string array descriptors. A new header
+rejects a previously defined major-1 header macro, and
 dynamic callers must reject a major-1 library version. ABI versioning does not
 check that individual package exports are present or compatible. This ABI is
 still experimental; incompatible changes must increment the major, while

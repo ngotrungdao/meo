@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "c_export_array_context_checks.h"
+
 typedef struct {
     float fraction;
     int32_t count;
@@ -24,6 +26,7 @@ _Static_assert(offsetof(ExpectedMixed, enabled) ==
                offsetof(vo4_p13_structexports_struct_Mixed, v_enabled), "enabled offset");
 
 int main(void) {
+    if (array_context_checks()) return 60;
     vo4_context *context = NULL;
     vo4_p13_structexports_struct_Mixed input = {1.25f, 19, 8.5, 1};
     vo4_p13_structexports_struct_Mixed result = {0};
@@ -169,5 +172,99 @@ int main(void) {
         nested_result.v_value.v_count != 73 ||
         vo4_p13_structexports_context_destroy(context) != VO4_OK)
         return 4;
+
+    context = NULL;
+    if (vo4_p13_structexports_context_create(&context) != VO4_OK)
+        return 16;
+
+    vo4_p13_structexports_array_int8 a_i8 = {0};
+    vo4_p13_structexports_array_int16 a_i16 = {0};
+    vo4_p13_structexports_array_int32 a_i32 = {0};
+    vo4_p13_structexports_array_int64 a_i64 = {0};
+    vo4_p13_structexports_array_uint8 a_u8 = {0};
+    vo4_p13_structexports_array_uint16 a_u16 = {0};
+    vo4_p13_structexports_array_uint32 a_u32 = {0};
+    vo4_p13_structexports_array_uint64 a_u64 = {0};
+    vo4_p13_structexports_array_float32 a_f32 = {0};
+    vo4_p13_structexports_array_float64 a_f64 = {0};
+    vo4_p13_structexports_array_bool a_bool = {0};
+    vo4_p13_structexports_array_char4 a_char4 = {0};
+    vo4_p13_structexports_array_vo4_t7374727563746578706f727473_m7374727563746578706f727473_s4e6573746564 a_nested = {0};
+    int32_t produced = -1;
+    vo4_context *other_context = NULL;
+    if (vo4_p13_structexports_context_create(&other_context) != VO4_OK ||
+        vo4_p13_structexports_create_value_arrays(context, &a_i8, &a_i16, &a_i32,
+            &a_i64, &a_u8, &a_u16, &a_u32, &a_u64, &a_f32, &a_f64,
+            &a_bool, &a_char4, &a_nested, &produced) != VO4_OK ||
+        produced != 13 || a_i8.length != 1 || a_i8.data[0] != -8 ||
+        a_i16.length != 1 || a_i16.data[0] != -1600 ||
+        a_i32.length != 1 || a_i32.data[0] != -32000 ||
+        a_i64.length != 1 || a_i64.data[0] != -64000 ||
+        a_u8.data[0] != 8 || a_u16.data[0] != 1600 ||
+        a_u32.data[0] != 32000 || a_u64.data[0] != 64000 ||
+        a_f32.data[0] != 1.25f || a_f64.data[0] != 2.5 ||
+        !a_bool.data[0] || a_char4.data[0] != UINT32_C(0x1f642) ||
+        a_nested.length != 1 || a_nested.data[0].v_value.v_count != 42 ||
+        a_nested.data[0].v_value.v_fraction != 3.5f ||
+        a_nested.data[0].v_marker != UINT32_C(0x7a) ||
+        a_nested.element_size != sizeof(*a_nested.data) ||
+        vo4_p13_structexports_context_destroy(context) != VO4_BUSY)
+        return 21;
+    vo4_p13_structexports_array_int32 stale_i32 = a_i32;
+    vo4_p13_structexports_array_float32 wrong_type = {
+        (float *)(void *)a_i32.data, a_i32.length, a_i32.element_size, a_i32._token
+    };
+    if (vo4_p13_structexports_array_release_float32(context, &wrong_type) !=
+            VO4_INVALID_ARGUMENT || wrong_type._token != a_i32._token ||
+        a_i32.data[0] != -32000)
+        return 52;
+    if (vo4_p13_structexports_array_release_int32(other_context, &a_i32) !=
+            VO4_INVALID_ARGUMENT || a_i32._token == 0 ||
+        vo4_p13_structexports_array_release_int32(context, &a_i32) != VO4_OK ||
+        a_i32.data || a_i32.length || a_i32._token ||
+        vo4_p13_structexports_array_release_int32(context, &stale_i32) !=
+            VO4_INVALID_ARGUMENT ||
+        vo4_p13_structexports_array_release_int32(context, &a_i32) !=
+            VO4_INVALID_ARGUMENT)
+        return 22;
+    if (vo4_p13_structexports_array_release_int8(context, &a_i8) ||
+        vo4_p13_structexports_array_release_int16(context, &a_i16) ||
+        vo4_p13_structexports_array_release_int64(context, &a_i64) ||
+        vo4_p13_structexports_array_release_uint8(context, &a_u8) ||
+        vo4_p13_structexports_array_release_uint16(context, &a_u16) ||
+        vo4_p13_structexports_array_release_uint32(context, &a_u32) ||
+        vo4_p13_structexports_array_release_uint64(context, &a_u64) ||
+        vo4_p13_structexports_array_release_float32(context, &a_f32) ||
+        vo4_p13_structexports_array_release_float64(context, &a_f64) ||
+        vo4_p13_structexports_array_release_bool(context, &a_bool) ||
+        vo4_p13_structexports_array_release_char4(context, &a_char4) ||
+        vo4_p13_structexports_array_release_vo4_t7374727563746578706f727473_m7374727563746578706f727473_s4e6573746564(context, &a_nested))
+        return 23;
+    vo4_p13_structexports_array_int32 empty_owned = {0};
+    if (vo4_p13_structexports_create_empty_array(context, &empty_owned) != VO4_OK ||
+        empty_owned.data || empty_owned.length || empty_owned.element_size != sizeof(int32_t) ||
+        !empty_owned._token)
+        return 24;
+    vo4_p13_structexports_array_float32 wrong_empty = {
+        NULL, empty_owned.length, empty_owned.element_size, empty_owned._token
+    };
+    if (vo4_p13_structexports_array_release_float32(context, &wrong_empty) !=
+            VO4_INVALID_ARGUMENT || wrong_empty._token != empty_owned._token ||
+        vo4_p13_structexports_array_release_int32(context, &empty_owned) != VO4_OK)
+        return 53;
+    int32_t unchanged_result = 91;
+    vo4_p13_structexports_array_int32 failed_owned = {0};
+    if (vo4_p13_structexports_fail_array_result(context, &failed_owned, &unchanged_result) !=
+            VO4_EXCEPTION || failed_owned._token || failed_owned.data ||
+        unchanged_result != 91)
+        return 25;
+    if (vo4_p13_structexports_create_value_arrays(context, &a_i8, &a_i16,
+            (vo4_p13_structexports_array_int32 *)(void *)&unchanged_result,
+            &a_i64, &a_u8, &a_u16, &a_u32, &a_u64, &a_f32, &a_f64,
+            &a_bool, &a_char4, &a_nested, &unchanged_result) != VO4_INVALID_ARGUMENT ||
+        unchanged_result != 91 ||
+        vo4_p13_structexports_context_destroy(other_context) != VO4_OK ||
+        vo4_p13_structexports_context_destroy(context) != VO4_OK)
+        return 26;
     return 0;
 }

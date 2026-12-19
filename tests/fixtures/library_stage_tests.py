@@ -64,7 +64,9 @@ def main():
         if text.count(old) != 1:
             raise RuntimeError("Unexpected library output buffer allocation")
         text = text.replace(old, "unsigned char *copy = length ? buffer_malloc(length) : NULL;")
-        text, output_frees = re.subn(r"free\((staged_\d+\.data)\);", r"buffer_free(\1);", text)
+        text, output_frees = re.subn(
+            r"free\((call_state->staged_(?:buffer_\d+|text_result)\.data)\);",
+            r"buffer_free(\1);", text)
         if output_frees < 2:
             raise RuntimeError("Missing staged buffer cleanup sites")
         text, array_allocations = re.subn(
@@ -73,8 +75,9 @@ def main():
             raise RuntimeError(f"Expected array copyback staging sites, found {array_allocations}")
         text, array_frees = re.subn(
             r"free\((call_state->array_copy_\d+)\);", r"array_free(\1);", text)
-        if array_frees != array_allocations:
-            raise RuntimeError(f"Expected one cleanup per array stage, got {array_frees}/{array_allocations}")
+        if array_frees != 2 * array_allocations:
+            raise RuntimeError(
+                f"Expected success and fallback cleanup per array stage, got {array_frees}/{array_allocations}")
         # Invalid char4 cannot normally be constructed by safe Vo4. Inject it
         # at each nested output boundary to exercise validation and rollback.
         outer = "vo4_t7374616765_m7374616765_s4f75746572"

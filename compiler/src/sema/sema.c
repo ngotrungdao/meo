@@ -227,7 +227,8 @@ void validate_functions(int require_main) {
             if (equal(function->name.text, "main") || equal(function->name.text, "context_create") ||
                 equal(function->name.text, "context_destroy") ||
                 equal(function->name.text, "last_error") || equal(function->name.text, "last_error_message") ||
-                equal(function->name.text, "buffer_release") || equal(function->name.text, "abi_version"))
+                equal(function->name.text, "buffer_release") ||
+                equal(function->name.text, "abi_version"))
                 fail("reserved C export name '%s'", function->name.text);
             validate_library_abi_type(function->type, "result");
             if (function->type != VOID && !is_integer_type(function->type) && function->type != CHAR4 && function->type != FLOAT &&
@@ -238,11 +239,14 @@ void validate_functions(int require_main) {
                 if (parameter->library_array) {
                     if (parameter->library_struct_pointer || parameter->type != WEAK ||
                         parameter->list_type < LIST_VALUE_BASE)
-                        fail("c_array requires a List<T> parameter with a value element type");
+                        fail("C array annotations require a List<T> parameter with a value element type");
                     Type element = list_element_type(parameter->list_type);
+                    if (element == TEXT && parameter->library_array == 2)
+                        fail("C export c_array_inout does not yet support string elements");
                     if (!is_integer_type(element) && element != CHAR4 && element != FLOAT &&
-                        element != FLOAT32 && element != BOOL && !struct_for_type(element))
-                        fail("C export c_array elements must be fixed-width numeric, bool, char4, or an unmanaged Vo4 struct");
+                        element != FLOAT32 && element != BOOL && element != TEXT &&
+                        !struct_for_type(element))
+                        fail("C export c_array elements must be fixed-width numeric, bool, char4, string, or an unmanaged Vo4 struct");
                     validate_library_abi_type(element, "array element");
                     continue;
                 }
