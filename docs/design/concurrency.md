@@ -41,7 +41,9 @@ void main() {
 `async` queues a block; it does not start a thread. `yield()` gives other
 runnable tasks a turn. `await` can suspend through ordinary calls. Use
 `Task<void>` for work without a result. Results can also be plain values,
-strings and value structs without object references. Every successful await
+strings and value structs without object references. Embedded collections
+are excluded even in nested result structs because their copy operations
+can still fail fatally. Every successful await
 copies the retained result. `TaskResultCopyException` affects only the
 failed copy; another await may retry.
 
@@ -49,7 +51,8 @@ An `s_` local owns its task. A class can own an `e_` task field, initialized
 or replaced with `parent.e_work = async { ... };`. Clearing it with `null`,
 replacing it or losing the parent cancels unfinished work. Bare launches and
 ownership transfers are rejected. Captures follow closure rules: values are
-copied at launch; use explicit `w_` references instead of capturing strong
+copied at launch and updates remain local to the task across catches and
+finalizers; use explicit `w_` references instead of capturing strong
 owners. Multiple tasks can await the same weak reference. An already expired
 weak reference yields null for a non-void result; cancellation during a
 pending wait raises `TaskCancelledException`. A committed delivery survives
@@ -61,6 +64,11 @@ than silently hanging. `finally` cannot suspend. Cancellation permits 10,000
 cleanup checkpoints across nested calls and finalizers. After that, the
 runtime reports exhaustion once and continues mandatory cleanup only. This
 is not a timeout for native calls or fatal cleanup.
+
+The root and each unfinished task use a 1 MiB stack. The default aggregate
+budget is 256 MiB. Exceeding the budget or reaching the low-stack threshold
+at a generated function entry triggers fatal cleanup, not a catchable
+exception. See [stack limits](../implementation/runtime.md#single-isolate-task-scheduler).
 
 ## 10. Coroutines, tasks and atomic blocks
 

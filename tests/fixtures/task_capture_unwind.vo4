@@ -1,0 +1,31 @@
+exception Failure {}
+
+void main() {
+    int64 v_count = 1;
+    string v_text = "original";
+    Task<void> s_work = async {
+        try {
+            v_count = 42;
+            v_text = v_text + " updated";
+            throw Failure();
+        } catch {
+            print(v_count);
+            print(v_text);
+        }
+    };
+    await s_work;
+    {
+        Task<void> s_cancel = async {
+            try {
+                v_count = 99;
+                yield();
+            } finally {
+                print(v_count);
+            }
+        };
+        yield();
+    }
+    yield();
+    print(v_count);
+    print(v_text);
+}

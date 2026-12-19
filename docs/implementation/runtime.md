@@ -72,8 +72,20 @@ across repeated awaits. Fatal failure drains the isolate before static cleanup.
 
 The current backends are Windows fibers, Linux `ucontext` and a non-arm64e
 Apple Silicon switch. Stack reserve is 1 MiB per coroutine, with guard pages
-on mapped stacks. This is not worker migration, stack-overflow recovery,
-bounded aggregate stack usage or async native I/O. C library contexts are
+on mapped stacks. `VO4_TASK_STACK_BUDGET_MIB` is a positive integer C build
+define, default 256. It counts usable reservations including the root, not
+guard pages, the scheduler's host stack, OS metadata or heap allocations.
+The scheduler checks before launch and returns capacity only after freeing
+the stack, independently of retained results. Exhaustion triggers fatal
+unwind rather than waiting for another task.
+
+Generated function entries check a real callee frame against the stack base
+plus 64 KiB of cleanup headroom. Windows uses the fiber allocation base;
+mapped stacks use the start of the writable region. Low space initiates
+coordinated fatal cleanup. This is a soft check after the function prologue,
+not recovery from a guard fault. Large individual frames, native calls and
+runtime code can still exhaust the stack between checks.
+Worker migration, async native I/O and C library contexts are
 not enabled. See [language examples](../design/concurrency.md#using-tasks).
 
 ### Reentrant cleanup during weak invalidation

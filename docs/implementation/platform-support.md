@@ -575,6 +575,16 @@ Windows sanitizers were not run. The allocation sweep is separate from
 the sanitizer runs and does not measure OS stack reservations. These are
 same-thread results, not evidence for migration or overflow recovery.
 
+After independent review, all three hosts also passed
+[capture unwind](../../tests/fixtures/task_capture_unwind.vo4) including
+11 injected failures (130 total across five sweeps), the
+[two-stack budget](../../tests/fixtures/task_stack_budget.vo4) and
+[recursive capacity](../../tests/fixtures/task_stack_capacity.vo4) tests.
+The latter two require fatal exit, the expected diagnostic and finalizers,
+and a clean allocation ledger. The budget case reuses a completed stack's
+capacity while retaining its result. All seven programs passed optimized
+ASan/UBSan on Linux and Apple Silicon with the same caveats above.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

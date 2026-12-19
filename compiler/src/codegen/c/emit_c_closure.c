@@ -260,14 +260,25 @@ static const char *lower_environment(EmitCContext *ctx, Expression *expression, 
     return environment;
 }
 
+static int task_result_supported(StructType *structure) {
+    if (!structure)
+        return 1;
+    if (structure->exception_type || structure->native_opaque || structure->callable_type)
+        return 0;
+    for (Binding *field = structure->fields; field; field = field->next)
+        if (field->type == EMBEDDED || field->type == WEAK || is_native_pointer(field->type) ||
+            !task_result_supported(struct_for_type(base_value_type(field->type))))
+            return 0;
+    return 1;
+}
+
 const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class *type,
                                const char *slot) {
     if (!type || !type->task_result || expression->kind != LAMBDA || !expression->lambda->task_body)
         fail("Task<T> requires an async block and a strong or embedded owner");
     Type result = type->task_result;
     StructType *structure = struct_for_type(base_value_type(result));
-    if (structure && (structure->exception_type || structure->native_opaque ||
-                      emit_c_has_callable_weak_references(structure)))
+    if (!task_result_supported(structure))
         fail("task result must be a value without object references");
     Function *body = expression->lambda;
     StructType *signature = body->closure_signature;

@@ -185,6 +185,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     else
         emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
+    fputs("#ifdef VO4_TASKS\n    vo_task_check_stack();\n#endif\n", ctx->output);
     /* The mutable value must live in the caller, not in an automatic object
        of the function containing the try/setjmp.  Even nested catches may
        observe writes made before longjmp.  Parameters cannot be shadowed by
@@ -258,6 +259,11 @@ static void lower_function(EmitCContext *ctx, Function *function) {
             locals->class_type = capture->class_type;
             locals->list_type = capture->list_type;
             locals->exception_value = capture->exception_value;
+            if (function->task_body) {
+                /* A task owns its single-use environment across setjmp/longjmp. */
+                fprintf(ctx->output, "#define %s (%s)\n", slot, source);
+                continue;
+            }
             if (capture->type == WEAK) {
                 fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot, source);
                 emit_c_lowering_track_weak(ctx, slot);
@@ -337,6 +343,9 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     if (function->task_body && returned && function->type != VOID)
         fputs("    abort();\n", ctx->output);
     fputs("}\n\n", ctx->output);
+    if (function->task_body)
+        for (Binding *capture = function->captures; capture; capture = capture->next)
+            fprintf(ctx->output, "#undef %s\n", emit_c_name("vo_v_", capture->name));
     if (exception_frame)
         exception_frame_definitions(ctx->output, function, 0);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)

@@ -1,5 +1,26 @@
 [
     {
+        "Name": "task_capture_unwind",
+        "Output": "42\noriginal updated\n99\n1\noriginal",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_stack_budget",
+        "TaskStackBudgetMiB": 2,
+        "Output": "retained result\nVO4 task stack budget exhausted\nroot cleanup\npeer cleanup",
+        "Unordered": true,
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_stack_capacity",
+        "Output": "VO4 task stack capacity exhausted\nchild cleanup\nroot cleanup",
+        "Unordered": true,
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "task_failure",
         "Output": "committed error\ncommitted error\nVO4 unobserved task exception 'Failure' at {source}:31",
         "Unordered": true,

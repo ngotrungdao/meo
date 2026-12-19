@@ -1,0 +1,18 @@
+void main() {
+    Task<string> s_completed = async { return "retained" + " result"; };
+    await s_completed;
+    Task<void> s_peer = async {
+        try {
+            yield();
+        } finally {
+            print("peer cleanup");
+        }
+    };
+    yield();
+    print(await s_completed);
+    try {
+        Task<void> s_excess = async { print("unexpected launch"); };
+    } finally {
+        print("root cleanup");
+    }
+}

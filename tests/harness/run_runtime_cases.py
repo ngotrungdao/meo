@@ -99,6 +99,8 @@ def main():
                 defines.append("-DCOLLECTION_REPLACEMENT_PROBE")
             if case.get("RuntimeValidation"):
                 defines.append("-DVO4_RUNTIME_VALIDATE")
+            if "TaskStackBudgetMiB" in case:
+                defines.append(f"-DVO4_TASK_STACK_BUDGET_MIB={case['TaskStackBudgetMiB']}")
             if case.get("EmptyBeforeCallocAfter"):
                 defines.append(f"-DEXPECT_EMPTY_BEFORE_CALLOC_AFTER={case['EmptyBeforeCallocAfter']}")
             if case.get("OnlyOwnerBeforeWeakAfter"):

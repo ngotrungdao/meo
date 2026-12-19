@@ -1,0 +1,22 @@
+void descend(int64 v_depth) {
+    if (v_depth > 0) {
+        descend(v_depth - 1);
+    }
+}
+
+void main() {
+    Task<void> s_work = async {
+        try {
+            descend(100000);
+        } catch {
+            print("unexpected catch");
+        } finally {
+            print("child cleanup");
+        }
+    };
+    try {
+        await s_work;
+    } finally {
+        print("root cleanup");
+    }
+}

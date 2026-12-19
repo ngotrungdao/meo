@@ -397,11 +397,14 @@ The unprotected fatal control still retains peer-origin allocations.
 See the [runtime scope](implementation/runtime.md#experimental-coroutine-state-groundwork)
 and [test results](implementation/platform-support.md#step-2-coroutine-state-groundwork).
 
-Step 3 implements [public tasks](design/concurrency.md#using-tasks) for
+Step 3 is complete for [public tasks](design/concurrency.md#using-tasks) in
 single-isolate executables: FIFO scheduling, strong and embedded ownership,
 weak references, captures, multiple waiters, retained results and errors,
 and cooperative cancellation. The [scheduler](implementation/runtime.md#single-isolate-task-scheduler)
-uses the step 2 boundary. Atomic blocks, migration and parallel workers
+uses the step 2 boundary, a configurable aggregate stack budget and
+function-entry capacity checks. Independent review led to fixes for mutable
+captures across unwinding and non-retryable collection results.
+Atomic blocks, migration and parallel workers
 are not part of this implementation. See [platform results](implementation/platform-support.md#step-3-single-isolate-task-programs).
 
 ## 17. Open issues and approval gates
@@ -410,7 +413,7 @@ are not part of this implementation. See [platform results](implementation/platf
 - Allocation-free iterative destruction metadata/layout; compact header feasibility.
 - Exact grammar, module resolution, file extension, generic ABI and ownership-qualified syntax, overload ranking, protected receiver/override visibility, compound computed properties and readonly embedding.
 - Object-identity collection details: identity representation and address reuse, embedded set operations, automatic expiration and iteration, reentrancy, construction sequencing, argument revalidation, and failure cleanup.
-- Further checkpoint tuning, configurable cleanup budgets, stack overflow recovery, aggregate stack limits and platform ABI/TLS migration.
+- Further checkpoint tuning, configurable cleanup budgets, recovery after actual stack guard faults and platform ABI/TLS migration.
 - Initial [stack-switching probes](implementation/platform-support.md#coroutine-platform-feasibility) expose optimizer-sensitive thread-state hazards during migration; production stack switching and migration are not yet established.
 - The unprotected alternate-stack control still exposes incomplete fatal cleanup outside the scheduler boundary. General containment, arbitrary native failures and recovery from damaged runtime state remain open.
 - Channel rendezvous reservation/status/limits, event cursor complexity, timer active cancellation/exception API.
