@@ -1,0 +1,34 @@
+class Item {}
+
+exception Failure {
+    int64 v_code;
+}
+
+extern "C" int64 vo_probe_task_id();
+extern "C" void vo_probe_suspend();
+
+void main() {
+    int64 v_id;
+    unsafe {
+        v_id = vo_probe_task_id();
+    }
+    Item w_observed;
+    try {
+        Item s_item = new Item();
+        w_observed = s_item;
+        unsafe {
+            vo_probe_suspend();
+        }
+        print(v_id);
+        print(w_observed != null);
+        throw Failure(v_id + 100);
+    } catch (Failure v_error) {
+        unsafe {
+            vo_probe_suspend();
+        }
+        print(v_error.v_code);
+    } finally {
+        print("task finally");
+    }
+    print(w_observed == null);
+}

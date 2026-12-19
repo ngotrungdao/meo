@@ -10,6 +10,505 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+### Coroutine platform feasibility
+
+The standalone [probe](../../tests/fixtures/coroutine_platform_probe.c) is
+experimental; it does not implement Vo4 concurrency or select a backend.
+It checks an independent stack, same-thread `setjmp`/`longjmp` across a
+suspension, floating-point rounding state, and a synchronized handoff to a
+second thread. It never jumps across threads. A separate child checks that a
+protected page faults. A second child recursively exhausts the actual
+alternate stack and verifies the platform's overflow fault. Neither child
+demonstrates recovery from a hardware stack overflow.
+
+On Windows x64, bundled Clang 23.1.5 and Windows fibers passed the mechanical
+checks at `-O0` and `-O2`. After migration, a fresh TLS lookup returned the
+new thread's value in both builds, but at `-O2` a read in the resumed frame
+returned the original thread's value. This demonstrates that switching fibers
+successfully is not sufficient to make optimized C frames migration-safe.
+
+On WSL Linux x86-64, Clang 21.1.8 and GCC 15.2 passed the corresponding
+`ucontext` experiments at `-O0` and `-O2`. At `-O2`, a thread-identity
+comparison in the resumed frame returned the original identity while a fresh
+call observed the new thread. The fresh TLS lookup and direct TLS read both
+returned the new value in these runs; that observation is not a portability
+guarantee. Cross-thread `ucontext` handoff is an experiment, not an endorsed
+portable contract. POSIX removed these interfaces because of portability
+issues; see the [Linux manual](https://man7.org/linux/man-pages/man3/makecontext.3.html).
+
+On Apple Silicon macOS with Apple Clang 21.0.0, the `ucontext` candidate
+compiled with Apple's "no longer supported" deprecation warnings. At `-O0`,
+the first return to the original stack left the child context's downward
+rounding mode active instead of restoring the original upward mode. The probe
+failed at that check. The replacement probe uses experimental arm64 assembly,
+not `ucontext`, and is restricted to non-arm64e Apple Silicon. It saves the
+stack pointer, frame and link registers, `x19`–`x28`, the ABI-preserved low
+64 bits of `d8`–`d15`, and FPCR/FPSR. A sentinel frame terminates the new
+stack's frame chain; reserved `x18` is not used.
+
+On the same Mac, the new candidate passed at `-O0` and `-O2`, including
+same-thread `setjmp`/`longjmp`, preserved integer and floating registers,
+rounding mode and floating-point exception flags. Separately disabling FPCR
+or FPSR restoration, or corrupting one saved integer or floating register,
+made the corresponding checks fail. A synchronized cross-thread handoff
+also ran, but this does not establish migration safety. The guarded-page
+negative control received `SIGBUS`; it is not an overflow-recovery test.
+
+The same-thread macOS candidate also passed ASan/UBSan with fiber-switch
+hooks and separate heap-use-after-free and switched-stack overflow controls.
+Apple LSan was disabled, and migration was not sanitized. The assembly is a
+feasibility probe only: arm64e pointer authentication, other Apple
+architectures, asynchronous signal/unwind behavior, thread-stack metadata,
+native calls, ThreadSanitizer, and production stack-overflow handling remain
+unverified. Do not adopt it as a production backend based on these checks.
+
+With `--compiler` or `--program`, the probe also runs the generated
+[Vo4 exception fixture](../../tests/fixtures/coroutine_runtime_exception.vo4)
+on the alternate stack. It suspends through a test native call while a strong
+object, weak reference, and nested exception frames are live, resumes on the
+same thread, throws, runs `finally`, verifies weak expiration, and checks
+runtime ownership and weak-control counters return to zero.
+
+The fixture then recursively owns objects and manually calls a test-only stack
+check before recursing. On the tested Windows x64, WSL Linux x64 and Apple
+Silicon hosts, the check triggered after more than 32 calls with between
+768 and 896 KiB remaining in the 1 MiB test stack. A test exception unwound
+the owners and ran `finally`; disabling the check in a separate process
+produced the expected stack fault. Both Linux and macOS also passed this
+same-thread fixture with ASan/UBSan; Linux enabled LSan, while macOS did not.
+The fixture's C was emitted by the Windows compiler and compiled on each
+host. This is a manually inserted test check and a catchable test exception,
+not compiler-inserted capacity checks, an approved overflow contract, an
+emergency-stack implementation, or recovery after a guard-page fault.
+
+The separate [interleaving probe](../../tests/fixtures/coroutine_interleaved_probe.c)
+runs two generated Vo4 call stacks on one OS thread. Its test-only scheduler
+swaps owner, exception-frame, pending-exception and catch-context pointers
+while the tasks share the same runtime heap. It verifies both suspended catch
+contexts, then separately verifies that one task can finish while the other
+still has a live owned object and weak reference. A pointer-tracking allocator
+checks the generated fixture's allocations return to zero; state-swap and
+missed-release controls fail as expected. Windows x64, WSL Linux x64 and
+Apple Silicon macOS passed at `-O0` and `-O2`; Linux and macOS also passed
+the ASan/UBSan lane. LSan was disabled on macOS, and Linux ASan warned that
+`ucontext` support is incomplete.
+
+The debug validator can now include a per-runtime registry of suspended owner
+stacks. The test-only scheduler registers each suspended stack and removes it
+before resumption; its validated runs passed on Windows, WSL Linux and macOS
+at `-O0` and `-O2`, and with ASan/UBSan on Linux and macOS (LSan disabled on
+macOS). Separate negative controls detect a missing suspended stack, duplicate
+owner entries and strong owners across stacks or statics, a cyclic registry,
+and an incorrect weak count. The newly verified fixture's C was emitted by a
+Linux compiler and compiled on all three hosts.
+
+This debug registry is not a production scheduler: future task lifecycle
+management must register only suspended stacks, keep their entries and stack
+memory valid, and unregister before resuming or destroying them. The probe does
+not test cancellation, non-null pending exceptions at suspension, cross-thread
+migration, concurrent registry access or all allocation sources.
+
+The Linux Clang same-thread switch also ran with ASan/UBSan and sanitizer
+fiber hooks, with separate heap and switched-stack fault controls. ASan warned
+that `makecontext`/`swapcontext` support is incomplete. Migration was not
+sanitized. These tests do not establish safe cross-thread `longjmp`, complete
+ABI/register preservation, native-call migration, stack-overflow recovery,
+or safe migration of arbitrary optimized C. In particular, a fresh TLS lookup
+alone is not a general solution. Windows sanitizer results have not been
+established; an unsupported candidate build or runtime failure is reported
+rather than counted as a pass.
+
+The [current exception runtime](../../compiler/runtime/object_runtime.h)
+uses `setjmp`/`longjmp`. C and POSIX make a `longjmp` to a context saved on
+another thread undefined; see the [Linux manual](https://man7.org/linux/man-pages/man3/longjmp.3.html#CAVEATS).
+The probes deliberately do not perform that jump. A mechanically successful
+handoff therefore cannot establish safe migration of a suspended Vo4
+exception frame; the runtime needs a separately justified design for that
+case.
+
+#### Migration and exception design investigation
+
+The issue is not limited to a source-level `try`: the
+[function lowering](../../compiler/src/codegen/c/emit_c_functions.c) emits a
+`setjmp` exception frame for each generated function. `try`, `catch` and
+some `finally` paths add further frames, and the C export wrapper has its
+own exception and fatal boundaries. Consequently, simply avoiding migration
+inside an explicit `try` would not solve the general problem. POSIX specifies
+that a `longjmp` using an environment initialized in another thread is
+undefined; it also requires the function containing `setjmp` to remain
+active ([POSIX longjmp](https://pubs.opengroup.org/onlinepubs/9799919799/functions/longjmp.html)).
+
+Candidate approaches, none selected or established:
+
+- **Explicit generated exception propagation.** Internal Vo4 calls could
+  return an exception status and propagate it through generated cleanup and
+  handler paths, instead of jumping to older C frames. This can preserve
+  ordinary stackful calls and need not introduce async function coloring.
+  It would require changes across direct and indirect calls, runtime helpers,
+  owned and managed returns, nested catches, rethrows, `finally`, statics,
+  and C export/fatal boundaries. Existing C-facing signatures would need
+  suitable adapters. Exactly-once cleanup and secondary exceptions remain
+  essential; this does not by itself make migrated C stacks or TLS safe.
+- **A platform-specific exception transfer primitive.** Replacing `jmp_buf`
+  with a custom, compiler-supported mechanism could retain nonlocal
+  propagation, but must establish valid optimizer semantics as well as ABI,
+  saved-register, unwind, sanitizer, security and platform behavior. A
+  register-switch assembly routine alone is not evidence that these
+  requirements are satisfied.
+- **Return to the frame's original worker before jumping.** This avoids
+  deliberately jumping from a different thread, but would need worker
+  lifetime and synchronized handoff guarantees for every active frame, and
+  still needs a supported contract for suspended C stacks and thread state.
+  Its effect on scheduling and resource use is not yet evaluated; it is not
+  a demonstrated portable solution.
+
+Windows documents synchronized switching to a fiber created on another
+thread, but also says fiber operations run in the scheduling thread's
+context and access that thread's TLS
+([Microsoft fibers](https://learn.microsoft.com/en-us/windows/win32/procthread/fibers)).
+[Boost.Context](https://www.boost.org/doc/libs/1_85_0/libs/context/doc/html/context/overview.html)
+describes migrating a continuation, but that is not a guarantee for Vo4's
+`setjmp` frames, native calls, or the optimizer-sensitive observations above.
+Its documented exception restrictions also need independent assessment; it
+is not an adopted backend.
+
+A [test-only propagation prototype](../../tests/fixtures/coroutine_propagation_probe.c)
+manually models status returns through nested C calls using the emitted Vo4
+ownership, weak-reference and exception-record runtime. It does not execute
+`setjmp` or `longjmp` on its prototype paths. Rethrow, a secondary exception
+in `finally`, weak expiration and managed return output were compared with
+four existing generated Vo4 fixtures on Windows and Linux, including their
+allocation-failure sweeps. The existing managed-return fixture uses a static
+literal and exercised zero allocation failures.
+
+The prototype also checks cleanup of allocated managed and owned returns on
+success and on an exception from the modeled `finally`. Its pointer ledger
+checks each run for leaks and rejects unknown frees; a deliberately skipped
+cleanup verifies the ledger. All seven prototype cases passed at `-O0` and
+`-O2` on Windows, WSL Linux and Apple Silicon macOS. Each case also passed
+one-at-a-time allocation-failure sweeps: respectively 2, 4, 4, 1, 3, 2 and
+4 failures. Linux and macOS passed the same success and failure cases with
+ASan/UBSan; Linux enabled LSan, macOS did not. The Mac run used C emitted
+by the Windows compiler; the current Linux compiler was rebuilt and used for
+the Linux reference and prototype runs.
+
+The [alternate-stack variant](../../tests/fixtures/coroutine_propagation_stacks.h)
+uses the same hand-written propagation helpers with the interleaving probe's
+test scheduler. Two tasks suspend inside nested calls and again with separate
+exception records live in their modeled catches. Both then rethrow, run
+modeled `finally` cleanup, expire weak references and release their tracked
+allocations. A second schedule finishes one task while the other remains
+suspended. Windows, WSL Linux and Apple Silicon macOS passed both schedules at
+`-O0` and `-O2`; Linux and macOS also passed ASan/UBSan, with LSan disabled on
+macOS and the usual Linux `ucontext` warning. The C runtime for these tests
+was emitted by the current Linux compiler and compiled on all three hosts.
+
+An allocation-failure control exposes an unresolved cleanup gap: if the
+second task's object allocation fails while the first task is suspended, the
+current fatal-exit path cleans only the active owner stack. The first task's
+object and weak block remain in the allocation ledger when the process exits.
+This intentionally failing control was observed on all three hosts; process
+termination reclaims OS memory, but it does not demonstrate deterministic
+cleanup or `finally` execution for suspended tasks. Production task lifecycle
+and fatal cleanup must address this before concurrency is enabled.
+
+An opt-in test-only variant explores coordinated cleanup instead. Its
+hand-written propagation paths use checked object, weak-control and exception
+allocations that return a fatal status rather than calling the existing fatal
+exit path. After a failure, the test scheduler resumes the suspended task to
+unwind its modeled scopes. It checks per-task owner destruction and weak
+expiration, pending exception release, and exactly-once inner and outer
+modeled `finally` actions. It also checks that a suspended catch does not
+resume normal handling. Injected failures cover object and weak allocation
+while the other task is suspended, and exception-record and payload
+allocation with either task suspended, including a suspended catch.
+
+These six failure points passed at `-O0` and `-O2` on Windows, WSL Linux and
+Apple Silicon macOS; Linux and macOS also passed ASan/UBSan, with LSan
+disabled on macOS and the Linux `ucontext` warning. The test rejects further
+allocation attempts made through its instrumented allocator after fatal
+cleanup starts. Negative controls deliberately skip a modeled finalizer,
+attempt a cleanup allocation, or lose a pending exception; all are detected.
+This checks only the test's tracked allocation paths, not all libc,
+operating-system or sanitizer activity.
+
+Another opt-in variant models two independent cleanup actions per task: one
+allocates and releases an object, and the other constructs and drops a
+secondary exception. The model preserves the primary exception record, payload
+and code, releases partially constructed secondary records, and proceeds to
+the other action if one fails. Recovered allocation and persistent failure
+were tested after fatal failures at three scheduling points; each of the six
+cleanup allocations was also failed individually while a catch was suspended.
+These cases passed at `-O0` and `-O2` on Windows, WSL Linux and Apple Silicon
+macOS, and with ASan/UBSan on Linux and macOS (with the same sanitizer caveats
+above). A deliberately leaked finalizer object was detected by the ledger.
+
+These are hand-written modeled actions, not arbitrary Vo4 `finally` code or
+an approved rule for handling a secondary exception or continued failure.
+Persistent out-of-memory conditions cannot guarantee successful allocation;
+native calls and other failure modes are not covered. The variant does not
+change `vo_cleanup_and_exit`, generated allocation paths or the language's
+out-of-memory behavior. The original fatal-exit leak diagnostic still
+reproduces: this experiment does **not** close the production cleanup gap.
+
+#### Generated-code integration assessment
+
+The current compiler was used to emit the existing nested-finally, rethrow,
+secondary-exception and managed-return fixtures. Inspection of their generated
+C and the corresponding emitters shows that the model is not a drop-in
+replacement:
+
+- Every generated function installs a `setjmp` frame. Each `try` and `catch`
+  adds a frame and an owner boundary; a throw cleans to the selected boundary
+  before jumping. A rethrow transfers the caught record out of its tracked
+  owner before forwarding it. An explicit-status design would need to retain
+  that ownership and boundary ordering across calls, nested handlers and
+  rethrows, rather than only adding a status to the scheduler.
+- While forwarding a primary exception, generated `finally` code tracks that
+  record, runs the body under another exception frame, reports and drops a
+  secondary exception, then restores the primary. On a return, managed or
+  native-resource results also need their existing cleanup if `finally`
+  throws. Normal completion, `break` and `continue` have their own unwind
+  paths. These ordinary-exception behaviors are distinct from any proposed
+  policy for an additional failure during fatal cleanup.
+- Generated exception constructors allocate both a record and a payload,
+  release either partial allocation and any managed exception value on
+  failure, then invoke fatal cleanup. Other runtime helpers and emitted checks
+  also invoke fatal cleanup directly. Today that path releases active owners
+  and statics and exits, or jumps to the library fatal boundary; it does not
+  traverse generated `finally` bodies or resume suspended tasks. Changing
+  only object allocation or exception construction would therefore leave
+  other fatal paths outside the modeled protocol.
+- Status propagation would also have to cover calls made by generated
+  expressions, constructors, virtual and callable dispatch, built-ins and
+  static initializers. Return values, ownership transfers and C export
+  adapters would require compatible success, exception and fatal paths.
+  Native calls and release functions introduce additional boundaries; a
+  scheduler cannot assume a task blocked in native code will promptly resume
+  to unwind.
+
+On WSL Linux the emitted nested-finally fixture produced `inner finally`,
+`15`, `outer finally` at `-O0` and `-O2`. The existing comparison harness
+also passed its generated rethrow, secondary-exception, cleanup and
+managed-return references and allocation-failure sweeps, plus the hand-written
+model and its ASan/UBSan sweeps. These checks do not compare a generated
+coordinated-fatal implementation: none exists. In particular, they do not
+establish behavior for a fatal failure in arbitrary generated `finally` code,
+a partially initialized static, native code or a library export.
+
+The [generated-code adapter fixture](../../tests/fixtures/coroutine_generated_cleanup.vo4)
+explicitly checks a test helper's status and returns through nested generated
+`try`/`finally` paths. Its helper constructs and drops a separate modeled
+exception record and payload; failures are injected individually at both
+allocations before the primary exception and while it is saved during
+`finally`. Another case rejects every allocation attempted by that helper.
+This is not a global persistent-OOM simulation: other runtime allocations
+remain enabled. The harness checks the generated primary record and payload
+identity, exactly-once finalizer and catch events, and its tracked allocations.
+It also exercises an actual secondary Vo4 exception and an allocated managed
+return whose `finally` throws. Leak and skipped-finalizer negative controls
+are detected.
+
+The adapter passes at `-O0` and `-O2` on Windows, WSL Linux and Apple Silicon
+macOS; Linux and macOS also pass ASan/UBSan, with LSan disabled on macOS.
+When the modeled status fails inside `finally`, the generated catch is still
+entered: the fixture explicitly guards its ordinary catch action and returns
+the status afterward. This is an experimental choice, not a fatal-handling
+policy. The helper's partial allocation failures do not alter the generated exception
+constructor. A separate control fails its first allocation: the existing
+fatal exit runs, both generated finalizers are skipped, and this single-task
+probe's allocation ledger is empty at exit. That diagnostic was observed at
+`-O0` and `-O2` on all three hosts; it does not demonstrate suspended-task
+cleanup. The adapter fixture does not resume another task.
+
+The [two-task generated fixture](../../tests/fixtures/coroutine_generated_tasks.vo4)
+combines manually checked statuses with the test-only alternate-stack
+scheduler. Each task holds an object, weak reference and allocated managed
+return. One task suspends inside a generated catch while the other encounters
+a modeled failure constructing a helper-owned exception record or payload.
+The scheduler resumes the suspended task; the fixture explicitly checks the
+shared test status and returns through generated `finally` paths. The test
+checks the caught record and payload across suspension, each finalizer and
+result exactly once, suspended-root registration and the allocation ledger.
+The success path and both modeled failures passed at `-O0` and `-O2` on
+Windows, WSL Linux and Apple Silicon macOS, and with ASan/UBSan on Linux and
+macOS (with the sanitizer caveats above). Deliberate partial-record leaks and
+skipped finalizers were detected.
+
+A separate control fails the actual generated exception constructor while
+the other task is suspended in its catch. The current fatal-exit path still
+leaves tracked allocations from the suspended task at process exit on all
+three hosts. The checked-helper failures are simulated locally and do not
+change actual allocation-failure behavior; the scheduler and shared status
+are test-only. This is not a production cleanup fix.
+
+An additional [fixture-specific source transformation](../../tests/harness/coroutine_auto_fixture.py)
+inserts explicit status checks into a small
+[Vo4 test program](../../tests/fixtures/coroutine_auto_tasks.vo4) before it is
+compiled normally. It recognizes only the exact marked calls and cleanup
+return in that fixture; it is not a general compiler lowering. The test
+propagates a modeled failure across nested calls and generated `finally`
+blocks with a peer suspended in a catch. Its allocation ledger and event
+checks cover owned objects, weak references, an allocated managed return,
+and two `NativeResource` handles released once each. It injects record and
+payload failures in the body, in cleanup after a catch, and in cleanup while
+a primary exception is pending. It also exercises a
+secondary Vo4 exception while a primary is pending and an explicitly caught
+secondary exception during modeled fatal cleanup.
+
+The success case and six injected-failure cases, with and without secondary
+exceptions, passed at `-O0` and `-O2` on Windows, WSL Linux and Apple Silicon
+macOS. Linux and macOS also passed ASan/UBSan, with the sanitizer caveats
+above. Negative controls detect omitted status transformation, skipped
+finalization, a partially constructed record leak, and missing native release
+accounting or cleanup. Actual generated exception-allocation failure still
+takes the existing fatal-exit path and leaves suspended allocations behind.
+The cleanup-time exception case explicitly catches its secondary exception,
+and its allocations are allowed to succeed; it does not define behavior for
+arbitrary failing `finally` code or sustained global OOM.
+
+The [blocked-release probe](../../tests/harness/run_coroutine_blocked_release_probe.py)
+uses a worker thread and a test-only stack record around the current runtime's
+list-clear path. It blocks the first of two `NativeResource` releases and
+observes both detached objects, invalidated weak references, the disarmed
+first handle, and the still-pending second release. After unblocking, it
+checks one release attempt per dummy handle and zero live runtime objects or
+weak controls. Missing-detached-object and early-retirement negative controls
+are detected. Windows x64, WSL Linux x64 and Apple Silicon macOS passed at
+`-O0` and `-O2`. WSL passed ASan/UBSan with leak detection; macOS passed
+ASan/UBSan with leak detection disabled. Both passed ThreadSanitizer, and a
+test-only relaxed-atomic negative control produced the expected data-race
+report on both. The macOS run used C previously emitted by the Windows
+compiler, not a macOS compiler build. It ran from an isolated snapshot and
+the probe inputs were removed afterward.
+
+A second case directly invokes the current application
+`vo_cleanup_and_exit` with two owned native resources. While the first release
+is blocked, it observes the disarmed resource and the still-owned second
+resource; after unblocking, an exit handler verifies both release attempts,
+static cleanup and zero live runtime objects or weak controls before the
+expected fatal exit. It passed the same Windows, WSL and macOS optimization
+and negative-control lanes, as well as WSL and macOS ASan/UBSan and
+ThreadSanitizer. This calls the fatal helper directly; it does not inject a
+generated fatal failure or exercise a library fatal boundary.
+
+A third case runs a [generated Vo4 fixture](../../tests/fixtures/coroutine_blocked_release_generated.vo4)
+whose out-of-bounds `NativeView` access triggers the actual runtime fatal path.
+While its generated cleanup is blocked in native release, the observer checks
+the first resource is disarmed and the second remains owned; after release,
+the fatal-exit handler checks both release attempts and zero live runtime
+objects or weak controls. Another generated path injects a single `calloc`
+failure in the runtime's actual object allocation after both native resources
+are acquired, and checks that the injection occurred before release blocked.
+The harness inserts a fixture-only type-observation hook into temporary
+emitted C; the allocator shim verifies `vo_allocate_object`, the
+`BlockedProbeObject` type and allocation size before failing. A wrong-target
+negative control is detected for both application and library cases.
+Windows, WSL and macOS passed both paths at `-O0` and `-O2`, including both
+missing-record controls; WSL and macOS also passed ASan/UBSan and
+ThreadSanitizer.
+This is a targeted allocation failure, not sustained global OOM, suspended
+tasks or generated `finally` execution.
+
+A fourth case compiles the emitted code with `VO4_LIBRARY_RUNTIME` into a
+[test executable](../../tests/fixtures/coroutine_blocked_library_probe.c)
+and invokes its generated C export. While native release is blocked, the
+affected context returns `VO4_BUSY` and a separate context can run an
+unrelated export. Once release returns, the fatal export reports `VO4_FATAL`
+without changing its output; the affected context rejects reuse, the other
+context remains usable, both release attempts complete, and both contexts
+can be destroyed. Both the generated bounds failure and the injected object
+allocation failure were exercised. Windows, WSL and macOS passed at `-O0`
+and `-O2`, including both missing-record controls; WSL and macOS also passed
+ASan/UBSan and ThreadSanitizer.
+This tests the generated wrapper and runtime boundary in one executable,
+not shared-library packaging, suspended tasks or general concurrent access.
+
+A separate [retirement probe](../../tests/fixtures/coroutine_retirement_probe.c)
+holds a manually arranged reader lease on a two-resource record across the
+return from the first blocked release. A fixture-only hook immediately before
+that resource's debug unregistration and free waits for the lease to end.
+While the hook waits, the reader checks the record and both objects; after it
+finishes, cleanup releases both resources and leaves no live runtime
+allocations. An unguarded negative control confirms reclamation completes
+while the lease is held without dereferencing reclaimed memory. Windows, WSL
+and macOS passed at `-O0` and `-O2`; WSL and macOS also passed ASan/UBSan
+and ThreadSanitizer.
+
+Two later cases use a test-only publication lock and reader count to force
+actual lock contention in both orders. If acquisition wins, retirement
+withdraws the record and confirms it observed an active lease before the
+reader inspects both objects; if retirement wins, the waiting reader finds no
+record. A separate test-only safety guard prevents freeing before the reader
+finishes and reports attempts to bypass an active lease. A broken-wait
+negative control exercises that same acquisition path without dereferencing
+freed memory; a separate late-registration control detects registration after
+withdrawal. Windows, WSL and macOS passed these cases at `-O0` and `-O2`;
+WSL and macOS also passed ASan/UBSan and ThreadSanitizer, including the
+broken-wait control.
+
+The two-reader case has two threads acquire leases before retirement. The
+worker observes two readers, then one after the second reader finishes; the
+last reader checks the protected objects before releasing its lease. A
+negative control stops waiting at one reader and is caught by the independent
+safety guard. Windows, WSL and macOS passed at `-O0` and `-O2`; WSL and
+macOS also passed ASan/UBSan and ThreadSanitizer, including the negative
+control. These controlled list-clear interleavings do not cover fatal cleanup,
+arbitrary reader counts or a production publication and reclamation protocol.
+
+The fixed two-object record is manually populated before clearing the list;
+the fatal and library cases likewise populate it manually before failure.
+None is production tracking or covers map clearing, nested reclamation or
+arbitrary native handles. The earlier early-retirement control clears
+publication before the native call; the separate retirement probe covers
+held-reader and acquisition races. The observer does not resume a coroutine
+or mutate the runtime while release is blocked. ThreadSanitizer covers only
+this probe's synchronization. These checks do not establish safe task
+resumption, cross-thread runtime access, general allocation-free cleanup or
+native resource reclamation.
+
+The earlier propagation paths are hand-written C, not compiler lowering or a
+full language implementation. The generated fixtures still use the existing
+`setjmp`/`longjmp` machinery; their status checks are either written in Vo4
+or inserted by the fixture-specific transformation, not by the compiler.
+These experiments do not establish full
+runtime-helper coverage, migration safety, cancellation, native callback
+behavior, production out-of-memory semantics or stack-overflow recovery. No
+production exception redesign or migration restriction is approved here.
+A [candidate coordinated-fatal design](../design/functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved)
+records the remaining production decisions.
+
+Run the probe with a host Clang (the Windows command expects the existing
+Clang/MinGW bundle); on Linux, `--cc gcc` also works. The blocked-release
+probe's `--program` must be C freshly generated from its corresponding Vo4
+fixture and header:
+
+```powershell
+python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe
+python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe --propagation
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe --generated-tasks
+python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe --auto-tasks
+python -B tests\harness\run_coroutine_propagation_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
+python -B tests\harness\run_coroutine_generated_cleanup_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
+python -B tests\harness\run_coroutine_blocked_release_probe.py --cc dist\llvm\bin\clang.exe --program C:\path\to\fresh-generated.c
+```
+
+```sh
+python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --sanitizers
+python3 -B tests/harness/run_coroutine_platform_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --propagation --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --generated-tasks --sanitizers
+python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --auto-tasks --sanitizers
+python3 -B tests/harness/run_coroutine_propagation_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
+python3 -B tests/harness/run_coroutine_generated_cleanup_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
+python3 -B tests/harness/run_coroutine_blocked_release_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers --thread-sanitizer
+```
+
+The sanitizer option enables LSan on Linux and disables it on macOS.
+
 ### Reentrant weak invalidation cleanup
 
 Focused runtime-validation and allocation-probe runs for the
@@ -222,6 +721,16 @@ and owned outputs; the transfer fixture's separate ASan probes cover
 selected single-transfer immediate-free cases, not its whole matrix.
 The ordinary fixture runs include allocation-failure sweeps and the
 multi-transfer cases listed above.
+
+A later review found the combined fixture expected a fatal result for the
+library wrapper's pre-body allocation failure. It now checks that this
+specific failure returns `VO4_FAILED`, leaves the result unchanged and the
+context usable, while later fatal failures still poison the context. Two
+providers now populate their ineligible output slots before freeing the
+referenced object, avoiding a read of an indeterminate pointer after free.
+Both updated fixtures passed on Windows using the existing `dist` compiler
+and on WSL with Clang; the WSL combined run included its selected ASan cases.
+The combined library probe builds its generator from the current source.
 
 The user reported a fresh Apple Silicon macOS compiler build and a passing
 `native_transfer_tests.py` run, including its combined transfer-and-owned-output

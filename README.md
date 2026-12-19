@@ -155,14 +155,12 @@ The allocation-probe tests track live allocation blocks and requested bytes, rej
 
 ## VS Code Copilot agents
 
-This repository provides Planner, Coder, and Tester custom agents. In a new
-VS Code chat, select the Copilot harness and **Planner**, then describe the
-task. Planner coordinates Coder and Tester until implementation checks are
-complete, then asks Tester to review and update the docs as needed and verify
-the final result. Code fixes restart implementation testing and the final
-documentation review. Review the resulting changes and test results. Tool
-availability and approval prompts depend on your VS Code and Copilot settings;
-delegation and uninterrupted execution are not guaranteed.
+This repository provides Planner and Coder custom agents. In a new VS Code
+chat, select the Copilot harness and **Planner**, then describe the task.
+Planner delegates implementation and testing to Coder, reviews the result, and
+updates documentation when needed. Review the resulting changes and test
+results. Tool availability and approval prompts depend on your VS Code and
+Copilot settings; delegation and uninterrupted execution are not guaranteed.
 See the [VS Code custom agents guide](https://code.visualstudio.com/docs/agent-customization/custom-agents).
 
 ## Build on Windows

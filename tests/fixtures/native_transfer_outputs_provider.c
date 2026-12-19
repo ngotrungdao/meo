@@ -130,8 +130,8 @@ struct Combo *combo_pair_always(struct Combo *a, struct Combo *b,
 int combo_mixed(struct Combo *input, struct Combo **out, int result) {
     ++combo_calls; combo_event('T');
     if (result) {
+        *out = input; /* The zero-only output becomes stale and is ineligible. */
         combo_free(input, 1);
-        *out = input; /* Deliberately stale: the zero-only output is ineligible. */
     } else {
         *out = combo_open(0);
     }

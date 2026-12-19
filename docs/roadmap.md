@@ -358,6 +358,9 @@ Continue to validate each feature with focused tests before expanding the langua
 - Exact grammar, module resolution, file extension, generic ABI and ownership-qualified syntax, overload ranking, protected receiver/override visibility, compound computed properties and readonly embedding.
 - Object-identity collection details: identity representation and address reuse, embedded set operations, automatic expiration and iteration, reentrancy, construction sequencing, argument revalidation, and failure cleanup.
 - Exact finally ordering, cancellation checkpoints/budgets, bare async behavior, task/isolate result API spelling, stack overflow recovery and platform ABI/TLS migration.
+- Initial [stack-switching probes](implementation/platform-support.md#coroutine-platform-feasibility) expose optimizer-sensitive thread-state hazards during migration; production stack switching and migration are not yet established.
+- Suspended-task owner and exception state need scheduler integration. The debug validator can census registered suspended owner stacks, but registration and lifetime management are exercised only by the interleaving probe.
+- Test-only alternate-stack probes expose incomplete fatal cleanup: actual allocation failure in one generated task leaves another suspended task's allocations unreleased at process exit. An opt-in coordinated-unwind model and fixture-specific automatic status transformation pass limited finalizer and resource tests, but production integration and arbitrary `finally` behavior remain open.
 - Channel rendezvous reservation/status/limits, event cursor complexity, timer active cancellation/exception API.
 - Native indefinite calls, callback and release contracts, safe buffer access without new syntax, platform-specific ABI details.
 - Benchmarking and implementation verification remain outstanding. Any new language mechanism or syntax must be approved before adoption. Earlier speculative syntax is not automatic approval.

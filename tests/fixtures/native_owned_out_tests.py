@@ -155,8 +155,8 @@ void *out_cond_pointer(struct Record **null_out, struct Record **nonnull_out, in
 }
 int out_cond_freed(struct Record **out) {
     struct Record *released = open_record(1);
-    native_close(released);
     *out = released;
+    native_close(released);
     return 0;
 }
 int out_cond_invalid(struct Record **out) {

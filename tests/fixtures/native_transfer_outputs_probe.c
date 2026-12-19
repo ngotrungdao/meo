@@ -36,6 +36,20 @@ static void checked_free(void *p) {
 #undef calloc
 #undef free
 
+static int check_call_result(VoLibraryContext *ctx, int failure, int status,
+                             int64_t result, int64_t sentinel) {
+    if (failure == 1)
+        return attempts == 1 && !combo_opens && !combo_calls &&
+               status == VO4_LIBRARY_FAILED && result == 12345678 &&
+               vo4_p5_pilot_value(ctx, &sentinel) == VO4_LIBRARY_OK && sentinel == 7;
+    if (status == VO4_LIBRARY_OK)
+        return result == 42 &&
+               vo4_p5_pilot_value(ctx, &sentinel) == VO4_LIBRARY_OK && sentinel == 7;
+    return status == VO4_LIBRARY_FATAL && result == 12345678 &&
+           vo4_p5_pilot_value(ctx, &sentinel) == VO4_LIBRARY_FAILED &&
+           sentinel == 987654;
+}
+
 int main(void) {
     for (int neq = 0; neq < 2; ++neq)
         for (int scenario = 0; scenario < 3; ++scenario) {
@@ -58,12 +72,7 @@ int main(void) {
 #ifndef COMBO_REAL_ALLOC
                 if (reached && mode != 0 && combo_reuses != 1) return 44;
 #endif
-                if (status == VO4_LIBRARY_OK) {
-                    if (result != 42 || vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_OK ||
-                        sentinel != 7) return 45;
-                } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                           vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_FAILED ||
-                           sentinel != 987654) return 46;
+                if (!check_call_result(ctx, failure, status, result, sentinel)) return 46;
                 if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 47;
                 if (failure && reached) { completed = 1; break; }
             }
@@ -88,12 +97,7 @@ int main(void) {
 #ifndef COMBO_REAL_ALLOC
             if (reached && combo_reuses != 1) return 34;
 #endif
-            if (status == VO4_LIBRARY_OK) {
-                if (result != 42 || vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_OK ||
-                    sentinel != 7) return 35;
-            } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                       vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_FAILED ||
-                       sentinel != 987654) return 36;
+            if (!check_call_result(ctx, failure, status, result, sentinel)) return 36;
             if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 37;
             if (failure && reached) { completed = 1; break; }
         }
@@ -118,12 +122,7 @@ int main(void) {
 #ifndef COMBO_REAL_ALLOC
             if (reached && combo_reuses != 1) return 24;
 #endif
-            if (status == VO4_LIBRARY_OK) {
-                if (result != 42 || vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_OK ||
-                    sentinel != 7) return 25;
-            } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                       vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_FAILED ||
-                       sentinel != 987654) return 26;
+            if (!check_call_result(ctx, failure, status, result, sentinel)) return 26;
             if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 27;
             if (failure && reached) { completed = 1; break; }
         }
@@ -148,12 +147,7 @@ int main(void) {
 #ifndef COMBO_REAL_ALLOC
             if (reached && mode == 1 && combo_reuses != 1) return 14;
 #endif
-            if (status == VO4_LIBRARY_OK) {
-                if (result != 42 ||
-                    vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_OK || sentinel != 7) return 15;
-            } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                       vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_FAILED ||
-                       sentinel != 987654) return 16;
+            if (!check_call_result(ctx, failure, status, result, sentinel)) return 16;
             if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 17;
             if (failure && reached) { completed = 1; break; }
         }
@@ -199,13 +193,7 @@ int main(void) {
 #ifndef COMBO_REAL_ALLOC
                 if (reached && taken && combo_reuses != 1) return 5;
 #endif
-                if (status == VO4_LIBRARY_OK) {
-                    if (result != 42 ||
-                        vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_OK ||
-                        sentinel != 7) return 6;
-                } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                           vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_FAILED ||
-                           sentinel != 987654) return 7;
+                if (!check_call_result(ctx, failure, status, result, sentinel)) return 7;
                 if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 8;
                 if (failure && reached) { completed = 1; break; }
             }
@@ -227,12 +215,7 @@ int main(void) {
             for (int i = 0; i < 16; ++i) if (combo_live[i]) return 52;
             if (reached && (combo_calls != 1 || combo_c_frees != mode ||
                 status != VO4_LIBRARY_OK)) return 53;
-            if (status == VO4_LIBRARY_OK) {
-                if (result != 42 || vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_OK ||
-                    sentinel != 7) return 54;
-            } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                       vo4_p5_pilot_value(ctx, &sentinel) != VO4_LIBRARY_FAILED ||
-                       sentinel != 987654) return 55;
+            if (!check_call_result(ctx, failure, status, result, sentinel)) return 55;
             if (vo4_p5_pilot_context_destroy(ctx) != VO4_LIBRARY_OK || runtime_live) return 56;
             if (failure && reached) { completed = 1; break; }
         }

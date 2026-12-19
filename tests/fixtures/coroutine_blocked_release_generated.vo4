@@ -1,0 +1,49 @@
+extern "C" NativePtr vo_block_open(c_int v_index);
+extern "C" c_int vo_block_release(c_release_if_nonzero NativePtr v_handle);
+extern "C" void vo_block_before_failure();
+extern "C" void vo_block_before_allocation();
+extern "C" int64 vo_block_mode();
+
+class BlockedProbeObject {}
+
+int64 vo_block_failure() {
+    unsafe {
+        NativeResource s_pending = new NativeResource(vo_block_open(1), vo_block_release);
+        NativeResource s_blocked = new NativeResource(vo_block_open(0), vo_block_release);
+        NativeView s_view = new NativeView(s_pending, 0, 1);
+        vo_block_before_failure();
+        return s_view[1];
+    }
+}
+
+int64 vo_block_allocation_failure() {
+    unsafe {
+        NativeResource s_pending = new NativeResource(vo_block_open(1), vo_block_release);
+        NativeResource s_blocked = new NativeResource(vo_block_open(0), vo_block_release);
+        vo_block_before_allocation();
+        BlockedProbeObject s_object = new BlockedProbeObject();
+        return 0;
+    }
+}
+
+export "C" int64 vo_block_fatal() {
+    return vo_block_failure();
+}
+
+export "C" int64 vo_block_allocation() {
+    return vo_block_allocation_failure();
+}
+
+export "C" int64 vo_block_ping() {
+    return 73;
+}
+
+void main() {
+    unsafe {
+        if (vo_block_mode() != 0) {
+            print(vo_block_allocation_failure());
+        } else {
+            print(vo_block_failure());
+        }
+    }
+}

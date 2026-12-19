@@ -1,0 +1,76 @@
+class Item {}
+
+exception Failure {
+    int64 v_code;
+}
+
+extern "C" int64 vo_probe_task_id();
+extern "C" void vo_probe_suspend();
+extern "C" int64 vo_probe_task_check(int64 v_stage);
+extern "C" void vo_probe_task_event(int64 v_event);
+extern "C" void vo_probe_task_result(int64 v_status);
+extern "C" void vo_probe_save_catch();
+
+string task_message() {
+    try {
+        return "task" + " data";
+    } finally {
+        unsafe {
+            vo_probe_task_event(3);
+        }
+    }
+}
+
+void main() {
+    int64 v_id;
+    int64 v_status = 0;
+    unsafe {
+        v_id = vo_probe_task_id();
+    }
+    try {
+        Item s_item = new Item();
+        Item w_item = s_item;
+        string v_message = task_message();
+        try {
+            unsafe {
+                vo_probe_suspend();
+                v_status = vo_probe_task_check(0);
+            }
+            if (v_status != 0) {
+                unsafe {
+                    vo_probe_task_result(v_status);
+                }
+                return;
+            }
+            throw Failure(v_id + 100);
+        } catch (Failure v_error) {
+            unsafe {
+                vo_probe_save_catch();
+                vo_probe_suspend();
+                v_status = vo_probe_task_check(1);
+            }
+            if (v_status != 0) {
+                unsafe {
+                    vo_probe_task_result(v_status);
+                }
+                return;
+            }
+            if (w_item != null && v_message == "task data" && v_error.v_code == v_id + 100) {
+                unsafe {
+                    vo_probe_task_event(4);
+                }
+            }
+        } finally {
+            unsafe {
+                vo_probe_task_event(1);
+            }
+        }
+    } finally {
+        unsafe {
+            vo_probe_task_event(2);
+        }
+    }
+    unsafe {
+        vo_probe_task_result(0);
+    }
+}
