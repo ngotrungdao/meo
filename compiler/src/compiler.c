@@ -113,6 +113,7 @@ static int generate_project(const Vo4Source *sources, size_t count, FILE *destin
     structs = NULL;
     struct_layouts = NULL;
     map_types = NULL;
+    reset_nested_lists();
     vo4_disabled_features = disabled_features;
     entry_module = NULL;
     compiler_reset_modules(resolve, context);

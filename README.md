@@ -6,12 +6,15 @@ VO4 is an experimental programming language. The compiler is written in C and tr
 
 The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, and a subset of generics. Examples under `examples/` and tests under `tests/` show the implemented surface.
 
+Lists, maps and sets can own nested collections. Use `embed` at each owning level, as in `Map<string, embed Set<int32>>` or `List<embed List<int32>>`. `List<List<int32>>` is rejected. See [nested collection ownership](docs/design/collections.md#nested-collection-ownership).
+
 The implementation is a subset of the broader design. Custom exceptions, typed and universal catches, rethrow, cleanup during exception propagation, and `finally` are implemented. Invalid checked object casts raise `InvalidCastException`; invalid checked numeric and string conversions raise `ConversionError`; invalid checked enum or flags conversion raises `EnumConversionError`; bounded filesystem reads and writes raise `FileError`; CLI line input raises `ConsoleError` for I/O and UTF-8 errors; and owned native-string conversion raises `NativeStringError`. Other built-in runtime faults and out-of-memory conditions are not catchable. Native FFI is partially implemented on experimental Windows, Linux, and Apple Silicon macOS paths, using each host's Clang toolchain and compatible providers. Native calls remain an explicit unsafe boundary. `NativeResource` transfer parameters support binding-declared boolean, integer, pointer-nullness, or unconditional result policies, including multiple owners in one call. This is not general ownership transfer; the binding author must guarantee the native contract. See the [transfer syntax and native ownership contract](docs/design/syntax.md#conditional-native-ownership-transfer-pilot) and [focused platform evidence](docs/implementation/platform-support.md#conditional-native-ownership-transfer-pilot). Coroutines and tasks, isolates and channels, callbacks, and async I/O remain future work. Switch patterns support constants, null, runtime class types, and nested struct destructuring. See the [implementation roadmap](docs/roadmap.md#16-implementation-roadmap), [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone), and [platform scope](docs/implementation/platform-support.md).
 
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
 Standalone C libraries currently use experimental ABI v2
-(`0x00020001`, or `0x00020002` with string arrays), including additive owned typed array outputs. The intended
+(`0x00020001`, `0x00020002` with string arrays, or `0x00020003` with
+nested int32 row exports), including additive owned typed array outputs. The intended
 compiler/runtime ABI contract preserves existing ABI behavior within a major
 version; it does not freeze application-specific
 export names, signatures, or behavior. A frozen C/C++ client baseline has
@@ -63,12 +66,14 @@ and [pointer-to-pointer parameters](docs/design/syntax.md#native-opaque-pointer-
 
 Standalone-library exports also support `c_array_out List<T>` for typed
 primitive and unmanaged-struct outputs, plus `List<string>` input and owned
-string-array output. Successful output descriptors must be released exactly
+string-array output, and `List<embed List<int32>>` borrowed input and owned
+output. Successful output descriptors must be released exactly
 once with the matching function from the same loaded library and live context;
 they are not direct collection returns. The implementation does not support
-mutable string-array copyback, recursive dynamic collections such as
-`List<List<int32>>`, general collection handles, or ownership-bearing struct
-results. The string-array form requires ABI `0x00020002`; see the
+mutable string-array or nested-list copyback, other recursive dynamic
+collection forms, general collection handles, or ownership-bearing struct
+results. The string-array form requires ABI `0x00020002` and nested int32
+rows require `0x00020003`; see the
 [export contract](docs/design/syntax.md#c-library-exports) and
 [focused platform evidence](docs/implementation/platform-support.md#exported-vo4-struct-values).
 

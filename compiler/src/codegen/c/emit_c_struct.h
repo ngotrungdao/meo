@@ -4,6 +4,7 @@
 #include "compiler_internal.h"
 
 void emit_c_struct(FILE *output, StructType *structure);
+void emit_c_struct_collection_copies(FILE *output);
 void emit_c_exception_type(FILE *output, StructType *structure);
 
 #endif

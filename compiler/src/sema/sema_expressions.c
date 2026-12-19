@@ -116,7 +116,7 @@ Type hint(Expression *e) {
         if (list_type < 0)
             return base_value_type(map_type(list_type)->value);
         return list_type >= LIST_VALUE_BASE ? base_value_type(list_element_type(list_type)) :
-               list_type == LIST_WEAK ? WEAK : EMBEDDED;
+               weak_list(list_type) ? WEAK : EMBEDDED;
     }
     case METHOD: {
         if (equal(e->token.text, "create") && e->left->kind == FIELD) {
@@ -213,7 +213,7 @@ Type hint(Expression *e) {
         Type common = receiver->list_type ? common_list_method(e->token.text) : INVALID;
         if (common)
             return common;
-        if (receiver->list_type == LIST_WEAK && equal(e->token.text, "removeExpired"))
+        if (weak_list(receiver->list_type) && equal(e->token.text, "removeExpired"))
             return INTEGER;
         if (receiver->list_type == value_list_type(TEXT) && equal(e->token.text, "join"))
             return TEXT;

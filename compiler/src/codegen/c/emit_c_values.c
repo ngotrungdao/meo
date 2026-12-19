@@ -12,6 +12,8 @@ int emit_c_has_callable_weak_references(StructType *structure) {
     if (structure->callable_type)
         return 1;
     for (Binding *field = structure->fields; field; field = field->next) {
+        if (field->type == WEAK)
+            return 1;
         StructType *nested = struct_for_type(base_value_type(field->type));
         if (nested && emit_c_has_callable_weak_references(nested))
             return 1;
@@ -112,7 +114,7 @@ int emit_c_is_null(Expression *e) {
 }
 
 const char *emit_c_lowering_list_storage_arguments(int list_type) {
-    if (list_type == LIST_WEAK)
+    if (weak_list(list_type))
         return "sizeof(VoWeakEntry *), vo_weak_entry_drop";
     Type type = list_element_type(list_type);
     const char *drop = type == TEXT ? "vo_list_drop_text" :

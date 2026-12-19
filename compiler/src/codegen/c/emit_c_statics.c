@@ -104,7 +104,7 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
                     object, emit_c_lowering_list_storage_arguments(field->list_type));
         } else if (field->list_type) {
             fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_owner(&vo_static_staged_owner, &%s_type);\n",
-                    object, emit_c_symbol("vo_class_", field->class_type->name));
+                    object, emit_c_child_symbol(field->class_type, field->list_type));
         } else {
             Class *actual = reference_class(initial->token, initial->list_type);
             fprintf(ctx->output, "    VoObject *%s = vo_new_owner(&vo_static_staged_owner, &%s_type);\n",

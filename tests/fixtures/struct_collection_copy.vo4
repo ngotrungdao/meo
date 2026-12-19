@@ -1,0 +1,46 @@
+class School { string v_name; }
+struct Student {
+    string v_name;
+    List<string> e_scores;
+    List<string> w_original;
+    School w_school;
+
+    constructor(School w_school) {
+        this.v_name = "student";
+        this.e_scores = new List<string>();
+        this.w_original = this.e_scores;
+        this.w_school = w_school;
+    }
+
+    void record(string v_grade) {
+        this.e_scores?.add(v_grade);
+    }
+}
+
+Student update(Student v_student) {
+    v_student.record("B");
+    return v_student;
+}
+
+void main() {
+    Student v_copy;
+    {
+        School s_school = new School();
+        s_school.v_name = "West";
+        Student v_student = Student(s_school);
+        v_student.record("A");
+        v_copy = update(v_student);
+        print(v_student.e_scores?.count() ?? -1);
+        print(v_copy.e_scores?.join(",") ?? "");
+        print(v_copy.w_school?.v_name ?? "");
+        v_student.e_scores?.add("C");
+        print(v_copy.w_original?.join(",") ?? "");
+        v_student.e_scores = null;
+        print(v_copy.w_original == null);
+    }
+    print(v_copy.w_school == null);
+    List<string> w_old = v_copy.e_scores;
+    v_copy = v_copy;
+    print(w_old == null);
+    print(v_copy.e_scores?.join(",") ?? "");
+}

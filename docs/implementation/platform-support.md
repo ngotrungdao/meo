@@ -10,6 +10,27 @@ are the user's responsibility. See the
 The primary Vo4 build and executable pipeline target Windows. Experimental
 Linux and macOS drivers do not establish full platform support.
 
+### Reentrant weak invalidation cleanup
+
+Focused runtime-validation and allocation-probe runs for the
+[cleanup guard](runtime.md#reentrant-cleanup-during-weak-invalidation) passed
+on Windows x64 (without sanitizers), WSL Linux x64 (ASan/UBSan/LSan), and
+Apple Silicon macOS arm64 (ASan/UBSan). The table counts injected allocation
+failures exercised by each run.
+
+| Fixture | Windows x64 | WSL x64 | macOS arm64 |
+| --- | ---: | ---: | ---: |
+| [`struct_collection_weak_expiry`](../../tests/fixtures/struct_collection_weak_expiry.vo4) | 33 | 33 | 33 |
+| [`struct_collection_nested`](../../tests/fixtures/struct_collection_nested.vo4) | 59 | 59 | 59 |
+| [`nested_collection_expiry`](../../tests/fixtures/nested_collection_expiry.vo4) | 25 | 25 | 25 |
+| [`nested_collection_fault`](../../tests/fixtures/nested_collection_fault.vo4) | 11 | 11 | 11 |
+| [`weak_key_maps`](../../tests/fixtures/weak_key_maps.vo4) | 58 | 59 | 59 |
+
+All five fixtures also produced their expected results through the native
+macOS CLI, including the expected fatal result for `nested_collection_fault`.
+Apple Clang coverage confirmed execution of the deferral branch. No macOS
+LSan or full platform suites were run for this fix.
+
 ### Generated C-export shared-library sanitizer lane
 
 `python3 -B tests/harness/run_c_export_sanitizers.py --cc /usr/bin/clang
@@ -686,6 +707,16 @@ and WSL Linux x86-64 C/C++ generated-shared-image checks with
 ASan/UBSan/LSan, including allocation-failure sweeps. These are not an
 independent review or a certification of array inputs. String array exports
 report ABI `0x00020002`; mutable string-array copyback remains unsupported.
+
+For the narrow nested int32 row increment, Independent Tester reported passing
+the Windows x64 standalone package suite, including frozen clients and
+allocation sweeps; WSL Linux x86-64 package checks using GCC/Clang, nested
+C/C++ consumers, and an allocation probe with ASan/UBSan/LSan; and macOS
+arm64 package checks and nested C/C++ consumers and allocation probe with
+ASan/UBSan (LSan disabled). These are focused results, not full platform
+suites or proof of leak freedom. See the
+[nested export contract](../design/syntax.md#c-library-exports) and its
+[fixtures](../../tests/fixtures/c_export_nested.vo4).
 
 The earlier optimized regression for ordinary locals across caught exceptions
 has been addressed for eligible unmanaged bindings by using durable generated

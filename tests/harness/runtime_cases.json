@@ -485,6 +485,115 @@
         "Name":  "embedded_list"
     },
     {
+        "Name": "struct_collection_equality",
+        "Output": "true\ntrue\ntrue\ntrue\n1\n2",
+        "RuntimeValidation": true,
+        "Status": 0,
+        "AllocationLimit": 320
+    },
+    {
+        "Name": "struct_collection_storage",
+        "Output": "7\none\n2\ntrue\none",
+        "RuntimeValidation": true,
+        "Status": 0,
+        "AllocationLimit": 192
+    },
+    {
+        "Name": "struct_collection_fatal",
+        "Output": "VO4 list index out of bounds",
+        "RuntimeValidation": true,
+        "Status": 1,
+        "SweepFaults": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "struct_collection_copy",
+        "Output": "1\nA,B\nWest\nA,C\ntrue\ntrue\ntrue\nA,B",
+        "RuntimeValidation": true,
+        "Status": 0,
+        "AllocationLimit": 192
+    },
+    {
+        "Name": "struct_collection_nested",
+        "Output": "true\n1\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n2",
+        "RuntimeValidation": true,
+        "Status": 0,
+        "AllocationLimit": 192
+    },
+    {
+        "Name": "struct_collection_weak_expiry",
+        "Output": "true\ntrue",
+        "RuntimeValidation": true,
+        "Status": 0,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "nested_weak_lists",
+        "Output": "1\ntrue\ntrue\nlive\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "nested_mixed_values",
+        "Output": "true\n1\ntrue\n0\ntrue\nkept",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "nested_maps_sets",
+        "Output": "1\ntrue\ntrue\ntrue\ntrue\nchild\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "nested_collection_identity",
+        "Output": "true\n42\ntrue\ntrue\ntrue\n2\ntrue\ntrue\ntrue\n8\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "nested_collection_expiry",
+        "Output": "true\n3\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "nested_collection_fault",
+        "Output": "VO4 cannot structurally modify a set during iteration",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "17\n1\ntrue\ntrue\n0",
+        "Status": 0,
+        "Name": "list_nested_objects",
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "VO4 list index out of bounds",
+        "Status": 1,
+        "Name": "list_nested_direct_fatal",
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "true\n1\n2\n42\ntrue\ntrue\ntrue\ninner\n9\ntrue",
+        "Status": 0,
+        "Name": "list_nested_direct",
+        "RuntimeValidation": true,
+        "SweepFaults": true,
+        "AllocationLimit": 128
+    },
+    {
         "Output":  "1\ntrue\n17\ntrue\n103\ntrue\n20261210\ntrue\n2147483646\ntrue",
         "Status":  0,
         "Name":  "memory_lifetime_randomized",

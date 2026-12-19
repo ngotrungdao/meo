@@ -1,0 +1,3 @@
+class Node {}
+struct Point { List<embed Node> e_nodes; }
+void main() {}

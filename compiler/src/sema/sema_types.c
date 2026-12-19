@@ -3,23 +3,64 @@
 
 MapType *map_types;
 
-int intern_map_type(Token declaration, Type key, Type value, Token key_referent, Token referent) {
+typedef struct NestedList {
+    int tag, child;
+    struct NestedList *next;
+} NestedList;
+static NestedList *nested_lists;
+
+void reset_nested_lists(void) { nested_lists = NULL; }
+
+int intern_nested_list(int child) {
+    for (NestedList *item = nested_lists; item; item = item->next)
+        if (item->child == child)
+            return item->tag;
+    int tag = nested_lists ? nested_lists->tag + 1 : LIST_EMBED + 1;
+    if (tag >= LIST_WEAK)
+        fail("too many distinct nested list types");
+    NestedList *item = allocate(sizeof(*item));
+    *item = (NestedList){tag, child, nested_lists};
+    nested_lists = item;
+    return tag;
+}
+
+int nested_list_child(int tag) {
+    if (!nested_list(tag))
+        return LIST_NONE;
+    if (weak_list(tag))
+        tag -= LIST_WEAK;
+    for (NestedList *item = nested_lists; item; item = item->next)
+        if (item->tag == tag)
+            return item->child;
+    fail("unknown nested list type");
+    return LIST_NONE;
+}
+
+static int same_element(Type kind, int tag, Token left, Token right) {
+    if (kind != WEAK && kind != EMBEDDED)
+        return 1;
+    while (nested_list(tag))
+        tag = nested_list_child(tag);
+    return tag < 0 || tag >= LIST_VALUE_BASE || same_collection_referent(left, right);
+}
+
+int intern_map_type(MapType spec) {
+    Type key = spec.key, value = spec.value;
     if (key == WEAK && ((value == VOID && (vo4_disabled_features & VO4_DISABLE_WEAK_SETS)) ||
                         (value != VOID && (vo4_disabled_features & VO4_DISABLE_WEAK_MAP_KEYS)))) {
-        locate(declaration);
+        locate(spec.declaration);
         fail("%s are disabled by compiler option", value == VOID ? "weak sets" : "weak map keys");
     }
     for (MapType *type = map_types; type; type = type->next)
         if (type->key == key && type->value == value &&
-            (key != WEAK && key != EMBEDDED ||
-             same_collection_referent(type->key_referent_name, key_referent)) &&
-            (value != WEAK && value != EMBEDDED ||
-             same_collection_referent(type->referent_name, referent)))
+            type->key_collection == spec.key_collection && type->value_collection == spec.value_collection &&
+            same_element(key, spec.key_collection, type->key_referent_name, spec.key_referent_name) &&
+            same_element(value, spec.value_collection, type->referent_name, spec.referent_name))
             return type->id;
     MapType *type = allocate(sizeof(*type));
-    *type = (MapType){.id = map_types ? map_types->id - 1 : -1, .key = key, .value = value,
-                      .declaration = declaration, .key_referent_name = key_referent,
-                      .referent_name = referent, .next = map_types};
+    *type = spec;
+    type->id = map_types ? map_types->id - 1 : -1;
+    type->next = map_types;
     map_types = type;
     return type->id;
 }

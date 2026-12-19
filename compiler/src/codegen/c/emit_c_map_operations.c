@@ -18,6 +18,7 @@ static Value lower_set_combine(EmitCContext *ctx, Expression *e, Binding *bindin
         Binding *target = object_binding(destination);
         MapType *target_type = target->list_type < 0 ? map_type(target->list_type) : NULL;
         if (!target_type || target_type->key != WEAK || target_type->value != VOID ||
+            target_type->key_collection != source_type->key_collection ||
             target_type->key_referent != source_type->key_referent)
             fail("embedded set algebra requires a weak set destination with the same element type");
         destination_type = target->list_type;
@@ -91,10 +92,12 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     }
     if (embedded && storing) {
         Expression *creation = key->next;
-        if (creation->kind != NEW_OBJECT || creation->list_type ||
-            require_class(creation->token) != map->referent)
-            fail("embedded map %s expects a key and new %s(...)", e->token.text, map->referent->name.text);
-        require_concrete(map->referent);
+        if (creation->kind != NEW_OBJECT || creation->list_type != map->value_collection ||
+            reference_class(creation->token, creation->list_type) != map->referent)
+            fail("embedded map %s expects a key and new %s(...)", e->token.text,
+                 emit_c_lowering_reference_type_name(map->referent, map->value_collection));
+        if (!map->value_collection)
+            require_concrete(map->referent);
     }
     Type type = reading ? map->value : checking || removing || empty || adding ? BOOL :
                 counting || pruning ? INTEGER : VOID;
@@ -134,11 +137,11 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     if (key) {
         staged = emit_c_format("vo_map_staged_%d", ++ctx->temporary_id);
         if (map->key == WEAK) {
-            weak_key = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, key, map->key_referent, LIST_NONE), WEAK}).code;
+            weak_key = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, key, map->key_referent, map->key_collection), WEAK}).code;
             emit_c_lowering_track_weak(ctx, weak_key);
             fprintf(ctx->output, "    %s %s = {.key = %s};\n", entry_type, staged, weak_key);
         } else if (map->key == EMBEDDED && !embedded_key_store) {
-            weak_key = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, key, map->key_referent, LIST_NONE), WEAK}).code;
+            weak_key = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, key, map->key_referent, map->key_collection), WEAK}).code;
             emit_c_lowering_track_weak(ctx, weak_key);
             fprintf(ctx->output, "    %s %s = {.key = (VoObject *)vo_weak_target(%s)};\n",
                     entry_type, staged, weak_key);
@@ -178,7 +181,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         const char *weak = NULL;
         const char *value_slot = emit_c_format("%s.value", staged);
         if (map->value == WEAK) {
-            weak = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, input, map->referent, LIST_NONE), WEAK}).code;
+            weak = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, input, map->referent, map->value_collection), WEAK}).code;
             emit_c_lowering_track_weak(ctx, weak);
         } else {
             Value value = emit_c_lowering_expect(ctx, input, map->value);

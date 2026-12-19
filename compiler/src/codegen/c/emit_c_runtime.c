@@ -24,6 +24,9 @@ void emit_c_runtime_prefix(FILE *output) {
 }
 
 void emit_c_runtime_after_types(FILE *output) {
+    fputs("#ifdef VO4_RUNTIME_VALIDATE\n"
+          "static void vo_visit_collection_values(VoObject *, VoWeakReferenceVisitor);\n"
+          "#endif\n", output);
     fputs(vo4_embedded_runtime, output);
     fputs(vo4_runtime, output);
     for (Function *function = functions; function; function = function->next)

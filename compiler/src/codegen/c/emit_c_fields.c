@@ -89,6 +89,15 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
     const char *receiver;
     const char *result;
     if (!field->declaring_class) {
+        if (field->type == EMBEDDED || field->type == WEAK) {
+            /* Read the actual owner rather than cloning its containing value. */
+            Expression *root = e->left;
+            while (root->kind == FIELD && !root->weak_access)
+                root = root->left;
+            if (root->kind == VARIABLE && (!emit_c_lowering_is_struct_this(root) ||
+                                           emit_c_direct_struct_receiver(ctx->current_function)))
+                return (Value){emit_c_lowering_struct_place(ctx, e, 0), field->type};
+        }
         Value parent = emit_c_lowering_is_struct_this(e->left) ? (Value){emit_c_lowering_struct_this_code(ctx), current_struct->type} :
                        emit_c_lowering_lower(ctx, e->left, INVALID);
         if (emit_c_lowering_nullable(parent))

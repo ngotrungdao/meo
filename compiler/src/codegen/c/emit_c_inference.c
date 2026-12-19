@@ -88,33 +88,51 @@ static void infer_collection_element(TypePattern *pattern, Type type, Class *ref
         fail("generic collection argument has incompatible element type");
 }
 
-static void infer_collection_argument(TypePattern *pattern, Expression *input,
-                                      TypeArgument *arguments, Expression *call) {
-    if (!pattern || !pattern->arguments || emit_c_is_null(input))
+static void infer_collection_shape(TypePattern *pattern, int tag, Class *leaf,
+                                   TypeArgument *arguments, Expression *call) {
+    if (!pattern || !pattern->arguments)
         return;
     int list = equal(pattern->name.text, "List");
     int map = equal(pattern->name.text, "Map");
     int set = equal(pattern->name.text, "Set");
     if (!list && !map && !set)
         return;
-    Binding *source = object_binding(input);
     if (list) {
-        Type type = source->list_type == LIST_WEAK ? WEAK :
-                    source->list_type == LIST_EMBED ? EMBEDDED :
-                    source->list_type >= LIST_VALUE_BASE ? list_element_type(source->list_type) : INVALID;
+        if (nested_list(tag)) {
+            if (pattern->arguments->ownership != (weak_list(tag) ? WEAK : EMBEDDED))
+                fail("generic collection argument has incompatible element type");
+            infer_collection_shape(pattern->arguments, nested_list_child(tag), leaf, arguments, call);
+            return;
+        }
+        Type type = tag == LIST_WEAK ? WEAK : tag == LIST_EMBED ? EMBEDDED :
+                    tag >= LIST_VALUE_BASE ? list_element_type(tag) : INVALID;
         if (!type)
             fail("generic collection argument requires a list");
-        infer_collection_element(pattern->arguments, type, source->class_type, arguments, call);
+        infer_collection_element(pattern->arguments, type, leaf, arguments, call);
         return;
     }
-    if (source->list_type >= 0)
+    if (tag >= 0)
         fail("generic collection argument requires a %s", set ? "set" : "map");
-    MapType *actual = map_type(source->list_type);
+    MapType *actual = map_type(tag);
     if (!actual || (actual->value == VOID) != set)
         fail("generic collection argument requires a %s", set ? "set" : "map");
-    infer_collection_element(pattern->arguments, actual->key, actual->key_referent, arguments, call);
-    if (map)
+    if (actual->key_collection)
+        infer_collection_shape(pattern->arguments, actual->key_collection, actual->key_referent, arguments, call);
+    else
+        infer_collection_element(pattern->arguments, actual->key, actual->key_referent, arguments, call);
+    if (map && actual->value_collection)
+        infer_collection_shape(pattern->arguments->next, actual->value_collection, actual->referent, arguments, call);
+    else if (map)
         infer_collection_element(pattern->arguments->next, actual->value, actual->referent, arguments, call);
+}
+
+static void infer_collection_argument(TypePattern *pattern, Expression *input,
+                                      TypeArgument *arguments, Expression *call) {
+    if (!pattern || !pattern->arguments || emit_c_is_null(input) ||
+        (!equal(pattern->name.text, "List") && !equal(pattern->name.text, "Map") && !equal(pattern->name.text, "Set")))
+        return;
+    Binding *source = object_binding(input);
+    infer_collection_shape(pattern, source->list_type, source->class_type, arguments, call);
 }
 
 Function *emit_c_specialize_bound_method(Expression *expression, Function *method,

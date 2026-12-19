@@ -24,6 +24,31 @@ iteration, and failure cleanup.
   [embedded set algebra fixture](../../tests/fixtures/embedded_set_algebra.vo4),
   and [cleanup probes](../../tests/harness/run_probes.py).
 
+### Nested collection ownership
+
+Lists, map keys and values, and set elements can own lists, maps or sets.
+Each owning level requires explicit `embed`; `List<List<int32>>` is not
+shorthand for `List<embed List<int32>>`. Indexing and iteration preserve
+the child type and give non-owning access. Only fresh children can be
+inserted into owning slots. A staged child stays on the cleanup stack until
+the parent takes ownership. Removing or replacing a child destroys its
+subtree and invalidates weak observers.
+
+Collection keys and set elements compare by identity. Mutating a child
+does not change its parent's lookup result. List elements, map keys, map
+values and set elements can use `weak` to observe existing collections. Expired
+observations remove the corresponding entries. Algebra on a
+`Set<embed List<int32>>` writes to a `Set<weak List<int32>>`, not a second owner.
+
+Value types keep their normal copy semantics at any depth. In
+`Map<int32, embed List<weak Set<string>>>`, the map stores integer keys
+and owns each list. The lists observe sets owned elsewhere. Each set stores
+string values. Collections themselves are reference types, not inline values.
+
+See [embedded elements](syntax.md#embedded-elements). The separate
+[C-ABI recursive collection boundary](io-and-native.md#c-abi-expansion-design-and-validation-plan)
+also retains its own open representation and output-commit requirements.
+
 ## 6. Strings and collections
 
 ### Strings

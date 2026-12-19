@@ -65,7 +65,33 @@ static int library_array_output(Binding *parameter) {
 }
 
 static Type library_array_element(Binding *parameter) {
+    if (nested_list(parameter->list_type))
+        return list_element_type(nested_list_child(parameter->list_type));
     return list_element_type(parameter->list_type);
+}
+
+static int library_nested_array(Binding *parameter) {
+    return (parameter->library_array == 1 || parameter->library_array == 3) &&
+           nested_list(parameter->list_type) &&
+           !weak_list(parameter->list_type) &&
+           nested_list_child(parameter->list_type) >= LIST_VALUE_BASE &&
+           list_element_type(nested_list_child(parameter->list_type)) == TYPE_INT32;
+}
+
+static int library_has_string_array(void);
+
+static int library_has_nested_array(void) {
+    for (Function *function = functions; function; function = function->next)
+        if (library_export(function))
+            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+                if (library_nested_array(parameter))
+                    return 1;
+    return 0;
+}
+
+static int library_abi_version(void) {
+    return library_has_nested_array() ? 0x00020003 :
+           library_has_string_array() ? 0x00020002 : 0x00020001;
 }
 
 static int library_has_string_array(void) {
@@ -93,12 +119,38 @@ static const char *library_prefix(void);
 static const char *library_struct_type(StructType *structure);
 static const char *library_array_element_c_type(Type type, int header);
 
+static const char *library_nested_row_type_name(int header) {
+    (void)header;
+    return emit_c_format("%slist_int32_view", library_prefix());
+}
+
+static const char *library_nested_array_helper_name(void) {
+    const char *name = "vo_library_nested_int32_array_copy";
+    for (;;) {
+        int conflict = 0;
+        for (Function *function = functions; function; function = function->next)
+            if (function->external && equal(function->name.text, name)) {
+                conflict = 1;
+                break;
+            }
+        if (!conflict)
+            return name;
+        name = emit_c_format("%s_", name);
+    }
+}
+
 static const char *library_array_type_name(Type type, int header) {
     StructType *structure = struct_for_type(type);
     const char *element = structure ?
             library_struct_type(structure) : type_name(type);
     (void)header;
     return emit_c_format("%sarray_%s", library_prefix(), element);
+}
+
+static const char *library_array_type_name_for(Binding *parameter, int header) {
+    if (library_nested_array(parameter))
+        return emit_c_format("%sarray_list_int32", library_prefix());
+    return library_array_type_name(library_array_element(parameter), header);
 }
 
 static const char *library_array_release_name(Type type, int header) {
@@ -109,8 +161,23 @@ static const char *library_array_release_name(Type type, int header) {
     return emit_c_format("%sarray_release_%s", library_prefix(), element);
 }
 
+static const char *library_array_release_name_for(Binding *parameter, int header) {
+    if (library_nested_array(parameter))
+        return emit_c_format("%sarray_release_list_int32", library_prefix());
+    return library_array_release_name(library_array_element(parameter), header);
+}
+
+static int library_array_registry_type(Binding *parameter) {
+    return library_nested_array(parameter) ? TYPE_INT32 + 0x40000000 :
+                                             library_array_element(parameter);
+}
+
+static int library_same_array_output(Binding *left, Binding *right) {
+    return library_array_element(left) == library_array_element(right) &&
+           library_nested_array(left) == library_nested_array(right);
+}
+
 static int library_first_array_output(Function *target, Binding *wanted) {
-    Type element = library_array_element(wanted);
     for (Function *function = functions; function; function = function->next) {
         if (!library_export(function))
             continue;
@@ -118,7 +185,7 @@ static int library_first_array_output(Function *target, Binding *wanted) {
             if (function == target && parameter == wanted)
                 return 1;
             if (library_array_output(parameter) &&
-                library_array_element(parameter) == element)
+                library_same_array_output(parameter, wanted))
                 return 0;
         }
     }
@@ -126,6 +193,18 @@ static int library_first_array_output(Function *target, Binding *wanted) {
 }
 
 static void emit_library_array_types(FILE *output, int header) {
+    int nested_rows_emitted = 0;
+    for (Function *function = functions; function; function = function->next) {
+        if (!library_export(function))
+            continue;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+            if (!library_nested_array(parameter) || nested_rows_emitted)
+                continue;
+            fprintf(output, "typedef struct %s { const int32_t *data; size_t length; } %s;\n",
+                    library_nested_row_type_name(header), library_nested_row_type_name(header));
+            nested_rows_emitted = 1;
+        }
+    }
     for (Function *function = functions; function; function = function->next) {
         if (!library_export(function))
             continue;
@@ -138,23 +217,29 @@ static void emit_library_array_types(FILE *output, int header) {
                 if (library_export(previous))
                     for (Binding *prior = previous->parameters; prior; prior = prior->next)
                         if (library_array_output(prior) &&
-                            library_array_element(prior) == element) {
+                            library_same_array_output(prior, parameter)) {
                             seen = 1;
                             break;
                         }
             if (!seen)
                 for (Binding *prior = function->parameters; prior != parameter; prior = prior->next)
                     if (library_array_output(prior) &&
-                        library_array_element(prior) == element) {
+                        library_same_array_output(prior, parameter)) {
                         seen = 1;
                         break;
                     }
             if (seen)
                 continue;
-            fprintf(output, "typedef struct %s { %s *data; size_t length, element_size; uint64_t _token; } %s;\n",
-                    library_array_type_name(element, header),
-                    library_array_element_c_type(element, header),
-                    library_array_type_name(element, header));
+            if (library_nested_array(parameter))
+                fprintf(output, "typedef struct %s { const %s *data; size_t length, element_size; uint64_t _token; } %s;\n",
+                        library_array_type_name_for(parameter, header),
+                        library_nested_row_type_name(header),
+                        library_array_type_name_for(parameter, header));
+            else
+                fprintf(output, "typedef struct %s { %s *data; size_t length, element_size; uint64_t _token; } %s;\n",
+                        library_array_type_name_for(parameter, header),
+                        library_array_element_c_type(element, header),
+                        library_array_type_name_for(parameter, header));
         }
     }
 }
@@ -430,11 +515,22 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 continue;
             const char *name = emit_c_format("%s%s", prefix, function->name.text);
             for (Function *owner = functions; owner; owner = owner->next)
-                if (library_export(owner))
-                    for (Binding *parameter = owner->parameters; parameter; parameter = parameter->next)
+                if (library_export(owner)) {
+                    for (Binding *parameter = owner->parameters; parameter; parameter = parameter->next) {
+                        if (library_nested_array(parameter)) {
+                            const char *row_type = library_nested_row_type_name(1);
+                            if (equal(name, row_type)) {
+                                locate(function->name);
+                                fail("C export '%s' conflicts with a nested array row descriptor", name);
+                            }
+                            for (Function *external = functions; external; external = external->next)
+                                if (external->external && equal(external->name.text, row_type)) {
+                                    locate(function->name);
+                                    fail("external declaration conflicts with a nested array row descriptor");
+                                }
+                        }
                         if (library_array_output(parameter)) {
-                            const char *array_type = library_array_type_name(
-                                    library_array_element(parameter), 1);
+                            const char *array_type = library_array_type_name_for(parameter, 1);
                             if (equal(name, array_type)) {
                                 locate(function->name);
                                 fail("C export '%s' conflicts with a typed array descriptor", name);
@@ -444,8 +540,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                                     locate(function->name);
                                     fail("external declaration conflicts with a typed array descriptor");
                                 }
-                            const char *release = library_array_release_name(
-                                    library_array_element(parameter), 1);
+                            const char *release = library_array_release_name_for(parameter, 1);
                             if (equal(name, release)) {
                                 locate(function->name);
                                 fail("C export '%s' conflicts with a typed array release export", name);
@@ -456,6 +551,8 @@ static void emit_library_exports(FILE *output, FILE *header) {
                                     fail("external declaration conflicts with a typed array release export");
                                 }
                         }
+                    }
+                }
             for (Function *other = functions; other != function; other = other->next)
                 if (library_export(other) && equal(function->name.text, other->name.text)) {
                     locate(function->name);
@@ -506,7 +603,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         "vo4_status %slast_error(vo4_context *context, vo4_error *result);\n"
                         "vo4_status %slast_error_message(vo4_context *context, char *buffer, size_t capacity, size_t *required);\n"
                         "vo4_status %sbuffer_release(vo4_buffer *buffer);\n",
-                        prefix, library_has_string_array() ? 0x00020002 : 0x00020001,
+                        prefix, library_abi_version(),
                         prefix, prefix, prefix, prefix, prefix, prefix);
         emit_library_struct_declarations(header, 1);
         emit_library_array_types(header, 1);
@@ -516,8 +613,8 @@ static void emit_library_exports(FILE *output, FILE *header) {
                     if (library_array_output(parameter) &&
                         library_first_array_output(function, parameter))
                         fprintf(header, "vo4_status %s(vo4_context *context, %s *array);\n",
-                                library_array_release_name(library_array_element(parameter), 1),
-                                library_array_type_name(library_array_element(parameter), 1));
+                                library_array_release_name_for(parameter, 1),
+                                library_array_type_name_for(parameter, 1));
         for (Function *function = functions; function; function = function->next) {
             if (!library_export(function))
                 continue;
@@ -526,12 +623,17 @@ static void emit_library_exports(FILE *output, FILE *header) {
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
                 if (library_array_output(parameter))
                     fprintf(header, ", %s *argument_%u_result",
-                            library_array_type_name(library_array_element(parameter), 1), index);
-                else if (library_array_parameter(parameter))
-                    fprintf(header, ", %s%s *argument_%u, size_t argument_%u_length",
-                            library_array_copyback(parameter) ? "" : "const ",
-                            library_array_element_c_type(library_array_element(parameter), 1),
-                            index, index);
+                            library_array_type_name_for(parameter, 1), index);
+                else if (library_array_parameter(parameter)) {
+                    if (library_nested_array(parameter))
+                        fprintf(header, ", const %s *argument_%u, size_t argument_%u_length",
+                                library_nested_row_type_name(1), index, index);
+                    else
+                        fprintf(header, ", %s%s *argument_%u, size_t argument_%u_length",
+                                library_array_copyback(parameter) ? "" : "const ",
+                                library_array_element_c_type(library_array_element(parameter), 1),
+                                index, index);
+                }
                 else if (library_buffer_parameter(parameter))
                     fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length, vo4_buffer *argument_%u_result",
                             index, index, index);
@@ -580,7 +682,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "}\n"
           "VO4_LIBRARY_EXPORT int32_t %sbuffer_release(VoLibraryBuffer *buffer) {\n"
           "    return vo_library_buffer_release(buffer);\n"
-          "}\n", prefix, library_has_string_array() ? 0x00020002 : 0x00020001,
+          "}\n",           prefix, library_abi_version(),
           prefix, prefix, prefix, prefix, prefix);
     emit_library_struct_declarations(output, 0);
     if (library_has_string_array())
@@ -607,6 +709,44 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "    *result = copy; return VO4_LIBRARY_OK;\n"
               "}\n", output);
     emit_library_array_types(output, 0);
+    if (library_has_nested_array())
+        fprintf(output,
+                "static int %s(VoEmbeddedList *list, void **result) {\n"
+                "    if (!list || !result) return VO4_LIBRARY_FAILED;\n"
+                "    size_t rows_count = list->count, value_count = 0, total_bytes;\n"
+                "    if (rows_count > INT64_MAX || rows_count > SIZE_MAX / sizeof(%s)) return VO4_LIBRARY_FAILED;\n"
+                "    size_t rows_bytes = rows_count * sizeof(%s);\n"
+                "    for (size_t i = 0; i < rows_count; ++i) {\n"
+                "        VoEmbeddedList *row = (VoEmbeddedList *)list->items[i];\n"
+                "        int64_t count = row ? vo_list_count(row) : -1;\n"
+                "        if (count < 0 || (uint64_t)count > SIZE_MAX / sizeof(int32_t) ||\n"
+                "            (uint64_t)count > SIZE_MAX - value_count ||\n"
+                "            value_count + (size_t)count > SIZE_MAX / sizeof(int32_t) ||\n"
+                "            value_count + (size_t)count > INT64_MAX)\n"
+                "            return VO4_LIBRARY_FAILED;\n"
+                "        value_count += (size_t)count;\n"
+                "    }\n"
+                "    size_t values_bytes = value_count * sizeof(int32_t);\n"
+                "    if (rows_bytes > SIZE_MAX - values_bytes) return VO4_LIBRARY_FAILED;\n"
+                "    total_bytes = rows_bytes + values_bytes;\n"
+                "    if (!total_bytes) { *result = NULL; return VO4_LIBRARY_OK; }\n"
+                "    %s *rows = malloc(total_bytes);\n"
+                "    if (!rows) return VO4_LIBRARY_FAILED;\n"
+                "    int32_t *values = value_count ? (int32_t *)(rows + rows_count) : NULL;\n"
+                "    size_t offset = 0;\n"
+                "    for (size_t i = 0; i < rows_count; ++i) {\n"
+                "        VoEmbeddedList *row = (VoEmbeddedList *)list->items[i];\n"
+                "        size_t count = row->count;\n"
+                "        rows[i].data = count ? values + offset : NULL;\n"
+                "        rows[i].length = count;\n"
+                "        for (size_t j = 0; j < count; ++j)\n"
+                "            values[offset++] = *(const int32_t *)vo_list_stored_at(row, j);\n"
+                "    }\n"
+                "    *result = rows;\n"
+                "    return VO4_LIBRARY_OK;\n"
+                "}\n",
+                library_nested_array_helper_name(), library_nested_row_type_name(0),
+                library_nested_row_type_name(0), library_nested_row_type_name(0));
     fputs("static int vo_library_array_release_item(VoLibraryContext *context, void *data,\n"
           "        size_t length, size_t element_size, uint64_t token, int element_type) {\n"
           "    if (!context || context->identity != &vo_library_identity || !token)\n"
@@ -634,18 +774,18 @@ static void emit_library_exports(FILE *output, FILE *header) {
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
                 if (library_array_output(parameter) &&
                     library_first_array_output(function, parameter)) {
-                    Type element = library_array_element(parameter);
                     fprintf(output,
                             "VO4_LIBRARY_EXPORT int32_t %s(VoLibraryContext *context, %s *array) {\n"
                             "    if (!array) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
-                            "    int status = vo_library_array_release_item(context, array->data,\n"
+                            "    int status = vo_library_array_release_item(context, (void *)array->data,\n"
                             "        array->length, array->element_size, array->_token, %d);\n"
                             "    if (status == VO4_LIBRARY_OK) *array = (%s){0};\n"
                             "    return status;\n"
                             "}\n",
-                            library_array_release_name(element, 0),
-                            library_array_type_name(element, 0),
-                            element, library_array_type_name(element, 0));
+                            library_array_release_name_for(parameter, 0),
+                            library_array_type_name_for(parameter, 0),
+                            library_array_registry_type(parameter),
+                            library_array_type_name_for(parameter, 0));
                 }
     fprintf(output, "static int %s(const void *left, size_t left_length,\n"
                     "                                    const void *right, size_t right_length) {\n"
@@ -663,12 +803,17 @@ static void emit_library_exports(FILE *output, FILE *header) {
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_array_output(parameter))
                 fprintf(output, ", %s *argument_%u_result",
-                        library_array_type_name(library_array_element(parameter), 0), index);
-            else if (library_array_parameter(parameter))
-                fprintf(output, ", %s%s *argument_%u, size_t argument_%u_length",
-                        library_array_copyback(parameter) ? "" : "const ",
-                        library_array_element_c_type(library_array_element(parameter), 0),
-                        index, index);
+                        library_array_type_name_for(parameter, 0), index);
+            else if (library_array_parameter(parameter)) {
+                if (library_nested_array(parameter))
+                    fprintf(output, ", const %s *argument_%u, size_t argument_%u_length",
+                            library_nested_row_type_name(0), index, index);
+                else
+                    fprintf(output, ", %s%s *argument_%u, size_t argument_%u_length",
+                            library_array_copyback(parameter) ? "" : "const ",
+                            library_array_element_c_type(library_array_element(parameter), 0),
+                            index, index);
+            }
             else if (library_buffer_parameter(parameter))
                 fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length, VoLibraryBuffer *argument_%u_result",
                         index, index, index);
@@ -796,7 +941,29 @@ static void emit_library_exports(FILE *output, FILE *header) {
                                 "        argument_%u_length > SIZE_MAX / sizeof(*argument_%u))\n"
                                 "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
                         index, index, index, index, index);
-                if (element == CHAR4)
+                if (library_nested_array(parameter))
+                    fprintf(output,
+                            "    if (argument_%u_length >\n"
+                            "        (UINTPTR_MAX - (uintptr_t)argument_%u) / sizeof(*argument_%u))\n"
+                            "        return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                            "    size_t nested_sum_%u = 0;\n"
+                            "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u) {\n"
+                            "        size_t row_length = argument_%u[check_%u].length;\n"
+                            "        if ((!argument_%u[check_%u].data && row_length) ||\n"
+                            "            row_length > INT64_MAX || row_length > SIZE_MAX / sizeof(int32_t) ||\n"
+                            "            (row_length && row_length >\n"
+                            "                (UINTPTR_MAX - (uintptr_t)argument_%u[check_%u].data) / sizeof(int32_t)) ||\n"
+                            "            row_length > SIZE_MAX - nested_sum_%u ||\n"
+                            "            nested_sum_%u + row_length > INT64_MAX ||\n"
+                            "            nested_sum_%u + row_length > SIZE_MAX / sizeof(int32_t))\n"
+                            "            return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                            "        nested_sum_%u += row_length;\n"
+                            "    }\n",
+                            index, index, index, index,
+                            index, index, index, index, index,
+                            index, index, index, index,
+                            index, index, index, index, index);
+                else if (element == CHAR4)
                     fprintf(output, "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u)\n"
                                     "        if (!vo_char4_valid(argument_%u[check_%u]))\n"
                                     "            return VO4_LIBRARY_INVALID_ARGUMENT;\n",
@@ -928,18 +1095,47 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         index, index, index, index, index);
             else if (library_array_output(parameter)) {
                 Type element = library_array_element(parameter);
-                StructType *structure = struct_for_type(element);
-                fprintf(output,
-                        "            call_state->array_list_%u = vo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), %s);\n"
-                        "            vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
-                        "            call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n",
-                        index, index, emit_c_type(element), element == TEXT ? "vo_list_drop_text" : "NULL",
-                        index, index, index, index);
-                (void)structure;
+                if (library_nested_array(parameter))
+                    fprintf(output,
+                            "            call_state->array_list_%u = vo_list_new_owner(&call_state->array_owner_%u, &vo_embedded_list_type);\n"
+                            "            vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                            "            call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n",
+                            index, index, index, index, index, index);
+                else {
+                    fprintf(output,
+                            "            call_state->array_list_%u = vo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), %s);\n"
+                            "            vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                            "            call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n",
+                            index, index, emit_c_type(element), element == TEXT ? "vo_list_drop_text" : "NULL",
+                            index, index, index, index);
+                }
             } else if (library_array_parameter(parameter)) {
                 Type element = library_array_element(parameter);
                 StructType *structure = struct_for_type(element);
-                fprintf(output,
+                if (library_nested_array(parameter)) {
+                    fprintf(output,
+                            "            if (argument_%u) {\n"
+                            "                call_state->array_list_%u = vo_list_new_owner(&call_state->array_owner_%u, &vo_embedded_list_type);\n"
+                            "                vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                            "                call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n"
+                            "                for (size_t row_%u = 0; row_%u < argument_%u_length; ++row_%u) {\n"
+                            "                    vo_require_embedded(vo_list_append(call_state->array_list_%u, NULL));\n"
+                            "                    VoEmbeddedList *nested_row_%u = (VoEmbeddedList *)call_state->array_list_%u->items[row_%u];\n"
+                            "                    vo_list_configure_storage(nested_row_%u, sizeof(int32_t), NULL);\n"
+                            "                    for (size_t item_%u = 0; item_%u < argument_%u[row_%u].length; ++item_%u) {\n"
+                            "                        int32_t array_value_%u = argument_%u[row_%u].data[item_%u];\n"
+                            "                        vo_require_list(vo_list_add_stored(nested_row_%u, &array_value_%u));\n"
+                            "                    }\n"
+                            "                }\n"
+                            "            }\n",
+                            index, index, index, index, index, index, index,
+                            index, index, index, index, index,
+                            index, index, index, index,
+                            index, index, index, index, index,
+                            index, index, index, index,
+                            index, index);
+                } else {
+                    fprintf(output,
                         "            if (argument_%u) {\n"
                         "                call_state->array_list_%u = vo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), %s);\n"
                         "                vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
@@ -965,6 +1161,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                                     "                    vo_require_list(vo_list_add_stored(call_state->array_list_%u, &array_value_%u));\n",
                             emit_c_type(element), index, index, index, index, index);
                 fputs("                }\n            }\n", output);
+                }
             }
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
@@ -1048,6 +1245,29 @@ static void emit_library_exports(FILE *output, FILE *header) {
             Type element = library_array_element(parameter);
             StructType *structure = struct_for_type(element);
             const char *public_type = library_array_element_c_type(element, 0);
+            if (library_nested_array(parameter)) {
+                fprintf(output,
+                        "                if (status == VO4_LIBRARY_OK) {\n"
+                        "                    call_state->array_result_entry_%u = calloc(1, sizeof(*call_state->array_result_entry_%u));\n"
+                        "                    if (!call_state->array_result_entry_%u) status = VO4_LIBRARY_FAILED;\n"
+                        "                }\n"
+                        "                if (status == VO4_LIBRARY_OK)\n"
+                        "                    status = %s(call_state->array_list_%u,\n"
+                        "                        &call_state->array_result_data_%u);\n"
+                        "                if (status == VO4_LIBRARY_OK)\n"
+                        "                    status = vo_library_array_next_token(&call_state->array_result_entry_%u->token);\n"
+                        "                if (status == VO4_LIBRARY_OK) {\n"
+                        "                    call_state->array_result_entry_%u->data = call_state->array_result_data_%u;\n"
+                        "                    call_state->array_result_entry_%u->length = call_state->array_list_%u->count;\n"
+                        "                    call_state->array_result_entry_%u->element_size = sizeof(%s);\n"
+                        "                    call_state->array_result_entry_%u->element_type = %d;\n"
+                        "                }\n",
+                        index, index, index, library_nested_array_helper_name(),
+                        index, index, index, index, index, index, index, index,
+                        library_nested_row_type_name(0), index,
+                        library_array_registry_type(parameter));
+                continue;
+            }
             if (element == TEXT) {
                 fprintf(output,
                         "                if (status == VO4_LIBRARY_OK) {\n"
@@ -1172,7 +1392,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         "                    call_state->array_result_entry_%u->token};\n"
                         "                call_state->array_result_data_%u = NULL;\n"
                         "                call_state->array_result_entry_%u = NULL;\n",
-                        index, index, index, library_array_type_name(library_array_element(parameter), 0),
+                        index, index, index, library_array_type_name_for(parameter, 0),
                         index, index, index, index, index, index);
         fputs("            }\n", output);
         index = 0;
@@ -1327,6 +1547,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     }
     for (MapType *type = map_types; type; type = type->next)
         emit_c_map_type(ctx->output, &ctx->temporary_id, type);
+    emit_c_struct_collection_copies(ctx->output);
     for (Class *class_type = classes; class_type; class_type = class_type->next)
         emit_c_class(ctx->output, class_type);
     /* Lowering can discover more implementing specializations after a cast. */

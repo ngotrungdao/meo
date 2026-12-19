@@ -1,0 +1,40 @@
+class Registry {
+    static List<weak Map<string, embed Set<int32>>> s_views =
+        new List<weak Map<string, embed Set<int32>>>();
+    List<weak List<string>> e_rows;
+}
+
+int64 views<T : hashable>(List<weak Map<string, embed Set<T>>> w_maps) {
+    return w_maps?.count() ?? -1;
+}
+
+void main() {
+    Registry s_registry = new Registry();
+    s_registry.e_rows = new List<weak List<string>>();
+    List<weak Set<int32>> s_sets = new List<weak Set<int32>>();
+    {
+        Map<string, embed Set<int32>> s_map = new Map<string, embed Set<int32>>();
+        Registry.s_views.add(s_map);
+        print(views(Registry.s_views));
+        Registry.s_views[0]?.insert("a", new Set<int32>());
+        s_sets.add(s_map["a"]);
+        s_sets[0]?.add(42);
+        for (Map<string, embed Set<int32>> w_map in Registry.s_views) {
+            print(w_map?.["a"]?.contains(42) ?? false);
+        }
+        s_map.replace("a", new Set<int32>());
+        print(s_sets.isEmpty());
+
+        List<string> s_row = new List<string>();
+        List<string> s_other = new List<string>();
+        s_registry.e_rows?.add(s_row);
+        s_registry.e_rows?.insertAt(0, s_other);
+        s_registry.e_rows?.[0] = s_row;
+        s_registry.e_rows?.replaceAt(1, s_other);
+        s_registry.e_rows?.[0]?.add("live");
+        print(s_row[0]);
+        print(s_registry.e_rows?.remove(s_other) ?? false);
+        print(s_registry.e_rows?.contains(s_row) ?? false);
+    }
+    print(Registry.s_views.isEmpty() && (s_registry.e_rows?.isEmpty() ?? false));
+}

@@ -15,15 +15,15 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
     if (map->key == EMBEDDED)
         fprintf(ctx->output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
     fprintf(ctx->output, "    vo_map_require(%s);\n", check);
-    const char *arguments = emit_c_lowering_constructor_arguments(ctx, class_type, 0, creation->arguments);
+    const char *arguments = emit_c_lowering_constructor_arguments(ctx, class_type, map->value_collection, creation->arguments);
     if (held)
         fprintf(ctx->output, "    %s = (VoValueMap *)vo_weak_target(%s);\n    if (%s) {\n", receiver, held, receiver);
     if (map->key == EMBEDDED)
         fprintf(ctx->output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
     fprintf(ctx->output, "    vo_map_require(%s);\n", check);
     const char *entry;
-    const char *object = emit_c_lowering_stage_object(ctx, class_type, &entry);
-    if (class_type->constructor) {
+    const char *object = emit_c_stage_child(ctx, class_type, map->value_collection, &entry);
+    if (!map->value_collection && class_type->constructor) {
         const char *guard = emit_c_format("vo_map_constructing_owner_%d", ++ctx->temporary_id);
         const char *weak = emit_c_format("vo_map_constructing_weak_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner((VoObject *)%s);\n"
@@ -46,7 +46,7 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
         emit_c_clear_moved_storage(ctx->output, emit_c_format("%s.key", staged), map->key);
     }
     if (held) {
-        if (class_type->constructor)
+        if (!map->value_collection && class_type->constructor)
             fputs("    } else vo_release_owner();\n", ctx->output);
         fputs("    }\n", ctx->output);
     }
@@ -55,20 +55,22 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
 void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *creation, Expression *value,
                                          const char *receiver, const char *observation,
                                          const char *staged, const char *result) {
-    if (!creation || creation->kind != NEW_OBJECT || creation->list_type ||
-        require_class(creation->token) != map->key_referent)
-        fail("embedded collection key expects new %s(...)", map->key_referent->name.text);
-    require_concrete(map->key_referent);
+    if (!creation || creation->kind != NEW_OBJECT || creation->list_type != map->key_collection ||
+        reference_class(creation->token, creation->list_type) != map->key_referent)
+        fail("embedded collection key expects new %s(...)",
+             emit_c_lowering_reference_type_name(map->key_referent, map->key_collection));
+    if (!map->key_collection)
+        require_concrete(map->key_referent);
     fprintf(ctx->output, "    if (%s) vo_%s_require(vo_map_check_embedded_key(%s));\n",
             receiver, map->value == VOID ? "set" : "map", receiver);
-    const char *key_arguments = emit_c_lowering_constructor_arguments(ctx, map->key_referent, 0, creation->arguments);
+    const char *key_arguments = emit_c_lowering_constructor_arguments(ctx, map->key_referent, map->key_collection, creation->arguments);
     fprintf(ctx->output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
                     "    if (%s) vo_%s_require(vo_map_check_embedded_key(%s));\n",
             receiver, observation, receiver, map->value == VOID ? "set" : "map", receiver);
     const char *key_owner;
-    const char *key_object = emit_c_lowering_stage_object(ctx, map->key_referent, &key_owner);
+    const char *key_object = emit_c_stage_child(ctx, map->key_referent, map->key_collection, &key_owner);
     fprintf(ctx->output, "    %s.key = (VoObject *)%s;\n", staged, key_object);
-    if (map->key_referent->constructor) {
+    if (!map->key_collection && map->key_referent->constructor) {
         const char *weak = emit_c_format("vo_key_construction_weak_%d", ++ctx->temporary_id);
         const char *guard = emit_c_format("vo_key_construction_owner_%d", ++ctx->temporary_id);
         const char *active = emit_c_format("vo_key_construction_active_%d", ++ctx->temporary_id);
@@ -90,17 +92,13 @@ void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *
     }
 
     if (map->value == EMBEDDED) {
-        if (!value || value->kind != NEW_OBJECT || value->list_type ||
-            require_class(value->token) != map->referent)
-            fail("embedded map value expects new %s(...)", map->referent->name.text);
-        require_concrete(map->referent);
-        const char *value_arguments = emit_c_lowering_constructor_arguments(ctx, map->referent, 0, value->arguments);
+        const char *value_arguments = emit_c_lowering_constructor_arguments(ctx, map->referent, map->value_collection, value->arguments);
         fprintf(ctx->output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
                         "    if (%s) vo_map_require(vo_map_check_embedded_key(%s));\n",
                 receiver, observation, receiver, receiver);
         const char *value_owner;
-        const char *value_object = emit_c_lowering_stage_object(ctx, map->referent, &value_owner);
-        if (map->referent->constructor) {
+        const char *value_object = emit_c_stage_child(ctx, map->referent, map->value_collection, &value_owner);
+        if (!map->value_collection && map->referent->constructor) {
             const char *weak = emit_c_format("vo_value_construction_weak_%d", ++ctx->temporary_id);
             const char *guard = emit_c_format("vo_value_construction_owner_%d", ++ctx->temporary_id);
             const char *active = emit_c_format("vo_value_construction_active_%d", ++ctx->temporary_id);
@@ -118,7 +116,7 @@ void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *
     }
 
     if (map->value == WEAK) {
-        const char *weak_value = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, value, map->referent, LIST_NONE), WEAK}).code;
+        const char *weak_value = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, value, map->referent, map->value_collection), WEAK}).code;
         emit_c_lowering_track_weak(ctx, weak_value);
         fprintf(ctx->output, "    %s = (VoValueMap *)vo_weak_target(%s);\n"
                         "    if (%s) vo_map_require(vo_map_put_embedded_key_weak(%s, &%s.key, &%s.header, &%s, offsetof(%s, value), &%s));\n",

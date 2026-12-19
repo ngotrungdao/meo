@@ -50,7 +50,7 @@ static SwitchPattern *parse_switch_pattern_depth(Parser *p, unsigned depth) {
                 } else {
                     binding->name = parser_name(p, 0);
                     if (strcmp(binding->name.text, "_") &&
-                        (strncmp(binding->name.text, "v_", 2) ||
+                        ((strncmp(binding->name.text, "v_", 2) && strncmp(binding->name.text, "w_", 2)) ||
                          !binding->name.text[2])) {
                         locate(binding->name);
                         fail("struct pattern binding '%s' requires a v_ name or '_'",

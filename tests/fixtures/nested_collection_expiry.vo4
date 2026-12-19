@@ -1,0 +1,26 @@
+exception Cancel { int32 v_code; }
+
+void main() {
+    Map<weak List<int32>, embed Set<string>> s_lookup =
+        new Map<weak List<int32>, embed Set<string>>();
+    Map<int32, weak Set<string>> s_watch = new Map<int32, weak Set<string>>();
+    Set<string> w_tags;
+    try {
+        Map<embed List<int32>, embed List<string>> s_owner =
+            new Map<embed List<int32>, embed List<string>>();
+        s_owner.insert(new List<int32>(), new List<string>());
+        for (List<int32> w_key, List<string> w_value in s_owner) {
+            w_key?.add(1);
+            w_value?.add("row");
+            s_lookup.insert(w_key, new Set<string>());
+            w_tags = s_lookup[w_key];
+            w_tags?.add("tag");
+            s_watch.insert(7, w_tags);
+            print(s_watch[7]?.contains("tag") ?? false);
+            throw Cancel(3);
+        }
+    } catch (Cancel v_error) {
+        print(v_error.v_code);
+    }
+    print(s_lookup.isEmpty() && s_watch.isEmpty() && w_tags == null);
+}

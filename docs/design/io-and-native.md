@@ -58,8 +58,9 @@ asynchronous support remain planned.
   return a status code to C and write successful non-void results through an
   output parameter. Exported `bool` parameters and result pointers use C
   `_Bool`, exposed as `vo4_bool` in generated headers (`bool` in C++). The
-  exported ABI version is `0x00020002` for string array exports and
-  `0x00020001` otherwise (major 2); ABI version
+  exported ABI version is `0x00020003` for nested int32 row exports,
+  `0x00020002` for string array exports otherwise, and `0x00020001` for
+  other libraries (major 2); ABI version
   `0x00020000` introduced the breaking change from major 1, which used
   `uint8_t` for exported `bool`. The generated API uses explicit runtime
   contexts with independent state; different contexts may run in parallel,
@@ -228,10 +229,11 @@ asynchronous support remain planned.
 The scalar subset, limited unmanaged struct exports by value and
 copy-in/copy-in-out `c_in`/`c_inout` pointers, imported struct values, scoped
 struct pointers, typed primitive/struct array parameters, owned typed
-`c_array_out` results, and immutable `List<string>` input/output arrays are
+`c_array_out` results, immutable `List<string>` input/output arrays, and the
+borrowed-input/owned-output `List<embed List<int32>>` slice are
 implemented as experimental ABI slices, not a stable or complete ABI. The
 [syntax contract](syntax.md#c-library-exports) describes their exact
-representations and limits. Remaining work includes nested dynamic
+representations and limits. Remaining work includes other nested dynamic
 collections, direct collection returns, managed/ownership-bearing struct
 results, and mutable string-array copyback; additional declaration forms and
 their interactions with ordinary Vo4 values require specification and tests.
@@ -247,14 +249,15 @@ must commit only after all conversions succeed. Mutable copyback, aliasing
 between nested inputs, and ownership of reused result slots still require
 specification and tests.
 
-Current implementation obstacle: collection tags record only one list element
-type; the parser does not represent `List<List<int32>>`, and nested index
-expressions therefore cannot carry the inner list type. Ordinary weak-list
+Vo4 supports [nested collections](collections.md#nested-collection-ownership)
+such as `List<embed List<int32>>` and `Map<string, embed Set<int32>>`.
+Only the former has the narrow C array input/output representation described
+above. Broader C boundaries must construct owned children and define how to
+represent absent rows, if allowed.
+Ordinary weak-list
 entries also reject null and automatically disappear when their target dies,
 so they cannot directly represent a nullable inner slot or own an output
-subtree. Nested exports need a compatible language-level representation and
-cleanup, not just nested C descriptors. An unconnected nullable-slot runtime
-experiment was removed rather than expose untested or inconsistent semantics.
+subtree.
 If nullable nested slots are introduced, their search and removal semantics
 must agree, without changing ordinary weak or embedded lists, and construction
 and recursive destruction need allocation-failure, overflow, and lifetime tests.

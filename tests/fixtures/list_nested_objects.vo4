@@ -1,0 +1,24 @@
+class Item { int64 v_number; }
+class Store {
+    static List<embed List<embed Item>> s_owned = new List<embed List<embed Item>>();
+}
+
+int64 rows<T : object>(List<embed List<embed T>> w_table) {
+    return w_table?.count() ?? -1;
+}
+
+void main() {
+    Store.s_owned.add(new List<embed Item>());
+    List<embed Item> w_items = Store.s_owned[0];
+    w_items?.add(new Item());
+    Item w_item = w_items?.[0];
+    w_item?.v_number = 17;
+    List<embed List<weak Item>> s_watch = new List<embed List<weak Item>>();
+    s_watch.add(new List<weak Item>());
+    s_watch[0]?.add(w_item);
+    print(s_watch[0]?.[0]?.v_number ?? 0);
+    print(rows(Store.s_owned));
+    print(Store.s_owned.remove(w_items));
+    print(w_item == null && w_items == null);
+    print(s_watch[0]?.count() ?? -1);
+}

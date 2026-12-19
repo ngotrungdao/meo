@@ -1,0 +1,29 @@
+class Session {}
+
+struct Summary {
+    List<embed Set<string>> e_groups;
+}
+
+void main() {
+    Map<weak Session, embed List<int32>> s_rows =
+        new Map<weak Session, embed List<int32>>();
+    Map<weak List<int32>, Summary> s_summaries =
+        new Map<weak List<int32>, Summary>();
+    List<int32> w_rows;
+    {
+        Session s_session = new Session();
+        s_rows.insert(s_session, new List<int32>());
+        w_rows = s_rows[s_session];
+        w_rows?.add(1);
+
+        Summary v_summary = Summary(new List<embed Set<string>>());
+        v_summary.e_groups?.add(new Set<string>());
+        v_summary.e_groups?.[0]?.add("ready");
+        s_summaries.insert(w_rows, v_summary);
+        v_summary.e_groups?.clear();
+
+        Summary v_saved = s_summaries[w_rows] ?? Summary(null);
+        print(v_saved.e_groups?.[0]?.contains("ready") ?? false);
+    }
+    print(w_rows == null && s_rows.isEmpty() && s_summaries.isEmpty());
+}

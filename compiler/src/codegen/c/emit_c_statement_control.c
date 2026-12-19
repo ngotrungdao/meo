@@ -204,15 +204,19 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
         fail("key/value for-in requires a map");
     if (paired) {
         if (map->value == WEAK || map->value == EMBEDDED ?
-            s->iteration_type || require_class(s->iteration_class) != map->referent :
+            s->iteration_type || s->iteration_collection != map->value_collection ||
+            reference_class(s->iteration_class, s->iteration_collection) != map->referent :
             s->iteration_type != map->value)
             fail("for-in value binding must match the map value type");
     }
-    Class *element = s->type ? NULL : require_class(s->class_name);
+    if ((map ? map->key_collection : nested_list_child(source->list_type)) != s->list_type)
+        fail("%s", map ? "for-in binding must match the map key type" :
+             "for-in binding must match the list element type");
+    Class *element = s->type ? NULL : reference_class(s->class_name, s->list_type);
     if (map ? (map->key == WEAK || map->key == EMBEDDED ?
                s->type || element != map->key_referent : s->type != map->key) :
         s->type ? source->list_type != value_list_type(s->type) :
-        (source->list_type != LIST_WEAK && source->list_type != LIST_EMBED) ||
+        (source->list_type != LIST_WEAK && source->list_type != LIST_EMBED && !s->list_type) ||
         source->class_type != element)
         fail("%s", map ? "for-in binding must match the map key type" :
              "for-in binding must match the list element type");
@@ -253,7 +257,7 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
         else if (map && map->key == EMBEDDED)
             fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->header.owned_key);\n",
                     slot, map_entry);
-        else if (source->list_type == LIST_WEAK)
+        else if (weak_list(source->list_type))
             fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(vo_list_read_weak(%s, %s));\n",
                     slot, list, index);
         else
@@ -262,6 +266,7 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
     }
     bind(name, s->type ? s->type : WEAK);
     locals->class_type = element;
+    locals->list_type = s->list_type;
     if (paired) {
         const char *value_slot = emit_c_name("vo_v_", s->iteration_value.text);
         locate(s->iteration_value);
@@ -275,6 +280,7 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
             emit_c_lowering_track_weak(ctx, value_slot);
             bind(s->iteration_value.text, WEAK);
             locals->class_type = map->referent;
+            locals->list_type = map->value_collection;
         } else {
             emit_iteration_value(ctx, value_slot, map->value, emit_c_format("%s->value", map_entry));
             bind(s->iteration_value.text, map->value);

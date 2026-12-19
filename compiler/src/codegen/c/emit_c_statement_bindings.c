@@ -329,7 +329,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         reference_class(s->constructor, s->list_constructor) != class_type)
         fail("constructor must match %s '%s'", s->list_type ? "list type" : "class",
              emit_c_lowering_reference_type_name(class_type, s->list_type));
-    type_name = class_type ? emit_c_symbol("vo_class_", class_type->name) : NULL;
+    type_name = nested_list(s->list_type) || class_type ? emit_c_child_symbol(class_type, s->list_type) : NULL;
     owner_name = emit_c_name("vo_owner_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments;

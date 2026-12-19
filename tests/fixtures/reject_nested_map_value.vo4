@@ -1,0 +1,4 @@
+void main() {
+    Map<string, embed Set<int32>> s_map = new Map<string, embed Set<int32>>();
+    s_map.insert("a", new Set<string>());
+}

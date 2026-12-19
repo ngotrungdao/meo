@@ -315,13 +315,15 @@ static Binding *lookup_binding(Expression *e) {
             binding = allocate(sizeof(*binding));
             binding->type = map->value;
             binding->class_type = map->referent;
+            binding->list_type = map->value_collection;
             return binding;
         }
         if (list->list_type >= LIST_VALUE_BASE || list->list_type == LIST_UTF8_DECODER || list->list_type == LIST_CHILD_PROCESS || list->list_type == LIST_NATIVE_BUFFER ||
             list->list_type == LIST_NATIVE_RESOURCE || list->list_type == LIST_NATIVE_VIEW)
             return NULL;
         binding = allocate(sizeof(*binding));
-        binding->type = list->list_type == LIST_WEAK ? WEAK : EMBEDDED;
+        binding->type = weak_list(list->list_type) ? WEAK : EMBEDDED;
+        binding->list_type = nested_list_child(list->list_type);
         binding->class_type = list->class_type;
     }
     return binding;
@@ -363,6 +365,8 @@ Function *resolve_bound_method(Expression *e, Binding **receiver) {
 }
 
 Class *reference_class(Token name, int list_type) {
+    while (nested_list(list_type))
+        list_type = nested_list_child(list_type);
     if (list_type < 0 || list_type >= LIST_VALUE_BASE || list_type == LIST_UTF8_DECODER || list_type == LIST_CHILD_PROCESS || list_type == LIST_NATIVE_BUFFER ||
         list_type == LIST_NATIVE_RESOURCE || list_type == LIST_NATIVE_VIEW)
         return NULL;

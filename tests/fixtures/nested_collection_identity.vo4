@@ -1,0 +1,50 @@
+void main() {
+    Map<embed Set<string>, embed Map<string, int32>> s_index =
+        new Map<embed Set<string>, embed Map<string, int32>>();
+    s_index.insert(new Set<string>(), new Map<string, int32>());
+    Set<string> w_key;
+    Map<string, int32> w_value;
+    for (Set<string> w_k, Map<string, int32> w_v in s_index) {
+        w_key = w_k;
+        w_value = w_v;
+        w_k?.add("key");
+        w_v?.insert("value", 42);
+    }
+    print(s_index.containsKey(w_key));
+    print(s_index[w_key]?.["value"] ?? 0);
+    s_index.replace(w_key, new Map<string, int32>());
+    print(w_value == null && w_key != null);
+    w_value = s_index[w_key];
+    print(s_index.remove(w_key));
+    print(w_key == null && w_value == null);
+
+    Set<embed Map<int32, string>> s_maps = new Set<embed Map<int32, string>>();
+    s_maps.add(new Map<int32, string>());
+    s_maps.add(new Map<int32, string>());
+    Set<weak Map<int32, string>> s_seen = new Set<weak Map<int32, string>>();
+    s_maps.union(s_maps, s_seen);
+    print(s_seen.count());
+    Map<int32, string> w_map;
+    for (Map<int32, string> w_m in s_maps) {
+        w_m?.insert(1, "same");
+        w_map = w_m;
+    }
+    print(s_seen.contains(w_map) && s_maps.remove(w_map));
+    print(w_map == null && s_seen.count() == 1);
+    s_maps.clear();
+    print(s_seen.isEmpty());
+
+    Set<embed Set<embed List<int32>>> s_tree = new Set<embed Set<embed List<int32>>>();
+    s_tree.add(new Set<embed List<int32>>());
+    List<int32> w_leaf;
+    for (Set<embed List<int32>> w_set in s_tree) {
+        w_set?.add(new List<int32>());
+        for (List<int32> w_list in w_set) {
+            w_leaf = w_list;
+            w_leaf?.add(8);
+        }
+    }
+    print(w_leaf?.[0] ?? 0);
+    s_tree.clear();
+    print(w_leaf == null);
+}

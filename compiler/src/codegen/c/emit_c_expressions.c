@@ -68,9 +68,26 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
             for (Binding *field = structure->fields; field; field = field->next) {
                 if (!argument)
                     fail("too few fields for '%s(...)'", structure->name.text);
-                Value value = emit_c_lowering_expect(ctx, argument, field->type);
-                fprintf(ctx->output, "    %s.%s = %s;\n", slot, emit_c_name("vo_field_", field->name),
-                        emit_c_lowering_storage_code(value, field->type, 1));
+                const char *member = emit_c_name("vo_field_", field->name);
+                if (field->type == WEAK) {
+                    const char *weak = emit_c_lowering_acquire_weak(ctx, argument, field->class_type, field->list_type);
+                    fprintf(ctx->output, "    %s.%s = %s;\n", slot, member, weak);
+                } else if (field->type == EMBEDDED) {
+                    if (!emit_c_is_null(argument)) {
+                        if (argument->kind != NEW_OBJECT || argument->list_type != field->list_type ||
+                            reference_class(argument->token, argument->list_type) != field->class_type ||
+                            argument->arguments)
+                            fail("embedded struct field '%s' requires a matching new collection or null", field->name);
+                        const char *owner;
+                        emit_c_stage_child(ctx, field->class_type, field->list_type, &owner);
+                        fprintf(ctx->output, "    %s.%s = %s.object;\n    vo_disarm_owner(&%s);\n",
+                                slot, member, owner, owner);
+                    }
+                } else {
+                    Value value = emit_c_lowering_expect(ctx, argument, field->type);
+                    fprintf(ctx->output, "    %s.%s = %s;\n", slot, member,
+                            emit_c_lowering_storage_code(value, field->type, 1));
+                }
                 argument = argument->next;
             }
             if (argument)

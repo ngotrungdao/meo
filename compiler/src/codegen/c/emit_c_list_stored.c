@@ -7,7 +7,7 @@
 #include "emit_c_values.h"
 
 Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *binding, Expression *replacement) {
-    Type type = binding->list_type == LIST_WEAK ? WEAK : list_element_type(binding->list_type);
+    Type type = weak_list(binding->list_type) ? WEAK : list_element_type(binding->list_type);
     int reading = e->kind == INDEX && !replacement;
     int adding = e->kind == METHOD && equal(e->token.text, "add");
     int inserting = e->kind == METHOD && equal(e->token.text, "insertAt");
@@ -82,7 +82,8 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     }
     if (input) {
         Value staged = type == WEAK ?
-                       emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, input, binding->class_type, LIST_NONE), WEAK}) :
+                       emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, input, binding->class_type,
+                                                                                         nested_list_child(binding->list_type)), WEAK}) :
                        emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(emit_c_lowering_expect(ctx, input, type), type, 1), type});
         if (type == WEAK)
             emit_c_lowering_track_weak(ctx, staged.code);

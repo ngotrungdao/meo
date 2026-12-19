@@ -1,0 +1,31 @@
+void main() {
+    Map<int32, embed List<weak Set<string>>> s_groups =
+        new Map<int32, embed List<weak Set<string>>>();
+    s_groups.insert(1, new List<weak Set<string>>());
+    List<weak Set<string>> w_group = s_groups[1];
+    Set<weak List<weak Set<string>>> s_watch = new Set<weak List<weak Set<string>>>();
+    s_watch.add(w_group);
+    {
+        Set<string> s_tags = new Set<string>();
+        w_group?.add(s_tags);
+        w_group?.add(s_tags);
+        for (Set<string> w_tags in w_group) {
+            w_tags?.add("blue");
+        }
+        print(s_tags.contains("blue"));
+        print(w_group?.lastIndexOf(s_tags) ?? -1);
+    }
+    print(w_group?.isEmpty() ?? false);
+    print(w_group?.removeExpired() ?? -1);
+    s_groups.clear();
+    print(s_watch.isEmpty() && w_group == null);
+
+    List<embed List<weak Map<int32, string>>> s_rows =
+        new List<embed List<weak Map<int32, string>>>();
+    s_rows.add(new List<weak Map<int32, string>>());
+    Map<int32, string> s_values = new Map<int32, string>();
+    s_rows[0]?.add(s_values);
+    s_rows[0]?.[0]?.insert(2, "kept");
+    s_rows.clear();
+    print(s_values[2]);
+}

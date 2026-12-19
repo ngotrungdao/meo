@@ -428,6 +428,41 @@ An embedded list field uses `?.` for its methods and index access, like a weak l
 
 List growth preserves weak handles to existing elements. Removal shifts later elements down by one position and invalidates handles to the removed subtree. Destroying the list reclaims its remaining children.
 
+An embedded element can itself be a list, map or set. Use explicit `embed` at each
+owning level; `List<List<int32>>` is rejected. For example:
+
+```vo4
+List<embed List<int32>> s_rows = new List<embed List<int32>>();
+s_rows.add(new List<int32>());
+s_rows[0]?.add(42);
+for (List<int32> w_row in s_rows) {
+    print(w_row?.[0] ?? 0);
+}
+```
+
+`add`, `insertAt` and `replaceAt` require a fresh, matching `new List<...>()`,
+not an existing list or `null`. An empty row is a live list. Search and removal
+use identity, not the contents of a row. Removing a row expires observers of
+that row and its descendants.
+
+Map keys, map values and set elements follow the same ownership rule:
+
+```vo4
+Map<string, embed Set<int32>> s_groups = new Map<string, embed Set<int32>>();
+s_groups.insert("odd", new Set<int32>());
+s_groups["odd"]?.add(3);
+Set<embed List<string>> s_rows = new Set<embed List<string>>();
+s_rows.add(new List<string>());
+```
+
+Collection keys and set elements use identity, not contents. Use `weak`
+instead of `embed` in a list, map or set to observe an existing collection.
+For example, `List<weak Map<string, int32>>` observes maps without copying
+them or extending their lifetimes. Entries disappear when their maps expire.
+The string keys and integer values still follow value semantics.
+The parser accepts up to 256 nested collection edges. The C export ABI supports
+only the narrow nested array form described in [C library exports](#c-library-exports).
+
 ### Iterating lists
 
 ```vo4
@@ -863,7 +898,7 @@ Assignment, parameters, and returns copy the complete value. `==` and `!=` compa
 
 Structs support primitive fields, string fields, their supported nullable forms, and nested structs. A class can also contain a struct field. Reading that field through a weak class reference gives a potentially absent value copy, which can be given a fallback with `??`. Assign a replacement struct through `?.` to update such a field. Direct nested mutation is supported for locals and fields reached through a live strong owner.
 
-The compiler rejects recursive inline layouts and object-reference fields, including weak references. A struct is stored inline. Its string fields may own heap buffers.
+Ordinary non-generic structs can also observe objects and collections through `w_` fields and own collections through `e_` fields. The compiler rejects recursive inline layouts and strong object fields. A struct is stored inline, but its string buffers and owned collections can live on the heap.
 
 ### String fields and copying
 
@@ -880,7 +915,30 @@ void main() {
 }
 ```
 
-A struct copy prepares all string fields, including strings in nested structs, before committing a replacement. If an allocation fails, the partial copy is released and the source and destination are unchanged before the usual runtime failure cleanup begins. Successful assignment releases the old destination and installs the prepared value. Parameters and returns preserve value semantics, and scope exit or failed construction releases any initialized string fields. Structs with only unmanaged fields keep their allocation-free copy behavior.
+A struct copy prepares all managed fields, including fields in nested structs, before committing a replacement. On allocation failure, runtime cleanup releases the partial copy without first overwriting the destination. Successful assignment releases the old destination and installs the prepared value. Parameters and returns preserve value semantics. Structs with only unmanaged fields keep their allocation-free copy behavior.
+
+```vo4
+struct Report {
+    List<string> e_names;
+    List<string> w_source;
+}
+
+void main() {
+    Report v_a = Report(new List<string>(), null);
+    v_a.e_names?.add("first");
+    v_a.w_source = v_a.e_names;
+    Report v_b = v_a;
+    v_b.e_names?.add("second");
+    print(v_a.e_names?.count() ?? 0); // 1
+    v_a.e_names = null;
+    print(v_b.w_source == null);      // true
+    print(v_b.e_names?.count() ?? 0); // 2
+}
+```
+
+- An `e_` collection field starts empty (`null`). Initialize it with a matching fresh `new` or clear it with `null`. A copy creates independent lists, maps and sets, recursively copying their owned contents in iteration order. Arbitrary embedded class instances, including those inside owned collections, are not copyable.
+- A `w_` field or weak entry keeps observing the **original** target, even when the same struct owns that target. Destruction of the original expires these observations; there is no automatic redirection to the copy.
+- Struct equality and list value searches compare owned contents recursively in iteration order, including map and set order. An absent collection differs from a live empty one. Weak fields compare by live target identity; expired references compare as null. This does not change ordinary collection identity lookup. Structs containing these reference fields are neither hashable nor `unmanaged`.
 
 A struct may declare one custom `constructor(...)`. Call it as `TypeName(...)`. Its fields start at their type defaults, and it initializes them through `this.`. A custom constructor replaces the generated field-wise constructor. Default initialization of an uninitialized declaration still applies the type defaults.
 
@@ -1361,6 +1419,45 @@ means the empty string. Invalid UTF-8 or pointer/length pairs return
 `VO4_INVALID_ARGUMENT`; individual byte lengths must not exceed `INT64_MAX`
 or equal `SIZE_MAX`. `c_array_inout List<string>` is not supported.
 
+The only supported nested collection export is
+`c_array List<embed List<int32>>` or
+`c_array_out List<embed List<int32>>`. For package `nested`, the generated
+header spells the row and output descriptors as follows (other packages use
+their own prefix):
+
+```c
+typedef struct vo4_p6_nested_list_int32_view {
+    const int32_t *data; size_t length;
+} vo4_p6_nested_list_int32_view;
+typedef struct vo4_p6_nested_array_list_int32 {
+    const vo4_p6_nested_list_int32_view *data;
+    size_t length, element_size;
+    uint64_t _token;
+} vo4_p6_nested_array_list_int32;
+```
+
+The input is a `const vo4_p6_nested_list_int32_view *` and a `size_t`
+row count. The outer NULL/empty distinction is the same as for other input
+arrays. Each row must have a readable `int32_t` range; NULL row data is valid
+only for zero length, and either pointer value with zero length denotes a
+present empty row, not an absent row. The wrapper checks pointer/length and
+arithmetic bounds, then copies every row and value before entering Vo4; the
+caller must keep the ranges readable and unchanged for the call. Checks
+cannot establish the validity or lifetime of arbitrary C pointers.
+
+The output is a pointer to the zero-initialized descriptor. When nonempty,
+one library allocation contains the row descriptors and their nonempty value
+arrays; empty rows have NULL data and zero length. Its `element_size` is
+`sizeof(vo4_p6_nested_list_int32_view)`. Both row and value
+views are read-only: do not modify or free them separately. Release the whole
+result with `vo4_p6_nested_array_release_list_int32` using the same library
+and live context. The empty outer result also has an ownership token and must
+be released. The general descriptor lifecycle, alias and rollback rules
+below apply; in particular, input storage may alias output slots because it
+is copied before publication, but mutable output ranges may not overlap.
+This does not support `c_array_inout` for nested lists, other nested element
+types, nullable rows, or arbitrary recursive collection exports.
+
 For `c_array_inout`, the Vo4 list must have its original length when the call
 returns; changing its length returns `VO4_FAILED`. The caller owns the
 provided memory, and Vo4 does not return or retain an allocation, so no
@@ -1377,8 +1474,9 @@ library creates a present, initially empty Vo4 list for the call; the function
 may append or otherwise mutate it. The C signature receives a pointer to a
 generated, element-typed array descriptor instead of caller storage. The
 descriptor contains `T *data`, `size_t length`, `size_t element_size`, and an
-opaque token. Each element type has a package-prefixed descriptor typedef and
-matching `array_release_<type>` function in the generated header. Nested
+opaque token, except for the read-only nested row descriptor above. Each
+element type has a package-prefixed descriptor typedef and matching
+`array_release_<type>` function in the generated header. Nested
 unmanaged struct arrays use the same namespaced struct types as struct values.
 The generated element pointer is naturally aligned and has the declared
 element type; `char4` values and nested struct fields are validated recursively
@@ -1425,8 +1523,8 @@ the scalar/struct result slot, a mutable struct-pointer output, a mutable
 may alias outputs because the wrapper copies them before calling Vo4. Direct
 function returns remain scalar/string/struct values; collection output uses
 the explicit `c_array_out` parameter form. Other managed elements, nested
-dynamic collections, general collection handles, and ownership-bearing struct
-results remain unsupported.
+dynamic collections beyond the specified int32 rows, general collection
+handles, and ownership-bearing struct results remain unsupported.
 Nullable Vo4 primitives remain supported inside Vo4, but there is
 deliberately no universal nullable-primitive C ABI representation: C APIs
 express optionality according to each API's own convention, such as a pointer,
@@ -1447,11 +1545,13 @@ library, callers should resolve the version function and compare its result
 with their header's version using `vo4_abi_compatible(actual, required)`.
 The helper accepts matching majors and an actual minor at least as large as
 required. A missing version symbol or incompatible version must be treated as
-an error. The current ABI is major 2: libraries with string array exports report
+an error. The current ABI is major 2: libraries with nested int32 row exports
+report `0x00020003`; otherwise libraries with string array exports report
 `0x00020002`, and other libraries report `0x00020001`. Version
 `0x00020000` introduced the breaking change from exported `bool` as `uint8_t`
 to C `_Bool`, `0x00020001` adds owned typed array outputs, and `0x00020002`
-adds string array descriptors. A new header
+adds string array descriptors, and `0x00020003` adds the nested int32 row
+forms. A new header
 rejects a previously defined major-1 header macro, and
 dynamic callers must reject a major-1 library version. ABI versioning does not
 check that individual package exports are present or compatible. This ABI is
@@ -2845,7 +2945,7 @@ int64 v_number = switch (v_point) {
 };
 ```
 
-Object pattern bindings use `w_` and remain weak; struct fields bind in declaration order to independent `v_` copies. `_` can ignore a struct field. Nested struct patterns must match the corresponding field's underlying struct type and bind all its fields. A nested pattern on a nullable struct field matches only when that field is present; if it is null, matching continues with the next arm. Subjects are evaluated once, arms never fall through, and `break` exits the nearest switch or loop while `continue` targets the nearest loop. Enum switches without `default` must cover every member, plus `null` for nullable enums. Switch expressions require all enum members, both bool values, or a `default`. Collection/rest and custom-extractor patterns are deferred.
+Object pattern bindings use `w_` and remain weak. Struct fields bind in declaration order: value fields produce independent `v_` copies, and weak or embedded fields produce `w_` observations of the matched snapshot. `_` can ignore a struct field. Nested struct patterns must match the corresponding field's underlying struct type and bind all its fields. A nested pattern on a nullable struct field matches only when that field is present; if it is null, matching continues with the next arm. Subjects are evaluated once, arms never fall through, and `break` exits the nearest switch or loop while `continue` targets the nearest loop. Enum switches without `default` must cover every member, plus `null` for nullable enums. Switch expressions require all enum members, both bool values, or a `default`. Collection/rest and custom-extractor patterns are deferred.
 
 ## Still to specify
 

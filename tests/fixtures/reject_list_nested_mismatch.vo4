@@ -1,0 +1,4 @@
+void main() {
+    List<embed List<int32>> s_rows = new List<embed List<int32>>();
+    s_rows.add(new List<string>());
+}

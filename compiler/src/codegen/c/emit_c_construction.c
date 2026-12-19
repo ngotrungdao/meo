@@ -902,6 +902,27 @@ void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, 
     }
 }
 
+const char *emit_c_child_symbol(Class *type, int tag) {
+    int child = nested_list_child(tag);
+    if (child)
+        return child < 0 ? "vo_value_map" : "vo_embedded_list";
+    return emit_c_symbol("vo_class_", type->name);
+}
+
+const char *emit_c_stage_child(EmitCContext *ctx, Class *type, int tag, const char **owner) {
+    if (!tag)
+        return emit_c_lowering_stage_object(ctx, type, owner);
+    *owner = emit_c_format("vo_child_owner_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    VoOwner %s;\n", *owner);
+    if (tag < 0)
+        fprintf(ctx->output, "    vo_map_new_owner(&%s, &vo_map_type_%d);\n", *owner, -tag);
+    else if (tag >= LIST_WEAK)
+        fprintf(ctx->output, "    vo_list_new_stored(&%s, %s);\n", *owner, emit_c_lowering_list_storage_arguments(tag));
+    else
+        fprintf(ctx->output, "    vo_list_new_owner(&%s, &%s_type);\n", *owner, emit_c_child_symbol(type, tag));
+    return emit_c_format("%s.object", *owner);
+}
+
 const char *emit_c_lowering_stage_object(EmitCContext *ctx, Class *class_type, const char **entry) {
     const char *type = emit_c_symbol("vo_class_", class_type->name);
     const char *object = emit_c_format("vo_constructed_%d", ++ctx->temporary_id);

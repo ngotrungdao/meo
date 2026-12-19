@@ -1,0 +1,23 @@
+struct Bucket {
+    Map<embed List<string>, embed Set<int32>> e_items;
+    Set<embed List<string>> e_rows;
+}
+
+void main() {
+    Bucket v_a;
+    v_a.e_items = new Map<embed List<string>, embed Set<int32>>();
+    v_a.e_rows = new Set<embed List<string>>();
+    v_a.e_items?.insert(new List<string>(), new Set<int32>());
+    v_a.e_rows?.add(new List<string>());
+    for (List<string> w_key, Set<int32> w_value in v_a.e_items) {
+        w_key?.add("key");
+        w_value?.add(1);
+    }
+    Bucket v_b = v_a;
+    v_a.e_items = null;
+    for (List<string> w_copy_key, Set<int32> w_copy_value in v_b.e_items) {
+        if (w_copy_value?.contains(1) ?? false) {
+            print(w_copy_key?.[1] ?? "");
+        }
+    }
+}

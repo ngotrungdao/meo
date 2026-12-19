@@ -1,0 +1,33 @@
+struct Index {
+    Map<string, int32> e_map;
+    Set<string> e_tags;
+    Set<string> w_source;
+}
+
+void main() {
+    Index v_a = Index(new Map<string, int32>(), new Set<string>(), null);
+    v_a.e_map?.insert("a", 1);
+    v_a.e_map?.insert("b", 2);
+    v_a.e_tags?.add("a");
+    v_a.e_tags?.add("b");
+    v_a.w_source = v_a.e_tags;
+    Index v_b = v_a;
+    List<Index> s_list = new List<Index>();
+    s_list.add(v_a);
+    print(v_a == v_b && s_list.contains(v_b));
+    v_b.e_tags?.remove("a");
+    v_b.e_tags?.add("a");
+    print(v_a != v_b && s_list.contains(v_b) == false);
+    v_b = v_a;
+    v_b.e_map?.remove("a");
+    v_b.e_map?.insert("a", 1);
+    print(v_a != v_b);
+    v_b = v_a;
+    v_b.w_source = v_b.e_tags;
+    print(v_a != v_b);
+    switch (v_b) {
+        case Index(w_map, _, w_tags):
+            print(w_map?.["a"] ?? 0);
+            print(w_tags?.count() ?? 0);
+    }
+}

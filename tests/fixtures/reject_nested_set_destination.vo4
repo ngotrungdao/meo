@@ -1,0 +1,5 @@
+void main() {
+    Set<embed Map<int32, string>> s_sets = new Set<embed Map<int32, string>>();
+    Set<weak Map<string, int32>> s_result = new Set<weak Map<string, int32>>();
+    s_sets.union(s_sets, s_result);
+}

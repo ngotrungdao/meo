@@ -287,6 +287,51 @@ def main():
         if "PASS C/C++ dynamic typed-array consumer" not in result.stdout:
             raise RuntimeError(f"Unexpected dynamic C++ consumer output: {result.stdout}{result.stderr}")
 
+        nested_package = package(
+            "nested",
+            (FIXTURES / "c_export_nested.vo4").read_text(encoding="utf-8"))
+        nested_bundle = build(nested_package)
+        nested_library = nested_bundle / ("nested.dll" if windows else "libnested.so")
+        generated_nested = root / "generated.c"
+        run([compiler, "--emit-c",
+             nested_package / "src" / "nested" / "lib.vo4", generated_nested])
+        nested_allocation = root / ("nested-allocation" + (".exe" if windows else ""))
+        nested_allocation_flags = [] if windows else ["-pthread"]
+        run([backend, "-O2", "-std=c11", "-I", root, "-I", nested_bundle,
+             "-I", ROOT / "compiler" / "runtime", "-o", nested_allocation,
+             FIXTURES / "c_export_nested_allocation.c", *nested_allocation_flags])
+        result = run([nested_allocation])
+        if "PASS nested C array allocation-failure sweep" not in result.stdout:
+            raise RuntimeError(
+                f"Unexpected nested array allocation probe output: {result.stdout}{result.stderr}")
+        if windows:
+            shutil.copyfile(nested_library, root / nested_library.name)
+        else:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join(
+                filter(None, (str(nested_bundle), env.get("LD_LIBRARY_PATH"))))
+        for source_name, compiler_name, standard, output_name in (
+                ("c_export_nested_consumer.c", backend, "c11", "nested-c"),
+                ("c_export_nested_consumer.cpp", cpp_backend, "c++11", "nested-cpp")):
+            executable = root / (output_name + (".exe" if windows else ""))
+            run([compiler_name, "-std=" + standard, "-I", nested_bundle, "-o", executable,
+                 FIXTURES / source_name, nested_library])
+            run([executable])
+        weak_nested = package(
+            "nestedweak",
+            "module nestedweak; export \"C\" int64 reject("
+            "c_array List<weak List<int32>> w_rows) { return 0; }")
+        rejection = run([compiler, "build"], cwd=weak_nested, expect=1)
+        if "C array annotations require a List<T> parameter with a value element type" not in rejection.stderr:
+            raise RuntimeError(f"Nested C arrays accepted non-embedded rows: {rejection.stderr}")
+        mutable_nested = package(
+            "nestedinout",
+            "module nestedinout; export \"C\" int64 reject("
+            "c_array_inout List<embed List<int32>> w_rows) { return 0; }")
+        rejection = run([compiler, "build"], cwd=mutable_nested, expect=1)
+        if "C array annotations require a List<T> parameter with a value element type" not in rejection.stderr:
+            raise RuntimeError(f"Nested C array copyback was accepted: {rejection.stderr}")
+        print("PASS nested C array C/C++ consumers, validation and allocation sweep", flush=True)
+
         collision = package("collision", '''module collision;
 import alpha;
 import beta;

@@ -82,7 +82,7 @@ static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Bindin
     const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
     const char *needle = "NULL";
     if (!emit_c_is_null(argument)) {
-        Binding *source = emit_c_lowering_reference_source(argument, binding->class_type, LIST_NONE);
+        Binding *source = emit_c_lowering_reference_source(argument, binding->class_type, nested_list_child(binding->list_type));
         if (source->type == OBJECT && argument->kind != VARIABLE) {
             Value value = emit_c_lowering_lower(ctx, argument, OBJECT);
             needle = emit_c_format("vo_identity_argument_%d", ++ctx->temporary_id);
@@ -141,6 +141,8 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     int removing = !indexing && equal(e->token.text, "removeAt");
     Expression *operand = indexing ? e->right : e->arguments;
     Expression *creation = operand;
+    int child = nested_list_child(binding->list_type);
+    const char *child_name = emit_c_lowering_reference_type_name(binding->class_type, child);
     const char *list = e->weak_access ? NULL : emit_c_lowering_strong_collection_receiver(ctx, e->left, binding);
     const char *held = NULL, *index = NULL, *result = NULL;
     if (!indexing && !appending && !indexed_creation && !removing)
@@ -149,30 +151,31 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
         fail("removeAt expects an index");
     if (indexed_creation) {
         if (!operand || operand->argument_label)
-            fail("embedded list %s expects an index and new %s(...)", e->token.text, binding->class_type->name.text);
+            fail("embedded list %s expects an index and new %s(...)", e->token.text, child_name);
         creation = operand->next;
     }
     if (appending || indexed_creation) {
         if (!creation || creation->next || creation->argument_label ||
-            creation->kind != NEW_OBJECT || creation->list_type)
+            creation->kind != NEW_OBJECT || creation->list_type != child)
             fail("embedded list %s expects %snew %s(...)", e->token.text,
-                 indexed_creation ? "an index and " : "", binding->class_type->name.text);
-        if (require_class(creation->token) != binding->class_type)
-            fail("embedded list %s requires a constructor for '%s'", e->token.text, binding->class_type->name.text);
-        require_concrete(binding->class_type);
+                 indexed_creation ? "an index and " : "", child_name);
+        if (reference_class(creation->token, child) != binding->class_type)
+            fail("embedded list %s requires a constructor for '%s'", e->token.text, child_name);
+        if (!child)
+            require_concrete(binding->class_type);
     }
     if (indexing) {
         result = emit_c_format("vo_item_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    VoObject *%s = NULL;\n", result);
     }
     if (e->weak_access) {
-        const char *handle = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, LIST_EMBED);
+        const char *handle = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, binding->list_type);
         held = emit_c_lowering_temporary(ctx, (Value){handle, WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
         fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held);
     }
     const char *marks = emit_c_lowering_cleanup_mark(ctx);
-    const char *arguments = appending ? emit_c_lowering_constructor_arguments(ctx, binding->class_type, 0, creation->arguments) : "";
+    const char *arguments = appending ? emit_c_lowering_constructor_arguments(ctx, binding->class_type, child, creation->arguments) : "";
     if (!appending)
         index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, operand, INTEGER)).code;
     if (held) {
@@ -192,15 +195,16 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
             index = position;
             fprintf(ctx->output, "    vo_require_list(vo_list_check_embedded_change(%s, %s, %d));\n", list, index, replacing);
             argument_scope = emit_c_lowering_cleanup_mark(ctx);
-            arguments = emit_c_lowering_constructor_arguments(ctx, binding->class_type, 0, creation->arguments);
+            arguments = emit_c_lowering_constructor_arguments(ctx, binding->class_type, child, creation->arguments);
             if (held)
                 fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
             fprintf(ctx->output, "    vo_require_list(vo_list_check_embedded_change(%s, %s, %d));\n", list, index, replacing);
         }
-        if (binding->class_type->constructor) {
+        if (child || binding->class_type->constructor) {
             fprintf(ctx->output, "    if (%s->active_iterators) vo_require_list(VO_EMBED_ITERATING);\n", list);
-            const char *entry, *object = emit_c_lowering_stage_object(ctx, binding->class_type, &entry);
-            emit_c_lowering_call_constructor(ctx, binding->class_type, object, arguments);
+            const char *entry, *object = emit_c_stage_child(ctx, binding->class_type, child, &entry);
+            if (!child)
+                emit_c_lowering_call_constructor(ctx, binding->class_type, object, arguments);
             if (held) {
                 fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n", list, held);
                 fprintf(ctx->output, "    if (%s) {\n", list);

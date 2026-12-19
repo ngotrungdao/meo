@@ -84,9 +84,16 @@ static void validate_struct_pattern(SwitchPattern *pattern, StructType *structur
     require_visible(pattern->type_name, matched->exported);
     Binding *field = structure->fields;
     SwitchBinding *binding = pattern->bindings;
-    for (; field && binding; field = field->next, binding = binding->next)
+    for (; field && binding; field = field->next, binding = binding->next) {
         if (binding->nested)
             validate_struct_pattern(binding->nested, struct_for_type(base_value_type(field->type)));
+        else if (!equal(binding->name.text, "_")) {
+            int reference = field->type == WEAK || field->type == EMBEDDED;
+            if (binding->name.text[0] != (reference ? 'w' : 'v'))
+                fail("struct pattern binding '%s' requires a %c_ name or '_'",
+                     binding->name.text, reference ? 'w' : 'v');
+        }
+    }
     if (field || binding) {
         unsigned field_count = 0;
         for (field = structure->fields; field; field = field->next)
@@ -275,6 +282,15 @@ static void emit_struct_pattern_bindings(EmitCContext *ctx, SwitchPattern *patte
                                          struct_for_type(base_value_type(field->type)), field_code);
         } else if (!equal(binding->name.text, "_")) {
             const char *slot = emit_c_name("vo_v_", binding->name.text);
+            if (field->type == WEAK || field->type == EMBEDDED) {
+                fprintf(ctx->output, "    VoWeakControl *%s = %s(%s);\n", slot,
+                        field->type == WEAK ? "vo_weak_copy" : "vo_weak_from_owner", field_code);
+                emit_c_lowering_track_weak(ctx, slot);
+                bind(binding->name.text, WEAK);
+                locals->class_type = field->class_type;
+                locals->list_type = field->list_type;
+                continue;
+            }
             Value copy = emit_c_lowering_read_storage(ctx, field->type, field_code);
             fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(field->type), slot,
                     emit_c_lowering_storage_code(copy, field->type, 1));

@@ -1,0 +1,6 @@
+void main() {
+    List<embed List<string>> s_rows = new List<embed List<string>>();
+    s_rows.add(new List<string>());
+    s_rows[0]?.add("keep" + "alive");
+    s_rows[0]?.removeAt(1);
+}

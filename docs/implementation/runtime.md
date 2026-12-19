@@ -20,6 +20,19 @@ implementation behavior must be checked against the runtime and tests.
   context pointer when destroying it; a busy result alone cannot make a
   destruction race or a stale pointer safe.
 
+### Reentrant cleanup during weak invalidation
+
+When a weak map entry expires, dropping its value can request destruction
+of another subtree, for example when a stored struct owns a collection.
+The [object runtime](../../compiler/runtime/object_runtime.h) uses a
+per-runtime guard while weak invalidation walks the ownership links. A nested
+destruction request uses the existing pending-expiration queue without
+allocating, unlinking, or reclaiming the requested subtree during that walk.
+After the walk finishes, cleanup drains the queued subtrees synchronously.
+This is an internal ordering safeguard, not a change to the ownership rules
+or a guarantee of general reentrancy. See the
+[focused platform checks](platform-support.md#reentrant-weak-invalidation-cleanup).
+
 ## 14. Runtime memory and verification
 
 - Independent logical heap/allocator state per isolate, stable addresses, no relocating compaction. Start system allocator; size-class pools, dedicated weak-block pool, large allocation bypass and bounded page caches later. Internal arenas permitted; no new user-visible arena mechanism approved in final design. Reclaim empty pages, enforce budgets, no allocation in mandatory cleanup.

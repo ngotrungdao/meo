@@ -100,8 +100,8 @@ void validate_specialization_types(void) {
     }
     for (MapType *type = map_types; type; type = type->next) {
         if (type->key == WEAK || type->key == EMBEDDED) {
-            type->key_referent = require_class(type->key_referent_name);
-            if (type->key == EMBEDDED && type->key_referent->interface_type)
+            type->key_referent = reference_class(type->key_referent_name, type->key_collection);
+            if (type->key == EMBEDDED && !type->key_collection && type->key_referent->interface_type)
                 fail("an embedded collection key requires a class type");
         } else if (!map_key_supported(type->key)) {
             locate(type->declaration);
@@ -110,8 +110,8 @@ void validate_specialization_types(void) {
             fail("type '%s' is not a supported map key", type_name(type->key));
         }
         if (type->value == WEAK || type->value == EMBEDDED)
-            type->referent = require_class(type->referent_name);
-        if (type->value == EMBEDDED && type->referent->interface_type)
+            type->referent = reference_class(type->referent_name, type->value_collection);
+        if (type->value == EMBEDDED && !type->value_collection && type->referent->interface_type)
             fail("an embedded map requires a class value type");
     }
 }
@@ -237,10 +237,16 @@ void validate_functions(int require_main) {
                     fail("C export result must be void, a fixed-width integer, char4, float32, float64, bool, or string");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
                 if (parameter->library_array) {
+                    int nested_int32_rows =
+                            (parameter->library_array == 1 || parameter->library_array == 3) &&
+                            nested_list(parameter->list_type) && !weak_list(parameter->list_type) &&
+                            nested_list_child(parameter->list_type) >= LIST_VALUE_BASE &&
+                            list_element_type(nested_list_child(parameter->list_type)) == TYPE_INT32;
                     if (parameter->library_struct_pointer || parameter->type != WEAK ||
-                        parameter->list_type < LIST_VALUE_BASE)
+                        (parameter->list_type < LIST_VALUE_BASE && !nested_int32_rows))
                         fail("C array annotations require a List<T> parameter with a value element type");
-                    Type element = list_element_type(parameter->list_type);
+                    Type element = nested_int32_rows ? TYPE_INT32 :
+                                                       list_element_type(parameter->list_type);
                     if (element == TEXT && parameter->library_array == 2)
                         fail("C export c_array_inout does not yet support string elements");
                     if (!is_integer_type(element) && element != CHAR4 && element != FLOAT &&

@@ -247,20 +247,21 @@ const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type
         return "Utf8Decoder";
     if (list_type < 0) {
         MapType *type = map_type(list_type);
-        if (type->value == VOID && type->key == WEAK)
-            return emit_c_format("Set<weak %s>", type->key_referent_name.text);
-        if (type->value == VOID && type->key == EMBEDDED)
-            return emit_c_format("Set<embed %s>", type->key_referent_name.text);
-        if (type->value == VOID)
-            return emit_c_format("Set<%s>", type_name(type->key));
-        const char *value = type->value == WEAK || type->value == EMBEDDED ?
-                            emit_c_format("%s %s", type->value == WEAK ? "weak" : "embed", type->referent_name.text) :
-                            type_name(type->value);
         const char *key = type->key == WEAK || type->key == EMBEDDED ?
                           emit_c_format("%s %s", type->key == WEAK ? "weak" : "embed",
-                                 type->key_referent_name.text) : type_name(type->key);
+                              emit_c_lowering_reference_type_name(type->key_referent, type->key_collection)) :
+                          type_name(type->key);
+        if (type->value == VOID)
+            return emit_c_format("Set<%s>", key);
+        const char *value = type->value == WEAK || type->value == EMBEDDED ?
+                            emit_c_format("%s %s", type->value == WEAK ? "weak" : "embed",
+                                emit_c_lowering_reference_type_name(type->referent, type->value_collection)) :
+                            type_name(type->value);
         return emit_c_format("Map<%s, %s>", key, value);
     }
+    if (nested_list(list_type))
+        return emit_c_format("List<%s %s>", weak_list(list_type) ? "weak" : "embed",
+                             emit_c_lowering_reference_type_name(class_type, nested_list_child(list_type)));
     if (list_type >= LIST_VALUE_BASE)
         return emit_c_format("List<%s>", type_name(list_element_type(list_type)));
     if (list_type)

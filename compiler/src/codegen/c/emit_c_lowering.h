@@ -69,6 +69,8 @@ const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *clas
 void emit_c_lowering_call_constructor(EmitCContext *ctx, Class *class_type, const char *object,
                                        const char *arguments);
 const char *emit_c_lowering_stage_object(EmitCContext *ctx, Class *class_type, const char **entry);
+const char *emit_c_stage_child(EmitCContext *ctx, Class *type, int tag, const char **owner);
+const char *emit_c_child_symbol(Class *type, int tag);
 
 Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *binding,
                                     Expression *replacement);

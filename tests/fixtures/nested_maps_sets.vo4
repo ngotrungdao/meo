@@ -1,0 +1,39 @@
+class Catalog {
+    static Map<string, embed Map<int32, embed Set<string>>> s_groups =
+        new Map<string, embed Map<int32, embed Set<string>>>();
+}
+
+int64 groupCount<T : hashable>(Map<string, embed Map<int32, embed Set<T>>> w_groups) {
+    return w_groups?.count() ?? -1;
+}
+
+void main() {
+    Catalog.s_groups.insert("one", new Map<int32, embed Set<string>>());
+    print(groupCount(Catalog.s_groups));
+    Map<int32, embed Set<string>> w_group = Catalog.s_groups["one"];
+    w_group?.insert(3, new Set<string>());
+    Set<string> w_tags = w_group?.[3];
+    w_tags?.add("red");
+    print(Catalog.s_groups["one"]?.[3]?.contains("red") ?? false);
+    w_group?.replace(3, new Set<string>());
+    print(w_tags == null);
+    w_tags = w_group?.[3];
+    print(w_tags?.isEmpty() ?? false);
+    Catalog.s_groups.clear();
+    print(w_group == null && w_tags == null);
+
+    List<embed Map<int32, embed List<string>>> s_tables =
+        new List<embed Map<int32, embed List<string>>>();
+    s_tables.add(new Map<int32, embed List<string>>());
+    s_tables[0]?.insert(1, new List<string>());
+    List<string> w_names = s_tables[0]?.[1];
+    w_names?.add("child");
+    print(w_names?.[0] ?? "");
+    s_tables.removeAt(0);
+    print(w_names == null);
+
+    List<embed Set<int64>> s_sets = new List<embed Set<int64>>();
+    s_sets.add(new Set<int64>());
+    s_sets[0]?.add(17);
+    print(s_sets[0]?.contains(17) ?? false);
+}

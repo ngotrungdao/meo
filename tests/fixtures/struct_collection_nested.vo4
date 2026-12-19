@@ -1,0 +1,32 @@
+struct Group {
+    Map<string, embed List<embed Set<string>>> e_groups;
+    List<weak Set<string>> e_views;
+    Map<weak Set<string>, weak Set<string>> e_links;
+    Set<weak Set<string>> e_watch;
+}
+
+void main() {
+    Group v_a = Group(new Map<string, embed List<embed Set<string>>>(),
+                      new List<weak Set<string>>(), new Map<weak Set<string>, weak Set<string>>(),
+                      new Set<weak Set<string>>());
+    v_a.e_groups?.insert("group", new List<embed Set<string>>());
+    v_a.e_groups?.["group"]?.add(new Set<string>());
+    Set<string> w_tags = v_a.e_groups?.["group"]?.[0];
+    w_tags?.add("red");
+    v_a.e_views?.add(w_tags);
+    v_a.e_links?.insert(w_tags, w_tags);
+    v_a.e_watch?.add(w_tags);
+    Group v_b = v_a;
+    Set<string> w_copy = v_b.e_groups?.["group"]?.[0];
+    print(w_copy?.contains("red") ?? false);
+    w_copy?.add("green");
+    print(v_b.e_views?.[0]?.count() ?? -1);
+    print(v_b.e_links?.containsKey(w_tags) ?? false);
+    print(v_b.e_watch?.contains(w_tags) ?? false);
+    v_a.e_groups?.clear();
+    print(w_tags == null && w_copy != null);
+    print(v_b.e_views?.isEmpty() ?? false);
+    print(v_b.e_links?.isEmpty() ?? false);
+    print(v_b.e_watch?.isEmpty() ?? false);
+    print(w_copy?.count() ?? -1);
+}

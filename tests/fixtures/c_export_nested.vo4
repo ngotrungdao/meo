@@ -1,0 +1,75 @@
+module nested;
+
+exception NestedFailure { int32 v_code; }
+
+export "C" int64 inspect(c_array List<embed List<int32>> w_rows) {
+    int64 v_result = 0;
+    int64 v_row = 0;
+    while (v_row < (w_rows?.count() ?? 0)) {
+        List<int32> w_values = w_rows?.[v_row];
+        v_result = v_result + (w_values?.count() ?? 0);
+        int64 v_item = 0;
+        while (v_item < (w_values?.count() ?? 0)) {
+            v_result = v_result + (w_values?.[v_item] ?? 0).toInt64();
+            v_item = v_item + 1;
+        }
+        v_row = v_row + 1;
+    }
+    return v_result;
+}
+
+export "C" int64 roundtrip(c_array List<embed List<int32>> w_input,
+                           c_array_out List<embed List<int32>> w_output) {
+    int64 v_row = 0;
+    while (v_row < (w_input?.count() ?? 0)) {
+        List<int32> w_source = w_input?.[v_row];
+        w_output?.add(new List<int32>());
+        int64 v_item = 0;
+        while (v_item < (w_source?.count() ?? 0)) {
+            w_output?.[v_row]?.add(w_source?.[v_item] ?? 0);
+            v_item = v_item + 1;
+        }
+        v_row = v_row + 1;
+    }
+    return v_row;
+}
+
+export "C" bool input_is_null(c_array List<embed List<int32>> w_rows) {
+    return w_rows == null;
+}
+
+export "C" void make_rows(c_array_out List<embed List<int32>> w_rows) {
+    w_rows?.add(new List<int32>());
+    w_rows?.add(new List<int32>());
+    w_rows?.[1]?.add(-7);
+    w_rows?.[1]?.add(0);
+    w_rows?.add(new List<int32>());
+    w_rows?.[2]?.add(42);
+}
+
+export "C" void make_empty(c_array_out List<embed List<int32>> w_rows) {
+}
+
+export "C" void make_pair(c_array_out List<embed List<int32>> w_first,
+                          c_array_out List<embed List<int32>> w_second) {
+    w_first?.add(new List<int32>());
+    w_first?.[0]?.add(11);
+    w_second?.add(new List<int32>());
+    w_second?.[0]?.add(22);
+}
+
+export "C" void throw_rows(c_array_out List<embed List<int32>> w_rows) {
+    w_rows?.add(new List<int32>());
+    w_rows?.[0]?.add(123);
+    throw NestedFailure(1);
+}
+
+export "C" void fatal_rows(c_array_out List<embed List<int32>> w_rows) {
+    w_rows?.add(new List<int32>());
+    w_rows?.[0]?.add(123);
+    int32 v_fault = 1 : 0;
+}
+
+export "C" void make_flat(c_array_out List<int32> w_values) {
+    w_values?.add(99);
+}

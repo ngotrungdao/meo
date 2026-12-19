@@ -1,0 +1,9 @@
+void main() {
+    Map<int64, embed Set<embed List<string>>> s_map = new Map<int64, embed Set<embed List<string>>>();
+    s_map.insert(1, new Set<embed List<string>>());
+    s_map[1]?.add(new List<string>());
+    for (List<string> w_list in s_map[1]) {
+        w_list?.add("hello");
+        s_map[1]?.add(new List<string>());
+    }
+}

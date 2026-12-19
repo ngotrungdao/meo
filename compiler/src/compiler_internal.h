@@ -166,7 +166,15 @@ typedef struct CallableParameter {
     struct Class *class_type;
     struct CallableParameter *next;
 } CallableParameter;
-enum { LIST_NONE, LIST_EMBED, LIST_WEAK, LIST_NATIVE_BUFFER, LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_NATIVE_VIEW, LIST_VALUE_BASE };
+/* Embedded and weak lists share interned child shapes. The outer weak
+   qualifier adds LIST_WEAK without changing the child's own qualifiers. */
+enum { LIST_NONE, LIST_EMBED, LIST_WEAK = 1 << 20, LIST_NATIVE_BUFFER = 2 * LIST_WEAK,
+       LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_NATIVE_VIEW, LIST_VALUE_BASE };
+static inline int weak_list(int tag) { return tag >= LIST_WEAK && tag < LIST_NATIVE_BUFFER; }
+static inline int nested_list(int tag) { return tag > LIST_EMBED && tag < LIST_NATIVE_BUFFER && tag != LIST_WEAK; }
+int intern_nested_list(int child);
+int nested_list_child(int tag);
+void reset_nested_lists(void);
 /* Collection tags must stay positive even when nullable types have negative IDs. */
 static inline int value_list_type(Type type) {
     return LIST_VALUE_BASE + (type < 0 ? -type * 2 + 1 : type * 2);
@@ -180,6 +188,7 @@ typedef struct MapType {
     int id;
     /* A void value denotes a key-only Set. Map values cannot be void. */
     Type key, value;
+    int key_collection, value_collection;
     Token declaration;
     Token key_referent_name;
     struct Class *key_referent;
@@ -189,7 +198,7 @@ typedef struct MapType {
 } MapType;
 extern MapType *map_types;
 extern unsigned vo4_disabled_features;
-int intern_map_type(Token declaration, Type key, Type value, Token key_referent, Token referent);
+int intern_map_type(MapType spec);
 MapType *map_type(int id);
 int map_key_supported(Type type);
 typedef enum {
@@ -361,6 +370,7 @@ typedef struct Statement {
     Expression *destination;
     Token class_name, constructor;
     Token iteration_value, iteration_class;
+    int iteration_collection;
     Type iteration_type;
     int list_type, list_constructor;
     int unsafe_block;

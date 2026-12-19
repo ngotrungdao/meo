@@ -165,7 +165,30 @@ Token parser_weak_result(Parser *p, Class **class_type) {
     return parser_collection_referent(p);
 }
 
-Token parser_object_type(Parser *p, int *list_type) {
+int parser_starts_collection(Parser *p) {
+    return equal(p->token.text, "List") || equal(p->token.text, "Map") || equal(p->token.text, "Set");
+}
+
+static Token parse_object_type(Parser *p, int *list_type, unsigned depth);
+
+static Type collection_member(Parser *p, Token *name, int *tag, unsigned depth) {
+    Type kind = take(p, "weak") ? WEAK : take(p, "embed") ? EMBEDDED : INVALID;
+    if (kind) {
+        *name = parser_starts_collection(p) ? parse_object_type(p, tag, depth + 1) :
+                                             parser_collection_referent(p);
+        return kind;
+    }
+    if (parser_starts_collection(p))
+        fail("nested collections require explicit ownership");
+    Type type = parser_type(p);
+    if (is_native_pointer(type))
+        fail("native pointers cannot be stored in collections");
+    return type;
+}
+
+static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
+    if (depth > 256)
+        fail("collection type nesting limit exceeded");
     *list_type = LIST_NONE;
     Token declaration = p->token;
     if (take(p, "NativeView")) {
@@ -180,55 +203,18 @@ Token parser_object_type(Parser *p, int *list_type) {
         *list_type = LIST_NATIVE_RESOURCE;
         return declaration;
     }
-    if (take(p, "Set")) {
+    if (take(p, "Set") || take(p, "Map")) {
         require(p, "<");
-        Token referent = {0};
-        Type key;
-        if (take(p, "weak")) {
-            referent = parser_collection_referent(p);
-            key = WEAK;
-        } else if (take(p, "embed")) {
-            referent = parser_collection_referent(p);
-            key = EMBEDDED;
-        } else {
-            key = parser_type(p);
+        MapType spec = {.declaration = declaration, .value = VOID};
+        spec.key = collection_member(p, &spec.key_referent_name, &spec.key_collection, depth);
+        if (equal(declaration.text, "Map")) {
+            require(p, ",");
+            spec.value = collection_member(p, &spec.referent_name, &spec.value_collection, depth);
+            if (spec.value == VOID)
+                fail("map values cannot have type void");
         }
-        if (is_native_pointer(key))
-            fail("native pointers cannot be stored in collections");
         require(p, ">");
-        *list_type = intern_map_type(declaration, key, VOID, referent, (Token){0});
-        return declaration;
-    }
-    if (take(p, "Map")) {
-        require(p, "<");
-        Token key_referent = {0}, referent = {0};
-        Type key;
-        if (take(p, "weak")) {
-            key_referent = parser_collection_referent(p);
-            key = WEAK;
-        } else if (take(p, "embed")) {
-            key_referent = parser_collection_referent(p);
-            key = EMBEDDED;
-        } else {
-            key = parser_type(p);
-        }
-        require(p, ",");
-        Type value;
-        if (take(p, "weak")) {
-            referent = parser_collection_referent(p);
-            value = WEAK;
-        } else if (take(p, "embed")) {
-            referent = parser_collection_referent(p);
-            value = EMBEDDED;
-        } else {
-            value = parser_type(p);
-        }
-        if (is_native_pointer(key) || is_native_pointer(value))
-            fail("native pointers cannot be stored in collections");
-        require(p, ">");
-        if (value == VOID)
-            fail("map values cannot have type void");
-        *list_type = intern_map_type(declaration, key, value, key_referent, referent);
+        *list_type = intern_map_type(spec);
         return declaration;
     }
     if (!take(p, "List")) {
@@ -246,22 +232,24 @@ Token parser_object_type(Parser *p, int *list_type) {
     }
     require(p, "<");
     Token element = p->token;
-    if (take(p, "embed")) {
-        *list_type = LIST_EMBED;
-        element = parser_collection_referent(p);
-    } else if (take(p, "weak")) {
-        *list_type = LIST_WEAK;
-        element = parser_collection_referent(p);
+    if (parser_starts_collection(p))
+        fail("nested lists require explicit embed or weak");
+    int child = LIST_NONE;
+    Type member = collection_member(p, &element, &child, depth);
+    if (member == WEAK || member == EMBEDDED) {
+        *list_type = child ? intern_nested_list(child) + (member == WEAK ? LIST_WEAK : 0) :
+                             member == WEAK ? LIST_WEAK : LIST_EMBED;
     } else {
-        Type value_type = parser_type(p);
-        if (is_native_pointer(value_type))
-            fail("native pointers cannot be stored in collections");
-        if (value_type == VOID)
+        if (member == VOID)
             fail("list elements cannot have type void");
-        *list_type = value_list_type(value_type);
+        *list_type = value_list_type(member);
     }
     require(p, ">");
     return element;
+}
+
+Token parser_object_type(Parser *p, int *list_type) {
+    return parse_object_type(p, list_type, 0);
 }
 
 void parser_check_disabled_collection(Parser *p) {

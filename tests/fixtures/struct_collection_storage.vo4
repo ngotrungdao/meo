@@ -1,0 +1,37 @@
+class Item { int32 v_id; }
+struct Record {
+    Item w_item;
+    Map<string, string> e_values;
+}
+struct Batch {
+    List<Record> e_rows;
+    Map<int32, Record?> e_index;
+}
+class Store { Batch v_batch; }
+exception Cancel { int32 v_code; }
+
+void main() {
+    Store s_store = new Store();
+    s_store.v_batch.e_rows = new List<Record>();
+    s_store.v_batch.e_index = new Map<int32, Record?>();
+    try {
+        Item s_item = new Item();
+        s_item.v_id = 7;
+        Record v_record = Record(s_item, new Map<string, string>());
+        v_record.e_values?.insert("name", "one");
+        s_store.v_batch.e_rows?.add(v_record);
+        s_store.v_batch.e_index?.insert(1, v_record);
+        v_record.e_values?.clear();
+        Batch v_copy = s_store.v_batch;
+        for (Record v_row in v_copy.e_rows) {
+            print(v_row.w_item?.v_id ?? 0);
+            print(v_row.e_values?.["name"] ?? "");
+        }
+        throw Cancel(2);
+    } catch (Cancel v_error) {
+        print(v_error.v_code);
+    }
+    Record v_result = s_store.v_batch.e_index?.[1] ?? Record(null, null);
+    print(v_result.w_item == null);
+    print(v_result.e_values?.["name"] ?? "");
+}

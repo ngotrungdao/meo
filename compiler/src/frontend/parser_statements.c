@@ -183,7 +183,14 @@ static void parse_control(Parser *p, Statement *node, int depth) {
     }
 }
 
-static void parse_iteration_binding(Parser *p, Token *name, Type *type, Token *class_name) {
+static void parse_iteration_binding(Parser *p, Token *name, Type *type, Token *class_name, int *collection) {
+    if (parser_starts_collection(p)) {
+        *class_name = parser_object_type(p, collection);
+        *name = parser_name(p, 0);
+        if (!parser_has_prefix(name->text, 'w'))
+            fail("collection iteration requires a w_ binding");
+        return;
+    }
     Type item_type = parser_current_type(p);
     Token type_name = p->token;
     if (item_type)
@@ -241,10 +248,10 @@ Statement *parser_statement(Parser *p, int depth) {
     } else if (take(p, "for")) {
         node->kind = FOR_IN;
         require(p, "(");
-        parse_iteration_binding(p, &node->token, &node->type, &node->class_name);
+        parse_iteration_binding(p, &node->token, &node->type, &node->class_name, &node->list_type);
         if (take(p, ","))
             parse_iteration_binding(p, &node->iteration_value, &node->iteration_type,
-                                    &node->iteration_class);
+                                    &node->iteration_class, &node->iteration_collection);
         require(p, "in");
         node->value = parse_expression(p, 1, 0);
         require(p, ")");

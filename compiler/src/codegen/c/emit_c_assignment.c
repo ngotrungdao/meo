@@ -34,7 +34,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             emit_c_lowering_map_operation(ctx, destination, list, s->value);
             return;
         }
-        if (list->list_type == LIST_EMBED)
+        if (list->list_type >= LIST_EMBED && list->list_type < LIST_WEAK)
             fail("embedded list elements cannot be assigned");
         emit_c_lowering_stored_list(ctx, destination, list, s->value);
         return;
@@ -148,6 +148,12 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         }
         if (emit_c_is_null(source)) {
             fprintf(ctx->output, "    vo_embedded_clear(&%s);\n", slot);
+        } else if (!binding->declaring_class) {
+            const char *owner;
+            emit_c_stage_child(ctx, class_type, binding->list_type, &owner);
+            fprintf(ctx->output, "    vo_embedded_clear(&%s);\n"
+                                 "    %s = %s.object;\n    vo_disarm_owner(&%s);\n",
+                    slot, slot, owner, owner);
         } else if (!binding->list_type && class_type->constructor) {
             const char *entry, *object = emit_c_lowering_stage_object(ctx, class_type, &entry);
             emit_c_lowering_call_constructor(ctx, class_type, object, arguments);
@@ -171,7 +177,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     binding->list_type ? "vo_require_list" : "vo_require_embedded",
                     binding->list_type ? "vo_list_create_field" : "vo_embedded_create",
                     held ? target : strong_receiver, slot,
-                    emit_c_symbol("vo_class_", binding->class_type->name));
+                    emit_c_child_symbol(binding->class_type, binding->list_type));
         }
         if (held)
             fputs("    }\n", ctx->output);

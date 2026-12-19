@@ -1,27 +1,258 @@
 #include "emit_c_struct.h"
 #include "emit_c_literals.h"
+#include "emit_c_lowering.h"
+#include "emit_c_map.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 #include <string.h>
 
+static const char *collection_helper(int tag, const char *operation) {
+    return emit_c_format("vo_%s_%s_%d", operation, tag < 0 ? "map" : "list", tag < 0 ? -tag : tag);
+}
+
+static const char *collection_copy_name(int tag) {
+    return collection_helper(tag, "copy");
+}
+
+static void compare_member(FILE *out, Type type, int tag, const char *a, const char *b) {
+    const char *same;
+    if (type == EMBEDDED)
+        same = emit_c_format("%s(%s, %s)", collection_helper(tag, "equal"), a, b);
+    else if (type == WEAK)
+        same = emit_c_format("vo_weak_target(%s) == vo_weak_target(%s)", a, b);
+    else
+        same = emit_c_value_equality(emit_c_unpack_storage((Value){a, type}, NULL),
+                                     emit_c_unpack_storage((Value){b, type}, NULL));
+    fprintf(out, "    if (!(%s)) return 0;\n", same);
+}
+
+static void emit_collection_equality(FILE *out, int tag, MapType *map) {
+    const char *type = map ? "VoValueMap" : "VoEmbeddedList";
+    fprintf(out, "static int %s(VoObject *left, VoObject *right) {\n"
+                 "    if (!left || !right) return left == right;\n"
+                 "    %s *a = (%s *)left, *b = (%s *)right;\n"
+                 "    if (a->count != b->count) return 0;\n"
+                 "    for (size_t i = 0; i < a->count; ++i) {\n",
+            collection_helper(tag, "equal"), type, type, type);
+    if (map) {
+        const char *entry = emit_c_map_entry_type(map);
+        fprintf(out, "        %s *x = (%s *)vo_map_ordered(a)[i], *y = (%s *)vo_map_ordered(b)[i];\n",
+                entry, entry, entry);
+        compare_member(out, map->key, map->key_collection, "x->key", "y->key");
+        if (map->value != VOID) {
+            const char *slot = map->value == EMBEDDED ? "header.owned" :
+                               map->value == WEAK ? "value->block" : "value";
+            compare_member(out, map->value, map->value_collection,
+                           emit_c_format("x->%s", slot), emit_c_format("y->%s", slot));
+        }
+    } else if (weak_list(tag)) {
+        compare_member(out, WEAK, 0, "vo_list_read_weak(a, i)", "vo_list_read_weak(b, i)");
+    } else if (nested_list(tag)) {
+        compare_member(out, EMBEDDED, nested_list_child(tag), "a->items[i]", "b->items[i]");
+    } else {
+        Type element = list_element_type(tag);
+        compare_member(out, element, 0, emit_c_format("((%s *)a->storage)[i]", emit_c_type(element)),
+                       emit_c_format("((%s *)b->storage)[i]", emit_c_type(element)));
+    }
+    fputs("    }\n    return 1;\n}\n\n", out);
+}
+
+static void copy_collection_value(FILE *out, Type type, const char *to, const char *from, int *id) {
+    if (emit_c_managed_struct(type))
+        fprintf(out, "        %s = %s(%s);\n", to, emit_c_struct_helper(type, "vo_struct_copy_"), from);
+    else if (type == TEXT)
+        fprintf(out, "        %s = vo_string_copy(%s);\n", to, from);
+    else {
+        fprintf(out, "        %s = %s;\n", to, from);
+        if (type == NULL_TEXT)
+            fprintf(out, "        %s.value = vo_string_copy((%s).value);\n", to, from);
+    }
+    emit_c_track_storage(out, id, to, type);
+}
+
+static void emit_list_copy(FILE *out, int tag) {
+    fputs("    VoEmbeddedList *src = (VoEmbeddedList *)source;\n", out);
+    if (tag >= LIST_WEAK)
+        fprintf(out, "    VoEmbeddedList *dst = vo_list_new_stored(&owner, %s);\n",
+                emit_c_lowering_list_storage_arguments(tag));
+    else
+        fputs("    VoEmbeddedList *dst = vo_list_new_owner(&owner, src->element_type);\n", out);
+    fputs("    vo_require_list(vo_list_reserve(dst, src->count));\n"
+          "    for (size_t i = 0; i < src->count; ++i) {\n", out);
+    if (weak_list(tag)) {
+        fputs("        VoWeakControl *weak = vo_weak_copy(vo_list_read_weak(src, i));\n"
+              "        VoOwner guard;\n        vo_track_weak(&guard, &weak);\n"
+              "        vo_require_list(vo_list_add_weak(dst, &weak));\n", out);
+    } else if (nested_list(tag)) {
+        fprintf(out, "        VoObject *child = %s(src->items[i]);\n"
+                     "        VoOwner guard;\n        vo_track_owner(&guard, child);\n"
+                     "        vo_require_list(vo_list_append_prepared(dst, NULL, child));\n"
+                     "        vo_disarm_owner(&guard);\n", collection_copy_name(nested_list_child(tag)));
+    } else {
+        Type type = list_element_type(tag);
+        int id = 0;
+        fprintf(out, "        %s item;\n", emit_c_type(type));
+        copy_collection_value(out, type, "item", emit_c_format("((%s *)src->storage)[i]", emit_c_type(type)), &id);
+        fputs("        vo_require_list(vo_list_add_stored(dst, &item));\n", out);
+        emit_c_clear_moved_storage(out, "item", type);
+    }
+    fputs("        vo_cleanup_to(&owner);\n    }\n", out);
+}
+
+static void emit_map_copy(FILE *out, MapType *map) {
+    const char *entry = emit_c_map_entry_type(map);
+    int id = 0;
+    fprintf(out, "    VoValueMap *src = (VoValueMap *)source;\n"
+                 "    VoValueMap *dst = vo_map_new_owner(&owner, src->type);\n"
+                 "    for (size_t i = 0; i < src->count; ++i) {\n"
+                 "        %s *old = (%s *)vo_map_ordered(src)[i];\n", entry, entry);
+    if (map->value == VOID && map->key != EMBEDDED) {
+        fputs("        vo_map_require(src->type->copy_set_entry(dst, &old->header));\n    }\n", out);
+        return;
+    }
+    fprintf(out, "        %s item = {0};\n", entry);
+    if (map->key == EMBEDDED)
+        fprintf(out, "        item.key = %s(old->key);\n"
+                     "        VoOwner key;\n        vo_track_owner(&key, item.key);\n",
+                collection_copy_name(map->key_collection));
+    else if (map->key == WEAK)
+        fputs("        item.key = vo_weak_copy(old->key);\n"
+              "        VoOwner key;\n        vo_track_weak(&key, &item.key);\n", out);
+    else
+        copy_collection_value(out, map->key, "item.key", "old->key", &id);
+    if (map->value == EMBEDDED)
+        fprintf(out, "        VoOwner value;\n        vo_track_owner(&value, %s(old->header.owned));\n",
+                collection_copy_name(map->value_collection));
+    else if (map->value == WEAK)
+        fputs("        VoWeakControl *weak = vo_weak_copy(old->value->block);\n"
+              "        VoOwner value;\n        vo_track_weak(&value, &weak);\n", out);
+    else if (map->value != VOID)
+        copy_collection_value(out, map->value, "item.value", "old->value", &id);
+
+    const char *key = emit_c_format("offsetof(%s, weak_entry), &item.key", entry);
+    const char *value = emit_c_format("offsetof(%s, value), &weak", entry);
+    if (map->key == EMBEDDED && map->value == WEAK)
+        fprintf(out, "        vo_map_require(vo_map_put_embedded_key_weak(dst, &item.key, &item.header, &key, %s));\n", value);
+    else if (map->key == EMBEDDED)
+        fprintf(out, "        vo_map_require(vo_map_put_embedded_key(dst, &item.key, &item.header, &key, %s, 1));\n",
+                map->value == EMBEDDED ? "&value" : "NULL");
+    else if (map->key == WEAK && map->value == EMBEDDED)
+        fprintf(out, "        vo_map_require(vo_map_put_weak_embedded(dst, &item.header, %s, &value, 0));\n", key);
+    else if (map->key == WEAK && map->value == WEAK)
+        fprintf(out, "        vo_map_require(vo_map_put_weak_pair(dst, &item.header, 1, %s, %s));\n", key, value);
+    else if (map->key == WEAK)
+        fprintf(out, "        vo_map_require(vo_map_put_weak_key(dst, &item.header, 1, %s));\n", key);
+    else if (map->value == EMBEDDED)
+        fputs("        vo_map_require(vo_map_put_embedded(dst, &item.key, &item.header, &value, 0));\n", out);
+    else if (map->value == WEAK)
+        fprintf(out, "        vo_map_require(vo_map_put_weak(dst, &item.key, &item.header, 1, %s));\n", value);
+    else
+        fputs("        vo_map_require(vo_map_put(dst, &item.key, &item.header, 1));\n", out);
+    fprintf(out, "        item = (%s){0};\n        vo_cleanup_to(&owner);\n    }\n", entry);
+}
+
+typedef struct CollectionCopy {
+    int tag;
+    struct CollectionCopy *next;
+} CollectionCopy;
+
+static void emit_collection_copy(FILE *out, int tag, CollectionCopy **done) {
+    for (CollectionCopy *copy = *done; copy; copy = copy->next)
+        if (copy->tag == tag)
+            return;
+    CollectionCopy *copy = allocate(sizeof(*copy));
+    *copy = (CollectionCopy){tag, *done};
+    *done = copy;
+    MapType *map = tag < 0 ? map_type(tag) : NULL;
+    if (map && map->key == EMBEDDED)
+        emit_collection_copy(out, map->key_collection, done);
+    if (map && map->value == EMBEDDED)
+        emit_collection_copy(out, map->value_collection, done);
+    if (nested_list(tag) && !weak_list(tag))
+        emit_collection_copy(out, nested_list_child(tag), done);
+    fprintf(out, "static VoObject *%s(VoObject *source) {\n"
+                 "    if (!source) return NULL;\n    VoOwner owner;\n", collection_copy_name(tag));
+    if (map)
+        emit_map_copy(out, map);
+    else
+        emit_list_copy(out, tag);
+    fputs("    vo_disarm_owner(&owner);\n    return owner.object;\n}\n\n", out);
+    emit_collection_equality(out, tag, map);
+}
+
+static void emit_collection_visitors(FILE *out) {
+    fputs("#ifdef VO4_RUNTIME_VALIDATE\n"
+          "static void vo_visit_collection_values(VoObject *obj, VoWeakReferenceVisitor visit) {\n"
+          "    if (obj->type == &vo_embedded_list_type) {\n"
+          "        VoEmbeddedList *list = (VoEmbeddedList *)obj;\n", out);
+    for (StructType *s = struct_layouts; s; s = s->layout_next) {
+        if (!s->managed || !emit_c_has_callable_weak_references(s))
+            continue;
+        Type types[] = {s->type, nullable_type(s->type)};
+        for (int i = 0; i < 2 && types[i]; ++i)
+            fprintf(out, "        if (list->drop_element == %s)\n"
+                         "            for (size_t i = 0; i < list->count; ++i)\n"
+                         "                %s(list->storage + i * list->element_size, visit);\n",
+                    emit_c_struct_helper(types[i], "vo_struct_drop_"), emit_c_struct_weak_visitor(types[i]));
+    }
+    fputs("    }\n", out);
+    for (MapType *map = map_types; map; map = map->next) {
+        const char *visitor = emit_c_struct_weak_visitor(map->value);
+        if (!equal(visitor, "NULL"))
+            fprintf(out, "    if (obj->type == &vo_value_map_type && ((VoValueMap *)obj)->type == &vo_map_type_%d) {\n"
+                         "        VoValueMap *map = (VoValueMap *)obj;\n"
+                         "        for (size_t i = 0; i < map->count; ++i)\n"
+                         "            %s(&((%s *)vo_map_ordered(map)[i])->value, visit);\n    }\n",
+                    -map->id, visitor, emit_c_map_entry_type(map));
+    }
+    fputs("}\n#endif\n", out);
+}
+
+void emit_c_struct_collection_copies(FILE *out) {
+    emit_collection_visitors(out);
+    CollectionCopy *done = NULL;
+    for (StructType *s = struct_layouts; s; s = s->layout_next)
+        for (Binding *field = s->fields; field; field = field->next)
+            if (field->type == EMBEDDED)
+                emit_collection_copy(out, field->list_type, &done);
+}
+
 static void emit_managed_struct(FILE *output, StructType *structure, const char *name) {
     Type type = structure->type;
     const char *drop = emit_c_struct_helper(type, "vo_struct_drop_");
     const char *try_copy = emit_c_struct_helper(type, "vo_struct_try_copy_");
-    fprintf(output, "static void %s(void *slot) {\n    %s *value = slot;\n", drop, name);
     for (Binding *field = structure->fields; field; field = field->next)
-        emit_c_drop_storage(output, emit_c_format("value->%s", emit_c_name("vo_field_", field->name)), field->type);
+        if (field->type == EMBEDDED)
+            fprintf(output, "static VoObject *%s(VoObject *);\nstatic int %s(VoObject *, VoObject *);\n",
+                    collection_copy_name(field->list_type), collection_helper(field->list_type, "equal"));
+    fprintf(output, "static void %s(void *slot) {\n    %s *value = slot;\n", drop, name);
+    for (Binding *field = structure->fields; field; field = field->next) {
+        const char *slot = emit_c_format("value->%s", emit_c_name("vo_field_", field->name));
+        if (field->type == WEAK)
+            fprintf(output, "    vo_weak_replace(&%s, NULL);\n", slot);
+        else if (field->type == EMBEDDED)
+            fprintf(output, "    vo_embedded_clear(&%s);\n", slot);
+        else
+            emit_c_drop_storage(output, slot, field->type);
+    }
     fputs("}\n\n", output);
 
     /* Keep both operands untouched until every field has been copied. */
     fprintf(output, "static int %s(%s *destination, const %s *source) {\n"
                     "    %s staged = {0};\n", try_copy, name, name, name);
+    /* Collection allocations can unwind the entire cleanup stack. */
+    fprintf(output, "    VoOwner guard;\n    vo_track_value(&guard, &staged, %s, NULL);\n", drop);
     for (Binding *field = structure->fields; field; field = field->next) {
         const char *member = emit_c_name("vo_field_", field->name);
         const char *staged = emit_c_format("staged.%s", member);
         const char *source = emit_c_format("source->%s", member);
-        if (base_value_type(field->type) == TEXT) {
+        if (field->type == WEAK) {
+            fprintf(output, "    if (%s && !vo_weak_retain(%s)) goto failed;\n    %s = %s;\n",
+                    source, source, staged, source);
+        } else if (field->type == EMBEDDED) {
+            fprintf(output, "    %s = %s(%s);\n", staged, collection_copy_name(field->list_type), source);
+        } else if (base_value_type(field->type) == TEXT) {
             if (field->type == NULL_TEXT)
                 fprintf(output, "    %s.present = %s.present;\n", staged, source);
             fprintf(output, "    if (!vo_string_try_clone(&%s, %s)) goto failed;\n",
@@ -33,8 +264,8 @@ static void emit_managed_struct(FILE *output, StructType *structure, const char 
             fprintf(output, "    %s = %s;\n", staged, source);
         }
     }
-    fprintf(output, "    %s(destination);\n    *destination = staged;\n    return 1;\n"
-                    "failed:\n    %s(&staged);\n    return 0;\n}\n\n", drop, drop);
+    fprintf(output, "    vo_disarm_owner(&guard);\n    %s(destination);\n    *destination = staged;\n    return 1;\n"
+                    "failed:\n    vo_release_owner();\n    return 0;\n}\n\n", drop);
     fprintf(output, "static %s %s(%s source) {\n    %s copy = {0};\n"
                     "    if (!%s(&copy, &source)) vo_string_failure();\n    return copy;\n}\n\n",
             name, emit_c_struct_helper(type, "vo_struct_copy_"), name, name, try_copy);
@@ -47,7 +278,9 @@ static void emit_managed_struct(FILE *output, StructType *structure, const char 
                 emit_c_struct_weak_visitor(type), name);
         for (Binding *field = structure->fields; field; field = field->next) {
             StructType *nested = struct_for_type(base_value_type(field->type));
-            if (nested && emit_c_has_callable_weak_references(nested))
+            if (field->type == WEAK)
+                fprintf(output, "    visit(value->%s);\n", emit_c_field_name(field));
+            else if (nested && emit_c_has_callable_weak_references(nested))
                 fprintf(output, "    %s(&value->%s, visit);\n",
                         emit_c_struct_weak_visitor(field->type), emit_c_name("vo_field_", field->name));
         }
@@ -170,9 +403,8 @@ void emit_c_struct(FILE *output, StructType *structure) {
             emit_c_symbol("vo_struct_equal_", structure->name), name, name);
     for (Binding *field = structure->fields; field; field = field->next) {
         const char *member = emit_c_field_name(field);
-        Value left = emit_c_unpack_storage((Value){emit_c_format("left.%s", member), field->type}, NULL);
-        Value right = emit_c_unpack_storage((Value){emit_c_format("right.%s", member), field->type}, NULL);
-        fprintf(output, "    if (!(%s)) return 0;\n", emit_c_value_equality(left, right));
+        compare_member(output, field->type, field->list_type,
+                       emit_c_format("left.%s", member), emit_c_format("right.%s", member));
     }
     fputs("    return 1;\n}\n\n", output);
     if (map_types && map_key_supported(structure->type)) {

@@ -1,0 +1,45 @@
+exception NestedFailure { int64 v_code; }
+class Tree { List<embed List<embed List<int32>>> e_rows; }
+
+void append(List<embed List<int32>> w_rows) {
+    w_rows?.add(new List<int32>());
+    w_rows?.[0]?.add(42);
+}
+
+void main() {
+    Tree s_tree = new Tree();
+    s_tree.e_rows = new List<embed List<embed List<int32>>>();
+    s_tree.e_rows?.add(new List<embed List<int32>>());
+    List<embed List<int32>> w_rows = s_tree.e_rows?.[0];
+    append(w_rows);
+    List<int32> w_row = w_rows?.[0];
+    w_rows?.insertAt(0, new List<int32>());
+    w_rows?.reserve(32);
+    print(w_rows?.indexOf(w_row) == 1);
+    for (List<int32> w_item in w_rows) {
+        w_item?.add(7);
+        print(w_item?.count() ?? 0);
+    }
+    print(w_rows?.[1]?.[0] ?? 0);
+    w_rows?.replaceAt(1, new List<int32>());
+    print(w_row == null);
+    w_row = w_rows?.[1];
+    w_rows?.removeAt(1);
+    print(w_row == null);
+    w_row = w_rows?.[0];
+    s_tree.e_rows?.clear();
+    print(w_row == null && w_rows == null);
+
+    List<string> w_words;
+    try {
+        List<embed List<string>> s_table = new List<embed List<string>>();
+        s_table.add(new List<string>());
+        w_words = s_table[0];
+        w_words?.add("inner");
+        print(w_words?.[0] ?? "");
+        throw NestedFailure(9);
+    } catch (NestedFailure v_error) {
+        print(v_error.v_code);
+    }
+    print(w_words == null);
+}

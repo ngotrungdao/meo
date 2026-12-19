@@ -3,6 +3,20 @@
 
 StructType *struct_layouts;
 
+static void require_copyable_collection(int tag) {
+    if (!tag || tag == LIST_EMBED)
+        fail("struct fields cannot own class instances; use a weak reference instead");
+    if (tag < 0) {
+        MapType *map = map_type(tag);
+        if (map->key == EMBEDDED)
+            require_copyable_collection(map->key_collection);
+        if (map->value == EMBEDDED)
+            require_copyable_collection(map->value_collection);
+    } else if (nested_list(tag) && !weak_list(tag)) {
+        require_copyable_collection(nested_list_child(tag));
+    }
+}
+
 void validate_structs(void) {
     StructType **tail = &struct_layouts;
     size_t remaining = 0;
@@ -62,6 +76,14 @@ void validate_structs(void) {
             continue;
         }
         for (Binding *field = structure->fields; field; field = field->next) {
+            if (!structure->native_struct && !structure->exception_type &&
+                (field->type == WEAK || field->type == EMBEDDED)) {
+                if (field->type == EMBEDDED)
+                    require_copyable_collection(field->list_type);
+                field->class_type = reference_class(field->class_name, field->list_type);
+                structure->managed = 1;
+                continue;
+            }
             Type type = base_value_type(field->type);
             StructType *field_type = struct_for_type(type);
             if (field_type && field_type->native_opaque)
@@ -153,20 +175,22 @@ void validate_structs(void) {
 }
 
 static int rooted_in_this(Expression *e) {
-    while (e && e->kind == FIELD)
+    while (e && (e->kind == FIELD || e->kind == INDEX))
         e = e->left;
     return e && e->kind == VARIABLE && equal(e->token.text, "this");
 }
 
-static StructType *receiver_path(StructType *owner, Expression *e) {
+static StructType *receiver_path(StructType *owner, Expression *e, int *owned_collection) {
     if (e->kind == VARIABLE && equal(e->token.text, "this"))
         return owner;
-    if (e->kind == FIELD) {
-        StructType *parent = receiver_path(owner, e->left);
+    if (e->kind == FIELD || e->kind == INDEX) {
+        StructType *parent = receiver_path(owner, e->left, owned_collection);
         if (parent)
             for (Binding *field = parent->fields; field; field = field->next)
-                if (equal(field->name, e->token.text))
+                if (e->kind == FIELD && equal(field->name, e->token.text)) {
+                    *owned_collection = field->type == EMBEDDED;
                     return struct_for_type(field->type);
+                }
     }
     return NULL;
 }
@@ -177,7 +201,10 @@ static int expression_mutates(StructType *owner, Expression *e) {
     if (!e)
         return 0;
     if (e->kind == METHOD) {
-        StructType *receiver = receiver_path(owner, e->left);
+        int owned_collection = 0;
+        StructType *receiver = receiver_path(owner, e->left, &owned_collection);
+        if (owned_collection)
+            return 1;
         Function *method = receiver ? find_struct_method(receiver, e->token.text) : NULL;
         if (method && method->mutates_receiver)
             return 1;
