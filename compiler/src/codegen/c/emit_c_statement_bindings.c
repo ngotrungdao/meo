@@ -416,7 +416,11 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
             initial = default_value;
         if (s->value)
             initial = emit_c_lowering_storage_code(emit_c_lowering_expect(ctx, s->value, s->type), s->type, 1);
-        fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(s->type), slot, initial);
+        if (s->exception_frame_storage)
+            fprintf(ctx->output, "    vo_exception_state->%s = %s;\n",
+                    emit_c_name("vo_frame_", name), initial);
+        else
+            fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(s->type), slot, initial);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
     bind(name, s->type);

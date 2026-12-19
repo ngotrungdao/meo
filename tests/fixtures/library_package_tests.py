@@ -78,6 +78,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for external consumer probes")
+    parser.add_argument("--cxx", type=Path, help="C++ compiler for external consumer probes")
     parser.add_argument("--clang", type=Path)
     args = parser.parse_args()
     compiler = args.compiler.resolve()
@@ -89,6 +90,8 @@ def main():
             parser.error("--clang is required on Linux")
         clang = args.clang.resolve()
         env["VO4_CLANG"] = str(clang)
+    cpp_backend = (args.cxx.resolve() if args.cxx else
+                   backend if windows else Path(shutil.which("g++") or clang).resolve())
     with tempfile.TemporaryDirectory(prefix="vo4-library-package-") as directory:
         root = Path(directory)
         temporary = root / "temp"
@@ -132,7 +135,7 @@ def main():
             return bundle
 
         # Compile old clients before generating their current library; never use its header.
-        baseline_objects = compile_clients(root, backend, backend if windows else clang, env)
+        baseline_objects = compile_clients(root, backend, cpp_backend, env)
         baseline_source = (BASELINE / "exports.vo4").read_text(encoding="utf-8")
         baseline_package = package("baseline", "")
         # Package name is part of the frozen application contract.
@@ -234,9 +237,149 @@ def main():
              "-o", linked, FIXTURES / "c_export_link_consumer.c", library])
         run([linked])
         cpp_linked = root / ("cpp-linked.exe" if windows else "cpp-linked")
-        run([backend if windows else clang, "-std=c++11", "-I", bundle, "-o", cpp_linked,
+        run([cpp_backend, "-std=c++11", "-I", bundle, "-o", cpp_linked,
              FIXTURES / "c_export_header_cpp.cpp", library])
         run([cpp_linked])
+
+        struct_package = package(
+            "structexports",
+            (FIXTURES / "c_exports_structs.vo4").read_text(encoding="utf-8"))
+        struct_bundle = build(struct_package)
+        struct_library = struct_bundle / ("structexports.dll" if windows else "libstructexports.so")
+        for source_name, compiler_name, standard, output_name in (
+                ("c_export_struct_consumer.c", backend, "c11", "struct-consumer"),
+                ("c_export_struct_consumer.cpp", cpp_backend,
+                 "c++11", "struct-cpp-consumer")):
+            executable = root / (output_name + (".exe" if windows else ""))
+            run([compiler_name, "-std=" + standard, "-I", struct_bundle, "-o", executable,
+                 FIXTURES / source_name, struct_library])
+            if windows:
+                shutil.copyfile(struct_library, root / struct_library.name)
+            else:
+                env["LD_LIBRARY_PATH"] = os.pathsep.join(
+                    filter(None, (str(struct_bundle), env.get("LD_LIBRARY_PATH"))))
+            result = run([executable])
+            if result.returncode:
+                raise RuntimeError(f"{source_name} rejected exported C structs: {result.stderr}")
+
+        collision = package("collision", '''module collision;
+import alpha;
+import beta;
+struct Mixed { float32 v_fraction; int32 v_count; }
+export "C" Mixed identity(Mixed v_value) { return v_value; }
+export "C" int32 struct_Mixed() { return 42; }
+export "C" Mixed valid_Mixed(Mixed v_value) { return v_value; }
+export "C" Mixed to_internal_Mixed(Mixed v_value) { return v_value; }
+export "C" Mixed to_public_Mixed(Mixed v_value) { return v_value; }
+export "C" alpha.Mixed alpha_identity(alpha.Mixed v_value) { return v_value; }
+export "C" beta.Mixed beta_identity(beta.Mixed v_value) { return v_value; }
+''')
+        for module, field in (("alpha", "v_a"), ("beta", "v_b")):
+            directory = collision / "src" / module
+            directory.mkdir()
+            (directory / "lib.vo4").write_text(
+                f"module {module}; public struct Mixed {{ int32 {field}; }}",
+                encoding="utf-8")
+        collision_bundle = build(collision)
+        collision_library = collision_bundle / ("collision.dll" if windows else "libcollision.so")
+        collision_source = root / "collision.c"
+        collision_source.write_text('''#include "collision.h"
+int main(void) {
+    vo4_context *context = 0;
+    vo4_t636f6c6c6973696f6e_m636f6c6c6973696f6e_s4d69786564 value = {1.5f, 17}, result = {0};
+    vo4_t636f6c6c6973696f6e_m616c706861_s4d69786564 a = {7}, ar = {0};
+    vo4_t636f6c6c6973696f6e_m62657461_s4d69786564 b = {8}, br = {0};
+    int32_t number = 0;
+    if (vo4_p9_collision_context_create(&context) ||
+        vo4_p9_collision_identity(context, value, &result) ||
+        vo4_p9_collision_struct_Mixed(context, &number) || number != 42 ||
+        vo4_p9_collision_alpha_identity(context, a, &ar) || ar.v_a != 7 ||
+        vo4_p9_collision_beta_identity(context, b, &br) || br.v_b != 8 ||
+        vo4_p9_collision_valid_Mixed(context, value, &result) ||
+        vo4_p9_collision_to_internal_Mixed(context, result, &result) ||
+        vo4_p9_collision_to_public_Mixed(context, result, &result) ||
+        result.v_fraction != 1.5f || result.v_count != 17 ||
+        vo4_p9_collision_context_destroy(context)) return 1;
+    return 0;
+}
+''', encoding="utf-8")
+        if windows:
+            shutil.copyfile(collision_library, root / collision_library.name)
+        else:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join(
+                filter(None, (str(collision_bundle), env.get("LD_LIBRARY_PATH"))))
+        for cc, standard, language in ((backend, "c11", "c"),
+                                       (cpp_backend, "c++11", "c++")):
+            executable = root / ("collision-" + language.replace("+", "p") +
+                                 (".exe" if windows else ""))
+            run([cc, "-x", language, "-std=" + standard, "-I", collision_bundle,
+                 "-x", language, collision_source, "-x", "none", collision_library,
+                 "-o", executable])
+            run([executable])
+
+        # Native C identifiers are not reserved for generated private names.
+        native_names = package("pkg", '''module pkg;
+struct Box { int32 v_value; }
+extern "C" int32 vo4_t706b67_m706b67_s426f78();
+extern "C" int32 vo4_t706b67_m706b67_s426f78_();
+extern "C" int32 vo_f_312e706b672e757064617465_1_inout();
+extern "C" int32 vo_f_312e706b672e757064617465_1_inout_();
+extern "C" int32 vo_v_765f626f78();
+export "C" int32 update(c_inout Box v_box) {
+    unsafe {
+        v_box.v_value = v_box.v_value + vo4_t706b67_m706b67_s426f78()
+            + vo4_t706b67_m706b67_s426f78_()
+            + vo_f_312e706b672e757064617465_1_inout()
+            + vo_f_312e706b672e757064617465_1_inout_() + vo_v_765f626f78();
+    }
+    return v_box.v_value;
+}
+''')
+        native_dir = native_names / "native"
+        native_dir.mkdir()
+        symbols = ("vo4_t706b67_m706b67_s426f78", "vo4_t706b67_m706b67_s426f78_",
+                   "vo_f_312e706b672e757064617465_1_inout",
+                   "vo_f_312e706b672e757064617465_1_inout_", "vo_v_765f626f78")
+        (native_dir / "api.h").write_text(
+            "#include <stdint.h>\n" + "".join(f"int32_t {s}(void);\n" for s in symbols),
+            encoding="utf-8")
+        provider = native_dir / "provider.c"
+        provider.write_text("#include <stdint.h>\n" +
+                            "".join(f"int32_t {s}(void) {{ return 1; }}\n" for s in symbols),
+                            encoding="utf-8")
+        archive = native_dir / "provider.a"
+        if windows:
+            build_windows_coff_archive(compiler, provider, archive, root)
+        else:
+            obj = native_dir / "provider.o"
+            run([backend, "-std=c99", "-fPIC", "-c", provider, "-o", obj])
+            run(["ar", "rcs", archive, obj])
+        with (native_names / "vo4.toml").open("a", encoding="utf-8") as manifest:
+            manifest.write("[native]\nheaders = ['native/api.h']\nlibraries = ['native/provider.a']\n")
+        native_bundle = build(native_names)
+        native_library = native_bundle / ("pkg.dll" if windows else "libpkg.so")
+        native_consumer = root / "native-name-consumer.c"
+        native_consumer.write_text('''#include "pkg.h"
+int main(void) {
+    vo4_context *context = 0;
+    vo4_t706b67_m706b67_s426f78 box = {3};
+    int32_t result = 0;
+    if (vo4_p3_pkg_context_create(&context) ||
+        vo4_p3_pkg_update(context, &box, &result) ||
+        result != 8 || box.v_value != 8 ||
+        vo4_p3_pkg_context_destroy(context)) return 1;
+    return 0;
+}
+''', encoding="utf-8")
+        if windows:
+            shutil.copyfile(native_library, root / native_library.name)
+        else:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join(
+                filter(None, (str(native_bundle), env.get("LD_LIBRARY_PATH"))))
+        executable = root / ("native-name-consumer.exe" if windows else "native-name-consumer")
+        run([backend, "-std=c11", "-I", native_bundle, native_consumer, native_library,
+             "-o", executable])
+        run([executable])
 
         other = build(second)
         other_library = other / ("second.dll" if windows else "libsecond.so")
@@ -403,6 +546,8 @@ sys.exit(1)
             ('export "C" int64 bad(NativePtr v_value) { return 1; }', "C export parameters must be"),
             ('export "C" uint64? bad() { return null; }', "C export result must be"),
             ('export "C" void bad(bool? v_value) {}', "C export parameters must be"),
+            ('export "C" void bad(c_in int32 v_value) {}', "C export c_in parameter requires"),
+            ('export "C" void bad(c_inout int32 v_value) {}', "C export c_inout parameter requires"),
             ('export "C" char4? bad() { return null; }', "C export result must be"),
             ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
             ('export "C" int64 abi_version() { return 1; }', "reserved C export name"),
@@ -413,6 +558,22 @@ sys.exit(1)
             result = run([compiler, "build"], cwd=first, expect=1)
             if diagnostic not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
                 raise RuntimeError(f"Incorrect C export rejection: {result.stderr}")
+        source.write_text(
+            "module exports; struct Managed { string v_text; } "
+            'export "C" Managed bad(Managed v_value) { return v_value; }',
+            encoding="utf-8")
+        result = run([compiler, "build"], cwd=first, expect=1)
+        if ("C export result struct 'Managed' must be non-empty and contain only" not in result.stderr or
+                (library.read_bytes(), header.read_bytes()) != original):
+            raise RuntimeError(f"Managed C export struct was not rejected safely: {result.stderr}")
+        source.write_text(
+            'module exports; struct Empty {} '
+            'export "C" Empty bad(Empty v_value) { return v_value; }',
+            encoding="utf-8")
+        result = run([compiler, "build"], cwd=first, expect=1)
+        if ("C export result struct 'Empty' must be non-empty" not in result.stderr or
+                (library.read_bytes(), header.read_bytes()) != original):
+            raise RuntimeError(f"Empty C export struct was not rejected safely: {result.stderr}")
         source.write_text((FIXTURES / "c_exports.vo4").read_text(encoding="utf-8"), encoding="utf-8")
         native = first / "native"
         native.mkdir()

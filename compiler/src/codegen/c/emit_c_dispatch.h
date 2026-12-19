@@ -15,6 +15,10 @@ int emit_c_is_entry(Function *function);
 const char *emit_c_entry_return(void);
 const char *emit_c_parameter_name(Binding *parameter);
 void emit_c_signature(FILE *output, Function *function);
+int emit_c_has_library_inout(Function *function);
+const char *emit_c_inout_name(Function *function);
+void emit_c_inout_signature(FILE *output, Function *function);
+void emit_c_inout_copyback(FILE *output, Function *function);
 Function *emit_c_interface_implementation(InterfaceImplementation *implementations,
                                           Function *root, Class *class_type);
 int emit_c_prepare_generic_interface_dispatches(InterfaceImplementation **implementations);

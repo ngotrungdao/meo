@@ -245,8 +245,13 @@ typedef struct Binding {
     int protected_member;
     int named_parameter;
     int exception_value;
+    int exception_frame_storage;
     int static_member;
     int closure_owner;
+    /* Export-only ABI annotation: 1 copy-in, 2 copy-in/out. */
+    int library_struct_pointer;
+    /* Export-only pointer/length input backed by a Vo4 List<T> parameter. */
+    int library_array;
     int native_pointer;
     /* Explicitly erased typed C pointer, 1 mutable / 2 const. */
     int native_erased_pointer;
@@ -359,6 +364,7 @@ typedef struct Statement {
     Type iteration_type;
     int list_type, list_constructor;
     int unsafe_block;
+    int exception_frame_storage;
     struct Statement *body, *alternative, *next;
     SwitchArm *switch_arms;
     CatchClause *catches;

@@ -4,6 +4,7 @@
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
+#include "emit_c_dispatch.h"
 
 static const char *take_return_storage(const char *slot, Type type) {
     if (type == TEXT)
@@ -109,6 +110,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         emit_c_exception_unwind_until(ctx, NULL, NULL, VOID);
         fputs("    vo_exception_frame_pop(&vo_function_exception);\n", ctx->output);
         emit_c_lowering_cleanup_to(ctx, "vo_function_scope");
+        emit_c_inout_copyback(ctx->output, function);
         fputs(is_main ? emit_c_entry_return() : "    return;\n", ctx->output);
     } else if (function->type == WEAK && s->value) {
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -131,6 +133,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
                                     function->type);
         fputs("    vo_exception_frame_pop(&vo_function_exception);\n", ctx->output);
         emit_c_lowering_cleanup_to(ctx, "vo_function_scope");
+        emit_c_inout_copyback(ctx->output, function);
         fprintf(ctx->output, "    return %s;\n", take_return_storage(value.code, function->type));
     } else {
         fail("return does not match %s", type_name(function->type));

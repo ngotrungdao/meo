@@ -15,6 +15,14 @@ void parser_function_parameters(Parser *p, Function *function) {
             if (named)
                 take(p, "required");
             *parameter = allocate(sizeof(**parameter));
+            if (function->c_export && take(p, "c_array"))
+                (*parameter)->library_array = 1;
+            else if (function->c_export && take(p, "c_array_inout"))
+                (*parameter)->library_array = 2;
+            else if (function->c_export && take(p, "c_in"))
+                (*parameter)->library_struct_pointer = 1;
+            else if (function->c_export && take(p, "c_inout"))
+                (*parameter)->library_struct_pointer = 2;
             (*parameter)->type_parameter = parser_inference_parameter_index(p);
             int collection_pattern = 0;
             Parser pattern = *p;

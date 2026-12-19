@@ -1292,8 +1292,80 @@ U+10FFFF, excluding surrogates; an invalid scalar returns
 reaches the result boundary, it returns `VO4_FAILED` without writing the
 result.
 Nullable scalar parameters/results, other managed values, general pointers,
-callbacks, generics and C-compatible structs are not part of this export
-contract. Nullable Vo4 primitives remain supported inside Vo4, but there is
+callbacks and generics are not part of this export contract. Non-null,
+non-empty, unmanaged Vo4 structs are supported by value when their fields are
+fixed-width integers,
+`float32`, `float64`, `bool`, `char4`, or nested supported structs. The generated
+header exposes namespaced struct types and preserves field order and
+natural alignment; the generated implementation checks size, alignment and
+every field offset against Vo4's internal layout at compile time. Struct
+arguments are copied into Vo4 values, and struct results are copied to the
+result slot only on success. Nested `char4` inputs are validated before entering
+Vo4, and nested `char4` results are validated before publishing the result.
+These checks verify layout under the compiler used to build the library; they
+do not certify mixed integer/floating-point aggregate calling conventions
+between unrelated toolchains or platforms. The focused C and C++ mixed-layout
+fixture is evidence only for configurations where it is actually run.
+Public struct names use a separate `vo4_t` namespace and encode the library,
+module and struct names as hexadecimal UTF-8 bytes. This avoids collisions with
+function exports and different modules. In the exceptional case of identical
+module and struct names in separate dependency scopes, a compiler-assigned
+scope suffix disambiguates them; that suffix is not stable across graph changes.
+The header is authoritative; early experimental `vo4_p..._struct_...` typedef
+spellings remain available only when they do not conflict with functions or
+another public struct. Existing function symbols and the ABI version are
+unchanged. Use the new names when an old spelling is ambiguous.
+An export parameter written `c_in Nested v_value` instead uses
+`const <package-prefixed-struct> *` in C; it must be non-null and is copied
+into an ordinary Vo4 value. The caller retains the input, must keep it readable
+and unchanged for the call, and may use the same object as the result slot.
+Invalid nested `char4` values and null input return `VO4_INVALID_ARGUMENT`
+without writing outputs. `c_inout Nested v_value` instead uses a non-null
+mutable pointer. The function receives a value copy; on successful return its
+final value is validated and copied back. This includes changes made by
+`finally`. On an exception, fatal error, allocation failure, invalid output,
+or invalid argument no output is written. Mutable output slots must not
+overlap each other, the result, or a `NativeBuffer` output descriptor; overlap
+returns `VO4_INVALID_ARGUMENT`. Read-only inputs may alias mutable slots.
+Ordinary Vo4 calls still pass values and discard the copyback.
+For exception lowering, eligible unmanaged Vo4 bindings changed between a
+`try` boundary and a caught exception use durable generated storage. Focused
+optimized tests cover caught and nested-catch cases; every managed value and
+exception-unwinding path has not been independently verified.
+
+For array parameters, `c_array List<T>` passes a read-only pointer and
+`size_t` length, while `c_array_inout List<T>` passes a mutable pointer and
+length with staged copyback:
+
+```vo4
+export "C" int64 sum(c_array List<int32> w_values) { ... }
+export "C" int32 update(c_array_inout List<int32> w_values) { ... }
+```
+
+`T` may be a fixed-width numeric value, `bool`, `char4`, or an unmanaged Vo4
+struct whose fields satisfy the struct-export rules above, including nested
+unmanaged structs. The header uses exact C scalar types (`_Bool` for `bool`,
+`uint32_t` for `char4`) and package-namespaced struct types. The wrapper
+validates length/multiplication bounds and nested `char4` values, and copies
+input elements into Vo4-owned list storage before calling Vo4; it does not
+retain the caller's pointer. `NULL` with length zero denotes a null list;
+a non-NULL pointer with length zero denotes a present empty list. A NULL
+pointer with nonzero length is invalid.
+
+For `c_array_inout`, the Vo4 list must have its original length when the call
+returns; changing its length returns `VO4_FAILED`. The caller owns the
+provided memory, and Vo4 does not return or retain an allocation, so no
+array-release function is needed. Array elements are staged before
+publication. Exceptions, fatal errors, allocation failures, invalid values,
+invalid arguments, or a changed list length leave all caller outputs
+unchanged. Mutable array ranges must not overlap the result slot, another
+mutable output array, a mutable struct-pointer output, or a `NativeBuffer`
+output descriptor. Read-only input arrays may alias because they are copied
+before the call. These are pointer-and-length parameter forms, not general
+collection handles, array results, or ownership transfer. Managed/string
+elements, dynamic nested collections, and ownership-bearing struct results
+remain unsupported; neither `vo4_buffer` nor its release contract is changed.
+Nullable Vo4 primitives remain supported inside Vo4, but there is
 deliberately no universal nullable-primitive C ABI representation: C APIs
 express optionality according to each API's own convention, such as a pointer,
 sentinel, or explicit struct. Passing a nullable scalar across this boundary
@@ -1759,8 +1831,8 @@ declared type. Header validation checks the actual function signature and
 struct definition. Each returned `char4` field, including nested fields, is
 validated before use, even when the result is discarded; an invalid scalar
 causes fatal cleanup and, in a library call, `VO4_FATAL` and context poisoning. C integer alias fields use
-the checked mappings above. This does not support struct parameters or
-results in Vo4's exported C library ABI. Focused by-value tests on Windows
+the checked mappings above. Exported Vo4 unmanaged structs have a separate
+[C library contract](#c-library-exports). Focused by-value tests on Windows
 x64, WSL Linux x86-64, and Apple Silicon macOS are not full ABI certification;
 see [nested struct verification](../implementation/platform-support.md#nested-by-value-c-structs).
 

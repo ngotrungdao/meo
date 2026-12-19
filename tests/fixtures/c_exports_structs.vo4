@@ -1,0 +1,162 @@
+module structexports;
+
+exception PointerFailure {
+    int32 v_code;
+}
+
+struct Mixed {
+    float32 v_fraction;
+    int32 v_count;
+    float64 v_total;
+    bool v_enabled;
+}
+
+struct Nested {
+    Mixed v_value;
+    char4 v_marker;
+}
+
+export "C" Mixed transform(Mixed v_value) {
+    return Mixed(v_value.v_fraction + 1.5, v_value.v_count - 3,
+                 v_value.v_total + v_value.v_total, v_value.v_enabled == false);
+}
+
+export "C" Nested transform_nested(Nested v_value) {
+    return Nested(Mixed(v_value.v_value.v_fraction + 2.0,
+                        v_value.v_value.v_count + 5,
+                        v_value.v_value.v_total - 4.0,
+                        v_value.v_value.v_enabled == false),
+                  v_value.v_marker);
+}
+
+export "C" Nested copy_pointer(c_in Nested v_value) {
+    return v_value;
+}
+
+export "C" Nested fail_pointer(c_in Nested v_value) {
+    throw PointerFailure(v_value.v_value.v_count);
+}
+
+export "C" Nested call_pointer(Nested v_value) {
+    return copy_pointer(v_value);
+}
+
+export "C" int32 update(c_inout Nested v_value) {
+    try {
+        v_value.v_value.v_count = v_value.v_value.v_count + 10;
+        return v_value.v_value.v_count;
+    } finally {
+        v_value.v_value.v_count = v_value.v_value.v_count + 1;
+    }
+}
+
+export "C" void update_two(c_inout Nested v_first, c_inout Nested v_second) {
+    v_first.v_value.v_count = v_first.v_value.v_count + 1;
+    v_second.v_value.v_count = v_second.v_value.v_count + 2;
+}
+
+export "C" void update_fail(c_inout Nested v_value) {
+    v_value.v_value.v_count = 999;
+    throw PointerFailure(1);
+}
+
+export "C" void update_buffer(c_inout Nested v_value, NativeBuffer s_data) {
+    v_value.v_value.v_count = 55;
+    if (s_data.count() > 0) { s_data[0] = 9; }
+}
+
+export "C" int32 call_update(Nested v_value) {
+    return update(v_value);
+}
+
+export "C" int64 sum_array(c_array List<int32> w_values) {
+    int64 v_sum = 0;
+    int64 v_index = 0;
+    while (v_index < (w_values?.count() ?? 0)) {
+        v_sum = v_sum + (w_values?.[v_index] ?? 0).toInt64();
+        v_index = v_index + 1;
+    }
+    return v_sum;
+}
+
+export "C" int32 update_array(c_array_inout List<int32> w_values) {
+    int64 v_index = 0;
+    while (v_index < (w_values?.count() ?? 0)) {
+        w_values?.[v_index] = (w_values?.[v_index] ?? 0) + 3;
+        v_index = v_index + 1;
+    }
+    return (w_values?.count() ?? 0).toInt32();
+}
+
+export "C" int32 update_two_arrays(c_array_inout List<int32> w_left,
+                                  c_array_inout List<int32> w_right) {
+    if ((w_left?.count() ?? 0) > 0) {
+        w_left?.[0] = (w_left?.[0] ?? 0) + 1;
+    }
+    if ((w_right?.count() ?? 0) > 0) {
+        w_right?.[0] = (w_right?.[0] ?? 0) + 2;
+    }
+    return 3;
+}
+
+export "C" int32 resize_array(c_array_inout List<int32> w_values) {
+    w_values?.add(0);
+    return 7;
+}
+
+export "C" int32 fail_array(c_array_inout List<int32> w_values) {
+    if ((w_values?.count() ?? 0) > 0) { w_values?.[0] = 999; }
+    throw PointerFailure(8);
+}
+
+export "C" bool array_is_null(c_array List<int32> w_values) {
+    return w_values == null;
+}
+
+export "C" int64 sum_nested_array(c_array List<Nested> w_values) {
+    int64 v_sum = 0;
+    int64 v_index = 0;
+    Nested v_default = Nested(Mixed(0.0, 0, 0.0, false), 'a');
+    while (v_index < (w_values?.count() ?? 0)) {
+        Nested v_item = w_values?.[v_index] ?? v_default;
+        v_sum = v_sum + v_item.v_value.v_count.toInt64();
+        v_index = v_index + 1;
+    }
+    return v_sum;
+}
+
+export "C" int32 catch_array(c_array_inout List<int32> w_values) {
+    try {
+        w_values?.[0] = (w_values?.[0] ?? 0) + 10;
+        throw PointerFailure(9);
+    } catch (PointerFailure v_error) {
+        w_values?.[0] = (w_values?.[0] ?? 0) + v_error.v_code;
+    }
+    return w_values?.[0] ?? 0;
+}
+
+export "C" int32 bump_nested_array(c_array_inout List<Nested> w_values) {
+    Nested v_default = Nested(Mixed(0.0, 0, 0.0, false), 'a');
+    Nested v_item = w_values?.[0] ?? v_default;
+    v_item.v_value.v_count = v_item.v_value.v_count + 10;
+    w_values?.[0] = v_item;
+    return v_item.v_value.v_count;
+}
+
+export "C" int32 update_array_and_struct(c_array_inout List<int32> w_values,
+                                        c_inout Nested v_value) {
+    if ((w_values?.count() ?? 0) > 0) {
+        w_values?.[0] = (w_values?.[0] ?? 0) + 1;
+    }
+    v_value.v_value.v_count = v_value.v_value.v_count + 1;
+    return 1;
+}
+
+export "C" int32 update_array_and_buffer(c_array_inout List<int32> w_values,
+                                        NativeBuffer s_data) {
+    if ((w_values?.count() ?? 0) > 0) {
+        w_values?.[0] = (w_values?.[0] ?? 0) + 1;
+    }
+    if (s_data.count() > 0) { s_data[0] = 9; }
+    return 1;
+}

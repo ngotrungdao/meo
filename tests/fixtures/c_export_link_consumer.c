@@ -33,6 +33,7 @@ int main(void) {
     vo4_bool flag = 0;
     vo4_buffer text = {0};
     vo4_buffer bytes = {0}, second_bytes = {0};
+    union { vo4_buffer align; unsigned char storage[2 * sizeof(vo4_buffer)]; } overlap = {0};
     vo4_error error = {0};
     char message[1024] = "untouched";
     size_t required = 0;
@@ -124,6 +125,13 @@ int main(void) {
         value != 4 || bytes.length != 4 || bytes.data[0] != 255 || bytes.data[1] != 0 ||
         bytes.data[2] != 'b' || bytes.data[3] != 128 ||
         vo4_p7_exports_buffer_release(&bytes) != VO4_OK ||
+        vo4_p7_exports_transform(context, NULL, 0, &bytes, (int64_t *)&bytes.length) != VO4_INVALID_ARGUMENT ||
+        bytes.data || bytes.length ||
+        vo4_p7_exports_two_buffers(context, NULL, 0, (vo4_buffer *)(void *)overlap.storage,
+            NULL, 0, (vo4_buffer *)(void *)(overlap.storage + offsetof(vo4_buffer, length))) != VO4_INVALID_ARGUMENT ||
+        vo4_p7_exports_two_buffers(context, NULL, 0,
+            (vo4_buffer *)(void *)(overlap.storage + offsetof(vo4_buffer, length)),
+            NULL, 0, (vo4_buffer *)(void *)overlap.storage) != VO4_INVALID_ARGUMENT ||
         vo4_p7_exports_two_buffers(context, NULL, 0, &bytes, NULL, 0, &bytes) != VO4_INVALID_ARGUMENT ||
         vo4_p7_exports_two_buffers(context, NULL, 0, &bytes, NULL, 0, &second_bytes) != VO4_OK ||
         bytes.length != 1 || bytes.data[0] != 1 || second_bytes.length != 1 || second_bytes.data[0] != 2 ||

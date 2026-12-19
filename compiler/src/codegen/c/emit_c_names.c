@@ -29,6 +29,24 @@ const char *emit_c_name(const char *prefix, const char *name) {
         *end++ = hex[*s >> 4];
         *end++ = hex[*s++ & 15];
     }
+    /* Local names can be used as function-body aliases for caller-owned
+       inout storage.  Never let those aliases capture a native function
+       reference in the same body.  Hex-encoded local names themselves
+       contain no underscores, so suffixes do not collide with each other. */
+    if (equal(prefix, "vo_v_")) {
+        const char *name = result;
+        for (;;) {
+            int conflict = 0;
+            for (Function *function = functions; function; function = function->next)
+                if (function->external && equal(function->name.text, name)) {
+                    conflict = 1;
+                    break;
+                }
+            if (!conflict)
+                return name;
+            name = emit_c_format("%s_", name);
+        }
+    }
     return result;
 }
 

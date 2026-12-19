@@ -176,6 +176,36 @@ static void validate_native_result_policy(Function *function, int policy, int ow
     }
 }
 
+static int library_abi_struct_supported(StructType *structure) {
+    if (!structure || !structure->defined || structure->native_struct ||
+        structure->native_opaque || structure->enum_type || structure->exception_type ||
+        structure->callable_type || structure->managed)
+        return 0;
+    if (!structure->fields)
+        return 0;
+    for (Binding *field = structure->fields; field; field = field->next) {
+        StructType *nested = struct_for_type(field->type);
+        if (nested) {
+            if (!library_abi_struct_supported(nested))
+                return 0;
+        } else if (!(field->type >= INTEGER && field->type <= TYPE_UINT64) &&
+                   field->type != FLOAT && field->type != FLOAT32 &&
+                   field->type != BOOL && field->type != CHAR4) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void validate_library_abi_type(Type type, const char *role) {
+    StructType *structure = struct_for_type(type);
+    if (!structure)
+        return;
+    if (!library_abi_struct_supported(structure))
+        fail("C export %s struct '%s' must be non-empty and contain only fixed-width numeric, bool, char4, or nested unmanaged struct fields",
+             role, structure->name.text);
+}
+
 void validate_functions(int require_main) {
     validate_structs();
     validate_specialization_types();
@@ -199,14 +229,33 @@ void validate_functions(int require_main) {
                 equal(function->name.text, "last_error") || equal(function->name.text, "last_error_message") ||
                 equal(function->name.text, "buffer_release") || equal(function->name.text, "abi_version"))
                 fail("reserved C export name '%s'", function->name.text);
+            validate_library_abi_type(function->type, "result");
             if (function->type != VOID && !is_integer_type(function->type) && function->type != CHAR4 && function->type != FLOAT &&
                 function->type != FLOAT32 && function->type != BOOL && function->type != TEXT)
-                fail("C export result must be void, a fixed-width integer, char4, float32, float64, bool, or string");
-            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+                if (!struct_for_type(function->type))
+                    fail("C export result must be void, a fixed-width integer, char4, float32, float64, bool, or string");
+            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+                if (parameter->library_array) {
+                    if (parameter->library_struct_pointer || parameter->type != WEAK ||
+                        parameter->list_type < LIST_VALUE_BASE)
+                        fail("c_array requires a List<T> parameter with a value element type");
+                    Type element = list_element_type(parameter->list_type);
+                    if (!is_integer_type(element) && element != CHAR4 && element != FLOAT &&
+                        element != FLOAT32 && element != BOOL && !struct_for_type(element))
+                        fail("C export c_array elements must be fixed-width numeric, bool, char4, or an unmanaged Vo4 struct");
+                    validate_library_abi_type(element, "array element");
+                    continue;
+                }
+                validate_library_abi_type(parameter->type, "parameter");
+                if (parameter->library_struct_pointer && !struct_for_type(parameter->type))
+                    fail("C export %s parameter requires an unmanaged Vo4 struct",
+                         parameter->library_struct_pointer == 2 ? "c_inout" : "c_in");
                 if (!is_integer_type(parameter->type) && parameter->type != CHAR4 && parameter->type != FLOAT &&
                     parameter->type != FLOAT32 && parameter->type != BOOL && parameter->type != TEXT &&
-                    !(parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER))
-                    fail("C export parameters must be a fixed-width integer, char4, float32, float64, bool, string, or NativeBuffer");
+                    !(parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER) &&
+                    !struct_for_type(parameter->type))
+                    fail("C export parameters must be a fixed-width integer, char4, float32, float64, bool, string, NativeBuffer, or an unmanaged Vo4 struct");
+            }
         }
         if (function->external) {
             if (equal(function->name.text, "main"))

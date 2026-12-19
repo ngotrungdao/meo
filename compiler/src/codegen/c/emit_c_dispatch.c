@@ -25,7 +25,36 @@ const char *emit_c_parameter_name(Binding *parameter) {
     return emit_c_name(prefix, parameter->name);
 }
 
-static void named_signature(FILE *output, Function *function, const char *name) {
+int emit_c_has_library_inout(Function *function) {
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->library_struct_pointer == 2)
+            return 1;
+    return 0;
+}
+
+const char *emit_c_inout_name(Function *function) {
+    const char *name = emit_c_format("%s_inout", emit_c_function_name(function));
+    for (;;) {
+        int conflict = 0;
+        for (Function *other = functions; other; other = other->next)
+            if (other->external && equal(other->name.text, name)) {
+                conflict = 1;
+                break;
+            }
+        if (!conflict)
+            return name;
+        name = emit_c_format("%s_", name);
+    }
+}
+
+void emit_c_inout_copyback(FILE *output, Function *function) {
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->library_struct_pointer == 2)
+            fprintf(output, "    *%s = %s;\n",
+                    emit_c_name("vo_inout_", parameter->name), emit_c_parameter_name(parameter));
+}
+
+static void named_signature(FILE *output, Function *function, const char *name, int inout) {
     if (emit_c_is_entry(function)) {
         for (Function *candidate = functions; candidate; candidate = candidate->next)
             if (candidate->builtin_process) {
@@ -97,13 +126,23 @@ static void named_signature(FILE *output, Function *function, const char *name) 
                 emit_c_parameter_name(parameter),
                 parameter->next ? ", " : "");
     }
+    if (inout)
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+            if (parameter->library_struct_pointer == 2)
+                fprintf(output, ", %s *%s", emit_c_type(parameter->type),
+                        emit_c_name("vo_inout_", parameter->name));
     fputc(')', output);
 }
 
 void emit_c_signature(FILE *output, Function *function) {
     if (!function->external && !emit_c_is_entry(function))
         fputs("VO4_INTERNAL ", output);
-    named_signature(output, function, emit_c_function_name(function));
+    named_signature(output, function, emit_c_function_name(function), 0);
+}
+
+void emit_c_inout_signature(FILE *output, Function *function) {
+    fputs("VO4_INTERNAL ", output);
+    named_signature(output, function, emit_c_inout_name(function), 1);
 }
 
 Function *emit_c_interface_implementation(InterfaceImplementation *implementations, Function *root, Class *class_type) {
@@ -119,7 +158,7 @@ void emit_c_virtual_dispatch(FILE *output, InterfaceImplementation *implementati
         arguments = emit_c_format("%s, %s", arguments,
                            emit_c_parameter_name(parameter));
     fputs("VO4_INTERNAL ", output);
-    named_signature(output, root, emit_c_dispatch_name(root));
+    named_signature(output, root, emit_c_dispatch_name(root), 0);
     fputs(" {\n"
           "    VoObject *receiver = vo_weak_target(vo_this_arg);\n"
           "    if (!receiver) abort();\n"

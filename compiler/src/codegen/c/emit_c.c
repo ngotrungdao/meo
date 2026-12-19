@@ -10,6 +10,7 @@
 #include "emit_c_statics.h"
 #include "emit_c_struct.h"
 #include "emit_c_types.h"
+#include <string.h>
 
 /* Inference can call the emitter through the existing compiler-wide API. */
 static EmitCContext emitter;
@@ -51,8 +52,212 @@ static int library_buffer_parameter(Binding *parameter) {
     return parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER;
 }
 
+static int library_array_parameter(Binding *parameter) {
+    return parameter->library_array != 0;
+}
+
+static int library_array_copyback(Binding *parameter) {
+    return parameter->library_array == 2;
+}
+
+static Type library_array_element(Binding *parameter) {
+    return list_element_type(parameter->list_type);
+}
+
+static void library_output_overlap_check(FILE *output, const char *left, const char *right) {
+    fprintf(output, "    if ((uintptr_t)%s <= (uintptr_t)%s ?\n"
+                    "        (uintptr_t)%s - (uintptr_t)%s < sizeof(*%s) :\n"
+                    "        (uintptr_t)%s - (uintptr_t)%s < sizeof(*%s))\n"
+                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+            left, right, right, left, left, left, right, right);
+}
+
 static const char *library_scalar_type(Type type, int header) {
     return type == BOOL ? (header ? "vo4_bool" : "_Bool") : emit_c_type(type);
+}
+
+static const char *library_prefix(void);
+
+static const char *library_struct_type(StructType *structure) {
+    Module *module = structure->module;
+    const char *package = entry_module ? entry_module->name : "";
+    const char *module_name = module ? module->name : "";
+    const char *identity = emit_c_format("%s_m%s_s%s",
+            emit_c_name("vo4_t", package), emit_c_name("", module_name),
+            emit_c_name("", structure->name.text));
+    /* Different package scopes can contain the same module name, through
+       separate dependency paths. Disambiguate those rare cases as well. */
+    for (StructType *other = structs; other; other = other->next)
+        if (other != structure && other->module != module &&
+            other->module && module && equal(other->module->name, module_name) &&
+            equal(other->name.text, structure->name.text))
+            return emit_c_format("%s_scope%u", identity, module->scope_id);
+    return identity;
+}
+
+/* Header typedef spellings are public.  Only the image's translation unit
+   shares C's ordinary identifier namespace with native declarations. */
+static const char *library_image_struct_type(StructType *structure) {
+    const char *name = library_struct_type(structure);
+    for (;;) {
+        int conflict = 0;
+        for (Function *function = functions; function; function = function->next)
+            if (function->external && equal(function->name.text, name)) {
+                conflict = 1;
+                break;
+            }
+        if (!conflict)
+            return name;
+        name = emit_c_format("%s_", name);
+    }
+}
+
+static const char *library_struct_helper(StructType *structure, const char *suffix) {
+    /* Public exports always start with vo4_p<length>_.  Keep private helpers
+       outside that namespace, regardless of the user's export names. */
+    const char *name = emit_c_format("vo4_library_%s_%s", suffix,
+                                     library_struct_type(structure));
+    for (;;) {
+        int conflict = 0;
+        for (Function *function = functions; function; function = function->next)
+            if (function->external && equal(function->name.text, name)) {
+                conflict = 1;
+                break;
+            }
+        if (!conflict)
+            return name;
+        name = emit_c_format("%s_", name);
+    }
+}
+
+static int library_type_contains_struct(Type type, StructType *wanted) {
+    StructType *structure = struct_for_type(type);
+    if (!structure)
+        return 0;
+    if (structure == wanted)
+        return 1;
+    for (Binding *field = structure->fields; field; field = field->next)
+        if (library_type_contains_struct(field->type, wanted))
+            return 1;
+    return 0;
+}
+
+static int library_struct_is_public(StructType *wanted) {
+    for (Function *function = functions; function; function = function->next) {
+        if (!library_export(function))
+            continue;
+        if (library_type_contains_struct(function->type, wanted))
+            return 1;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+            if ((library_array_parameter(parameter) &&
+                 library_type_contains_struct(library_array_element(parameter), wanted)) ||
+                library_type_contains_struct(parameter->type, wanted))
+                return 1;
+    }
+    return 0;
+}
+
+static const char *library_legacy_struct_type(StructType *structure) {
+    /* Keep early typedef spellings when they are unambiguous. They cannot be
+       emitted when they would hide a function or another module's type. */
+    for (const unsigned char *p = (const unsigned char *)structure->name.text; *p; ++p)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == '_'))
+            return NULL;
+    const char *name = emit_c_format("%sstruct_%s", library_prefix(), structure->name.text);
+    for (StructType *other = structs; other; other = other->next)
+        if (other != structure && library_struct_is_public(other) &&
+            equal(other->name.text, structure->name.text))
+            return NULL;
+    for (Function *function = functions; function; function = function->next)
+        if ((library_export(function) &&
+             equal(emit_c_format("%s%s", library_prefix(), function->name.text), name)) ||
+            (function->external && equal(function->name.text, name)))
+            return NULL;
+    return name;
+}
+
+static const char *library_struct_field_type(Binding *field, int header) {
+    StructType *nested = struct_for_type(field->type);
+    return nested ? (header ? library_struct_type(nested) : library_image_struct_type(nested)) :
+                    library_scalar_type(field->type, header);
+}
+
+static const char *library_array_element_c_type(Type type, int header) {
+    StructType *structure = struct_for_type(type);
+    return structure ? (header ? library_struct_type(structure) :
+                                  library_image_struct_type(structure)) :
+                       library_scalar_type(type, header);
+}
+
+static void emit_library_struct_declarations(FILE *output, int header) {
+    for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
+        if (!library_struct_is_public(structure))
+            continue;
+        const char *name = header ? library_struct_type(structure) : library_image_struct_type(structure);
+        fprintf(output, "typedef struct %s {\n", name);
+        for (Binding *field = structure->fields; field; field = field->next)
+            fprintf(output, "    %s %s;\n", library_struct_field_type(field, header),
+                    field->name);
+        fprintf(output, "} %s;\n", name);
+    }
+    for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
+        if (!library_struct_is_public(structure))
+            continue;
+        const char *legacy = library_legacy_struct_type(structure);
+        if (legacy)
+            fprintf(output, "typedef %s %s;\n",
+                    header ? library_struct_type(structure) : library_image_struct_type(structure), legacy);
+    }
+    if (header)
+        return;
+    for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
+        if (!library_struct_is_public(structure))
+            continue;
+        const char *internal = emit_c_type(structure->type);
+        const char *public = library_image_struct_type(structure);
+        const char *to_internal = library_struct_helper(structure, "to_internal");
+        const char *to_public = library_struct_helper(structure, "to_public");
+        const char *valid = library_struct_helper(structure, "valid");
+        fprintf(output, "_Static_assert(sizeof(%s) == sizeof(%s), \"C export struct size mismatch: %s\");\n"
+                        "_Static_assert(_Alignof(%s) == _Alignof(%s), \"C export struct alignment mismatch: %s\");\n",
+                internal, public, structure->name.text, internal, public, structure->name.text);
+        for (Binding *field = structure->fields; field; field = field->next)
+            fprintf(output, "_Static_assert(offsetof(%s, %s) == offsetof(%s, %s), "
+                            "\"C export struct offset mismatch: %s.%s\");\n",
+                    internal, emit_c_field_name(field), public, field->name,
+                    structure->name.text, field->name);
+        fprintf(output, "static %s %s(%s value) {\n    %s result = {0};\n",
+                internal, to_internal, public, internal);
+        for (Binding *field = structure->fields; field; field = field->next) {
+            StructType *nested = struct_for_type(field->type);
+            fprintf(output, "    result.%s = %s;\n", emit_c_field_name(field),
+                    nested ? emit_c_format("%s(value.%s)", library_struct_helper(nested, "to_internal"),
+                                           field->name) :
+                             emit_c_format("value.%s", field->name));
+        }
+        fprintf(output, "    return result;\n}\nstatic %s %s(%s value) {\n    %s result = {0};\n",
+                public, to_public, internal, public);
+        for (Binding *field = structure->fields; field; field = field->next) {
+            StructType *nested = struct_for_type(field->type);
+            fprintf(output, "    result.%s = %s;\n", field->name,
+                    nested ? emit_c_format("%s(value.%s)", library_struct_helper(nested, "to_public"),
+                                           emit_c_field_name(field)) :
+                             emit_c_format("value.%s", emit_c_field_name(field)));
+        }
+        fprintf(output, "    return result;\n}\nstatic int %s(%s value) {\n", valid, public);
+        for (Binding *field = structure->fields; field; field = field->next) {
+            StructType *nested = struct_for_type(field->type);
+            if (nested)
+                fprintf(output, "    if (!%s(value.%s)) return 0;\n",
+                        library_struct_helper(nested, "valid"), field->name);
+            else if (field->type == CHAR4)
+                fprintf(output, "    if (!vo_char4_valid(value.%s)) return 0;\n",
+                        field->name);
+        }
+        fputs("    return 1;\n}\n", output);
+    }
+    fputc('\n', output);
 }
 
 static const char *library_prefix(void) {
@@ -67,6 +272,21 @@ static const char *library_prefix(void) {
             encoded = emit_c_format("%s_%02x", encoded, (unsigned)*p);
     }
     return emit_c_format("vo4_p%zu_%s_", length, encoded);
+}
+
+static const char *library_ranges_overlap_name(void) {
+    const char *name = "vo4_library_ranges_overlap";
+    for (;;) {
+        int conflict = 0;
+        for (Function *function = functions; function; function = function->next)
+            if (function->external && equal(function->name.text, name)) {
+                conflict = 1;
+                break;
+            }
+        if (!conflict)
+            return name;
+        name = emit_c_format("%s_", name);
+    }
 }
 
 static const char *native_struct_field_type(Binding *field) {
@@ -173,21 +393,37 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         "vo4_status %slast_error_message(vo4_context *context, char *buffer, size_t capacity, size_t *required);\n"
                         "vo4_status %sbuffer_release(vo4_buffer *buffer);\n",
                         prefix, prefix, prefix, prefix, prefix, prefix, prefix);
+        emit_library_struct_declarations(header, 1);
         for (Function *function = functions; function; function = function->next) {
             if (!library_export(function))
                 continue;
             fprintf(header, "vo4_status %s%s(vo4_context *context", prefix, function->name.text);
             unsigned index = 0;
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
-                if (library_buffer_parameter(parameter))
+                if (library_array_parameter(parameter))
+                    fprintf(header, ", %s%s *argument_%u, size_t argument_%u_length",
+                            library_array_copyback(parameter) ? "" : "const ",
+                            library_array_element_c_type(library_array_element(parameter), 1),
+                            index, index);
+                else if (library_buffer_parameter(parameter))
                     fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length, vo4_buffer *argument_%u_result",
                             index, index, index);
                 else if (parameter->type == TEXT)
                     fprintf(header, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
-                else
-                    fprintf(header, ", %s argument_%u", library_scalar_type(parameter->type, 1), index);
+                else {
+                    StructType *structure = struct_for_type(parameter->type);
+                    fprintf(header, ", %s%s%s argument_%u",
+                            parameter->library_struct_pointer == 1 ? "const " : "",
+                            structure ? library_struct_type(structure) :
+                                        library_scalar_type(parameter->type, 1),
+                            parameter->library_struct_pointer ? " *" : "", index);
+                }
             if (function->type != VOID)
-                fprintf(header, ", %s *result", function->type == TEXT ? "vo4_buffer" : library_scalar_type(function->type, 1));
+            {
+                StructType *structure = struct_for_type(function->type);
+                fprintf(header, ", %s *result", function->type == TEXT ? "vo4_buffer" :
+                        structure ? library_struct_type(structure) : library_scalar_type(function->type, 1));
+            }
             fputs(");\n", header);
         }
         fputs("#ifdef __cplusplus\n}\n#endif\n", header);
@@ -218,6 +454,14 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "VO4_LIBRARY_EXPORT int32_t %sbuffer_release(VoLibraryBuffer *buffer) {\n"
           "    return vo_library_buffer_release(buffer);\n"
           "}\n", prefix, prefix, prefix, prefix, prefix, prefix);
+    emit_library_struct_declarations(output, 0);
+    fprintf(output, "static int %s(const void *left, size_t left_length,\n"
+                    "                                    const void *right, size_t right_length) {\n"
+                    "    uintptr_t a = (uintptr_t)left, b = (uintptr_t)right;\n"
+                    "    if (!left_length || !right_length) return 0;\n"
+                    "    if (left_length > UINTPTR_MAX - a || right_length > UINTPTR_MAX - b) return 1;\n"
+                    "    return a < b + right_length && b < a + left_length;\n"
+                    "}\n", library_ranges_overlap_name());
     for (Function *function = functions; function; function = function->next) {
         if (!library_export(function))
             continue;
@@ -225,41 +469,174 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 prefix, function->name.text);
         unsigned index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
-            if (library_buffer_parameter(parameter))
+            if (library_array_parameter(parameter))
+                fprintf(output, ", %s%s *argument_%u, size_t argument_%u_length",
+                        library_array_copyback(parameter) ? "" : "const ",
+                        library_array_element_c_type(library_array_element(parameter), 0),
+                        index, index);
+            else if (library_buffer_parameter(parameter))
                 fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length, VoLibraryBuffer *argument_%u_result",
                         index, index, index);
             else if (parameter->type == TEXT)
                 fprintf(output, ", const unsigned char *argument_%u, size_t argument_%u_length", index, index);
-            else
-                fprintf(output, ", %s argument_%u", library_scalar_type(parameter->type, 0), index);
+            else {
+                StructType *structure = struct_for_type(parameter->type);
+                fprintf(output, ", %s%s%s argument_%u",
+                        parameter->library_struct_pointer == 1 ? "const " : "",
+                        structure ? library_image_struct_type(structure) :
+                                    library_scalar_type(parameter->type, 0),
+                        parameter->library_struct_pointer ? " *" : "", index);
+            }
         if (function->type != VOID)
-            fprintf(output, ", %s *result", function->type == TEXT ? "VoLibraryBuffer" : library_scalar_type(function->type, 0));
+        {
+            StructType *structure = struct_for_type(function->type);
+            fprintf(output, ", %s *result", function->type == TEXT ? "VoLibraryBuffer" :
+                    structure ? library_image_struct_type(structure) : library_scalar_type(function->type, 0));
+        }
         fputs(") {\n", output);
         if (function->type != VOID)
             fputs("    if (!result) return VO4_LIBRARY_INVALID_ARGUMENT;\n", output);
+        const char *state_type = emit_c_format("VoLibraryState_%s",
+                                               emit_c_function_name(function));
+        fprintf(output, "    typedef struct %s {\n", state_type);
+        int state_fields = 0;
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
+            if (library_buffer_parameter(parameter) || parameter->type == TEXT) {
+                fprintf(output, "        VoOwner owner_%u;\n", index);
+                state_fields++;
+            }
+            if (parameter->type == TEXT) {
+                fprintf(output, "        VoString text_%u;\n", index);
+                state_fields++;
+            }
+            if (library_buffer_parameter(parameter)) {
+                fprintf(output, "        VoNativeBuffer *buffer_%u;\n", index);
+                state_fields++;
+            }
+            if (library_array_parameter(parameter)) {
+                fprintf(output, "        VoOwner array_owner_%u, weak_owner_%u;\n"
+                                "        VoEmbeddedList *array_list_%u;\n"
+                                "        VoWeakControl *volatile array_handle_%u;\n"
+                                "        void *array_copy_%u;\n",
+                        index, index, index, index, index);
+                state_fields += 5;
+            }
+        }
+        if (!state_fields)
+            fputs("        unsigned char unused;\n", output);
+        fprintf(output, "    } %s;\n", state_type);
+        fprintf(output, "    %s *call_state;\n", state_type);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
+            if (parameter->library_struct_pointer != 2)
+                continue;
+            const char *slot = emit_c_format("argument_%u", index);
+            if (function->type != VOID)
+                library_output_overlap_check(output, slot, "result");
+            unsigned other_index = 0;
+            for (Binding *other = function->parameters; other; other = other->next, ++other_index) {
+                if (library_buffer_parameter(other))
+                    library_output_overlap_check(output, slot,
+                            emit_c_format("argument_%u_result", other_index));
+                else if (other_index < index && other->library_struct_pointer == 2)
+                    library_output_overlap_check(output, slot,
+                            emit_c_format("argument_%u", other_index));
+            }
+        }
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
-            if (library_buffer_parameter(parameter)) {
+            if (library_array_parameter(parameter)) {
+                Type element = library_array_element(parameter);
+                fprintf(output, "    if ((!argument_%u && argument_%u_length) ||\n"
+                                "        argument_%u_length > INT64_MAX ||\n"
+                                "        argument_%u_length > SIZE_MAX / sizeof(*argument_%u))\n"
+                                "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                        index, index, index, index, index);
+                if (element == CHAR4)
+                    fprintf(output, "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u)\n"
+                                    "        if (!vo_char4_valid(argument_%u[check_%u]))\n"
+                                    "            return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                            index, index, index, index, index, index);
+                else if (struct_for_type(element))
+                    fprintf(output, "    for (size_t check_%u = 0; check_%u < argument_%u_length; ++check_%u)\n"
+                                    "        if (!%s(argument_%u[check_%u]))\n"
+                                    "            return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                            index, index, index, index,
+                            library_struct_helper(struct_for_type(element), "valid"),
+                            index, index);
+            } else if (library_buffer_parameter(parameter)) {
                 fprintf(output, "    if (!argument_%u_result || (!argument_%u && argument_%u_length) ||\n"
                                 "        argument_%u_length > INT64_MAX) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
                         index, index, index, index);
                 if (function->type != VOID)
-                    fprintf(output, "    if ((void *)argument_%u_result == (void *)result) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+                    fprintf(output, "    if ((uintptr_t)argument_%u_result <= (uintptr_t)result ?\n"
+                                    "        (uintptr_t)result - (uintptr_t)argument_%u_result < sizeof(*argument_%u_result) :\n"
+                                    "        (uintptr_t)argument_%u_result - (uintptr_t)result < sizeof(*result))\n"
+                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                            index, index, index, index);
                 unsigned previous_index = 0;
                 for (Binding *previous = function->parameters; previous != parameter; previous = previous->next, ++previous_index)
                     if (library_buffer_parameter(previous))
-                        fprintf(output, "    if (argument_%u_result == argument_%u_result) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
-                                index, previous_index);
+                        fprintf(output, "    if ((uintptr_t)argument_%u_result <= (uintptr_t)argument_%u_result ?\n"
+                                        "        (uintptr_t)argument_%u_result - (uintptr_t)argument_%u_result < sizeof(*argument_%u_result) :\n"
+                                        "        (uintptr_t)argument_%u_result - (uintptr_t)argument_%u_result < sizeof(*argument_%u_result))\n"
+                                        "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                                index, previous_index, previous_index, index, index,
+                                index, previous_index, previous_index);
             } else if (parameter->type == CHAR4)
-            fprintf(output, "    if (!vo_char4_valid(argument_%u)) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+                fprintf(output, "    if (!vo_char4_valid(argument_%u)) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+            else if (struct_for_type(parameter->type)) {
+                if (parameter->library_struct_pointer)
+                    fprintf(output, "    if (!argument_%u) return VO4_LIBRARY_INVALID_ARGUMENT;\n", index);
+                fprintf(output, "    if (!%s(%sargument_%u)) return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                        library_struct_helper(struct_for_type(parameter->type), "valid"),
+                        parameter->library_struct_pointer ? "*" : "", index);
+            }
             else if (parameter->type == TEXT)
                 fprintf(output, "    if (!argument_%u && argument_%u_length) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
                                 "    size_t bad_%u;\n"
                                 "    if (!vo_string_valid_utf8((VoString){(const char *)argument_%u, argument_%u_length, 0}, &bad_%u))\n"
                                 "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
                         index, index, index, index, index, index);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
+            if (!library_array_copyback(parameter))
+                continue;
+            const char *overlap = library_ranges_overlap_name();
+            if (function->type != VOID)
+                fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
+                                "                               result, sizeof(*result)))\n"
+                                "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                        overlap, index, index, index);
+            unsigned other_index = 0;
+            for (Binding *other = function->parameters; other; other = other->next, ++other_index) {
+                if (other == parameter)
+                    continue;
+                if (other->library_struct_pointer == 2)
+                    fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
+                                    "                               argument_%u, sizeof(*argument_%u)))\n"
+                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                            overlap, index, index, index, other_index, other_index);
+                else if (library_buffer_parameter(other))
+                    fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
+                                    "                               argument_%u_result, sizeof(*argument_%u_result)))\n"
+                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                            overlap, index, index, index, other_index, other_index);
+                else if (library_array_copyback(other) && other_index < index)
+                    fprintf(output, "    if (%s(argument_%u, argument_%u_length * sizeof(*argument_%u),\n"
+                                    "                               argument_%u, argument_%u_length * sizeof(*argument_%u)))\n"
+                                    "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
+                            overlap, index, index, index, other_index, other_index, other_index);
+            }
+        }
         fputs("    int entered = vo_library_context_enter(context);\n"
               "    if (entered != VO4_LIBRARY_OK) return entered;\n"
+              "    call_state = calloc(1, sizeof(*call_state));\n"
+              "    if (!call_state) {\n"
+              "        vo_library_context_leave(context);\n"
+              "        return VO4_LIBRARY_FAILED;\n"
+              "    }\n"
               "    context->error = (VoLibraryError){0};\n"
               "    volatile int status = VO4_LIBRARY_OK;\n"
               "    jmp_buf fatal_boundary;\n"
@@ -279,50 +656,155 @@ static void emit_library_exports(FILE *output, FILE *header) {
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_buffer_parameter(parameter))
-                fprintf(output, "            VoOwner owner_%u;\n"
-                                "            VoNativeBuffer *buffer_%u = vo_native_buffer_new(&owner_%u, (int64_t)argument_%u_length);\n"
-                                "            if (argument_%u_length) memcpy(buffer_%u->bytes, argument_%u, argument_%u_length);\n",
-                        index, index, index, index, index, index, index, index);
-            else if (parameter->type == TEXT)
-                fprintf(output, "            VoString text_%u = {0};\n"
-                                "            VoOwner owner_%u;\n"
-                                "            vo_track_text(&owner_%u, &text_%u);\n"
-                                "            vo_string_append(&text_%u, (VoString){(const char *)argument_%u, argument_%u_length, 0});\n",
+                fprintf(output, "            call_state->buffer_%u = vo_native_buffer_new(&call_state->owner_%u, (int64_t)argument_%u_length);\n"
+                                "            if (argument_%u_length) memcpy(call_state->buffer_%u->bytes, argument_%u, argument_%u_length);\n",
                         index, index, index, index, index, index, index);
+            else if (parameter->type == TEXT)
+                fprintf(output, "            vo_track_text(&call_state->owner_%u, &call_state->text_%u);\n"
+                                "            vo_string_append(&call_state->text_%u, (VoString){(const char *)argument_%u, argument_%u_length, 0});\n",
+                        index, index, index, index, index);
+            else if (library_array_parameter(parameter)) {
+                Type element = library_array_element(parameter);
+                StructType *structure = struct_for_type(element);
+                fprintf(output,
+                        "            if (argument_%u) {\n"
+                        "                call_state->array_list_%u = vo_list_new_stored(&call_state->array_owner_%u, sizeof(%s), NULL);\n"
+                        "                vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                        "                call_state->array_handle_%u = vo_weak_from_owner((VoObject *)call_state->array_list_%u);\n"
+                        "                for (size_t item_%u = 0; item_%u < argument_%u_length; ++item_%u) {\n",
+                        index, index, index, emit_c_type(element), index, index, index, index,
+                        index, index, index, index);
+                if (structure)
+                    fprintf(output, "                    %s array_value_%u = %s(argument_%u[item_%u]);\n"
+                                    "                    vo_require_list(vo_list_add_stored(call_state->array_list_%u, &array_value_%u));\n",
+                            emit_c_type(element), index,
+                            library_struct_helper(structure, "to_internal"),
+                            index, index, index, index);
+                else
+                    fprintf(output, "                    %s array_value_%u = argument_%u[item_%u];\n"
+                                    "                    vo_require_list(vo_list_add_stored(call_state->array_list_%u, &array_value_%u));\n",
+                            emit_c_type(element), index, index, index, index, index);
+                fputs("                }\n            }\n", output);
+            }
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
+            StructType *structure = struct_for_type(parameter->type);
+            if (structure)
+                fprintf(output, "            %s converted_%u = %s(%sargument_%u);\n",
+                        emit_c_type(parameter->type),
+                        index, library_struct_helper(structure, "to_internal"),
+                        parameter->library_struct_pointer ? "*" : "", index);
+        }
         if (function->type != VOID)
             fprintf(output, "            %s value = ", emit_c_type(function->type));
         else
             fputs("            ", output);
-        fprintf(output, "%s(", emit_c_function_name(function));
+        fprintf(output, "%s(", emit_c_has_library_inout(function) ?
+                emit_c_inout_name(function) : emit_c_function_name(function));
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
-            fprintf(output, "%s%s_%u", index ? ", " : "",
-                    library_buffer_parameter(parameter) ? "buffer" : parameter->type == TEXT ? "text" : "argument", index);
+            if (struct_for_type(parameter->type))
+                fprintf(output, "%sconverted_%u", index ? ", " : "", index);
+            else if (library_array_parameter(parameter))
+                fprintf(output, "%scall_state->array_handle_%u", index ? ", " : "", index);
+            else
+                fprintf(output, "%s%s_%u", index ? ", " : "",
+                        library_buffer_parameter(parameter) ? "call_state->buffer" :
+                        parameter->type == TEXT ? "call_state->text" : "argument", index);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (parameter->library_struct_pointer == 2)
+                fprintf(output, ", &converted_%u", index);
         fputs(");\n            vo_exception_frame_pop(&exception);\n", output);
+        fputs("            if (status == VO4_LIBRARY_OK) {\n", output);
         if (function->type == TEXT)
-            fputs("            VoLibraryBuffer staged_result = {0};\n"
-                  "            status = vo_library_buffer_copy(&staged_result, value.bytes, value.length);\n"
-                  "            vo_string_release(&value);\n", output);
+            fputs("                VoLibraryBuffer staged_result = {0};\n"
+                  "                status = vo_library_buffer_copy(&staged_result, value.bytes, value.length);\n"
+                  "                vo_string_release(&value);\n", output);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_buffer_parameter(parameter))
-                fprintf(output, "            VoLibraryBuffer staged_%u = {0};\n"
-                                "            if (status == VO4_LIBRARY_OK)\n"
-                                "                status = vo_library_buffer_copy(&staged_%u, buffer_%u->bytes, buffer_%u->length);\n",
+                fprintf(output, "                VoLibraryBuffer staged_%u = {0};\n"
+                                "                if (status == VO4_LIBRARY_OK)\n"
+                                "                    status = vo_library_buffer_copy(&staged_%u, call_state->buffer_%u->bytes, call_state->buffer_%u->length);\n",
                         index, index, index, index);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
+            if (!library_array_copyback(parameter))
+                continue;
+            Type element = library_array_element(parameter);
+            StructType *structure = struct_for_type(element);
+            fprintf(output, "                if (argument_%u &&\n"
+                            "                    vo_list_count(call_state->array_list_%u) != (int64_t)argument_%u_length)\n"
+                            "                    status = VO4_LIBRARY_FAILED;\n"
+                            "                if (status == VO4_LIBRARY_OK && argument_%u_length) {\n"
+                            "                    call_state->array_copy_%u = malloc(argument_%u_length * sizeof(*argument_%u));\n"
+                            "                    if (!call_state->array_copy_%u) status = VO4_LIBRARY_FAILED;\n"
+                            "                }\n"
+                            "                if (status == VO4_LIBRARY_OK && argument_%u_length) {\n"
+                            "                    for (size_t item_%u = 0; item_%u < argument_%u_length; ++item_%u) {\n",
+                    index, index, index, index, index, index, index, index, index, index,
+                    index, index, index);
+            if (structure)
+                fprintf(output, "                        %s public_value_%u = %s(*(const %s *)vo_list_stored_at(call_state->array_list_%u, item_%u));\n",
+                        library_array_element_c_type(element, 0), index,
+                        library_struct_helper(structure, "to_public"),
+                        emit_c_type(element), index, index);
+            else
+                fprintf(output, "                        %s public_value_%u = *(const %s *)vo_list_stored_at(call_state->array_list_%u, item_%u);\n",
+                        library_array_element_c_type(element, 0), index,
+                        emit_c_type(element), index, index);
+            if (element == CHAR4)
+                fprintf(output, "                        if (!vo_char4_valid(public_value_%u)) status = VO4_LIBRARY_FAILED;\n",
+                        index);
+            fprintf(output, "                        if (status == VO4_LIBRARY_OK)\n"
+                            "                            ((%s *)call_state->array_copy_%u)[item_%u] = public_value_%u;\n"
+                            "                    }\n"
+                            "                }\n",
+                    library_array_element_c_type(element, 0), index, index, index);
+        }
         fputs("            vo_cleanup_to(NULL);\n", output);
         if (function->type == CHAR4)
             fputs("            if (status == VO4_LIBRARY_OK && !vo_char4_valid(value))\n"
                   "                status = VO4_LIBRARY_FAILED;\n", output);
+        else if (struct_for_type(function->type)) {
+            StructType *structure = struct_for_type(function->type);
+            fprintf(output, "            %s staged_struct_result = %s(value);\n"
+                            "            if (status == VO4_LIBRARY_OK && !%s(staged_struct_result))\n"
+                            "                status = VO4_LIBRARY_FAILED;\n",
+                    library_image_struct_type(structure),
+                    library_struct_helper(structure, "to_public"),
+                    library_struct_helper(structure, "valid"));
+        }
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (parameter->library_struct_pointer == 2) {
+                StructType *structure = struct_for_type(parameter->type);
+                fprintf(output, "            %s staged_struct_%u = %s(converted_%u);\n"
+                                "            if (status == VO4_LIBRARY_OK && !%s(staged_struct_%u))\n"
+                                "                status = VO4_LIBRARY_FAILED;\n",
+                        library_image_struct_type(structure), index,
+                        library_struct_helper(structure, "to_public"), index,
+                        library_struct_helper(structure, "valid"), index);
+            }
         fputs("            if (status == VO4_LIBRARY_OK) {\n", output);
         if (function->type == TEXT)
             fputs("                *result = staged_result;\n", output);
+        else if (struct_for_type(function->type))
+            fputs("                *result = staged_struct_result;\n", output);
         else if (function->type != VOID)
             fputs("                *result = value;\n", output);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
             if (library_buffer_parameter(parameter))
                 fprintf(output, "                *argument_%u_result = staged_%u;\n", index, index);
+            else if (parameter->library_struct_pointer == 2)
+                fprintf(output, "                *argument_%u = staged_struct_%u;\n", index, index);
+            else if (library_array_copyback(parameter))
+                fprintf(output, "                if (argument_%u_length)\n"
+                                "                    memcpy(argument_%u, call_state->array_copy_%u,\n"
+                                "                           argument_%u_length * sizeof(*argument_%u));\n",
+                        index, index, index, index, index);
         fputs("            } else {\n", output);
         if (function->type == TEXT)
             fputs("                free(staged_result.data);\n", output);
@@ -331,11 +813,19 @@ static void emit_library_exports(FILE *output, FILE *header) {
             if (library_buffer_parameter(parameter))
                 fprintf(output, "                free(staged_%u.data);\n", index);
         fputs("            }\n", output);
+        index = 0;
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index)
+            if (library_array_copyback(parameter))
+                fprintf(output, "            free(call_state->array_copy_%u);\n", index);
+        fputs("            } else {\n"
+              "                vo_cleanup_to(NULL);\n"
+              "            }\n", output);
         fputs("        }\n"
               "    }\n"
               "    if (vo_owners || vo_exception_frames || vo_pending_exception ||\n"
               "        vo_catch_context || vo_pending_expirations) abort();\n"
               "    context->runtime.fatal_boundary = NULL;\n"
+              "    free(call_state);\n"
               "    vo_library_context_leave(context);\n"
               "    return status;\n"
               "}\n", output);
@@ -376,6 +866,10 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             fputs("extern ", ctx->output);
             emit_c_signature(ctx->output, function);
             fputs(";\n", ctx->output);
+            if (emit_c_has_library_inout(function)) {
+                emit_c_inout_signature(ctx->output, function);
+                fputs(";\n", ctx->output);
+            }
             fprintf(external_symbols, "%s %u %d\n", function->name.text,
                     parameter_count(function), function->external_called);
         }

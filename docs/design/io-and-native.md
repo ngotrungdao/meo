@@ -136,7 +136,7 @@ asynchronous support remain planned.
   implemented scalar mappings remain later work.
 - Local native resource milestone: `NativeResource` strong locals own a unique handle acquired by a direct external `NativePtr` or typed `c_owned T` factory, and released by a matching external `void` function or supported status-release binding. Typed scalar and complete/incomplete native-struct pointees are supported; `c_in`/`c_inout` resource borrows must match the exact pointee and constness. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open `void *` handles synchronously. Unsafe native code must honor unique-ownership, non-retention and release contracts. `c_owned_out T` separately acquires outputs into matching initially closed owners, registers NULL or unique handles regardless of the native status result, and cleans them up on scope exit and failure. Transfer parameters support independent binding-declared boolean, integer (including exact literal equality/inequality), pointer-nullness, or unconditional policies for multiple owners; this remains a narrow `NativeResource` mechanism, not general ownership transfer. See the [owned resource](syntax.md#owned-native-strings), [owned output](syntax.md#owned-native-output-slots), and [conditional transfer](syntax.md#conditional-native-ownership-transfer-pilot) contracts.
 - Native strings: `NativeResource.copyUtf8Z`, `NativePtr.copyUtf8Z`, and `NativeConstPtr.copyUtf8Z` perform bounded UTF-8 copies only inside `unsafe`, yielding independent Vo4 strings; conversion errors are catchable as `builtin.native.NativeStringError`. A `cstring` result or C struct field is a nullable `NativeConstPtr` borrowing exactly C `const char *`, not an automatic copy or owned return, and cannot feed mutable `void *`. For a field, reads and writes only access the borrowed pointer; the user must guarantee the pointer's lifetime, constness, and readable bound. Copy with `copyUtf8Z` inside `unsafe` using the actual readable extent. `cstring` parameters still copy for the call. See [owned](syntax.md#owned-native-strings) and [borrowed](syntax.md#borrowed-native-strings) contracts.
-- Scoped native structs: `extern "C" struct` defines a limited header-backed value. Imported external functions can pass and return it by value; `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support the 17 C integer aliases above, fixed-width integers, `bool`/C `_Bool`, `float32`/`float64` with C `float`/`double`, non-null `char4`/C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, borrowed `cstring`/C `const char *` exposed as `NativeConstPtr`, and already-defined native C structs embedded by value. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Pointer fields are nullable but non-owning; ordinary managed struct/class fields still reject native pointers. Invalid returned or mutably borrowed `char4` fields, including nested fields, cause application fatal cleanup or library `VO4_FATAL` and context poisoning. Nullable value fields and exported struct ABI remain unsupported. See the [implemented contract and limits](syntax.md#scoped-pointers-to-c-structs).
+- Scoped native structs: `extern "C" struct` defines a limited header-backed value. Imported external functions can pass and return it by value; `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support the 17 C integer aliases above, fixed-width integers, `bool`/C `_Bool`, `float32`/`float64` with C `float`/`double`, non-null `char4`/C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, borrowed `cstring`/C `const char *` exposed as `NativeConstPtr`, and already-defined native C structs embedded by value. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Pointer fields are nullable but non-owning; ordinary managed struct/class fields still reject native pointers. Invalid returned or mutably borrowed `char4` fields, including nested fields, cause application fatal cleanup or library `VO4_FATAL` and context poisoning. Nullable value fields remain unsupported. Separate [library exports](syntax.md#c-library-exports) support a limited unmanaged Vo4 struct slice by value. See the [import contract and limits](syntax.md#scoped-pointers-to-c-structs).
 - Scalar borrows: imported external parameters support non-null and nullable `c_in`/`c_inout` for fixed-width signed/unsigned integers, `float32`, `float64`, `char4`, `bool`, and all 17 C integer aliases, with exact C pointee and const types. Nullable absence passes `NULL`; present nullable locals use call-scoped staging, and mutable copyback never changes presence. Nullable parameters also accept matching non-null locals, without allowing the reverse. Bool uses staged C `_Bool`, not `uint8_t`; aliases stage exact C types with checked conversion. Repeated same-type borrows of one local share an address, including mixed nullable and non-null parameters. Non-null fixed-width integer, float, and `char4` storage remains borrowed directly; nullable values, bool, and aliases are staged. This does not add scalar borrows to the C library export ABI. The same scalar set supports [immediate-copy `c_borrow` results](syntax.md#borrowed-scalar-results). See the [scalar pointer contract](syntax.md#scoped-pointers-to-scalar-values).
 - Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Vo4 declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
 - Experimental macOS source-file and application package builds accept compatible dylibs using Clang, protected snapshots, and final import checks. See the [macOS Clang backend status](../implementation/platform-support.md#experimental-macos-clang-backend).
@@ -221,11 +221,36 @@ asynchronous support remain planned.
 
 ### C ABI expansion: design and validation plan
 
-The scalar subset described above, imported struct values, and scoped struct pointers
+The scalar subset described above, limited unmanaged struct exports by value
+and copy-in `c_in`/copy-in-out `c_inout` pointers, imported struct values, and scoped struct pointers
 described in [syntax](syntax.md#scoped-pointers-to-c-structs) are implemented,
 but are experimental and not a stable ABI. The remaining items below are
 design targets, not implemented behavior. Additional declaration syntax and
 interactions with ordinary Vo4 values remain to be specified and approved.
+
+**Proposed copy-first collection boundary (not implemented).** A typed array
+input could use `const T *items, size_t count`, with NULL accepted only for
+zero count. Before dereferencing, reject counts above `INT64_MAX` or
+`SIZE_MAX / sizeof(T)` and validate every element, including nested `char4`.
+Copy into an owned Vo4 list before invoking user code. The function's ordinary
+list parameter is a weak reference, so construction must register the list
+owner before acquiring its weak control and before any further allocation.
+Both must unwind exactly once on fatal and exception paths.
+
+An owned output could use a package-specific descriptor with `T *data`,
+`size_t count`, and an opaque owner token, returned through a result pointer,
+with a matching package release function. The caller must release successful
+results through that same library before unload; empty results and repeated
+release behavior must be specified. Nested strings, struct arrays and
+collections need recursive copy and release metadata rather than a shallow
+`free`; the owner must record each completed child before the next allocation
+can fail. Partially built results must already be registered with fatal cleanup,
+and must not escape on errors. All output slots must be checked for overlapping
+byte ranges, all inputs copied before publishing, and every output committed
+only after all conversions succeed. This is a proposed representation, not
+final syntax or an ABI guarantee; mutable copyback, aliasing between nested
+inputs, and ownership of reused result slots still require specification and
+tests.
 
 **Target scalars and enums.** The implemented scalar subset maps Vo4 fixed-width
 signed and unsigned integer types to the matching C `intN_t`/`uintN_t` types,
@@ -252,8 +277,8 @@ syntax-checked, not run. These checks are not full C ABI certification.
 Direct nullable-scalar boundaries are intentionally out of scope rather than
 a pending universal mapping: C optionality is API-specific and requires an
 API-specific wrapper/conversion. Nullable `NativePtr` and existing non-null
-scalar borrows remain supported. Nullable value-type struct fields, arrays, callbacks,
-exported struct-by-value ABI, and broader ownership remain unsupported or open
+scalar borrows remain supported. Nullable value-type struct fields, export arrays, callbacks,
+broader struct exports, and broader ownership remain unsupported or open
 as described above; see the exact
 [platform verification scope](../implementation/platform-support.md#exported-bool-abi-v2).
 
@@ -341,7 +366,10 @@ conversion strategy. Managed references, nullable Vo4 representations, packed
 fields, bitfields, unions, flexible arrays, and compiler-specific attributes
 are not automatically C-compatible. Imported struct-by-value arguments and
 results are implemented for the limited header-backed fields in the syntax
-contract; exported struct ABI remains unsupported. Further combinations require
+contract. Library exports separately support non-empty unmanaged Vo4 structs by
+value or through copy-in `c_in` and copy-in-out `c_inout` pointers, with fixed-width numeric, bool,
+char4 and recursively supported struct fields; see the
+[export contract](syntax.md#c-library-exports). Further combinations require
 calling-convention tests on each target and backend, including both directions.
 Reject unsupported combinations rather than emitting guessed layouts.
 The [historical Linux x86-64 probe](../implementation/platform-support.md#linux-x86-64-c-struct-abi-probe)

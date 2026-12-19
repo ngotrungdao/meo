@@ -41,6 +41,13 @@ sanitizer on either stream:
 The compiler itself and package-driver bundle build are not
 sanitized by this lane.
 
+Separately, `tests/fixtures/library_stage_tests.py` builds the generated
+struct fixture as an optimized shared image with a separate consumer. A WSL
+Linux x86-64 run used ASan/UBSan with LSan enabled; an isolated Apple Silicon
+run exercised the optimized image without sanitizers. The staging probe also
+injects combined struct/buffer allocation failures and invalid nested output
+scalars. These focused probes do not cover all struct ownership cases.
+
 Focused runs passed on WSL x86-64 with ASan/UBSan/LSan and on an isolated
 Apple Silicon macOS snapshot with ASan/UBSan. Apple ASan uses
 `detect_leaks=0`; the ledger is not a substitute for general leak detection.
@@ -304,6 +311,21 @@ exception reporting, and context destruction. Windows and Linux used
 `library_package_tests.py`; macOS used `run_macos_package_tests.py`.
 These checks do not establish full platform support or certify the C ABI.
 
+The standalone library fixture also exercises unmanaged mixed-layout struct
+values and copy-in `c_in` struct pointers using C and C++ clients, including
+input/result aliasing, invalid nested `char4`, null input, exceptions and
+private-helper name collisions. It passed on Windows x64 with bundled Clang
+clients and WSL Linux x86-64 with GCC/G++ clients. Independent Tester also
+ran a fresh native Apple Silicon build and `run_macos_package_tests.py`, plus
+separate Clang C11 and Clang++ C++11 struct consumers in an isolated snapshot;
+these passed without a struct-specific sanitizer run. This slice does not
+cover owned nested collections.
+The mutable `c_inout` slice has also been exercised by the standalone C and
+C++ clients on Windows x64, WSL Linux x86-64, and an isolated Apple Silicon
+snapshot; the allocation/fatal cleanup probe checks that its caller-owned
+struct remains unchanged on failure. These are focused checks, not sanitizer
+coverage or certification of the aggregate ABI.
+
 The frozen `tests/fixtures/abi_v2` package, generated major-2 header, and
 C/C++ client expectations additionally test old-header clients against fresh
 libraries on Windows x64, WSL Linux x86-64, and Apple Silicon macOS (arm64).
@@ -534,7 +556,7 @@ width-guard tests also simulate wider integer limits. Neither is evidence from
 a real wider target or execution of the wider-target guard branch.
 No 32-bit or greater-than-64-bit target was tested. These focused checks are
 not full platform-suite passes or C ABI certification; other nullable C
-boundaries, callbacks, exported struct-by-value ABI, general ownership
+boundaries, callbacks, broader exported struct pointers/arrays, general ownership
 transfer beyond the typed `c_owned`/`c_owned_out` forms and the explicit
 `NativeResource` transfer policies, automatic owned-string conversion, and
 other incomplete interop work remain as described above.
@@ -584,6 +606,54 @@ Windows reported 13 rejection cases, Linux reported 11 allocation-failure
 cases, and macOS reported 18 allocation-failure cases. These focused runs do
 not certify the C ABI, and wider targets remain unsupported; the syntax
 contract documents the remaining wider-field-write limitations.
+
+### Exported Vo4 struct values
+
+The Windows x64 and WSL Linux x86-64 standalone-library package suites passed
+generated C and C++ consumers for exported unmanaged Vo4 structs by value,
+including nested structs and mixed `float`/integer/`double`/`bool` layouts.
+Both checked header size, alignment and offsets, argument/result round trips,
+nested `char4` validation, and unchanged output on invalid input. The
+Windows suite used bundled Clang/MinGW for the library and consumers. WSL built
+the library with Clang and compiled the C client with GCC and the C++ client
+with G++, directly exercising mixed-compiler aggregate calls on that target.
+The existing major-2 frozen C and C++ ABI clients also passed in both suites.
+The [package suite](../../tests/fixtures/library_package_tests.py) also
+exercised the implemented non-null `c_in` and `c_inout` struct-pointer forms:
+copy-in, successful copyback, exception-failure output preservation, null
+rejection, aliased read-only/mutable inputs, and overlapping mutable-output
+rejection. The [staging regression](../../tests/fixtures/library_stage_tests.py)
+additionally passed an optimized Windows Clang `-O2` shared-image run of its
+caught, nested-catch, and uncaught `c_inout` cases. On WSL, the actual
+`c_exports_structs.vo4` generated shared image and its separate C and C++
+consumers passed with `-O2 -fsanitize=address,undefined`; Linux leak detection
+was enabled. This sanitizer run covered the image and consumers, not the
+compiler.
+
+These are focused results, not ABI certification. The expanded standalone
+library fixture now covers `c_array` and `c_array_inout` for primitive values
+and unmanaged structs (including nested structs), with separate C and C++
+clients. Windows x64 and WSL Linux x86-64 package runs checked null versus
+present-empty inputs, null/length and overflow rejection, primitive and struct
+copyback, exceptions and changed-length failure, nested `char4` rejection,
+unchanged outputs on errors, and overlapping mutable-output rejection. The
+Windows staging lane also passed allocation-failure sweeps. WSL ran the actual
+generated shared image at `-O2` with ASan/UBSan/LSan, including array and
+struct-array staging. On Apple Silicon macOS, the user ran a fresh compiler
+build and `run_macos_package_tests.py`, including allocation-failure staging
+and an optimized shared-image check, then built a separate struct-export
+library and ran the C and C++ struct-and-array consumers. All passed; this
+macOS run did not enable sanitizers. These focused results do not cover dynamic
+nested collection handles/results, managed or string array elements, or
+ownership-bearing struct results. Arbitrary struct pointers outside the
+annotated `c_in`/`c_inout` forms remain unsupported.
+
+The earlier optimized regression for ordinary locals across caught exceptions
+has been addressed for eligible unmanaged bindings by using durable generated
+frame storage. The updated staging fixture verifies caught and nested-catch
+local values in an actual `-O2` shared image; the WSL sanitizer run also covers
+that image. This is focused evidence, not proof for every managed value or
+exception-unwinding path.
 
 Earlier focused details remain useful context: on WSL Linux with Clang/LLD
 21.1.8, native library/provider checks passed with 22 allocation-failure

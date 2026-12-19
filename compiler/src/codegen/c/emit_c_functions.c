@@ -6,10 +6,169 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
+static int exception_frame_value_type(Type type) {
+    if (type == WEAK || type == OBJECT || type == EMBEDDED || type == TEXT ||
+        type == NULL_TEXT || emit_c_managed_value(type))
+        return 0;
+    StructType *structure = struct_for_type(base_value_type(type));
+    return !structure || (!structure->exception_type && !structure->native_opaque);
+}
+
+static int exception_frame_try_in(Statement *statements) {
+    for (Statement *statement = statements; statement; statement = statement->next) {
+        if (statement->kind == TRY)
+            return 1;
+        if (exception_frame_try_in(statement->body) ||
+            exception_frame_try_in(statement->alternative) ||
+            exception_frame_try_in(statement->finally_body))
+            return 1;
+        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
+            if (exception_frame_try_in(clause->body))
+                return 1;
+        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
+            if (exception_frame_try_in(arm->body))
+                return 1;
+    }
+    return 0;
+}
+
+static int exception_frame_name_count(Statement *statements, const char *name) {
+    int count = 0;
+    for (Statement *statement = statements; statement; statement = statement->next) {
+        if (statement->kind == DECLARE && exception_frame_value_type(statement->type) &&
+            equal(statement->token.text, name))
+            ++count;
+        count += exception_frame_name_count(statement->body, name);
+        count += exception_frame_name_count(statement->alternative, name);
+        count += exception_frame_name_count(statement->finally_body, name);
+        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
+            count += exception_frame_name_count(clause->body, name);
+        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
+            count += exception_frame_name_count(arm->body, name);
+    }
+    return count;
+}
+
+static void exception_frame_mark_statements(Statement *statements, Statement *root) {
+    for (Statement *statement = statements; statement; statement = statement->next) {
+        statement->exception_frame_storage =
+            statement->kind == DECLARE && exception_frame_value_type(statement->type) &&
+            exception_frame_name_count(root, statement->token.text) == 1;
+        exception_frame_mark_statements(statement->body, root);
+        exception_frame_mark_statements(statement->alternative, root);
+        exception_frame_mark_statements(statement->finally_body, root);
+        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
+            exception_frame_mark_statements(clause->body, root);
+        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
+            exception_frame_mark_statements(arm->body, root);
+    }
+}
+
+static int exception_frame_has_storage(Statement *statements) {
+    for (Statement *statement = statements; statement; statement = statement->next) {
+        if (statement->exception_frame_storage)
+            return 1;
+        if (exception_frame_has_storage(statement->body) ||
+            exception_frame_has_storage(statement->alternative) ||
+            exception_frame_has_storage(statement->finally_body))
+            return 1;
+        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
+            if (exception_frame_has_storage(clause->body))
+                return 1;
+        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
+            if (exception_frame_has_storage(arm->body))
+                return 1;
+    }
+    return 0;
+}
+
+static int mark_exception_frame_storage(Function *function) {
+    if (!exception_frame_try_in(function->body))
+        return 0;
+    exception_frame_mark_statements(function->body, function->body);
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        parameter->exception_frame_storage =
+            parameter->library_struct_pointer != 2 &&
+            exception_frame_value_type(parameter->type) &&
+            exception_frame_name_count(function->body, parameter->name) == 0;
+    if (exception_frame_has_storage(function->body))
+        return 1;
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->exception_frame_storage)
+            return 1;
+    return 0;
+}
+
+static void exception_frame_fields(FILE *output, Statement *statements) {
+    for (Statement *statement = statements; statement; statement = statement->next) {
+        if (statement->exception_frame_storage)
+            fprintf(output, "        %s %s;\n", emit_c_type(statement->type),
+                    emit_c_name("vo_frame_", statement->token.text));
+        exception_frame_fields(output, statement->body);
+        exception_frame_fields(output, statement->alternative);
+        exception_frame_fields(output, statement->finally_body);
+        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
+            exception_frame_fields(output, clause->body);
+        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
+            exception_frame_fields(output, arm->body);
+    }
+}
+
+static void exception_frame_definitions_in(FILE *output, Statement *statements,
+                                          int definitions) {
+    for (Statement *statement = statements; statement; statement = statement->next) {
+        if (statement->exception_frame_storage) {
+            const char *name = emit_c_name("vo_v_", statement->token.text);
+            if (definitions)
+                fprintf(output, "#define %s (vo_exception_state->%s)\n", name,
+                        emit_c_name("vo_frame_", statement->token.text));
+            else
+                fprintf(output, "#undef %s\n", name);
+        }
+        exception_frame_definitions_in(output, statement->body, definitions);
+        exception_frame_definitions_in(output, statement->alternative, definitions);
+        exception_frame_definitions_in(output, statement->finally_body, definitions);
+        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
+            exception_frame_definitions_in(output, clause->body, definitions);
+        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
+            exception_frame_definitions_in(output, arm->body, definitions);
+    }
+}
+
+static void exception_frame_definitions(FILE *output, Function *function,
+                                        int definitions) {
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->exception_frame_storage) {
+            const char *name = emit_c_parameter_name(parameter);
+            if (definitions)
+                fprintf(output, "    vo_exception_state->%s = %s;\n#define %s (vo_exception_state->%s)\n",
+                        emit_c_name("vo_frame_", parameter->name), name, name,
+                        emit_c_name("vo_frame_", parameter->name));
+            else
+                fprintf(output, "#undef %s\n", name);
+        }
+    for (Statement *statement = function->body; statement; statement = statement->next)
+        exception_frame_definitions_in(output, statement, definitions);
+}
+
+static void emit_exception_frame_type(FILE *output, Function *function,
+                                      const char *state_type) {
+    fprintf(output, "    typedef struct %s { VoOwner cleanup_owner;\n", state_type);
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->exception_frame_storage)
+            fprintf(output, "        %s %s;\n", emit_c_type(parameter->type),
+                    emit_c_name("vo_frame_", parameter->name));
+    exception_frame_fields(output, function->body);
+    fprintf(output, "    } %s;\n", state_type);
+}
+
 static void lower_function(EmitCContext *ctx, Function *function) {
     int returned;
+    int exception_frame = mark_exception_frame_storage(function);
     int constructing = function->owner && function == function->owner->constructor;
     Statement *body = function->body;
+    const char *exception_state_type = exception_frame ?
+        emit_c_format("VoExceptionState_%s", emit_c_function_name(function)) : NULL;
     if (function->native_result_release.text &&
         (function->owner || function->struct_owner || function->c_export))
         fail("NativeResource returns currently require an internal top-level function");
@@ -21,8 +180,28 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     current_struct = function->struct_owner;
     ctx->current_function = function;
     ctx->this_live = function->owner && !constructing && !function->static_method;
-    emit_c_signature(ctx->output, function);
+    if (emit_c_has_library_inout(function))
+        emit_c_inout_signature(ctx->output, function);
+    else
+        emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
+    if (exception_frame) {
+        emit_exception_frame_type(ctx->output, function, exception_state_type);
+        fprintf(ctx->output, "    %s *vo_exception_state = calloc(1, sizeof(*vo_exception_state));\n"
+                        "    if (!vo_exception_state) vo_cleanup_and_exit();\n",
+                exception_state_type);
+    }
+    /* The mutable value must live in the caller, not in an automatic object
+       of the function containing the try/setjmp.  Even nested catches may
+       observe writes made before longjmp.  Parameters cannot be shadowed by
+       locals, so a body-local macro gives all existing place lowering paths
+       the same addressable caller-owned storage. */
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->library_struct_pointer == 2) {
+            fprintf(ctx->output, "    *%s = %s;\n#define %s (*%s)\n",
+                    emit_c_name("vo_inout_", parameter->name), emit_c_parameter_name(parameter),
+                    emit_c_parameter_name(parameter), emit_c_name("vo_inout_", parameter->name));
+        }
     if (emit_c_is_entry(function)) {
         for (Function *candidate = functions; candidate; candidate = candidate->next)
             if (candidate->builtin_process) {
@@ -34,9 +213,17 @@ static void lower_function(EmitCContext *ctx, Function *function) {
               "        vo_cleanup_and_exit();\n"
               "    }\n", ctx->output);
     }
-    fputs(
-          "    VoOwner *vo_function_scope = vo_owners;\n"
-          "    VoExceptionFrame vo_function_exception;\n"
+    if (exception_frame) {
+        fputs("    VoOwner *vo_function_scope = vo_owners;\n"
+              "    vo_exception_state->cleanup_owner = (VoOwner){.previous = vo_owners,\n"
+              "        .value_slot = &vo_exception_state, .drop_value = vo_heap_frame_drop};\n"
+              "    vo_owners = &vo_exception_state->cleanup_owner;\n",
+              ctx->output);
+        exception_frame_definitions(ctx->output, function, 1);
+    } else {
+        fputs("    VoOwner *vo_function_scope = vo_owners;\n", ctx->output);
+    }
+    fputs("    VoExceptionFrame vo_function_exception;\n"
           "    vo_exception_frame_push(&vo_function_exception, vo_function_scope);\n"
           "    if (setjmp(vo_function_exception.target) != 0) {\n"
           "        vo_exception_frame_pop(&vo_function_exception);\n"
@@ -142,10 +329,30 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     if (!returned) {
         emit_c_lowering_cleanup_to(ctx, "vo_function_scope");
         fputs("    vo_exception_frame_pop(&vo_function_exception);\n", ctx->output);
+        emit_c_inout_copyback(ctx->output, function);
     }
     if (!returned && emit_c_is_entry(function))
         fputs(emit_c_entry_return(), ctx->output);
     fputs("}\n\n", ctx->output);
+    if (exception_frame)
+        exception_frame_definitions(ctx->output, function, 0);
+    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+        if (parameter->library_struct_pointer == 2)
+            fprintf(ctx->output, "#undef %s\n", emit_c_parameter_name(parameter));
+    if (emit_c_has_library_inout(function)) {
+        emit_c_signature(ctx->output, function);
+        fputs(" {\n    ", ctx->output);
+        if (function->type != VOID)
+            fputs("return ", ctx->output);
+        fprintf(ctx->output, "%s(", emit_c_inout_name(function));
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+            fprintf(ctx->output, "%s%s", parameter == function->parameters ? "" : ", ",
+                    emit_c_parameter_name(parameter));
+        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
+            if (parameter->library_struct_pointer == 2)
+                fprintf(ctx->output, ", &%s", emit_c_parameter_name(parameter));
+        fputs(");\n}\n\n", ctx->output);
+    }
 }
 
 void emit_c_lower_program_functions(EmitCContext *ctx) {
