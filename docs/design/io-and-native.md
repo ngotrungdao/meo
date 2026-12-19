@@ -58,7 +58,8 @@ asynchronous support remain planned.
   return a status code to C and write successful non-void results through an
   output parameter. Exported `bool` parameters and result pointers use C
   `_Bool`, exposed as `vo4_bool` in generated headers (`bool` in C++). The
-  exported ABI version is `0x00020003` for nested int32 row exports,
+  exported ABI version is `0x00020004` for map, set or additional recursive
+  collection inputs, otherwise `0x00020003` for nested int32 row exports,
   `0x00020002` for string array exports otherwise, and `0x00020001` for
   other libraries (major 2); ABI version
   `0x00020000` introduced the breaking change from major 1, which used
@@ -230,17 +231,18 @@ The scalar subset, limited unmanaged struct exports by value and
 copy-in/copy-in-out `c_in`/`c_inout` pointers, imported struct values, scoped
 struct pointers, typed primitive/struct array parameters, owned typed
 `c_array_out` results, immutable `List<string>` input/output arrays, and the
-borrowed-input/owned-output `List<embed List<int32>>` slice are
+borrowed-input/owned-output `List<embed List<int32>>` slice, plus recursive
+borrowed `c_array` inputs with supported value leaves, are
 implemented as experimental ABI slices, not a stable or complete ABI. The
 [syntax contract](syntax.md#c-library-exports) describes their exact
 representations and limits. Remaining work includes other nested dynamic
-collections, direct collection returns, managed/ownership-bearing struct
+collection outputs, direct collection returns, managed/ownership-bearing struct
 results, and mutable string-array copyback; additional declaration forms and
 their interactions with ordinary Vo4 values require specification and tests.
 
-**Further recursive collection boundary (not implemented).** The existing
-array forms copy supported elements across the boundary; they do not represent
-an arbitrary recursive collection tree. A future nested representation needs
+**Further recursive collection outputs (not implemented).** Borrowed inputs
+are deep-copied, with duplicate map keys and set elements rejected before
+the exported body runs. A more general nested output representation needs
 recursive type and release metadata, with each completed child recorded before
 the next allocation can fail. Partially built results must already be
 registered for fatal cleanup and must not escape on errors. Output slots need
@@ -251,9 +253,8 @@ specification and tests.
 
 Vo4 supports [nested collections](collections.md#nested-collection-ownership)
 such as `List<embed List<int32>>` and `Map<string, embed Set<int32>>`.
-Only the former has the narrow C array input/output representation described
-above. Broader C boundaries must construct owned children and define how to
-represent absent rows, if allowed.
+Both accept borrowed C input, but only the former supports owned output.
+Embedded input children are always present, even when empty.
 Ordinary weak-list
 entries also reject null and automatically disappear when their target dies,
 so they cannot directly represent a nullable inner slot or own an output

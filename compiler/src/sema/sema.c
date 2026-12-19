@@ -206,6 +206,33 @@ static void validate_library_abi_type(Type type, const char *role) {
              role, structure->name.text);
 }
 
+static void validate_array_element(Type element) {
+    if (!is_integer_type(element) && element != CHAR4 && element != FLOAT &&
+        element != FLOAT32 && element != BOOL && element != TEXT &&
+        !struct_for_type(element))
+        fail("C export c_array elements must be fixed-width numeric, bool, char4, string, or an unmanaged Vo4 struct");
+    validate_library_abi_type(element, "array element");
+}
+
+static void validate_collection_input(int tag) {
+    if (tag < 0) {
+        MapType *map = map_type(tag);
+        if (map->key == WEAK || map->key == EMBEDDED)
+            fail("C array map keys and set elements must be hashable values");
+        validate_array_element(map->key);
+        if (map->value_collection && map->value == EMBEDDED)
+            validate_collection_input(map->value_collection);
+        else if (map->value != VOID)
+            validate_array_element(map->value);
+    } else if (nested_list(tag) && !weak_list(tag)) {
+        validate_collection_input(nested_list_child(tag));
+    } else if (tag >= LIST_VALUE_BASE) {
+        validate_array_element(list_element_type(tag));
+    } else {
+        fail("C array annotations require a List<T> parameter with a value element type or an embedded collection of supported values");
+    }
+}
+
 void validate_functions(int require_main) {
     validate_structs();
     validate_specialization_types();
@@ -237,8 +264,13 @@ void validate_functions(int require_main) {
                     fail("C export result must be void, a fixed-width integer, char4, float32, float64, bool, or string");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
                 if (parameter->library_array) {
+                    if (parameter->library_array == 1 && !parameter->library_struct_pointer &&
+                        parameter->type == WEAK) {
+                        validate_collection_input(parameter->list_type);
+                        continue;
+                    }
                     int nested_int32_rows =
-                            (parameter->library_array == 1 || parameter->library_array == 3) &&
+                            parameter->library_array == 3 &&
                             nested_list(parameter->list_type) && !weak_list(parameter->list_type) &&
                             nested_list_child(parameter->list_type) >= LIST_VALUE_BASE &&
                             list_element_type(nested_list_child(parameter->list_type)) == TYPE_INT32;
@@ -249,11 +281,7 @@ void validate_functions(int require_main) {
                                                        list_element_type(parameter->list_type);
                     if (element == TEXT && parameter->library_array == 2)
                         fail("C export c_array_inout does not yet support string elements");
-                    if (!is_integer_type(element) && element != CHAR4 && element != FLOAT &&
-                        element != FLOAT32 && element != BOOL && element != TEXT &&
-                        !struct_for_type(element))
-                        fail("C export c_array elements must be fixed-width numeric, bool, char4, string, or an unmanaged Vo4 struct");
-                    validate_library_abi_type(element, "array element");
+                    validate_array_element(element);
                     continue;
                 }
                 validate_library_abi_type(parameter->type, "parameter");

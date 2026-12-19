@@ -332,6 +332,33 @@ def main():
             raise RuntimeError(f"Nested C array copyback was accepted: {rejection.stderr}")
         print("PASS nested C array C/C++ consumers, validation and allocation sweep", flush=True)
 
+        inputs = package("inputs", (FIXTURES / "c_export_inputs.vo4").read_text(encoding="utf-8"))
+        inputs_bundle = build(inputs)
+        inputs_library = inputs_bundle / ("inputs.dll" if windows else "libinputs.so")
+        run([compiler, "--emit-c", inputs / "src" / "inputs" / "lib.vo4", root / "generated.c"])
+        allocation = root / ("inputs-allocation" + (".exe" if windows else ""))
+        run([backend, "-O2", "-std=c11", "-I", root, "-I", inputs_bundle,
+             "-I", ROOT / "compiler" / "runtime", "-o", allocation,
+             FIXTURES / "c_export_inputs_allocation.c", *nested_allocation_flags])
+        run([allocation])
+        if windows:
+            shutil.copyfile(inputs_library, root / inputs_library.name)
+        else:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join((str(inputs_bundle), env["LD_LIBRARY_PATH"]))
+        for tool, language, standard in ((backend, "c", "c11"), (cpp_backend, "c++", "c++11")):
+            executable = root / ("inputs-" + standard + (".exe" if windows else ""))
+            run([tool, "-std=" + standard, "-I", inputs_bundle, "-o", executable,
+                 "-x", language, FIXTURES / "c_export_inputs_consumer.c", "-x", "none", inputs_library])
+            run([executable])
+        for name, shape, error in (
+                ("identity", "c_array Set<embed List<int32>>", "hashable values"),
+                ("mapout", "c_array_out Map<string, int32>", "C array annotations require"),
+                ("setmutable", "c_array_inout Set<string>", "C array annotations require")):
+            rejected = package(name, f'module {name}; export "C" void reject({shape} w_items) {{}}')
+            if error not in run([compiler, "build"], cwd=rejected, expect=1).stderr:
+                raise RuntimeError(f"Missing rejection for {shape}")
+        print("PASS C/C++ borrowed map, set and mixed collection inputs and allocation sweep", flush=True)
+
         collision = package("collision", '''module collision;
 import alpha;
 import beta;

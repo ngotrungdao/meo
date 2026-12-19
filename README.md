@@ -13,8 +13,9 @@ The implementation is a subset of the broader design. Custom exceptions, typed a
 Packages can list precompiled C headers and libraries in `vo4.toml`; see the [native interoperability syntax](docs/design/syntax.md#initial-c-interoperability-milestone).
 
 Standalone C libraries currently use experimental ABI v2
-(`0x00020001`, `0x00020002` with string arrays, or `0x00020003` with
-nested int32 row exports), including additive owned typed array outputs. The intended
+(`0x00020001`, `0x00020002` with string arrays, `0x00020003` with
+nested int32 row exports, or `0x00020004` with additional borrowed collection
+inputs), including additive owned typed array outputs. The intended
 compiler/runtime ABI contract preserves existing ABI behavior within a major
 version; it does not freeze application-specific
 export names, signatures, or behavior. A frozen C/C++ client baseline has
@@ -69,9 +70,11 @@ primitive and unmanaged-struct outputs, plus `List<string>` input and owned
 string-array output, and `List<embed List<int32>>` borrowed input and owned
 output. Successful output descriptors must be released exactly
 once with the matching function from the same loaded library and live context;
-they are not direct collection returns. The implementation does not support
-mutable string-array or nested-list copyback, other recursive dynamic
-collection forms, general collection handles, or ownership-bearing struct
+they are not direct collection returns. Borrowed `c_array` inputs also accept
+maps, sets and mixed owned collections with supported value leaves. Vo4 copies
+the inputs and rejects duplicate keys or elements. The implementation does not support
+mutable string-array or nested-list copyback, other recursive collection
+outputs, general collection handles, or ownership-bearing struct
 results. The string-array form requires ABI `0x00020002` and nested int32
 rows require `0x00020003`; see the
 [export contract](docs/design/syntax.md#c-library-exports) and

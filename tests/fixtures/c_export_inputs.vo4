@@ -1,0 +1,37 @@
+module inputs;
+
+struct Point { int32 v_x; char4 v_label; }
+class State {
+    static int64 v_calls = 0;
+    static string v_saved = "";
+}
+
+export "C" void save(c_array List<embed List<string>> w_rows) {
+    State.v_saved = w_rows?.[0]?.[0] ?? "";
+}
+
+export "C" bool saved() { return State.v_saved == "red"; }
+
+export "C" int64 calls() { return State.v_calls; }
+
+export "C" int64 inspect(c_array Map<string, embed List<embed Set<string>>> w_groups,
+                         c_array Set<int64> w_ids, c_array_inout List<int32> w_flag) {
+    State.v_calls = State.v_calls + 1;
+    w_flag?.[0] = 9;
+    if (w_groups == null) { return -1; }
+    if (w_groups?.isEmpty() ?? false) { return 0; }
+    Set<string> w_tags = w_groups?.["row"]?.[0];
+    if ((w_tags?.contains("red") ?? false) && (w_ids?.contains(7) ?? false)) {
+        w_tags?.clear();
+        w_ids?.clear();
+        return w_groups?.["row"]?.count() ?? -2;
+    }
+    return -3;
+}
+
+export "C" int64 lookup(c_array Map<int32, string> w_names,
+                        c_array List<embed List<Point>> w_rows) {
+    Point v_point = w_rows?.[0]?.[0] ?? Point(0, 'a');
+    if ((w_names?.[v_point.v_x] ?? "") == "name") { return 42; }
+    return 0;
+}

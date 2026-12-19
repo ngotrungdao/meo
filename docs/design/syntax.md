@@ -461,7 +461,7 @@ For example, `List<weak Map<string, int32>>` observes maps without copying
 them or extending their lifetimes. Entries disappear when their maps expire.
 The string keys and integer values still follow value semantics.
 The parser accepts up to 256 nested collection edges. The C export ABI supports
-only the narrow nested array form described in [C library exports](#c-library-exports).
+the borrowed inputs and limited outputs described in [C library exports](#c-library-exports).
 
 ### Iterating lists
 
@@ -1419,9 +1419,30 @@ means the empty string. Invalid UTF-8 or pointer/length pairs return
 `VO4_INVALID_ARGUMENT`; individual byte lengths must not exceed `INT64_MAX`
 or equal `SIZE_MAX`. `c_array_inout List<string>` is not supported.
 
-The only supported nested collection export is
-`c_array List<embed List<int32>>` or
-`c_array_out List<embed List<int32>>`. For package `nested`, the generated
+`c_array` also accepts `Map<K, V>`, `Set<K>` and collections nested through
+`embed` list elements or map values. Use the generated header's `const` item
+pointer and `size_t` count. Lists and sets take a sequence of elements; maps
+take a sequence of `{key, value}` pairs. Each embedded child is a typed
+`{data, length}` view of its own items. For example, a
+`Map<string, embed List<int64>>` pair has a `vo4_string_view` key and a
+value containing `const int64_t *data` and `size_t length`.
+
+Leaves use the array value types above, including strings. Keys and set
+elements must also be valid Vo4 value keys. Weak references, identity keys,
+classes, nullable elements and managed structs are not supported. Top-level
+`NULL, 0` means absent; a non-null pointer with zero count means present
+and empty. A zero-length child is always present, even with null data.
+Nonzero lengths require non-null pointers at every level.
+
+C owns all descriptors and data and must keep them readable and unchanged
+throughout the call. Vo4 validates lengths, address arithmetic, UTF-8 and
+`char4`, and copies each occurrence into independent owned storage without
+retaining C pointers. Duplicate map keys or set elements within one collection
+are errors under Vo4 value equality. Invalid inputs return `VO4_INVALID_ARGUMENT`
+without calling the exported body or changing outputs. No input release is needed.
+
+The only nested form supporting **both** `c_array` and `c_array_out` is
+`List<embed List<int32>>`. For package `nested`, the generated
 header spells the row and output descriptors as follows (other packages use
 their own prefix):
 
@@ -1455,8 +1476,8 @@ and live context. The empty outer result also has an ownership token and must
 be released. The general descriptor lifecycle, alias and rollback rules
 below apply; in particular, input storage may alias output slots because it
 is copied before publication, but mutable output ranges may not overlap.
-This does not support `c_array_inout` for nested lists, other nested element
-types, nullable rows, or arbitrary recursive collection exports.
+This does not support `c_array_inout` for nested lists, nullable rows,
+or other recursive collection outputs.
 
 For `c_array_inout`, the Vo4 list must have its original length when the call
 returns; changing its length returns `VO4_FAILED`. The caller owns the
@@ -1523,7 +1544,7 @@ the scalar/struct result slot, a mutable struct-pointer output, a mutable
 may alias outputs because the wrapper copies them before calling Vo4. Direct
 function returns remain scalar/string/struct values; collection output uses
 the explicit `c_array_out` parameter form. Other managed elements, nested
-dynamic collections beyond the specified int32 rows, general collection
+dynamic collection outputs beyond the specified int32 rows, general collection
 handles, and ownership-bearing struct results remain unsupported.
 Nullable Vo4 primitives remain supported inside Vo4, but there is
 deliberately no universal nullable-primitive C ABI representation: C APIs
@@ -1545,7 +1566,8 @@ library, callers should resolve the version function and compare its result
 with their header's version using `vo4_abi_compatible(actual, required)`.
 The helper accepts matching majors and an actual minor at least as large as
 required. A missing version symbol or incompatible version must be treated as
-an error. The current ABI is major 2: libraries with nested int32 row exports
+an error. The current ABI is major 2: libraries with map, set or additional
+nested `c_array` inputs report `0x00020004`; otherwise nested int32 row exports
 report `0x00020003`; otherwise libraries with string array exports report
 `0x00020002`, and other libraries report `0x00020001`. Version
 `0x00020000` introduced the breaking change from exported `bool` as `uint8_t`
