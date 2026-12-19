@@ -11,6 +11,7 @@
 #include "emit_c_struct.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
+#include "task_runtime.h"
 #include <string.h>
 
 /* Inference can call the emitter through the existing compiler-wide API. */
@@ -2361,6 +2362,18 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (body_size < 0 || fflush(bodies) || ferror(bodies))
         fail("could not write temporary C output");
     ctx->output = destination;
+    int tasks = 0, process_args = 0;
+    for (Class *type = classes; type; type = type->next)
+        if (type->task_result) tasks = 1;
+    for (Function *fn = functions; fn; fn = fn->next)
+        if (fn->builtin_process) process_args = 1;
+    if (tasks) {
+        if (library_header)
+            fail("tasks require an executable scheduler");
+        fputs("#define VO4_TASKS 1\n#define VO4_INTERNAL_COROUTINE_STATE 1\n"
+              "#ifndef _DEFAULT_SOURCE\n#define _DEFAULT_SOURCE 1\n#endif\n"
+              "#ifdef __APPLE__\n#define _DARWIN_C_SOURCE 1\n#endif\n", destination);
+    }
     fputs("#ifdef VO4_IOS_APP\n#define main vo4_program_main\n#endif\n", ctx->output);
     emit_c_runtime_prefix(ctx->output);
     emit_native_transfer_literal_checks(ctx->output, 0);
@@ -2380,6 +2393,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             emit_c_type(NULL_CHAR4));
     fputc('\n', ctx->output);
     emit_c_runtime_after_types(ctx->output);
+    if (tasks)
+        fputs(vo4_task_runtime, ctx->output);
     if (has_native_structs)
         fputs("/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
               "#error C struct headers must be supplied by the Vo4 driver\n#endif\n", ctx->output);
@@ -2397,6 +2412,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     /* Lowering can discover more implementing specializations after a cast. */
     emit_c_interface_casts(ctx->output, ctx->interface_casts);
     emit_c_static_declarations(ctx);
+    fputs(tasks ? "#define VO4_ENTRY vo_task_main\n" : "#define VO4_ENTRY main\n", ctx->output);
     for (Function *function = functions; function; function = function->next) {
         if (function->builtin_file || function->builtin_console || function->builtin_process || function->abstract_method)
             continue;
@@ -2445,6 +2461,13 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
                 continue;
             emit_c_signature(ctx->output, method);
             fputs(";\n", ctx->output);
+            if (method->task_body) {
+                const char *name = emit_c_function_name(method);
+                fprintf(ctx->output, "static void %s_task(VoObject *env, void *out) {\n    ", name);
+                if (method->type != VOID)
+                    fprintf(ctx->output, "*(%s *)out = ", emit_c_type(method->type));
+                fprintf(ctx->output, "%s(env);\n}\n", name);
+            }
         }
     }
     for (Class *class_type = classes; class_type; class_type = class_type->next)
@@ -2465,6 +2488,19 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         if (fread(buffer, 1, size, bodies) != size || fwrite(buffer, 1, size, ctx->output) != size)
             fail("could not copy generated C function bodies");
         body_size -= (long)size;
+    }
+    if (tasks) {
+        if (process_args)
+            fputs("#ifdef __linux__\n"
+                  "static int vo_task_argc; static char **vo_task_argv;\n"
+                  "static void vo_main_body(VoObject *env, void *out) {\n"
+                  "    *(int *)out = vo_task_main(vo_task_argc, vo_task_argv);\n}\n"
+                  "int main(int argc, char **argv) {\n"
+                  "    vo_task_argc = argc; vo_task_argv = argv;\n"
+                  "    return vo_task_schedule(vo_main_body);\n}\n#else\n", destination);
+        fputs("static void vo_main_body(VoObject *env, void *out) { *(int *)out = vo_task_main(); }\n"
+              "int main(void) { return vo_task_schedule(vo_main_body); }\n", destination);
+        if (process_args) fputs("#endif\n", destination);
     }
     emit_ios_application_callbacks(ctx->output);
     emit_library_exports(ctx->output, library_header);

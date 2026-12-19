@@ -1,9 +1,8 @@
 # Concurrency
 
-**Status:** coroutines, tasks, atomic blocks, isolates, and channels are
-planned, not implemented in the current compiler. Preserve these design
-sections for future work; illustrative APIs are not automatically approved
-syntax.
+**Status:** executable programs support single-threaded cooperative tasks.
+Atomic blocks, multiple isolates, workers and channels remain planned.
+The design below also records longer-term goals, not just shipped behavior.
 
 ## Design
 
@@ -20,6 +19,48 @@ The current process and filesystem APIs are synchronous. Python build and
 test scripts do not implement language-level concurrency; consult the
 [roadmap](../roadmap.md#16-implementation-roadmap)
 and current tests for implementation status.
+
+### Using tasks
+
+```vo4
+void main() {
+    int64 v_base = 20;
+    Task<int64> s_work = async {
+        yield();
+        return v_base + 1;
+    };
+    Task<int64> w_work = s_work;
+    Task<void> s_reader = async {
+        print(await w_work);
+    };
+    await s_reader;
+    print(await s_work + await s_work);
+}
+```
+
+`async` queues a block; it does not start a thread. `yield()` gives other
+runnable tasks a turn. `await` can suspend through ordinary calls. Use
+`Task<void>` for work without a result. Results can also be plain values,
+strings and value structs without object references. Every successful await
+copies the retained result. `TaskResultCopyException` affects only the
+failed copy; another await may retry.
+
+An `s_` local owns its task. A class can own an `e_` task field, initialized
+or replaced with `parent.e_work = async { ... };`. Clearing it with `null`,
+replacing it or losing the parent cancels unfinished work. Bare launches and
+ownership transfers are rejected. Captures follow closure rules: values are
+copied at launch; use explicit `w_` references instead of capturing strong
+owners. Multiple tasks can await the same weak reference. An already expired
+weak reference yields null for a non-void result; cancellation during a
+pending wait raises `TaskCancelledException`. A committed delivery survives
+owner destruction. A task cannot catch its own cancellation.
+
+An unhandled task exception is retained and raised again on each await.
+Destroying an unobserved failure reports it. Cyclic waits are fatal rather
+than silently hanging. `finally` cannot suspend. Cancellation permits 10,000
+cleanup checkpoints across nested calls and finalizers. After that, the
+runtime reports exhaustion once and continues mandatory cleanup only. This
+is not a timeout for native calls or fatal cleanup.
 
 ## 10. Coroutines, tasks and atomic blocks
 

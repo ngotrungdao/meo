@@ -83,10 +83,10 @@ struct Point {
 }
 
 void runTask() {
-    strong Task<int64> task = async {
+    Task<int64> s_task = async {
         return 30;
     };
-    int64 result = await task;
+    int64 v_result = await s_task;
 }
 ```
 

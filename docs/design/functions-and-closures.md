@@ -65,7 +65,7 @@ try {
 }
 ```
 
-`rethrow;` is valid only inside a catch clause. Exception fields and catch bindings are immutable, and exception values cannot be stored in ordinary locals, fields, parameters, or return values. Custom exceptions propagate across function calls and trigger compiler-managed cleanup before their caller's matching handler runs. Built-in runtime faults and out-of-memory conditions are not catchable; allocating the exception record can itself fail fatally. Cancellation, tasks, retained exception traces, and allocation-free emergency records are not implemented.
+`rethrow;` is valid only inside a catch clause. Exception fields and catch bindings are immutable, and exception values cannot be stored in ordinary locals, fields, parameters, or return values. Custom exceptions propagate across function calls and trigger compiler-managed cleanup before their caller's matching handler runs. General runtime faults and out-of-memory conditions remain fatal; allocating an exception record can itself fail fatally. The [task runtime](concurrency.md#using-tasks) retains immutable task exceptions and uses a dedicated allocation-free `TaskResultCopyException` for failed await copies. Full exception traces and general emergency OOM records remain planned.
 
 ### Candidate coordinated fatal cleanup — unapproved
 

@@ -1,0 +1,33 @@
+exception Failure {
+    string v_reason;
+}
+
+class Parent {
+    Task<void> e_child;
+}
+
+void observe(Task<void> w_task) {
+    try {
+        await w_task;
+    } catch (Failure v_failure) {
+        print(v_failure.v_reason);
+    }
+}
+
+void main() {
+    Parent s_parent = new Parent();
+    s_parent.e_child = async {
+        yield();
+        throw Failure("committed" + " error");
+    };
+    Task<void> w_task = s_parent.e_child;
+    Task<void> s_one = async { observe(w_task); };
+    Task<void> s_two = async { observe(w_task); };
+    yield();
+    yield();
+    s_parent.e_child = null;
+    await s_one;
+    await s_two;
+    Task<void> s_unobserved = async { throw Failure("unobserved"); };
+    yield();
+}

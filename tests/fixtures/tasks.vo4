@@ -1,0 +1,92 @@
+exception Failed {
+    string v_message;
+}
+
+class Holder {
+    Task<int64> e_work;
+}
+
+void pause() {
+    yield();
+}
+
+void show(Task<int64> w_source) {
+    print(await w_source);
+}
+
+void main() {
+    int64 v_input = 20;
+    Task<int64> s_work = async {
+        print("work");
+        pause();
+        return v_input + 1;
+    };
+    v_input = 30;
+    Task<int64> w_work = s_work;
+    Task<void> s_first = async {
+        print("first");
+        show(w_work);
+    };
+    Task<void> s_second = async {
+        print("second");
+        print(await w_work);
+    };
+    print("main");
+    await s_first;
+    await s_second;
+    print(await s_work + await s_work);
+    string v_prefix = "hello";
+    Task<string> s_text = async { return v_prefix + " world"; };
+    try {
+        print(await s_text);
+    } catch (TaskResultCopyException v_copy) {
+        print("copy failed");
+    }
+    print(await s_text);
+    Task<int64> s_error = async {
+        try {
+            throw Failed(v_prefix + " failure");
+        } finally {
+            print("failed finally");
+        }
+    };
+    try {
+        print(await s_error);
+    } catch (Failed v_error) {
+        print(v_error.v_message);
+    }
+    try {
+        print(await s_error);
+    } catch (Failed v_again) {
+        print(v_again.v_message);
+    }
+    Holder s_holder = new Holder();
+    s_holder.e_work = async {
+        try {
+            pause();
+            print("should not resume");
+            return 0;
+        } catch {
+            print("should not catch");
+            return 1;
+        } finally {
+            print("cancelled finally");
+        }
+    };
+    Task<int64> w_child = s_holder.e_work;
+    Task<void> s_waiter = async {
+        try {
+            print(await w_child);
+        } catch (TaskCancelledException v_cancelled) {
+            print("wait cancelled");
+        }
+    };
+    yield();
+    s_holder.e_work = null;
+    print(w_child == null);
+    await s_waiter;
+    print(await w_child == null);
+    {
+        Task<void> s_unused = async { print("should not start"); };
+    }
+}

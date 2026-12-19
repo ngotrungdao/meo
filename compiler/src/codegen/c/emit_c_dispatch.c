@@ -58,11 +58,11 @@ static void named_signature(FILE *output, Function *function, const char *name, 
     if (emit_c_is_entry(function)) {
         for (Function *candidate = functions; candidate; candidate = candidate->next)
             if (candidate->builtin_process) {
-                fputs("#ifdef __linux__\nint main(int vo_argc, char **vo_argv)\n"
-                      "#else\nint main(void)\n#endif\n", output);
+                fputs("#ifdef __linux__\nint VO4_ENTRY(int vo_argc, char **vo_argv)\n"
+                      "#else\nint VO4_ENTRY(void)\n#endif\n", output);
                 return;
             }
-        fputs("int main(void)", output);
+        fputs("int VO4_ENTRY(void)", output);
         return;
     }
     Type result = function->external ? function->external_result : function->type;
@@ -82,7 +82,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         if (function->parameters)
             fputs(", ", output);
     } else if (function->closure_invoke) {
-        fputs("VoWeakControl *vo_closure_arg", output);
+        fputs(function->task_body ? "VoObject *vo_closure_arg" : "VoWeakControl *vo_closure_arg", output);
         if (function->parameters)
             fputs(", ", output);
     } else if (function->struct_owner && !function->static_method) {

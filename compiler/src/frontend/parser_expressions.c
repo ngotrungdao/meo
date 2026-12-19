@@ -114,7 +114,7 @@ int parser_starts_lambda(Parser *p) {
     return equal(probe.token.text, "{");
 }
 
-static Function *parse_lambda(Parser *p) {
+static Function *parse_lambda(Parser *p, int task) {
     Function *function = allocate(sizeof(*function));
     Token name = p->token;
     char *symbol = allocate(32);
@@ -125,7 +125,13 @@ static Function *parse_lambda(Parser *p) {
     function->type = INVALID;
     unsigned unsafe_depth = p->unsafe_depth;
     p->unsafe_depth = 0;
-    parser_function_body(p, function, 0);
+    if (task) {
+        function->task_body = 1;
+        require(p, "async");
+        function->body = parser_block(p, 0);
+    } else {
+        parser_function_body(p, function, 0);
+    }
     p->unsafe_depth = unsafe_depth;
     return function;
 }
@@ -135,7 +141,10 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     if (depth > 256)
         fail("expression nesting limit exceeded");
     expression->token = p->token;
-    if (take(p, "transfer")) {
+    if (take(p, "await")) {
+        expression->kind = AWAIT;
+        expression->left = parse_expression(p, 11, depth + 1);
+    } else if (take(p, "transfer")) {
         expression->kind = TRANSFER;
         expression->left = parse_expression(p, 11, depth + 1);
     } else if (take(p, "-") || take(p, "~")) {
@@ -149,12 +158,14 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         expression->switch_arms = parser_switch_arms(p, 1, depth);
     } else if (take(p, "new")) {
         expression->kind = NEW_OBJECT;
+        if (equal(p->token.text, "Task"))
+            fail("Task<T> requires an async initializer");
         expression->token = parser_object_type(p, &expression->list_type);
         require(p, "(");
         parser_arguments(p, expression, depth);
-    } else if (parser_starts_lambda(p)) {
+    } else if (equal(p->token.text, "async") || parser_starts_lambda(p)) {
         expression->kind = LAMBDA;
-        expression->lambda = parse_lambda(p);
+        expression->lambda = parse_lambda(p, equal(p->token.text, "async"));
     } else if (take(p, "(")) {
         expression = parse_expression(p, 1, depth + 1);
         require(p, ")");

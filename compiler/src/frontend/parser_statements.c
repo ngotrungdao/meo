@@ -62,6 +62,7 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         }
     } else {
         binding->type = WEAK;
+        int task = equal(p->token.text, "Task");
         binding->class_name = parser_object_type(p, &binding->list_type);
         if (binding->list_type == LIST_NATIVE_RESOURCE && allow_embedded && take(p, "<")) {
             binding->native_resource_contract = parser_named_type(p);
@@ -79,6 +80,9 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         if (binding->list_type == LIST_UTF8_DECODER)
             fail("Utf8Decoder is currently supported only as a strong local");
         binding->name = parser_name(p, 0).text;
+        if (task && !parser_has_prefix(binding->name, 'w') &&
+            !(allow_embedded && parser_has_prefix(binding->name, 'e')))
+            fail("Task<T> requires a weak parameter or a weak or embedded field");
         if (binding->native_resource_contract.text) {
             if (optional || !parser_has_prefix(binding->name, 'e'))
                 fail("NativeResource field requires an e_ name and exact release contract");
@@ -110,11 +114,14 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
 
 static void parse_object_local(Parser *p, Statement *node) {
     const char *name;
+    int task = equal(p->token.text, "Task");
     node->kind = OWN;
     node->class_name = parser_object_type(p, &node->list_type);
     int optional = take(p, "?");
     node->token = parser_name(p, 0);
     name = node->token.text;
+    if (task && !parser_has_prefix(name, 's') && !parser_has_prefix(name, 'w'))
+        fail("Task<T> requires an s_ or w_ local");
     if (node->list_type == LIST_NATIVE_VIEW && !parser_has_prefix(name, 's'))
         fail("NativeView is currently supported only as a strong local");
     if (node->list_type == LIST_NATIVE_BUFFER && !parser_has_prefix(name, 's'))
@@ -149,12 +156,20 @@ static void parse_object_local(Parser *p, Statement *node) {
     if (!parser_has_prefix(name, 's'))
         fail("object local '%s' requires s_ or w_", name);
     require(p, "=");
+    if (task) {
+        if (!equal(p->token.text, "async"))
+            fail("strong Task<T> requires an async initializer");
+        node->value = parse_expression(p, 1, 0);
+        return;
+    }
     if (node->class_name.generic_type && parser_starts_lambda(p)) {
         node->type = intern_struct(node->class_name)->type;
         node->value = parse_expression(p, 1, 0);
         return;
     }
     require(p, "new");
+    if (equal(p->token.text, "Task"))
+        fail("Task<T> requires an async initializer");
     node->constructor = parser_object_type(p, &node->list_constructor);
     require(p, "(");
     node->value = allocate(sizeof(*node->value));
@@ -306,6 +321,9 @@ Statement *parser_statement(Parser *p, int depth) {
             node->value = parse_expression(p, 1, 0);
     } else if (equal(p->token.text, "transfer")) {
         fail("transfer is only supported for a native transfer parameter");
+    } else if (equal(p->token.text, "await")) {
+        node->kind = INVOKE;
+        node->value = parse_expression(p, 1, 0);
     } else if (starts_owner(p)) {
         parse_object_local(p, node);
     } else {

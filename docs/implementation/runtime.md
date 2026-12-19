@@ -23,7 +23,7 @@ implementation behavior must be checked against the runtime and tests.
 ### Experimental coroutine-state groundwork
 
 The generated runtime contains opt-in internal coroutine-state bookkeeping
-under `VO4_INTERNAL_COROUTINE_STATE`; normal builds do not enable it. It saves
+under `VO4_INTERNAL_COROUTINE_STATE`; task programs enable it. It saves
 and restores owner and exception pointers, tracks lifecycle transitions, and
 registers suspended owners with the debug validator. Parking is rejected
 while weak invalidation or pending expiration work is active. The caller must
@@ -50,6 +50,31 @@ preemption, production task scheduling or recovery from runtime corruption.
 Without the boundary the old fatal exit path still applies. The experiment
 rejects library-runtime builds; this is not a permanent library restriction.
 See [platform evidence](platform-support.md#step-2-coroutine-state-groundwork).
+
+### Single-isolate task scheduler
+
+Programs using `Task<T>` include the [task runtime](../../compiler/runtime/task_runtime.h).
+The executable entry runs as a root coroutine. One scheduler stack dispatches
+an intrusive FIFO queue, giving cancellation priority. Explicit yield and
+compiler polls at block boundaries, including loop iterations, switch stacks;
+polling uses a counter and periodic CPU-clock checks. Waiting tasks are linked
+only to their target until completion or cancellation. The scheduler retires
+and frees stacks after switching away, including tasks cancelled before entry.
+
+The public handle is an ordinary owned object. Its release cancels unfinished
+work without freeing an active stack. Separate execution and delivery references
+protect internal storage, not public liveness. A waiter pins storage with a
+cleanup owner before parking. Completion commits pending deliveries before
+requeueing waiters; owner loss before commitment instead wakes them cancelled.
+The environment is a separate managed root until execution ends. Managed
+results are dropped on last release; immutable exception records are shared
+across repeated awaits. Fatal failure drains the isolate before static cleanup.
+
+The current backends are Windows fibers, Linux `ucontext` and a non-arm64e
+Apple Silicon switch. Stack reserve is 1 MiB per coroutine, with guard pages
+on mapped stacks. This is not worker migration, stack-overflow recovery,
+bounded aggregate stack usage or async native I/O. C library contexts are
+not enabled. See [language examples](../design/concurrency.md#using-tasks).
 
 ### Reentrant cleanup during weak invalidation
 

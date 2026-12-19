@@ -246,9 +246,10 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     if (function->closure_invoke) {
         const char *environment = "vo_closure_environment";
         const char *type = emit_c_symbol("vo_class_", function->closure_type->name);
-        fprintf(ctx->output, "    %s *%s = (%s *)vo_weak_target(vo_closure_arg);\n"
+        fprintf(ctx->output, "    %s *%s = (%s *)%s;\n"
                         "    if (!%s) abort();\n",
-                type, environment, type, environment);
+                type, environment, type, function->task_body ? "vo_closure_arg" :
+                "vo_weak_target(vo_closure_arg)", environment);
         for (Binding *capture = function->captures; capture; capture = capture->next) {
             const char *slot = emit_c_name("vo_v_", capture->name);
             const char *source = emit_c_format("%s->%s", environment,
@@ -333,6 +334,8 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     }
     if (!returned && emit_c_is_entry(function))
         fputs(emit_c_entry_return(), ctx->output);
+    if (function->task_body && returned && function->type != VOID)
+        fputs("    abort();\n", ctx->output);
     fputs("}\n\n", ctx->output);
     if (exception_frame)
         exception_frame_definitions(ctx->output, function, 0);

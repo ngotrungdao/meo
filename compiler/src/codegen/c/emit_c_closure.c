@@ -166,6 +166,8 @@ static Binding *closure_captures(Function *lambda) {
                  local->name);
         if (is_native_pointer(local->type))
             fail("closure cannot capture native pointer '%s'", local->name);
+        if (lambda->task_body && local->exception_value)
+            fail("async cannot capture an exception; copy its fields first");
         Binding *capture = allocate(sizeof(*capture));
         *capture = *local;
         capture->next = NULL;
@@ -226,16 +228,8 @@ Class *emit_c_prepare_closure(Expression *expression, StructType *callable) {
     return class_type;
 }
 
-Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expected,
-                          const char *strong_owner_name,
-                          const char **environment_out,
-                          const char **owner_entry_out) {
-    StructType *callable = struct_for_type(base_value_type(expected));
-    if (!callable || !callable->callable_type)
-        fail("closure literal requires an expected callable type");
-    if (strong_owner_name && expression->lambda->closure_signature &&
-        expression->lambda->closure_signature != callable)
-        fail("closure literal is used with incompatible callable signatures");
+static const char *lower_environment(EmitCContext *ctx, Expression *expression, StructType *callable,
+                                     const char *strong_owner_name, const char **owner_entry_out) {
     Class *class_type = emit_c_prepare_closure(expression, callable);
     const char *owner = strong_owner_name ?
                         emit_c_name("vo_owner_", strong_owner_name) :
@@ -247,8 +241,6 @@ Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expect
     fprintf(ctx->output, "    VoOwner %s;\n"
                     "    %s *%s = vo_new_owner(&%s, &%s_type);\n",
             owner, environment_type, environment, owner, environment_type);
-    if (environment_out)
-        *environment_out = environment;
     if (owner_entry_out)
         *owner_entry_out = owner;
     for (Binding *capture = expression->lambda->captures; capture; capture = capture->next) {
@@ -265,6 +257,52 @@ Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expect
                     emit_c_lowering_storage_code(copy, capture->type, 1));
         }
     }
+    return environment;
+}
+
+const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class *type,
+                               const char *slot) {
+    if (!type || !type->task_result || expression->kind != LAMBDA || !expression->lambda->task_body)
+        fail("Task<T> requires an async block and a strong or embedded owner");
+    Type result = type->task_result;
+    StructType *structure = struct_for_type(base_value_type(result));
+    if (structure && (structure->exception_type || structure->native_opaque ||
+                      emit_c_has_callable_weak_references(structure)))
+        fail("task result must be a value without object references");
+    Function *body = expression->lambda;
+    StructType *signature = body->closure_signature;
+    if (!signature) {
+        signature = allocate(sizeof(*signature));
+        signature->callable_result = result;
+    }
+    if (signature->callable_result != result)
+        fail("incompatible async result type");
+    const char *owner = emit_c_format("vo_task_owner_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    VoOwner %s;\n    VoTaskHandle *%s = vo_new_owner(&%s, &%s_type);\n",
+            owner, slot, owner, emit_c_symbol("vo_class_", type->name));
+    const char *env_owner;
+    lower_environment(ctx, expression, signature, NULL, &env_owner);
+    fprintf(ctx->output, "    vo_cleanup_to(&%s);\n"
+                         "    vo_task_launch(%s, &%s, %s_task, %s, %s);\n",
+            env_owner, slot, env_owner, emit_c_function_name(body),
+            result == VOID ? "0" : emit_c_format("sizeof(%s)", emit_c_type(result)),
+            result == TEXT ? "vo_list_drop_text" : result == NULL_TEXT ? "vo_list_drop_maybe_text" :
+            emit_c_managed_struct(result) ? emit_c_struct_helper(result, "vo_struct_drop_") : "NULL");
+    return owner;
+}
+
+Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expected,
+                          const char *strong_owner_name,
+                          const char **environment_out,
+                          const char **owner_entry_out) {
+    StructType *callable = struct_for_type(base_value_type(expected));
+    if (expression->lambda->task_body)
+        fail("async requires a strong or embedded Task<T> owner");
+    if (!callable || !callable->callable_type)
+        fail("closure literal requires an expected callable type");
+    const char *environment = lower_environment(ctx, expression, callable, strong_owner_name, owner_entry_out);
+    if (environment_out)
+        *environment_out = environment;
     const char *slot = strong_owner_name ? emit_c_name("vo_v_", strong_owner_name) :
                        emit_c_format("vo_lambda_callable_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    %s %s = (%s){.target = vo_weak_from_owner((VoObject *)%s), "

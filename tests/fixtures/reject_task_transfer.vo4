@@ -1,0 +1,4 @@
+void main() {
+    Task<int64> s_one = async { return 1; };
+    Task<int64> s_two = s_one;
+}

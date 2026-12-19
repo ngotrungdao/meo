@@ -98,6 +98,10 @@ Type hint(Expression *e) {
     Binding *local;
     Function *function;
     switch (e->kind) {
+    case AWAIT: {
+        Binding *task = object_binding(e->left);
+        return task && task->class_type ? base_value_type(task->class_type->task_result) : INVALID;
+    }
     case LITERAL:
         if (e->token.kind == CHARACTER)
             return CHAR4;

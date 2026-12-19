@@ -1,5 +1,33 @@
 [
     {
+        "Name": "task_failure",
+        "Output": "committed error\ncommitted error\nVO4 unobserved task exception 'Failure' at {source}:31",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_cleanup_budget",
+        "Output": "VO4 task cancellation cleanup budget exhausted\nfirst cleanup\ncheckpoint 9999\ncheckpoint 10000\nnormal cleanup",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_lifetime",
+        "Output": "true\ncommitted value\nwaiter cleanup\ncounter done\n10000\nthe answer\n42\nself cleanup\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "tasks",
+        "Output": "main\nwork\nfirst\nsecond\n21\n21\n42\nhello world\nhello world\nfailed finally\nhello failure\nhello failure\ntrue\ncancelled finally\nwait cancelled\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status": 0,
         "Name": "float_literal_boundaries"

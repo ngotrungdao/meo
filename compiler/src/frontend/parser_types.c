@@ -191,6 +191,27 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
         fail("collection type nesting limit exceeded");
     *list_type = LIST_NONE;
     Token declaration = p->token;
+    if (take(p, "Task")) {
+        require(p, "<");
+        Type result = parser_type(p);
+        require(p, ">");
+        if (is_native_pointer(result))
+            fail("task results cannot be native pointers");
+        Class **tail = &classes;
+        while (*tail) {
+            if ((*tail)->task_result == result)
+                return (*tail)->name;
+            tail = &(*tail)->next;
+        }
+        char *name = allocate(40);
+        snprintf(name, 40, "<Task:%u>", (unsigned)result);
+        Class *task = allocate(sizeof(*task));
+        task->name = (Token){NAME, name, declaration.line, declaration.path};
+        task->task_result = result;
+        task->exported = 1;
+        *tail = task;
+        return task->name;
+    }
     if (take(p, "NativeView")) {
         *list_type = LIST_NATIVE_VIEW;
         return declaration;

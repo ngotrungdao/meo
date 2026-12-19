@@ -8,8 +8,13 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
     int is_main = emit_c_is_entry(function);
     Binding *outer = locals;
     const char *block_scope = emit_c_lowering_cleanup_mark(ctx);
+    if (!ctx->this_live)
+        fputs("#ifdef VO4_TASKS\n    vo_task_poll();\n#endif\n", ctx->output);
+    else
+        fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
     for (Statement *s = body; s; s = s->next) {
         locate(s->token);
+        fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
         StatementKind kind = s->kind;
         if (kind == OBSERVE && !s->list_type && s->class_name.generic_type) {
             StructType *signature = find_struct(s->class_name);
@@ -88,11 +93,23 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
             break;
         case INVOKE: {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-            if (s->value->kind == METHOD) {
+            if (s->value->kind == CALL && equal(s->value->token.text, "yield") &&
+                !s->value->token.qualified && !find_function(s->value->token) && !find_local("yield")) {
+                if (s->value->arguments)
+                    fail("yield expects no arguments");
+                if (ctx->finally_depth)
+                    fail("yield is not allowed in finally");
+                ctx->this_live = 0;
+                fputs("#ifdef VO4_TASKS\n    vo_task_pause(0);\n#endif\n", ctx->output);
+                break;
+            }
+            if (s->value->kind == METHOD || s->value->kind == AWAIT) {
                 emit_c_lowering_lower(ctx, s->value, VOID);
                 emit_c_lowering_cleanup_to(ctx, boundary);
                 break;
             }
+            if (s->value->kind == LAMBDA && s->value->lambda->task_body)
+                fail("async requires a strong or embedded Task<T> owner");
             if (s->value->kind != CALL)
                 fail("expected an assignment or function call");
             if (!s->value->token.qualified && equal(s->value->token.text, "print")) {
@@ -109,7 +126,8 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
             break;
         }
         }
-        fputs("#ifdef VO4_RUNTIME_VALIDATE\n"
+        fputs("#ifdef VO4_TASKS\n    vo_co_checkpoint();\n#endif\n"
+              "#ifdef VO4_RUNTIME_VALIDATE\n"
               "    vo_validate_runtime(1);\n"
               "#endif\n", ctx->output);
     }

@@ -1,4 +1,5 @@
 #include "emit_c_assignment.h"
+#include "emit_c_closure.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
@@ -133,6 +134,21 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         Expression *source = s->value;
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         Class *class_type = binding->class_type;
+        if (class_type && class_type->task_result && !emit_c_is_null(source)) {
+            if (!binding->declaring_class)
+                fail("embedded tasks require a class owner");
+            if (held)
+                fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
+            const char *child = emit_c_format("vo_task_child_%d", ++ctx->temporary_id);
+            const char *entry = emit_c_launch_task(ctx, source, class_type, child);
+            fprintf(ctx->output, "    vo_disarm_owner(&%s);\n"
+                                 "    vo_commit_child(%s, &%s, (VoObject *)%s);\n",
+                    entry, held ? target : strong_receiver, slot, child);
+            if (held)
+                fputs("    }\n    vo_release_owner();\n", ctx->output);
+            ctx->this_live = 0;
+            return;
+        }
         if (!emit_c_is_null(source) && (source->kind != NEW_OBJECT ||
             source->list_type != binding->list_type ||
             reference_class(source->token, source->list_type) != binding->class_type))

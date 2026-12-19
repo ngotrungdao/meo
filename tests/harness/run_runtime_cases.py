@@ -24,7 +24,7 @@ SOURCE_ROOTS = {
 }
 ALLOCATION_FAILURE = re.compile(
     r"^VO4 ((embedded )?object allocation|embedded list allocation|map allocation|"
-    r"set allocation|weak handle acquisition|string allocation|exception storage) failed$",
+    r"set allocation|weak handle acquisition|string allocation|task allocation|exception storage) failed$",
     re.MULTILINE | re.IGNORECASE,
 )
 
@@ -112,7 +112,7 @@ def main():
             if text:
                 print(text, flush=True)
             status, text = run_command([probe], scratch)
-            expected = case["Output"]
+            expected = case["Output"].replace("{source}", sources[0].as_posix())
             if case.get("Unordered"):
                 actual_lines = sorted(text.split("\n"), key=str.casefold)
                 expected_lines = sorted(expected.split("\n"), key=str.casefold)
@@ -124,8 +124,18 @@ def main():
 
             if case["Status"] == 0 or case.get("SweepFaults"):
                 limit = case.get("AllocationLimit", 64)
+                copy_failure_seen = False
                 for failure in range(1, limit + 1):
                     status, text = run_command([probe, failure], scratch)
+                    if name in ("tasks", "task_lifetime") and status == 1 and re.search(
+                            r"^VO4 uncaught exception 'TaskResultCopyException' at .+:\d+$", text, re.MULTILINE):
+                        continue
+                    if name == "tasks":
+                        if status == 0 and text == expected.replace("hello world", "copy failed", 1):
+                            copy_failure_seen = True
+                            continue
+                        if status == 0 and (not copy_failure_seen or text != expected):
+                            raise RuntimeError(f"Task copy failure or retry not verified: {text}")
                     if case["Status"] == 0 and status == 0:
                         break
                     if case.get("SweepFaults") and status == case["Status"] and text == expected:

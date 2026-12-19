@@ -203,7 +203,7 @@ MapType *map_type(int id);
 int map_key_supported(Type type);
 typedef enum {
     LITERAL, VARIABLE, CALL, NEGATE, BINARY, FIELD, NEW_OBJECT, INDEX, METHOD, SWITCH_EXPRESSION,
-    LAMBDA, CAST, TYPE_TEST, TRANSFER
+    LAMBDA, CAST, TYPE_TEST, TRANSFER, AWAIT
 } ExpressionKind;
 typedef enum { SWITCH_CONSTANT, SWITCH_NULL, SWITCH_TYPE, SWITCH_STRUCT, SWITCH_DEFAULT } SwitchPatternKind;
 typedef struct SwitchBinding {
@@ -345,6 +345,7 @@ typedef struct Class {
     int ordered;
     int abstract_class, interface_type;
     int generated_closure;
+    Type task_result;
     int generic_instance;
     int exported;
     InterfaceLink *interfaces;
@@ -400,6 +401,7 @@ typedef struct Function {
     int abstract_method;
     int static_method;
     int closure_invoke;
+    int task_body;
     Class *closure_type;
     StructType *closure_signature;
     Binding *captures;

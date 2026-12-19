@@ -67,6 +67,13 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
 
 void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     const char *name = s->token.text;
+    if (s->value->kind == LAMBDA && s->value->lambda->task_body) {
+        Class *type = reference_class(s->class_name, s->list_type);
+        emit_c_launch_task(ctx, s->value, type, emit_c_name("vo_v_", name));
+        bind(name, OBJECT);
+        locals->class_type = type;
+        return;
+    }
     if (s->list_type == LIST_NATIVE_VIEW) {
         Expression *source = s->value->arguments;
         Expression *offset = source ? source->next : NULL;

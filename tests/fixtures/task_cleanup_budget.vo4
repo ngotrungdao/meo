@@ -1,0 +1,36 @@
+class Item {}
+
+void cleanup(int64 v_limit) {
+    Item s_item = new Item();
+    int64 v_i = 0;
+    while (v_i < v_limit) {
+        v_i = v_i + 1;
+    }
+}
+
+void main() {
+    {
+        Task<void> s_cancel = async {
+            try {
+                try {
+                    yield();
+                } finally {
+                    cleanup(3000);
+                    print("first cleanup");
+                    cleanup(1993);
+                    print("checkpoint 9999");
+                    print("checkpoint 10000");
+                    print("budget reset");
+                }
+            } catch {
+                print("caught cancellation");
+            } finally {
+                print("budget bypass");
+            }
+        };
+        yield();
+    }
+    yield();
+    cleanup(12000);
+    print("normal cleanup");
+}

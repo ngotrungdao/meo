@@ -15,6 +15,7 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
     locals = context->outer_locals;
     ctx->catch_depth = 0;
     ctx->finally_depth++;
+    fputs("#ifdef VO4_TASKS\n    ++vo_current->co.finally_depth;\n#endif\n", ctx->output);
     if (preserve_exception) {
         unsigned id = (unsigned)++ctx->temporary_id;
         const char *saved = emit_c_format("vo_pending_exception_%u", id);
@@ -61,6 +62,7 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
     } else {
         emit_c_lower_block(ctx, ctx->current_function, context->finally_body, NULL);
     }
+    fputs("#ifdef VO4_TASKS\n    --vo_current->co.finally_depth;\n#endif\n", ctx->output);
     ctx->finally_depth--;
     ctx->catch_depth = saved_catch_depth;
     locals = saved_locals;

@@ -16,12 +16,12 @@ void parse_program(Parser *p) {
     ensure_builtin_exception("EnumConversionError");
     ensure_builtin_exception("ConversionError");
     ensure_builtin_exception("InvalidCastException");
+    ensure_builtin_exception("TaskCancelledException");
+    ensure_builtin_exception("TaskResultCopyException");
     Function **tail = &functions;
     Class **class_tail = &classes;
     while (*tail)
         tail = &(*tail)->next;
-    while (*class_tail)
-        class_tail = &(*class_tail)->next;
     advance(p);
     parser_headers(p);
     while (p->token.kind != END) {
@@ -90,6 +90,8 @@ void parse_program(Parser *p) {
             class_type->abstract_class = abstract_class;
             class_type->exported = exported;
             parser_class_body(p, class_type);
+            while (*class_tail)
+                class_tail = &(*class_tail)->next;
             *class_tail = class_type;
             class_tail = &class_type->next;
             continue;
@@ -103,6 +105,8 @@ void parse_program(Parser *p) {
             }
             if (parser_find_generic_class(name))
                 fail("duplicate interface '%s'", name.text);
+            while (*class_tail)
+                class_tail = &(*class_tail)->next;
             *class_tail = allocate(sizeof(**class_tail));
             (*class_tail)->name = name;
             (*class_tail)->exported = exported;

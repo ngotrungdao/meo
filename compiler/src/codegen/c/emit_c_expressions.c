@@ -176,6 +176,56 @@ static Value lower_type_test(EmitCContext *ctx, Expression *e) {
     return (Value){emit_c_type_match(ctx->output, &ctx->temporary_id, &ctx->interface_casts, target, target_type), BOOL};
 }
 
+static Value lower_await(EmitCContext *ctx, Expression *e) {
+    if (ctx->finally_depth)
+        fail("await is not allowed in finally");
+    Binding *binding = object_binding(e->left);
+    if (!binding->class_type || !binding->class_type->task_result || binding->list_type)
+        fail("await requires a Task<T>");
+    Type result = binding->class_type->task_result;
+    const char *weak = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, 0);
+    Value held = emit_c_lowering_temporary(ctx, (Value){weak, WEAK});
+    emit_c_lowering_track_weak(ctx, held.code);
+    const char *pin = emit_c_format("vo_pin_%d", ++ctx->temporary_id);
+    const char *task = emit_c_format("vo_await_%d", ++ctx->temporary_id);
+    StructType *error = find_struct((Token){NAME, "TaskCancelledException"});
+    fprintf(ctx->output, "    VoOwner %s_guard;\n    VoTask *%s = NULL;\n"
+                         "    VoTask *%s = vo_task_await(vo_weak_target(%s), &%s_guard, &%s);\n"
+                         "    if (!%s && %s) %s((%s){0}, %s, %d);\n",
+            pin, pin, task, held.code, pin, pin, task, pin,
+            emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+            emit_c_quoted_source_path(e->token.path), e->token.line);
+    ctx->this_live = 0;
+    if (result == VOID)
+        return (Value){"(void)0", VOID};
+    const char *type = emit_c_type(result);
+    const char *data = emit_c_format("(*(%s *)%s->result)", type, task);
+    const char *slot = emit_c_format("vo_result_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    %s %s = {0};\n    if (%s) {\n", type, slot, task);
+    if (emit_c_managed_value(result)) {
+        StructType *copy_error = find_struct((Token){NAME, "TaskResultCopyException"});
+        if (result == NULL_TEXT)
+            fprintf(ctx->output, "        %s.present = %s.present;\n", slot, data);
+        const char *copy = base_value_type(result) == TEXT ?
+            emit_c_format("vo_string_try_clone(&%s, %s)", emit_c_text_slot(slot, result),
+                          emit_c_text_slot(data, result)) :
+            emit_c_format("%s(&%s, &%s)", emit_c_struct_helper(result, "vo_struct_try_copy_"), slot, data);
+        fprintf(ctx->output, "        if (!%s) {\n"
+                             "            static %s payload;\n"
+                             "            static VoExceptionRecord error = {.permanent = 1, .type = %u,\n"
+                             "                .name = \"TaskResultCopyException\", .payload = &payload,\n"
+                             "                .path = %s, .line = %d};\n"
+                             "            vo_exception_raise_record(&error);\n        }\n",
+                copy, emit_c_type(copy_error->type), (unsigned)copy_error->type,
+                emit_c_quoted_source_path(e->token.path), e->token.line);
+    } else {
+        fprintf(ctx->output, "        %s = %s;\n", slot, data);
+    }
+    fputs("    }\n", ctx->output);
+    return emit_c_lowering_owned_result(ctx, (Value){slot, result},
+            binding->type == OBJECT ? NULL : emit_c_format("(%s != NULL)", task));
+}
+
 Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
     const char *text = e->token.text;
     Type result_context = expected;
@@ -190,6 +240,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         return emit_c_switch_expression(ctx, e, result_context);
     case LAMBDA:
         return emit_c_lower_lambda(ctx, e, expected, NULL, NULL, NULL);
+    case AWAIT:
+        return lower_await(ctx, e);
     case INDEX:
         return emit_c_lower_index(ctx, e);
     case METHOD:

@@ -1,0 +1,8 @@
+void main() {
+    Task<void> s_work = async {};
+    try {
+        print("try");
+    } finally {
+        await s_work;
+    }
+}

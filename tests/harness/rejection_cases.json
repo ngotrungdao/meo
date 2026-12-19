@@ -30,6 +30,10 @@
                     "internal_app":  "\u0027geometry.internal_number\u0027 is private to module \u0027geometry\u0027"
                 },
     "rejections":  {
+                       "reject_task_transfer": "strong Task<T> requires an async initializer",
+                       "reject_task_capture": "closure cannot capture strong owner 's_one'",
+                       "reject_task_finally": "await is not allowed in finally",
+                       "reject_task_detach": "async requires a strong or embedded Task<T> owner",
       "reject_float32_literal_underflow": "float32 literal is out of range",
       "reject_float64_literal_underflow": "float64 literal is out of range",
       "reject_float32_literal_overflow": "float32 literal is out of range",

@@ -557,6 +557,26 @@ suspended peer on each host. Origin is not proof of present ownership.
 The experiment rejects library-runtime builds and does not establish a
 production scheduler, off-stack enforcement or safe migration.
 
+#### Step 3 single-isolate task programs
+
+Windows x64, WSL Linux x86-64 and non-arm64e Apple Silicon passed the
+[task](../../tests/fixtures/tasks.vo4), [lifetime](../../tests/fixtures/task_lifetime.vo4),
+[failure](../../tests/fixtures/task_failure.vo4) and
+[cleanup budget](../../tests/fixtures/task_cleanup_budget.vo4) programs.
+The allocation ledger checked 51, 37, 25 and 6 injected failures respectively
+on each host. This includes a caught result-copy failure followed by a
+successful retry. The budget fixture checks that checkpoint 10,000 still
+runs and the next one stops user cleanup.
+
+Linux and macOS also ran all four programs at `-O2` with validation and
+ASan/UBSan. Linux ASan warns that `makecontext`/`swapcontext` support is
+incomplete. macOS used Windows-emitted C with leak detection disabled;
+Windows sanitizers were not run. The allocation sweep is separate from
+the sanitizer runs and does not measure OS stack reservations. These are
+same-thread results, not evidence for migration or overflow recovery.
+
+#### Running the coroutine probes
+
 Run the probe with a host Clang (the Windows command expects the existing
 Clang/MinGW bundle); on Linux, `--cc gcc` also works. Use a freshly built
 Vo4 compiler for generated fixtures. The blocked-release and coroutine-state

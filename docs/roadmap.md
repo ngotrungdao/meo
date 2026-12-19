@@ -353,8 +353,8 @@ Continue to validate each feature with focused tests before expanding the langua
 
 ### Concurrency implementation order and step 1 checklist
 
-This is the working order. Step 2 work is authorized; later steps, public
-concurrency APIs and callbacks are not approved by that authorization:
+This is the working order. Step 3 includes public task syntax. Later steps
+and callbacks are separate approval gates:
 
 1. Platform feasibility probes: stack switching, migration, TLS, exceptions,
    guard pages and sanitizer behavior.
@@ -392,10 +392,17 @@ initial scheduler is ready for production.
 Step 2 is complete for the internal single-isolate, same-thread scope.
 Two generated stacks exercise cooperative cancellation, coordinated fatal
 unwind and allocation fault injection on Windows, WSL Linux and Apple Silicon.
-The runtime is opt-in; the scheduler and switch backend remain test-only.
+The step 2 probe uses a test-only scheduler and switch backend.
 The unprotected fatal control still retains peer-origin allocations.
 See the [runtime scope](implementation/runtime.md#experimental-coroutine-state-groundwork)
 and [test results](implementation/platform-support.md#step-2-coroutine-state-groundwork).
+
+Step 3 implements [public tasks](design/concurrency.md#using-tasks) for
+single-isolate executables: FIFO scheduling, strong and embedded ownership,
+weak references, captures, multiple waiters, retained results and errors,
+and cooperative cancellation. The [scheduler](implementation/runtime.md#single-isolate-task-scheduler)
+uses the step 2 boundary. Atomic blocks, migration and parallel workers
+are not part of this implementation. See [platform results](implementation/platform-support.md#step-3-single-isolate-task-programs).
 
 ## 17. Open issues and approval gates
 
@@ -403,10 +410,9 @@ and [test results](implementation/platform-support.md#step-2-coroutine-state-gro
 - Allocation-free iterative destruction metadata/layout; compact header feasibility.
 - Exact grammar, module resolution, file extension, generic ABI and ownership-qualified syntax, overload ranking, protected receiver/override visibility, compound computed properties and readonly embedding.
 - Object-identity collection details: identity representation and address reuse, embedded set operations, automatic expiration and iteration, reentrancy, construction sequencing, argument revalidation, and failure cleanup.
-- Exact finally ordering, cancellation checkpoints/budgets, bare async behavior, task/isolate result API spelling, stack overflow recovery and platform ABI/TLS migration.
+- Further checkpoint tuning, configurable cleanup budgets, stack overflow recovery, aggregate stack limits and platform ABI/TLS migration.
 - Initial [stack-switching probes](implementation/platform-support.md#coroutine-platform-feasibility) expose optimizer-sensitive thread-state hazards during migration; production stack switching and migration are not yet established.
-- Suspended-task owner and exception state need scheduler integration. The debug validator can census registered suspended owner stacks, but registration and lifetime management are exercised only by the interleaving probe.
-- Test-only alternate-stack probes expose incomplete fatal cleanup: actual allocation failure in one generated task leaves allocations originating in another, suspended task live at process exit. Allocation origin alone is not proof of current ownership. An opt-in coordinated-unwind model and fixture-specific automatic status transformation pass limited finalizer and resource tests, but production integration and arbitrary `finally` behavior remain open.
+- The unprotected alternate-stack control still exposes incomplete fatal cleanup outside the scheduler boundary. General containment, arbitrary native failures and recovery from damaged runtime state remain open.
 - Channel rendezvous reservation/status/limits, event cursor complexity, timer active cancellation/exception API.
 - Native indefinite calls, callback and release contracts, safe buffer access without new syntax, platform-specific ABI details.
 - Benchmarking and implementation verification remain outstanding. Any new language mechanism or syntax must be approved before adoption. Earlier speculative syntax is not automatic approval.
