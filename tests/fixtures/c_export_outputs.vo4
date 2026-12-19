@@ -1,0 +1,35 @@
+module outputs;
+
+exception OutputError { int32 v_code; }
+struct Point { int64 v_x; char4 v_label; }
+
+export "C" int64 make(c_array_out Map<string, embed List<embed Set<string>>> w_groups,
+                      c_array_out Set<int64> w_ids,
+                      c_array_out List<embed List<string>> w_rows) {
+    w_groups?.insert("odd", new List<embed Set<string>>());
+    w_groups?.insert("empty", new List<embed Set<string>>());
+    List<embed Set<string>> w_sets = w_groups?.["odd"];
+    w_sets?.add(new Set<string>());
+    w_sets?.add(new Set<string>());
+    w_sets?.[0]?.add("red");
+    w_sets?.[0]?.add("");
+    w_ids?.add(9);
+    w_ids?.add(-4);
+    w_rows?.add(new List<string>());
+    w_rows?.[0]?.add("abc");
+    w_rows?.add(new List<string>());
+    w_rows?.[1]?.add("next");
+    return 37;
+}
+
+export "C" void points(c_array_out Map<string, embed List<Point>> w_points) {
+    w_points?.insert("x", new List<Point>());
+    w_points?.["x"]?.add(Point(17, 'A'));
+}
+
+export "C" void empty(c_array_out Set<int64> w_ids, c_array_out Set<uint64> w_other) {}
+
+export "C" void fail(c_array_out Set<int64> w_ids) {
+    w_ids?.add(123);
+    throw OutputError(1);
+}

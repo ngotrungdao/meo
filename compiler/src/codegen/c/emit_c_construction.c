@@ -348,6 +348,25 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
     }
 }
 
+static void stage_string_array(FILE *out, const char *slot, Binding *list, int depth) {
+    const char *source = emit_c_name("vo_v_", list->name);
+    fprintf(out, "    void *%s = NULL; VoOwner %s_owner;\n"
+                 "    vo_track_value(&%s_owner, &%s, vo_native_array_drop, NULL);\n",
+            slot, slot, slot, slot);
+    if (depth < 0) {
+        fprintf(out, "    %s = vo_native_cstring_vector(%s);\n", slot, source);
+        return;
+    }
+    fprintf(out, "    {\n"
+                 "        size_t total = 0, used = 0;\n"
+                 "        if (!vo_native_utf8_%d_pack((VoObject *)%s, NULL, SIZE_MAX, &total, NULL, NULL)) vo_string_failure();\n"
+                 "        %s = malloc(total ? total : sizeof(struct vo4_utf8_view_%d));\n"
+                 "        if (!%s) vo_string_failure();\n"
+                 "        if (!vo_native_utf8_%d_pack((VoObject *)%s, %s, total, &used, NULL, NULL) || used != total)\n"
+                 "            vo_string_failure();\n"
+                 "    }\n", depth, source, slot, depth, slot, depth, source, slot);
+}
+
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows) {
     if (function->parameters && function->parameters->native_release_nonzero)
@@ -482,9 +501,20 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             values[bound[order].index] = value.code;
             continue;
         }
-        if ((native_array_element(parameter->type) || parameter->native_struct_array) && parameter->native_nullable &&
+        if ((native_array_element(parameter->type) || parameter->native_struct_array ||
+             parameter->native_string_depth) && parameter->native_nullable &&
             emit_c_is_null(input)) {
             values[bound[order].index] = "NULL";
+            continue;
+        }
+        if (parameter->native_string_depth) {
+            Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            int tag = list ? list->list_type : LIST_NONE;
+            for (int d = parameter->native_string_depth; d > 1; --d)
+                tag = nested_list(tag) && !weak_list(tag) ? nested_list_child(tag) : LIST_NONE;
+            if (!list || list->type != OBJECT || tag != value_list_type(TEXT))
+                fail("C string array requires a strong local with matching embedded List<string> dimensions");
+            values[bound[order].index] = emit_c_format("vo_string_array_%d", ++ctx->temporary_id);
             continue;
         }
         if (parameter->native_struct_array) {
@@ -762,6 +792,21 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             }
     /* Stage only after every argument has been evaluated: later arguments
        may call native code which mutates one of these same locals. */
+    for (unsigned order = 0; order < count; ++order) {
+        int depth = bound[order].parameter->native_string_depth;
+        Expression *input = bound[order].input;
+        if (!depth || emit_c_is_null(input))
+            continue;
+        unsigned previous = 0;
+        while (previous < order &&
+               (bound[previous].parameter->native_string_depth != depth ||
+                !equal(bound[previous].input->token.text, input->token.text)))
+            ++previous;
+        if (previous < order)
+            values[bound[order].index] = values[bound[previous].index];
+        else
+            stage_string_array(ctx->output, values[bound[order].index], find_local(input->token.text), depth);
+    }
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
         if (borrow->array)
             continue;

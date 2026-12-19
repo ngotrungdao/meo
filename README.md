@@ -14,8 +14,12 @@ Packages can list precompiled C headers and libraries in `vo4.toml`; see the [na
 
 Standalone C libraries currently use experimental ABI v2
 (`0x00020001`, `0x00020002` with string arrays, `0x00020003` with
-nested int32 row exports, or `0x00020004` with additional borrowed collection
-inputs), including additive owned typed array outputs. The intended
+nested int32 row exports, `0x00020004` with additional borrowed collection
+inputs, `0x00020005` with additional owned collection outputs, `0x00020006`
+with direct managed struct inputs or results, `0x00020007` with enums,
+flags, nullable primitive fields or managed struct elements, or `0x00020008`
+with nullable collection elements, keys or values, or `0x00020009` with
+fixed-shape nested, map, set or nullable item copyback). The intended
 compiler/runtime ABI contract preserves existing ABI behavior within a major
 version; it does not freeze application-specific
 export names, signatures, or behavior. A frozen C/C++ client baseline has
@@ -53,7 +57,12 @@ Typed array parameters borrow strong lists for the synchronous call; only
 `uint8[]` also accepts `NativeBuffer`. Optional `T[]?` distinguishes `null`
 (a NULL pointer) from present-empty storage (a non-NULL pointer with zero
 elements). Bool and the 17 C integer alias arrays use staged exact-C-type
-storage; header-backed native struct arrays are also supported. `c_ptr T` and
+storage; header-backed native struct arrays are also supported. For calls
+from Vo4 to C, `c_in cstring[]` stages a read-only C string vector, while
+`c_in string[]`, `c_in string[][]` and deeper forms stage counted UTF-8
+views. Pass the outer count separately. See the
+[string array contract](docs/design/syntax.md#read-only-string-arrays).
+`c_ptr T` and
 `const c_ptr T` provide non-owning typed pointer results and pointer-to-pointer
 slots; `c_in` versus `c_inout` controls outer-slot constness, while `const`
 qualifies the pointee. Nullable slots distinguish a NULL outer pointer from a
@@ -72,10 +81,17 @@ output. Successful output descriptors must be released exactly
 once with the matching function from the same loaded library and live context;
 they are not direct collection returns. Borrowed `c_array` inputs also accept
 maps, sets and mixed owned collections with supported value leaves. Vo4 copies
-the inputs and rejects duplicate keys or elements. The implementation does not support
-mutable string-array or nested-list copyback, other recursive collection
-outputs, general collection handles, or ownership-bearing struct
-results. The string-array form requires ABI `0x00020002` and nested int32
+the inputs and rejects duplicate keys or elements. `c_array_out` supports the
+same collection shapes. Release the whole result once, never its children.
+Direct managed struct exports support values, strings and owned collections.
+Inputs are borrowed and deep-copied. Results have a separate owned descriptor
+with one typed release. Collection fields distinguish absent from present-empty.
+Collections support nullable values, including strings and managed structs.
+`c_array_inout` supports fixed-shape lists, maps and sets of non-owning value
+types, including nullable items. Map keys and order must stay unchanged.
+Weak references, general collection handles and mutable copyback for managed
+structs or strings remain unsupported at this boundary.
+The string-array form requires ABI `0x00020002` and nested int32
 rows require `0x00020003`; see the
 [export contract](docs/design/syntax.md#c-library-exports) and
 [focused platform evidence](docs/implementation/platform-support.md#exported-vo4-struct-values).

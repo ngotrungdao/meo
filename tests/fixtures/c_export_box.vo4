@@ -1,0 +1,32 @@
+module box;
+
+struct Label { string v_text; char4 v_mark; }
+struct Box {
+    int64 v_id;
+    Label v_label;
+    List<string> e_names;
+    Map<string, embed Set<int64>> e_map;
+}
+exception Failure { int32 v_code; }
+
+export "C" Box update(c_in Box v_item, c_array_out List<int32> w_counts) {
+    v_item.v_id = v_item.v_id + 1;
+    v_item.e_names?.add("new");
+    v_item.e_map?.["key"]?.add(42);
+    w_counts?.add(7);
+    return v_item;
+}
+
+export "C" Box echo(Box v_item) { return v_item; }
+export "C" Label label(Label v_item) { return v_item; }
+export "C" Box broken(Box v_item) {
+    v_item.e_names?.add("discard");
+    if (v_item.v_id != 0) { throw Failure(1); }
+    return v_item;
+}
+
+export "C" Box fatal(Box v_item) {
+    v_item.e_names?.add("discard");
+    int32 v_fault = 1 : 0;
+    return v_item;
+}

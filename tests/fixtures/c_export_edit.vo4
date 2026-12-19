@@ -1,0 +1,47 @@
+module edit;
+
+exception EditError { int32 v_code; }
+class State { static int32 v_calls = 0; }
+enum Mode : int8 { Low = -1, High = 5 }
+flags Bits : uint8 { A, B }
+struct Point { Mode v_mode; Bits v_bits; char4 v_label; }
+
+export "C" int32 calls() { return State.v_calls; }
+
+export "C" int32 update(c_array_inout List<embed List<int32>> w_rows,
+                        c_array_inout Map<int32, embed List<int32?>> w_groups,
+                        c_array_inout Set<int32> w_ids,
+                        c_array_inout Map<int32?, int32> w_pairs,
+                        c_array_inout List<int32> w_flat,
+                        c_array_out List<int32> w_out, int32 v_action) {
+    State.v_calls = State.v_calls + 1;
+    w_rows?.[0]?.[0] = 42;
+    w_groups?.[7]?.[0] = 0;
+    w_groups?.[7]?.[1] = null;
+    w_ids?.remove(2);
+    w_ids?.add(9);
+    w_pairs?.[null] = 88;
+    w_flat?.[0] = 66;
+    w_out?.add(77);
+    if (v_action == 1) { w_groups?.[7]?.add(4); }
+    if (v_action == 2) { w_rows?.add(new List<int32>()); }
+    if (v_action == 3) { w_pairs?.remove(null); w_pairs?.insert(null, 88); }
+    if (v_action == 4) { w_pairs?.remove(3); w_pairs?.insert(5, 44); }
+    if (v_action == 5) { w_ids?.add(10); }
+    if (v_action == 6) { throw EditError(1); }
+    return 123;
+}
+
+export "C" void points(c_array_inout List<embed List<embed List<Point?>>> w_data) {
+    w_data?.[0]?.[0]?.[0] = Point(Mode.High, Bits.A | Bits.B, 'Z');
+}
+
+export "C" void clearFirst(c_array_inout List<int32?> w_items) {
+    if ((w_items?.count() ?? 0) > 0) { w_items?.[0] = null; }
+}
+
+export "C" void replace(c_array_inout List<embed Map<int32, embed Set<int32?>>> w_data) {
+    Set<int32?> w_ids = w_data?.[0]?.[7];
+    w_ids?.remove(null);
+    w_ids?.add(8);
+}

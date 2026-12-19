@@ -1,0 +1,29 @@
+extern "C" bool inspect_strings(c_in cstring[] v_words, c_in string[] v_views,
+                               c_in string[][] v_rows, c_in string[][][] v_tree,
+                               c_in cstring[] v_empty, c_in string[] v_present,
+                               c_in cstring[]? v_absent, c_in string[][]? v_missing,
+                               c_in cstring[]? v_again, c_in string[]? v_same, int64 v_n);
+
+int64 grow(List<string> w_words) {
+    w_words?.add("");
+    return w_words?.count() ?? -1;
+}
+
+void main() {
+    char4 v_nul = (0).toChar4();
+    List<string> s_words = new List<string>();
+    s_words.add("one");
+    List<string> s_empty = new List<string>();
+    List<embed List<string>> s_rows = new List<embed List<string>>();
+    s_rows.add(new List<string>());
+    s_rows.add(new List<string>());
+    s_rows[0]?.add(`a${v_nul}b`);
+    List<embed List<embed List<string>>> s_tree = new List<embed List<embed List<string>>>();
+    s_tree.add(new List<embed List<string>>());
+    s_tree[0]?.add(new List<string>());
+    s_tree[0]?.[0]?.add(`${(233).toChar4()}`);
+    unsafe {
+        print(inspect_strings(s_words, s_words, s_rows, s_tree, s_empty, s_empty,
+                              null, null, s_words, s_words, grow(s_words)));
+    }
+}

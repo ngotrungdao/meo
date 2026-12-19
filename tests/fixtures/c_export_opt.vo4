@@ -1,0 +1,27 @@
+module opt;
+
+enum Mode : int8 { Slow = -1, Fast = 2 }
+flags Rights : uint8 { Read, Write }
+struct Row {
+    string v_name;
+    List<int32?> e_marks;
+}
+struct Batch {
+    Map<string?, Row?> e_rows;
+    Set<string?> e_tags;
+    List<Mode?> e_modes;
+    List<Rights?> e_rights;
+    List<char4?> e_letters;
+}
+
+export "C" Batch snapshot(c_in Batch v_input) { return v_input; }
+
+export "C" void copy(c_array List<Row?> w_rows, c_array List<string?> w_names,
+                     c_array_out List<Row?> w_rowsOut, c_array_out List<string?> w_namesOut) {
+    for (Row? v_row in w_rows) {
+        w_rowsOut?.add(v_row);
+    }
+    for (string? v_name in w_names) {
+        w_namesOut?.add(v_name);
+    }
+}

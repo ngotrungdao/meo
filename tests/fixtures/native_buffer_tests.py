@@ -249,10 +249,62 @@ def main():
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or error not in text:
                 raise RuntimeError(f"Typed buffer rejection missing '{error}': {text}")
-        source.write_text('extern "C" void bad(c_in string[] v_a); void main() {}', encoding="utf-8")
+        source.write_text('extern "C" void bad(c_inout string[] v_a); void main() {}', encoding="utf-8")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
         if status == 0 or "C pointer parameter requires a C struct or supported scalar type" not in text:
             raise RuntimeError(f"Unsupported typed buffer accepted: {text}")
+
+        string_header = (FIXTURES / "native_string_arrays.h").read_text(encoding="utf-8")
+        header.write_text(string_header, encoding="utf-8")
+        provider.write_text((FIXTURES / "native_string_arrays.c").read_text(encoding="utf-8"),
+                            encoding="utf-8")
+        build_provider()
+        strings = (FIXTURES / "native_string_arrays.vo4").read_text(encoding="utf-8")
+        source.write_text(strings, encoding="utf-8")
+        require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
+                "Native string array build failed")
+        if require([exe], "Native string array call failed") != "true":
+            raise RuntimeError("Incorrect native string vector or UTF-8 views")
+
+        def string_probe(program):
+            source.write_text(program, encoding="utf-8")
+            require([compiler, "--emit-c", "--c-header", header, source, output],
+                    "String array emission failed")
+            if os.name == "nt":
+                build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive],
+                                         root, include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+            else:
+                cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                            FIXTURES / "allocation_probe.c", archive])
+
+        string_probe(strings)
+        for failure in range(1, 128):
+            status, text = run_command([probe, failure], root)
+            if status == 0 and text == "true":
+                break
+            if status != 1 or not re.search(
+                    r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|"
+                    r"exception storage|string allocation) failed$", text, re.MULTILINE):
+                raise RuntimeError(f"Native string array allocation failure {failure}: {text}")
+        else:
+            raise RuntimeError("Native string array fault sweep exceeded its limit")
+        string_probe(strings.replace('s_words.add("one");', 's_words.add(`${v_nul}`);'))
+        status, text = run_command([probe], root)
+        if status != 1 or text != "VO4 C string contains NUL":
+            raise RuntimeError(f"Native string vector NUL rejection or cleanup failed: {text}")
+        source.write_text(strings.replace("inspect_strings(s_words,", "inspect_strings(s_rows,"),
+                          encoding="utf-8")
+        status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+        if not status or "matching embedded List<string>" not in text:
+            raise RuntimeError(f"String vector rank mismatch accepted: {text}")
+        source.write_text(strings, encoding="utf-8")
+        for mismatch in (string_header.replace("const char *const *", "char **"),
+                         string_header.replace("const unsigned char *data", "unsigned char *data")):
+            header.write_text(mismatch, encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
+            if not status or "C header signature validation failed" not in text:
+                raise RuntimeError(f"Native string array header mismatch accepted: {text}")
+        print("PASS native string arrays, UTF-8 views and allocation cleanup", flush=True)
 
         # int32 lists borrow actual live int32_t slots, not a byte buffer.
         # Empty lists are present but the provider never dereferences them.

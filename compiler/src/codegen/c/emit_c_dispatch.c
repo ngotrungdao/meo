@@ -101,6 +101,14 @@ static void named_signature(FILE *output, Function *function, const char *name, 
     else if (!function->parameters)
         fputs("void", output);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+        if (parameter->native_string_depth) {
+            if (parameter->native_string_depth < 0)
+                fputs("const char *const *", output);
+            else
+                fprintf(output, "const struct vo4_utf8_view_%d *", parameter->native_string_depth);
+            fprintf(output, "%s%s", emit_c_parameter_name(parameter), parameter->next ? ", " : "");
+            continue;
+        }
         if (parameter->native_pointer || parameter->native_erased_pointer) {
             StructType *structure = struct_for_type(parameter->type);
             const char *type = structure ? emit_c_format("struct %s", structure->name.text) :

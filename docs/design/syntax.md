@@ -1349,11 +1349,12 @@ U+10FFFF, excluding surrogates; an invalid scalar returns
 `char4` result as `uint32_t` only when it is a valid scalar; if an invalid value
 reaches the result boundary, it returns `VO4_FAILED` without writing the
 result.
-Nullable scalar parameters/results, other managed values, general pointers,
+Nullable scalar parameters/results, managed values outside the forms below, general pointers,
 callbacks and generics are not part of this export contract. Non-null,
 non-empty, unmanaged Vo4 structs are supported by value when their fields are
 fixed-width integers,
-`float32`, `float64`, `bool`, `char4`, or nested supported structs. The generated
+`float32`, `float64`, `bool`, `char4`, their nullable forms, enums, flags,
+or nested supported structs. The generated
 header exposes namespaced struct types and preserves field order and
 natural alignment; the generated implementation checks size, alignment and
 every field offset against Vo4's internal layout at compile time. Struct
@@ -1391,6 +1392,63 @@ For exception lowering, eligible unmanaged Vo4 bindings changed between a
 optimized tests cover caught and nested-catch cases; every managed value and
 exception-unwinding path has not been independently verified.
 
+**Direct managed structs (ABI `0x00020006`).** A managed Vo4 struct can
+be a direct export argument or result. Its C representation is a view, not
+the Vo4 object layout. Use the generated header. For example:
+
+```vo4
+struct Report {
+    int64 v_id;
+    string v_title;
+    List<string> e_names;
+}
+export "C" Report update(c_in Report v_item) {
+    v_item.e_names?.add("new");
+    return v_item;
+}
+```
+
+The generated view preserves field order. Numeric, `bool`, and `char4`
+fields use the scalar mappings above, nested supported structs use their
+views by value, and `string` uses `vo4_string_view` (UTF-8 bytes and byte
+length, including any embedded NUL). Each owned list, map or set field uses
+`{const Item *data; size_t length; vo4_bool present;}`. The items follow the
+collection rules below, including map pairs and recursive child views.
+`present == false` requires null data and length zero. With `present == true`,
+zero length means a live empty collection even when data is null.
+
+An ordinary struct argument takes the view by value. `c_in` takes a non-null
+pointer to a const view. In both cases C keeps all ranges readable and
+unchanged for the call. Vo4 validates and copies all fields before invoking
+the body. Invalid views, including duplicate keys or set elements, return
+`VO4_INVALID_ARGUMENT` without changing outputs.
+
+For a managed result the final C argument points to a zero-initialized
+`<view>_owned` descriptor containing `const <view> *data` and `uint64_t _token`.
+On success `data` points to a read-only snapshot. Release it exactly once
+with the header's `struct_release_<view>` function from the same library and
+live context, never by freeing fields. As with array results, outstanding
+tokens block context destruction, successful release clears the descriptor,
+and invalid releases leave it unchanged. Publication is atomic with other
+outputs, including on allocation failures, exceptions and fatal errors.
+
+**Additional exported values (ABI `0x00020007`).** Enums and flags use
+their exact backing integer type, not C `enum`. Inputs must match a declared
+enum member or use only declared flag bits (including zero and combinations).
+This applies to direct values, struct fields and collection items.
+
+Nullable integer, floating-point, `bool` and `char4` fields use inline
+`{vo4_bool present; T value;}` storage. An absent payload is ignored on input
+and zeroed on output. Present `char4` must be a Unicode scalar. Nullable
+strings, enums and structs are not supported as exported fields.
+
+Managed struct views may be list elements, map values and, when hashable,
+map keys or set elements. The same deep-copy and single-root release rules
+apply recursively; never release individual elements. Recursive type cycles
+through collection fields, weak references, class instances, managed
+`c_inout` and managed `c_array_inout` remain unsupported. This does not
+change imported `extern "C" struct` layout rules.
+
 For array parameters, `c_array List<T>` passes a read-only pointer and
 `size_t` length, while `c_array_inout List<T>` passes a mutable pointer and
 length with staged copyback:
@@ -1400,7 +1458,7 @@ export "C" int64 sum(c_array List<int32> w_values) { ... }
 export "C" int32 update(c_array_inout List<int32> w_values) { ... }
 ```
 
-`T` may be a fixed-width numeric value, `bool`, `char4`, or an unmanaged Vo4
+`T` may be a fixed-width numeric value, `bool`, `char4`, enum, flags, or an unmanaged Vo4
 struct whose fields satisfy the struct-export rules above, including nested
 unmanaged structs. The header uses exact C scalar types (`_Bool` for `bool`,
 `uint32_t` for `char4`) and package-namespaced struct types. The wrapper
@@ -1427,12 +1485,32 @@ take a sequence of `{key, value}` pairs. Each embedded child is a typed
 `Map<string, embed List<int64>>` pair has a `vo4_string_view` key and a
 value containing `const int64_t *data` and `size_t length`.
 
-Leaves use the array value types above, including strings. Keys and set
-elements must also be valid Vo4 value keys. Weak references, identity keys,
-classes, nullable elements and managed structs are not supported. Top-level
+Leaves use the array value types above, including strings and managed struct views. Keys and set
+elements must also be valid Vo4 value keys. Weak references, identity keys
+and classes are not supported. Top-level
 `NULL, 0` means absent; a non-null pointer with zero count means present
 and empty. A zero-length child is always present, even with null data.
 Nonzero lengths require non-null pointers at every level.
+
+**Nullable collection items (ABI `0x00020008`).** `c_array` inputs and
+`c_array_out` outputs accept nullable primitives, strings, enums, flags and
+supported structs as list elements, map keys or values, and set elements.
+The usual key restrictions apply. This also works inside nested collections
+and owned collection fields. Each item uses a generated `{vo4_bool present;
+T value;}` type where `T` is the ordinary C representation of the payload.
+For example, in package `opt`, `List<int32?>` containing `[0, null, -5]`
+uses:
+
+```c
+vo4_n3_opt_int32 items[] = {{1, 0}, {0, 0}, {1, -5}};
+```
+
+An absent item still counts toward the length. Its payload is ignored on
+input and zeroed on output. Null is distinct from zero, false and an empty
+string. A map or set may contain one null key or element; a second is a
+duplicate. Present payloads follow the normal validation, deep-copy and
+single-root release rules. This does not allow nullable collection rows or
+direct nullable parameters or results. Mutable items follow the rules below.
 
 C owns all descriptors and data and must keep them readable and unchanged
 throughout the call. Vo4 validates lengths, address arithmetic, UTF-8 and
@@ -1441,8 +1519,8 @@ retaining C pointers. Duplicate map keys or set elements within one collection
 are errors under Vo4 value equality. Invalid inputs return `VO4_INVALID_ARGUMENT`
 without calling the exported body or changing outputs. No input release is needed.
 
-The only nested form supporting **both** `c_array` and `c_array_out` is
-`List<embed List<int32>>`. For package `nested`, the generated
+`c_array_out` supports the same list, map and set shapes as `c_array`.
+The original `List<embed List<int32>>` ABI is unchanged. For package `nested`, the generated
 header spells the row and output descriptors as follows (other packages use
 their own prefix):
 
@@ -1476,11 +1554,52 @@ and live context. The empty outer result also has an ownership token and must
 be released. The general descriptor lifecycle, alias and rollback rules
 below apply; in particular, input storage may alias output slots because it
 is copied before publication, but mutable output ranges may not overlap.
-This does not support `c_array_inout` for nested lists, nullable rows,
-or other recursive collection outputs.
+Mutable nested lists use separate writable views, not these read-only rows.
 
-For `c_array_inout`, the Vo4 list must have its original length when the call
-returns; changing its length returns `VO4_FAILED`. The caller owns the
+For other nested lists, maps and sets, the outer descriptor has a read-only
+typed `data` pointer, `length`, `element_size` and `_token`. `length` counts
+outer items, and `element_size` is `sizeof(*data)`, not the total tree size.
+Map items are `{key, value}` pairs; sets are sequences. Both retain Vo4
+iteration order. Embedded children have typed `{data, length}` views, and
+strings use `vo4_string_view`. Empty children have null data and zero length.
+Each nonempty root owns one allocation containing every view, string byte
+range and value. Never release a child or modify the data.
+
+For example, `c_array_out Map<string, embed List<int64>> w_groups` in package
+`demo` uses `vo4_p4_demo_array_map_string_list_int64`. After success,
+`groups.data[i].value.data[j]` reads a list element within bounds. Call
+`vo4_p4_demo_array_release_map_string_list_int64(context, &groups)` once,
+even for an empty root. Use the generated header for the exact types and
+release names. All outputs are staged together; a failure building any one
+of them discards all staged allocations without changing caller slots.
+
+**Fixed-shape copyback (ABI `0x00020009` for the extended forms).**
+`c_array_inout` also accepts nested lists, maps, sets and nullable items.
+Leaves may be fixed-width numbers, `bool`, `char4`, enums, flags, unmanaged
+structs or their nullable forms. Keys and set elements must be hashable.
+Strings and managed structs are excluded, including as map keys.
+
+```vo4
+export "C" void edit(c_array_inout List<embed List<int32>> w_rows) {
+    w_rows?.[0]?.[0] = 42;
+}
+```
+
+For this example, pass a nonempty first row. Use the generated header's
+mutable `{T *data; size_t length;}` row type. The outer argument is a pointer
+to the rows and a row count. Maps use `{key, value}` pairs, sets use sequences.
+Keep every descriptor and buffer valid, writable and unchanged by C through
+the call. All nonempty ranges, including descriptor arrays, must be disjoint
+from each other and from every other writable output. Invalid input, including
+overlap or duplicate keys or set elements, returns `VO4_INVALID_ARGUMENT`
+before the Vo4 body runs.
+
+Every collection must have its original length at its original position
+when the call returns. Map keys must compare equal in the same iteration
+order. Sets may replace elements while preserving uniqueness and count;
+the output sequence follows final iteration order. Nullable items may
+change presence. A shape, key or order mismatch returns `VO4_FAILED`.
+No row pointer or length is replaced. The caller owns the
 provided memory, and Vo4 does not return or retain an allocation, so no
 array-release function is needed. Array elements are staged before
 publication. Exceptions, fatal errors, allocation failures, invalid values,
@@ -1495,7 +1614,7 @@ library creates a present, initially empty Vo4 list for the call; the function
 may append or otherwise mutate it. The C signature receives a pointer to a
 generated, element-typed array descriptor instead of caller storage. The
 descriptor contains `T *data`, `size_t length`, `size_t element_size`, and an
-opaque token, except for the read-only nested row descriptor above. Each
+opaque token, with read-only data for the recursive forms above. Each
 element type has a package-prefixed descriptor typedef and matching
 `array_release_<type>` function in the generated header. Nested
 unmanaged struct arrays use the same namespaced struct types as struct values.
@@ -1543,9 +1662,8 @@ the scalar/struct result slot, a mutable struct-pointer output, a mutable
 `c_array_inout` range, or a `NativeBuffer` output descriptor. Read-only inputs
 may alias outputs because the wrapper copies them before calling Vo4. Direct
 function returns remain scalar/string/struct values; collection output uses
-the explicit `c_array_out` parameter form. Other managed elements, nested
-dynamic collection outputs beyond the specified int32 rows, general collection
-handles, and ownership-bearing struct results remain unsupported.
+the explicit `c_array_out` parameter form. Other managed elements, general collection
+handles, and arbitrary ownership transfers remain unsupported.
 Nullable Vo4 primitives remain supported inside Vo4, but there is
 deliberately no universal nullable-primitive C ABI representation: C APIs
 express optionality according to each API's own convention, such as a pointer,
@@ -1566,8 +1684,13 @@ library, callers should resolve the version function and compare its result
 with their header's version using `vo4_abi_compatible(actual, required)`.
 The helper accepts matching majors and an actual minor at least as large as
 required. A missing version symbol or incompatible version must be treated as
-an error. The current ABI is major 2: libraries with map, set or additional
-nested `c_array` inputs report `0x00020004`; otherwise nested int32 row exports
+an error. The current ABI is major 2: nested, map, set or nullable item
+copyback reports `0x00020009`; otherwise nullable collection items report
+`0x00020008`; otherwise enums, flags, nullable primitive fields
+or managed struct elements report `0x00020007`; otherwise direct managed struct exports report
+`0x00020006`; otherwise libraries with map, set or additional
+nested `c_array_out` outputs report `0x00020005`; otherwise the corresponding
+`c_array` inputs report `0x00020004`; otherwise nested int32 row exports
 report `0x00020003`; otherwise libraries with string array exports report
 `0x00020002`, and other libraries report `0x00020001`. Version
 `0x00020000` introduced the breaking change from exported `bool` as `uint8_t`
@@ -2419,6 +2542,59 @@ enforced. Invalid mutable `char4` array elements cause fatal cleanup, or
 `VO4_FATAL` and context poisoning inside a library call; native side effects
 are not rolled back. No general arbitrary-pointer dereference or pointer
 arithmetic is provided.
+
+#### Read-only string arrays
+
+When Vo4 calls an external C function, use a strong `List<string>` local
+for either of these flat representations. Use an explicitly embedded list
+at each additional level for nested views.
+
+```vo4
+extern "C" void send_names(c_in cstring[] v_names, c_size_t v_count);
+extern "C" void send_text(c_in string[] v_items, c_size_t v_count);
+extern "C" void send_rows(c_in string[][] v_rows, c_size_t v_count);
+
+void main() {
+    List<string> s_names = new List<string>();
+    s_names.add("Alice");
+    List<embed List<string>> s_rows = new List<embed List<string>>();
+    s_rows.add(new List<string>());
+    s_rows[0]?.add("Bob");
+    unsafe {
+        send_names(s_names, s_names.count());
+        send_text(s_names, s_names.count());
+        send_rows(s_rows, s_rows.count());
+    }
+}
+```
+
+Matching C header:
+
+```c
+#include <stddef.h>
+struct vo4_utf8_view_1 { const unsigned char *data; size_t length; };
+struct vo4_utf8_view_2 { const struct vo4_utf8_view_1 *data; size_t length; };
+void send_names(const char *const *names, size_t count);
+void send_text(const struct vo4_utf8_view_1 *items, size_t count);
+void send_rows(const struct vo4_utf8_view_2 *rows, size_t count);
+```
+
+- `cstring[]` is flat. Each string has a trailing NUL and the vector has
+  a final NULL pointer not included in the count. Embedded NUL triggers
+  fatal cleanup before C runs. This does not accept a writable `char **`.
+- `string[]` preserves embedded NUL. Lengths are UTF-8 byte counts, not
+  character counts; there is no terminator requirement. Each extra `[]`
+  adds a numbered view with a `const` pointer to the preceding view type
+  and a count of child items. Supply the exact tagged structs in the C header.
+  Empty strings and empty child lists use null data and length zero.
+- The outer count is a separate argument, not inferred or bounds-checked.
+  Empty outer lists pass non-null pointers; a trailing `?` on the array type
+  also permits explicit `null`. Only `c_in` is supported.
+- Vo4 stages the copies after evaluating all arguments. Repeat uses of the
+  same local with the same representation share one temporary. C must not
+  modify, free, retain or return any of these pointers. Vo4 releases the
+  temporary storage after the call or on failure. Unlike `c_array_out`
+  results from an exported library, these require no C release function.
 
 ### Streaming UTF-8
 

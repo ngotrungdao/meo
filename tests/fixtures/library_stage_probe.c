@@ -87,6 +87,20 @@ int main(int argc, char **argv) {
     int64_t value = 99;
     if (argc != 2) return 1;
     fail_at = atoi(argv[1]);
+    if (fail_at == 11) {
+        vo4_t7374616765_m7374616765_s4f75746572 input[] = {{{65}}};
+        unsigned char a = 1, sentinel = 3;
+        VoLibraryBuffer out = {&sentinel, 13};
+        int32_t result = 55;
+        inject_kind = 3;
+        if (vo4_p5_stage_context_create(&context) != VO4_LIBRARY_OK ||
+            vo4_p5_stage_update_outer_array(context, input, 1, &a, 1, &out, &result) != VO4_LIBRARY_FAILED ||
+            input[0].v_inner.v_ch != 65 || a != 1 || out.data != &sentinel ||
+            out.length != 13 || result != 55 || array_live[0] || array_live[1] ||
+            buffer_live || vo4_p5_stage_value(context, &value) != VO4_LIBRARY_OK || value != 42 ||
+            vo4_p5_stage_context_destroy(context) != VO4_LIBRARY_OK) return 11;
+        return 0;
+    }
     if (fail_at == 8) {
         int32_t input[] = {7, 8}, result = 55;
         if (vo4_p5_stage_context_create(&context) != VO4_LIBRARY_OK ||

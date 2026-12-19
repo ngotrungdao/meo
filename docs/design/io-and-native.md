@@ -52,14 +52,19 @@ asynchronous support remain planned.
   Functions intended for the C interface must be explicitly marked; ordinary
   public Vo4 functions are not automatically C exports. Experimental compiler
   support top-level `export "C"` functions and generate C wrappers
-  and a header for the implemented primitive, unmanaged-struct and array
+  and a header for the implemented primitive, struct and array
   forms. Standalone library builds are available
   but this is not a stable public ABI. Exported functions
   return a status code to C and write successful non-void results through an
   output parameter. Exported `bool` parameters and result pointers use C
   `_Bool`, exposed as `vo4_bool` in generated headers (`bool` in C++). The
-  exported ABI version is `0x00020004` for map, set or additional recursive
-  collection inputs, otherwise `0x00020003` for nested int32 row exports,
+  exported ABI version is `0x00020009` for nested, map, set or nullable
+  item copyback, otherwise `0x00020008` for nullable collection items,
+  otherwise `0x00020007` for enums, flags, nullable primitive
+  fields or managed struct elements, otherwise `0x00020006` for direct managed structs,
+  otherwise `0x00020005` for map, set or additional recursive
+  collection outputs, otherwise `0x00020004` for their borrowed inputs,
+  otherwise `0x00020003` for nested int32 row exports,
   `0x00020002` for string array exports otherwise, and `0x00020001` for
   other libraries (major 2); ABI version
   `0x00020000` introduced the breaking change from major 1, which used
@@ -151,7 +156,11 @@ asynchronous support remain planned.
 - Explicit unsafe boundary for unverified native operations, safe library wrappers preferred. No direct managed class/weak/embed exposure or native pointer conversion to managed references. Strings converted, collections via buffers, structs/primitive ABI values.
 - Nonblocking calls direct, blocking calls bounded worker pool, thread-affine calls appropriate thread, async completion notifications. Native workers never access managed heap directly. Async callback adapters validate registration/lifetime and enqueue to owning isolate; synchronous callbacks deferred.
 - NativeBuffer and NativeResource use existing single ownership and automatic matching release; NativePtr is a non-owning unsafe address value, not a strong managed object. NativeBuffer supports bounded byte access and resizing with preserved prefix and zero-initialized growth. Allocation failure preserves the old buffer until fatal cleanup. `NativePtr`/`NativeConstPtr.copyToBuffer` and mutable `NativePtr.copyFromBuffer` provide unsafe bounded copies with fatal range/null failures; they do not prove native memory validity. Native calls are synchronous; asynchronous access, busy exceptions and custom alignment remain future work.
-- Typed array parameters and header-backed struct arrays borrow strong list or
+- [Read-only string arrays](syntax.md#read-only-string-arrays) use temporary
+  `const char *const *` vectors for `c_in cstring[]` or typed UTF-8 views for
+  `c_in string[]` and deeper dimensions. C borrows the copies only for the
+  call; the outer count remains explicit.
+- Typed array parameters and header-backed struct arrays borrow strong list
   storage for the call; only `uint8[]` also accepts `NativeBuffer`. Fixed-width
   scalar and native-struct lists use typed storage; bool and all 17 C integer
   alias arrays use staged exact-C-type storage with checked conversion and
@@ -232,28 +241,38 @@ copy-in/copy-in-out `c_in`/`c_inout` pointers, imported struct values, scoped
 struct pointers, typed primitive/struct array parameters, owned typed
 `c_array_out` results, immutable `List<string>` input/output arrays, and the
 borrowed-input/owned-output `List<embed List<int32>>` slice, plus recursive
-borrowed `c_array` inputs with supported value leaves, are
+borrowed `c_array` inputs and owned `c_array_out` outputs with supported value leaves, are
 implemented as experimental ABI slices, not a stable or complete ABI. The
 [syntax contract](syntax.md#c-library-exports) describes their exact
-representations and limits. Remaining work includes other nested dynamic
-collection outputs, direct collection returns, managed/ownership-bearing struct
-results, and mutable string-array copyback; additional declaration forms and
+representations and limits. Direct managed structs use borrowed input views
+and distinct owned result descriptors with one typed release per root.
+String fields carry UTF-8 byte lengths. Owned collection fields include an
+explicit presence flag, preserving absent versus present-empty values.
+These views also work as collection items, including hashable keys. Enum
+backing integers and flag masks are validated. Nullable primitive fields
+store presence and payload inline. Nullable collection items use the same
+presence convention for supported values, including string and struct
+views. Null keys and set elements participate in duplicate checks.
+Weak targets and class instances never cross as raw pointers.
+Fixed-shape mutable collections with unmanaged value leaves use disjoint
+caller buffers. Validate all ranges before invocation and stage all writes
+before publication. Preserve map keys and order; sets may change members
+without changing size. Remaining work
+includes direct collection returns and managed struct or string-array
+copyback; additional declaration forms and
 their interactions with ordinary Vo4 values require specification and tests.
 
-**Further recursive collection outputs (not implemented).** Borrowed inputs
+**Recursive collection outputs.** Borrowed inputs
 are deep-copied, with duplicate map keys and set elements rejected before
-the exported body runs. A more general nested output representation needs
-recursive type and release metadata, with each completed child recorded before
-the next allocation can fail. Partially built results must already be
-registered for fatal cleanup and must not escape on errors. Output slots need
-overlap checks, all inputs must be copied before publication, and every output
-must commit only after all conversions succeed. Mutable copyback, aliasing
-between nested inputs, and ownership of reused result slots still require
-specification and tests.
+the exported body runs. Outputs are measured and validated before packing
+the whole tree into one aligned allocation per nonempty root. The wrapper
+tracks each staged block until all outputs succeed. Only then does it publish
+descriptors and register tokens for typed release with the same live context.
+Overlapping writable slots and nonzero output descriptors are rejected.
 
 Vo4 supports [nested collections](collections.md#nested-collection-ownership)
 such as `List<embed List<int32>>` and `Map<string, embed Set<int32>>`.
-Both accept borrowed C input, but only the former supports owned output.
+Both accept borrowed C input and support owned output.
 Embedded input children are always present, even when empty.
 Ordinary weak-list
 entries also reject null and automatically disappear when their target dies,
@@ -331,7 +350,7 @@ lists (or `NativeBuffer` for `uint8[]`) are implemented. Nullable `null` passes
 nullable local with the same native pointee type share the staged address.
 Matching non-null locals can also be passed to nullable parameters and retain
 identity with non-null borrows of the same native type. Typed array parameters
-support the scalar/alias and native-struct element types listed in the
+support scalar/alias and native-struct elements and read-only string lists as described in the
 [syntax contract](syntax.md#typed-byte-array-pointers); lengths are separate
 parameters. Fixed-width scalar and native-struct arrays use typed storage;
 bool and C integer aliases use staged exact-C-type storage with checked

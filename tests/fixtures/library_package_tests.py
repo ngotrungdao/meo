@@ -323,41 +323,43 @@ def main():
         rejection = run([compiler, "build"], cwd=weak_nested, expect=1)
         if "C array annotations require a List<T> parameter with a value element type" not in rejection.stderr:
             raise RuntimeError(f"Nested C arrays accepted non-embedded rows: {rejection.stderr}")
-        mutable_nested = package(
-            "nestedinout",
-            "module nestedinout; export \"C\" int64 reject("
-            "c_array_inout List<embed List<int32>> w_rows) { return 0; }")
-        rejection = run([compiler, "build"], cwd=mutable_nested, expect=1)
-        if "C array annotations require a List<T> parameter with a value element type" not in rejection.stderr:
-            raise RuntimeError(f"Nested C array copyback was accepted: {rejection.stderr}")
         print("PASS nested C array C/C++ consumers, validation and allocation sweep", flush=True)
 
-        inputs = package("inputs", (FIXTURES / "c_export_inputs.vo4").read_text(encoding="utf-8"))
-        inputs_bundle = build(inputs)
-        inputs_library = inputs_bundle / ("inputs.dll" if windows else "libinputs.so")
-        run([compiler, "--emit-c", inputs / "src" / "inputs" / "lib.vo4", root / "generated.c"])
-        allocation = root / ("inputs-allocation" + (".exe" if windows else ""))
-        run([backend, "-O2", "-std=c11", "-I", root, "-I", inputs_bundle,
-             "-I", ROOT / "compiler" / "runtime", "-o", allocation,
-             FIXTURES / "c_export_inputs_allocation.c", *nested_allocation_flags])
-        run([allocation])
-        if windows:
-            shutil.copyfile(inputs_library, root / inputs_library.name)
-        else:
-            env["LD_LIBRARY_PATH"] = os.pathsep.join((str(inputs_bundle), env["LD_LIBRARY_PATH"]))
-        for tool, language, standard in ((backend, "c", "c11"), (cpp_backend, "c++", "c++11")):
-            executable = root / ("inputs-" + standard + (".exe" if windows else ""))
-            run([tool, "-std=" + standard, "-I", inputs_bundle, "-o", executable,
-                 "-x", language, FIXTURES / "c_export_inputs_consumer.c", "-x", "none", inputs_library])
-            run([executable])
+        def check_collection_package(name):
+            source = package(name, (FIXTURES / f"c_export_{name}.vo4").read_text(encoding="utf-8"))
+            bundle = build(source)
+            library = bundle / (f"{name}.dll" if windows else f"lib{name}.so")
+            run([compiler, "--emit-c", source / "src" / name / "lib.vo4", root / "generated.c"])
+            allocation = root / (name + "-allocation" + (".exe" if windows else ""))
+            run([backend, "-O2", "-std=c11", "-I", root, "-I", bundle,
+                 "-I", ROOT / "compiler" / "runtime", "-o", allocation,
+                 FIXTURES / f"c_export_{name}_allocation.c", *nested_allocation_flags])
+            run([allocation])
+            if windows:
+                shutil.copyfile(library, root / library.name)
+            else:
+                env["LD_LIBRARY_PATH"] = os.pathsep.join((str(bundle), env["LD_LIBRARY_PATH"]))
+            for tool, language, standard in ((backend, "c", "c11"), (cpp_backend, "c++", "c++11")):
+                executable = root / (name + "-" + standard + (".exe" if windows else ""))
+                run([tool, "-std=" + standard, "-I", bundle, "-o", executable,
+                     "-x", language, FIXTURES / f"c_export_{name}_consumer.c", "-x", "none", library])
+                run([executable])
+            print(f"PASS C/C++ mixed collection {name} and allocation sweep", flush=True)
+
+        check_collection_package("inputs")
+        check_collection_package("outputs")
+        check_collection_package("box")
+        check_collection_package("values")
+        check_collection_package("opt")
+        check_collection_package("edit")
         for name, shape, error in (
+                ("nullmutable", "c_array_inout List<embed List<string?>>", "does not yet support string elements"),
                 ("identity", "c_array Set<embed List<int32>>", "hashable values"),
-                ("mapout", "c_array_out Map<string, int32>", "C array annotations require"),
-                ("setmutable", "c_array_inout Set<string>", "C array annotations require")):
+                ("mapout", "c_array_out Map<embed List<int32>, int32>", "hashable values"),
+                ("setmutable", "c_array_inout Set<string>", "does not yet support string elements")):
             rejected = package(name, f'module {name}; export "C" void reject({shape} w_items) {{}}')
             if error not in run([compiler, "build"], cwd=rejected, expect=1).stderr:
                 raise RuntimeError(f"Missing rejection for {shape}")
-        print("PASS C/C++ borrowed map, set and mixed collection inputs and allocation sweep", flush=True)
 
         collision = package("collision", '''module collision;
 import alpha;
@@ -645,6 +647,16 @@ sys.exit(1)
             ('export "C" void bad(bool? v_value) {}', "C export parameters must be"),
             ('export "C" void bad(c_in int32 v_value) {}', "C export c_in parameter requires"),
             ('export "C" void bad(c_inout int32 v_value) {}', "C export c_inout parameter requires"),
+            ('struct Record { string v_text; } export "C" void bad(c_inout Record v_item) {}',
+             "C export parameter struct 'Record'"),
+            ('struct Record { string v_text; } export "C" void bad(c_array_inout List<Record> w_items) {}',
+             "C export array element struct 'Record'"),
+            ('class Owner {} struct Record { Owner w_owner; } export "C" void bad(c_array_out List<Record> w_items) {}',
+             "no weak references"),
+            ('struct Node { List<Node> e_items; } export "C" void bad(Node v_node) {}',
+             "recursive C export collection"),
+            ('class Owner {} struct Record { List<weak Owner> e_items; } export "C" void bad(Record v_item) {}',
+             "C array annotations require"),
             ('export "C" char4? bad() { return null; }', "C export result must be"),
             ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
             ('export "C" int64 abi_version() { return 1; }', "reserved C export name"),
@@ -656,13 +668,13 @@ sys.exit(1)
             if diagnostic not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
                 raise RuntimeError(f"Incorrect C export rejection: {result.stderr}")
         source.write_text(
-            "module exports; struct Managed { string v_text; } "
+            "module exports; class Owner {} struct Managed { string v_text; Owner w_owner; } "
             'export "C" Managed bad(Managed v_value) { return v_value; }',
             encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)
         if ("C export result struct 'Managed' must be non-empty and contain only" not in result.stderr or
                 (library.read_bytes(), header.read_bytes()) != original):
-            raise RuntimeError(f"Managed C export struct was not rejected safely: {result.stderr}")
+            raise RuntimeError(f"Weak C export struct was not rejected safely: {result.stderr}")
         source.write_text(
             'module exports; struct Empty {} '
             'export "C" Empty bad(Empty v_value) { return v_value; }',

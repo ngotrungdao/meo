@@ -279,6 +279,7 @@ typedef struct Binding {
     uint64_t native_take_magnitude;
     int native_take_negative;
     int native_struct_array;
+    int native_string_depth; /* -1: cstring vector; positive: UTF-8 view dimensions */
     int native_nullable;
     int native_resource_const;
     Type native_resource_pointee;
@@ -305,6 +306,7 @@ struct StructType {
     Token value_use;
     int exception_type;
     int enum_type, flags_type;
+    int library_depth; /* Export dependencies include collection elements, unlike native layout. */
     int enum_backing;
     uint64_t flags_mask;
     int callable_type;

@@ -58,6 +58,8 @@ static const Vo4Source source = {
     "export \"C\" int32 update_struct_array(c_array_inout List<Box> w_values) { "
     "Box v_old = w_values?.[0] ?? Box(0); "
     "w_values?.[0] = Box(v_old.v_value + 7); return v_old.v_value + 7; } "
+    "export \"C\" int32 update_outer_array(c_array_inout List<Outer> w_values, NativeBuffer s_a) { "
+    "s_a[0] = 9; w_values?.[0] = Outer(Inner('Z')); return 42; } "
     "export \"C\" int32 local_caught() { int32 v_local = 3; "
     "try { v_local = 42; throw Failure(6); } "
     "catch (Failure v_error) { v_local = v_local + 1; } return v_local; } "

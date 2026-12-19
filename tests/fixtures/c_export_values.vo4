@@ -1,0 +1,36 @@
+module values;
+
+enum State : int16 { Idle = -3, Ready = 7 }
+flags Access : uint64 { Read = 1, High = 9223372036854775808 }
+
+struct Metrics {
+    int32? v_age;
+    float64? v_score;
+    bool? v_active;
+    char4? v_letter;
+    State v_state;
+    Access v_access;
+}
+struct Key { string v_text; }
+struct Student {
+    string v_name;
+    Metrics v_metrics;
+    int64? v_rank;
+    Set<int32> e_scores;
+}
+struct School {
+    List<Student> e_students;
+    Map<Key, Student> e_directory;
+    Set<Key> e_keys;
+}
+
+export "C" State state(State v_value) { return v_value; }
+export "C" Access accessBits(Access v_value) { return v_value; }
+export "C" Metrics metrics(Metrics v_value) { return v_value; }
+export "C" School snapshot(c_in School v_school) { return v_school; }
+export "C" void copyStudents(c_array List<Student> w_src, c_array_out List<Student> w_dst) {
+    for (Student v_item in w_src) {
+        v_item.e_scores?.add(42);
+        w_dst?.add(v_item);
+    }
+}

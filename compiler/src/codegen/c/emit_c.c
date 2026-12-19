@@ -10,6 +10,7 @@
 #include "emit_c_statics.h"
 #include "emit_c_struct.h"
 #include "emit_c_types.h"
+#include "emit_c_values.h"
 #include <string.h>
 
 /* Inference can call the emitter through the existing compiler-wide API. */
@@ -80,8 +81,31 @@ static int library_nested_array(Binding *parameter) {
 
 static int library_has_string_array(void);
 
+static int library_general_list(int tag) {
+    return tag >= LIST_VALUE_BASE && (has_nullable_storage(list_element_type(tag)) ||
+                                      emit_c_managed_struct(list_element_type(tag)));
+}
+
 static int library_collection_input(Binding *parameter) {
-    return parameter->library_array == 1 && parameter->list_type < LIST_VALUE_BASE &&
+    return (parameter->library_array == 1 || library_array_copyback(parameter)) &&
+           (parameter->list_type < LIST_VALUE_BASE || library_general_list(parameter->list_type)) &&
+           !library_nested_array(parameter);
+}
+
+static int library_collection_copyback(Binding *parameter) {
+    return library_array_copyback(parameter) && library_collection_input(parameter);
+}
+
+static int library_has_copyback_plan(Function *function) {
+    for (Binding *p = function->parameters; p; p = p->next)
+        if (library_collection_copyback(p))
+            return 1;
+    return 0;
+}
+
+static int library_collection_output(Binding *parameter) {
+    return library_array_output(parameter) &&
+           (parameter->list_type < LIST_VALUE_BASE || library_general_list(parameter->list_type)) &&
            !library_nested_array(parameter);
 }
 
@@ -89,13 +113,13 @@ static int library_input_child(int tag) {
     return tag < 0 ? map_type(tag)->value_collection : nested_list_child(tag);
 }
 
-static int library_input_has_text(int tag) {
+static int library_collection_contains(int tag, int (*matches)(Type)) {
     for (; tag; tag = library_input_child(tag)) {
         if (tag < 0) {
             MapType *map = map_type(tag);
-            if (map->key == TEXT || map->value == TEXT)
+            if (matches(map->key) || matches(map->value))
                 return 1;
-        } else if (tag >= LIST_VALUE_BASE && list_element_type(tag) == TEXT)
+        } else if (tag >= LIST_VALUE_BASE && matches(list_element_type(tag)))
             return 1;
     }
     return 0;
@@ -110,22 +134,71 @@ static int library_has_nested_array(void) {
     return 0;
 }
 
+static int library_struct_is_public(StructType *wanted);
+
 static int library_abi_version(void) {
+    for (Function *f = functions; f; f = f->next)
+        if (library_export(f) && library_has_copyback_plan(f))
+            return 0x00020009;
+    int values = 0;
+    for (StructType *s = struct_layouts; s; s = s->layout_next) {
+        if (!library_struct_is_public(s))
+            continue;
+        if (s->enum_type)
+            values = 1;
+        for (Binding *f = s->fields; f; f = f->next) {
+            if (f->type == EMBEDDED && library_collection_contains(f->list_type, has_nullable_storage))
+                return 0x00020008;
+            if (has_nullable_storage(f->type) ||
+                (f->type == EMBEDDED && library_collection_contains(f->list_type, emit_c_managed_struct)))
+                values = 1;
+        }
+    }
+    for (Function *f = functions; f; f = f->next)
+        if (library_export(f))
+            for (Binding *p = f->parameters; p; p = p->next) {
+                if (!library_array_parameter(p))
+                    continue;
+                if (library_collection_contains(p->list_type, has_nullable_storage))
+                    return 0x00020008;
+                if (library_collection_contains(p->list_type, emit_c_managed_struct))
+                    values = 1;
+            }
+    if (values)
+        return 0x00020007;
     for (Function *function = functions; function; function = function->next)
-        if (library_export(function))
+        if (library_export(function)) {
+            if (emit_c_managed_struct(function->type))
+                return 0x00020006;
+            for (Binding *p = function->parameters; p; p = p->next)
+                if (emit_c_managed_struct(p->type))
+                    return 0x00020006;
+        }
+    int inputs = 0;
+    for (Function *function = functions; function; function = function->next)
+        if (library_export(function)) {
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-                if (library_collection_input(parameter))
-                    return 0x00020004;
+                if (library_collection_output(parameter))
+                    return 0x00020005;
+                else if (library_collection_input(parameter))
+                    inputs = 1;
+        }
+    if (inputs)
+        return 0x00020004;
     return library_has_nested_array() ? 0x00020003 :
            library_has_string_array() ? 0x00020002 : 0x00020001;
 }
 
 static int library_has_string_array(void) {
     for (Function *function = functions; function; function = function->next)
-        if (library_export(function))
+        if (library_export(function)) {
+            if (emit_c_managed_struct(function->type))
+                return 1;
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-                if (library_array_parameter(parameter) && library_input_has_text(parameter->list_type))
+                if (emit_c_managed_struct(parameter->type) ||
+                    (library_array_parameter(parameter) && library_collection_contains(parameter->list_type, emit_c_managed_value)))
                     return 1;
+        }
     return 0;
 }
 
@@ -173,7 +246,29 @@ static const char *library_array_type_name(Type type, int header) {
     return emit_c_format("%sarray_%s", library_prefix(), element);
 }
 
+static const char *collection_leaf_name(Type type) {
+    if (has_nullable_storage(type))
+        return emit_c_format("nullable_%s", collection_leaf_name(base_value_type(type)));
+    StructType *structure = struct_for_type(type);
+    return structure ? library_struct_type(structure) : type_name(type);
+}
+
+static const char *collection_shape(int tag) {
+    if (tag < 0) {
+        MapType *map = map_type(tag);
+        const char *key = collection_leaf_name(map->key);
+        if (map->value == VOID)
+            return emit_c_format("set_%s", key);
+        return emit_c_format("map_%s_%s", key, map->value_collection ?
+                collection_shape(map->value_collection) : collection_leaf_name(map->value));
+    }
+    return emit_c_format("list_%s", nested_list(tag) ? collection_shape(nested_list_child(tag)) :
+                         collection_leaf_name(list_element_type(tag)));
+}
+
 static const char *library_array_type_name_for(Binding *parameter, int header) {
+    if (library_collection_output(parameter))
+        return emit_c_format("%sarray_%s", library_prefix(), collection_shape(parameter->list_type));
     if (library_nested_array(parameter))
         return emit_c_format("%sarray_list_int32", library_prefix());
     return library_array_type_name(library_array_element(parameter), header);
@@ -188,19 +283,22 @@ static const char *library_array_release_name(Type type, int header) {
 }
 
 static const char *library_array_release_name_for(Binding *parameter, int header) {
+    if (library_collection_output(parameter))
+        return emit_c_format("%sarray_release_%s", library_prefix(), collection_shape(parameter->list_type));
     if (library_nested_array(parameter))
         return emit_c_format("%sarray_release_list_int32", library_prefix());
     return library_array_release_name(library_array_element(parameter), header);
 }
 
 static int library_array_registry_type(Binding *parameter) {
+    if (library_collection_output(parameter))
+        return parameter->list_type < 0 ? parameter->list_type : 0x20000000 + parameter->list_type;
     return library_nested_array(parameter) ? TYPE_INT32 + 0x40000000 :
                                              library_array_element(parameter);
 }
 
 static int library_same_array_output(Binding *left, Binding *right) {
-    return library_array_element(left) == library_array_element(right) &&
-           library_nested_array(left) == library_nested_array(right);
+    return left->list_type == right->list_type;
 }
 
 static int library_first_array_output(Function *target, Binding *wanted) {
@@ -217,6 +315,8 @@ static int library_first_array_output(Function *target, Binding *wanted) {
     }
     return 0;
 }
+
+static void emit_collection_output(FILE *output, Binding *parameter, int header);
 
 static void emit_library_array_types(FILE *output, int header) {
     int nested_rows_emitted = 0;
@@ -235,28 +335,11 @@ static void emit_library_array_types(FILE *output, int header) {
         if (!library_export(function))
             continue;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-            if (!library_array_output(parameter))
+            if (!library_array_output(parameter) || !library_first_array_output(function, parameter))
                 continue;
-            Type element = library_array_element(parameter);
-            int seen = 0;
-            for (Function *previous = functions; previous != function && !seen; previous = previous->next)
-                if (library_export(previous))
-                    for (Binding *prior = previous->parameters; prior; prior = prior->next)
-                        if (library_array_output(prior) &&
-                            library_same_array_output(prior, parameter)) {
-                            seen = 1;
-                            break;
-                        }
-            if (!seen)
-                for (Binding *prior = function->parameters; prior != parameter; prior = prior->next)
-                    if (library_array_output(prior) &&
-                        library_same_array_output(prior, parameter)) {
-                        seen = 1;
-                        break;
-                    }
-            if (seen)
-                continue;
-            if (library_nested_array(parameter))
+            if (library_collection_output(parameter))
+                emit_collection_output(output, parameter, header);
+            else if (library_nested_array(parameter))
                 fprintf(output, "typedef struct %s { const %s *data; size_t length, element_size; uint64_t _token; } %s;\n",
                         library_array_type_name_for(parameter, header),
                         library_nested_row_type_name(header),
@@ -264,7 +347,7 @@ static void emit_library_array_types(FILE *output, int header) {
             else
                 fprintf(output, "typedef struct %s { %s *data; size_t length, element_size; uint64_t _token; } %s;\n",
                         library_array_type_name_for(parameter, header),
-                        library_array_element_c_type(element, header),
+                        library_array_element_c_type(library_array_element(parameter), header),
                         library_array_type_name_for(parameter, header));
         }
     }
@@ -322,14 +405,17 @@ static const char *library_struct_helper(StructType *structure, const char *suff
     }
 }
 
+static int library_input_contains_struct(int tag, StructType *wanted);
+
 static int library_type_contains_struct(Type type, StructType *wanted) {
-    StructType *structure = struct_for_type(type);
+    StructType *structure = struct_for_type(base_value_type(type));
     if (!structure)
         return 0;
     if (structure == wanted)
         return 1;
     for (Binding *field = structure->fields; field; field = field->next)
-        if (library_type_contains_struct(field->type, wanted))
+        if (library_type_contains_struct(field->type, wanted) ||
+            (field->type == EMBEDDED && library_input_contains_struct(field->list_type, wanted)))
             return 1;
     return 0;
 }
@@ -383,13 +469,10 @@ static const char *library_legacy_struct_type(StructType *structure) {
     return name;
 }
 
-static const char *library_struct_field_type(Binding *field, int header) {
-    StructType *nested = struct_for_type(field->type);
-    return nested ? (header ? library_struct_type(nested) : library_image_struct_type(nested)) :
-                    library_scalar_type(field->type, header);
-}
-
 static const char *library_array_element_c_type(Type type, int header) {
+    if (has_nullable_storage(type))
+        return emit_c_format("vo4_n%s%s", library_prefix() + strlen("vo4_p"),
+                             collection_leaf_name(base_value_type(type)));
     StructType *structure = struct_for_type(type);
     if (type == TEXT)
         return "vo4_string_view";
@@ -398,11 +481,27 @@ static const char *library_array_element_c_type(Type type, int header) {
                        library_scalar_type(type, header);
 }
 
+static const char *library_struct_field_type(Binding *field, int header) {
+    if (has_nullable_storage(field->type))
+        return emit_c_format("struct { %s present; %s value; }", library_scalar_type(BOOL, header),
+                             library_scalar_type(base_value_type(field->type), header));
+    return library_array_element_c_type(field->type, header);
+}
+
+static void emit_optional_copy(FILE *out, const char *dst, const char *src) {
+    fprintf(out, "    %s.present = %s.present;\n"
+                 "    %s.value = %s.present ? %s.value : 0;\n", dst, src, dst, src, src);
+}
+
 static void emit_library_struct_declarations(FILE *output, int header) {
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
-        if (!library_struct_is_public(structure))
+        if (structure->managed || !library_struct_is_public(structure))
             continue;
         const char *name = header ? library_struct_type(structure) : library_image_struct_type(structure);
+        if (structure->enum_type) {
+            fprintf(output, "typedef %s %s;\n", emit_c_enum_backing_type(structure->enum_backing), name);
+            continue;
+        }
         fprintf(output, "typedef struct %s {\n", name);
         for (Binding *field = structure->fields; field; field = field->next)
             fprintf(output, "    %s %s;\n", library_struct_field_type(field, header),
@@ -410,7 +509,7 @@ static void emit_library_struct_declarations(FILE *output, int header) {
         fprintf(output, "} %s;\n", name);
     }
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
-        if (!library_struct_is_public(structure))
+        if (structure->managed || !library_struct_is_public(structure))
             continue;
         const char *legacy = library_legacy_struct_type(structure);
         if (legacy)
@@ -420,13 +519,21 @@ static void emit_library_struct_declarations(FILE *output, int header) {
     if (header)
         return;
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
-        if (!library_struct_is_public(structure))
+        if (structure->managed || !library_struct_is_public(structure))
             continue;
         const char *internal = emit_c_type(structure->type);
         const char *public = library_image_struct_type(structure);
         const char *to_internal = library_struct_helper(structure, "to_internal");
         const char *to_public = library_struct_helper(structure, "to_public");
         const char *valid = library_struct_helper(structure, "valid");
+        if (structure->enum_type) {
+            fprintf(output, "static %s %s(%s value) { return value; }\n"
+                            "static %s %s(%s value) { return value; }\n"
+                            "static int %s(%s value) { return %s; }\n",
+                    internal, to_internal, public, public, to_public, internal,
+                    valid, public, emit_c_enum_valid_expression(structure, "value"));
+            continue;
+        }
         fprintf(output, "_Static_assert(sizeof(%s) == sizeof(%s), \"C export struct size mismatch: %s\");\n"
                         "_Static_assert(_Alignof(%s) == _Alignof(%s), \"C export struct alignment mismatch: %s\");\n",
                 internal, public, structure->name.text, internal, public, structure->name.text);
@@ -439,6 +546,11 @@ static void emit_library_struct_declarations(FILE *output, int header) {
                 internal, to_internal, public, internal);
         for (Binding *field = structure->fields; field; field = field->next) {
             StructType *nested = struct_for_type(field->type);
+            if (has_nullable_storage(field->type)) {
+                emit_optional_copy(output, emit_c_format("result.%s", emit_c_field_name(field)),
+                                   emit_c_format("value.%s", field->name));
+                continue;
+            }
             fprintf(output, "    result.%s = %s;\n", emit_c_field_name(field),
                     nested ? emit_c_format("%s(value.%s)", library_struct_helper(nested, "to_internal"),
                                            field->name) :
@@ -448,6 +560,11 @@ static void emit_library_struct_declarations(FILE *output, int header) {
                 public, to_public, internal, public);
         for (Binding *field = structure->fields; field; field = field->next) {
             StructType *nested = struct_for_type(field->type);
+            if (has_nullable_storage(field->type)) {
+                emit_optional_copy(output, emit_c_format("result.%s", field->name),
+                                   emit_c_format("value.%s", emit_c_field_name(field)));
+                continue;
+            }
             fprintf(output, "    result.%s = %s;\n", field->name,
                     nested ? emit_c_format("%s(value.%s)", library_struct_helper(nested, "to_public"),
                                            emit_c_field_name(field)) :
@@ -462,6 +579,9 @@ static void emit_library_struct_declarations(FILE *output, int header) {
             else if (field->type == CHAR4)
                 fprintf(output, "    if (!vo_char4_valid(value.%s)) return 0;\n",
                         field->name);
+            else if (field->type == NULL_CHAR4)
+                fprintf(output, "    if (value.%s.present && !vo_char4_valid(value.%s.value)) return 0;\n",
+                        field->name, field->name);
         }
         fputs("    return 1;\n}\n", output);
     }
@@ -548,7 +668,11 @@ static const char *input_item_type(int tag, const char *name, int header) {
 }
 
 static void emit_input_check(FILE *out, Type type, const char *value) {
-    if (type == TEXT) {
+    if (has_nullable_storage(type)) {
+        fprintf(out, "        if (%s.present) {\n", value);
+        emit_input_check(out, base_value_type(type), emit_c_format("%s.value", value));
+        fputs("        }\n", out);
+    } else if (type == TEXT) {
         fprintf(out, "        { vo4_string_view s = %s; size_t bad;\n"
                      "          if ((!s.data && s.length) || s.length > INT64_MAX || s.length == SIZE_MAX ||\n"
                      "              s.length > UINTPTR_MAX - (uintptr_t)s.data || s.length > SIZE_MAX - *bytes ||\n"
@@ -556,25 +680,179 @@ static void emit_input_check(FILE *out, Type type, const char *value) {
                      "          *bytes += s.length; }\n", value);
     } else if (type == CHAR4)
         fprintf(out, "        if (!vo_char4_valid(%s)) return 0;\n", value);
+    else if (emit_c_managed_struct(type))
+        fprintf(out, "        if (!%s(%s, bytes)) return 0;\n",
+                library_struct_helper(struct_for_type(type), "check"), value);
     else if (struct_for_type(type))
         fprintf(out, "        if (!%s(%s)) return 0;\n", library_struct_helper(struct_for_type(type), "valid"), value);
 }
 
 static void emit_input_value(FILE *out, Type type, const char *slot, const char *source,
                              const char *guard) {
+    int optional = has_nullable_storage(type);
+    if (optional) {
+        fprintf(out, "        %s.present = %s.present;\n", slot, source);
+        slot = emit_c_format("%s.value", slot);
+        type = base_value_type(type);
+    }
+    /* Keep the guard in the insertion scope even for an absent, zeroed payload. */
     if (type == TEXT)
-        fprintf(out, "        VoOwner %s; vo_track_text(&%s, &%s);\n"
-                     "        vo_string_append(&%s, (VoString){(const char *)%s.data, %s.length, 0});\n",
-                guard, guard, slot, slot, source, source);
+        fprintf(out, "        VoOwner %s; vo_track_text(&%s, &%s);\n", guard, guard, slot);
+    else if (emit_c_managed_struct(type))
+        fprintf(out, "        VoOwner %s; vo_track_value(&%s, &%s, %s, NULL);\n",
+                guard, guard, slot, emit_c_struct_helper(type, "vo_struct_drop_"));
+    if (optional) {
+        fprintf(out, "        if (%s.present) {\n", source);
+        source = emit_c_format("%s.value", source);
+    }
+    if (type == TEXT)
+        fprintf(out, "        vo_string_append(&%s, (VoString){(const char *)%s.data, %s.length, 0});\n",
+                slot, source, source);
+    else if (emit_c_managed_struct(type))
+        fprintf(out, "        if (!%s(&%s, %s)) { vo_cleanup_to(owner); return 0; }\n",
+                library_struct_helper(struct_for_type(type), "read"), slot, source);
     else if (struct_for_type(type))
         fprintf(out, "        %s = %s(%s);\n", slot, library_struct_helper(struct_for_type(type), "to_internal"), source);
     else
         fprintf(out, "        %s = %s;\n", slot, source);
+    if (optional)
+        fputs("        }\n", out);
 }
 
-static void emit_input_level(FILE *out, Function *function, unsigned index, unsigned depth,
-                             int tag, int header) {
-    const char *name = input_name(function, index, depth);
+static void emit_packed_value(FILE *out, Type type, const char *source, const char *target) {
+    if (has_nullable_storage(type)) {
+        fprintf(out, "        if (base) memset(&%s, 0, sizeof(%s));\n"
+                     "        if ((%s).present) {\n"
+                     "            if (base) %s.present = 1;\n", target, target, source, target);
+        emit_packed_value(out, base_value_type(type), emit_c_format("(%s).value", source),
+                          emit_c_format("%s.value", target));
+        fputs("        }\n", out);
+        return;
+    }
+    if (emit_c_managed_struct(type)) {
+        fprintf(out, "        if (!%s(&(%s), base ? &%s : NULL, base, limit, used)) return 0;\n",
+                library_struct_helper(struct_for_type(type), "pack"), source, target);
+        return;
+    }
+    if (type == TEXT) {
+        fprintf(out, "        { VoString s = %s; size_t bad;\n"
+                     "          if (s.length > INT64_MAX || s.length > limit - *used ||\n"
+                     "              (s.length && (!s.bytes || !vo_string_valid_utf8(s, &bad)))) return 0;\n"
+                     "          if (base) {\n"
+                     "              if (s.length) memcpy(base + *used, s.bytes, s.length);\n"
+                     "              %s.data = s.length ? base + *used : NULL;\n"
+                     "              %s.length = s.length;\n"
+                     "          }\n"
+                     "          *used += s.length; }\n", source, target, target);
+        return;
+    }
+    StructType *structure = struct_for_type(type);
+    if (structure)
+        source = emit_c_format("%s(%s)", library_struct_helper(structure, "to_public"), source);
+    if (structure || type == CHAR4)
+        fprintf(out, "        if (!%s(%s)) return 0;\n",
+                structure ? library_struct_helper(structure, "valid") : "vo_char4_valid", source);
+    fprintf(out, "        if (base) %s = %s;\n", target, source);
+}
+
+/* Run the same walk first to measure, then to populate a single aligned block. */
+static void emit_pack_level(FILE *out, int tag, const char *name, const char *item,
+                            const char *next) {
+    MapType *map = tag < 0 ? map_type(tag) : NULL;
+    int pair = map && map->value != VOID;
+    const char *container = map ? "VoValueMap" : "VoEmbeddedList";
+    fprintf(out, "static int %s_pack(VoObject *object, unsigned char *base, size_t limit,\n"
+                 "        size_t *used, const %s **data, size_t *length) {\n"
+                 "    %s *src = (%s *)object;\n"
+                 "    if (!src || src->count > INT64_MAX) return 0;\n"
+                 "    size_t n = src->count, align = _Alignof(%s);\n"
+                 "    size_t pad = n ? (align - *used %% align) %% align : 0;\n"
+                 "    if (pad > limit - *used) return 0;\n"
+                 "    *used += pad;\n"
+                 "    if (n > (limit - *used) / sizeof(%s)) return 0;\n"
+                 "    %s *items = base && n ? (%s *)(base + *used) : NULL;\n"
+                 "    *used += n * sizeof(*items);\n"
+                 "    if (data) { *data = items; *length = n; }\n"
+                 "    for (size_t i = 0; i < n; ++i) {\n",
+            name, item, container, container, item, item, item, item);
+    if (map) {
+        const char *entry = emit_c_map_entry_type(map);
+        fprintf(out, "        %s *entry = (%s *)vo_map_ordered(src)[i];\n", entry, entry);
+        emit_packed_value(out, map->key, "entry->key", pair ? "items[i].key" : "items[i]");
+    }
+    if (next) {
+        const char *slot = pair ? "items[i].value" : "items[i]";
+        fprintf(out, "        if (!%s_pack(%s, base, limit, used,\n"
+                     "                base ? &%s.data : NULL, base ? &%s.length : NULL)) return 0;\n",
+                next, map ? "entry->header.owned" : "src->items[i]", slot, slot);
+    } else if (pair)
+        emit_packed_value(out, map->value, "entry->value", "items[i].value");
+    else if (!map) {
+        Type type = list_element_type(tag);
+        emit_packed_value(out, type, emit_c_format("*(const %s *)vo_list_stored_at(src, i)",
+                          emit_c_type(type)), "items[i]");
+    }
+    fputs("    }\n    return 1;\n}\n", out);
+}
+
+static void emit_nullable_item(FILE *out, Type type, int header) {
+    if (!has_nullable_storage(type))
+        return;
+    const char *name = library_array_element_c_type(type, header);
+    fprintf(out, "#ifndef %s_defined\n#define %s_defined\n"
+                 "typedef struct %s { %s present; %s value; } %s;\n#endif\n",
+            name, name, name, library_scalar_type(BOOL, header),
+            library_array_element_c_type(base_value_type(type), header), name);
+}
+
+static void emit_copyback_level(FILE *out, int tag, const char *name, const char *item,
+                                const char *next) {
+    MapType *map = tag < 0 ? map_type(tag) : NULL;
+    int pair = map && map->value != VOID;
+    const char *slot = pair ? "data[i].value" : "data[i]";
+    fprintf(out, "static int %s_ranges(VoCopyPlan *plan, %s *data, size_t count) {\n"
+                 "    int status = vo_copy_range(plan, data, count * sizeof(*data));\n", name, item);
+    if (next)
+        fprintf(out, "    for (size_t i = 0; !status && i < count; ++i)\n"
+                     "        status = %s_ranges(plan, %s.data, %s.length);\n", next, slot, slot);
+    const char *container = map ? "VoValueMap" : "VoEmbeddedList";
+    fprintf(out, "    return status;\n}\n"
+                 "static int %s_stage(VoCopyPlan *plan, VoObject *object, %s *data, size_t count) {\n"
+                 "    %s *src = (%s *)object;\n"
+                 "    if (!src || src->count != count) return 0;\n"
+                 "    if (!count) return 1;\n", name, item, container, container);
+    if (!next)
+        fprintf(out, "    %s *items = vo_copy_stage(plan, data, count * sizeof(*data));\n"
+                     "    if (!items) return 0;\n"
+                     "    unsigned char *base = (unsigned char *)items;\n", item);
+    fputs("    for (size_t i = 0; i < count; ++i) {\n", out);
+    if (map) {
+        const char *entry = emit_c_map_entry_type(map);
+        fprintf(out, "        %s *entry = (%s *)vo_map_ordered(src)[i];\n", entry, entry);
+        if (pair) {
+            fprintf(out, "        %s key = {0};\n", emit_c_type(map->key));
+            emit_input_value(out, map->key, "key", "data[i].key", NULL);
+            fputs("        if (vo_map_at(src, &key) != &entry->header) return 0;\n", out);
+        }
+    }
+    if (next)
+        fprintf(out, "        if (!%s_stage(plan, %s, %s.data, %s.length)) return 0;\n",
+                next, map ? "entry->header.owned" : "src->items[i]", slot, slot);
+    else if (map)
+        emit_packed_value(out, pair ? map->value : map->key, pair ? "entry->value" : "entry->key",
+                          pair ? "items[i].value" : "items[i]");
+    else {
+        Type type = list_element_type(tag);
+        emit_packed_value(out, type, emit_c_format("*(const %s *)vo_list_stored_at(src, i)",
+                          emit_c_type(type)), "items[i]");
+    }
+    fputs("    }\n    return 1;\n}\n", out);
+}
+
+static void emit_collection_level(FILE *out, Function *function, unsigned index, unsigned depth,
+                                  int tag, int header, const char *output_prefix, int both, int mutable) {
+    const char *name = output_prefix ? emit_c_format("%s_%u", output_prefix, depth) :
+                                      input_name(function, index, depth);
     const char *item = input_item_type(tag, name, header);
     MapType *map = tag < 0 ? map_type(tag) : NULL;
     int pair = map && map->value != VOID;
@@ -582,22 +860,29 @@ static void emit_input_level(FILE *out, Function *function, unsigned index, unsi
     const char *next = NULL;
     const char *source = pair ? "data[i].value" : "data[i]";
     Type value = map ? map->value : child ? EMBEDDED : list_element_type(tag);
+    if (map)
+        emit_nullable_item(out, map->key, header);
+    emit_nullable_item(out, value, header);
     if (!header) {
         for (Function *external = functions; external; external = external->next)
             if (external->external &&
                 ((pair && equal(external->name.text, item)) ||
                  (child && equal(external->name.text, emit_c_format("%s_view", name))) ||
-                 equal(external->name.text, emit_c_format("%s_valid", name)) ||
-                 equal(external->name.text, emit_c_format("%s_copy", name)))) {
+                 (mutable && (equal(external->name.text, emit_c_format("%s_ranges", name)) ||
+                              equal(external->name.text, emit_c_format("%s_stage", name)))) ||
+                 (output_prefix && equal(external->name.text, emit_c_format("%s_pack", name))) ||
+                 ((!output_prefix || both) && (equal(external->name.text, emit_c_format("%s_valid", name)) ||
+                                      equal(external->name.text, emit_c_format("%s_copy", name)))))) {
                 locate(external->name);
-                fail("external declaration conflicts with a C collection input descriptor or helper");
+                fail("external declaration conflicts with a C collection descriptor or helper");
             }
     }
     if (child) {
-        next = input_name(function, index, depth + 1);
-        emit_input_level(out, function, index, depth + 1, child, header);
-        fprintf(out, "typedef struct %s_view { const %s *data; size_t length; } %s_view;\n",
-                name, input_item_type(child, next, header), name);
+        next = output_prefix ? emit_c_format("%s_%u", output_prefix, depth + 1) :
+                               input_name(function, index, depth + 1);
+        emit_collection_level(out, function, index, depth + 1, child, header, output_prefix, both, mutable);
+        fprintf(out, "typedef struct %s_view { %s%s *data; size_t length; } %s_view;\n",
+                name, mutable ? "" : "const ", input_item_type(child, next, header), name);
     }
     if (pair)
         fprintf(out, "typedef struct %s { %s key; %s value; } %s;\n", item,
@@ -605,6 +890,13 @@ static void emit_input_level(FILE *out, Function *function, unsigned index, unsi
                 child ? emit_c_format("%s_view", name) : library_array_element_c_type(value, header), item);
     if (header)
         return;
+    if (mutable)
+        emit_copyback_level(out, tag, name, item, next);
+    if (output_prefix) {
+        emit_pack_level(out, tag, name, item, next);
+        if (!both)
+            return;
+    }
 
     fprintf(out, "static int %s_valid(const %s *data, size_t count, size_t *bytes) {\n"
                  "    if ((!data && count) || count > INT64_MAX || count > (SIZE_MAX - *bytes) / sizeof(*data) ||\n"
@@ -647,18 +939,31 @@ static void emit_input_level(FILE *out, Function *function, unsigned index, unsi
         if (pair)
             emit_input_value(out, value, "entry.value", source, "value_guard");
         fputs("        vo_map_require(vo_map_put(dst, &entry.key, &entry.header, 1));\n", out);
-        if (value == TEXT)
+        if (emit_c_managed_value(value))
             fputs("        vo_disarm_owner(&value_guard);\n", out);
     } else {
         fprintf(out, "        %s element = {0};\n", emit_c_type(value));
         emit_input_value(out, value, "element", source, "value_guard");
         fputs("        vo_require_list(vo_list_add_stored(dst, &element));\n", out);
-        if (value == TEXT)
+        if (emit_c_managed_value(value))
             fputs("        vo_disarm_owner(&value_guard);\n", out);
     }
-    if (map && map->key == TEXT)
+    if (map && emit_c_managed_value(map->key))
         fputs("        vo_disarm_owner(&key_guard);\n", out);
     fputs("    }\n    return 1;\n}\n", out);
+}
+
+static const char *output_prefix_for(Binding *parameter) {
+    return emit_c_format("vo4_o%s%s", library_prefix() + strlen("vo4_p"),
+                         collection_shape(parameter->list_type));
+}
+
+static void emit_collection_output(FILE *out, Binding *parameter, int header) {
+    const char *prefix = output_prefix_for(parameter);
+    const char *name = library_array_type_name_for(parameter, header);
+    emit_collection_level(out, NULL, 0, 0, parameter->list_type, header, prefix, 0, 0);
+    fprintf(out, "typedef struct %s { const %s *data; size_t length, element_size; uint64_t _token; } %s;\n",
+            name, input_item_type(parameter->list_type, emit_c_format("%s_0", prefix), header), name);
 }
 
 static void emit_collection_inputs(FILE *out, int header) {
@@ -668,8 +973,154 @@ static void emit_collection_inputs(FILE *out, int header) {
         unsigned index = 0;
         for (Binding *p = function->parameters; p; p = p->next, ++index)
             if (library_collection_input(p))
-                emit_input_level(out, function, index, 0, p->list_type, header);
+                emit_collection_level(out, function, index, 0, p->list_type, header, NULL, 0,
+                                      library_array_copyback(p));
     }
+}
+
+static const char *managed_field_prefix(StructType *s, Binding *field) {
+    return emit_c_format("%s_%s", library_struct_type(s), emit_c_name("f", field->name));
+}
+
+static const char *managed_result_type(StructType *s) {
+    return emit_c_format("%s_owned", library_struct_type(s));
+}
+
+static const char *managed_release_name(StructType *s) {
+    return emit_c_format("%sstruct_release_%s", library_prefix(), library_struct_type(s));
+}
+
+static int managed_result_exported(StructType *s) {
+    for (Function *f = functions; f; f = f->next)
+        if (library_export(f) && f->type == s->type)
+            return 1;
+    return 0;
+}
+
+static void emit_managed_conversions(FILE *out, StructType *s, const char *view) {
+    const char *internal = emit_c_type(s->type);
+    fprintf(out, "static int %s(%s value, size_t *bytes) {\n",
+            library_struct_helper(s, "check"), view);
+    for (Binding *f = s->fields; f; f = f->next) {
+        const char *src = emit_c_format("value.%s", f->name);
+        if (f->type == EMBEDDED)
+            fprintf(out, "    if ((!%s.present && (%s.data || %s.length)) ||\n"
+                         "        !%s_0_valid(%s.data, %s.length, bytes)) return 0;\n",
+                    src, src, src, managed_field_prefix(s, f), src, src);
+        else
+            emit_input_check(out, f->type, src);
+    }
+    fprintf(out, "    return 1;\n}\nstatic int %s(%s value) {\n"
+                 "    size_t bytes = 0; return %s(value, &bytes);\n}\n",
+            library_struct_helper(s, "valid"), view, library_struct_helper(s, "check"));
+
+    /* The caller tracks the zero-initialized destination for the entire conversion. */
+    fprintf(out, "static int %s(%s *dst, %s value) {\n",
+            library_struct_helper(s, "read"), internal, view);
+    for (Binding *f = s->fields; f; f = f->next) {
+        const char *src = emit_c_format("value.%s", f->name);
+        const char *dst = emit_c_format("dst->%s", emit_c_field_name(f));
+        if (f->type == EMBEDDED)
+            fprintf(out, "    if (%s.present) {\n"
+                         "        VoOwner child;\n"
+                         "        if (!%s_0_copy(&child, %s.data, %s.length)) { vo_release_owner(); return 0; }\n"
+                         "        %s = child.object; vo_disarm_owner(&child);\n"
+                         "    }\n", src, managed_field_prefix(s, f), src, src, dst);
+        else if (f->type == TEXT)
+            fprintf(out, "    vo_string_append(&%s, (VoString){(const char *)%s.data, %s.length, 0});\n",
+                    dst, src, src);
+        else if (emit_c_managed_struct(f->type))
+            fprintf(out, "    if (!%s(&%s, %s)) return 0;\n",
+                    library_struct_helper(struct_for_type(f->type), "read"), dst, src);
+        else
+            emit_input_value(out, f->type, dst, src, NULL);
+    }
+    fputs("    return 1;\n}\n", out);
+
+    fprintf(out, "static int %s(const %s *src, %s *dst, unsigned char *base, size_t limit, size_t *used) {\n"
+                 "    if (base) *dst = (%s){0};\n",
+            library_struct_helper(s, "pack"), internal, view, view);
+    for (Binding *f = s->fields; f; f = f->next) {
+        const char *src = emit_c_format("src->%s", emit_c_field_name(f));
+        const char *dst = emit_c_format("dst->%s", f->name);
+        if (f->type == EMBEDDED)
+            fprintf(out, "    if (%s) {\n"
+                         "        if (base) %s.present = 1;\n"
+                         "        if (!%s_0_pack(%s, base, limit, used, base ? &%s.data : NULL,\n"
+                         "                       base ? &%s.length : NULL)) return 0;\n"
+                         "    }\n", src, dst, managed_field_prefix(s, f), src, dst, dst);
+        else
+            emit_packed_value(out, f->type, src, dst);
+    }
+    fputs("    return 1;\n}\n", out);
+}
+
+static void emit_managed_views(FILE *out, int header) {
+    int max_depth = 0;
+    for (StructType *s = struct_layouts; s; s = s->layout_next)
+        if (s->managed && s->library_depth > max_depth)
+            max_depth = s->library_depth;
+    for (int depth = 1; depth <= max_depth; ++depth)
+    for (StructType *s = struct_layouts; s; s = s->layout_next) {
+        if (!s->managed || s->library_depth != depth || !library_struct_is_public(s))
+            continue;
+        const char *view = header ? library_struct_type(s) : library_image_struct_type(s);
+        for (Binding *f = s->fields; f; f = f->next)
+            if (f->type == EMBEDDED) {
+                const char *prefix = managed_field_prefix(s, f);
+                emit_collection_level(out, NULL, 0, 0, f->list_type, header, prefix, 1, 0);
+                fprintf(out, "typedef struct %s_field { const %s *data; size_t length; %s present; } %s_field;\n",
+                        prefix, input_item_type(f->list_type, emit_c_format("%s_0", prefix), header),
+                        library_scalar_type(BOOL, header), prefix);
+            }
+        fprintf(out, "typedef struct %s {\n", view);
+        for (Binding *f = s->fields; f; f = f->next)
+            fprintf(out, "    %s %s;\n", f->type == EMBEDDED ?
+                    emit_c_format("%s_field", managed_field_prefix(s, f)) :
+                    library_struct_field_type(f, header), f->name);
+        fprintf(out, "} %s;\n", view);
+        const char *legacy = library_legacy_struct_type(s);
+        if (legacy)
+            fprintf(out, "typedef %s %s;\n", view, legacy);
+        if (!header)
+            emit_managed_conversions(out, s, view);
+        if (!managed_result_exported(s))
+            continue;
+        const char *owned = managed_result_type(s);
+        const char *release = managed_release_name(s);
+        for (Function *f = functions; f; f = f->next)
+            if ((library_export(f) && equal(emit_c_format("%s%s", library_prefix(), f->name.text), release)) ||
+                (f->external && (equal(f->name.text, release) || equal(f->name.text, owned)))) {
+                locate(f->name);
+                fail("function declaration conflicts with a managed struct result or release");
+            }
+        fprintf(out, "typedef struct %s { const %s *data; uint64_t _token; } %s;\n", owned, view, owned);
+        if (header)
+            fprintf(out, "vo4_status %s(vo4_context *context, %s *result);\n", release, owned);
+    }
+}
+
+static void emit_copyback_preflight(FILE *out, Function *function) {
+    fputs("    VoCopyPlan *plan = &call_state->plan;\n", out);
+    if (function->type != VOID)
+        fputs("    status = vo_copy_range(plan, result, sizeof(*result));\n", out);
+    unsigned index = 0;
+    for (Binding *p = function->parameters; p; p = p->next, ++index) {
+        if (library_collection_copyback(p))
+            fprintf(out, "    if (!status) status = %s_ranges(plan, argument_%u, argument_%u_length);\n",
+                    input_name(function, index, 0), index, index);
+        else if (library_array_copyback(p))
+            fprintf(out, "    if (!status) status = vo_copy_range(plan, argument_%u, argument_%u_length * sizeof(*argument_%u));\n",
+                    index, index, index);
+        else if (library_array_output(p) || library_buffer_parameter(p))
+            fprintf(out, "    if (!status) status = vo_copy_range(plan, argument_%u_result, sizeof(*argument_%u_result));\n",
+                    index, index);
+        else if (p->library_struct_pointer == 2)
+            fprintf(out, "    if (!status) status = vo_copy_range(plan, argument_%u, sizeof(*argument_%u));\n",
+                    index, index);
+    }
+    fputs("    if (!status) status = vo_copy_validate(plan);\n"
+          "    if (status) goto input_rejected;\n", out);
 }
 
 static void emit_library_exports(FILE *output, FILE *header) {
@@ -785,6 +1236,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         prefix, library_abi_version(),
                         prefix, prefix, prefix, prefix, prefix, prefix);
         emit_library_struct_declarations(header, 1);
+        emit_managed_views(header, 1);
         emit_library_array_types(header, 1);
         emit_collection_inputs(header, 1);
         for (Function *function = functions; function; function = function->next)
@@ -806,7 +1258,8 @@ static void emit_library_exports(FILE *output, FILE *header) {
                             library_array_type_name_for(parameter, 1), index);
                 else if (library_array_parameter(parameter)) {
                     if (library_collection_input(parameter))
-                        fprintf(header, ", const %s *argument_%u, size_t argument_%u_length",
+                        fprintf(header, ", %s%s *argument_%u, size_t argument_%u_length",
+                                library_array_copyback(parameter) ? "" : "const ",
                                 input_item_type(parameter->list_type, input_name(function, index, 0), 1), index, index);
                     else if (library_nested_array(parameter))
                         fprintf(header, ", const %s *argument_%u, size_t argument_%u_length",
@@ -834,6 +1287,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
             {
                 StructType *structure = struct_for_type(function->type);
                 fprintf(header, ", %s *result", function->type == TEXT ? "vo4_buffer" :
+                        structure && structure->managed ? managed_result_type(structure) :
                         structure ? library_struct_type(structure) : library_scalar_type(function->type, 1));
             }
             fputs(");\n", header);
@@ -891,6 +1345,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "    }\n"
               "    *result = copy; return VO4_LIBRARY_OK;\n"
               "}\n", output);
+    emit_managed_views(output, 0);
     emit_library_array_types(output, 0);
     emit_collection_inputs(output, 0);
     if (library_has_nested_array())
@@ -953,6 +1408,16 @@ static void emit_library_exports(FILE *output, FILE *header) {
           "    vo_library_unlock(context);\n"
           "    return VO4_LIBRARY_OK;\n"
           "}\n", output);
+    for (StructType *s = struct_layouts; s; s = s->layout_next)
+        if (s->managed && managed_result_exported(s))
+            fprintf(output,
+                    "VO4_LIBRARY_EXPORT int32_t %s(VoLibraryContext *context, %s *result) {\n"
+                    "    if (!result) return VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                    "    int status = vo_library_array_release_item(context, (void *)result->data,\n"
+                    "        1, sizeof(*result->data), result->_token, %d);\n"
+                    "    if (status == VO4_LIBRARY_OK) *result = (%s){0};\n"
+                    "    return status;\n}\n",
+                    managed_release_name(s), managed_result_type(s), 0x10000000 + s->type, managed_result_type(s));
     for (Function *function = functions; function; function = function->next)
         if (library_export(function))
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
@@ -981,6 +1446,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
     for (Function *function = functions; function; function = function->next) {
         if (!library_export(function))
             continue;
+        StructType *managed = emit_c_managed_struct(function->type) ? struct_for_type(function->type) : NULL;
         fprintf(output, "VO4_LIBRARY_EXPORT int32_t %s%s(VoLibraryContext *context",
                 prefix, function->name.text);
         unsigned index = 0;
@@ -990,7 +1456,8 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         library_array_type_name_for(parameter, 0), index);
             else if (library_array_parameter(parameter)) {
                 if (library_collection_input(parameter))
-                    fprintf(output, ", const %s *argument_%u, size_t argument_%u_length",
+                    fprintf(output, ", %s%s *argument_%u, size_t argument_%u_length",
+                            library_array_copyback(parameter) ? "" : "const ",
                             input_item_type(parameter->list_type, input_name(function, index, 0), 0), index, index);
                 else if (library_nested_array(parameter))
                     fprintf(output, ", const %s *argument_%u, size_t argument_%u_length",
@@ -1018,15 +1485,25 @@ static void emit_library_exports(FILE *output, FILE *header) {
         {
             StructType *structure = struct_for_type(function->type);
             fprintf(output, ", %s *result", function->type == TEXT ? "VoLibraryBuffer" :
+                    managed ? managed_result_type(managed) :
                     structure ? library_image_struct_type(structure) : library_scalar_type(function->type, 0));
         }
         fputs(") {\n", output);
         if (function->type != VOID)
             fputs("    if (!result) return VO4_LIBRARY_INVALID_ARGUMENT;\n", output);
+        if (managed)
+            fputs("    if (result->data || result->_token) return VO4_LIBRARY_INVALID_ARGUMENT;\n", output);
         const char *state_type = emit_c_format("VoLibraryState_%s",
                                                emit_c_function_name(function));
         fprintf(output, "    typedef struct %s {\n", state_type);
         int state_fields = 0;
+        int copy_plan = library_has_copyback_plan(function);
+        if (copy_plan)
+            fputs("        VoCopyPlan plan;\n", output);
+        if (managed) {
+            fputs("        VoLibraryArray *managed_result;\n", output);
+            state_fields++;
+        }
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
             if (library_buffer_parameter(parameter) || parameter->type == TEXT) {
@@ -1114,7 +1591,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         library_output_overlap_check(output,
                                 emit_c_format("argument_%u_result", index),
                                 emit_c_format("argument_%u_result", other_index));
-                    else if (library_array_copyback(other))
+                    else if (!copy_plan && library_array_copyback(other))
                         fprintf(output, "    if (%s(argument_%u_result, sizeof(*argument_%u_result),\n"
                                         "                               argument_%u, argument_%u_length * sizeof(*argument_%u)))\n"
                                         "        return VO4_LIBRARY_INVALID_ARGUMENT;\n",
@@ -1221,7 +1698,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         index, index, index, index);
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
-            if (!library_array_copyback(parameter))
+            if (copy_plan || !library_array_copyback(parameter))
                 continue;
             const char *overlap = library_ranges_overlap_name();
             if (function->type != VOID)
@@ -1257,9 +1734,10 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "        vo_library_context_leave(context);\n"
               "        return VO4_LIBRARY_FAILED;\n"
               "    }\n"
-              "    context->error = (VoLibraryError){0};\n"
-              "    volatile int status = VO4_LIBRARY_OK;\n"
-              "    jmp_buf fatal_boundary;\n"
+              "    volatile int status = VO4_LIBRARY_OK;\n", output);
+        if (copy_plan)
+            emit_copyback_preflight(output, function);
+        fputs("    jmp_buf fatal_boundary;\n"
               "    context->runtime.fatal_boundary = &fatal_boundary;\n"
               "    if (setjmp(fatal_boundary)) {\n"
               "        status = VO4_LIBRARY_FATAL;\n"
@@ -1283,7 +1761,21 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 fprintf(output, "            vo_track_text(&call_state->owner_%u, &call_state->text_%u);\n"
                                 "            vo_string_append(&call_state->text_%u, (VoString){(const char *)argument_%u, argument_%u_length, 0});\n",
                         index, index, index, index, index);
-            else if (library_array_output(parameter)) {
+            else if (library_collection_output(parameter)) {
+                int tag = parameter->list_type;
+                if (library_general_list(tag))
+                    fprintf(output, "            vo_list_new_stored(&call_state->array_owner_%u, %s);\n",
+                            index, emit_c_lowering_list_storage_arguments(tag));
+                else if (tag < 0)
+                    fprintf(output, "            vo_map_new_owner(&call_state->array_owner_%u, &vo_map_type_%d);\n",
+                            index, -tag);
+                else
+                    fprintf(output, "            vo_list_new_owner(&call_state->array_owner_%u, &%s_type);\n",
+                            index, emit_c_child_symbol(NULL, tag));
+                fprintf(output, "            vo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
+                                "            call_state->array_handle_%u = vo_weak_from_owner(call_state->array_owner_%u.object);\n",
+                        index, index, index, index);
+            } else if (library_array_output(parameter)) {
                 Type element = library_array_element(parameter);
                 if (library_nested_array(parameter))
                     fprintf(output,
@@ -1368,12 +1860,26 @@ static void emit_library_exports(FILE *output, FILE *header) {
         index = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
             StructType *structure = struct_for_type(parameter->type);
-            if (structure)
+            if (structure && structure->managed)
+                fprintf(output, "            %s converted_%u = {0}; VoOwner guard_%u;\n"
+                                "            vo_track_value(&guard_%u, &converted_%u, %s, NULL);\n"
+                                "            if (!%s(&converted_%u, %sargument_%u)) {\n"
+                                "                vo_exception_frame_pop(&exception);\n"
+                                "                vo_cleanup_to(NULL);\n"
+                                "                status = VO4_LIBRARY_INVALID_ARGUMENT;\n"
+                                "                goto input_rejected;\n"
+                                "            }\n",
+                        emit_c_type(parameter->type), index, index, index, index,
+                        emit_c_struct_helper(parameter->type, "vo_struct_drop_"),
+                        library_struct_helper(structure, "read"), index,
+                        parameter->library_struct_pointer ? "*" : "", index);
+            else if (structure)
                 fprintf(output, "            %s converted_%u = %s(%sargument_%u);\n",
                         emit_c_type(parameter->type),
                         index, library_struct_helper(structure, "to_internal"),
                         parameter->library_struct_pointer ? "*" : "", index);
         }
+        fputs("            context->error = (VoLibraryError){0};\n", output);
         if (function->type != VOID)
             fprintf(output, "            %s value = ", emit_c_type(function->type));
         else
@@ -1395,7 +1901,29 @@ static void emit_library_exports(FILE *output, FILE *header) {
             if (parameter->library_struct_pointer == 2)
                 fprintf(output, ", &converted_%u", index);
         fputs(");\n            vo_exception_frame_pop(&exception);\n", output);
+        if (managed)
+            fprintf(output, "            VoOwner result_guard;\n"
+                            "            vo_track_value(&result_guard, &value, %s, NULL);\n",
+                    emit_c_struct_helper(managed->type, "vo_struct_drop_"));
         fputs("            if (status == VO4_LIBRARY_OK) {\n", output);
+        if (managed) {
+            const char *pack = library_struct_helper(managed, "pack");
+            fprintf(output,
+                    "            size_t total = sizeof(*result->data), used = total;\n"
+                    "            VoLibraryArray *entry = calloc(1, sizeof(*entry));\n"
+                    "            call_state->managed_result = entry;\n"
+                    "            if (!entry || !%s(&value, NULL, NULL, SIZE_MAX, &total))\n"
+                    "                status = VO4_LIBRARY_FAILED;\n"
+                    "            else {\n"
+                    "                entry->data = calloc(1, total);\n"
+                    "                entry->length = 1;\n"
+                    "                entry->element_size = sizeof(*result->data);\n"
+                    "                entry->element_type = %d;\n"
+                    "                if (!entry->data || !%s(&value, entry->data, entry->data, total, &used) || used != total)\n"
+                    "                    status = VO4_LIBRARY_FAILED;\n"
+                    "                else status = vo_library_array_next_token(&entry->token);\n"
+                    "            }\n", pack, 0x10000000 + managed->type, pack);
+        }
         if (function->type == TEXT)
             fputs("                status = vo_library_buffer_copy(&call_state->staged_text_result, value.bytes, value.length);\n"
                   "                vo_string_release(&value);\n", output);
@@ -1409,6 +1937,13 @@ static void emit_library_exports(FILE *output, FILE *header) {
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
             if (!library_array_copyback(parameter))
                 continue;
+            if (library_collection_copyback(parameter)) {
+                fprintf(output, "                if (!status && argument_%u && !%s_stage(plan,\n"
+                                "                    call_state->array_owner_%u.object, argument_%u, argument_%u_length))\n"
+                                "                    status = VO4_LIBRARY_FAILED;\n",
+                        index, input_name(function, index, 0), index, index, index);
+                continue;
+            }
             Type element = library_array_element(parameter);
             StructType *structure = struct_for_type(element);
             fprintf(output, "                if (argument_%u &&\n"
@@ -1431,7 +1966,10 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 fprintf(output, "                        %s public_value_%u = *(const %s *)vo_list_stored_at(call_state->array_list_%u, item_%u);\n",
                         library_array_element_c_type(element, 0), index,
                         emit_c_type(element), index, index);
-            if (element == CHAR4)
+            if (structure)
+                fprintf(output, "                        if (!%s(public_value_%u)) status = VO4_LIBRARY_FAILED;\n",
+                        library_struct_helper(structure, "valid"), index);
+            else if (element == CHAR4)
                 fprintf(output, "                        if (!vo_char4_valid(public_value_%u)) status = VO4_LIBRARY_FAILED;\n",
                         index);
             fprintf(output, "                        if (status == VO4_LIBRARY_OK)\n"
@@ -1444,6 +1982,32 @@ static void emit_library_exports(FILE *output, FILE *header) {
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
             if (!library_array_output(parameter))
                 continue;
+            if (library_collection_output(parameter)) {
+                const char *prefix = output_prefix_for(parameter);
+                fprintf(output,
+                        "                if (status == VO4_LIBRARY_OK) {\n"
+                        "                    VoObject *root = call_state->array_owner_%u.object;\n"
+                        "                    size_t total = 0, used = 0;\n"
+                        "                    VoLibraryArray *entry = calloc(1, sizeof(*entry));\n"
+                        "                    call_state->array_result_entry_%u = entry;\n"
+                        "                    if (!entry || !%s_0_pack(root, NULL, SIZE_MAX, &total, NULL, NULL))\n"
+                        "                        status = VO4_LIBRARY_FAILED;\n"
+                        "                    else {\n"
+                        "                        entry->data = total ? malloc(total) : NULL;\n"
+                        "                        call_state->array_result_data_%u = entry->data;\n"
+                        "                        entry->length = ((%s *)root)->count;\n"
+                        "                        entry->element_size = sizeof(*argument_%u_result->data);\n"
+                        "                        entry->element_type = %d;\n"
+                        "                        if ((total && !entry->data) ||\n"
+                        "                            !%s_0_pack(root, entry->data, total, &used, NULL, NULL) || used != total)\n"
+                        "                            status = VO4_LIBRARY_FAILED;\n"
+                        "                        else status = vo_library_array_next_token(&entry->token);\n"
+                        "                    }\n"
+                        "                }\n",
+                        index, index, prefix, index, parameter->list_type < 0 ? "VoValueMap" : "VoEmbeddedList",
+                        index, library_array_registry_type(parameter), prefix);
+                continue;
+            }
             Type element = library_array_element(parameter);
             StructType *structure = struct_for_type(element);
             const char *public_type = library_array_element_c_type(element, 0);
@@ -1543,7 +2107,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
         if (function->type == CHAR4)
             fputs("            if (status == VO4_LIBRARY_OK && !vo_char4_valid(value))\n"
                   "                status = VO4_LIBRARY_FAILED;\n", output);
-        else if (struct_for_type(function->type)) {
+        else if (!managed && struct_for_type(function->type)) {
             StructType *structure = struct_for_type(function->type);
             fprintf(output, "            %s staged_struct_result = %s(value);\n"
                             "            if (status == VO4_LIBRARY_OK && !%s(staged_struct_result))\n"
@@ -1567,6 +2131,11 @@ static void emit_library_exports(FILE *output, FILE *header) {
         if (function->type == TEXT)
             fputs("                *result = call_state->staged_text_result;\n"
                   "                call_state->staged_text_result = (VoLibraryBuffer){0};\n", output);
+        else if (managed)
+            fprintf(output, "                entry->next = context->arrays;\n"
+                            "                context->arrays = entry;\n"
+                            "                *result = (%s){entry->data, entry->token};\n"
+                            "                call_state->managed_result = NULL;\n", managed_result_type(managed));
         else if (struct_for_type(function->type))
             fputs("                *result = staged_struct_result;\n", output);
         else if (function->type != VOID)
@@ -1579,7 +2148,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         index, index, index);
             else if (parameter->library_struct_pointer == 2)
                 fprintf(output, "                *argument_%u = staged_struct_%u;\n", index, index);
-            else if (library_array_copyback(parameter))
+            else if (library_array_copyback(parameter) && !library_collection_copyback(parameter))
                 fprintf(output, "                if (argument_%u_length)\n"
                                 "                    memcpy(argument_%u, call_state->array_copy_%u,\n"
                                 "                           argument_%u_length * sizeof(*argument_%u));\n",
@@ -1608,7 +2177,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
         fputs("        }\n"
               "    }\n", output);
         for (Binding *p = function->parameters; p; p = p->next)
-            if (library_collection_input(p)) {
+            if (library_collection_input(p) || emit_c_managed_struct(p->type)) {
                 fputs("input_rejected: ;\n", output);
                 break;
             }
@@ -1624,6 +2193,13 @@ static void emit_library_exports(FILE *output, FILE *header) {
         }
         if (function->type == TEXT)
             fputs("    free(call_state->staged_text_result.data);\n", output);
+        if (copy_plan)
+            fputs("    vo_copy_finish(plan, status == VO4_LIBRARY_OK);\n", output);
+        if (managed)
+            fputs("    if (call_state->managed_result) {\n"
+                  "        free(call_state->managed_result->data);\n"
+                  "        free(call_state->managed_result);\n"
+                  "    }\n", output);
         fputs("    if (vo_owners || vo_exception_frames || vo_pending_exception ||\n"
               "        vo_catch_context || vo_pending_expirations) abort();\n"
               "    context->runtime.fatal_boundary = NULL;\n"
@@ -1633,6 +2209,39 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "}\n", output);
     }
     fputs("#endif\n", output);
+}
+
+static void emit_native_string_arrays(FILE *out, int vectors, int depth) {
+    if (vectors)
+        fputs("static void *vo_native_cstring_vector(VoEmbeddedList *list) {\n"
+              "    if (list->count >= SIZE_MAX / sizeof(const char *)) vo_string_failure();\n"
+              "    size_t total = (list->count + 1) * sizeof(const char *);\n"
+              "    for (size_t i = 0; i < list->count; ++i) {\n"
+              "        VoString s = *(VoString *)vo_list_stored_at(list, i);\n"
+              "        if (s.length >= SIZE_MAX - total) vo_string_failure();\n"
+              "        if (s.length && memchr(s.bytes, 0, s.length)) {\n"
+              "            fputs(\"VO4 C string contains NUL\\n\", stderr); vo_cleanup_and_exit();\n"
+              "        }\n"
+              "        total += s.length + 1;\n"
+              "    }\n"
+              "    const char **items = malloc(total);\n"
+              "    if (!items) vo_string_failure();\n"
+              "    char *bytes = (char *)(items + list->count + 1);\n"
+              "    for (size_t i = 0; i < list->count; ++i) {\n"
+              "        VoString s = *(VoString *)vo_list_stored_at(list, i);\n"
+              "        items[i] = bytes;\n"
+              "        if (s.length) memcpy(bytes, s.bytes, s.length);\n"
+              "        bytes[s.length] = 0; bytes += s.length + 1;\n"
+              "    }\n"
+              "    items[list->count] = NULL;\n"
+              "    return items;\n"
+              "}\n", out);
+    for (int d = 1; d <= depth; ++d) {
+        emit_pack_level(out, d == 1 ? value_list_type(TEXT) : LIST_EMBED,
+                        emit_c_format("vo_native_utf8_%d", d),
+                        emit_c_format("struct vo4_utf8_view_%d", d),
+                        d > 1 ? emit_c_format("vo_native_utf8_%d", d - 1) : NULL);
+    }
 }
 
 void emit_program(FILE *destination, FILE *external_declarations, FILE *external_symbols, FILE *library_header) {
@@ -1648,7 +2257,21 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     bodies = open_function_output();
     ctx->output = bodies;
     emit_c_lower_program_functions(ctx);
-    int has_native_structs = 0;
+    int string_depth = 0, string_vectors = 0;
+    for (Function *function = functions; function; function = function->next)
+        if (function->external)
+            for (Binding *p = function->parameters; p; p = p->next) {
+                if (p->native_string_depth > string_depth)
+                    string_depth = p->native_string_depth;
+                if (p->native_string_depth < 0)
+                    string_vectors = 1;
+            }
+    int has_native_structs = string_depth != 0;
+    if (string_depth && external_declarations) {
+        fputs("#define VO4_NEEDS_NATIVE_STRUCT_HEADERS 1\n", external_declarations);
+        for (int d = 1; d <= string_depth; ++d)
+            fprintf(external_declarations, "struct vo4_utf8_view_%d;\n", d);
+    }
     for (StructType *structure = structs; structure; structure = structure->next)
         if (structure->native_struct) {
             if (!external_declarations)
@@ -1680,6 +2303,19 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         emit_native_transfer_literal_checks(external_declarations, 1);
     if (has_native_structs) {
         fputs("#ifdef VO4_NATIVE_STRUCT_CHECKS\n", external_declarations);
+        for (int d = 1; d <= string_depth; ++d) {
+            const char *tag = emit_c_format("vo4_utf8_view_%d", d);
+            const char *element = d == 1 ? "unsigned char" : emit_c_format("struct vo4_utf8_view_%d", d - 1);
+            fprintf(external_declarations,
+                    "struct __vo4_shadow_%s { const %s *data; size_t length; };\n"
+                    "typedef char __vo4_check_%s[(sizeof(struct %s) == sizeof(struct __vo4_shadow_%s) &&\n"
+                    "    _Alignof(struct %s) == _Alignof(struct __vo4_shadow_%s) &&\n"
+                    "    offsetof(struct %s, data) == 0 &&\n"
+                    "    offsetof(struct %s, length) == offsetof(struct __vo4_shadow_%s, length) &&\n"
+                    "    __builtin_types_compatible_p(__typeof__(&((struct %s *)0)->data), const %s **) &&\n"
+                    "    __builtin_types_compatible_p(__typeof__(&((struct %s *)0)->length), size_t *)) ? 1 : -1];\n",
+                    tag, element, tag, tag, tag, tag, tag, tag, tag, tag, tag, element, tag);
+        }
         for (StructType *structure = structs; structure; structure = structure->next) {
             if (!structure->native_struct || structure->native_opaque)
                 continue;
@@ -1747,6 +2383,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (has_native_structs)
         fputs("/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
               "#error C struct headers must be supplied by the Vo4 driver\n#endif\n", ctx->output);
+    emit_native_string_arrays(ctx->output, string_vectors, string_depth);
     for (StructType *structure = struct_layouts; structure; structure = structure->layout_next) {
         emit_c_struct(ctx->output, structure);
         if (structure->exception_type)

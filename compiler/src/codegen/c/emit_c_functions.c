@@ -185,12 +185,6 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     else
         emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
-    if (exception_frame) {
-        emit_exception_frame_type(ctx->output, function, exception_state_type);
-        fprintf(ctx->output, "    %s *vo_exception_state = calloc(1, sizeof(*vo_exception_state));\n"
-                        "    if (!vo_exception_state) vo_cleanup_and_exit();\n",
-                exception_state_type);
-    }
     /* The mutable value must live in the caller, not in an automatic object
        of the function containing the try/setjmp.  Even nested catches may
        observe writes made before longjmp.  Parameters cannot be shadowed by
@@ -214,6 +208,12 @@ static void lower_function(EmitCContext *ctx, Function *function) {
               "    }\n", ctx->output);
     }
     if (exception_frame) {
+        emit_exception_frame_type(ctx->output, function, exception_state_type);
+        fprintf(ctx->output, "    %s *vo_exception_state = calloc(1, sizeof(*vo_exception_state));\n"
+                             "    if (!vo_exception_state) {\n"
+                             "        fputs(\"VO4 exception storage failed\\n\", stderr);\n"
+                             "        vo_cleanup_and_exit();\n"
+                             "    }\n", exception_state_type);
         fputs("    VoOwner *vo_function_scope = vo_owners;\n"
               "    vo_exception_state->cleanup_owner = (VoOwner){.previous = vo_owners,\n"
               "        .value_slot = &vo_exception_state, .drop_value = vo_heap_frame_drop};\n"

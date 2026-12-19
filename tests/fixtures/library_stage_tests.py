@@ -88,10 +88,18 @@ def main():
                          rf"{variable}.v_inner.v_ch = UINT32_C(0x110000);\n", text)
             if count != 1:
                 raise RuntimeError(f"Unexpected nested output staging site: {variable} ({count})")
+        pattern = (r"(VO4_LIBRARY_EXPORT int32_t vo4_p5_stage_update_outer_array\("
+                   r".*?\bpublic_value_0 = [^\n]+;\n)")
+        text, count = re.subn(
+            pattern, r"\1                        if (inject_kind == 3) "
+                     r"public_value_0.v_inner.v_ch = UINT32_C(0x110000);\n",
+            text, flags=re.DOTALL)
+        if count != 1:
+            raise RuntimeError(f"Unexpected struct array staging site: {count}")
         generated.write_text(text, encoding="utf-8")
         probe = root / ("probe" + suffix)
         build(probe, [FIXTURES / "library_stage_probe.c"], [root])
-        for fail_at in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10):
+        for fail_at in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
             run([probe, fail_at])
         print("PASS library arrays and combined outputs: allocation failure cleanup")
         # Compile and execute the generated image itself at O2, not merely the
