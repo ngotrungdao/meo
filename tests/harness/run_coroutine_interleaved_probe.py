@@ -20,13 +20,15 @@ else:
 FIXTURES = ROOT / "tests" / "fixtures"
 SOURCE = FIXTURES / "coroutine_interleaved_probe.c"
 EXPECTED = [
-    "0", "true", "1", "true", "100", "task finally", "true",
-    "101", "task finally", "true",
+    "0", "true", "inner finally", "1", "true", "inner finally",
+    "100", "task finally", "true", "200", "subsequent finally",
+    "101", "task finally", "true", "201", "subsequent finally",
     "PASS interleaved owners, exception frames, catch contexts and allocation ledger",
 ]
 CLEANUP_FIRST = [
-    "0", "true", "100", "task finally", "true", "1", "true",
-    "101", "task finally", "true",
+    "0", "true", "inner finally", "100", "task finally", "true",
+    "200", "subsequent finally", "1", "true", "inner finally",
+    "101", "task finally", "true", "201", "subsequent finally",
     "PASS interleaved owners, exception frames, catch contexts and allocation ledger",
 ]
 PROPAGATION = [
@@ -147,7 +149,21 @@ def main():
             print("PASS " + label, flush=True)
 
         if args.generated_tasks or args.auto_tasks:
+            def fatal_common_evidence(result):
+                armed = re.search(r"generated fatal armed: task=1 next=(\d+) peer=0 yields=2 caught=1", result.stderr)
+                hit = re.search(r"generated fatal injection hit: task=1 attempt=(\d+) malloc-record-size=[1-9][0-9]*", result.stderr)
+                return (result.returncode == 1 and not result.stdout and
+                        "VO4 exception storage failed" in result.stderr and
+                        re.search(r"suspended allocations at exit: [1-9][0-9]*\b", result.stderr) and
+                        "suspended task 0 at exit: yields=2 completed=0 caught=1" in result.stderr and
+                        armed and hit and armed.group(1) == hit.group(1))
+
+            def fatal_evidence(result):
+                peer = re.search(r"suspended task 0 origin allocations at exit: ([0-9]+)\b", result.stderr)
+                return fatal_common_evidence(result) and peer and int(peer.group(1)) > 0
+
             def exercise_generated(label):
+                warnings = set()
                 for part in ((None, "1", "2", "3", "4", "5", "6") if args.auto_tasks else (None, "1", "2")):
                     for secondary in ((0, 1) if args.auto_tasks else (0,)):
                         case_env = dict(env)
@@ -164,19 +180,30 @@ def main():
                                     ("ERROR: AddressSanitizer", "LeakSanitizer", "runtime error:"))):
                             raise RuntimeError(f"{label} failure={part} secondary={secondary} "
                                                f"failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+                        warnings.update(line for line in result.stderr.splitlines()
+                                        if "WARNING: ASan" in line)
                 print(f"PASS generated coordinated tasks {label}", flush=True)
+                for warning in sorted(warnings):
+                    print(warning, flush=True)
 
             for optimization in ("-O0", "-O2"):
                 build([optimization, "-DVO4_RUNTIME_VALIDATE"])
                 exercise_generated(optimization)
                 actual_env = dict(env, VO_GENERATED_TASK_ACTUAL_FATAL="1")
                 result = run([exe], actual_env)
-                if (result.returncode != 1 or result.stdout or
-                        "VO4 exception storage failed" not in result.stderr or
-                        not re.search(r"suspended allocations at exit: [1-9][0-9]*\b", result.stderr)):
+                if not fatal_evidence(result):
                     raise RuntimeError(f"generated fatal diagnostic {optimization} failed "
                                        f"({result.returncode}):\n{result.stdout}\n{result.stderr}")
-                print(f"PASS generated suspended-task fatal diagnostic {optimization} (known gap)", flush=True)
+                peer = re.search(r"suspended task 0 origin allocations at exit: (\d+)", result.stderr)
+                print(f"PASS generated suspended-task fatal diagnostic {optimization} "
+                      f"(task 0 origin live={peer.group(1)}; known gap)", flush=True)
+            build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_BREAK_GENERATED_ORIGIN"])
+            result = run([exe], dict(env, VO_GENERATED_TASK_ACTUAL_FATAL="1"), disable_core=True)
+            if (not fatal_common_evidence(result) or fatal_evidence(result) or
+                    "suspended task 0 origin allocations at exit: 0" not in result.stderr):
+                raise RuntimeError(f"generated origin negative control failed ({result.returncode}):\n"
+                                   f"{result.stdout}\n{result.stderr}")
+            print("PASS generated origin negative control (positive global, zero peer rejected)", flush=True)
             controls = [
                     ("PARTIAL", "generated task cleanup incomplete: live=1"),
                     ("FINALLY", "generated task finalizer, catch or status mismatch")]

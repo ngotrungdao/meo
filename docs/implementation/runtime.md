@@ -20,6 +20,37 @@ implementation behavior must be checked against the runtime and tests.
   context pointer when destroying it; a busy result alone cannot make a
   destruction race or a stale pointer safe.
 
+### Experimental coroutine-state groundwork
+
+The generated runtime contains opt-in internal coroutine-state bookkeeping
+under `VO4_INTERNAL_COROUTINE_STATE`; normal builds do not enable it. It saves
+and restores owner and exception pointers, tracks lifecycle transitions, and
+registers suspended owners with the debug validator. Parking is rejected
+while weak invalidation or pending expiration work is active. The caller must
+serialize the isolate, retain the stack and state, switch immediately after
+parking, and finish only after switching off the completed stack. The helper
+does not independently verify the stack switch.
+
+Each stack enters `vo_co_run` once. Cancellation can be requested for a
+ready or suspended stack. Entry and the checkpoint immediately after a switch
+back to that stack deliver the request before normal work. Control unwinds
+use the existing frame chain without allocating an exception record. Typed
+and catch-all handlers require a record; generated `finally` blocks still run.
+An ordinary exception escaping a cleanup block is reported and dropped.
+A fatal failure supersedes cancellation or a saved exception. Parking during
+control unwind is rejected.
+
+With this boundary active, a runtime fatal latches the isolate failure.
+The caller must drain `vo_co_fatal_peer()` on each peer's own stack, finish
+off-stack and retire every registered state before `vo_co_shutdown()` can
+release statics. No forced interruption or stack disposal occurs during a
+blocked native call. The [generated-stack probe](../../tests/harness/run_coroutine_state_probe.py)
+supplies the switch backend and test scheduler. This is not arbitrary
+preemption, production task scheduling or recovery from runtime corruption.
+Without the boundary the old fatal exit path still applies. The experiment
+rejects library-runtime builds; this is not a permanent library restriction.
+See [platform evidence](platform-support.md#step-2-coroutine-state-groundwork).
+
 ### Reentrant cleanup during weak invalidation
 
 When a weak map entry expires, dropping its value can request destruction

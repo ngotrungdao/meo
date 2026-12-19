@@ -93,6 +93,24 @@ Apple Silicon macOS passed at `-O0` and `-O2`; Linux and macOS also passed
 the ASan/UBSan lane. LSan was disabled on macOS, and Linux ASan warned that
 `ucontext` support is incomplete.
 
+The generated [interleaved fixture](../../tests/fixtures/coroutine_interleaved.vo4)
+also suspends inside nested `try` scopes, resumes on the same OS thread, then
+throws through a helper. It checks the inner `finally`, the matching catch
+value, a second suspension while in that catch, the outer `finally`, weak
+expiration after owner cleanup, and a subsequent independent throw. The
+pointer-tracking allocator rejects unknown or duplicate frees and verifies no
+tracked allocations remain. Windows x64, WSL Linux x86-64 and Apple Silicon
+macOS passed the success and cleanup-order cases at `-O0` and `-O2` with
+runtime validation, and at `-O2` without it. Negative controls detected lost
+owner, exception-frame and catch-context state, skipped release and invalid
+suspended-root state. WSL and macOS also passed ASan/UBSan; Linux enabled
+LSan but ASan warned that `makecontext`/`swapcontext` support is incomplete,
+and macOS disabled leak detection. The Windows and Linux runs used freshly
+built compilers; macOS compiled C emitted by the Linux compiler, not a
+macOS-built Vo4 compiler. Fatal allocation failure and cross-thread migration
+were not tested by this fixture. The scheduler and stack-state swapping remain
+test-only, not production concurrency.
+
 The debug validator can now include a per-runtime registry of suspended owner
 stacks. The test-only scheduler registers each suspended stack and removes it
 before resumption; its validated runs passed on Windows, WSL Linux and macOS
@@ -100,7 +118,8 @@ at `-O0` and `-O2`, and with ASan/UBSan on Linux and macOS (LSan disabled on
 macOS). Separate negative controls detect a missing suspended stack, duplicate
 owner entries and strong owners across stacks or statics, a cyclic registry,
 and an incorrect weak count. The newly verified fixture's C was emitted by a
-Linux compiler and compiled on all three hosts.
+Linux compiler and compiled on all three hosts in those earlier validator
+runs.
 
 This debug registry is not a production scheduler: future task lifecycle
 management must register only suspended stacks, keep their entries and stack
@@ -336,11 +355,18 @@ macOS (with the sanitizer caveats above). Deliberate partial-record leaks and
 skipped finalizers were detected.
 
 A separate control fails the actual generated exception constructor while
-the other task is suspended in its catch. The current fatal-exit path still
-leaves tracked allocations from the suspended task at process exit on all
-three hosts. The checked-helper failures are simulated locally and do not
-change actual allocation-failure behavior; the scheduler and shared status
-are test-only. This is not a production cleanup fix.
+the other task is suspended in its catch. The ledger records which test task
+was executing when each allocation originated, and the control checks the
+peer is still suspended when the actual generated exception-record allocation
+fails and at exit. Windows, WSL Linux and Apple Silicon macOS each reported
+six live allocations originating in that peer at both `-O0` and `-O2`. A
+negative control hides the peer's allocation origins while leaving the global
+count positive; the attribution check rejects it. Origin is not a general
+proof of current ownership or reachability. The macOS run used C emitted by
+the Windows compiler. The actual-fatal control was not sanitized.
+The checked-helper failures are simulated locally and do not change actual
+allocation-failure behavior; the scheduler and shared status are test-only.
+This is not a production cleanup fix.
 
 An additional [fixture-specific source transformation](../../tests/harness/coroutine_auto_fixture.py)
 inserts explicit status checks into a small
@@ -467,6 +493,26 @@ this probe's synchronization. These checks do not establish safe task
 resumption, cross-thread runtime access, general allocation-free cleanup or
 native resource reclamation.
 
+#### Step 1 feasibility assessment
+
+- The same-thread exception and interleaving fixtures passed on Windows,
+  WSL and macOS, with WSL and macOS ASan/UBSan caveats described above.
+  Stack-switching and blocked-release probes, including their documented
+  controls, provide bounded platform and lifetime evidence.
+- Independent static reviews examined the platform and generated-exception
+  probes, suspended-root and blocked-release controls, and the subsequent
+  allocation-origin ledger change. The retirement wait and the observed
+  reclamation records are fixture-created, not production mechanisms.
+  Some diagnostic-based negative controls accept any nonzero exit after the
+  expected marker; they do not distinguish a later abnormal termination.
+  These reviews did not rerun historical platform tests or prove safety.
+- An initial scheduler still needs a supported stack/lifetime model,
+  coroutine-local runtime state and root registration, cancellation and
+  failure-path cleanup. The actual-fatal probe leaves peer-origin allocations
+  live; its cleanup gap belongs to step 2. Guard-page faults do not establish
+  overflow recovery. Worker migration is a separate design decision and is
+  not required to complete step 1.
+
 The earlier propagation paths are hand-written C, not compiler lowering or a
 full language implementation. The generated fixtures still use the existing
 `setjmp`/`longjmp` machinery; their status checks are either written in Vo4
@@ -478,10 +524,44 @@ production exception redesign or migration restriction is approved here.
 A [candidate coordinated-fatal design](../design/functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved)
 records the remaining production decisions.
 
+#### Step 2 coroutine-state groundwork
+
+The [coroutine-state probe](../../tests/harness/run_coroutine_state_probe.py)
+enables experimental runtime bookkeeping and runs two generated Vo4 stacks
+through a test-only scheduler on one thread. It checks lifecycle transitions,
+owner and exception-state isolation, suspended-root validation, ordinary
+finalizers, weak expiration and one release attempt per native handle,
+including an intentionally failing release status. Besides a synthetic
+pending-pointer check, the fixture cancels inside a generated `finally`
+while a thrown record is saved. The scheduler, not the helper, ensures
+completion is off-stack.
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS passed at `-O0` and
+`-O2` with validation and at `-O2` without it. WSL and macOS also passed the
+ASan/UBSan runs including cancellation and protected fatal cases; Linux ASan warned about incomplete `ucontext`
+support and macOS leak detection was disabled. The final macOS run used C
+emitted by a fresh Windows compiler, not a macOS-built Vo4 compiler. State
+swap, missed release and allocation-origin negative controls were detected.
+
+All three hosts passed 13 additional scenarios per build: cancellation
+before entry, in a nested try, in a catch and with a saved exception;
+secondary throws; allocation failure at entry, while throwing and during
+cleanup; a fatal overtaking cancellation; and persistent allocation denial.
+Protected fatal runs required failure status after both stacks retired,
+exact finalizer output, weak expiry, one release per opened handle and
+zero live tracked blocks. Cancellation alone allowed the peer to finish.
+
+A separate unsanitized control deliberately bypasses the boundary for the
+failing stack. It still exits with five live allocations originating in the
+suspended peer on each host. Origin is not proof of present ownership.
+The experiment rejects library-runtime builds and does not establish a
+production scheduler, off-stack enforcement or safe migration.
+
 Run the probe with a host Clang (the Windows command expects the existing
-Clang/MinGW bundle); on Linux, `--cc gcc` also works. The blocked-release
-probe's `--program` must be C freshly generated from its corresponding Vo4
-fixture and header:
+Clang/MinGW bundle); on Linux, `--cc gcc` also works. Use a freshly built
+Vo4 compiler for generated fixtures. The blocked-release and coroutine-state
+probes' `--program` inputs must be C freshly generated from their respective
+Vo4 fixtures and headers:
 
 ```powershell
 python -B tests\harness\run_coroutine_platform_probe.py --cc dist\llvm\bin\clang.exe
@@ -493,6 +573,7 @@ python -B tests\harness\run_coroutine_interleaved_probe.py --cc dist\llvm\bin\cl
 python -B tests\harness\run_coroutine_propagation_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
 python -B tests\harness\run_coroutine_generated_cleanup_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
 python -B tests\harness\run_coroutine_blocked_release_probe.py --cc dist\llvm\bin\clang.exe --program C:\path\to\fresh-generated.c
+python -B tests\harness\run_coroutine_state_probe.py --cc dist\llvm\bin\clang.exe --compiler dist\vo4c.exe
 ```
 
 ```sh
@@ -505,6 +586,7 @@ python3 -B tests/harness/run_coroutine_interleaved_probe.py --cc /usr/bin/clang 
 python3 -B tests/harness/run_coroutine_propagation_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
 python3 -B tests/harness/run_coroutine_generated_cleanup_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
 python3 -B tests/harness/run_coroutine_blocked_release_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers --thread-sanitizer
+python3 -B tests/harness/run_coroutine_state_probe.py --cc /usr/bin/clang --compiler /path/to/vo4c --sanitizers
 ```
 
 The sanitizer option enables LSan on Linux and disables it on macOS.

@@ -351,6 +351,52 @@ Continue to review the open object-identity collection details listed in §17. T
 
 Continue to validate each feature with focused tests before expanding the language. This snapshot should be revised as implementation and test coverage change.
 
+### Concurrency implementation order and step 1 checklist
+
+This is the working order. Step 2 work is authorized; later steps, public
+concurrency APIs and callbacks are not approved by that authorization:
+
+1. Platform feasibility probes: stack switching, migration, TLS, exceptions,
+   guard pages and sanitizer behavior.
+2. Coroutine-local runtime and cleanup: one isolate, multiple stacks,
+   cancellation and fault-injection tests.
+3. Tasks and scheduling: ownership, await, results, errors and cancellation.
+4. Isolates and worker pool: independent state, synchronized handoff and
+   shutdown.
+5. Channels: bounded snapshots, rendezvous and cancellation/commit races.
+6. Async I/O and callbacks: build on the established lifecycle and thread
+   model.
+
+Step 1 checklist:
+
+- [x] Run the latest same-thread exception probe on Windows, WSL Linux and
+  macOS, including sanitizers where supported.
+- [x] Review existing stack-switching results and portability limits.
+- [x] Review suspended-owner and blocked-native-call probes, including their
+  negative controls.
+- [x] Confirm and document the suspended-task fatal-cleanup gap; its fix
+  belongs to step 2.
+- [x] Independently review the combined probe changes and results without
+  treating passing tests as proof of production safety.
+- [x] Record what passed, what remains untested and the blockers for an
+  initial scheduler.
+
+[Feasibility evidence and limits](implementation/platform-support.md#coroutine-platform-feasibility)
+record the platform results and the scope of the independent control audit.
+The fatal-cleanup gap remains open; test-only root registration and
+reclamation records are not a production scheduler or cleanup protocol.
+Worker migration is a separate design decision: step 1 does not require
+proving it safe. Completion of this checklist does not establish that an
+initial scheduler is ready for production.
+
+Step 2 is complete for the internal single-isolate, same-thread scope.
+Two generated stacks exercise cooperative cancellation, coordinated fatal
+unwind and allocation fault injection on Windows, WSL Linux and Apple Silicon.
+The runtime is opt-in; the scheduler and switch backend remain test-only.
+The unprotected fatal control still retains peer-origin allocations.
+See the [runtime scope](implementation/runtime.md#experimental-coroutine-state-groundwork)
+and [test results](implementation/platform-support.md#step-2-coroutine-state-groundwork).
+
 ## 17. Open issues and approval gates
 
 - Validate the LLVM transition, C99 lowering, target ABI, native executable/shared-library generation, runtime atomics and platform support before changing the default backend.
@@ -360,7 +406,7 @@ Continue to validate each feature with focused tests before expanding the langua
 - Exact finally ordering, cancellation checkpoints/budgets, bare async behavior, task/isolate result API spelling, stack overflow recovery and platform ABI/TLS migration.
 - Initial [stack-switching probes](implementation/platform-support.md#coroutine-platform-feasibility) expose optimizer-sensitive thread-state hazards during migration; production stack switching and migration are not yet established.
 - Suspended-task owner and exception state need scheduler integration. The debug validator can census registered suspended owner stacks, but registration and lifetime management are exercised only by the interleaving probe.
-- Test-only alternate-stack probes expose incomplete fatal cleanup: actual allocation failure in one generated task leaves another suspended task's allocations unreleased at process exit. An opt-in coordinated-unwind model and fixture-specific automatic status transformation pass limited finalizer and resource tests, but production integration and arbitrary `finally` behavior remain open.
+- Test-only alternate-stack probes expose incomplete fatal cleanup: actual allocation failure in one generated task leaves allocations originating in another, suspended task live at process exit. Allocation origin alone is not proof of current ownership. An opt-in coordinated-unwind model and fixture-specific automatic status transformation pass limited finalizer and resource tests, but production integration and arbitrary `finally` behavior remain open.
 - Channel rendezvous reservation/status/limits, event cursor complexity, timer active cancellation/exception API.
 - Native indefinite calls, callback and release contracts, safe buffer access without new syntax, platform-specific ABI details.
 - Benchmarking and implementation verification remain outstanding. Any new language mechanism or syntax must be approved before adoption. Earlier speculative syntax is not automatic approval.

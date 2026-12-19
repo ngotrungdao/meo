@@ -8,10 +8,27 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static size_t live_blocks;
 static void *live_pointers[1024];
+/* Origin is the task running at initial allocation, not necessarily its current owner. */
+static int live_origins[1024];
+static int current_task = -1;
 static unsigned allocation_attempts, fail_allocation;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+static int state_fatal_peer;
+static int state_deny_allocations;
+static const char *state_case;
+static int state_mode(const char *name) {
+    return state_case && strcmp(state_case, name) == 0;
+}
+#endif
+#ifdef VO_PROBE_GENERATED_COORDINATED
+static int generated_actual_fatal;
+static int generated_fatal_armed;
+static size_t generated_fatal_record_size;
+#endif
 #ifdef VO_PROBE_COORDINATED_FATAL
 static int fatal_cleanup_started;
 static unsigned fatal_cleanup_allocations;
@@ -20,8 +37,15 @@ static unsigned finalizer_failure;
 #endif
 #endif
 
-static int fail_this_allocation(void) {
+static int fail_this_allocation(int kind, size_t size) {
+#ifndef VO_PROBE_GENERATED_COORDINATED
+    (void)kind;
+    (void)size;
+#endif
     ++allocation_attempts;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (state_deny_allocations) return 1;
+#endif
 #ifdef VO_PROBE_COORDINATED_FATAL
     if (fatal_cleanup_started) {
         ++fatal_cleanup_allocations;
@@ -32,12 +56,18 @@ static int fail_this_allocation(void) {
 #endif
     }
 #endif
-    return allocation_attempts == fail_allocation;
-}
-
-static void report_suspended_allocations(void) {
-    if (live_blocks)
-        fprintf(stderr, "suspended allocations at exit: %zu\n", live_blocks);
+    if (allocation_attempts == fail_allocation) {
+#ifdef VO_PROBE_GENERATED_COORDINATED
+        if (generated_fatal_armed) {
+            if (kind != 1 || size != generated_fatal_record_size)
+                abort();
+            fprintf(stderr, "generated fatal injection hit: task=%d attempt=%u malloc-record-size=%zu\n",
+                    current_task, allocation_attempts, size);
+        }
+#endif
+        return 1;
+    }
+    return 0;
 }
 
 static size_t tracked_index(void *memory) {
@@ -56,11 +86,17 @@ static void track_pointer(void *memory) {
         fputs("allocation ledger capacity exceeded\n", stderr);
         abort();
     }
-    live_pointers[live_blocks++] = memory;
+    live_pointers[live_blocks] = memory;
+#ifdef VO_PROBE_BREAK_GENERATED_ORIGIN
+    live_origins[live_blocks] = current_task == 0 ? -1 : current_task;
+#else
+    live_origins[live_blocks] = current_task;
+#endif
+    ++live_blocks;
 }
 
 static void *tracked_malloc(size_t size) {
-    if (fail_this_allocation())
+    if (fail_this_allocation(1, size))
         return NULL;
     void *result = malloc(size);
     track_pointer(result);
@@ -68,7 +104,7 @@ static void *tracked_malloc(size_t size) {
 }
 
 static void *tracked_calloc(size_t count, size_t size) {
-    if (fail_this_allocation())
+    if (fail_this_allocation(2, size))
         return NULL;
     void *result = calloc(count, size);
     track_pointer(result);
@@ -82,7 +118,7 @@ static void *tracked_realloc(void *old, size_t size) {
     }
     int was_null = old == NULL;
     size_t index = was_null ? 0 : tracked_index(old);
-    if (fail_this_allocation())
+    if (fail_this_allocation(3, size))
         return NULL;
     void *result = realloc(old, size);
     if (result) {
@@ -106,6 +142,7 @@ static void tracked_free(void *memory) {
         size_t index = tracked_index(memory);
         --live_blocks;
         live_pointers[index] = live_pointers[live_blocks];
+        live_origins[index] = live_origins[live_blocks];
         free(memory);
     }
 }
@@ -137,6 +174,9 @@ typedef struct Task {
     ExecutionState state;
     int yields;
     int completed;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    VoCoroutineState coroutine;
+#endif
 #ifdef VO4_RUNTIME_VALIDATE
     VoDebugOwnerStack roots;
     int roots_registered;
@@ -152,7 +192,33 @@ typedef struct Task {
 } Task;
 
 static Task tasks[2];
-static int current_task;
+
+static void report_suspended_allocations(void) {
+    if (live_blocks)
+        fprintf(stderr, "suspended allocations at exit: %zu\n", live_blocks);
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (state_fatal_peer) {
+        size_t peer = 0;
+        for (size_t i = 0; i < live_blocks; ++i)
+            peer += live_origins[i] == 0;
+        fprintf(stderr, "task 0 coroutine at exit: yields=%d completed=%d suspended=%d\n",
+                tasks[0].yields, tasks[0].completed,
+                tasks[0].coroutine.phase == VO_CO_SUSPENDED);
+        fprintf(stderr, "suspended task 0 origin allocations at exit: %zu\n", peer);
+    }
+#endif
+#ifdef VO_PROBE_GENERATED_COORDINATED
+    if (generated_actual_fatal) {
+        size_t peer = 0;
+        for (size_t i = 0; i < live_blocks; ++i)
+            peer += live_origins[i] == 0;
+        fprintf(stderr, "suspended task 0 at exit: yields=%d completed=%d caught=%d\n",
+                tasks[0].yields, tasks[0].completed, tasks[0].state.caught != NULL);
+        fprintf(stderr, "suspended task 0 origin allocations at exit: %zu\n", peer);
+    }
+#endif
+}
+
 #ifdef VO_PROBE_GENERATED_COORDINATED
 #include "coroutine_generated_tasks_probe.h"
 #endif
@@ -186,6 +252,48 @@ int64_t vo_probe_task_id(void) {
     return current_task;
 }
 
+#ifdef VO_CO_TEST_RELEASE_STATUS
+static void *state_handles[2];
+static unsigned state_opened[2], state_closed[2];
+static unsigned state_inner[2], state_outer[2];
+
+int64_t vo_state_finalizer(void) {
+    if (++state_inner[current_task] != 1 || state_closed[current_task]) abort();
+    VoCoroutineState *co = &tasks[current_task].coroutine;
+    if (co->outcome && vo_co_park(co)) abort();
+    if (current_task != 0) return 0;
+    if (state_mode("pending")) vo_probe_suspend();
+    if (state_mode("cleanup-oom") || state_mode("pending-oom"))
+        fail_allocation = allocation_attempts + 1;
+    return state_mode("secondary") || state_mode("cleanup-oom") ||
+           state_mode("pending-oom") || state_mode("fatal-secondary") || state_mode("persistent");
+}
+
+void vo_state_expired(int64_t expired) {
+    if (!expired || state_inner[current_task] != 1 || state_closed[current_task] ||
+        ++state_outer[current_task] != 1) abort();
+}
+
+void *vo_state_open(void) {
+    if (current_task < 0 || current_task > 1 || state_handles[current_task])
+        abort();
+    void *handle = tracked_malloc(1);
+    if (!handle) abort();
+    state_handles[current_task] = handle;
+    ++state_opened[current_task];
+    return handle;
+}
+
+int vo_state_release(void *handle) {
+    if (current_task < 0 || current_task > 1 || !handle ||
+        state_handles[current_task] != handle || ++state_closed[current_task] != 1)
+        abort();
+    state_handles[current_task] = NULL;
+    tracked_free(handle);
+    return current_task == 0 ? 1 : 0;
+}
+#endif
+
 static void yield_to_scheduler(int final) {
 #ifdef _WIN32
     (void)final;
@@ -204,13 +312,32 @@ void vo_probe_suspend(void) {
     if (!vo_owners || !vo_exception_frames || vo_pending_exception ||
         vo_pending_expirations || vo_invalidating_subtree ||
         (task->yields == 0 && vo_catch_context) ||
-        (task->yields == 1 && !vo_catch_context) || task->yields > 1) {
+        (task->yields == 1 && !vo_catch_context
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+         && !state_mode("pending")
+#endif
+        ) || task->yields > 1) {
 #endif
         fputs("unexpected state at task suspension\n", stderr);
         abort();
     }
     task->state = current_state();
     ++task->yields;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    VoAllocation pending = {0};
+    vo_pending_expirations = &pending;
+    if (vo_co_park(&task->coroutine)) abort();
+    vo_pending_expirations = NULL;
+    vo_invalidating_subtree = 1;
+    if (vo_co_park(&task->coroutine)) abort();
+    vo_invalidating_subtree = 0;
+    if (vo_co_enter(&tasks[1 - current_task].coroutine) ||
+        vo_co_complete(&task->coroutine) ||
+        vo_co_enter(&task->coroutine) || vo_co_retire(&task->coroutine) ||
+        !vo_co_park(&task->coroutine) || vo_co_park(&task->coroutine) ||
+        vo_co_retire(&task->coroutine))
+        abort();
+#else
 #ifdef VO4_RUNTIME_VALIDATE
 #ifndef VO_PROBE_OMIT_SUSPENDED_ROOTS
     if (task->roots_registered)
@@ -222,15 +349,28 @@ void vo_probe_suspend(void) {
 #endif
 #endif
     install_state((ExecutionState){0});
+#endif
     yield_to_scheduler(0);
     if (!state_equal(current_state(), task->state)) {
         fputs("task execution state mismatch on resume\n", stderr);
         abort();
     }
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    vo_co_checkpoint();
+#endif
 }
 
 static void task_entry(void) {
     Task *task = &tasks[current_task];
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    int result = -1;
+    if (state_fatal_peer)
+        result = vo_generated_program_main();
+    else if (vo_co_run(vo_generated_program_main, &result) != task->coroutine.outcome)
+        abort();
+    if (result != (task->coroutine.outcome ? -1 : 0) || !state_empty(current_state()) ||
+        (!task->coroutine.outcome && task->yields != 2)) {
+#else
     if (vo_generated_program_main() != 0 || !state_empty(current_state()) ||
 #ifdef VO_PROBE_COORDINATED_FATAL
         (!stack_fatal && task->yields != 2)) {
@@ -239,11 +379,17 @@ static void task_entry(void) {
 #else
         task->yields != 2) {
 #endif
+#endif
         fputs("task did not clean up its own execution state\n", stderr);
         abort();
     }
     task->state = current_state();
     task->completed = 1;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (!vo_co_complete(&task->coroutine) || vo_co_complete(&task->coroutine) ||
+        vo_co_retire(&task->coroutine))
+        abort();
+#endif
     yield_to_scheduler(1);
     abort();
 }
@@ -304,6 +450,10 @@ static void step(int index) {
     if (!state_empty(current_state()) || task->completed)
         abort();
     current_task = index;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (!vo_co_enter(&task->coroutine))
+        abort();
+#else
 #ifdef VO4_RUNTIME_VALIDATE
     if (task->roots_registered) {
         VoDebugOwnerStack **link = &vo_debug_suspended_owner_stacks;
@@ -317,6 +467,7 @@ static void step(int index) {
     }
 #endif
     install_state(task->state);
+#endif
 #ifdef VO_PROBE_BREAK_OWNER_SWAP
     if (index == 0 && task->yields == 1)
         vo_owners = NULL;
@@ -334,6 +485,12 @@ static void step(int index) {
 #else
     switch_context(&root, &task->context, task->bottom, 1024 * 1024, 0);
 #endif
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (task->completed && (!vo_co_finish(&task->coroutine) ||
+                            vo_co_finish(&task->coroutine)))
+        abort();
+#endif
+    current_task = -1;
     if (!state_empty(current_state())) {
         fputs("scheduler retained task execution state\n", stderr);
         abort();
@@ -430,6 +587,34 @@ int main(int argc, char **argv) {
 #endif
     if (!state_empty(current_state()))
         return 1;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    state_case = getenv("VO_CO_CASE");
+    /* Pointer bookkeeping only: this is not a generated pending throw. */
+    VoCoroutineState pending_test = {0};
+    VoExceptionRecord pending_record = {0};
+    VoRuntimeState other_runtime = {0};
+    unsigned state_allocations = allocation_attempts;
+    fail_allocation = state_allocations + 1;
+    if (!vo_co_init(&pending_test)) abort();
+    vo_active_runtime = &other_runtime;
+    if (vo_co_enter(&pending_test)) abort();
+    vo_active_runtime = &vo_default_runtime;
+    if (!vo_co_enter(&pending_test)) abort();
+    vo_pending_exception = &pending_record;
+    if (!vo_co_park(&pending_test) || pending_test.pending != &pending_record ||
+        vo_pending_exception || !vo_co_enter(&pending_test) ||
+        vo_pending_exception != &pending_record) abort();
+    vo_pending_exception = NULL;
+    if (!vo_co_complete(&pending_test) || !vo_co_finish(&pending_test) ||
+        !vo_co_retire(&pending_test)) abort();
+    if (allocation_attempts != state_allocations || tracked_malloc(1)) abort();
+    fail_allocation = 0;
+    for (int i = 0; i < 2; ++i) {
+        if (!vo_co_init(&tasks[i].coroutine) || vo_co_init(&tasks[i].coroutine) ||
+            vo_co_finish(&tasks[i].coroutine) || vo_co_retire(&tasks[i].coroutine))
+            abort();
+    }
+#endif
 #ifdef _WIN32
     scheduler_fiber = ConvertThreadToFiberEx(NULL, FIBER_FLAG_FLOAT_SWITCH);
     if (!scheduler_fiber)
@@ -567,7 +752,68 @@ int main(int argc, char **argv) {
     }
 #endif
 
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (state_case) {
+        int ready = state_mode("ready");
+        int startup = state_mode("startup");
+        int fail_throw = state_mode("fatal") || state_mode("fatal-secondary") ||
+                         state_mode("persistent") || state_mode("fatal-catch") || state_mode("priority");
+        int fatal = startup || fail_throw || state_mode("cleanup-oom") || state_mode("pending-oom");
+        if (vo_co_shutdown()) abort();
+        if (!ready) step(0);
+        if (startup) fail_allocation = allocation_attempts + 1;
+        step(1);
+        if (state_mode("catch") || state_mode("pending") || state_mode("fatal-catch")) {
+            step(0);
+            if (tasks[0].yields != 2 || !!tasks[0].state.caught == state_mode("pending")) abort();
+        }
+        if (fail_throw) {
+            if (state_mode("priority") && !vo_co_cancel(&tasks[0].coroutine)) abort();
+            state_deny_allocations = state_mode("persistent");
+            fail_allocation = allocation_attempts + (state_mode("fatal-catch") ? 2 : 1);
+            step(1);
+        } else if (!startup) {
+            if (!state_mode("pending-oom") &&
+                (!vo_co_cancel(&tasks[0].coroutine) || vo_co_cancel(&tasks[0].coroutine))) abort();
+            step(0);
+        }
+        if (fatal) {
+            VoCoroutineState *peer = vo_co_fatal_peer();
+            if (!peer || vo_co_shutdown() || vo_co_cancel(peer)) abort();
+            if (peer == &tasks[0].coroutine) step(0);
+            else if (peer == &tasks[1].coroutine) step(1);
+            else abort();
+            if (vo_co_fatal_peer()) abort();
+        } else {
+            step(1);
+            step(1);
+        }
+        if (!tasks[0].completed || tasks[0].coroutine.outcome != (fatal ? VO_CO_FATAL : VO_CO_CANCELLED))
+            abort();
+        if (!tasks[1].completed || tasks[1].coroutine.outcome != (fatal ? VO_CO_FATAL : VO_CO_NORMAL) ||
+            vo_active_runtime->coroutine_fatal != fatal || live_blocks || !vo_co_clear_runtime()) abort();
+        for (int i = 0; i < 2; ++i) {
+            unsigned entered = i ? !startup : !ready;
+            if (state_opened[i] != entered || state_closed[i] != entered || state_handles[i] ||
+                state_inner[i] != entered || state_outer[i] != entered ||
+                vo_co_cancel(&tasks[i].coroutine) || !vo_co_retire(&tasks[i].coroutine)) abort();
+        }
+        if (!vo_co_shutdown() || vo_co_shutdown()) abort();
+        goto release_stacks;
+    }
+#endif
     step(0);
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (getenv("VO_CO_TEST_FATAL_PEER")) {
+        if (tasks[0].yields != 1 || tasks[0].completed ||
+            tasks[0].coroutine.phase != VO_CO_SUSPENDED ||
+            atexit(report_suspended_allocations) != 0)
+            abort();
+        state_fatal_peer = 1;
+        fail_allocation = allocation_attempts + 1;
+        fputs("fatal injection armed with task 0 suspended\n", stderr);
+    }
+#endif
 #if defined(VO_PROBE_DUPLICATE_ROOT) || defined(VO_PROBE_DUPLICATE_STRONG) || \
     defined(VO_PROBE_DUPLICATE_STATIC) || defined(VO_PROBE_STATIC_ROOT) || \
     defined(VO_PROBE_REGISTRY_CYCLE) || defined(VO_PROBE_WEAK_COUNT)
@@ -603,6 +849,33 @@ int main(int argc, char **argv) {
     if (tasks[0].yields != 1 || tasks[1].yields != 1 ||
         tasks[0].state.owners == tasks[1].state.owners || live_blocks < 4)
         return 1;
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    /* A failed, unrelated allocation must not disturb either retained stack. */
+    unsigned before_failure = allocation_attempts;
+    fail_allocation = before_failure + 1;
+    if (tracked_malloc(1) || allocation_attempts != before_failure + 1 ||
+        vo_co_retire(&tasks[0].coroutine) || vo_co_finish(&tasks[1].coroutine))
+        abort();
+    fail_allocation = 0;
+    void *recovered = tracked_malloc(1);
+    if (!recovered) abort();
+    tracked_free(recovered);
+#ifdef VO4_RUNTIME_VALIDATE
+    if (vo_debug_suspended_owner_stacks != &tasks[1].coroutine.roots ||
+        tasks[1].coroutine.roots.next != &tasks[0].coroutine.roots)
+        abort();
+    tasks[1].coroutine.roots.next = NULL;
+    if (vo_co_enter(&tasks[0].coroutine) || !vo_co_clear_runtime() ||
+        tasks[0].coroutine.phase != VO_CO_SUSPENDED)
+        abort();
+    tasks[1].coroutine.roots.next = &tasks[1].coroutine.roots;
+    if (vo_co_enter(&tasks[0].coroutine) || !vo_co_clear_runtime() ||
+        tasks[0].coroutine.phase != VO_CO_SUSPENDED)
+        abort();
+    tasks[1].coroutine.roots.next = &tasks[0].coroutine.roots;
+    vo_validate_runtime(1);
+#endif
+#endif
 #ifndef VO_PROBE_EXPLICIT_PROPAGATION
     if (tasks[0].state.frames == tasks[1].state.frames)
         return 1;
@@ -632,6 +905,11 @@ int main(int argc, char **argv) {
     step(0);
     if (!tasks[0].completed || tasks[1].completed || !live_blocks)
         return 1;
+#ifdef VO_CO_TEST_RELEASE_STATUS
+    if (state_opened[0] != 1 || state_closed[0] != 1 || state_handles[0] ||
+        state_opened[1] != 1 || state_closed[1] || !state_handles[1])
+        abort();
+#endif
     if (cleanup_first) {
         if (tasks[1].yields != 1 || !tasks[1].state.owners)
             return 1;
@@ -657,7 +935,18 @@ int main(int argc, char **argv) {
     if (vo_debug_suspended_owner_stacks)
         abort();
 #endif
-#if defined(VO_PROBE_COORDINATED_FATAL) || defined(VO_PROBE_GENERATED_COORDINATED)
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    for (int i = 0; i < 2; ++i)
+        if (!vo_co_retire(&tasks[i].coroutine) || vo_co_retire(&tasks[i].coroutine) ||
+            vo_co_enter(&tasks[i].coroutine))
+            abort();
+    if (!vo_co_shutdown()) abort();
+#endif
+#ifdef VO_CO_TEST_RELEASE_STATUS
+    if (state_opened[1] != 1 || state_closed[1] != 1 || state_handles[1])
+        abort();
+#endif
+#if defined(VO_PROBE_COORDINATED_FATAL) || defined(VO_PROBE_GENERATED_COORDINATED) || defined(VO4_INTERNAL_COROUTINE_STATE)
 release_stacks:
 #endif
 #ifdef _WIN32
@@ -671,6 +960,12 @@ release_stacks:
             perror("alternate stack release");
             return 1;
         }
+#endif
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (state_case) {
+        printf("retired both stacks: %s live=%zu\n", state_case, live_blocks);
+        return vo_active_runtime->coroutine_fatal ? EXIT_FAILURE : EXIT_SUCCESS;
+    }
 #endif
 #ifdef VO_PROBE_COORDINATED_FATAL
     if (fatal_start || fatal_catch || fatal_peer) {

@@ -7,6 +7,10 @@ exception Failure {
 extern "C" int64 vo_probe_task_id();
 extern "C" void vo_probe_suspend();
 
+void raise_failure(int64 v_code) {
+    throw Failure(v_code);
+}
+
 void main() {
     int64 v_id;
     unsafe {
@@ -16,12 +20,16 @@ void main() {
     try {
         Item s_item = new Item();
         w_observed = s_item;
-        unsafe {
-            vo_probe_suspend();
+        try {
+            unsafe {
+                vo_probe_suspend();
+            }
+            print(v_id);
+            print(w_observed != null);
+            raise_failure(v_id + 100);
+        } finally {
+            print("inner finally");
         }
-        print(v_id);
-        print(w_observed != null);
-        throw Failure(v_id + 100);
     } catch (Failure v_error) {
         unsafe {
             vo_probe_suspend();
@@ -31,4 +39,11 @@ void main() {
         print("task finally");
     }
     print(w_observed == null);
+    try {
+        raise_failure(v_id + 200);
+    } catch (Failure v_later_error) {
+        print(v_later_error.v_code);
+    } finally {
+        print("subsequent finally");
+    }
 }

@@ -1,6 +1,5 @@
 static int generated_fatal;
 static int generated_failure_part;
-static int generated_actual_fatal;
 #ifdef VO_PROBE_AUTO_TASKS
 static unsigned generated_events[2][5];
 static unsigned generated_checks[2][4];
@@ -109,8 +108,16 @@ int64_t vo_probe_task_check(int64_t stage) {
         generated_fatal = 1;
         return 91;
     }
-    if (generated_actual_fatal && stage == 0 && current_task == 1)
+    if (generated_actual_fatal && stage == 0 && current_task == 1) {
+        if (tasks[0].completed || tasks[0].yields != 2 || !tasks[0].state.caught ||
+                tasks[1].yields != 1 || tasks[1].completed)
+            abort();
         fail_allocation = allocation_attempts + 1;
+        generated_fatal_record_size = sizeof(VoExceptionRecord);
+        generated_fatal_armed = 1;
+        fprintf(stderr, "generated fatal armed: task=1 next=%u peer=0 yields=2 caught=1\n",
+                fail_allocation);
+    }
     return 0;
 }
 

@@ -21,7 +21,6 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
         const char *owner = emit_c_format("vo_pending_exception_owner_%u", id);
         const char *frame = emit_c_format("vo_finally_frame_%u", id);
         const char *boundary = emit_c_format("vo_finally_boundary_%u", id);
-        const char *secondary = emit_c_format("vo_finally_exception_%u", id);
         fprintf(ctx->output, "    VoExceptionRecord *%s = vo_pending_exception;\n"
                         "    vo_pending_exception = NULL;\n"
                         "    VoOwner %s;\n"
@@ -34,14 +33,12 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
         emit_c_lower_block(ctx, ctx->current_function, context->finally_body, NULL);
         fprintf(ctx->output, "    vo_exception_frame_pop(&%s);\n"
                         "    } else {\n"
-                        "        VoExceptionRecord *%s = vo_exception_take_pending();\n"
                         "        vo_exception_frame_pop(&%s);\n"
-                        "        fprintf(stderr, \"VO4 secondary exception in finally: %%s\\n\", %s->name);\n"
-                        "        vo_exception_record_drop(&%s);\n"
+                        "        vo_exception_finally_failure(&%s);\n"
                         "    }\n"
                         "    vo_exception_untrack(&%s);\n"
                         "    vo_pending_exception = %s;\n",
-                frame, secondary, frame, secondary, secondary, owner, saved);
+                frame, frame, saved, owner, saved);
     } else if (return_slot) {
         unsigned id = (unsigned)++ctx->temporary_id;
         const char *frame = emit_c_format("vo_finally_frame_%u", id);
@@ -94,7 +91,7 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
     };
     ExceptionContext *outer_context = ctx->active_exception_context;
     Binding *outer_locals = locals;
-    int body_returns, catch_returns = 1, has_catch = 0, catch_all = 0;
+    int body_returns, catch_returns = 1, has_catch = 0;
     fprintf(ctx->output, "    {\n    VoOwner *%s = vo_owners;\n"
                     "    VoExceptionFrame %s;\n"
                     "    vo_exception_frame_push(&%s, %s);\n"
@@ -120,11 +117,8 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
         Binding *catch_outer = locals;
         int caught_returns;
         if (clause->catch_all) {
-            if (has_catch)
-                fputs("    else {\n", ctx->output);
-            else
-                fputs("    {\n", ctx->output);
-            catch_all = 1;
+            fprintf(ctx->output, "    %sif (vo_pending_exception) {\n", has_catch ? "else " : "");
+            has_catch = 1;
         } else {
             exception = struct_for_type(intern_struct(clause->type_name)->type);
             if (!exception || !exception->exception_type) {
@@ -176,14 +170,12 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
         if (clause->catch_all)
             break;
     }
-    if (!catch_all) {
-        if (has_catch)
-            fputs("    else {\n", ctx->output);
-        emit_finally_inline(ctx, &context, 1, NULL, VOID);
-        fputs("        vo_exception_forward();\n        abort();\n", ctx->output);
-        if (has_catch)
-            fputs("    }\n", ctx->output);
-    }
+    if (has_catch)
+        fputs("    else {\n", ctx->output);
+    emit_finally_inline(ctx, &context, 1, NULL, VOID);
+    fputs("        vo_exception_forward();\n        abort();\n", ctx->output);
+    if (has_catch)
+        fputs("    }\n", ctx->output);
     fputs("    }\n    }\n", ctx->output);
     locals = outer_locals;
     ctx->active_exception_context = outer_context;
