@@ -1,0 +1,1 @@
+void main() { Task<void> s_task = async {}; atomic { await s_task; } }

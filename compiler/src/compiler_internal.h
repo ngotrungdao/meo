@@ -242,6 +242,9 @@ typedef struct Expression {
     int cast_nullable;
     int list_type;
     int unsafe_context;
+    struct Function *callable_target;
+    struct SuspensionCall *call_result;
+    int exact_receiver;
 } Expression;
 typedef struct Binding {
     const char *name;
@@ -260,6 +263,7 @@ typedef struct Binding {
     int exception_frame_storage;
     int static_member;
     int closure_owner;
+    struct Statement *local_owner;
     /* Export-only ABI annotation: 1 copy-in, 2 copy-in/out. */
     int library_struct_pointer;
     /* Export-only pointer/length input backed by a Vo4 List<T> parameter. */
@@ -384,11 +388,15 @@ typedef struct Statement {
     Type iteration_type;
     int list_type, list_constructor;
     int unsafe_block;
+    int atomic_block;
     int exception_frame_storage;
     struct Statement *body, *alternative, *next;
     SwitchArm *switch_arms;
     CatchClause *catches;
     struct Statement *finally_body;
+    struct SuspensionCall *effect_calls;
+    Class *local_class;
+    int owner_exposed;
 } Statement;
 typedef struct Function {
     Token name;
@@ -415,6 +423,7 @@ typedef struct Function {
     Binding *captures;
     int exported;
     int external;
+    int atomic_safe;
     int c_export;
     int builtin_file;
     int builtin_console;
@@ -432,6 +441,7 @@ typedef struct Function {
     TypeArgument *generic_arguments;
     struct Function *generic_origin;
     struct Function *virtual_root;
+    struct SuspensionNode *suspension;
     struct Function *next;
 } Function;
 /* Sema validates the complete registration signature for this marker. */

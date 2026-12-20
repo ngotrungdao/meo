@@ -1,0 +1,7 @@
+alias Action = void Function();
+void pause() { yield(); }
+void run(Action v_action) { v_action(); }
+void main() {
+    Action v_job = pause;
+    try {} finally { run(v_job); }
+}

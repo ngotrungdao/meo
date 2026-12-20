@@ -11,6 +11,8 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
     ExceptionContext *saved_context = ctx->active_exception_context;
     Binding *saved_locals = locals;
     unsigned saved_catch_depth = ctx->catch_depth;
+    unsigned saved_atomic_depth = ctx->atomic_depth;
+    ctx->atomic_depth = context->atomic_depth;
     ctx->active_exception_context = context->previous;
     locals = context->outer_locals;
     ctx->catch_depth = 0;
@@ -64,6 +66,7 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
     }
     fputs("#ifdef VO4_TASKS\n    --vo_current->co.finally_depth;\n#endif\n", ctx->output);
     ctx->finally_depth--;
+    ctx->atomic_depth = saved_atomic_depth;
     ctx->catch_depth = saved_catch_depth;
     locals = saved_locals;
     ctx->active_exception_context = saved_context;
@@ -89,7 +92,7 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
     const char *boundary = emit_c_format("vo_try_boundary_%u", id);
     const char *frame = emit_c_format("vo_try_frame_%u", id);
     ExceptionContext context = {
-        frame, boundary, statement->finally_body, locals, ctx->active_exception_context
+        frame, boundary, statement->finally_body, locals, ctx->active_exception_context, ctx->atomic_depth
     };
     ExceptionContext *outer_context = ctx->active_exception_context;
     Binding *outer_locals = locals;
@@ -150,7 +153,7 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
                     emit_c_type(exception->type), slot, emit_c_type(exception->type), record);
         }
         catch_context = (ExceptionContext){
-            catch_frame, catch_boundary, statement->finally_body, outer_locals, outer_context
+            catch_frame, catch_boundary, statement->finally_body, outer_locals, outer_context, ctx->atomic_depth
         };
         ctx->active_exception_context = &catch_context;
         ctx->catch_depth++;

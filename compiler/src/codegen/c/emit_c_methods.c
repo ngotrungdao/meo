@@ -27,7 +27,7 @@ static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *s
                          emit_c_lowering_expect(ctx, e->left, structure->type);
         receiver = emit_c_lowering_temporary(ctx, snapshot).code;
     }
-    const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, receiver);
+    const char *arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, receiver);
     const char *call = emit_c_format("%s(%s)", emit_c_function_name(method), arguments);
     if (method->type == VOID) {
         fprintf(ctx->output, "    %s;\n", call);
@@ -50,7 +50,7 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
     if (method) {
         Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, "");
+        const char *arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, "");
         const char *call = emit_c_format("%s(%s)", emit_c_function_name(method), arguments);
         Value result = {call, method->type};
         if (method->type == VOID) {
@@ -113,7 +113,7 @@ static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *
         method = infer_generic_method(e, method, expected, 1);
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, "");
+    const char *arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, "");
     const char *call = emit_c_format("%s(%s)", emit_c_function_name(method), arguments);
     Value result = {call, method->type};
     if (method->type == VOID) {
@@ -132,6 +132,7 @@ static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *
 
 static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver, Type expected) {
     Function *method = resolve_method(e, receiver);
+    e->exact_receiver = emit_c_exact_receiver(e, receiver);
     if (method->generic_template)
         method = infer_generic_method(e, method, expected, 1);
     const char *result = NULL, *present = NULL;
@@ -152,7 +153,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver, T
     if (e->weak_access)
         fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
     const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
-    const char *arguments = emit_c_lowering_arguments(ctx, e->arguments, method, held.code);
+    const char *arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, held.code);
     if (e->weak_access)
         fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
     if (present)
@@ -218,6 +219,7 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
         fail("invalid operation '%s' for %s endpoint", method, send ? "sender" : "receiver");
     if (block && ctx->finally_depth)
         fail("blocking channel operations are not allowed in finally");
+    if (block) emit_c_note_suspension(ctx, method);
     Expression *arg = e->arguments;
     if (!arg || arg->next || arg->argument_label)
         fail("%s requires one positional argument", method);

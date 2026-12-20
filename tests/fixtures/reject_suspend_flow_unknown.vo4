@@ -1,0 +1,12 @@
+alias Action = void Function();
+void safe() {}
+void pause() { yield(); }
+class Box { Action v_job; }
+void main() {
+    Box s_box = new Box();
+    s_box.v_job = safe;
+    Box w_alias = s_box;
+    w_alias?.v_job = pause;
+    Action v_read = s_box.v_job;
+    try {} finally { v_read(); }
+}

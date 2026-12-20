@@ -62,7 +62,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
         emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, structure->type);
         const char *scope = emit_c_lowering_cleanup_mark(ctx);
         if (structure->constructor) {
-            const char *args = emit_c_lowering_arguments(ctx, argument, structure->constructor, emit_c_format("&%s", slot));
+            const char *args = emit_c_lowering_arguments(ctx, NULL, argument, structure->constructor, emit_c_format("&%s", slot));
             fprintf(ctx->output, "    %s(%s);\n", emit_c_function_name(structure->constructor), args);
         } else {
             for (Binding *field = structure->fields; field; field = field->next) {
@@ -179,6 +179,7 @@ static Value lower_type_test(EmitCContext *ctx, Expression *e) {
 static Value lower_await(EmitCContext *ctx, Expression *e) {
     if (ctx->finally_depth)
         fail("await is not allowed in finally");
+    emit_c_note_suspension(ctx, "await");
     Binding *binding = object_binding(e->left);
     if (!binding->class_type || !binding->class_type->task_result || binding->list_type)
         fail("await requires a Task<T>");
@@ -271,6 +272,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (method->generic_template)
             method = e->type_arguments ? infer_generic_method(e, method, INVALID, 1) :
                                          emit_c_specialize_bound_method(e, method, callable);
+        e->callable_target = method;
+        e->exact_receiver = emit_c_exact_receiver(e, receiver);
         if (!emit_c_callable_matches_function(callable, method))
             fail("method '%s' does not match callable '%s'",
                  e->token.text, callable->name.text);
@@ -327,6 +330,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                 if (!function)
                     fail("function '%s' does not match callable '%s'",
                          text, callable->name.text);
+                e->callable_target = function;
                 return (Value){emit_c_format("(%s){.target = NULL, .invoke = %s}",
                                       emit_c_type(callable->type),
                                       emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, function)),
@@ -395,7 +399,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
-        const char *arguments = emit_c_lowering_native_arguments(ctx, e->arguments, function, "", &borrows);
+        const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows);
         const char *call = emit_c_commit_native_transfer(ctx, e->arguments, function,
             emit_c_format("%s(%s)", emit_c_function_name(function), arguments));
         int owned_outputs = 0;

@@ -240,6 +240,7 @@ Function *parser_external(Parser *p) {
     Function *function = allocate(sizeof(*function));
     function->external = 1;
     require(p, "\"C\"");
+    function->atomic_safe = take(p, "atomic_safe");
     /* A c_borrow result is copied immediately and never freed.  A c_owned
        result instead transfers a nullable pointer to a NativeResource. */
     if (take(p, "const")) {

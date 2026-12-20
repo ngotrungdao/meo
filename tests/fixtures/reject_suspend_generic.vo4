@@ -1,0 +1,4 @@
+void work<T : value>(T v_arg) { yield(); }
+void main() {
+    try {} finally { work(1); }
+}

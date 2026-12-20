@@ -1,0 +1,10 @@
+alias Action = void Function();
+void safe() {}
+void pause() { yield(); }
+void main() {
+    Action v_job = safe;
+    while (true) {
+        try { break; } finally { v_job = pause; }
+    }
+    try {} finally { v_job(); }
+}

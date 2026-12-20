@@ -1,0 +1,53 @@
+alias Action = void Function();
+alias Runner = void Function(Action);
+
+void safe() { print("safe"); }
+void pause() { yield(); print("paused"); }
+void run(Action v_job) { v_job(); }
+Action identity(Action v_job) { return v_job; }
+Action recurse(Action v_job, int64 v_count) {
+    if (v_count == 0) { return v_job; }
+    return recurse(v_job, v_count - 1);
+}
+void cleanup(Action v_job) {
+    try {} finally { v_job(); }
+}
+class Worker {
+    virtual void finish() { print("bound"); }
+    void waitForWork() { yield(); }
+}
+class Delayed extends Worker { override void finish() { yield(); } }
+
+void main() {
+    Action v_first = safe;
+    Action v_second = pause;
+    Action v_copy = v_first;
+    Action s_capture = () { v_first(); };
+    v_first = pause;
+    Action s_unused = () { yield(); };
+    Worker s_worker = new Worker();
+    Action v_bound = s_worker.finish;
+    Action v_other = s_worker.waitForWork;
+    Runner v_runner = run;
+    run(v_second);
+    v_runner(v_second);
+    Action v_returned = identity(v_second);
+    v_returned = recurse(v_copy, 2);
+    v_second = safe;
+    int64 v_i = 0;
+    while (v_i < 3) {
+        if (v_i == 1) { v_second = v_copy; }
+        else { v_second = safe; }
+        v_i = v_i + 1;
+    }
+    try {} finally {
+        v_copy();
+        v_second();
+        v_returned();
+        run(safe);
+        v_runner(v_copy);
+        s_capture();
+        v_bound();
+    }
+    cleanup(safe);
+}

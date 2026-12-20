@@ -1,0 +1,5 @@
+alias Action = void Function();
+void main() {
+    Action s_job = () { yield(); };
+    try {} finally { s_job(); }
+}

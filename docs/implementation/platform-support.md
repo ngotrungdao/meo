@@ -741,10 +741,75 @@ The fixture checks failed registration, queue saturation, signed limits,
 foreign-thread wakeup, cancellation, handler suspension, exceptions caught
 inside and outside the owner scope, repeated close and rejected posts during
 stop. The provider acknowledges inline. The separate internal pilot covers
-delayed acknowledgment. Linux and macOS verification of the public binding
-remains open.
+delayed acknowledgment.
 
-Run both with `python tests/harness/run.py --test-case callback_int64 retained_callback`.
+WSL Linux x86-64 (Clang 21.1.8) and Apple Silicon macOS (Apple Clang
+21.0.0) each built the compiler locally and emitted C on the host. Both
+passed all seven callback rejection cases. On each host, both fixtures
+passed 100 runs per configuration at `-O2` and at `-O1` with ASan/UBSan,
+using one worker and runtime validation. Each configuration also passed
+the allocation sweep through the first clean run (25 for the public
+binding, 27 for the internal pilot).
+
+These focused runs used a temporary runner with the repository allocation
+probe and expected outputs. Linux ASan warned that support for
+`makecontext` and `swapcontext` is incomplete. The runner excluded that
+warning from output comparisons. ASan leak detection was enabled on Linux
+and disabled on macOS. Both hosts used the probe's allocation accounting.
+
+On Windows, run both with `python tests/harness/run.py --test-case callback_int64 retained_callback`.
+
+#### Step 7.1 suspension analysis
+
+WSL Linux x86-64 (Clang 21.1.8) and Apple Silicon macOS (Apple Clang
+21.0.0) each built the compiler locally and passed all 371 rejection
+checks, including the 15 new suspension and cleanup cases. Both passed
+the 15 focused runtime cases below with their configured allocation sweeps.
+The macOS run enabled the Unix C99 compiler flags in a temporary copy of
+the runtime harness. Expected diagnostics and outputs were unchanged.
+
+```text
+suspension_cleanup tasks task_cleanup_budget task_lifetime channel_cancel
+channels callback_int64 retained_callback exception_finally exception_nested_finally
+generic_interface_methods generic_callable_aliases bound_methods tcp_async async_file
+```
+
+On each host, the [cleanup fixture](../../tests/fixtures/suspension_cleanup.vo4)
+also passed 100 runs at `-O2` and 100 at `-O1` with ASan/UBSan, runtime
+validation and one worker. The temporary runner allowed the Linux ASan
+warning about incomplete support for `makecontext` and `swapcontext`.
+ASan leak detection was enabled on Linux and disabled on macOS.
+Both hosts used the allocation probe.
+
+#### Step 7.1.1 callable target analysis
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed all
+384 rejection checks, including 13 new callable flow cases. All three
+passed the 15 runtime cases above and the new
+[callable flow fixture](../../tests/fixtures/suspension_flow.vo4), including
+its seven injected allocation failures. The macOS run used the temporary
+Unix compiler flag adjustment described above.
+
+Linux and macOS each ran both suspension fixtures 100 times at `-O2`
+and 100 times at `-O1` with ASan/UBSan. The allocation probe, runtime
+validation, worker count and sanitizer caveats were the same as for 7.1.
+These checks cover the generated programs. They do not instrument the
+compiler itself.
+
+#### Steps 7.1.2 and 7.2
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed all
+395 rejection checks and 20 focused runtime cases. The 16 cases from
+7.1.1 were joined by `suspension_fields`, `atomic_blocks`, `atomic_channels`
+and `atomic_native`. These cover distinct field targets, nested blocks,
+implicit scheduling, early exits, cancellation, nonblocking channels and
+an explicitly marked native function. The rejection suite includes
+mutation through aliases and implicit native release after transfer.
+
+On Linux and macOS, each of `atomic_blocks`, `suspension_fields`,
+`suspension_flow` and `suspension_cleanup` passed 100 optimized runs
+and 100 ASan/UBSan runs. The temporary macOS harness adjustment and
+sanitizer caveats from 7.1 apply here too.
 
 #### Running the coroutine probes
 

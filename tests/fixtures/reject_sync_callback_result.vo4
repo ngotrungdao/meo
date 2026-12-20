@@ -1,0 +1,4 @@
+alias Visitor = int64 Function(int64);
+extern "C" Visitor get_visitor();
+
+void main() {}

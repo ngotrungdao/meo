@@ -262,7 +262,11 @@ static void parse_switch_statement(Parser *p, Statement *node, int depth) {
 Statement *parser_statement(Parser *p, int depth) {
     Statement *node = allocate(sizeof(*node));
     node->token = p->token;
-    if (take(p, "unsafe")) {
+    if (take(p, "atomic")) {
+        node->kind = BLOCK;
+        node->atomic_block = 1;
+        node->body = parser_block(p, depth + 1);
+    } else if (take(p, "unsafe")) {
         node->kind = BLOCK;
         node->unsafe_block = 1;
         p->unsafe_depth++;

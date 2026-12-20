@@ -1,0 +1,6 @@
+class Waiting {
+    constructor() { yield(); }
+}
+void main() {
+    try {} finally { Waiting s_item = new Waiting(); }
+}

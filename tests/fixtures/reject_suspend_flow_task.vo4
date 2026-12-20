@@ -1,0 +1,11 @@
+alias Action = void Function();
+void safe() {}
+void pause() { yield(); }
+void main() {
+    Action v_job = pause;
+    Task<void> s_child = async {
+        try {} finally { v_job(); }
+    };
+    v_job = safe;
+    await s_child;
+}

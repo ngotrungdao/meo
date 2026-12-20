@@ -1,0 +1,7 @@
+alias Action = void Function();
+class Worker { void work() { yield(); } }
+void main() {
+    Worker s_worker = new Worker();
+    Action v_job = s_worker.work;
+    try {} finally { v_job(); }
+}

@@ -8,7 +8,7 @@ static int reserved_name(const char *name) {
         equal(name, "return") || equal(name, "true") || equal(name, "false") ||
         equal(name, "null") || equal(name, "if") || equal(name, "else") ||
         equal(name, "while") || equal(name, "for") || equal(name, "in") ||
-        equal(name, "break") || equal(name, "continue") ||
+        equal(name, "break") || equal(name, "continue") || equal(name, "atomic") ||
         equal(name, "class") || equal(name, "new") || equal(name, "List") || equal(name, "NativeBuffer") ||
         equal(name, "NativeResource") || equal(name, "NativeView") || equal(name, "nativeresource") ||
         equal(name, "nativebuffer") || equal(name, "NativeCallback") ||

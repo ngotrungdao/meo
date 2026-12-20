@@ -1,0 +1,7 @@
+module reject_suspend_file;
+import builtin.filesystem { readTextAsync };
+
+void read() { print(readTextAsync("data")); }
+void main() {
+    try {} finally { read(); }
+}

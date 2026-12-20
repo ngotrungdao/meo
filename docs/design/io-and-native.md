@@ -497,13 +497,47 @@ Successful registration requires a nonblocking stop request and exactly one
 acknowledgment after all admitted calls return and further calls are impossible.
 Providers unable to guarantee this lifetime are outside the pilot contract.
 
-**Proposed synchronous callback milestone, not implemented:** consider native
-APIs that promise to invoke the callback only on the
-calling thread, before the enclosing native call returns, and never retain the
-function pointer or its user-data pointer. The adapter and state are borrowed
-for that call; their Vo4 owner must remain alive through all invocations. A
-callback that expires must not be dereferenced. Reentrancy into a runtime
-context must be explicitly permitted and tested before it is allowed.
+### Synchronous callback feasibility
+
+**Step 6.6 decision — defer synchronous C-to-Vo4 calls.** A C visitor
+that needs an immediate answer cannot use `NativeCallback`. Its post result
+reports queue admission. The handler runs later when the owner dispatches.
+The compiler rejects Vo4 callable aliases as C parameters and results.
+
+The review considered a named handler called repeatedly by one native
+function with a borrowed context. Even this narrow case requires three
+runtime guarantees before it can be exposed.
+
+- **Thread and reentry.** The provider must call on the original thread
+  before returning and retain neither pointer. The adapter must verify the
+  active call, runtime and task before touching managed state. Thread-local
+  runtime selection alone cannot distinguish nested calls on the same
+  thread. Reject recursive entry and entry during cleanup. Keep the owner
+  live until native return and exclude operations that could invalidate
+  existing native borrows or change ownership mid-call.
+- **Suspension.** A helper called by the handler can yield or await even
+  when the handler contains no explicit suspension. In the
+  [task runtime](../../compiler/runtime/task_runtime.h), `vo_task_pause`
+  can switch stacks while the native caller still holds locks. Some waits
+  have already linked a waiter at this point. Enforce the restriction
+  before publishing a wait or changing scheduler state, including through
+  indirect calls.
+- **Failure and cancellation.** The [object runtime](../../compiler/runtime/object_runtime.h)
+  uses `longjmp` to reach the current exception frame. An outer Vo4 catch
+  would skip intervening C cleanup. Generated statement checkpoints can
+  also initiate cancellation, and fatal failures use coroutine unwind.
+  A future adapter must contain all exits locally, preserve the first
+  failure, suppress subsequent handler calls and return a provider-defined
+  stop status. Resume Vo4 propagation only after C returns and native
+  ownership outcomes have been applied. A normal exception catch alone
+  cannot establish this contract.
+
+Reopen this decision with a provider that defines a stop result and a
+probe that verifies native cleanup runs exactly once before propagation.
+Exercise repeated calls, wrong-thread and nested entry, indirect waits,
+throws, allocation failure, cancellation and shutdown. Check for leftover
+waiters, owners and allocations on each exit. The retained callback tests
+do not exercise synchronous reentry.
 
 The experimental iOS Simulator host uses a separate, fixed lifecycle bridge,
 not the general C callback ABI described here. It invokes `main()` during

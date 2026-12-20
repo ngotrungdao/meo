@@ -1,0 +1,8 @@
+void first() { second(); }
+void second() {
+    first();
+    yield();
+}
+void main() {
+    try {} finally { first(); }
+}

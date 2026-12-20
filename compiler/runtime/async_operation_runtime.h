@@ -262,6 +262,7 @@ static const char vo4_async_operation_runtime[] =
     "   either prevents parking or queues this isolate, never neither. */\n"
     "static int vo_io_wait_ready(uint64_t id, uint64_t deadline) {\n"
     "    vo_co_checkpoint();\n"
+    "    vo_require_outside_atomic();\n"
     "    if (vo_current->co.outcome || vo_current->co.finally_depth || (!id && deadline == UINT64_MAX)) {\n"
     "        fputs(\"VO4 invalid asynchronous wait\\n\", stderr);\n"
     "        vo_cleanup_and_exit();\n"

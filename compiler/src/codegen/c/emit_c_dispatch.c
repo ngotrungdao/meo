@@ -1,4 +1,5 @@
 #include "emit_c_dispatch.h"
+#include "emit_c_lowering.h"
 #include "emit_c_callable.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
@@ -192,6 +193,7 @@ void emit_c_virtual_dispatch(FILE *output, InterfaceImplementation *implementati
         } else if (method->owner != class_type || method->virtual_root != root) {
             continue;
         }
+        emit_c_note_dispatch_target(root, method);
         fprintf(output, "        if (type == &%s_type) {\n",
                 emit_c_symbol("vo_class_", class_type->name));
         fprintf(output, "            %s%s(%s);\n",

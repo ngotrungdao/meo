@@ -321,6 +321,8 @@ void validate_functions(int require_main) {
             if (generic_function_export(function->name) >= 0)
                 fail("external function '%s' cannot be overloaded", function->name.text);
             StructType *result_struct = struct_for_type(function->external_result);
+            if (result_struct && result_struct->callable_type)
+                fail("a Vo4 callable cannot be returned as a C function pointer");
             if (result_struct && result_struct->native_opaque &&
                 (!function->external_owned_result && !function->external_erased_result))
                 fail("opaque C struct '%s' cannot be returned by value or copied with c_borrow",
@@ -364,6 +366,9 @@ void validate_functions(int require_main) {
                         fail("C pointer parameter '%s' requires a C struct or supported scalar type", parameter->name);
                 } else {
                     StructType *structure = struct_for_type(parameter->type);
+                    if (structure && structure->callable_type)
+                        fail("external parameter '%s' cannot use a Vo4 callable as a C function pointer",
+                             parameter->name);
                     if (structure && structure->native_opaque)
                         fail("opaque C struct '%s' cannot be passed by value", structure->name.text);
                     if (structure && !structure->native_struct)

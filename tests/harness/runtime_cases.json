@@ -1,5 +1,44 @@
 [
     {
+        "Name": "atomic_blocks",
+        "Output": "begin\nend\nother\ncleanup\n42\n7\n3\ncancelled\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "Workers": 1
+    },
+    {
+        "Name": "atomic_channels",
+        "Output": "true\ntrue\n42",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "Workers": 1
+    },
+    {
+        "Name": "atomic_native",
+        "Output": "42",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "suspension_fields",
+        "Output": "safe\nsafe\nsafe",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "suspension_flow",
+        "Output": "paused\npaused\nsafe\nsafe\nsafe\nsafe\nsafe\nsafe\nbound\nsafe",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "suspension_cleanup",
+        "Output": "begin\n1000\ntrue\nend\nother\n42\ncaught",
+        "Status": 0,
+        "Workers": 1,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "callback_int64",
         "Workers": 1,
         "Output": "false\nfalse\ntrue\n-9223372036854775808\ntrue\ncaught\n9223372036854775807\nfalse\n2\n42\n4",

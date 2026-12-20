@@ -331,6 +331,7 @@ static const char vo4_isolate_scheduler[] =
     "static void vo_isolate_launch(VoTaskHandle *handle, VoOwner *environment, VoTaskBody body,\n"
     "                              size_t size, void (*drop)(void *)) {\n"
     "    vo_co_checkpoint();\n"
+    "    vo_require_outside_atomic();\n"
     "    if (vo_current->co.outcome || vo_active_runtime->coroutine_fatal) {\n"
     "        fputs(\"VO4 cannot launch during isolate unwind\\n\", stderr); vo_cleanup_and_exit();\n"
     "    }\n"

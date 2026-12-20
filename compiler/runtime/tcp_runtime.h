@@ -272,6 +272,7 @@ static const char vo4_tcp_runtime[] =
     "}\n"
     "static int vo_tcp_deadline(int64_t ms, uint64_t *deadline) {\n"
     "    vo_co_checkpoint();\n"
+    "    vo_require_outside_atomic();\n"
     "    if (vo_current->co.outcome || vo_current->co.finally_depth) {\n"
     "        fputs(\"VO4 suspension during cleanup\\n\", stderr);\n"
     "        vo_cleanup_and_exit();\n"

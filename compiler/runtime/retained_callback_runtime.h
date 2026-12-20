@@ -133,6 +133,7 @@ static const char vo4_retained_callback_runtime[] =
     "/* Sole consumer: the task holding the registration guard. */\n"
     "static void vo_callback_next(VoCallbackRegistration *registration, VoCallbackMessage *out) {\n"
     "    vo_co_checkpoint();\n"
+    "    vo_require_outside_atomic();\n"
     "    if (vo_current->co.outcome || vo_current->co.finally_depth) {\n"
     "        fputs(\"VO4 suspension during cleanup\\n\", stderr);\n"
     "        vo_cleanup_and_exit();\n"

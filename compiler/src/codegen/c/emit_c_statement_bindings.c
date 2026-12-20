@@ -22,6 +22,7 @@ Function *emit_c_resource_contract(EmitCContext *ctx, Token name) {
         fail("NativeResource contract requires an exact typed release pointer");
     require_visible(name, release->exported);
     release->external_called = 1;
+    emit_c_note_native(ctx, release);
     if (!release->native_release_thunk)
         release->native_release_thunk = ++ctx->temporary_id;
     return release;
@@ -39,7 +40,7 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
     if (emit_c_resource_contract(ctx, function->native_result_release) != release)
         fail("NativeResource release contracts do not match");
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    const char *arguments = emit_c_lowering_arguments(ctx, call->arguments, function, "");
+    const char *arguments = emit_c_lowering_arguments(ctx, NULL, call->arguments, function, "");
     fprintf(ctx->output, "    %s(&%s%s%s);\n", emit_c_function_name(function), owner,
             *arguments ? ", " : "", arguments);
     emit_c_lowering_cleanup_to(ctx, boundary);
@@ -98,6 +99,8 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
         handler->builtin_console || handler->builtin_file || handler->builtin_process)
         fail("NativeCallback requires a named non-generic Vo4 handler with signature void (int64)");
     start->external_called = stop->external_called = 1;
+    emit_c_note_native(ctx, start);
+    emit_c_note_native(ctx, stop);
     ctx->callbacks = 1;
     const char *owner = emit_c_name("vo_owner_", s->token.text);
     fprintf(ctx->output, "    VoOwner %s;\n    VoNativeCallback *%s = vo_callback_new(&%s, %s, %s, %s);\n",
@@ -106,6 +109,7 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
     bind(s->token.text, OBJECT);
     ctx->this_live = 0;
     locals->list_type = LIST_NATIVE_CALLBACK;
+    locals->native_resource_release = stop;
     locals->class_name = s->class_name;
 }
 
@@ -271,6 +275,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                 fail("NativeResource move requires transfer of a strong NativeResource local");
             const char *owner = emit_c_name("vo_owner_", name);
             const char *resource = emit_c_name("vo_v_", name);
+            /* Moving ownership also moves the implicit release into this scope. */
+            emit_c_note_native(ctx, source->native_resource_release);
             const char *source_owner = emit_c_name("vo_owner_", source->name);
             const char *source_resource = emit_c_name("vo_v_", source->name);
             fprintf(ctx->output, "    if (!%s->handle) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n",
@@ -345,6 +351,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         if (opener)
             opener->external_called = 1;
         closer->external_called = 1;
+        emit_c_note_native(ctx, closer);
         const char *owner = emit_c_name("vo_owner_", name);
         const char *resource = emit_c_name("vo_v_", name);
         const char *callback = (typed || status) ?
@@ -355,7 +362,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         if (!closed) {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             NativeBorrow *borrows = NULL;
-            const char *arguments = emit_c_lowering_native_arguments(ctx, factory->arguments, opener, "", &borrows);
+            const char *arguments = emit_c_lowering_native_arguments(ctx, NULL, factory->arguments, opener, "", &borrows);
             const char *call = emit_c_commit_native_transfer(ctx, factory->arguments, opener,
                 emit_c_format("%s(%s)", emit_c_function_name(opener), arguments));
             const char *result = emit_c_format("vo_native_factory_result_%d", ++ctx->temporary_id);
@@ -411,6 +418,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     bind(name, OBJECT);
     locals->class_type = class_type;
     locals->list_type = s->list_type;
+    if (!s->list_type && class_type && !class_type->constructor && !class_type->base) {
+        s->local_class = class_type;
+        locals->local_owner = s;
+    }
     fprintf(ctx->output, "    VoOwner %s;\n", owner_name);
     if (s->list_type == LIST_NATIVE_BUFFER)
         fprintf(ctx->output, "    VoNativeBuffer *%s = vo_native_buffer_new(&%s, %s);\n",

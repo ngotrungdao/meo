@@ -2,7 +2,8 @@
 
 **Status:** executable programs support cooperative tasks within each isolate
 and parallel isolates on a bounded pool of pinned workers. Typed channels
-connect tasks and isolates. Atomic blocks and worker migration remain planned.
+connect tasks and isolates. Atomic blocks suppress task switches within one isolate.
+Worker migration remains planned.
 The design below also records longer-term goals, not just shipped behavior.
 
 ## Design
@@ -75,6 +76,79 @@ separate from the temporary 256 MiB virtual reservation cap. These charges
 are estimates, not measurements of physical memory. Exceeding either
 budget or reaching the low-stack threshold triggers fatal cleanup in the
 affected isolate. See [stack limits](../implementation/runtime.md#stack-reservations-and-growth).
+
+### Suspension in cleanup
+
+The compiler rejects a call in `finally` if it can reach an operation
+that may suspend the current task. For example, this program is rejected
+at the call to `clean`, even when the body of `pause` is declared later.
+
+```vo4
+void clean() { pause(); }
+void pause() { yield(); }
+void main() {
+    try {} finally { clean(); }
+}
+```
+
+Suspension points include `yield()`, `await`, blocking channel send and
+receive, asynchronous file reads, asynchronous TCP operations and retained
+callback dispatch. A ready result or a zero timeout does not exempt a
+potentially blocking operation. Use `trySend` or `tryReceive` for nonblocking
+channel access. Launching a separate task does not run its body inline.
+
+#### Callable targets in cleanup
+
+Two values of the same callable type can have different suspension behavior.
+This program is accepted. The first call to `run` can yield. The second
+receives a copy of `finish` made before the reassignment.
+
+```vo4
+alias Action = void Function();
+void finish() { print("done"); }
+void pause() { yield(); }
+void run(Action v_job) { v_job(); }
+
+void main() {
+    Action v_job = finish;
+    Action v_copy = v_job;
+    v_job = pause;
+    try { run(v_job); }
+    finally { run(v_copy); }
+}
+```
+
+Changing the last call to `run(v_job)` makes the program invalid.
+The [compiler analysis](../../compiler/src/codegen/c/emit_c_suspension.c)
+tracks callable assignments, parameters, return values and captures by
+value. It follows calls through constructors, generic specializations and
+recursion. It combines possible targets at branches and repeats loop
+analysis until no new targets reach the next iteration. A finalizer must
+be safe on exceptional exits too. Cancellation can occur between two
+assignments even if the second assignment restores a safe target.
+
+A strong local constructed with a known class selects its actual method.
+For a dynamic receiver the check includes the possible implementations
+of its virtual or interface method.
+
+The compiler tracks each callable field separately on a fresh, strong
+local object with no base class or constructor. The field must be an
+instance field without an initializer. A direct assignment can establish
+its target or replace an earlier target. Assignments to other fields or
+other objects do not change it. See the [field example](../../tests/fixtures/suspension_fields.vo4).
+
+Taking a weak reference, including passing the object to a function that
+could mutate it, disables the proof for the entire lifetime of that owner.
+Untracked reads have unknown targets. Both cleanup and atomic blocks reject
+invocations when a target remains unknown. The compiler limits specialization of
+the analysis to 128 distinct input combinations per function and 128
+capture combinations per closure. Beyond those limits it treats additional
+inputs or closures as unknown. These limits affect compilation only.
+
+During cleanup, the scheduler suppresses implicit task switches across
+nested calls. Cancellation checkpoints and the cleanup budget still apply.
+An external C call can block its thread. This check makes no guarantee
+about native blocking, reentry or failure handling.
 
 ### Using isolates
 
@@ -168,9 +242,52 @@ cannot retract a send or return a delivery to the queue.
 - Stackful coroutines, Go-like suspension through ordinary call stack, no async function coloring. Explicit `async { ... }` launches task; await explicit, no implicit await. One executing coroutine per isolate at a time. Strong locals survive suspension.
 - Task single owner strong local or embedded parent; no transfer/detach, weak no lifetime extension. Owner destruction cancels unfinished task. Scheduler execution is not ownership. Await suspends current task, not isolate. Completed task releases stack/locals, retains value result/error until owner destruction.
 - Cooperative two-phase cancellation: immediate public invalidation, mark cancelling, retain active stack until safe unwind, reclaim off-stack. Checkpoints function entry/return, loop backedges, before/after suspension/I/O and potentially destroying operations. No normal resume or catch swallowing cancellation. Cleanup all scopes, no suspension, exactly once, pending reclaim tracked, safe completion IDs.
-- Atomic blocks isolate-local: no coroutine switch, no direct/indirect suspension, nested depth restored all exits, no rollback, other isolates continue. Cancellation/termination priority remains. New tasks cannot execute until exit/yield; locally owned task may cancel before running. Synchronous callbacks allowed but no reentrancy protection. Native explicitly atomic-safe only; no isolate creation/await; nonblocking channel operations allowed, not collectively atomic across isolates. No global lock/mutex exposed V1. Debug long-block warning, no mandatory time limit.
 - Scheduler per-isolate FIFO round robin, waiting no CPU, automatic and explicit yield, hybrid time/counter budgets, compiler checkpoints, no arbitrary preemption. Intrusive queues, no allocation per switch, cancellation priority. Bounded worker pool default logical processors configurable; one worker per isolate at a time, synchronized migration, global runnable queue/bounded turns. Work stealing/affinity optimization deferred; native affinity respected.
 - Stable independent coroutine stacks; reserve virtual memory where supported, demand-backed, guard pages, compiler capacity checks, configurable max and total budget. Overflow detection/emergency cleanup; fixed fallback. No relocation/segmented stack V1. Smaller initial commitments, including 8–16 KiB, remain candidates for constrained targets. ABI/TLS/migration and overflow recovery pending.
+
+### Using atomic blocks
+
+An `atomic` block prevents the current isolate from switching tasks, even
+inside a helper or a loop. Other isolates can still run. For example, a
+task in the same isolate cannot run between these two updates.
+
+```vo4
+atomic {
+    s_account.v_balance = s_account.v_balance - v_amount;
+    s_account.v_count = s_account.v_count + 1;
+}
+```
+
+Blocks nest. Return, break, continue, exceptions and cancellation restore
+the previous depth. Changes already made remain visible after an exception.
+Cancellation and termination checkpoints stay active. A new `async` task
+waits for a scheduling opportunity after the outermost block. If its owner
+leaves scope first, it can be cancelled before it starts.
+
+The compiler checks direct and indirect calls using the same target analysis
+as cleanup. It forbids suspension and isolate creation. Use `trySend` and
+`tryReceive` for nonblocking channel operations. Other isolates can observe
+each operation separately. Runtime checks guard suspension paths. In task
+builds with runtime validation, an outermost block that exceeds one second
+of C `clock()` time produces a warning. There is no time limit.
+
+Native functions require an explicit unsafe promise on each declaration.
+
+```vo4
+extern "C" atomic_safe int64 atomic_increment(int64 v_value);
+void main() {
+    atomic {
+        unsafe { print(atomic_increment(41)); }
+    }
+}
+```
+
+The author promises that the native implementation can execute without
+suspending or switching tasks, including through callbacks. The compiler
+cannot verify the C implementation. The promise also applies to native
+release functions that can run as part of cleanup in the block. Keep calls
+short. Blocking C code can stall the worker, and an atomic block offers
+no protection against synchronous reentry.
 
 ## 11. Isolates and communication
 

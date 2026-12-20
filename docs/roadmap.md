@@ -15,7 +15,7 @@ Status labels describe the current compiler implementation, not the completeness
 4. **Implemented:** Classes, single ownership, weak references and embedding.
 5. **Partial:** Automatic scope cleanup and allocation-failure behavior have test coverage. The allocation probe tracks live blocks and requested bytes, rejects unknown/double frees, checks for zero tracked allocations at process exit, and self-tests leak detection. Custom exception values, typed/universal catches, rethrow, cleanup during unwinding, and `finally` are implemented; built-in runtime faults and out-of-memory remain uncatchable. This is not a formal memory-safety proof.
 6. **Partial:** Collections, generics, interfaces, inheritance, and documented switch patterns are implemented. Generic functions and methods support `value`, `object`, `unmanaged`, `numeric`, `integer`, `hashable`, and named class/interface constraints within the documented type subset; constraints can be combined with `&`. Generic methods work on classes, structs, and interfaces, including generic types; class generic methods cannot be declared virtual, abstract, or override. Generic interfaces support invariant `value`, `hashable`, `object`, and named class/interface specializations, and classes can extend specialized generic classes, including abstract ones. Static `List`, `Map`, and `Set` roots support normal collection operations and shutdown cleanup, with allocation-failure tests. Direct inheritance from a type parameter and collection/extractor patterns remain unsupported.
-7. **Partial:** Stackful tasks are implemented. Atomic blocks remain planned.
+7. **Partial:** Stackful tasks and isolate-local atomic blocks are implemented.
 8. **Implemented for executables:** Pinned isolates and typed channels.
 9. **Partial:** Experimental C interoperability supports source-file and package
    builds on Windows and Linux, local packages on macOS, and Linux-hosted
@@ -446,7 +446,7 @@ and callbacks remain planned.
 
 ### Step 6: Async I/O and callbacks
 
-**6.1–6.4.1 complete for desktop file reads and TCP; 6.5 and 6.5.1 complete for retained notifications; 6.6 not started.**
+**6.1–6.4.1 complete for desktop file reads and TCP; 6.5 and 6.5.1 complete for retained notifications; 6.6 review complete, synchronous callbacks deferred.**
 Approve each milestone separately. Reuse the
 existing scheduler and pinned workers. Start with desktop executables;
 mobile and embedded backends can follow later. See the
@@ -487,18 +487,49 @@ mobile and embedded backends can follow later. See the
    a [NativeCallback](design/syntax.md#retained-native-callbacks) in `unsafe`.
    Each `dispatchAsync()` delivers one copied `int64` to a named handler on
    the owning task. Explicit close and scope cleanup request unregistration.
-   [Windows checks](implementation/platform-support.md#step-651-public-retained-callbacks)
+   [Windows, WSL Linux and macOS checks](implementation/platform-support.md#step-651-public-retained-callbacks)
    cover the public binding. General C function pointers remain open.
 
-6. **6.6 — Synchronous callback feasibility.** Separately review thread
-   affinity, reentrancy, suspension restrictions and exception translation
-   at the C boundary. Require a safe, tested contract before exposing an
-   adapter; otherwise keep synchronous callbacks deferred.
+6. **6.6 — Synchronous callback feasibility.** The
+   [review](design/io-and-native.md#synchronous-callback-feasibility)
+   found no guard against nested entry or indirect suspension and no
+   boundary that contains exceptions, cancellation and fatal unwind inside
+   the callback. Defer the adapter until a provider-specific probe verifies
+   those guarantees. The queued 6.5.1 API remains available.
 
 For each implementation milestone, record desktop results for normal
 operation, allocation failures, cancellation races and shutdown. Check
 that allocations and registrations return to baseline, with sanitizer
 coverage where supported. Callback approval is not implied by I/O approval.
+
+### Step 7: Core language completion
+
+**7.1 — Suspension analysis for cleanup.** Implemented the
+[transitive check for finally](design/concurrency.md#suspension-in-cleanup).
+The compiler follows ordinary calls, constructors, generic specializations,
+dynamic dispatch and callable targets. A [runtime fixture](../tests/fixtures/suspension_cleanup.vo4)
+checks scheduling through nested cleanup calls, nonblocking channel access
+and exception propagation. [Linux and macOS checks](implementation/platform-support.md#step-71-suspension-analysis)
+passed the rejection suite and focused runtime cases. The check requires no new syntax. Explicit
+callable effect annotations, atomic blocks and synchronous native callbacks
+remain outside this step.
+
+**7.1.1 — Flow-sensitive callable targets.** The compiler now checks
+[the targets reaching each call](design/concurrency.md#callable-targets-in-cleanup)
+through assignments, control flow, calls, returns and captures. Safe and
+suspending functions can share an alias. Cleanup still rejects calls with
+unknown targets. See the [desktop results](implementation/platform-support.md#step-711-callable-target-analysis).
+
+**7.1.2 — Callable fields on local objects.** The compiler tracks direct
+field assignments on fresh, unaliased owners. It rejects calls through
+unknown targets when an alias could mutate the object. See the
+[field example](../tests/fixtures/suspension_fields.vo4).
+
+**7.2 — [Atomic blocks](design/concurrency.md#using-atomic-blocks).**
+Implemented nested `atomic { ... }` blocks with isolate-local scheduling,
+transitive call checks, cancellation checkpoints and cleanup on all exits.
+Native calls require both `extern "C" atomic_safe` and an unsafe call site.
+See the [desktop checks](implementation/platform-support.md#steps-712-and-72).
 
 ### Deferred refactor: Move I/O built-ins into standard library packages
 

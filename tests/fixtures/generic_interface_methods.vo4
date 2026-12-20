@@ -21,12 +21,12 @@ struct Label { string v_text; }
 class Note { int64 v_number; }
 class LateNote { int64 v_number; }
 
-interface Channel<P : value> {
+interface MessagePort<P : value> {
     T send<T : value>(P v_outer, T v_value, {int64 v_extra});
     int64 read<U : object>(U w_item);
 }
 
-class GenericChannel<X : object> implements Channel<string> {
+class GenericChannel<X : object> implements MessagePort<string> {
     T send<T : value>(string v_outer, T v_value, {int64 v_extra}) { return v_value; }
     int64 read<U : object>(U w_item) { return w_item?.v_number ?? -1; }
 }
@@ -98,7 +98,7 @@ int64 bump(Counter w_counter) {
 
 string late<U : value>(U v_unused) {
     GenericChannel<LateNote> s_channel = new GenericChannel<LateNote>();
-    Channel<string> w_channel = s_channel;
+    MessagePort<string> w_channel = s_channel;
     return w_channel?.send("late", `late:${9}`, v_extra: 1) ?? "missing";
 }
 
@@ -115,7 +115,7 @@ void main() {
     Note s_note = new Note();
     s_note.v_number = 12;
     GenericChannel<Note> s_channel = new GenericChannel<Note>();
-    Channel<string> w_channel = s_channel;
+    MessagePort<string> w_channel = s_channel;
     print(w_channel?.send("x", `item:${6}`, v_extra: 1));
     Label v_label = w_channel?.send<Label>("x", Label(`label:${5}`), v_extra: 1) ?? Label("missing");
     print(v_label.v_text);

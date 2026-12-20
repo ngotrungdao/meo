@@ -1,0 +1,22 @@
+alias Action = void Function();
+class Box { Action v_job; Action v_other; }
+void safe() { print("safe"); }
+void pause() { yield(); }
+void main() {
+    Box s_box = new Box();
+    Box s_other = new Box();
+    s_other.v_job = pause;
+    s_box.v_other = pause;
+    s_box.v_job = pause;
+    s_box.v_job = safe;
+    Action v_copy = s_box.v_job;
+    atomic {
+        Action v_atomic = s_box.v_job;
+        v_atomic();
+    }
+    try { yield(); } finally {
+        Action v_read = s_box.v_job;
+        v_read();
+        v_copy();
+    }
+}

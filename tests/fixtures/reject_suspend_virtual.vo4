@@ -1,0 +1,7 @@
+class Parent { virtual void work() {} }
+class Child extends Parent { override void work() { yield(); } }
+void run(Parent w_parent) { w_parent?.work(); }
+void main() {
+    Child s_child = new Child();
+    try {} finally { run(s_child); }
+}

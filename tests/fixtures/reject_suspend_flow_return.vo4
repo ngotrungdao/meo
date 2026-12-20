@@ -1,0 +1,9 @@
+alias Action = void Function();
+void safe() {}
+void pause() { yield(); }
+Action identity(Action v_job) { return v_job; }
+void main() {
+    Action v_job = identity(safe);
+    v_job = identity(pause);
+    try {} finally { v_job(); }
+}

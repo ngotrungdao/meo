@@ -1,0 +1,2 @@
+void pause(bool v_again) { if (v_again) { pause(false); } else { yield(); } }
+void main() { atomic { pause(true); } }

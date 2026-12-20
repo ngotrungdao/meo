@@ -1,0 +1,7 @@
+module reject_suspend_tcp;
+import builtin.net as net;
+
+void connect() { net.TcpStream s_peer = net.connectAsync("127.0.0.1", 80); }
+void main() {
+    try {} finally { connect(); }
+}

@@ -7,12 +7,14 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
     int returned = 0;
     int is_main = emit_c_is_entry(function);
     Binding *outer = locals;
+    Statement *outer_statement = ctx->current_statement;
     const char *block_scope = emit_c_lowering_cleanup_mark(ctx);
     if (!ctx->this_live)
         fputs("#ifdef VO4_TASKS\n    vo_task_poll();\n#endif\n", ctx->output);
     else
         fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
     for (Statement *s = body; s; s = s->next) {
+        ctx->current_statement = s;
         locate(s->token);
         fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
         StatementKind kind = s->kind;
@@ -30,7 +32,17 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
         case BLOCK: {
             int block_returns;
             fputs("    {\n", ctx->output);
+            if (s->atomic_block) {
+                ++ctx->atomic_depth;
+                fputs("#ifdef VO4_TASKS\n    VoOwner vo_atomic_guard;\n"
+                      "    vo_atomic_enter(&vo_atomic_guard);\n#endif\n", ctx->output);
+            }
             block_returns = emit_c_lower_block(ctx, function, s->body, loop_boundary);
+            if (s->atomic_block) {
+                --ctx->atomic_depth;
+                if (!block_returns)
+                    fputs("#ifdef VO4_TASKS\n    vo_cleanup_to(vo_atomic_guard.previous);\n#endif\n", ctx->output);
+            }
             returned = returned || block_returns;
             fputs("    }\n", ctx->output);
             break;
@@ -99,6 +111,7 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
                     fail("yield expects no arguments");
                 if (ctx->finally_depth)
                     fail("yield is not allowed in finally");
+                emit_c_note_suspension(ctx, "yield");
                 ctx->this_live = 0;
                 fputs("#ifdef VO4_TASKS\n    vo_task_pause(0);\n#endif\n", ctx->output);
                 break;
@@ -135,6 +148,7 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
     if (!returned)
         emit_c_lowering_cleanup_to(ctx, block_scope);
     locals = outer;
+    ctx->current_statement = outer_statement;
     return returned;
 }
 

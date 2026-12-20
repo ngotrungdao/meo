@@ -165,6 +165,7 @@ static const char vo4_channel_runtime[] =
     "}\n"
     "static int vo_channel_run(VoChannelOp *op, uint64_t token, int sending, int block) {\n"
     "    vo_co_checkpoint();\n"
+    "    if (block) vo_require_outside_atomic();\n"
     "    if (block && (vo_current->co.outcome || vo_current->co.finally_depth)) {\n"
     "        fputs(\"VO4 suspension during cleanup\\n\", stderr); vo_cleanup_and_exit();\n"
     "    }\n"

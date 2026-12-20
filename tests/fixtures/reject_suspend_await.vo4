@@ -1,0 +1,5 @@
+void waitFor(Task<void> w_task) { await w_task; }
+void main() {
+    Task<void> s_task = async {};
+    try {} finally { waitFor(s_task); }
+}

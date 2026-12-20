@@ -20,6 +20,7 @@ static void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) 
 static const char *tcp_timeout(EmitCContext *ctx, Expression *call, Expression *timeout) {
     if (ctx->finally_depth)
         fail("%s is not allowed in finally", call->token.text);
+    emit_c_note_suspension(ctx, call->token.text);
     if (!timeout) return "-1";
     if (timeout->next || timeout->argument_label)
         fail("%s expects at most one positional timeout", call->token.text);
@@ -131,6 +132,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
             fail("%s expects no arguments", method);
         const char *owner = emit_c_name("vo_v_", binding->name);
         if (equal(method, "close")) {
+            emit_c_note_native(ctx, binding->native_resource_release);
             ctx->this_live = 0;
             fprintf(ctx->output, "    vo_callback_stop(%s);\n", owner);
             return (Value){"(void)0", VOID};
@@ -141,6 +143,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
             fail("unknown NativeCallback method '%s'", method);
         if (ctx->finally_depth)
             fail("dispatchAsync is not allowed in finally");
+        emit_c_note_suspension(ctx, "dispatchAsync");
         ctx->this_live = 0;
         return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
     }
@@ -285,6 +288,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         if (equal(e->token.text, "isOpen"))
             return (Value){slot ? emit_c_format("(%s && %s->handle != NULL)", slot, resource) :
                                   emit_c_format("(%s->handle != NULL)", resource), BOOL};
+        emit_c_note_native(ctx, binding->native_resource_release);
         if (binding->native_resource_release->parameters->native_release_nonzero)
             return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
                 slot ? emit_c_format("(%s ? vo_native_resource_close_status(%s) : (VoMaybeInt64){0})", slot, resource) :

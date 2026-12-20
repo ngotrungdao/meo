@@ -9,6 +9,7 @@ typedef struct ExceptionContext {
     Statement *finally_body;
     Binding *outer_locals;
     struct ExceptionContext *previous;
+    unsigned atomic_depth;
 } ExceptionContext;
 
 typedef struct LoopBoundary {

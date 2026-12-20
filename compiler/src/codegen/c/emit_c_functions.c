@@ -176,6 +176,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     ctx->active_exception_context = NULL;
     ctx->catch_depth = 0;
     ctx->finally_depth = 0;
+    ctx->atomic_depth = 0;
     current_class = function->owner;
     current_struct = function->struct_owner;
     ctx->current_function = function;

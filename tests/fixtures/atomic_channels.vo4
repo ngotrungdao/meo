@@ -1,0 +1,12 @@
+void main() {
+    Channel<int64> s_jobs = new Channel<int64>(1, 16);
+    Sender<int64> v_tx = s_jobs.sender();
+    Receiver<int64> v_rx = s_jobs.receiver();
+    int64 v_item = 0;
+    atomic {
+        print(v_tx.trySend(42) == ChannelStatus.Sent);
+        print(v_rx.tryReceive(v_item) == ChannelStatus.Received);
+        print(v_item);
+    }
+    yield();
+}

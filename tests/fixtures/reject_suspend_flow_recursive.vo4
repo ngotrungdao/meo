@@ -1,0 +1,11 @@
+alias Action = void Function();
+void safe() {}
+void pause() { yield(); }
+Action recurse(Action v_job, int64 v_count) {
+    if (v_count == 0) { return v_job; }
+    return recurse(v_job, v_count - 1);
+}
+void main() {
+    Action v_job = recurse(pause, 2);
+    try {} finally { v_job(); }
+}

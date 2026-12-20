@@ -1,0 +1,4 @@
+void main() {
+    try {} finally { int64 v_item = 1; }
+    int64 v_item = 2;
+}

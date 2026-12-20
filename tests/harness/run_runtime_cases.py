@@ -87,6 +87,7 @@ def main():
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
             headers = (["--c-header", sources[0].with_suffix(".h")]
                        if name in ("async_operation", "async_socket", "retained_callback", "callback_int64",
+                                   "atomic_native",
                                    "async_file_pool", "isolate_overlap", "isolate_shutdown",
                                    "task_stack_growth") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
@@ -151,8 +152,8 @@ def main():
             probe = scratch / f"probe-{name}.exe"
             probes.append(probe)
             extra = ["-lws2_32"] if (name == "async_socket" or "-DVO4_TCP_PROBE" in defines) and sys.platform == "win32" else []
-            if name == "callback_int64":
-                extra.append(FIXTURES / "callback_int64_provider.c")
+            if name in ("callback_int64", "atomic_native"):
+                extra.append(FIXTURES / (name + "_provider.c"))
             status, text = run_command([backend, *backend_flags, *defines, "-o", probe, "probe.c", *libraries, *extra],
                                        scratch, backend_env)
             if status:

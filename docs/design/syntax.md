@@ -3161,6 +3161,12 @@ See the [Vo4 fixture](../../tests/fixtures/callback_int64.vo4) and
 
 ### Native calls and build inputs
 
+To permit a native function inside an [atomic block](concurrency.md#using-atomic-blocks),
+put `atomic_safe` immediately after `extern "C"`, as in
+`extern "C" atomic_safe int64 atomic_increment(int64 v_value);`.
+This is an unsafe promise by the declaration author. Calls still require
+an `unsafe` block, and the usual C header and signature checks apply.
+
 ```vo4
 extern "C" int64 native_read(nativebuffer v_data, int64 v_length);
 extern "C" int64 native_write(const nativebuffer v_data, int64 v_length);

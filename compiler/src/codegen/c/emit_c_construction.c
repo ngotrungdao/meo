@@ -367,7 +367,7 @@ static void stage_string_array(FILE *out, const char *slot, Binding *list, int d
                  "    }\n", depth, source, slot, depth, slot, depth, source, slot);
 }
 
-const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
+const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows) {
     if (callback_start(function))
         fail("callback start function '%s' is only usable by NativeCallback", function->name.text);
@@ -375,6 +375,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         fail("status release function is only usable by NativeResource");
     unsigned count = parameter_count(function);
     CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    emit_c_note_call(ctx, function, bound, result);
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
     int *transfers = allocate(count * sizeof(*transfers));
@@ -427,6 +428,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                 fail("owned output requires a strong NativeResource local");
             if (function == local->native_resource_release)
                 fail("NativeResource release function cannot acquire its owned resource");
+            emit_c_note_native(ctx, local->native_resource_release);
             if (local->native_resource_pointee != parameter->type ||
                 local->native_resource_const != (parameter->native_erased_pointer == 2))
                 fail("owned output requires identical native pointee type and constness");
@@ -920,14 +922,14 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     return arguments;
 }
 
-const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *argument, Function *function, const char *arguments) {
+const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function, const char *arguments) {
     NativeBorrow *borrows = NULL;
-    return emit_c_lowering_native_arguments(ctx, argument, function, arguments, &borrows);
+    return emit_c_lowering_native_arguments(ctx, result, argument, function, arguments, &borrows);
 }
 
 const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list, Expression *argument) {
     if (!list && class_type->constructor)
-        return emit_c_lowering_arguments(ctx, argument, class_type->constructor, "");
+        return emit_c_lowering_arguments(ctx, NULL, argument, class_type->constructor, "");
     if (argument)
         fail("this constructor expects no arguments");
     return "";

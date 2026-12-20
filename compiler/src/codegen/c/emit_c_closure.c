@@ -312,6 +312,7 @@ const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class 
             owner, slot, owner, emit_c_symbol("vo_class_", type->name));
     const char *env_owner;
     lower_environment(ctx, expression, signature, NULL, &env_owner);
+    emit_c_note_task(ctx, body);
     fprintf(ctx->output, "    vo_cleanup_to(&%s);\n"
                          "    %s(%s, &%s, %s_task, %s, %s);\n",
             env_owner, type->isolate ? "vo_isolate_launch" : "vo_task_launch",

@@ -1,0 +1,11 @@
+alias Action = void Function();
+class Parent { virtual void work() {} }
+class Child extends Parent { override void work() { yield(); } }
+void invoke(Parent w_item) {
+    Action v_run = w_item?.work;
+    try {} finally { v_run(); }
+}
+void main() {
+    Child s_item = new Child();
+    invoke(s_item);
+}

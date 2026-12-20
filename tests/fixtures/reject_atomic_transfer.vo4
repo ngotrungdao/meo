@@ -1,0 +1,10 @@
+extern "C" NativePtr acquire();
+extern "C" void release(NativePtr v_handle);
+void main() {
+    unsafe {
+        NativeResource s_outer = new NativeResource(acquire(), release);
+        atomic {
+            NativeResource s_inner = new NativeResource(transfer s_outer);
+        }
+    }
+}

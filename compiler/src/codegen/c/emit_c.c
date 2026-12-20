@@ -2258,6 +2258,9 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     FILE *bodies;
     long body_size = 0;
     ctx->temporary_id = 0;
+    ctx->current_statement = NULL;
+    ctx->effect_functions = NULL;
+    ctx->check_restricted_calls = 0;
     ctx->callable_wrappers = NULL;
     ctx->async_files = 0;
     ctx->tcp = 0;
@@ -2525,6 +2528,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         if (function->abstract_method && function->generic_origin && function->owner &&
             function->owner->interface_type)
             emit_c_virtual_dispatch(ctx->output, ctx->interface_implementations, function);
+    /* Virtual dispatch emission has now registered every concrete target. */
+    emit_c_check_suspension(ctx);
     emit_c_callable_wrappers(ctx->output, ctx->callable_wrappers);
     fputc('\n', ctx->output);
     if (fseek(bodies, 0, SEEK_SET))

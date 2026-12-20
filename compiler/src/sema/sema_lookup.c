@@ -52,13 +52,21 @@ void bind(const char *name, Type type) {
     Binding *local;
     if (type == VOID)
         fail("variable '%s' cannot have type void", name);
-    for (Binding *previous = declared; previous; previous = previous->next_declared)
-        if (equal(previous->name, name))
+    /* A finally body is lowered on multiple exit paths. The lexer allocates
+       distinct text for each identifier token, so only the very same
+       declaration can reuse its name after its previous scope has ended. */
+    int repeated = 0;
+    for (Binding *previous = declared; previous; previous = previous->next_declared) {
+        if (!equal(previous->name, name)) continue;
+        if (previous->name != name || previous->type != type || find_local(name))
             fail("duplicate variable '%s'", name);
+        repeated = 1;
+        break;
+    }
     local = allocate(sizeof(*local));
     *local = (Binding){name, type, locals, declared};
     locals = local;
-    declared = local;
+    if (!repeated) declared = local;
 }
 
 void reset_bindings(void) {
