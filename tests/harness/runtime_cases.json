@@ -3,6 +3,7 @@
         "Name": "async_operation",
         "Workers": 1,
         "Output": "owner cleanup\nnative cleanup",
+        "AllocationLimit": 96,
         "Status": 0,
         "SweepFaults": true,
         "RuntimeValidation": true

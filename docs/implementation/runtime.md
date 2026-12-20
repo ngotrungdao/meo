@@ -178,16 +178,17 @@ or a failed copy. Shutdown checks the registry and heap balances after joins.
 The simulated backend alone includes the [internal operation header](../../compiler/runtime/async_operation_runtime.h).
 An operation and its native buffer share one allocation charged to a
 process-lifetime ledger and the process heap. The registry holds no pointer
-to a managed destination, task stack or submitting isolate. The owner must
+to a managed destination or task stack. A parked operation temporarily
+records its owning isolate for notification under the pool lock. The owner must
 install a cleanup guard before suspension. The backend must report one
 terminal result, including on submission failure, **after** its last buffer
 access. Later notifications may carry only the never-reused ID.
 
 The pool lock serializes these decisions:
 
-- The owner either observes a ready result or arms a wait. Completion
-  before arming requires no wakeup; completion after arming reports that a
-  notification is needed. Routing that notification belongs to step 6.2.
+- The owner either observes a ready result or registers a wait. Completion
+  before registration requires no wakeup; completion after registration
+  queues the owning isolate, even if the task has not yet switched stacks.
 - Cancelling a pending operation gives up delivery, not native access.
   The terminal notification then removes and frees the operation. If the
   result was already ready, cancellation removes and frees it instead.
@@ -200,6 +201,25 @@ The pilot uses a worker as the simulated backend. Its shutdown case keeps
 native access alive past task cleanup and checks for an empty registry and
 zero charged bytes after worker join. Real backends must provide the same
 last-access guarantee; a cancellation request alone is not proof of it.
+
+### Scheduler wakeups and deadlines
+
+The internal `VO4_ASYNC_OPERATIONS` pilot uses the existing isolate queue.
+Only the pinned worker moves a task to its ready queue. Each scheduler
+thread, including the entry thread, keeps a deadline-ordered list of wait
+records on suspended stacks. Registration, completion and removal share
+the pool lock. Cancellation unlinks the wait and clears its notification
+target before the task unwinds. No allocation is required to park or wake.
+
+Each scheduler turn checks the earliest deadline, even with runnable
+peers. Idle schedulers wait on the pool condition until notified or until
+the next deadline, also respecting the main shutdown warning. Windows uses
+`GetTickCount64` and relative waits, Linux uses a `CLOCK_MONOTONIC` condition
+variable, and macOS uses monotonic time and relative pthread waits.
+After a wake the scheduler rechecks the deadline. When it collects a wait,
+an already published completion wins; otherwise an expired wait cancels
+delivery without freeing a buffer still in native use. This is a cooperative
+deadline, not a guarantee that native work stops at a particular instant.
 
 ### Reentrant cleanup during weak invalidation
 

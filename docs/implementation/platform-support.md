@@ -650,7 +650,22 @@ Each normal run exercises early and duplicate completion, stale IDs,
 failed and oversized transfers, 32 cross-thread handoffs alternating
 delivery and cancellation, and a parked task unwound during shutdown.
 The simulated backend writes after owner cleanup before relinquishing
-the buffer. These checks do not exercise OS I/O or scheduler wakeups.
+the buffer. This original run predates the scheduler wakeup integration.
+
+#### Step 6.2 scheduler wakeups and deadlines
+
+The expanded `async_operation` fixture passed on Windows and WSL Linux
+with 61 injected allocation failures per host. Optimized Windows-emitted
+C passed Linux ASan/UBSan, Linux TSan and Apple Silicon ASan/UBSan. Each
+configuration ran 100 normal iterations, all 61 faults and a clean run
+at allocation 62. The synchronized allocation ledger remained enabled;
+macOS ASan leak detection was disabled.
+
+The fixture checks timed condition waits on both entry and worker threads,
+an earlier deadline inserted ahead of a parked receive, cancellation of a
+long wait, peer progress, cross-thread completion, timeout followed by late
+native access and shutdown with an indefinite wait. These results cover
+the simulated backend, not asynchronous files, sockets or public timers.
 
 #### Running the coroutine probes
 

@@ -446,7 +446,7 @@ and callbacks remain planned.
 
 ### Step 6: Async I/O and callbacks
 
-**6.1 complete for the simulated backend; 6.2–6.6 not started.**
+**6.1–6.2 complete for the simulated backend; 6.3–6.6 not started.**
 Approve each milestone separately. Reuse the
 existing scheduler and pinned workers. Start with desktop executables;
 mobile and embedded backends can follow later. See the
@@ -457,11 +457,11 @@ mobile and embedded backends can follow later. See the
    separates native buffer access from task delivery. [Desktop checks](implementation/platform-support.md#step-61-simulated-async-operations)
    cover early completion, cancellation before and after commit, stale
    notifications, allocation failure and shutdown with work in flight.
-   No public I/O API or scheduler wakeup path is enabled.
-2. **6.2 — Scheduler wakeups and deadlines.** Deliver completions to the
-   owning isolate and add monotonic deadline waits. Verify idle workers
-   sleep without polling, unrelated tasks progress, and cancellation
-   removes waits without losing wakeups. Public timer callbacks are separate.
+2. **6.2 — Scheduler wakeups and deadlines.** The [scheduler pilot](implementation/runtime.md#scheduler-wakeups-and-deadlines)
+   routes completions to the owning isolate and sleeps until the earliest
+   monotonic deadline or a notification. [Desktop checks](implementation/platform-support.md#step-62-scheduler-wakeups-and-deadlines)
+   cover idle waits, peer progress, timeouts, cancellation and shutdown.
+   No public timer, callback or asynchronous I/O API is enabled.
 3. **6.3 — Bounded blocking I/O.** Pilot an asynchronous file read on a
    separate, bounded blocking pool. Limit queued operations and buffer
    bytes. Test saturation, failed reads and shutdown during a blocked call.

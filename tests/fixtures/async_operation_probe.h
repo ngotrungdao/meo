@@ -1,5 +1,3 @@
-#include "async_operation_runtime.h"
-
 static uint64_t io_request;
 static unsigned char *io_buffer;
 static int io_shutdown_case;
@@ -16,7 +14,7 @@ static uint64_t io_start(unsigned char **buffer) {
 }
 
 static void io_check_empty(void) {
-    if (vo_io_pending || vo_io_heap.bytes)
+    if (vo_io_pending || vo_io_heap.bytes || vo_io_waits)
         abort();
 }
 
@@ -28,7 +26,7 @@ void vo_probe_io_cases(void) {
     memcpy(buffer, "test", 4);
     if (vo_io_finish(first, 4, 0) != VO_IO_EARLY ||
         vo_io_finish(first, 0, 1) != VO_IO_STALE ||
-        vo_io_receive(first, out, sizeof(out), &written) != VO_IO_COMMITTED ||
+        vo_io_await(first, UINT64_MAX, out, sizeof(out), &written) != VO_IO_COMMITTED ||
         written != 4 || memcmp(out, "test", 4))
         abort();
     vo_io_cancel(&first);
@@ -113,13 +111,20 @@ void vo_probe_io_race(void) {
         if (vo_io_receive(id, &out, 1, &written) != VO_IO_WAIT)
             abort();
         io_submit(id, buffer, 0);
-        if (i % 2)
+        VoIoResult result;
+        if (i % 2) {
             vo_io_cancel(&id);
+            result = vo_io_receive(id, &out, 1, &written);
+        } else {
+            VoOwner guard;
+            vo_track_value(&guard, &id, vo_io_cancel, NULL);
+            result = vo_io_await(id, UINT64_MAX, &out, 1, &written);
+            vo_release_owner();
+        }
         vo_lock();
         while (io_request)
             vo_wait();
         vo_unlock();
-        VoIoResult result = vo_io_receive(id, &out, 1, &written);
         if (i % 2 ? (result != VO_IO_GONE || out || written) :
                     (result != VO_IO_COMMITTED || out != 7 || written != 1))
             abort();
@@ -144,6 +149,59 @@ void vo_probe_io_park(void) {
     if (vo_io_receive(id, &out, 1, &written) != VO_IO_WAIT)
         abort();
     io_submit(id, buffer, 1);
-    vo_task_pause(1);
+    vo_io_await(id, UINT64_MAX, &out, 1, &written);
     abort();
+}
+
+void vo_probe_io_delay(int64_t ms) {
+    unsigned before = vo_io_timed_sleeps;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        uint64_t end = vo_millis() + ms;
+        if (vo_io_await(0, end, NULL, 0, NULL) != VO_IO_TIMEOUT || vo_millis() < end)
+            abort();
+        if (vo_io_timed_sleeps != before)
+            return;
+    }
+    abort();
+}
+
+void vo_probe_io_timeout(void) {
+    unsigned char *buffer, out = 11;
+    size_t written = 12;
+    uint64_t id = io_start(&buffer);
+    VoOwner guard;
+    vo_track_value(&guard, &id, vo_io_cancel, NULL);
+    uint64_t end = vo_millis() + 5;
+    if (vo_io_await(id, end, &out, 1, &written) != VO_IO_TIMEOUT ||
+        vo_millis() < end || out != 11 || written != 12)
+        abort();
+    vo_release_owner();
+    buffer[0] = 1;
+    if (vo_io_finish(id, 1, 0) != VO_IO_DISCARDED)
+        abort();
+    io_check_empty();
+}
+
+static VO4_RUNTIME_THREAD_LOCAL uint64_t local_request;
+static VO4_RUNTIME_THREAD_LOCAL unsigned char *local_buffer;
+
+void vo_probe_io_wait(void) {
+    unsigned char out = 0;
+    size_t written = 0;
+    VoOwner guard;
+    local_request = io_start(&local_buffer);
+    vo_track_value(&guard, &local_request, vo_io_cancel, NULL);
+    if (vo_io_await(local_request, vo_millis() + 60000, &out, 1, &written) != VO_IO_COMMITTED ||
+        out != 42 || written != 1)
+        abort();
+    vo_release_owner();
+    io_check_empty();
+}
+
+void vo_probe_io_complete(void) {
+    if (!vo_io_waits || vo_io_waits->id != local_request)
+        abort();
+    local_buffer[0] = 42;
+    if (vo_io_finish(local_request, 1, 0) != VO_IO_NOTIFY)
+        abort();
 }

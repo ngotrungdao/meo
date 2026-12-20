@@ -2,9 +2,37 @@ extern "C" void vo_probe_io_cases();
 extern "C" void vo_probe_io_backend();
 extern "C" void vo_probe_io_race();
 extern "C" void vo_probe_io_park();
+extern "C" void vo_probe_io_delay(int64 v_ms);
+extern "C" void vo_probe_io_timeout();
+extern "C" void vo_probe_io_wait();
+extern "C" void vo_probe_io_complete();
+
+void checkScheduler() {
+    {
+        Task<void> s_cancel = async {
+            unsafe { vo_probe_io_delay(60000); }
+            print("unexpected deadline");
+        };
+        yield();
+    }
+    yield();
+    Task<void> s_read = async {
+        unsafe { vo_probe_io_wait(); }
+    };
+    yield();
+    unsafe { vo_probe_io_delay(5); }
+    unsafe { vo_probe_io_complete(); }
+    await s_read;
+    unsafe { vo_probe_io_timeout(); }
+}
 
 void main() {
     unsafe { vo_probe_io_cases(); }
+    checkScheduler();
+    Isolate<void> s_clock = isolate {
+        unsafe { vo_probe_io_delay(5); }
+    };
+    await s_clock;
     Isolate<void> s_backend = isolate {
         unsafe { vo_probe_io_backend(); }
     };

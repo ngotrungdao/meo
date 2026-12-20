@@ -167,7 +167,8 @@ def main():
                             break
                         if status == 1 and re.fullmatch(
                                 r"VO4 (operation allocation|worker pool allocation|isolate startup|"
-                                r"task allocation|object allocation) failed(?:\nowner cleanup)?", text):
+                                r"task allocation|object allocation|weak handle acquisition) failed"
+                                r"(?:\nowner cleanup)?", text):
                             continue
                         raise RuntimeError(f"Unexpected operation fault {failure} ({status}): {text}")
                     if name.startswith("channel") and status == 1 and re.search(

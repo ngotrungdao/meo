@@ -209,6 +209,9 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 }
 #endif
 #else
+#ifdef ASYNC_OPERATION_PROBE
+#define VO4_ASYNC_OPERATIONS 1
+#endif
 #define main sample_main
 #include "program.c"
 #undef main
