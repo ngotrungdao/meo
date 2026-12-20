@@ -1,0 +1,3 @@
+int64 load() { yield(); return 1; }
+class State { static int64 v_count = load(); }
+void main() {}

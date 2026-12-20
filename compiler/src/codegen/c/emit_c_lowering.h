@@ -19,6 +19,7 @@ typedef struct EmitCContext {
     InterfaceCast *interface_casts;
     struct ExceptionContext *active_exception_context;
     unsigned catch_depth, finally_depth, atomic_depth;
+    int static_initializer;
     /* Ordinary instance calls start live; facts are local to the invocation. */
     int this_live;
 } EmitCContext;

@@ -3,6 +3,7 @@ exception Failure {
 }
 
 class Registry {
+    static int64 v_attempts = 0;
     static Node s_root = new Node();
 }
 
@@ -11,6 +12,7 @@ class Node {
     string v_text;
 
     constructor() {
+        Registry.v_attempts = Registry.v_attempts + 1;
         this.v_text = "static" + "failure";
         throw Failure(13);
     }
@@ -22,5 +24,14 @@ void main() {
     } catch (Failure v_error) {
         print(v_error.v_code);
     }
-    print(Registry.s_root.v_value);
+    int64 v_i = 0;
+    while (v_i < 2) {
+        try {
+            print(Registry.s_root.v_value);
+        } catch (InitializationException v_failed) {
+            print("failed");
+        }
+        v_i = v_i + 1;
+    }
+    print(Registry.v_attempts);
 }

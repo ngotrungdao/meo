@@ -1,0 +1,27 @@
+class Owner { Task<void> e_child; }
+class State {
+    static Owner w_owner;
+    static Node s_root = new Node();
+}
+class Node {
+    string v_text;
+    constructor() {
+        this.v_text = "partial" + " value";
+        Owner w_parent = State.w_owner;
+        w_parent?.e_child = null;
+        print("unexpected");
+    }
+}
+void main() {
+    Owner s_parent = new Owner();
+    State.w_owner = s_parent;
+    s_parent.e_child = async {
+        try { print(State.s_root.v_text); }
+        finally { print("cancelled"); }
+    };
+    yield();
+    try { print(State.s_root.v_text); }
+    catch (InitializationException v_error) { print("failed"); }
+    yield();
+    print("resumed");
+}

@@ -1,5 +1,6 @@
 #include "emit_c_statics.h"
 #include "emit_c_names.h"
+#include "emit_c_literals.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 #include "library_runtime.h"
@@ -63,16 +64,33 @@ void emit_c_static_declarations(EmitCContext *ctx) {
 }
 
 void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
+    /* A lazy getter has no source function. Give its calls an independent
+       analysis root and a source location, including constructor arguments. */
+    Function *getter = allocate(sizeof(*getter));
+    getter->name = field->declaring_class->name;
+    getter->type = VOID;
+    getter->body = allocate(sizeof(*getter->body));
+    getter->body->kind = BLOCK;
+    getter->body->token = field->initializer ? field->initializer->token : getter->name;
+    ctx->current_function = getter;
+    ctx->current_statement = getter->body;
+    ctx->static_initializer = 1;
+    ++ctx->atomic_depth;
     const char *storage = static_field_symbol(field);
     const char *state = static_field_state(field);
     const char *owner = static_field_owner(field);
+    StructType *cycle = find_struct((Token){NAME, "CircularInitializationException"});
+    StructType *failed = find_struct((Token){NAME, "InitializationException"});
+    Token origin = getter->body->token;
+    const char *path = emit_c_quoted_source_path(origin.path);
+    /* Throw before entering a new initialization frame. The active attempt
+       owns its state transition, and a failed property is never retried. */
     fprintf(ctx->output, "static %s *%s(void) {\n"
                     "    if (%s == 2) return &%s;\n"
-                    "    if (%s) {\n"
-    "        if (%s == 1)\n"
-    "            fputs(\"VO4 static property initialization cycle: %s.%s\\n\", stderr);\n"
-    "        else\n"
-    "            fputs(\"VO4 static property initialization previously failed: %s.%s\\n\", stderr);\n"
+                    "    if (%s == 1) %s((%s){0}, %s, %d);\n"
+                    "    if (%s == 3) %s((%s){0}, %s, %d);\n"
+                    "    if (vo_static_cleanup_done || vo_finally_depth) {\n"
+                    "        fputs(\"VO4 static initialization during cleanup: %s.%s\\n\", stderr);\n"
                     "        vo_cleanup_and_exit();\n"
                     "    }\n"
                     "    %s = 1;\n"
@@ -84,9 +102,15 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
                     "        vo_exception_frame_pop(&vo_static_exception);\n"
                     "        vo_exception_forward();\n"
                     "        abort();\n"
-                    "    }\n",
+                    "    }\n"
+                    "#ifdef VO4_TASKS\n"
+                    "    VoOwner vo_static_guard;\n"
+                    "    vo_atomic_enter(&vo_static_guard);\n"
+                    "#endif\n",
             static_field_storage_type(field), emit_c_static_field_getter(field),
-            state, storage, state, state, field->declaring_class->name.text, field->name,
+            state, storage,
+            state, emit_c_symbol("vo_throw_", cycle->name), emit_c_type(cycle->type), path, origin.line,
+            state, emit_c_symbol("vo_throw_", failed->name), emit_c_type(failed->type), path, origin.line,
             field->declaring_class->name.text, field->name, state, state);
 
     if (field->type == OBJECT) {
@@ -125,17 +149,6 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
                 storage, object, owner, object);
         emit_c_lowering_cleanup_to(ctx, constructor_scope);
     } else {
-        if (field->type == WEAK) {
-            fprintf(ctx->output, "    vo_track_static_weak(&%s, &%s);\n", owner, storage);
-        } else if (base_value_type(field->type) == TEXT) {
-            fprintf(ctx->output, "    vo_track_static_text(&%s, &(%s));\n", owner,
-                    emit_c_text_slot(storage, field->type));
-        } else if (emit_c_managed_struct(field->type)) {
-            fprintf(ctx->output, "    vo_track_static_value(&%s, &%s, %s, %s);\n", owner, storage,
-                    emit_c_struct_helper(field->type, "vo_struct_drop_"),
-                    emit_c_struct_weak_visitor(field->type));
-        }
-
         if (field->initializer) {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             if (field->type == WEAK) {
@@ -151,12 +164,28 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
         } else if (emit_c_value_default(field->type)) {
             fprintf(ctx->output, "    %s = %s;\n", storage, emit_c_value_default(field->type));
         }
+        /* Register only successful values, after their dependencies. */
+        if (field->type == WEAK) {
+            fprintf(ctx->output, "    vo_track_static_weak(&%s, &%s);\n", owner, storage);
+        } else if (base_value_type(field->type) == TEXT) {
+            fprintf(ctx->output, "    vo_track_static_text(&%s, &(%s));\n", owner,
+                    emit_c_text_slot(storage, field->type));
+        } else if (emit_c_managed_struct(field->type)) {
+            fprintf(ctx->output, "    vo_track_static_value(&%s, &%s, %s, %s);\n", owner, storage,
+                    emit_c_struct_helper(field->type, "vo_struct_drop_"),
+                    emit_c_struct_weak_visitor(field->type));
+        }
     }
 
-    fprintf(ctx->output, "    %s = 2;\n"
+    fprintf(ctx->output, "    vo_cleanup_to(vo_static_boundary);\n"
+                    "    %s = 2;\n"
                     "    vo_exception_frame_pop(&vo_static_exception);\n"
                     "    return &%s;\n"
                     "}\n\n",
             state, storage);
+    --ctx->atomic_depth;
+    ctx->static_initializer = 0;
+    ctx->current_statement = NULL;
+    ctx->current_function = NULL;
 }
 

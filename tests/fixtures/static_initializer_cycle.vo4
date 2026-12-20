@@ -11,6 +11,37 @@ class Node {
     }
 }
 
+class Fallback {
+    static int64 v_value = initialize();
+}
+
+int64 initialize() {
+    try {
+        return Fallback.v_value;
+    } catch (CircularInitializationException v_error) {
+        print("fallback");
+        return 42;
+    }
+}
+
 void main() {
-    print(Registry.s_root.v_value);
+    try {
+        print(Registry.s_root.v_value);
+    } catch (CircularInitializationException v_cycle) {
+        print("cycle");
+    } finally {
+        print("cleanup");
+    }
+    try {
+        print(Registry.v_marker);
+    } catch (InitializationException v_failed) {
+        print("marker failed");
+    }
+    try {
+        print(Registry.s_root.v_value);
+    } catch (InitializationException v_root) {
+        print("root failed");
+    }
+    print(Fallback.v_value);
+    print(Fallback.v_value);
 }

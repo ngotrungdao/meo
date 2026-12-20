@@ -811,6 +811,38 @@ On Linux and macOS, each of `atomic_blocks`, `suspension_fields`,
 and 100 ASan/UBSan runs. The temporary macOS harness adjustment and
 sanitizer caveats from 7.1 apply here too.
 
+#### Step 7.3 static initialization
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 400
+rejection checks and 30 focused runtime cases. The 20 cases from 7.2
+were joined by `static_atomic`, `static_cancel`, `static_cleanup`,
+`static_initializer_cycle`, `static_initializer_failure`, `static_members`,
+`static_collections`, `generic_methods`, `generic_type_methods` and `isolates`.
+The new cases exercise competing tasks, independent isolate state,
+exception and cancellation unwinding, and first access during cleanup.
+The static member and collection probes passed 5 and 129 injected
+allocation failures respectively on each host.
+
+On both Linux and macOS, `static_atomic` and `static_members` each passed
+100 runs at `-O2` and 100 at `-O1` with ASan/UBSan. The macOS harness
+adjustment and sanitizer caveats described for 7.1 apply.
+
+#### Step 7.3.1 static initialization exceptions
+
+The revised `static_initializer_cycle` case catches a cycle across two
+properties, checks both failed states and verifies that a self-referential
+initializer can catch a cycle and publish a fallback. The
+`static_initializer_failure` case checks the original exception payload
+and two subsequent reads with a single constructor attempt. The
+`static_cancel` case catches a later read from a surviving task.
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed the
+400 rejection checks and 30 runtime cases from 7.3. The cycle and failure
+cases each passed nine injected allocation failures on every host with
+no tracked leaks. Linux and macOS each also passed 100 runs
+per revised case at `-O2` and 100 at `-O1` with ASan/UBSan. The temporary
+macOS harness adjustment and sanitizer caveats from 7.1 apply.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

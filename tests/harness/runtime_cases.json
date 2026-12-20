@@ -1,5 +1,25 @@
 [
     {
+        "Name": "static_atomic",
+        "Output": "begin\nend\n42\n42\ncaught\n41\nbegin\nend\n42\n99",
+        "Workers": 1,
+        "RuntimeValidation": true,
+        "Status": 0
+    },
+    {
+        "Name": "static_cancel",
+        "Output": "cancelled\nfailed\nresumed",
+        "Workers": 1,
+        "RuntimeValidation": true,
+        "Status": 0
+    },
+    {
+        "Name": "static_cleanup",
+        "Output": "VO4 static initialization during cleanup: State.v_late",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "atomic_blocks",
         "Output": "begin\nend\nother\ncleanup\n42\n7\n3\ncancelled\ntrue",
         "Status": 0,
@@ -741,15 +761,16 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "VO4 static property initialization cycle: Registry.s_root",
-        "Status":  1,
-        "Name":  "static_initializer_cycle"
+        "Name": "static_initializer_cycle",
+        "Output": "cycle\ncleanup\nmarker failed\nroot failed\nfallback\n42\n42",
+        "Status": 0,
+        "RuntimeValidation": true
     },
     {
-        "Output":  "13\nVO4 static property initialization previously failed: Registry.s_root",
-        "Status":  1,
-        "Name":  "static_initializer_failure",
-        "Unordered":  true
+        "Name": "static_initializer_failure",
+        "Output": "13\nfailed\nfailed\n1",
+        "Status": 0,
+        "RuntimeValidation": true
     },
     {
         "Output":  "10\n10\nnull\ntrue\n99\n10",

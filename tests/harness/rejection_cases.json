@@ -38,6 +38,11 @@
                 },
     "rejections":  {
                        "reject_atomic_transfer": "native call 'release' without atomic_safe",
+                       "reject_static_init_helper": "may suspend via 'yield' and is not allowed in static initialization",
+                       "reject_static_init_constructor": "may suspend via 'yield' and is not allowed in static initialization",
+                       "reject_static_init_callable": "may suspend via 'yield' and is not allowed in static initialization",
+                       "reject_static_init_native": "reaches native call 'readValue' without atomic_safe and is not allowed in static initialization",
+                       "reject_static_init_isolate": "reaches isolate creation and is not allowed in static initialization",
                        "reject_atomic_yield": "yield is not allowed in atomic blocks",
                        "reject_atomic_helper": "may suspend via 'yield' and is not allowed in atomic blocks",
                        "reject_atomic_await": "await is not allowed in atomic blocks",

@@ -14,7 +14,8 @@ struct SuspensionCall {
     CallArgument *bound;
     Expression *indirect;
     const char *name;
-    int cleanup, atomic, launch, exact;
+    int cleanup, launch, exact;
+    const char *atomic;
     Call *next;
 };
 
@@ -78,9 +79,13 @@ static Node *current_node(EmitCContext *ctx) {
     return node;
 }
 
+static const char *atomic_region(EmitCContext *ctx) {
+    return ctx->static_initializer ? "static initialization" : "atomic blocks";
+}
+
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation) {
     if (ctx->atomic_depth)
-        fail("%s is not allowed in atomic blocks", operation);
+        fail("%s is not allowed in %s", operation, atomic_region(ctx));
     if (ctx->current_function)
         current_node(ctx)->operation = operation;
 }
@@ -88,7 +93,7 @@ void emit_c_note_suspension(EmitCContext *ctx, const char *operation) {
 /* Unlike suspension, these effects are permitted in ordinary finalizers. */
 static void emit_c_note_atomic_restriction(EmitCContext *ctx, const char *operation) {
     if (ctx->atomic_depth)
-        fail("%s is not allowed in atomic blocks", operation);
+        fail("%s is not allowed in %s", operation, atomic_region(ctx));
     if (ctx->current_function)
         current_node(ctx)->atomic_restriction = operation;
 }
@@ -106,8 +111,10 @@ static Call *record_call(EmitCContext *ctx, const char *name) {
     call->name = name;
     if (ctx->finally_depth)
         call->cleanup = node->has_restricted_calls = ctx->check_restricted_calls = 1;
-    if (ctx->atomic_depth)
-        call->atomic = node->has_restricted_calls = ctx->check_restricted_calls = 1;
+    if (ctx->atomic_depth) {
+        call->atomic = atomic_region(ctx);
+        node->has_restricted_calls = ctx->check_restricted_calls = 1;
+    }
     call->next = *head;
     return *head = call;
 }
@@ -339,7 +346,7 @@ static void suspend(Analysis *a, Call *call, const char *operation) {
     if (call->cleanup || call->atomic) {
         locate(a->site->token);
         fail("call to '%s' may suspend via '%s' and is not allowed in %s",
-             call->name, operation, call->cleanup ? "finally" : "atomic blocks");
+             call->name, operation, call->cleanup ? "finally" : call->atomic);
     }
     if (!a->current->operation) a->current->operation = operation;
 }
@@ -365,8 +372,8 @@ static Target *apply(Analysis *a, Variable *env, Call *call, Function *fn, Varia
     if (callee->atomic_restriction) {
         if (call->atomic) {
             locate(a->site->token);
-            fail("call to '%s' reaches %s and is not allowed in atomic blocks",
-                 call->name, callee->atomic_restriction);
+            fail("call to '%s' reaches %s and is not allowed in %s",
+                 call->name, callee->atomic_restriction, call->atomic);
         }
         if (!a->current->atomic_restriction)
             a->current->atomic_restriction = callee->atomic_restriction;

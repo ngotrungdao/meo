@@ -1,0 +1,4 @@
+extern "C" int64 readValue();
+int64 load() { unsafe { return readValue(); } }
+class State { static int64 v_count = load(); }
+void main() {}

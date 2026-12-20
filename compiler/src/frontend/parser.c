@@ -34,6 +34,8 @@ void parse_program(Parser *p) {
     ensure_builtin_exception("TaskResultCopyException");
     ensure_builtin_exception("IsolateException");
     ensure_builtin_exception("IsolateCancelledException");
+    ensure_builtin_exception("CircularInitializationException");
+    ensure_builtin_exception("InitializationException");
     Function **tail = &functions;
     Class **class_tail = &classes;
     while (*tail)

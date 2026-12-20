@@ -1,0 +1,3 @@
+class Node { constructor() { yield(); } }
+class State { static Node s_root = new Node(); }
+void main() {}

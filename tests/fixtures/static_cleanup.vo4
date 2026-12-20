@@ -1,0 +1,5 @@
+class State { static int64 v_late = 2; }
+void readLate() { print(State.v_late); }
+void main() {
+    try {} finally { readLate(); }
+}

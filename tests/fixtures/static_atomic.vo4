@@ -1,0 +1,31 @@
+class State {
+    static int64 v_other = 41;
+    static int64 v_value = initialize();
+    static string v_failed = failOnce();
+}
+exception Failure {}
+string failOnce() {
+    if (State.v_other == 41) { throw Failure(); }
+    return "unexpected";
+}
+int64 initialize() {
+    print("begin");
+    int64 v_i = 0;
+    while (v_i < 2000) { v_i = v_i + 1; }
+    int64 v_result = State.v_other + 1;
+    print("end");
+    return v_result;
+}
+void main() {
+    Task<void> s_ready = async { print(State.v_value); };
+    print(State.v_value);
+    await s_ready;
+    try { print(State.v_failed); }
+    catch (Failure v_error) { print("caught"); }
+    finally { print(State.v_other); }
+    yield();
+    State.v_value = 99;
+    Isolate<int64> s_worker = isolate { return State.v_value; };
+    print(await s_worker);
+    print(State.v_value);
+}

@@ -531,6 +531,18 @@ transitive call checks, cancellation checkpoints and cleanup on all exits.
 Native calls require both `extern "C" atomic_safe` and an unsafe call site.
 See the [desktop checks](implementation/platform-support.md#steps-712-and-72).
 
+**7.3 — [Static initialization and cleanup](design/io-and-native.md#12-static-state-events-timers-and-io).**
+Lazy initialization uses the atomic call checks and scheduling guard.
+Cancellation and exceptions leave a failed property in its own isolate.
+Cleanup may use already initialized properties but cannot start a new
+initializer. See the [desktop checks](implementation/platform-support.md#step-73-static-initialization).
+
+**7.3.1 — Catchable static initialization failures.** Recursive access
+throws `CircularInitializationException`. If initialization fails, the
+original exception propagates and later reads throw `InitializationException`
+without retrying. See the [recovery rules](design/io-and-native.md#12-static-state-events-timers-and-io)
+and [desktop checks](implementation/platform-support.md#step-731-static-initialization-exceptions).
+
 ### Deferred refactor: Move I/O built-ins into standard library packages
 
 Keep `builtin.net` as the working reference until ordinary Vo4 packages can
