@@ -69,6 +69,26 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             fail("unknown variable '%s'", s->token.text);
         if (equal(binding->name, "this"))
             fail("cannot reassign 'this'");
+        if (binding->type == OBJECT && binding->list_type == LIST_NATIVE_RESOURCE &&
+            s->value->kind == TRANSFER) {
+            Expression *input = s->value->left;
+            Binding *from = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!from || from->type != OBJECT || from->list_type != LIST_NATIVE_RESOURCE)
+                fail("NativeResource reassignment requires transfer of a strong NativeResource local");
+            if (from == binding)
+                fail("cannot transfer a NativeResource to itself");
+            if (from->native_resource_release != binding->native_resource_release)
+                fail("NativeResource release contracts do not match");
+            emit_c_note_native(ctx, binding->native_resource_release);
+            const char *src = emit_c_name("vo_owner_", from->name);
+            const char *dst = emit_c_name("vo_owner_", binding->name);
+            fprintf(ctx->output, "    vo_native_resource_replace_local(&%s, &%s);\n"
+                    "    %s = (VoNativeResource *)%s.object;\n"
+                    "    %s = (VoNativeResource *)%s.object;\n",
+                    src, dst, emit_c_name("vo_v_", from->name), src,
+                    emit_c_name("vo_v_", binding->name), dst);
+            return;
+        }
         if (binding->type == OBJECT)
             fail("cannot reassign strong owner '%s'", s->token.text);
         if (binding->exception_value)

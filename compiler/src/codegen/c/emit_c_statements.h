@@ -21,6 +21,7 @@ typedef struct LoopBoundary {
 } LoopBoundary;
 
 int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary);
+void emit_c_check_resource_flow(Function *function, Statement *body);
 int emit_c_lower_statements(EmitCContext *ctx, Function *function, Statement *body);
 
 #endif

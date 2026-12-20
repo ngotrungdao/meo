@@ -173,7 +173,7 @@ movedThrow();
             'unsafe {' + RESOURCE + RVIEW + 's_r.close(); reacquire(s_r); print(s_v[0]); }',
             'unsafe {' + RESOURCE + RVIEW + 'consume(transfer s_r, true); reacquire(s_r); print(s_v[0]); }',
             'unsafe {' + RESOURCE + RVIEW + 'NativeResource s_m = new NativeResource(transfer s_r); s_m.close(); print(s_v[0]); }',
-            'unsafe { NativeResource s_r = new NativeResource(null, release); ' + RVIEW + '}',
+            'unsafe {' + RESOURCE + 'if (release_count() == 0) { s_r.close(); } ' + RVIEW + '}',
             'unsafe {' + RESOURCE + 'NativeView s_v = new NativeView(s_r, 9223372036854775807, 1); }',
             # Invalid store must fail before evaluating the RHS.
             BUFFER + VIEW + 's_v[20] = sideEffect();',
@@ -190,8 +190,8 @@ movedThrow();
             status, text = run_command([probe], root)
             if status != 1 or "VO4 native view invalid" not in text or "999" in text:
                 raise RuntimeError(f"Fault {number}: {status}\n{text}")
-        emit('void main() { unsafe { NativeResource s_r = new NativeResource(null, release); '
-             'NativeResource s_m = new NativeResource(transfer s_r); } }')
+        emit('void main() { unsafe { NativeResource s_r = new NativeResource(acquire(), release); '
+             'if (release_count() == 0) { s_r.close(); } NativeResource s_m = new NativeResource(transfer s_r); } }')
         build_probe()
         status, text = run_command([probe], root)
         if status != 1 or "VO4 native resource is closed" not in text:

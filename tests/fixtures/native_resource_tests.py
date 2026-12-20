@@ -590,7 +590,8 @@ int64 fail_arg() { throw Problem(7); }
 void main() { unsafe {
     NativeResource s_p = new NativeResource(open_c_int(1), close_c_int);
     NativeResource s_void = new NativeResource(native_open("x", 1), native_close);
-    s_p.close(); s_void.close();
+    bool v_close = true;
+    if (v_close) { s_p.close(); s_void.close(); }
     try { ''' + call + '''; } catch (Problem v_error) { print(v_error.v_code); }
 } }
 '''
@@ -607,7 +608,8 @@ void main() { unsafe {
     NativeResource s_p = new NativeResource(open_c_int(1), close_c_int);
     NativeResource s_other = new NativeResource(open_c_int(1), close_c_int);
     NativeResource s_void = new NativeResource(native_open("x", 1), native_close);
-    s_p.close(); s_void.close();
+    bool v_close = true;
+    if (v_close) { s_p.close(); s_void.close(); }
     ''' + call + ''';
 } }
 '''
@@ -635,7 +637,7 @@ void main() { char4 v_ch = 'a'; unsafe {
             raise RuntimeError(f"Typed nullable post-call failure leaked ({events}): {text}")
 
         for program, name, message, error in (
-            (declarations + ' void main() { unsafe { NativeResource s_resource = new NativeResource(native_open("x", 1), native_close); s_resource.close(); print(native_use(s_resource)); } }',
+            (declarations + ' void main() { unsafe { NativeResource s_resource = new NativeResource(native_open("x", 1), native_close); bool v_close = true; if (v_close) { s_resource.close(); } print(native_use(s_resource)); } }',
              "closed.exe", "Closed resource fixture failed to compile", "native resource is closed"),
             (declarations + ' void main() { unsafe { NativeResource s_resource = new NativeResource(native_open("x", 1), native_close); NativeBuffer s_buffer = new NativeBuffer(1); print(s_buffer[1]); } }',
              "fault.exe", "Resource runtime fault fixture failed to compile", "index out of bounds"),

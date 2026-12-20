@@ -619,7 +619,20 @@ The [owner tests](../tests/fixtures/native_owner_returns_tests.py) check
 handle balances and preservation of live owners on failure.
 See the [desktop checks](implementation/platform-support.md#step-741-resource-ownership).
 
-**7.4.2 — Compile-time ownership flow analysis.** Planned.
+**7.4.2 — Compile-time ownership flow analysis.** Implemented.
+
+The [ownership pass](../compiler/src/codegen/c/emit_c_resource_flow.c)
+tracks locals and unexposed fields through branches, loops and exception
+handlers. It rejects definite ownership violations and preserves runtime
+checks for uncertain paths. See the [flow rules](design/syntax.md#compile-time-resource-flow)
+and [desktop checks](implementation/platform-support.md#step-742-resource-flow).
+
+**7.4.2.3 — Local resource reassignment.** Implemented here from 7.4.5.2.
+An explicit transfer between existing strong locals with identical release
+contracts reuses both registered roots. Field sources and function results
+for existing local destinations remain in 7.4.5.3 and 7.4.5.4.
+
+**7.4.3 — Resource parameters and borrowing.** Planned.
 
 ### Phase 8 — Compiler and standard library separation
 

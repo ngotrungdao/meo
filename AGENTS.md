@@ -38,7 +38,7 @@ Step	Task
 Step	Task
 7.4.2.1	Introduce ownership state tracking for local resources
 7.4.2.2	Detect definite use after close and transfer
-7.4.2.3	Track reassignment, reopening and repeated close
+7.4.2.3	Support explicit local-to-existing-local resource transfers and track reassignment, reopening and repeated close
 7.4.2.4	Implement conditional branch merging
 7.4.2.5	Implement loop and control-flow analysis
 7.4.2.6	Track ownership through try, catch and finally
@@ -74,7 +74,7 @@ Step	Task
 7.4.5 — Complete explicit ownership transfers
 Step	Task
 7.4.5.1	Define a consistent transfer compatibility matrix
-7.4.5.2	Support transfer into existing local owners
+7.4.5.2	Moved to 7.4.2.3 (local-to-existing-local transfers)
 7.4.5.3	Support field-to-existing-local transfers
 7.4.5.4	Support function and method results as transfer sources
 7.4.5.5	Support transfers between nested resource fields

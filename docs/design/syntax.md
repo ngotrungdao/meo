@@ -2737,6 +2737,29 @@ undo side effects of evaluating arguments, native calls, or finalizers.
 A moved-from owner and an explicitly closed owner have the same runtime
 state. A matching owned output can reopen either without reviving old views.
 
+#### Compile-time resource flow
+
+Within a function, the compiler tracks open, closed and transferred owners.
+It rejects a borrow, view construction or move when every path reaching
+that use has a closed or transferred source. A definitely open owner cannot
+receive a native owned output. Repeated `close()` and `isOpen()` remain valid
+after close or transfer. A matching owned output can reopen the source.
+The string conversion `copyUtf8Z` retains its catchable closed-resource error.
+
+An `isOpen()` guard narrows the state on each branch. For example, after
+`if (s_r.isOpen()) { s_r.close(); }` both paths leave the owner closed.
+The compiler combines paths through branches, loop back edges, breaks,
+continues and exception handlers, including exits through `finally`.
+It uses native success predicates to distinguish conditional transfers
+and eligible outputs. A result saved directly in a declaration can refine
+the owner until the result or owner changes. An eligible output can still
+be null.
+
+The compiler tracks fields separately on owners it can prove unexposed.
+When aliases, unknown mutations, nullable factory results or different
+paths leave the state uncertain, runtime checks still apply. Successful
+local replacement marks the destination open and the source transferred.
+
 #### Local resource construction
 
 A strong local can own an opaque pointer returned by a native factory.
@@ -2798,14 +2821,24 @@ promises.
 
 `nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
 
-A narrow explicit local move is written
+A move into a newly declared local is written
 `NativeResource s_next = new NativeResource(transfer s_old);`.
-It requires an open strong resource local; moving a closed local fails fatally
-with normal cleanup. The new owner retains the original resource object,
+It requires an open strong resource local. If closure is detected only at
+runtime, the move fails fatally with normal cleanup. The new owner retains the original resource object,
 release binding, native pointee and constness; existing views remain valid.
 The source becomes closed and can be reopened through a matching owned-output
 binding. If allocating the replacement fails, the original owner remains open.
 Normal unwinding releases it if the exception leaves its scope.
+
+To replace an existing strong local, write `s_dst = transfer s_src;`.
+Both locals must be distinct and have the same resolved release declaration.
+The runtime checks that the source is open before changing either owner.
+It releases an open destination once under the automatic cleanup rules,
+then swaps the registered resource objects without allocating. A nonzero
+release status is reported and replacement completes. The source is now
+closed. Views of the transferred resource remain valid. Views of the former
+destination stay invalid even if the source is reopened. Implicit copying,
+field sources and call results are unsupported for this assignment form.
 
 Internal top-level functions can declare a typed release contract, and
 instance class fields can use the same contract:
@@ -2831,7 +2864,7 @@ or direct resource-returning call. A pending return remains owned through
 `finally`; if a finalizer throws, it is released before propagation.
 Fields start closed; replacement releases an old resource, and a field may be
 moved to or from a local, another supported field, or a direct result call.
-Moving a closed resource or overlapping field onto itself fails fatally.
+Runtime checks for a closed source or an overlapping self-move remain fatal.
 Existing views follow the moved object and are invalidated by close, consumed
 transfer, replacement, or destruction. Replacement closed objects may be
 allocated before moving; allocation failure cleans up the original owners.
@@ -2882,8 +2915,9 @@ declared incomplete C struct tags used opaquely.
 
 An owned-out call requires `unsafe`, a matching owner local, and an owner that
 is closed after **all** arguments have been evaluated. The owner cannot occur
-again in the same call, including as another output or a borrow. An open owner
-fails before native entry with normal cleanup. Every slot is a call-scoped,
+again in the same call, including as another output or a borrow. If an open
+owner is detected at runtime, the call fails before native entry with normal
+cleanup. Every slot is a call-scoped,
 exactly typed `T *` initialized to NULL, never a cast from `void **`.
 Neither the slot nor its address escapes or becomes an ordinary Vo4 pointer.
 Borrowed `c_inout c_ptr` outputs do not adopt ownership and cannot use an owner.

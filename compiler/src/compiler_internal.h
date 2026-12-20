@@ -247,6 +247,7 @@ typedef struct Expression {
     struct Binding *static_access;
     struct Function *direct_call;
     int exact_receiver;
+    struct Binding *resource_parameter; /* Resolved native argument contract. */
 } Expression;
 typedef struct Binding {
     const char *name;
@@ -399,6 +400,7 @@ typedef struct Statement {
     struct Statement *finally_body;
     struct SuspensionCall *effect_calls;
     Class *local_class;
+    Class *resource_class;
     int owner_exposed;
 } Statement;
 typedef struct Function {

@@ -1048,6 +1048,24 @@ owned-output and factory cases also passed with pooled and allocated
 handles. WSL additionally ran the immediate-free and combined library
 sanitizer checks.
 
+#### Step 7.4.2 resource flow
+
+The [ownership flow fixture](../../tests/fixtures/native_resource_flow_tests.py)
+passed 39 diagnostic and 19 accepted cases on Windows, Linux WSL and macOS.
+The native runtime fixtures use uncertain paths to exercise checks that
+remain necessary after compilation. Owner-return sanitizer tests, 413
+compiler rejection cases and 79 selected runtime cases passed on Linux WSL
+and macOS. The macOS regression run enabled the Linux Clang test path in
+a temporary harness copy. The Windows guard-page string fixture ran on Windows.
+
+For 7.4.2.3 the expanded flow fixture passed 45 diagnostic and 20 accepted
+cases on Linux WSL and macOS. The [owner fixture](../../tests/fixtures/native_owner_returns_tests.py)
+checked 1,000 replacements with exactly one release and zero allocation
+attempts per open destination, plus closed destinations, nested scopes,
+stale views and fatal cleanup. Both platforms ran ASan and UBSan with
+native handle and heap accounting. LeakSanitizer was enabled on Linux only.
+The separate owner-return and field sweep covered 83 allocation failures.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

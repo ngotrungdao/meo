@@ -666,7 +666,7 @@ void main() { unsafe {
             ("closed-void", "consume(transfer s_item);", 0, "OV", 0, 1),
         ):
             exe = build("void main() { unsafe {" + OWNER.replace("MODE", "0") +
-                        "s_item.close(); " + call + "} }", bool_count, void_count)
+                        "bool v_close = true; if (v_close) { s_item.close(); } " + call + "} }", bool_count, void_count)
             status, text, actual = run(exe)
             if status != 1 or "resource is closed" not in text or actual != event:
                 raise RuntimeError(f"{name}: {status} {actual}\n{text}")
@@ -693,7 +693,7 @@ void main() { unsafe {
         # Fail before C, on false, and after true. True deliberately leaves
         # invalid char4 then frees immediately: no post-call read is legal.
         for mode, operation, error, events, count in (
-            (0, "s_item.close(); queue_take(transfer s_item);", "resource is closed", "OV", 1),
+            (0, "bool v_close = true; if (v_close) { s_item.close(); } queue_take(transfer s_item);", "resource is closed", "OV", 1),
             (1, "queue_take(transfer s_item); inspect(s_item);", "resource is closed", "OTC", 1),
             (1, "queue_take(transfer s_item); queue_take(transfer s_item);", "resource is closed", "OTC", 2),
             (3, "queue_take(transfer s_item);", "invalid Unicode scalar", "OTV", 1),

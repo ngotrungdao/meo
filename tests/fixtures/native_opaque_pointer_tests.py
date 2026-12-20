@@ -255,7 +255,7 @@ def main():
         '''
         for operation, diagnostic in (
             ("out_handle(s_p, 1); out_handle(s_p, 1);", "already open"),
-            ("read_handle(s_p);", "native resource is closed"),
+            ("out_handle(s_p, 0); read_handle(s_p);", "native resource is closed"),
         ):
             exe = build("void main() { unsafe {" + owners + operation + "} }")
             status, text = run_command([exe], root)

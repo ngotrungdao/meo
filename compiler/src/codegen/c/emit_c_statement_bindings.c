@@ -409,9 +409,11 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     bind(name, OBJECT);
     locals->class_type = class_type;
     locals->list_type = s->list_type;
-    if (!s->list_type && class_type && !class_type->constructor && !class_type->base) {
-        s->local_class = class_type;
+    if (!s->list_type && class_type) {
+        s->resource_class = class_type;
         locals->local_owner = s;
+        if (!class_type->constructor && !class_type->base)
+            s->local_class = class_type;
     }
     fprintf(ctx->output, "    VoOwner %s;\n", owner_name);
     if (s->list_type == LIST_NATIVE_BUFFER)

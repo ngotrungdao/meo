@@ -11,6 +11,8 @@ from test_support import build_windows_executable, run_command
 HERE = Path(__file__).resolve().parent
 HEADER = """#include <stdint.h>
 uint8_t *acquire(void);
+void before_move(void);
+void after_move(void);
 void release(uint8_t *);
 int read_byte(const uint8_t *);
 void refill(uint8_t **);
@@ -28,6 +30,11 @@ PROVIDER = """#include "api.h"
 /* Check the provider's handle identities independently of the heap ledger. */
 static uint8_t *handles[64];
 static unsigned acquired, released;
+static unsigned move_attempts, move_releases;
+void before_move(void) { move_attempts = attempts; move_releases = released; }
+void after_move(void) {
+    if (attempts != move_attempts || released != move_releases + 1) abort();
+}
 static void verify_handles(void) {
     if (acquired != released) {
         fprintf(stderr, "native handles: %u acquired, %u released\\n", acquired, released);
@@ -82,6 +89,31 @@ extern "C" c_owned uint8 duplicate(c_in uint8 v_p);
 extern "C" bool take_with_read(c_take_if_true uint8 v_a, c_in uint8 v_b, bool v_yes);
 extern "C" void refill_pair(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
 extern "C" void alias_outputs(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
+'''
+REASSIGN = DECL + '''void main() { unsafe {
+    NativeResource s_dst = new NativeResource(acquire(), release);
+    NativeResource s_src = new NativeResource(acquire(), release);
+    NativeView s_live = new NativeView(s_src, 0, 1);
+    s_live[0] = 73;
+    s_dst = transfer s_src;
+    print(s_src.isOpen()); print(s_live[0]); print(read_byte(s_dst));
+    s_src = transfer s_dst;
+    print(s_live[0]);
+    int64 v_round = 0;
+    while (v_round < 1000) {
+        refill(s_dst);
+        before_move();
+        s_src = transfer s_dst;
+        after_move();
+        v_round = v_round + 1;
+    }
+    print(s_dst.isOpen()); print(s_src.isOpen());
+    if (s_src.isOpen()) {
+        NativeResource s_inner = new NativeResource(acquire(), release);
+        s_src = transfer s_inner;
+    }
+    print(read_byte(s_src));
+} }
 '''
 PROGRAM = DECL + '''
 exception Problem { int64 v_code; }
@@ -203,23 +235,36 @@ def main():
         source, output = root / "program.vo4", root / "program.c"
         (root / "api.h").write_text(HEADER)
         (root / "api.c").write_text(PROVIDER)
-        source.write_text(PROGRAM)
         compiler, cc = args.compiler.resolve(), args.cc.resolve()
         def checked(command):
             status, text = run_command(command, root)
             if status:
                 raise RuntimeError(f"{command}: {status}\n{text}")
             return text
-        checked([compiler, "--emit-c", "--c-header", root / "api.h", source, output])
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
         flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE"]
         if args.asan:
             flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [HERE / "allocation_probe.c"],
-                                     root, include_dirs=[root], extra_flags=flags)
-        else:
-            checked([cc, *flags, "-I", root, HERE / "allocation_probe.c", "-o", probe])
+        def build_probe(program):
+            source.write_text(program)
+            checked([compiler, "--emit-c", "--c-header", root / "api.h", source, output])
+            if os.name == "nt":
+                build_windows_executable(compiler, probe, [HERE / "allocation_probe.c"],
+                                         root, include_dirs=[root], extra_flags=flags)
+            else:
+                checked([cc, *flags, "-I", root, HERE / "allocation_probe.c", "-o", probe])
+
+        build_probe('extern "C" void before_move();\nextern "C" void after_move();\n' + REASSIGN)
+        moved = "false\n73\n73\n73\nfalse\ntrue\n0"
+        # Failure 2 is a null destination factory result. A closed destination is valid.
+        if checked([probe]) != moved or checked([probe, 2]) != moved:
+            raise RuntimeError("incorrect local replacement or view identity")
+        for attempt in (1, 3):
+            status, text = run_command([probe, attempt], root)
+            if status != 1 or "VO4 object allocation" not in text or re.search(
+                    r"AddressSanitizer|runtime error:|live allocation|double free", text):
+                raise RuntimeError(f"local owner acquisition failure {attempt}: {status}\n{text}")
+        build_probe(PROGRAM)
         expected = ("false\n42\n42\nfalse\n42\n42\ntrue\nfalse\n0\nfalse\ntrue\nfalse\n0\n"
                     "false\n42\ntrue\nfalse\n42\n42\n42\nfalse\n0\n0\nfalse\n0\nfalse\n42\ntrue\n0\n5\n7\ntrue\n"
                     "8\nfalse\n42\ntrue\n9\n42\n42\nfalse\n0")
@@ -271,6 +316,19 @@ def main():
             if not status or diagnostic not in text:
                 raise RuntimeError(f"expected {diagnostic}: {status}\n{text}")
         faults = [
+            ('''void main() { unsafe {
+                NativeResource s_a = new NativeResource(acquire(), release);
+                NativeResource s_b = new NativeResource(acquire(), release);
+                NativeView s_old = new NativeView(s_a, 0, 1);
+                s_a = transfer s_b;
+                refill(s_b);
+                print(s_old[0]); } }''', "VO4 native view invalid"),
+            ('''void main() { unsafe {
+                NativeResource s_a = new NativeResource(acquire(), release);
+                NativeResource s_b = new NativeResource(acquire(), release);
+                bool v_close = true;
+                if (v_close) { s_b.close(); }
+                s_a = transfer s_b; } }''', "VO4 native resource is closed"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
                 NativeResource s_r = new NativeResource(acquire(), release);
@@ -301,13 +359,7 @@ def main():
              "VO4 native transfer aliases another resource"),
         ]
         for program, diagnostic in faults:
-            source.write_text(DECL + program)
-            checked([compiler, "--emit-c", "--c-header", root / "api.h", source, output])
-            if os.name == "nt":
-                build_windows_executable(compiler, probe, [HERE / "allocation_probe.c"],
-                                         root, include_dirs=[root], extra_flags=flags)
-            else:
-                checked([cc, *flags, "-I", root, HERE / "allocation_probe.c", "-o", probe])
+            build_probe(DECL + program)
             status, text = run_command([probe], root)
             if status != 1 or diagnostic not in text or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free", text):

@@ -406,6 +406,8 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
         Value value;
+        if (function->external && (parameter->native_pointer || parameter->type == NATIVE_RESOURCE_ARG))
+            input->resource_parameter = parameter;
         if (parameter->native_take_policy) {
             if (input->kind != TRANSFER)
                 fail("native transfer requires explicit transfer of a strong NativeResource local");
