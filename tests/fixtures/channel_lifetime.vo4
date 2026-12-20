@@ -1,3 +1,6 @@
+// Observe failed setup before testing a suspended child.
+class Setup { static bool v_failed = false; }
+
 void main() {
     Receiver<string> v_stale;
     Sender<string> v_dead;
@@ -21,11 +24,15 @@ void main() {
             try {
                 v_tx.send("ab" + "cd");
                 print("unexpected send");
+            } catch (OutOfMemoryException v_error) {
+                Setup.v_failed = true;
+                rethrow;
             } finally {
                 print("sender cleanup");
             }
         };
         yield();
+        if (Setup.v_failed) { await s_waiting; }
         print(v_tx.trySend("x") == ChannelStatus.Full);
     }
     print(v_tx.trySend("x") == ChannelStatus.Sent);

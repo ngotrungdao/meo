@@ -105,13 +105,16 @@ def main():
                     ("persistent", ["1", "true"] + cleanup * 2, True),
                     ("fatal-catch", ["0", "true", "inner finally", "1", "true"] +
                      cleanup + ["task finally"], True),
-                    ("cleanup-oom", cleanup * 2, True),
-                    ("pending-oom", ["0", "true"] + cleanup * 2, True)):
+                    ("cleanup-oom", cleanup + peer, False),
+                    ("pending-oom", ["0", "true", "inner finally", "100", "task finally",
+                                     "true", "200", "subsequent finally"] + peer, False)):
                 result = run([exe], dict(env, VO_CO_CASE=case))
                 if (result.returncode != int(fatal) or
                         result.stdout.splitlines() != expected + [f"retired both stacks: {case} live=0"] or
                         result.stderr.count("VO4 exception storage failed\n") !=
-                        int(fatal) + int(case == "persistent") or
+                        int(fatal) or
+                        result.stderr.count("VO4 secondary exception in finally: OutOfMemoryException\n") !=
+                        int(case in ("persistent", "cleanup-oom", "pending-oom")) or
                         result.stderr.count("VO4 native resource release failed\n") != int(case != "ready") or
                         result.stderr.count("VO4 secondary exception in finally: Failure\n") !=
                         int(case in ("secondary", "fatal-secondary")) or

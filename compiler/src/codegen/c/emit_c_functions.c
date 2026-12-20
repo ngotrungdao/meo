@@ -1,4 +1,6 @@
 #include "emit_c_functions.h"
+#include "emit_c_literals.h"
+#include <string.h>
 #include "emit_c_dispatch.h"
 #include "emit_c_names.h"
 #include "emit_c_statements.h"
@@ -199,6 +201,8 @@ static void lower_function(EmitCContext *ctx, Function *function) {
                     emit_c_parameter_name(parameter), emit_c_name("vo_inout_", parameter->name));
         }
     if (emit_c_is_entry(function)) {
+        fputs("#ifndef VO4_TASKS\n    if (!vo_configure_traces(vo_active_runtime)) return EXIT_FAILURE;\n#endif\n",
+              ctx->output);
         for (Function *candidate = functions; candidate; candidate = candidate->next)
             if (candidate->builtin_process) {
                 fputs("#ifdef __linux__\n    vo_process_init(vo_argc, vo_argv);\n#endif\n", ctx->output);
@@ -213,8 +217,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
         emit_exception_frame_type(ctx->output, function, exception_state_type);
         fprintf(ctx->output, "    %s *vo_exception_state = calloc(1, sizeof(*vo_exception_state));\n"
                              "    if (!vo_exception_state) {\n"
-                             "        fputs(\"VO4 exception storage failed\\n\", stderr);\n"
-                             "        vo_cleanup_and_exit();\n"
+                             "        vo_out_of_memory(\"VO4 exception storage failed\\n\");\n"
                              "    }\n", exception_state_type);
         fputs("    VoOwner *vo_function_scope = vo_owners;\n"
               "    vo_exception_state->cleanup_owner = (VoOwner){.previous = vo_owners,\n"
@@ -225,8 +228,21 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     } else {
         fputs("    VoOwner *vo_function_scope = vo_owners;\n", ctx->output);
     }
+    const char *label = function->name.text;
+    if (function->task_body) label = function->isolate_body ? "<isolate>" : "<async>";
+    else if (function->closure_invoke) label = "<lambda>";
+    else if (function->owner || function->struct_owner)
+        label = emit_c_format("%s.%s", function->owner ? function->owner->name.text :
+                              function->struct_owner->name.text, label);
+    fprintf(ctx->output, "    static const VoTraceFunction vo_function_info = {%s, %s};\n"
+                         "    volatile int vo_source_line = %d;\n",
+            emit_c_quoted_text(label, label + strlen(label)),
+            emit_c_quoted_source_path(function->name.path ? function->name.path : "<generated>"),
+            function->name.line);
     fputs("    VoExceptionFrame vo_function_exception;\n"
           "    vo_exception_frame_push(&vo_function_exception, vo_function_scope);\n"
+          "    vo_function_exception.function = &vo_function_info;\n"
+          "    vo_function_exception.line = &vo_source_line;\n"
           "    if (setjmp(vo_function_exception.target) != 0) {\n"
           "        vo_exception_frame_pop(&vo_function_exception);\n"
           "        vo_exception_forward();\n"

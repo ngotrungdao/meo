@@ -4,14 +4,23 @@ extern "C" void vo_probe_socket_busy();
 extern "C" void vo_probe_socket_exchange(int64 v_mode);
 extern "C" void vo_probe_socket_eof();
 
+// Observe failed setup before testing a suspended child.
+class Setup { static bool v_failed = false; }
+
 void main() {
     unsafe { vo_probe_socket_open(); }
     {
         Task<void> s_cancel = async {
-            unsafe { vo_probe_socket_pending(); }
-            print("unexpected resume");
+            try {
+                unsafe { vo_probe_socket_pending(); }
+                print("unexpected resume");
+            } catch (OutOfMemoryException v_error) {
+                Setup.v_failed = true;
+                rethrow;
+            }
         };
         yield();
+        if (Setup.v_failed) { await s_cancel; }
         unsafe { vo_probe_socket_busy(); }
     }
     yield();
@@ -27,9 +36,15 @@ void main() {
     await s_peer;
     unsafe { vo_probe_socket_eof(); }
     Task<void> s_shutdown = async {
-        unsafe { vo_probe_socket_pending(); }
-        print("unexpected shutdown resume");
+        try {
+            unsafe { vo_probe_socket_pending(); }
+            print("unexpected shutdown resume");
+        } catch (OutOfMemoryException v_error) {
+            Setup.v_failed = true;
+            rethrow;
+        }
     };
     yield();
+    if (Setup.v_failed) { await s_shutdown; }
     print("loopback complete");
 }

@@ -1,0 +1,3 @@
+void main() {
+    while (true) { try { print("body"); } finally { break; } }
+}

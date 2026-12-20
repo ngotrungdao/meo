@@ -97,6 +97,12 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name == "oom_library":
+                defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_OOM_LIBRARY"])
+            if name == "oom_await_limit":
+                defines.append("-DVO4_CHECK_LAST_ALLOCATION")
+            if name == "oom_explicit":
+                defines.append("-DVO4_CHECK_NO_ALLOCATIONS")
             if name == "pending_return_library":
                 defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_PENDING_RETURN_LIBRARY"])
             if name == "retained_callback":
@@ -163,6 +169,9 @@ def main():
             if text:
                 print(text, flush=True)
             probe_env = os.environ.copy()
+            probe_env.pop("VO4_STACK_TRACE_LIMIT", None)
+            probe_env.pop("VO4_AWAIT_TRACE_LIMIT", None)
+            probe_env.pop("VO4_EMERGENCY_AWAIT_LIMIT", None)
             probe_env.pop("VO4_CLEANUP_BUDGET", None)
             if "CleanupBudget" in case:
                 probe_env["VO4_CLEANUP_BUDGET"] = str(case["CleanupBudget"])
@@ -175,7 +184,7 @@ def main():
                                         text=True, timeout=15, env=probe_env)
                 return result.returncode, result.stdout.rstrip("\r\n")
 
-            status, text = run_probe()
+            status, text = run_probe(*case.get("AllocationFault", []))
             expected = case["Output"].replace("{source}", sources[0].as_posix())
             if case.get("Unordered"):
                 actual_lines = sorted(text.split("\n"), key=str.casefold)
@@ -186,11 +195,77 @@ def main():
             if status != case["Status"] or not matches:
                 raise RuntimeError(f"Unexpected status or output for {probe} ({status}): {text}")
 
-            if case.get("SweepFaults", case["Status"] == 0 and "Workers" not in case):
+            if name == "oom_await_limit":
+                source = sources[0].as_posix()
+                sites = [("<async>", n) for n in range(6, 23, 2)] + [("<async>", 25), ("main", 30)]
+                probe_env["VO4_AWAIT_TRACE_LIMIT"] = "0"
+                for limit in (0, 2, 8, 9, 10, 11, 64):
+                    probe_env["VO4_EMERGENCY_AWAIT_LIMIT"] = str(limit)
+                    # Reserving overflow storage adds one allocation before the task fails.
+                    status, text = run_probe(45 + int(limit > 8), "repeat")
+                    lines = ["VO4 object allocation failed"]
+                    lines.extend(f"  awaited by {fn} ({source}:{line})" for fn, line in sites[:limit])
+                    if 0 < limit < len(sites):
+                        lines.append("  ... later awaits omitted")
+                    if status != 1 or text.splitlines() != lines:
+                        raise RuntimeError(f"Emergency await limit {limit} ({status}): {text}")
+                status, text = run_probe(1, "repeat")
+                if status != 1 or text != "VO4 emergency await storage allocation failed":
+                    raise RuntimeError(f"Emergency reserve failure ({status}): {text}")
+
+            if name in ("trace_limit", "trace_await_limit"):
+                # Run the same binary with different startup limits.
+                source = sources[0].as_posix()
+                for frames, awaits in ((0, 0), (0, 2), (1, 0), (2, 1), (33, 9),
+                                       (42, 10), (42, 11), (4294967295, 4294967295)):
+                    probe_env.update(VO4_STACK_TRACE_LIMIT=str(frames), VO4_AWAIT_TRACE_LIMIT=str(awaits))
+                    lines = [f"VO4 uncaught exception 'Failure' at {source}:4"]
+                    if name == "trace_limit":
+                        stack = [("recurse", 4)] + [("recurse", 5)] * 40 + [("main", 8)]
+                        history = []
+                    else:
+                        stack = [("<async>", 4)]
+                        history = [("<async>", n) for n in range(6, 23, 2)] + [("<async>", 25), ("main", 29)]
+                    for label, entries, count, omitted in (
+                            ("at", stack, frames, "older frames"),
+                            ("awaited by", history, awaits, "later awaits")):
+                        lines.extend(f"  {label} {fn} ({source}:{line})" for fn, line in entries[:count])
+                        if 0 < count < len(entries):
+                            lines.append(f"  ... {omitted} omitted")
+                    status, text = run_probe()
+                    if status != 1 or text.splitlines() != lines:
+                        raise RuntimeError(f"{name} limits {frames}/{awaits} ({status}): {text}")
+                if name == "trace_await_limit":
+                    # The last run kept all eleven sites. Fail the ninth and
+                    # tenth deliveries, then the second observation of the last.
+                    for fault, kept in ((47, 8), (48, 9), (51, 10)):
+                        status, text = run_probe(fault)
+                        shortened = lines[:2 + kept] + ["  ... later awaits omitted"]
+                        if status != 1 or text.splitlines() != shortened:
+                            raise RuntimeError(f"Await trace allocation {fault} ({status}): {text}")
+                for key in ("VO4_STACK_TRACE_LIMIT", "VO4_AWAIT_TRACE_LIMIT", "VO4_EMERGENCY_AWAIT_LIMIT"):
+                    for invalid in ("-1", "12x", "4294967296"):
+                        probe_env[key] = invalid
+                        status, text = run_probe()
+                        if status != 1 or text != f"{key} must be a decimal integer from 0 to 4294967295":
+                            raise RuntimeError(f"Unexpected {key}={invalid} result ({status}): {text}")
+                    probe_env.pop(key)
+
+            if case.get("SweepFaults", case["Status"] == 0 and "Workers" not in case and "AllocationFault" not in case):
                 limit = case.get("AllocationLimit", 64)
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):
                     status, text = run_probe(failure)
+                    # Failed child isolates expose IsolateException to the parent.
+                    if (name in ("retained_callback", "async_socket", "channel_collections")
+                            and status == 1 and re.fullmatch(
+                                r"VO4 uncaught exception 'IsolateException' at (" +
+                                re.escape(sources[0].as_posix()) + r":\d+)\n  at main \(\1\)", text)):
+                        continue
+                    if name == "channel_collections" and status == 0:
+                        diagnostic = "VO4 unobserved task exception 'OutOfMemoryException' at <runtime>:0"
+                        if sorted(text.splitlines()) == sorted([*expected.splitlines(), diagnostic]):
+                            continue
                     if name in ("retained_callback", "callback_int64"):
                         if status == 0 and text == expected:
                             break
@@ -208,6 +283,12 @@ def main():
                                 r"task allocation|object allocation|weak handle acquisition|native buffer allocation|exception storage) failed$",
                                 text, re.MULTILINE):
                             continue
+                        # If the sender fails before connecting, accept times out
+                        # before the parent reaches await. Both failures must surface.
+                        if (name == "tcp_async" and status == 1 and
+                                "VO4 unobserved task exception 'OutOfMemoryException' at <runtime>:0" in text and
+                                re.search(r"^VO4 uncaught exception 'NetworkError' at .+:25$", text, re.MULTILINE)):
+                            continue
                         raise RuntimeError(f"Unexpected TCP fault {failure} ({status}): {text}")
                     if name == "async_socket":
                         if status == 0 and text == expected:
@@ -215,7 +296,8 @@ def main():
                         if status == 1 and re.fullmatch(
                                 r"VO4 (operation allocation|worker pool allocation|isolate startup|"
                                 r"task allocation|object allocation|weak handle acquisition|native buffer allocation) failed"
-                                r"(?:\nVO4 uncaught exception 'IsolateException' at .+:\d+)?", text):
+                                r"(?:\n  awaited by main \(" + re.escape(sources[0].as_posix()) +
+                                r":\d+\))?", text):
                             continue
                         raise RuntimeError(f"Unexpected socket fault {failure} ({status}): {text}")
                     if name == "async_file":
@@ -239,9 +321,10 @@ def main():
                             r"^VO4 (channel allocation|worker pool allocation|isolate startup) failed$", text, re.MULTILINE):
                         continue
                     if name == "isolate_fault" and status == 1 and re.fullmatch(
-                            r"VO4 (worker pool allocation failed|isolate startup failed|"
+                            r"VO4 (?:worker pool allocation failed|isolate startup failed|"
                             r"(?:string allocation failed\n)?uncaught exception "
-                            r"'(?:IsolateException|TaskResultCopyException)' at .+:\d+)", text):
+                            r"(?:'IsolateException' at (.+:\d+)\n  at main \(\1\)|"
+                            r"'TaskResultCopyException' at .+:\d+))", text):
                         continue
                     if name in ("tasks", "task_lifetime") and status == 1 and re.search(
                             r"^VO4 uncaught exception 'TaskResultCopyException' at .+:\d+$", text, re.MULTILINE):
@@ -258,6 +341,10 @@ def main():
                         break
                     if case.get("SweepFaults") and status == case["Status"] and text == expected:
                         break
+                    if (name in ("pending_return_fatal_text", "pending_return_fatal_struct")
+                            and status == 1 and text == "VO4 integer arithmetic error\n"
+                            "VO4 exception superseded by fatal failure: OutOfMemoryException"):
+                        continue
                     if status != 1 or not ALLOCATION_FAILURE.search(text):
                         raise RuntimeError(f"Unexpected result injecting allocation failure {failure} into {name}: {text}")
                 else:

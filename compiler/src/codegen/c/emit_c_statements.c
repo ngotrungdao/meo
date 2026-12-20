@@ -16,6 +16,8 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
     for (Statement *s = body; s; s = s->next) {
         ctx->current_statement = s;
         locate(s->token);
+        if (s->kind != WHILE && s->token.line > 0)
+            fprintf(ctx->output, "    vo_source_line = %d;\n", s->token.line);
         fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
         StatementKind kind = s->kind;
         if (kind == OBSERVE && !s->list_type && s->class_name.generic_type) {
@@ -67,13 +69,16 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
         case CONTINUE:
             emit_c_statement_loop_jump(ctx, s, loop_boundary);
             break;
-        case TRY:
+        case TRY: {
             emit_c_invalidate_assigned_smart_types(s->body);
             emit_c_invalidate_assigned_smart_types(s->finally_body);
             for (CatchClause *clause = s->catches; clause; clause = clause->next)
                 emit_c_invalidate_assigned_smart_types(clause->body);
-            returned = returned || emit_c_lower_try(ctx, function, s, loop_boundary);
+            /* Check finalizer jumps even after an unconditional exit. */
+            int try_returns = emit_c_lower_try(ctx, function, s, loop_boundary);
+            returned = returned || try_returns;
             break;
+        }
         case THROW:
             emit_c_statement_throw(ctx, s);
             returned = 1;

@@ -1,5 +1,11 @@
 [
     {
+        "Name": "finally_jumps",
+        "Output": "normal\ntrue\ntrue\ninner\n2\ninner\nlast\n3\ninner\nouter\nsaved\n7\nnested\n42",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "fatal_secondary_limit",
         "Output": "VO4 integer arithmetic error\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 further secondary failures omitted\nfinished",
         "Status": 1,
@@ -389,9 +395,147 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "trace_static",
+        "Output": "VO4 uncaught exception 'Failure' at {source}:10\n  at Node.constructor ({source}:10)\n  at Registry.s_root ({source}:4)\n  at main ({source}:15)",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": false
+    },
+    {
+        "Name": "trace_waiters",
+        "Output": "VO4 unobserved task exception 'Failure' at {source}:5\n  at <async> ({source}:5)\n  awaited by <async> ({source}:10)",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": false
+    },
+    {
+        "Name": "trace_rethrow",
+        "Output": "VO4 uncaught exception 'Failure' at {source}:6\n  at Worker.fail ({source}:6)\n  at relay ({source}:11)\n  at main ({source}:19)",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "trace_fresh",
+        "Output": "VO4 uncaught exception 'Failure' at {source}:7\n  at main ({source}:7)",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "trace_await",
+        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at fail ({source}:4)\n  at <async> ({source}:17)\n  awaited by relay ({source}:7)\n  awaited by main ({source}:22)",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "trace_loop",
+        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at check ({source}:4)\n  at main ({source}:10)",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "oom_await_limit",
+        "Output": "VO4 object allocation failed\n  awaited by <async> ({source}:6)\n  awaited by <async> ({source}:8)\n  awaited by <async> ({source}:10)\n  awaited by <async> ({source}:12)\n  awaited by <async> ({source}:14)\n  awaited by <async> ({source}:16)\n  awaited by <async> ({source}:18)\n  awaited by <async> ({source}:20)\n  ... later awaits omitted",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "AllocationFault": [
+            45,
+            "repeat"
+        ]
+    },
+    {
+        "Name": "trace_await_limit",
+        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at <async> ({source}:4)\n  awaited by <async> ({source}:6)\n  awaited by <async> ({source}:8)\n  awaited by <async> ({source}:10)\n  awaited by <async> ({source}:12)\n  awaited by <async> ({source}:14)\n  awaited by <async> ({source}:16)\n  awaited by <async> ({source}:18)\n  awaited by <async> ({source}:20)\n  ... later awaits omitted",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "trace_limit",
+        "Output": "VO4 uncaught exception 'Failure' at {source}:4\n  at recurse ({source}:4)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  at recurse ({source}:5)\n  ... older frames omitted",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "task_failure",
-        "Output": "committed error\ncommitted error\nVO4 unobserved task exception 'Failure' at {source}:31",
+        "Output": "committed error\ncommitted error\nVO4 unobserved task exception 'Failure' at {source}:31\n  at <async> ({source}:31)",
         "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "oom_library",
+        "Sources": ["rescue/lib.vo4"],
+        "Output": "VO4 object allocation failed",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": false
+    },
+    {
+        "Name": "oom_constructor",
+        "AllocationFault": [
+            5
+        ],
+        "Output": "1\nowned field",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "oom_explicit",
+        "Output": "explicit",
+        "NoAllocations": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "oom_recovery",
+        "AllocationFault": [
+            2,
+            "repeat"
+        ],
+        "Output": "recovered\nrecovered\nrecovered\nrecovered\nrecovered\ntext\ncleanup",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "oom_exhaustion",
+        "AllocationFault": [
+            2,
+            "repeat"
+        ],
+        "Output": "VO4 emergency exception storage exhausted\ncleanup",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "Unordered": true
+    },
+    {
+        "Name": "oom_exception",
+        "AllocationFault": [
+            2,
+            "repeat"
+        ],
+        "Output": "storage\ncleanup",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "oom_payload",
+        "Sources": [
+            "oom_exception.vo4"
+        ],
+        "AllocationFault": [
+            3,
+            "repeat"
+        ],
+        "Output": "storage\ncleanup",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "oom_task",
+        "AllocationFault": [
+            4,
+            "repeat"
+        ],
+        "Output": "first\nsecond",
         "Status": 0,
         "RuntimeValidation": true
     },

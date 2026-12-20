@@ -1,0 +1,22 @@
+class Item {}
+
+void attempt() {
+    try {
+        try { Item s_item = new Item(); }
+        catch (OutOfMemoryException v_first) { rethrow; }
+    } catch (OutOfMemoryException v_again) {
+        print("recovered");
+    }
+}
+
+void main() {
+    Item s_live = new Item();
+    attempt();
+    attempt();
+    attempt();
+    attempt();
+    attempt();
+    try { string v_text = "allocation" + " failure"; }
+    catch (OutOfMemoryException v_error) { print("text"); }
+    finally { print("cleanup"); }
+}

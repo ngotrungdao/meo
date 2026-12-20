@@ -1,0 +1,4 @@
+void main() {
+    return;
+    try { print("body"); } finally { break; }
+}

@@ -9,8 +9,15 @@ typedef struct {
 
 static ProbeProvider providers[3];
 static int send_enabled;
+/* The owner and its child run on the same isolate. A failed registration
+   leaves no provider to signal readiness. Observe the task error instead. */
+static int registration_failed[3];
+void vo_probe_callback_failed(int64_t mode) {
+    registration_failed[mode] = 1;
+}
 
 void vo_probe_callback_send(void) {
+    if (registration_failed[0]) return;
     vo_lock();
     if (providers[0].stopping || !providers[0].started) abort();
     VoCallbackRegistration *registration = providers[0].context;
@@ -146,12 +153,13 @@ void vo_probe_callback_park(int64_t mode) {
     abort();
 }
 
-void vo_probe_callback_ready(int64_t mode) {
+int64_t vo_probe_callback_ready(int64_t mode) {
     for (;;) {
+        if (registration_failed[mode]) return 0;
         vo_lock();
         int entered = providers[mode].entered;
         vo_unlock();
-        if (entered) return;
+        if (entered) return 1;
         vo_io_wait_ready(0, vo_millis() + 1);
     }
 }

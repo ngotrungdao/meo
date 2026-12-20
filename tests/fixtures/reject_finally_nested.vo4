@@ -1,0 +1,3 @@
+void main() {
+    try { print("outer"); } finally { while (true) { try { print("inner"); } finally { break; } } }
+}

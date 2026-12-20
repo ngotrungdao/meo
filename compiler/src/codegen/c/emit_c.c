@@ -1754,6 +1754,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "        if (setjmp(exception.target)) {\n"
               "            vo_exception_frame_pop(&exception);\n"
               "            if (!vo_pending_exception) vo_exception_forward();\n"
+              "            if (vo_pending_exception->emergency_message) vo_exception_forward();\n"
               "            context->error = (VoLibraryError){vo_pending_exception->name, vo_pending_exception->path, vo_pending_exception->line};\n"
               "            vo_exception_record_drop(&vo_pending_exception);\n"
               "            status = VO4_LIBRARY_EXCEPTION;\n"

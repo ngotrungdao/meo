@@ -1,0 +1,21 @@
+class Item {}
+
+void allocate() { Item s_item = new Item(); }
+
+void main() {
+    Item s_live = new Item();
+    try {
+        try { allocate(); }
+        catch (OutOfMemoryException v_one) {
+            try { allocate(); }
+            catch (OutOfMemoryException v_two) {
+                try { allocate(); }
+                catch (OutOfMemoryException v_three) {
+                    try { allocate(); }
+                    catch (OutOfMemoryException v_four) { allocate(); }
+                }
+            }
+        }
+    } catch { print("caught fatal"); }
+    finally { print("cleanup"); }
+}

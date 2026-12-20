@@ -1,12 +1,17 @@
 extern "C" int64 vo_probe_callback_receive();
 extern "C" void vo_probe_callback_send();
 extern "C" void vo_probe_callback_park(int64 v_mode);
-extern "C" void vo_probe_callback_ready(int64 v_mode);
+extern "C" void vo_probe_callback_failed(int64 v_mode);
+extern "C" int64 vo_probe_callback_ready(int64 v_mode);
 
 void main() {
     Isolate<int64> s_receiver = isolate {
         Task<int64> s_consumer = async {
-            unsafe { return vo_probe_callback_receive(); }
+            try { unsafe { return vo_probe_callback_receive(); } }
+            catch (OutOfMemoryException v_error) {
+                unsafe { vo_probe_callback_failed(0); }
+                rethrow;
+            }
         };
         yield();
         unsafe { vo_probe_callback_send(); }
@@ -18,16 +23,23 @@ void main() {
             try {
                 unsafe { vo_probe_callback_park(1); }
                 print("unexpected delivery");
+            } catch (OutOfMemoryException v_error) {
+                unsafe { vo_probe_callback_failed(1); }
+                rethrow;
             } finally {
                 print("cancelled");
             }
         };
-        unsafe { vo_probe_callback_ready(1); }
+        unsafe { if (vo_probe_callback_ready(1) == 0) { await s_cancel; } }
     }
     yield();
     Task<void> s_shutdown = async {
-        unsafe { vo_probe_callback_park(2); }
+        try { unsafe { vo_probe_callback_park(2); } }
+        catch (OutOfMemoryException v_error) {
+            unsafe { vo_probe_callback_failed(2); }
+            rethrow;
+        }
         print("unexpected shutdown delivery");
     };
-    unsafe { vo_probe_callback_ready(2); }
+    unsafe { if (vo_probe_callback_ready(2) == 0) { await s_shutdown; } }
 }

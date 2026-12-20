@@ -1,0 +1,23 @@
+exception Failure {}
+exception Other {}
+
+void fail() { throw Failure(); }
+
+void relay(Task<void> w_source) {
+    try { await w_source; }
+    catch (Failure v_error) {
+        try { throw Other(); } catch (Other v_local) {}
+        rethrow;
+    } finally {
+        try { throw Other(); } catch (Other v_cleanup) {}
+    }
+}
+
+void main() {
+    Task<void> s_source = async { fail(); };
+    Task<void> w_source = s_source;
+    Task<void> s_proxy = async { relay(w_source); };
+    try { await s_source; } catch (Failure v_first) {}
+    try { await s_proxy; } catch (Failure v_second) {}
+    await s_proxy;
+}

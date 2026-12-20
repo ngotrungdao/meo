@@ -758,7 +758,7 @@ int main(int argc, char **argv) {
         int startup = state_mode("startup");
         int fail_throw = state_mode("fatal") || state_mode("fatal-secondary") ||
                          state_mode("persistent") || state_mode("fatal-catch") || state_mode("priority");
-        int fatal = startup || fail_throw || state_mode("cleanup-oom") || state_mode("pending-oom");
+        int fatal = startup || fail_throw;
         if (vo_co_shutdown()) abort();
         if (!ready) step(0);
         if (startup) fail_allocation = allocation_attempts + 1;
@@ -776,6 +776,11 @@ int main(int argc, char **argv) {
             if (!state_mode("pending-oom") &&
                 (!vo_co_cancel(&tasks[0].coroutine) || vo_co_cancel(&tasks[0].coroutine))) abort();
             step(0);
+            /* Secondary OOM leaves the original exception available to its catch. */
+            if (state_mode("pending-oom")) {
+                if (tasks[0].yields != 2 || !tasks[0].state.caught) abort();
+                step(0);
+            }
         }
         if (fatal) {
             VoCoroutineState *peer = vo_co_fatal_peer();
@@ -788,7 +793,8 @@ int main(int argc, char **argv) {
             step(1);
             step(1);
         }
-        if (!tasks[0].completed || tasks[0].coroutine.outcome != (fatal ? VO_CO_FATAL : VO_CO_CANCELLED))
+        if (!tasks[0].completed || tasks[0].coroutine.outcome != (fatal ? VO_CO_FATAL :
+                state_mode("pending-oom") ? VO_CO_NORMAL : VO_CO_CANCELLED))
             abort();
         if (!tasks[1].completed || tasks[1].coroutine.outcome != (fatal ? VO_CO_FATAL : VO_CO_NORMAL) ||
             vo_active_runtime->coroutine_fatal != fatal || live_blocks || !vo_co_clear_runtime()) abort();

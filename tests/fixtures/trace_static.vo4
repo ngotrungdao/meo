@@ -1,0 +1,16 @@
+exception Failure {}
+
+class Registry {
+    static Node s_root = new Node();
+}
+
+class Node {
+    int64 v_value;
+    constructor() {
+        throw Failure();
+    }
+}
+
+void main() {
+    print(Registry.s_root.v_value);
+}

@@ -1,0 +1,31 @@
+class Item {}
+
+void main() {
+    Task<void> s_origin = async { Item s_item = new Item(); };
+    Task<void> w_origin = s_origin;
+    Task<void> s_one = async { await w_origin; };
+    Task<void> w_one = s_one;
+    Task<void> s_two = async { await w_one; };
+    Task<void> w_two = s_two;
+    Task<void> s_three = async { await w_two; };
+    Task<void> w_three = s_three;
+    Task<void> s_four = async { await w_three; };
+    Task<void> w_four = s_four;
+    Task<void> s_five = async { await w_four; };
+    Task<void> w_five = s_five;
+    Task<void> s_six = async { await w_five; };
+    Task<void> w_six = s_six;
+    Task<void> s_seven = async { await w_six; };
+    Task<void> w_seven = s_seven;
+    Task<void> s_eight = async { await w_seven; };
+    Task<void> w_eight = s_eight;
+    Task<void> s_nine = async { await w_eight; };
+    Task<void> w_nine = s_nine;
+    Task<void> s_ten = async {
+        try { await w_nine; }
+        catch (OutOfMemoryException v_error) { rethrow; }
+    };
+    Task<void> w_ten = s_ten;
+    try { await w_ten; } catch (OutOfMemoryException v_first) {}
+    await w_ten;
+}

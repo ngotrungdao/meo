@@ -1,0 +1,13 @@
+exception Failure {}
+
+bool check(int64 v_i) {
+    if (v_i == 1) { throw Failure(); }
+    return true;
+}
+
+void main() {
+    int64 v_i = 0;
+    while (check(v_i)) {
+        v_i = v_i + 1;
+    }
+}

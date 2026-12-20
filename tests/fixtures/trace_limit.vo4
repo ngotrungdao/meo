@@ -1,0 +1,8 @@
+exception Failure {}
+
+void recurse(int64 v_n) {
+    if (v_n == 0) { throw Failure(); }
+    recurse(v_n - 1);
+}
+
+void main() { recurse(40); }

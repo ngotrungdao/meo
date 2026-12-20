@@ -1,4 +1,5 @@
 #include "emit_c_statics.h"
+#include <string.h>
 #include "emit_c_names.h"
 #include "emit_c_literals.h"
 #include "emit_c_types.h"
@@ -85,6 +86,7 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
     const char *path = emit_c_quoted_source_path(origin.path);
     /* Throw before entering a new initialization frame. The active attempt
        owns its state transition, and a failed property is never retried. */
+    const char *label = emit_c_format("%s.%s", field->declaring_class->name.text, field->name);
     fprintf(ctx->output, "static %s *%s(void) {\n"
                     "    if (%s == 2) return &%s;\n"
                     "    if (%s == 1) %s((%s){0}, %s, %d);\n"
@@ -97,6 +99,10 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
                     "    VoOwner *vo_static_boundary = vo_owners;\n"
                     "    VoExceptionFrame vo_static_exception;\n"
                     "    vo_exception_frame_push(&vo_static_exception, vo_static_boundary);\n"
+                    "    static const VoTraceFunction vo_function_info = {%s, %s};\n"
+                    "    volatile int vo_source_line = %d;\n"
+                    "    vo_static_exception.function = &vo_function_info;\n"
+                    "    vo_static_exception.line = &vo_source_line;\n"
                     "    if (setjmp(vo_static_exception.target) != 0) {\n"
                     "        %s = 3;\n"
                     "        vo_exception_frame_pop(&vo_static_exception);\n"
@@ -111,7 +117,8 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
             state, storage,
             state, emit_c_symbol("vo_throw_", cycle->name), emit_c_type(cycle->type), path, origin.line,
             state, emit_c_symbol("vo_throw_", failed->name), emit_c_type(failed->type), path, origin.line,
-            field->declaring_class->name.text, field->name, state, state);
+            field->declaring_class->name.text, field->name, state,
+            emit_c_quoted_text(label, label + strlen(label)), path, origin.line, state);
 
     if (field->type == OBJECT) {
         Expression *initial = field->initializer;

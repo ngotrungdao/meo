@@ -38,6 +38,8 @@ void main() {
         } catch (Failure v_error) {
             vo_probe_suspend();
             print(v_error.v_code);
+        } catch (OutOfMemoryException v_oom) {
+            rethrow;
         } catch {
             print("unexpected catch");
         } finally {

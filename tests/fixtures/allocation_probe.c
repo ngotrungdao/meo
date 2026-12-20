@@ -3,6 +3,7 @@
 #endif
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 #include <stdlib.h>
 #if (defined(VO4_SOCKET_PROBE) || defined(VO4_TCP_PROBE)) && defined(_WIN32)
 #include <winsock2.h>
@@ -27,6 +28,12 @@ static size_t total_allocations;
 static size_t total_frees;
 static unsigned attempts;
 static unsigned fail_at;
+static int fail_continuously;
+
+static int fail_allocation(void) {
+    ++attempts;
+    return attempts == fail_at || (fail_continuously && attempts > fail_at);
+}
 #ifdef COLLECTION_CLEANUP_PROBE
 static void check_collection_cleanup_checkpoint(size_t count, size_t size);
 #endif
@@ -73,7 +80,7 @@ static void *probe_malloc(size_t size) {
         probe_exit(95);
     }
 #endif
-    if (++attempts == fail_at)
+    if (fail_allocation())
         return NULL;
     return track(malloc(size), size);
 }
@@ -95,7 +102,7 @@ static void *probe_calloc(size_t count, size_t size) {
         scope_checkpoint_seen = 1;
     }
 #endif
-    if (++attempts == fail_at)
+    if (fail_allocation())
         return NULL;
     void *pointer = calloc(count, size);
     if (pointer && count && size > SIZE_MAX / count) {
@@ -129,6 +136,12 @@ static void probe_free(void *pointer) {
 }
 
 static void check_cleanup(void) {
+#ifdef VO4_CHECK_LAST_ALLOCATION
+    if (fail_at && attempts != fail_at) {
+        fprintf(stderr, "expected last allocation attempt %u, saw %u\n", fail_at, attempts);
+        probe_exit(96);
+    }
+#endif
     int leaked = 0;
     for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); i++) {
         if (live[i]) {
@@ -224,6 +237,21 @@ static void vo_file_probe_before_read(void);
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef VO4_OOM_LIBRARY
+static int sample_main(void) {
+    VoLibraryContext *context = NULL;
+    int64_t result = 123;
+    if (vo4_p6_rescue_context_create(&context)) return 1;
+    /* The export first allocates its call state, then the managed Item. */
+    fail_at = attempts + 2;
+    if (vo4_p6_rescue_recover(context, &result) || result != 42) return 2;
+    if (vo4_p6_rescue_recover(context, &result) || result != 7) return 3;
+    fail_at = attempts + 2;
+    if (vo4_p6_rescue_propagate(context, &result) != VO4_LIBRARY_FATAL || result != 7) return 4;
+    if (vo4_p6_rescue_recover(context, &result) != VO4_LIBRARY_FAILED || result != 7) return 5;
+    return vo4_p6_rescue_context_destroy(context);
+}
+#endif
 #ifdef VO4_PENDING_RETURN_LIBRARY
 static int sample_main(void) {
     VoLibraryContext *context = NULL;
@@ -401,6 +429,7 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
 #endif
     if (argc > 1)
         fail_at = (unsigned)strtoul(argv[1], NULL, 10);
+    fail_continuously = argc > 2 && !strcmp(argv[2], "repeat");
     if (atexit(check_cleanup))
         return 99;
 #ifdef EMBEDDED_PROBE
@@ -424,6 +453,9 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
     int status = sample_main(argc, argv);
 #else
     int status = sample_main();
+#endif
+#ifdef VO4_CHECK_NO_ALLOCATIONS
+    if (attempts) return 96;
 #endif
 #ifdef VO4_CALLBACK_PROBE
     vo_probe_callback_join(status);

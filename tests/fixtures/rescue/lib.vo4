@@ -1,0 +1,17 @@
+module rescue;
+
+class Item {}
+
+void allocate() { Item s_item = new Item(); }
+
+export "C" int64 recover() {
+    try { allocate(); }
+    catch (OutOfMemoryException v_error) { return 42; }
+    return 7;
+}
+
+export "C" int64 propagate() {
+    try { allocate(); }
+    catch { rethrow; }
+    return 7;
+}

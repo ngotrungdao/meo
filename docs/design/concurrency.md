@@ -63,6 +63,8 @@ pending wait raises `TaskCancelledException`. A committed delivery survives
 owner destruction. A task cannot catch its own cancellation.
 
 An unhandled task exception is retained and raised again on each await.
+Each observer adds its own [await locations](functions-and-closures.md#exception-diagnostics-and-stack-traces)
+without changing the stored throw trace or another observer's history.
 Destroying an unobserved failure reports it. Cyclic waits are fatal rather
 than silently hanging. `finally` cannot suspend. Each cancelled task, including
 an isolate's root task during termination, gets 10,000 cleanup checkpoints

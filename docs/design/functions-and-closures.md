@@ -40,7 +40,7 @@ and scope cleanup.
 ## 9. Exceptions and cleanup
 
 - Immutable exception values, not objects; typed catch; custom immutable primitive/string/enum fields, no refs/native/closures/inheritance/methods V1. Cannot escape catch via fields/collections/return/args/capture; copy fields instead. Throw caught value allowed; lexical rethrow preserves trace, new throw new trace.
-- Finally on all exits, no suspend/switch or return/break/continue escaping finally. Original exception priority, cancellation higher priority, secondary diagnostics. Mandatory runtime cleanup continues even if user cleanup fails. Bounded cancellation/termination finally budget shared across nested calls; exhaustion skips user cleanup but not mandatory destruction.
+- Finally runs on all exits. It cannot suspend, switch tasks or return. A `break` can target a loop or switch inside the same finalizer. A `continue` skips switches and targets the nearest loop in that finalizer. Each nested `finally` starts a new jump scope. Original exception priority, cancellation higher priority, secondary diagnostics. Mandatory runtime cleanup continues even if user cleanup fails. Bounded cancellation/termination finally budget shared across nested calls; exhaustion skips user cleanup but not mandatory destruction.
 - OOM catchable via bounded allocation-free emergency record; mandatory cleanup no allocation; fatal if emergency exhausted.
 - Unhandled task exception affects task only, retained result/error for repeat awaits, unobserved diagnostics. Weak await nullable if expired before start; cancellation of awaited task catchable distinct from self-cancellation. Multiple waiters; commit irreversible; before commit destruction cancels, after commit result independent. Exact finally ordering still to specify.
 
@@ -65,7 +65,101 @@ try {
 }
 ```
 
-`rethrow;` is valid only inside a catch clause. Exception fields and catch bindings are immutable, and exception values cannot be stored in ordinary locals, fields, parameters, or return values. Custom exceptions propagate across function calls and trigger compiler-managed cleanup before their caller's matching handler runs. General runtime faults and out-of-memory conditions remain fatal; allocating an exception record can itself fail fatally. The [task runtime](concurrency.md#using-tasks) retains immutable task exceptions and uses a dedicated allocation-free `TaskResultCopyException` for failed await copies. Full exception traces and general emergency OOM records remain planned.
+`rethrow;` is valid only inside a catch clause. Exception fields and catch bindings are immutable, and exception values cannot be stored in ordinary locals, fields, parameters, or return values. Custom exceptions propagate across function calls and trigger compiler-managed cleanup before their caller's matching handler runs. General runtime faults such as invalid arithmetic remain fatal.
+
+#### Exception diagnostics and stack traces
+
+An ordinary `throw` captures the active Vo4 functions before any owner
+cleanup or finalizer runs. This includes `throw v_error;` in a catch.
+`rethrow;` forwards the original record and trace, even after a nested
+handler has caught another failure.
+
+An uncaught exception or an unobserved task failure prints its original
+throw site, followed by the innermost function and its callers. Each
+frame shows the active source statement. Constructors, methods and
+static initializers include their owning type. A failed task retains the
+original trace. Each observer separately records the await sites through
+which the error reached it. For example, the
+[await fixture](../../tests/fixtures/trace_await.vo4) produces the following
+diagnostic with paths shortened here.
+
+```text
+VO4 uncaught exception 'Failure' at trace_await.vo4:4
+  at fail (trace_await.vo4:4)
+  at <async> (trace_await.vo4:17)
+  awaited by relay (trace_await.vo4:7)
+  awaited by main (trace_await.vo4:22)
+```
+
+Set these environment variables before launching a compiled program.
+The runtime reads them once at startup, before workers start. Child
+isolates inherit the settings. A C library reads them at context creation.
+
+| Environment variable | Default | History kept |
+| --- | ---: | --- |
+| `VO4_STACK_TRACE_LIMIT` | 32 | Innermost Vo4 frames at the throw |
+| `VO4_AWAIT_TRACE_LIMIT` | 8 | First await sites for ordinary exceptions |
+| `VO4_EMERGENCY_AWAIT_LIMIT` | 8 | First await sites for out-of-memory and task result copy failures |
+
+Each accepts a decimal integer from 0 through 4294967295. Invalid settings
+fail startup or context creation with a diagnostic. Zero disables the
+corresponding history and its omission marker. The exception headline
+remains visible. Positive limits mark omitted entries. These settings
+affect diagnostics only. For example, on macOS or Linux, run
+`VO4_STACK_TRACE_LIMIT=64 VO4_AWAIT_TRACE_LIMIT=16 ./app`.
+
+The ordinary record allocation includes only the captured frames.
+The first eight await sites fit inline. Longer deliveries allocate space
+for the additional sites as needed. If that allocation fails, the runtime
+keeps the original exception and marks the history as truncated. Emergency
+failures use their own limit even when ordinary await history is disabled.
+
+For example, `VO4_EMERGENCY_AWAIT_LIMIT=16` keeps up to sixteen await
+sites without allocating during failure propagation. At scheduler startup
+each runtime, including each child isolate, reserves four overflow nodes
+per site above eight, enough for four independent full histories. Limits
+of eight or less require no reservation. If reservation fails, that
+runtime fails to start and reports the error.
+
+Waiters share the prefix of a history. Each additional site beyond eight
+uses one node until the last observer releases it. If simultaneous branches
+fill the pool, the affected delivery marks its history as truncated and
+preserves the original exception. Released nodes can be reused. Shutdown
+frees the pool after task and static cleanup.
+
+Static function descriptors and copied line numbers remain valid after
+stack retirement. Native frames and synthetic handler frames are excluded.
+Secondary cleanup reports stay compact. Emergency exceptions and the
+allocation-free task result copy error omit the throw stack. Isolate
+boundaries retain the bounded failure summary and raise a local
+`IsolateException`. The C export error API retains its existing fields.
+
+#### Emergency allocation failures
+
+When a managed allocation fails, Vo4 raises `OutOfMemoryException`. A typed
+catch or a catch-all can handle it. If construction of another exception
+fails, the runtime releases the partial record and payload and raises
+`OutOfMemoryException` instead. A function that cannot allocate its initial
+exception state can only propagate to an already active caller.
+
+Each runtime context reserves four records. Tasks in an isolate share that
+reserve. Raising the exception, including an explicit throw, needs no heap
+allocation. Records use static messages and omit the stack trace. Rethrow
+preserves the record. A task failure holds a record until its last reference
+is released, so multiple awaits observe the same failure. A failure while
+copying a successful result still uses the separate allocation-free
+`TaskResultCopyException` and only affects that waiter.
+
+A fifth simultaneous failure exhausts the reserve and triggers fatal
+unwinding. Completed catches release their records for reuse. Mandatory
+releases continue during exhaustion. User cleanup can itself fail, and
+the usual failure priority applies. Recovery code should avoid allocating
+until memory is available again.
+
+Scheduler startup, stack reservation, OS resource errors and native
+allocation policies retain their own failure paths. C exports preserve
+their ABI. An unhandled managed allocation failure poisons the context,
+while a caught failure permits reuse.
 
 ### Fatal unwinding
 

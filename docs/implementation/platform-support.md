@@ -928,6 +928,93 @@ with sanitizer coverage. The temporary macOS harness adjustment and
 sanitizer caveats from 7.1 apply. The stress runs used the allocation
 ledger on both hosts and enabled LeakSanitizer on Linux only.
 
+#### Step 7.3.7 emergency allocation failures
+
+Before the change, failing the first object allocation inside a Windows
+`try` skipped the catch, ran cleanup and exited with status 1. With the
+same injection the catch and finalizer both ran and the program returned 0.
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 408
+rejection checks and 68 distinct focused runtime cases across the main
+and supplemental runs. The [allocation probe](../../tests/fixtures/allocation_probe.c)
+can keep denying allocations after the first injected fault. Cases cover
+repeated recovery, rethrow, zero-allocation explicit throw, failure of
+exception record and payload allocation, constructor rollback, repeated
+await, C export recovery and poisoning, and fatal exhaustion while four
+records are live. The channel collection sweep injected 200 failures on
+each host. The coroutine state and blocked release probes passed on all
+three hosts. The state probe checks that a secondary allocation failure
+preserves cancellation or the original pending exception.
+
+Linux and macOS each ran all eight new cases 100 times at `-O2` and
+100 times under ASan/UBSan, with allocation accounting. Both coroutine
+probes also passed their sanitizer modes. LeakSanitizer was enabled for
+Linux stress runs only. The temporary macOS harness adjustment and
+alternate-stack sanitizer caveats from 7.1 apply. These tests inject
+runtime allocation failures and do not simulate an OS killing a process.
+
+#### Step 7.3.8 exception traces
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 408
+rejection checks and 77 distinct focused runtime cases across the runs.
+Eight new trace fixtures cover new throws of caught values, rethrow after
+nested catches, async propagation through cleanup, multiple waiters,
+constructor and static initializer frames, loop conditions, recursion
+and await truncation. The existing unobserved task test also checks
+the original frame. The [waiter test](../../tests/fixtures/trace_waiters.vo4)
+suspends a catch while observing another task and checks that rethrow
+restores the first failure's await site.
+
+After fixing the empty binding for caught emergency exceptions, the
+21 affected and trace cases were repeated on each host. The explicit
+out-of-memory test rejects any heap allocation. Linux and macOS ran the
+eight trace fixtures, unobserved task test and explicit emergency throw
+100 times each at `-O2` and 100 times under ASan/UBSan. The trace fixtures
+checked diagnostic line order. The generated coroutine state, interleaved
+task and blocked release probes also passed. The unprotected alternate
+stack controls intentionally reproduce incomplete cleanup outside the
+scheduler boundary. The temporary macOS harness adjustment and sanitizer
+caveats from 7.1 apply. Linux stress runs enabled LeakSanitizer. Both
+hosts used allocation accounting.
+
+The configurable trace limits were verified on the same three hosts
+with 408 rejection checks and 77 runtime cases. The same binaries were
+run with disabled, reduced, increased and maximum settings, plus malformed
+and overflowing values. The recursion fixture retained all 42 frames and
+the await fixture retained all 11 sites with sufficiently high settings.
+Three injected failures extending the await history preserved the original
+exception and reported truncation. Linux and macOS each passed 400
+additional optimized and ASan/UBSan configuration runs, plus the three
+faults under both builds. The same sanitizer and macOS harness caveats
+apply.
+
+Windows x64, WSL Linux x86-64 and macOS arm64 passed 408 rejection
+checks and 78 runtime cases with configurable emergency await storage.
+The `oom_await_limit` fixture injects persistent allocation failure and
+checks that propagation makes no further allocation attempts, including
+across rethrow and repeated observation. It also checks failed reservation.
+A separate probe filled and reused the pool 10,000 times on each host.
+Linux and macOS each passed 600 optimized and ASan/UBSan runs covering
+emergency history, isolate shutdown and fatal isolate cleanup. Allocation
+accounting on all hosts and LeakSanitizer on Linux detected no leaks in
+these tests. The coroutine sanitizer and macOS harness caveats above apply.
+
+#### Step 7.3.9 cleanup control flow
+
+The [finalizer jump fixture](../../tests/fixtures/finally_jumps.vo4) checks
+local loop and switch exits during normal completion, a pending string
+return and exception propagation. Weak references verify that iteration
+owners release on both jumps. The fixture checks nested cleanup order and
+the original exception after a jump from a catch. Five rejection cases
+cover escaping jumps, nested finalizers, return and unreachable code.
+
+macOS arm64 and WSL Linux x86-64 each ran 413 rejection checks, 79 selected
+runtime cases and the coroutine state, blocked release and interleaving
+probes. Each host ran the new fixture 100 times at `-O2` and 100 times
+with ASan/UBSan. The allocation probe also exercised all 13 allocation
+failure points on both hosts and Windows x64. The macOS harness adjustment
+and sanitizer caveats from 7.3.8 apply.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

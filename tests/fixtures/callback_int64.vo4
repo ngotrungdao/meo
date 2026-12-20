@@ -17,6 +17,9 @@ void failOnValue(int64 v_value) {
     throw HandlerError();
 }
 
+// Observe failed setup before testing a suspended child.
+class Setup { static bool v_failed = false; }
+
 void main() {
     unsafe {
         NativeCallback s_failed = new NativeCallback(test_reject, test_unsubscribe, onValue);
@@ -41,23 +44,35 @@ void main() {
         unsafe { print(test_stops()); }
     }
     Task<void> s_receiver = async {
-        unsafe {
-            NativeCallback s_wait = new NativeCallback(test_idle, test_unsubscribe, onValue);
-            s_wait.dispatchAsync();
+        try {
+            unsafe {
+                NativeCallback s_wait = new NativeCallback(test_idle, test_unsubscribe, onValue);
+                s_wait.dispatchAsync();
+            }
+        } catch (OutOfMemoryException v_error) {
+            Setup.v_failed = true;
+            rethrow;
         }
     };
     yield();
+    if (Setup.v_failed) { await s_receiver; }
     unsafe { test_fire(); }
     await s_receiver;
     {
         Task<void> s_cancel = async {
-            unsafe {
-                NativeCallback s_pending = new NativeCallback(test_idle, test_unsubscribe, onValue);
-                s_pending.dispatchAsync();
-                print("unexpected delivery");
+            try {
+                unsafe {
+                    NativeCallback s_pending = new NativeCallback(test_idle, test_unsubscribe, onValue);
+                    s_pending.dispatchAsync();
+                    print("unexpected delivery");
+                }
+            } catch (OutOfMemoryException v_error) {
+                Setup.v_failed = true;
+                rethrow;
             }
         };
         yield();
+        if (Setup.v_failed) { await s_cancel; }
     }
     yield();
     unsafe { print(test_stops()); }

@@ -113,7 +113,7 @@ int64_t vo_probe_task_check(int64_t stage) {
                 tasks[1].yields != 1 || tasks[1].completed)
             abort();
         fail_allocation = allocation_attempts + 1;
-        generated_fatal_record_size = sizeof(VoExceptionRecord);
+        generated_fatal_record_size = vo_throw_storage_size();
         generated_fatal_armed = 1;
         fprintf(stderr, "generated fatal armed: task=1 next=%u peer=0 yields=2 caught=1\n",
                 fail_allocation);

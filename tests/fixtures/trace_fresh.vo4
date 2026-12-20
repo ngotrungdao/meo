@@ -1,0 +1,8 @@
+exception Failure { string v_reason; }
+
+void original() { throw Failure("managed" + " value"); }
+
+void main() {
+    try { original(); }
+    catch (Failure v_error) { throw v_error; }
+}

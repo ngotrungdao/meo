@@ -149,6 +149,7 @@ void emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *s,
     /* A later iteration can arrive after an invalidating operation in the body. */
     ctx->this_live = 0;
     fputs("    for (;;) {\n", ctx->output);
+    fprintf(ctx->output, "    vo_source_line = %d;\n", s->token.line);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     condition = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, BOOL));
     emit_c_lowering_cleanup_to(ctx, boundary);

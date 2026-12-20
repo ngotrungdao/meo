@@ -3,6 +3,8 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
+#include <string.h>
+
 static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, int preserve_exception,
                                 const char *return_slot, Type return_type) {
     if (!context->finally_body)
@@ -24,6 +26,7 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
         const char *owner = emit_c_format("vo_pending_exception_owner_%u", id);
         const char *frame = emit_c_format("vo_finally_frame_%u", id);
         const char *boundary = emit_c_format("vo_finally_boundary_%u", id);
+        fprintf(ctx->output, "#ifdef VO4_TASKS\n    VoAwaitTrace %s_awaits = vo_await_trace;\n#endif\n", saved);
         fprintf(ctx->output, "    VoExceptionRecord *%s = vo_pending_exception;\n"
                         "    vo_pending_exception = NULL;\n"
                         "    VoOwner %s;\n"
@@ -42,6 +45,7 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
                         "    vo_exception_untrack(&%s);\n"
                         "    vo_pending_exception = %s;\n",
                 frame, frame, saved, owner, saved);
+        fprintf(ctx->output, "#ifdef VO4_TASKS\n    vo_await_trace = %s_awaits;\n#endif\n", saved);
     } else if (return_slot && return_type != OBJECT) {
         /* Fatal exits can drain owners without jumping to an exception frame.
            Keep the pending value rooted until this finalizer completes. */
@@ -103,9 +107,15 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
     int body_returns, catch_returns = 1, has_catch = 0;
     fprintf(ctx->output, "    {\n    VoOwner *%s = vo_owners;\n"
                     "    VoExceptionFrame %s;\n"
-                    "    vo_exception_frame_push(&%s, %s);\n"
-                    "    if (setjmp(%s.target) == 0) {\n",
-            boundary, frame, frame, boundary, frame);
+                    "    vo_exception_frame_push(&%s, %s);\n",
+            boundary, frame, frame, boundary);
+    for (CatchClause *clause = statement->catches; clause; clause = clause->next) {
+        if (clause->catch_all || !strcmp(clause->type_name.text, "OutOfMemoryException")) {
+            fprintf(ctx->output, "#ifdef VO4_LIBRARY_RUNTIME\n    %s.catches_oom = 1;\n#endif\n", frame);
+            break;
+        }
+    }
+    fprintf(ctx->output, "    if (setjmp(%s.target) == 0) {\n", frame);
     ctx->active_exception_context = &context;
     body_returns = emit_c_lower_block(ctx, function, statement->body, loop_boundary);
     ctx->active_exception_context = outer_context;
@@ -142,19 +152,25 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
                         "    VoExceptionRecord *%s = vo_exception_take_pending();\n"
                         "    VoOwner %s;\n"
                         "    vo_exception_track(&%s, &%s);\n"
-                        "    VoCatchContext %s = {%s, vo_catch_context};\n"
+                        "    VoCatchContext %s = {.record = %s, .previous = vo_catch_context};\n"
+                        "#ifdef VO4_TASKS\n    %s.awaits = vo_await_trace;\n#endif\n"
                         "    VoExceptionFrame %s;\n"
                         "    vo_exception_frame_push(&%s, %s);\n"
                         "    if (setjmp(%s.target) == 0) {\n"
                         "        vo_catch_context = &%s;\n",
-                catch_boundary, record, owner, owner, record, catch_context_name, record,
+                catch_boundary, record, owner, owner, record, catch_context_name, record, catch_context_name,
                 catch_frame, catch_frame, catch_boundary, catch_frame, catch_context_name);
         if (exception) {
             const char *slot = emit_c_name("vo_v_", clause->binding.text);
             bind(clause->binding.text, exception->type);
             locals->exception_value = 1;
-            fprintf(ctx->output, "        %s *%s = (%s *)%s->payload;\n",
-                    emit_c_type(exception->type), slot, emit_c_type(exception->type), record);
+            const char *type = emit_c_type(exception->type);
+            /* Emergency records have no heap payload. A fresh throw of the
+               caught value still needs an addressable, empty Vo4 value. */
+            if (!strcmp(exception->name.text, "OutOfMemoryException"))
+                fprintf(ctx->output, "        %s *%s = &(%s){0};\n", type, slot, type);
+            else
+                fprintf(ctx->output, "        %s *%s = (%s *)%s->payload;\n", type, slot, type, record);
         }
         catch_context = (ExceptionContext){
             catch_frame, catch_boundary, statement->finally_body, outer_locals, outer_context, ctx->atomic_depth

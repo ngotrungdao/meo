@@ -1,0 +1,7 @@
+exception Failure { string v_message; }
+
+void main() {
+    try { throw Failure("owned" + " payload"); }
+    catch (OutOfMemoryException v_error) { print("storage"); }
+    finally { print("cleanup"); }
+}

@@ -193,9 +193,9 @@ static Value lower_await(EmitCContext *ctx, Expression *e) {
     StructType *error = find_struct((Token){NAME, binding->class_type->isolate ?
                                           "IsolateCancelledException" : "TaskCancelledException"});
     fprintf(ctx->output, "    VoOwner %s_guard;\n    VoTask *%s = NULL;\n"
-                         "    VoTask *%s = vo_task_await(vo_weak_target(%s), &%s_guard, &%s);\n"
+                         "    VoTask *%s = vo_task_await(vo_weak_target(%s), &%s_guard, &%s, (VoTraceEntry){&vo_function_info, %d});\n"
                          "    if (!%s && %s) %s((%s){0}, %s, %d);\n",
-            pin, pin, task, held.code, pin, pin, task, pin,
+            pin, pin, task, held.code, pin, pin, e->token.line, task, pin,
             emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
             emit_c_quoted_source_path(e->token.path), e->token.line);
     if (binding->class_type->isolate) {

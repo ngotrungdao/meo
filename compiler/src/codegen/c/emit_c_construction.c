@@ -883,9 +883,9 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                         other->temporary, borrow->temporary);
         fprintf(ctx->output,
                 "    if (%s_leader) {\n"
-                "        if (%s->count > SIZE_MAX / sizeof(*%s)) { fputs(\"VO4 native array allocation failed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+                "        if (%s->count > SIZE_MAX / sizeof(*%s)) { vo_out_of_memory(\"VO4 native array allocation failed\\n\"); }\n"
                 "        %s_owned = malloc((%s->count ? %s->count : 1) * sizeof(*%s));\n"
-                "        if (!%s_owned) { fputs(\"VO4 native array allocation failed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+                "        if (!%s_owned) { vo_out_of_memory(\"VO4 native array allocation failed\\n\"); }\n"
                 "        %s = %s_owned;\n"
                 "        for (size_t vo_array_i = 0; vo_array_i < %s->count; ++vo_array_i) %s[vo_array_i] = %s;\n"
                 "    }\n", borrow->temporary, list, borrow->temporary,

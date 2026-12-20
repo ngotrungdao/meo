@@ -236,8 +236,7 @@ static VoSocketStatus vo_socket_submit(const void *source, size_t length, size_t
     *id = vo_io_begin(length, &data);
     if (!*id) {
         vo_co_checkpoint();
-        fputs("VO4 operation allocation failed\n", stderr);
-        vo_cleanup_and_exit();
+        vo_out_of_memory("VO4 operation allocation failed\n");
     }
     vo_track_value(guard, id, vo_socket_cancel, NULL);
     if (source) memcpy(data, source, length);

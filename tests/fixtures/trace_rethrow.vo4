@@ -1,0 +1,20 @@
+exception Failure { string v_message; }
+exception Other {}
+
+class Worker {
+    static void fail() {
+        throw Failure("managed" + " payload");
+    }
+}
+
+void relay() {
+    try { Worker.fail(); }
+    catch (Failure v_error) {
+        try { throw Other(); } catch (Other v_nested) {}
+        rethrow;
+    }
+}
+
+void main() {
+    relay();
+}

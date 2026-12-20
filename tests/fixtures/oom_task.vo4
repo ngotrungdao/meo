@@ -1,0 +1,11 @@
+class Item {}
+
+void main() {
+    Task<void> s_work = async {
+        Item s_item = new Item();
+    };
+    try { await s_work; }
+    catch (OutOfMemoryException v_first) { print("first"); }
+    try { await s_work; }
+    catch (OutOfMemoryException v_second) { print("second"); }
+}

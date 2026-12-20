@@ -426,6 +426,12 @@ void emit_c_struct(FILE *output, StructType *structure) {
 void emit_c_exception_type(FILE *output, StructType *structure) {
     const char *type = emit_c_type(structure->type);
     const char *drop = "NULL";
+    if (!strcmp(structure->name.text, "OutOfMemoryException")) {
+        fprintf(output, "static void %s(%s value, const char *path, int line) {\n"
+                        "    vo_out_of_memory(\"VO4 out of memory\\n\");\n}\n\n",
+                emit_c_symbol("vo_throw_", structure->name), type);
+        return;
+    }
     if (structure->managed) {
         drop = emit_c_symbol("vo_exception_drop_", structure->name);
         fprintf(output, "static void %s(void *payload) {\n"
@@ -435,16 +441,17 @@ void emit_c_exception_type(FILE *output, StructType *structure) {
     }
     fprintf(output,
             "static void %s(%s value, const char *path, int line) {\n"
-            "    VoExceptionRecord *record = malloc(sizeof(*record));\n"
-            "    %s *payload = malloc(sizeof(*payload));\n"
+            "    size_t storage_size = vo_throw_storage_size();\n"
+            "    VoThrownException *storage = malloc(storage_size);\n"
+            "    VoExceptionRecord *record = storage ? &storage->record : NULL;\n"
+            "    %s *payload = record ? malloc(sizeof(*payload)) : NULL;\n"
             "    if (!record || !payload) {\n"
             "        free(record);\n"
             "        free(payload);\n",
             emit_c_symbol("vo_throw_", structure->name), type, type);
     if (structure->managed)
         fprintf(output, "        %s(&value);\n", emit_c_struct_helper(structure->type, "vo_struct_drop_"));
-    fputs("        fputs(\"VO4 exception storage failed\\n\", stderr);\n"
-          "        vo_cleanup_and_exit();\n"
+    fputs("        vo_out_of_memory(\"VO4 exception storage failed\\n\");\n"
           "    }\n"
           "    *payload = value;\n"
           "    *record = (VoExceptionRecord){\n",
@@ -456,6 +463,8 @@ void emit_c_exception_type(FILE *output, StructType *structure) {
                     "        .payload = payload,\n"
                     "        .drop_payload = %s\n"
                     "    };\n"
+                    "    vo_capture_trace(storage, storage_size);\n"
+                    "    record->trace = &storage->trace;\n"
                     "    vo_exception_raise_record(record);\n"
                     "}\n\n",
             (unsigned)structure->type,

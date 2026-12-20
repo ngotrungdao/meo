@@ -19,13 +19,14 @@ static const char *take_return_storage(const char *slot, Type type) {
 
 void emit_c_statement_loop_jump(EmitCContext *ctx, Statement *s, LoopBoundary *loop_boundary) {
     const char *name = s->token.text;
-    if (ctx->finally_depth)
-        fail("break and continue cannot exit a finally block");
     {
         const LoopBoundary *target = loop_boundary;
         if (s->kind == CONTINUE)
             while (target && !target->is_loop)
                 target = target->parent;
+        /* Each finally body starts with a fresh loop/switch boundary chain. */
+        if (!target && ctx->finally_depth)
+            fail("break and continue cannot exit a finally block");
         if (!target)
             fail("'%s' requires an enclosing %s", name,
                  s->kind == CONTINUE ? "loop" : "loop or switch");

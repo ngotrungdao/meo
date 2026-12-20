@@ -508,7 +508,7 @@ coverage where supported. Callback approval is not implied by I/O approval.
 |---|---|---|
 | 7.1 | Suspension semantics and analysis | Implemented |
 | 7.2 | Atomic blocks | Implemented |
-| 7.3 | Cleanup, cancellation and failure semantics | In progress |
+| 7.3 | Cleanup, cancellation and failure semantics | Implemented |
 | 7.4 | Resource ownership and composition | Planned |
 | 7.5 | Generic type-system consistency | Planned |
 | 7.6 | Smart casts and control-flow analysis | Planned |
@@ -544,11 +544,10 @@ transitive call checks, cancellation checkpoints and cleanup on all exits.
 Native calls require both `extern "C" atomic_safe` and an unsafe call site.
 See the [desktop checks](implementation/platform-support.md#steps-712-and-72).
 
-**7.3 — Cleanup, cancellation and failure semantics.** In progress.
-Review deterministic cleanup across normal and exceptional exits, task
-cancellation, isolate termination, partial construction, native release,
-allocation failure and fatal unwinding. The completed static initialization
-work below covers one part of this milestone.
+**7.3 — Cleanup, cancellation and failure semantics.** Implemented for
+runtime-controlled exits. The checks below cover ordinary and exceptional
+exits, task cancellation, isolate termination, partial construction, native
+release, allocation failure and fatal unwinding.
 
 **7.3.1 — [Static initialization and cleanup](design/io-and-native.md#12-static-state-events-timers-and-io).**
 Lazy initialization uses the atomic call checks and scheduling guard.
@@ -586,20 +585,28 @@ at startup. Each cancelled task gets its own allowance, including during
 isolate termination. Exhaustion stops user finalizers while mandatory
 releases continue. See the [desktop checks](implementation/platform-support.md#step-736-cleanup-budgets).
 
-#### Remaining 7.3 work
+**7.3.7 — [Emergency allocation failure handling](design/functions-and-closures.md#emergency-allocation-failures).**
+The runtime preallocates four reusable records per context for catchable
+`OutOfMemoryException` failures. Reserve exhaustion triggers fatal cleanup.
+See the [desktop checks](implementation/platform-support.md#step-737-emergency-allocation-failures).
+
+**7.3.8 — [Exception diagnostics and stack traces](design/functions-and-closures.md#exception-diagnostics-and-stack-traces).**
+Ordinary throws capture bounded Vo4 source frames. Rethrow preserves the
+original trace, and repeated awaits keep independent delivery histories.
+Uncaught exceptions and unobserved task failures report the trace.
+`VO4_STACK_TRACE_LIMIT` and `VO4_AWAIT_TRACE_LIMIT` configure the two
+histories independently at startup. `VO4_EMERGENCY_AWAIT_LIMIT` configures
+preallocated await history for emergency failures in each runtime.
+See the [desktop checks](implementation/platform-support.md#step-738-exception-traces).
+
+**7.3.9 — Cleanup control-flow corrections and final verification.**
+The [jump check](../compiler/src/codegen/c/emit_c_statement_jumps.c) resolves
+`break` and `continue` within the innermost finalizer. A jump cannot leave
+that finalizer, even when its enclosing `try` follows an unconditional exit.
+See the [desktop checks](implementation/platform-support.md#step-739-cleanup-control-flow).
 
 The [coordinated fatal cleanup proposal](design/functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved)
-covers wider containment and reporting for blocked calls. Those choices
-remain open beyond the frame unwinding implemented in 7.3.5.
-
-- **Control flow inside cleanup.** The [jump check](../compiler/src/codegen/c/emit_c_statement_jumps.c)
-  rejects every `break` and `continue` inside `finally`. Permit jumps
-  whose targets stay within the same finalizer while rejecting escapes.
-- **Exception records and allocation failure.** The [runtime record](../compiler/runtime/object_runtime.h)
-  stores the throw site. Stack capture and preservation across rethrow
-  and await remain open. General catchable out-of-memory handling needs
-  bounded emergency storage and a tested exhaustion path. The dedicated
-  task result copy failure record covers only one case.
+remains open for wider containment and reporting of blocked calls.
 
 ### Phase 8 — Compiler and standard library separation
 

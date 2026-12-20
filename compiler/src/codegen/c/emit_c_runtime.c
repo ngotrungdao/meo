@@ -15,6 +15,8 @@
 #include "map_runtime.h"
 
 void emit_c_runtime_prefix(FILE *output) {
+    StructType *oom = find_struct((Token){NAME, "OutOfMemoryException"});
+    fprintf(output, "#define VO4_OOM_TYPE %u\n", (unsigned)oom->type);
     fputs(vo4_object_runtime, output);
     fputs(vo4_string_runtime, output);
     fputs(vo4_numeric_parse_runtime, output);

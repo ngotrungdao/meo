@@ -1,0 +1,53 @@
+exception Failure { int64 v_code; }
+class Item {}
+
+string result() {
+    try { return "saved"; }
+    finally {
+        int64 v_i = 0;
+        while (v_i < 4) {
+            v_i = v_i + 1;
+            try {
+                Item s_item = new Item();
+                switch (v_i) {
+                    case 1: continue;
+                    case 2: break;
+                    default: print("last");
+                }
+                print(v_i);
+                if (v_i == 3) { break; }
+            } finally { print("inner"); }
+        }
+        print("outer");
+    }
+}
+
+void main() {
+    try { print("normal"); }
+    finally {
+        List<int64> s_steps = new List<int64>();
+        s_steps.add(1);
+        s_steps.add(2);
+        s_steps.add(3);
+        Item w_previous;
+        for (int64 v_step in s_steps) {
+            Item s_current = new Item();
+            if (v_step == 1) { w_previous = s_current; continue; }
+            print(w_previous == null);
+            w_previous = s_current;
+            break;
+        }
+        print(w_previous == null);
+    }
+    print(result());
+    try {
+        try { throw Failure(42); }
+        finally {
+            while (true) {
+                try { throw Failure(7); }
+                catch (Failure v_local) { print(v_local.v_code); break; }
+                finally { while (true) { break; } print("nested"); }
+            }
+        }
+    } catch (Failure v_original) { print(v_original.v_code); }
+}

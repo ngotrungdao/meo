@@ -1,0 +1,19 @@
+class Parent { Child e_child; }
+class Child {
+    int64 v_id;
+    string v_text;
+    constructor(int64 v_id) {
+        this.v_id = v_id;
+        this.v_text = "owned" + " field";
+    }
+}
+
+void main() {
+    Parent s_parent = new Parent();
+    s_parent.e_child = new Child(1);
+    try { s_parent.e_child = new Child(2); }
+    catch (OutOfMemoryException v_error) {
+        print(s_parent.e_child?.v_id);
+        print(s_parent.e_child?.v_text);
+    }
+}

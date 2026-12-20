@@ -76,7 +76,7 @@ static const char vo4_channel_runtime[] =
     "static void vo_message_start(VoChannelOp *op, size_t size, void (*drop)(void *)) {\n"
     "    op->saved = vo_heap; vo_heap = &vo_channel_heap;\n"
     "    if (size > SIZE_MAX - sizeof(VoMessage) || !(op->message = calloc(1, sizeof(VoMessage) + size))) {\n"
-    "        fputs(\"VO4 channel allocation failed\\n\", stderr); vo_cleanup_and_exit();\n"
+    "        vo_out_of_memory(\"VO4 channel allocation failed\\n\");\n"
     "    }\n"
     "    op->message->drop = drop; op->message->bytes = size;\n"
     "#ifdef VO4_RUNTIME_VALIDATE\n"
