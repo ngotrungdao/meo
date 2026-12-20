@@ -212,9 +212,34 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 #ifdef ASYNC_OPERATION_PROBE
 #define VO4_ASYNC_OPERATIONS 1
 #endif
+#ifdef VO4_FILE_POOL_PROBE
+static void vo_file_probe_before_read(void);
+#endif
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef VO4_FILE_POOL_PROBE
+static int file_started, file_released;
+static void vo_file_probe_before_read(void) {
+    vo_lock();
+    ++file_started;
+    vo_signal();
+    while (!vo_closing && ((!file_released && file_started == 1) || file_started == 5))
+        vo_wait();
+    vo_unlock();
+}
+void vo_probe_file_started(void) {
+    vo_lock();
+    while (file_started < (file_released ? 5 : 1)) vo_wait();
+    vo_unlock();
+}
+void vo_probe_file_release(void) {
+    vo_lock();
+    file_released = 1;
+    vo_signal();
+    vo_unlock();
+}
+#endif
 #ifdef ASYNC_OPERATION_PROBE
 #include "async_operation_probe.h"
 #endif

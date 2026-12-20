@@ -86,7 +86,8 @@ def main():
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
             headers = (["--c-header", sources[0].with_suffix(".h")]
-                       if name in ("async_operation", "isolate_overlap", "isolate_shutdown", "task_stack_growth") else [])
+                       if name in ("async_operation", "async_file_pool", "isolate_overlap", "isolate_shutdown",
+                                   "task_stack_growth") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
                 raise RuntimeError(f"VO4 compilation failed for {name}: {text}")
@@ -94,9 +95,16 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name in ("async_file", "async_file_pool"):
+                (scratch / "async-input.txt").write_bytes(b"hello")
+                (scratch / "async-large.txt").write_bytes(b"a" * 4095 + b"\xf0\x9f\x98\x80" + b"z" * 4096)
+                (scratch / "async-empty.txt").write_bytes(b"")
+                (scratch / "async-bad.txt").write_bytes(b"\xc3")
+            if name == "async_file_pool":
+                defines.extend(["-DVO4_FILE_POOL_PROBE", "-DVO4_FILE_WORKERS=1",
+                                "-DVO4_FILE_REQUESTS=2", "-DVO4_FILE_BYTES=8192"])
             if name == "async_operation":
                 defines.append("-DASYNC_OPERATION_PROBE")
-                shutil.copy(ROOT / "compiler" / "runtime" / "async_operation_runtime.h", scratch)
                 shutil.copy(FIXTURES / "async_operation_probe.h", scratch)
             if name == "task_stack_growth":
                 defines.append("-DSTACK_GROWTH_PROBE")
@@ -162,6 +170,14 @@ def main():
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):
                     status, text = run_probe(failure)
+                    if name == "async_file":
+                        if status == 0 and text == expected:
+                            break
+                        if status == 1 and re.search(
+                                r"^VO4 (operation allocation|worker pool allocation|string allocation|"
+                                r"exception storage) failed$", text, re.MULTILINE):
+                            continue
+                        raise RuntimeError(f"Unexpected file fault {failure} ({status}): {text}")
                     if name == "async_operation":
                         if status == 0 and text == expected:
                             break

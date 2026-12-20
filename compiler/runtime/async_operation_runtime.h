@@ -1,248 +1,299 @@
 #ifndef VO4_ASYNC_OPERATION_RUNTIME_H
 #define VO4_ASYNC_OPERATION_RUNTIME_H
 
-/* Internal scheduler pilot. Only the owning worker touches a parked task. */
-#include <string.h>
-
-typedef enum { VO_IO_PENDING, VO_IO_ARMED, VO_IO_READY, VO_IO_CANCELLED } VoIoPhase;
-typedef enum { VO_IO_STALE, VO_IO_EARLY, VO_IO_NOTIFY, VO_IO_DISCARDED } VoIoNotice;
-typedef enum { VO_IO_WAIT, VO_IO_COMMITTED, VO_IO_FAILED, VO_IO_GONE, VO_IO_TIMEOUT } VoIoResult;
-
-typedef struct VoIoOperation {
-    struct VoIoOperation *next;
-    uint64_t id;
-    VoIoPhase phase;
-    VoIsolate *notify;
-    size_t capacity, transferred;
-    int failed;
-    unsigned char buffer[];
-} VoIoOperation;
-
-static VoHeap vo_io_heap;
-static VoIoOperation *vo_io_pending;
-static uint64_t vo_io_last_id;
-
-static VoIoOperation **vo_io_find_locked(uint64_t id) {
-    VoIoOperation **link = &vo_io_pending;
-    while (*link && (*link)->id != id)
-        link = &(*link)->next;
-    return link;
-}
-
-/* The backend may use the buffer until its first terminal notification.
-   Only the non-reused ID may appear in subsequent notifications. */
-static uint64_t vo_io_begin(size_t capacity, unsigned char **buffer) {
-    *buffer = NULL;
-    if (capacity > SIZE_MAX - sizeof(VoIoOperation))
-        return 0;
-    VoHeap *saved = vo_heap;
-    vo_heap = &vo_io_heap;
-    VoIoOperation *op = vo_heap_allocate(sizeof(*op) + capacity, 1);
-    vo_heap = saved;
-    if (!op)
-        return 0;
-    op->capacity = capacity;
-    vo_lock();
-    if (vo_isolate_stopping() || vo_io_last_id == UINT64_MAX) {
-        vo_unlock();
-        vo_heap_free(op);
-        return 0;
-    }
-    op->id = ++vo_io_last_id;
-    op->next = vo_io_pending;
-    vo_io_pending = op;
-    vo_unlock();
-    *buffer = op->buffer;
-    return op->id;
-}
-
-static VoIoNotice vo_io_finish(uint64_t id, size_t transferred, int failed) {
-    vo_lock();
-    VoIoOperation **link = vo_io_find_locked(id);
-    VoIoOperation *op = *link;
-    if (!op || op->phase == VO_IO_READY) {
-        vo_unlock();
-        return VO_IO_STALE;
-    }
-    if (op->phase == VO_IO_CANCELLED) {
-        *link = op->next;
-        vo_unlock();
-        vo_heap_free(op);
-        return VO_IO_DISCARDED;
-    }
-    VoIoNotice notice = op->phase == VO_IO_ARMED ? VO_IO_NOTIFY : VO_IO_EARLY;
-    op->failed = failed || transferred > op->capacity;
-    op->transferred = transferred;
-    op->phase = VO_IO_READY;
-    if (op->notify)
-        vo_notify_locked(op->notify);
-    vo_unlock();
-    return notice;
-}
-
-/* A task guard relinquishes delivery, never the backend's buffer lease. */
-static void vo_io_cancel(void *slot) {
-    uint64_t id = *(uint64_t *)slot;
-    vo_lock();
-    VoIoOperation **link = vo_io_find_locked(id);
-    VoIoOperation *op = *link;
-    if (op && op->notify)
-        vo_notify_locked(op->notify);
-    if (op && op->phase == VO_IO_READY) {
-        *link = op->next;
-        vo_unlock();
-        vo_heap_free(op);
-        return;
-    }
-    if (op) {
-        op->notify = NULL;
-        op->phase = VO_IO_CANCELLED;
-    }
-    vo_unlock();
-}
-
-/* Owner only. Arming and checking readiness are one locked decision.
-   A successful unlink commits delivery; no suspension until the copy ends. */
-static VoIoResult vo_io_receive(uint64_t id, void *destination, size_t capacity, size_t *written) {
-    vo_lock();
-    VoIoOperation **link = vo_io_find_locked(id);
-    VoIoOperation *op = *link;
-    if (!op || op->phase == VO_IO_CANCELLED || vo_isolate_stopping() || vo_current->co.cancel_requested) {
-        vo_unlock();
-        return VO_IO_GONE;
-    }
-    if (op->phase != VO_IO_READY) {
-        op->phase = VO_IO_ARMED;
-        vo_unlock();
-        return VO_IO_WAIT;
-    }
-    *link = op->next;
-    vo_unlock();
-    int failed = op->failed || op->transferred > capacity || (op->transferred && !destination);
-    if (!failed) {
-        if (op->transferred)
-            memcpy(destination, op->buffer, op->transferred);
-        *written = op->transferred;
-    }
-    vo_heap_free(op);
-    return failed ? VO_IO_FAILED : VO_IO_COMMITTED;
-}
-
-typedef struct VoIoWait {
-    struct VoIoWait *next;
-    VoTask *task;
-    VoIsolate *job;
-    uint64_t id, deadline;
-    int expired;
-} VoIoWait;
-
-/* One sorted list per pinned scheduler thread, including the entry thread.
-   UINT64_MAX means completion only; ID zero means deadline only. */
-static VO4_RUNTIME_THREAD_LOCAL VoIoWait *vo_io_waits;
-
-#ifdef ASYNC_OPERATION_PROBE
-static VO4_RUNTIME_THREAD_LOCAL unsigned vo_io_timed_sleeps;
-#endif
-
-static uint64_t vo_io_deadline_locked(void) {
-    if (!vo_io_waits || vo_io_waits->deadline == UINT64_MAX)
-        return UINT64_MAX;
-    if (vo_io_waits->deadline <= vo_millis())
-        vo_notify_locked(vo_io_waits->job);
-    return vo_io_waits->deadline;
-}
-
-static void vo_io_sleep_locked(uint64_t deadline) {
-    if (deadline == UINT64_MAX) {
-        vo_wait();
-        return;
-    }
-    uint64_t now = vo_millis();
-    if (deadline > now) {
-        uint64_t delay = deadline - now;
-#ifdef ASYNC_OPERATION_PROBE
-        ++vo_io_timed_sleeps;
-#endif
-        vo_wait_ms(delay > INT32_MAX ? INT32_MAX : (unsigned)delay);
-    }
-}
-
-static void vo_io_detach_locked(VoIoWait **link, VoIoOperation *op) {
-    VoIoWait *wait = *link;
-    *link = wait->next;
-    wait->task->io_wait = NULL;
-    if (op)
-        op->notify = NULL;
-}
-
-static void vo_io_unwait(VoTask *task) {
-    VoIoWait **link = &vo_io_waits;
-    while (*link != task->io_wait)
-        link = &(*link)->next;
-    vo_lock();
-    vo_io_detach_locked(link, *vo_io_find_locked(task->io_wait->id));
-    vo_unlock();
-}
-
-static void vo_io_collect(void) {
-    if (!vo_io_waits)
-        return;
-    vo_lock();
-    uint64_t now = vo_millis();
-    VoIoWait **link = &vo_io_waits;
-    while (*link) {
-        VoIoWait *wait = *link;
-        if (wait->job != vo_isolate) {
-            link = &wait->next;
-            continue;
-        }
-        VoIoOperation *op = wait->id ? *vo_io_find_locked(wait->id) : NULL;
-        if (!wait->id || (op && op->phase == VO_IO_ARMED)) {
-            if (wait->deadline > now) {
-                link = &wait->next;
-                continue;
-            }
-            wait->expired = 1;
-            if (op)
-                op->phase = VO_IO_CANCELLED;
-        }
-        vo_io_detach_locked(link, op);
-        vo_task_queue(wait->task, 0);
-    }
-    vo_unlock();
-}
-
-/* The caller guards the ID through cancellation and the final receive.
-   Recheck under the publication lock so a completion between arm and park
-   either prevents parking or queues this isolate, never neither. */
-static VoIoResult vo_io_await(uint64_t id, uint64_t deadline, void *out, size_t capacity, size_t *written) {
-    vo_co_checkpoint();
-    if (vo_current->co.outcome || vo_current->co.finally_depth || (!id && deadline == UINT64_MAX)) {
-        fputs("VO4 invalid asynchronous wait\n", stderr);
-        vo_cleanup_and_exit();
-    }
-    VoIoWait wait = {.task = vo_current, .job = vo_isolate, .id = id, .deadline = deadline};
-    vo_lock();
-    if (id) {
-        VoIoOperation *op = *vo_io_find_locked(id);
-        if (!op || op->phase == VO_IO_READY || op->phase == VO_IO_CANCELLED) {
-            vo_unlock();
-            return vo_io_receive(id, out, capacity, written);
-        }
-        if (op->notify)
-            abort();
-        op->phase = VO_IO_ARMED;
-        op->notify = vo_isolate;
-    }
-    VoIoWait **link = &vo_io_waits;
-    while (*link && (*link)->deadline <= deadline)
-        link = &(*link)->next;
-    wait.next = *link;
-    *link = &wait;
-    vo_current->io_wait = &wait;
-    vo_unlock();
-    vo_task_pause(1);
-    return wait.expired ? VO_IO_TIMEOUT : vo_io_receive(id, out, capacity, written);
-}
+static const char vo4_async_operation_runtime[] =
+    "#ifdef VO4_ASYNC_OPERATIONS\n"
+    "\n"
+    "/* Only the owning worker touches a parked task. */\n"
+    "#include <string.h>\n"
+    "\n"
+    "typedef enum { VO_IO_PENDING, VO_IO_ARMED, VO_IO_READY, VO_IO_CANCELLED } VoIoPhase;\n"
+    "typedef enum { VO_IO_STALE, VO_IO_EARLY, VO_IO_NOTIFY, VO_IO_DISCARDED } VoIoNotice;\n"
+    "typedef enum { VO_IO_WAIT, VO_IO_COMMITTED, VO_IO_FAILED, VO_IO_GONE, VO_IO_TIMEOUT } VoIoResult;\n"
+    "\n"
+    "#ifdef VO4_ASYNC_FILES\n"
+    "typedef struct VoFileChunk {\n"
+    "    struct VoFileChunk *next;\n"
+    "    size_t length;\n"
+    "    char data[];\n"
+    "} VoFileChunk;\n"
+    "#endif\n"
+    "typedef struct VoIoOperation {\n"
+    "    struct VoIoOperation *next;\n"
+    "    uint64_t id;\n"
+    "    VoIoPhase phase;\n"
+    "    VoIsolate *notify;\n"
+    "    size_t capacity, transferred;\n"
+    "    int failed;\n"
+    "#ifdef VO4_ASYNC_FILES\n"
+    "    struct VoIoOperation *file_next;\n"
+    "    VoFileResult file;\n"
+    "    VoFileChunk *chunks;\n"
+    "    uint64_t file_limit;\n"
+    "    int file_request, allocation_failed;\n"
+    "#endif\n"
+    "    unsigned char buffer[];\n"
+    "} VoIoOperation;\n"
+    "\n"
+    "static VoHeap vo_io_heap;\n"
+    "static VoIoOperation *vo_io_pending;\n"
+    "static uint64_t vo_io_last_id;\n"
+    "\n"
+    "#ifdef VO4_ASYNC_FILES\n"
+    "static size_t vo_file_requests, vo_file_bytes;\n"
+    "static int vo_file_dequeue_locked(VoIoOperation *op);\n"
+    "#endif\n"
+    "\n"
+    "static void vo_io_free(VoIoOperation *op) {\n"
+    "#ifdef VO4_ASYNC_FILES\n"
+    "    if (op->file_request) {\n"
+    "        size_t capacity = op->capacity;\n"
+    "        while (op->chunks) {\n"
+    "            VoFileChunk *chunk = op->chunks;\n"
+    "            op->chunks = chunk->next;\n"
+    "            vo_heap_free(chunk);\n"
+    "        }\n"
+    "        vo_heap_free(op);\n"
+    "        vo_lock();\n"
+    "        --vo_file_requests;\n"
+    "        vo_file_bytes -= capacity;\n"
+    "        vo_unlock();\n"
+    "        return;\n"
+    "    }\n"
+    "#endif\n"
+    "    vo_heap_free(op);\n"
+    "}\n"
+    "\n"
+    "static VoIoOperation **vo_io_find_locked(uint64_t id) {\n"
+    "    VoIoOperation **link = &vo_io_pending;\n"
+    "    while (*link && (*link)->id != id)\n"
+    "        link = &(*link)->next;\n"
+    "    return link;\n"
+    "}\n"
+    "\n"
+    "/* The backend may use the buffer until its first terminal notification.\n"
+    "   Only the non-reused ID may appear in subsequent notifications. */\n"
+    "static uint64_t vo_io_begin(size_t capacity, unsigned char **buffer) {\n"
+    "    *buffer = NULL;\n"
+    "    if (capacity > SIZE_MAX - sizeof(VoIoOperation))\n"
+    "        return 0;\n"
+    "    VoHeap *saved = vo_heap;\n"
+    "    vo_heap = &vo_io_heap;\n"
+    "    VoIoOperation *op = vo_heap_allocate(sizeof(*op) + capacity, 1);\n"
+    "    vo_heap = saved;\n"
+    "    if (!op)\n"
+    "        return 0;\n"
+    "    op->capacity = capacity;\n"
+    "    vo_lock();\n"
+    "    if (vo_isolate_stopping() || vo_io_last_id == UINT64_MAX) {\n"
+    "        vo_unlock();\n"
+    "        vo_io_free(op);\n"
+    "        return 0;\n"
+    "    }\n"
+    "    op->id = ++vo_io_last_id;\n"
+    "    op->next = vo_io_pending;\n"
+    "    vo_io_pending = op;\n"
+    "    vo_unlock();\n"
+    "    *buffer = op->buffer;\n"
+    "    return op->id;\n"
+    "}\n"
+    "\n"
+    "static VoIoNotice vo_io_finish(uint64_t id, size_t transferred, int failed) {\n"
+    "    vo_lock();\n"
+    "    VoIoOperation **link = vo_io_find_locked(id);\n"
+    "    VoIoOperation *op = *link;\n"
+    "    if (!op || op->phase == VO_IO_READY) {\n"
+    "        vo_unlock();\n"
+    "        return VO_IO_STALE;\n"
+    "    }\n"
+    "    if (op->phase == VO_IO_CANCELLED) {\n"
+    "        *link = op->next;\n"
+    "        vo_unlock();\n"
+    "        vo_io_free(op);\n"
+    "        return VO_IO_DISCARDED;\n"
+    "    }\n"
+    "    VoIoNotice notice = op->phase == VO_IO_ARMED ? VO_IO_NOTIFY : VO_IO_EARLY;\n"
+    "    op->failed = failed || transferred > op->capacity;\n"
+    "    op->transferred = transferred;\n"
+    "    op->phase = VO_IO_READY;\n"
+    "    if (op->notify)\n"
+    "        vo_notify_locked(op->notify);\n"
+    "    vo_unlock();\n"
+    "    return notice;\n"
+    "}\n"
+    "\n"
+    "/* A task guard relinquishes delivery, never the backend's buffer lease. */\n"
+    "static void vo_io_cancel(void *slot) {\n"
+    "    uint64_t id = *(uint64_t *)slot;\n"
+    "    vo_lock();\n"
+    "    VoIoOperation **link = vo_io_find_locked(id);\n"
+    "    VoIoOperation *op = *link;\n"
+    "    if (op && op->notify)\n"
+    "        vo_notify_locked(op->notify);\n"
+    "    if (!op) { vo_unlock(); return; }\n"
+    "    int reclaim = op->phase == VO_IO_READY;\n"
+    "#ifdef VO4_ASYNC_FILES\n"
+    "    if (!reclaim && op->file_request) reclaim = vo_file_dequeue_locked(op);\n"
+    "#endif\n"
+    "    if (reclaim) {\n"
+    "        *link = op->next;\n"
+    "        vo_unlock();\n"
+    "        vo_io_free(op);\n"
+    "        return;\n"
+    "    }\n"
+    "    op->notify = NULL;\n"
+    "    op->phase = VO_IO_CANCELLED;\n"
+    "    vo_unlock();\n"
+    "}\n"
+    "\n"
+    "/* Owner only. Arming and checking readiness are one locked decision.\n"
+    "   A successful unlink commits delivery; no suspension until the copy ends. */\n"
+    "static VoIoResult vo_io_receive(uint64_t id, void *destination, size_t capacity, size_t *written) {\n"
+    "    vo_lock();\n"
+    "    VoIoOperation **link = vo_io_find_locked(id);\n"
+    "    VoIoOperation *op = *link;\n"
+    "    if (!op || op->phase == VO_IO_CANCELLED || vo_isolate_stopping() || vo_current->co.cancel_requested) {\n"
+    "        vo_unlock();\n"
+    "        return VO_IO_GONE;\n"
+    "    }\n"
+    "    if (op->phase != VO_IO_READY) {\n"
+    "        op->phase = VO_IO_ARMED;\n"
+    "        vo_unlock();\n"
+    "        return VO_IO_WAIT;\n"
+    "    }\n"
+    "    *link = op->next;\n"
+    "    vo_unlock();\n"
+    "    int failed = op->failed || op->transferred > capacity || (op->transferred && !destination);\n"
+    "    if (!failed) {\n"
+    "        if (op->transferred)\n"
+    "            memcpy(destination, op->buffer, op->transferred);\n"
+    "        *written = op->transferred;\n"
+    "    }\n"
+    "    vo_io_free(op);\n"
+    "    return failed ? VO_IO_FAILED : VO_IO_COMMITTED;\n"
+    "}\n"
+    "\n"
+    "typedef struct VoIoWait {\n"
+    "    struct VoIoWait *next;\n"
+    "    VoTask *task;\n"
+    "    VoIsolate *job;\n"
+    "    uint64_t id, deadline;\n"
+    "    int expired;\n"
+    "} VoIoWait;\n"
+    "\n"
+    "/* One sorted list per pinned scheduler thread, including the entry thread.\n"
+    "   UINT64_MAX means completion only; ID zero means deadline only. */\n"
+    "static VO4_RUNTIME_THREAD_LOCAL VoIoWait *vo_io_waits;\n"
+    "\n"
+    "#ifdef ASYNC_OPERATION_PROBE\n"
+    "static VO4_RUNTIME_THREAD_LOCAL unsigned vo_io_timed_sleeps;\n"
+    "#endif\n"
+    "\n"
+    "static uint64_t vo_io_deadline_locked(void) {\n"
+    "    if (!vo_io_waits || vo_io_waits->deadline == UINT64_MAX)\n"
+    "        return UINT64_MAX;\n"
+    "    if (vo_io_waits->deadline <= vo_millis())\n"
+    "        vo_notify_locked(vo_io_waits->job);\n"
+    "    return vo_io_waits->deadline;\n"
+    "}\n"
+    "\n"
+    "static void vo_io_sleep_locked(uint64_t deadline) {\n"
+    "    if (deadline == UINT64_MAX) {\n"
+    "        vo_wait();\n"
+    "        return;\n"
+    "    }\n"
+    "    uint64_t now = vo_millis();\n"
+    "    if (deadline > now) {\n"
+    "        uint64_t delay = deadline - now;\n"
+    "#ifdef ASYNC_OPERATION_PROBE\n"
+    "        ++vo_io_timed_sleeps;\n"
+    "#endif\n"
+    "        vo_wait_ms(delay > INT32_MAX ? INT32_MAX : (unsigned)delay);\n"
+    "    }\n"
+    "}\n"
+    "\n"
+    "static void vo_io_detach_locked(VoIoWait **link, VoIoOperation *op) {\n"
+    "    VoIoWait *wait = *link;\n"
+    "    *link = wait->next;\n"
+    "    wait->task->io_wait = NULL;\n"
+    "    if (op)\n"
+    "        op->notify = NULL;\n"
+    "}\n"
+    "\n"
+    "static void vo_io_unwait(VoTask *task) {\n"
+    "    VoIoWait **link = &vo_io_waits;\n"
+    "    while (*link != task->io_wait)\n"
+    "        link = &(*link)->next;\n"
+    "    vo_lock();\n"
+    "    vo_io_detach_locked(link, *vo_io_find_locked(task->io_wait->id));\n"
+    "    vo_unlock();\n"
+    "}\n"
+    "\n"
+    "static void vo_io_collect(void) {\n"
+    "    if (!vo_io_waits)\n"
+    "        return;\n"
+    "    vo_lock();\n"
+    "    uint64_t now = vo_millis();\n"
+    "    VoIoWait **link = &vo_io_waits;\n"
+    "    while (*link) {\n"
+    "        VoIoWait *wait = *link;\n"
+    "        if (wait->job != vo_isolate) {\n"
+    "            link = &wait->next;\n"
+    "            continue;\n"
+    "        }\n"
+    "        VoIoOperation *op = wait->id ? *vo_io_find_locked(wait->id) : NULL;\n"
+    "        if (!wait->id || (op && op->phase == VO_IO_ARMED)) {\n"
+    "            if (wait->deadline > now) {\n"
+    "                link = &wait->next;\n"
+    "                continue;\n"
+    "            }\n"
+    "            wait->expired = 1;\n"
+    "            if (op)\n"
+    "                op->phase = VO_IO_CANCELLED;\n"
+    "        }\n"
+    "        vo_io_detach_locked(link, op);\n"
+    "        vo_task_queue(wait->task, 0);\n"
+    "    }\n"
+    "    vo_unlock();\n"
+    "}\n"
+    "\n"
+    "/* The caller guards the ID through cancellation and the final receive.\n"
+    "   Recheck under the publication lock so a completion between arm and park\n"
+    "   either prevents parking or queues this isolate, never neither. */\n"
+    "static int vo_io_wait_ready(uint64_t id, uint64_t deadline) {\n"
+    "    vo_co_checkpoint();\n"
+    "    if (vo_current->co.outcome || vo_current->co.finally_depth || (!id && deadline == UINT64_MAX)) {\n"
+    "        fputs(\"VO4 invalid asynchronous wait\\n\", stderr);\n"
+    "        vo_cleanup_and_exit();\n"
+    "    }\n"
+    "    VoIoWait wait = {.task = vo_current, .job = vo_isolate, .id = id, .deadline = deadline};\n"
+    "    vo_lock();\n"
+    "    if (id) {\n"
+    "        VoIoOperation *op = *vo_io_find_locked(id);\n"
+    "        if (!op || op->phase == VO_IO_READY || op->phase == VO_IO_CANCELLED) {\n"
+    "            vo_unlock();\n"
+    "            return 1;\n"
+    "        }\n"
+    "        if (op->notify)\n"
+    "            abort();\n"
+    "        op->phase = VO_IO_ARMED;\n"
+    "        op->notify = vo_isolate;\n"
+    "    }\n"
+    "    VoIoWait **link = &vo_io_waits;\n"
+    "    while (*link && (*link)->deadline <= deadline)\n"
+    "        link = &(*link)->next;\n"
+    "    wait.next = *link;\n"
+    "    *link = &wait;\n"
+    "    vo_current->io_wait = &wait;\n"
+    "    vo_unlock();\n"
+    "    vo_task_pause(1);\n"
+    "    return !wait.expired;\n"
+    "}\n"
+    "\n"
+    "static VoIoResult vo_io_await(uint64_t id, uint64_t deadline, void *out, size_t capacity, size_t *written) {\n"
+    "    return vo_io_wait_ready(id, deadline) ? vo_io_receive(id, out, capacity, written) : VO_IO_TIMEOUT;\n"
+    "}\n"
+    "\n"
+    "#endif\n";
 
 #endif

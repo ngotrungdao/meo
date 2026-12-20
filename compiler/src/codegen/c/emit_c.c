@@ -13,6 +13,8 @@
 #include "emit_c_values.h"
 #include "task_runtime.h"
 #include "isolate_runtime.h"
+#include "async_operation_runtime.h"
+#include "async_file_runtime.h"
 #include "channel_runtime.h"
 #include <string.h>
 
@@ -2255,6 +2257,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     long body_size = 0;
     ctx->temporary_id = 0;
     ctx->callable_wrappers = NULL;
+    ctx->async_files = 0;
     ctx->interface_implementations = NULL;
     ctx->interface_casts = NULL;
     bodies = open_function_output();
@@ -2376,6 +2379,10 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         tasks = isolates = 1;
         fputs("#define VO4_CHANNELS 1\n", destination);
     }
+    if (ctx->async_files) {
+        tasks = isolates = 1;
+        fputs("#define VO4_ASYNC_OPERATIONS 1\n#define VO4_ASYNC_FILES 1\n", destination);
+    }
     if (isolates)
         fputs("#define VO4_ISOLATES 1\n", destination);
     for (Function *fn = functions; fn; fn = fn->next)
@@ -2429,8 +2436,13 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     /* Lowering can discover more implementing specializations after a cast. */
     emit_c_interface_casts(ctx->output, ctx->interface_casts);
     emit_c_static_declarations(ctx);
-    if (isolates)
+    if (isolates) {
         fputs(vo4_isolate_runtime, ctx->output);
+        fputs(vo4_async_operation_runtime, ctx->output);
+        if (ctx->async_files)
+            fputs(vo4_async_file_runtime, ctx->output);
+        fputs(vo4_isolate_scheduler, ctx->output);
+    }
     if (channels)
         fputs(vo4_channel_runtime, ctx->output);
     fputs(tasks ? "#define VO4_ENTRY vo_task_main\n" : "#define VO4_ENTRY main\n", ctx->output);

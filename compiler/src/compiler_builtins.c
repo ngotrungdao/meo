@@ -10,8 +10,9 @@ static void install_filesystem_function(Module *module, const char *path, int op
     int remove_file = operation == BUILTIN_FILE_REMOVE;
     int remove_directory = operation == BUILTIN_DIRECTORY_REMOVE;
     int rename_path = operation == BUILTIN_PATH_RENAME;
-    int read_text_all = operation == BUILTIN_FILE_READ_TEXT_ALL;
-    int read_text = operation == BUILTIN_FILE_READ_TEXT || read_text_all;
+    int read_text_all = operation == BUILTIN_FILE_READ_TEXT_ALL || operation == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
+    int async_read = operation == BUILTIN_FILE_READ_TEXT_ASYNC || operation == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
+    int read_text = operation == BUILTIN_FILE_READ_TEXT || read_text_all || async_read;
     int write_text = operation == BUILTIN_FILE_WRITE_TEXT;
     int save_text = operation == BUILTIN_FILE_SAVE_TEXT;
     Function *function = allocate(sizeof(*function));
@@ -22,7 +23,7 @@ static void install_filesystem_function(Module *module, const char *path, int op
                                    remove_directory ? "removeDirectory" :
                                    rename_path ? "rename" :
                                    list_directory ? "listDirectory" :
-                                   read_text ? "readText" : write_text ? "writeText" :
+                                   async_read ? "readTextAsync" : read_text ? "readText" : write_text ? "writeText" :
                                    save_text ? "saveText" : "readAt", 1, path, NULL, module};
     Token info_name = {NAME, "FileInfo", 1, path, NULL, module};
     StructType *info = find_struct(info_name);
@@ -64,6 +65,8 @@ void compiler_install_filesystem(Module *module, const void *package) {
     install_filesystem_function(module, source.path, BUILTIN_FILE_READ);
     install_filesystem_function(module, source.path, BUILTIN_FILE_READ_TEXT);
     install_filesystem_function(module, source.path, BUILTIN_FILE_READ_TEXT_ALL);
+    install_filesystem_function(module, source.path, BUILTIN_FILE_READ_TEXT_ASYNC);
+    install_filesystem_function(module, source.path, BUILTIN_FILE_READ_TEXT_ASYNC_ALL);
     install_filesystem_function(module, source.path, BUILTIN_FILE_WRITE_TEXT);
     install_filesystem_function(module, source.path, BUILTIN_FILE_SAVE_TEXT);
     install_filesystem_function(module, source.path, BUILTIN_FILE_WRITE);

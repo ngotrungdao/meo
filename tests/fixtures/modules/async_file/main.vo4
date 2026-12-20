@@ -1,0 +1,31 @@
+module async_file;
+import builtin.filesystem { FileError, readTextAsync };
+
+void check(string v_path, int64 v_limit) {
+    try {
+        string v_text = readTextAsync(v_path, v_limit);
+        print(v_text == "");
+    } catch (FileError v_error) {
+        print(v_error.v_operation);
+    }
+}
+
+void main() {
+    string v_text = readTextAsync("async-" + "input.txt", 5);
+    print(v_text);
+    check("async-empty.txt", 0);
+    check("async-input.txt", 4);
+    check("async-input.txt", -1);
+    check("async-bad.txt", 8);
+    check("async-missing.txt", 32);
+    check(".", 32);
+    check("", 32);
+    print(readTextAsync("async-input.txt", 9223372036854775807));
+    string v_large = readTextAsync("async-large.txt");
+    print(v_large.byteLength());
+    print(v_large.codePointCount());
+    print(v_large == readTextAsync("async-large.txt", 8195));
+    check("async-large.txt", 8194);
+    print(readTextAsync("async-empty.txt") == "");
+    print(readTextAsync("async-input.txt", 8));
+}

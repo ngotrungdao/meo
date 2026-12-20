@@ -1,0 +1,7 @@
+module reject_async_file_finally;
+import builtin.filesystem { readTextAsync };
+
+void main() {
+    try { print("try"); }
+    finally { print(readTextAsync("test", 4)); }
+}

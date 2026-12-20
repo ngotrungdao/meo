@@ -667,6 +667,26 @@ long wait, peer progress, cross-thread completion, timeout followed by late
 native access and shutdown with an indefinite wait. These results cover
 the simulated backend, not asynchronous files, sockets or public timers.
 
+#### Step 6.3 bounded file reads
+
+Windows and WSL Linux passed the real `async_file` allocation sweep
+(67 failures), `async_file_pool` and the simulated operation regression.
+The Windows driver also compiled and ran the public API outside the probe.
+All 344 Windows compiler rejection checks passed. Optimized Windows-emitted
+C passed Linux ASan/UBSan, Linux TSan and Apple Silicon ASan/UBSan. Each
+configuration ran both real file fixtures 50 times each plus the 67-fault
+read sweep. macOS used allocation tracking with ASan leak detection disabled.
+
+The fixtures cover the one-argument overload, a small file with an
+`INT64_MAX` limit, an exact fit, a four-byte UTF-8 character split across
+chunks and budget exhaustion after partial growth. The pool fixture
+holds one native worker before its read, tests independent
+byte and request saturation, cancels a queued read, reuses its capacity,
+reads from a child isolate and releases a final blocked worker only during
+shutdown. This simulates a blocked call, not OS-level interruption.
+The synchronous filesystem regressions passed on Windows and Linux;
+the Linux probe required `_GNU_SOURCE` for POSIX signal declarations.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

@@ -7,6 +7,7 @@
 typedef struct EmitCContext {
     FILE *output;
     int temporary_id;
+    int async_files;
     Function *current_function;
     CallableWrapper *callable_wrappers;
     InterfaceImplementation *interface_implementations;

@@ -16,7 +16,8 @@ The design below also records longer-term goals, not just shipped behavior.
 
 ## Implementation boundary
 
-The current process and filesystem APIs are synchronous. Python build and
+Process and filesystem calls are synchronous except for
+[readTextAsync](syntax.md#asynchronous-text-reads). Python build and
 test scripts do not implement language-level concurrency; consult the
 [roadmap](../roadmap.md#16-implementation-roadmap)
 and current tests for implementation status.

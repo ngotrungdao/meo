@@ -1,5 +1,23 @@
 [
     {
+        "Name": "async_file",
+        "Sources": ["modules\\async_file\\main.vo4"],
+        "Workers": 1,
+        "Output": "hello\ntrue\nlimit\nlength\nencoding\nopen\ntype\npath\nhello\n8195\n8192\ntrue\nlimit\ntrue\nhello",
+        "AllocationLimit": 96,
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "async_file_pool",
+        "Sources": ["modules\\async_file_pool\\main.vo4"],
+        "Workers": 1,
+        "Output": "busy\nhello\nhello\nbusy\nhello\ncancelled",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "async_operation",
         "Workers": 1,
         "Output": "owner cleanup\nnative cleanup",

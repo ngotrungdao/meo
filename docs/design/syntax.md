@@ -1075,7 +1075,7 @@ See [80_cli_status](../../examples/80_cli_status/app/main.vo4) for stderr and ex
 
 ### Built-in filesystem
 
-The Windows x64 compiler and experimental Linux driver provide synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory operations. Functions with value-only signatures may also be used as callables.
+The Windows x64 compiler and experimental Linux driver provide synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory operations. Synchronous functions with value-only signatures may also be used as callables. Desktop executables also support [asynchronous text reads](#asynchronous-text-reads).
 
 ```vo4
 module app;
@@ -1097,9 +1097,44 @@ void main() {
 
 `readAt` takes a UTF-8 `string` path, a strong local `NativeBuffer`, and a nonnegative `int64` byte offset. Arguments are evaluated left to right. It opens the file, seeks, reads at most the buffer capacity, and closes the handle before returning the `int64` byte count. Reads may be short; only the returned bytes are valid. A zero-capacity read returns zero on success, but does not establish EOF and still validates, opens, seeks, and closes the file. Concurrent changes are not a snapshot.
 
-Invalid UTF-8 or embedded NUL in paths, empty paths, invalid UTF-8 when reading text, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string v_operation`, `int64 v_code`, `bool v_closeFailed`, and `int64 v_closeCode`. The operation is `platform`, `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, or `close`; codes are native OS error codes: Windows codes on Windows and `errno` values on Linux. For example, invalid lengths use `length` with `ERROR_INVALID_PARAMETER` on Windows or `EINVAL` on Linux; an offset-plus-length overflow uses `range` with `ERROR_ARITHMETIC_OVERFLOW` or `EOVERFLOW`, respectively. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; an OS close failure is reported but may not guarantee that the OS released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
+Invalid UTF-8 or embedded NUL in paths, empty paths, invalid UTF-8 when reading text, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string v_operation`, `int64 v_code`, `bool v_closeFailed`, and `int64 v_closeCode`. The operation is `platform`, `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, `busy`, `worker`, or `close`; codes are native OS error codes: Windows codes on Windows and `errno` values on Linux. For example, invalid lengths use `length` with `ERROR_INVALID_PARAMETER` on Windows or `EINVAL` on Linux; an offset-plus-length overflow uses `range` with `ERROR_ARITHMETIC_OVERFLOW` or `EOVERFLOW`, respectively. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; an OS close failure is reported but may not guarantee that the OS released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
 
-Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry names are errors rather than silently replaced. Native error codes and host path semantics differ by OS. Other text encodings, recursive traversal, persistent file handles, async I/O and additional platform implementations remain future work.
+Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry names are errors rather than silently replaced. Native error codes and host path semantics differ by OS. Other text encodings, recursive traversal, persistent file handles, async writes and additional platform implementations remain future work.
+
+#### Asynchronous text reads
+
+```vo4
+module app;
+import builtin.filesystem as fs;
+
+void main() {
+    try {
+        string v_text = fs.readTextAsync("message.txt");
+        print(v_text);
+    } catch (fs.FileError v_error) {
+        print(v_error.v_operation);
+    }
+}
+```
+
+`readTextAsync(path)` suspends only the current task and returns
+an independently owned `string`, not a `Task<string>`. Do not add `await`.
+To overlap several reads, start each in an `async` block. This direct-call
+API requires an executable scheduler and cannot suspend in `finally`.
+
+Use `fs.readTextAsync("message.txt", 65536)` to impose an optional
+nonnegative `int64` byte limit. Neither form reserves the maximum up front.
+The file must be regular
+and contain strict UTF-8. An exact fit succeeds; a larger file reports
+`limit`, a negative bound reports `length`, and invalid UTF-8 reports
+`encoding`. No partial text is returned. Catch `FileError` as for `readText`.
+The operation `busy` means the [file pool](../implementation/runtime.md#bounded-file-workers)
+cannot admit the request or grow its buffer within the shared byte budget.
+The default budget is 16 MiB across all outstanding reads, including paths
+and chunk headers. A large explicit limit does not consume that budget
+unless data is read. The call does not wait for capacity or return partial text.
+`worker` means native thread creation failed. Cancellation discards the
+result but cannot forcibly interrupt an active OS call.
 
 #### ASCII text files
 

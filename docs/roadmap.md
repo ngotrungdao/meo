@@ -200,7 +200,7 @@ Status labels describe the current compiler implementation, not the completeness
    mutable string-array copyback remain unsupported. General ownership transfer beyond the typed
    `c_owned`/`c_owned_out` contracts and the narrow explicit transfer policies,
    automatic owned-string conversion, and broader ABI types remain unsupported
-   or future work. Async I/O remains unimplemented.
+   or future work. Async file reads are covered by step 6.3 below.
 10. **Partial:** A Windows build and test workflow exists. A standard library, package/build system and broader developer tooling remain future work.
 11. **Partial:** Explicit numeric conversions and nullable/strict string parsing now cover the fixed-width signed and unsigned integers, `float32`, `float64`, `bool` parsing, and `char4`; checked or nullable enum and flags conversions, weak upcasts, `switch` type patterns, `is` type tests, nullable or checked weak object casts, and direct-`if` smart casts are also implemented. The full Windows harness passed, including allocation-failure cases. Focused primitive and related checks passed on native Apple Silicon macOS and WSL Linux x86-64, but neither platform's full suite was run; the standard Linux CLI harness had a stale expected diagnostic and only passed its remaining cases after an in-memory expectation adjustment. See [platform support](implementation/platform-support.md) for the exact verification scope and limitations. Broader smart-cast flow remains planned; follow the design in §5 and §8 and continue testing invalid casts, expired references, and cleanup.
 
@@ -446,7 +446,7 @@ and callbacks remain planned.
 
 ### Step 6: Async I/O and callbacks
 
-**6.1–6.2 complete for the simulated backend; 6.3–6.6 not started.**
+**6.1–6.3 complete for the desktop file-read pilot; 6.4–6.6 not started.**
 Approve each milestone separately. Reuse the
 existing scheduler and pinned workers. Start with desktop executables;
 mobile and embedded backends can follow later. See the
@@ -461,11 +461,13 @@ mobile and embedded backends can follow later. See the
    routes completions to the owning isolate and sleeps until the earliest
    monotonic deadline or a notification. [Desktop checks](implementation/platform-support.md#step-62-scheduler-wakeups-and-deadlines)
    cover idle waits, peer progress, timeouts, cancellation and shutdown.
-   No public timer, callback or asynchronous I/O API is enabled.
-3. **6.3 — Bounded blocking I/O.** Pilot an asynchronous file read on a
-   separate, bounded blocking pool. Limit queued operations and buffer
-   bytes. Test saturation, failed reads and shutdown during a blocked call.
-   Native workers must never access the managed heap.
+   Public timers and callbacks remain separate.
+3. **6.3 — Bounded blocking I/O.** Desktop executables can call
+   [readTextAsync](design/syntax.md#asynchronous-text-reads) with an optional
+   byte limit. Buffers grow on demand. A [separate file pool](implementation/runtime.md#bounded-file-workers)
+   bounds outstanding requests and native buffer bytes. Saturation raises
+   `FileError` without waiting for capacity. [Desktop checks](implementation/platform-support.md#step-63-bounded-file-reads)
+   cover real reads, failed allocations, saturation, cancellation and shutdown.
 4. **6.4 — Native asynchronous I/O.** Exercise socket reads and writes on
    Windows IOCP, Linux epoll and macOS kqueue. Snapshot outgoing data, use
    native input buffers and revalidate destinations before committing.

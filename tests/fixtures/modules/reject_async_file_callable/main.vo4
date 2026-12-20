@@ -1,0 +1,8 @@
+module reject_async_file_callable;
+import builtin.filesystem { readTextAsync };
+
+alias ReadLimit = string Function(string, int64);
+
+void main() {
+    ReadLimit v_read = readTextAsync;
+}

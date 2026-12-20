@@ -1,5 +1,7 @@
 {
     "modules":  {
+                    "reject_async_file_finally": "readTextAsync is not allowed in finally",
+                    "reject_async_file_callable": "readTextAsync must be called directly",
                     "alias_original":  "module \u0027geometry\u0027 is not imported in this file",
                     "select_collision":  "imported name \u0027rectangle\u0027 conflicts with a declaration in module \u0027select_collision\u0027",
                     "alias_private":  "\u0027geometry._multiply\u0027 is private to module \u0027geometry\u0027",

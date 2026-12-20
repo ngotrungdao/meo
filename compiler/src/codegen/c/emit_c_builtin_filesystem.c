@@ -14,8 +14,15 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
     int remove_file = function->builtin_file == BUILTIN_FILE_REMOVE;
     int remove_directory = function->builtin_file == BUILTIN_DIRECTORY_REMOVE;
     int rename_path = function->builtin_file == BUILTIN_PATH_RENAME;
-    int read_text_all = function->builtin_file == BUILTIN_FILE_READ_TEXT_ALL;
-    int read_text = function->builtin_file == BUILTIN_FILE_READ_TEXT || read_text_all;
+    int async_all = function->builtin_file == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
+    int read_text_all = function->builtin_file == BUILTIN_FILE_READ_TEXT_ALL || async_all;
+    int async_read = function->builtin_file == BUILTIN_FILE_READ_TEXT_ASYNC || async_all;
+    int read_text = function->builtin_file == BUILTIN_FILE_READ_TEXT || read_text_all || async_read;
+    if (async_read) {
+        if (ctx->finally_depth)
+            fail("readTextAsync is not allowed in finally");
+        ctx->async_files = 1;
+    }
     int write_text = function->builtin_file == BUILTIN_FILE_WRITE_TEXT;
     int save_text = function->builtin_file == BUILTIN_FILE_SAVE_TEXT;
     CallArgument *arguments = emit_c_bind_call_arguments(call->arguments, function,
@@ -29,8 +36,8 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
     if (read_text) {
         Value max_bytes = read_text_all ? (Value){"INT64_MAX", INTEGER} :
                                           emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, arguments[1].input, INTEGER));
-        fprintf(ctx->output, "    VoFileTextResult %s_text = vo_file_read_text(%s, %s);\n",
-                result, path.code, max_bytes.code);
+        fprintf(ctx->output, "    VoFileTextResult %s_text = vo_file_read_text%s(%s, %s);\n",
+                result, async_read ? "_async" : "", path.code, max_bytes.code);
         fprintf(ctx->output, "    VoFileResult %s = %s_text.file;\n", result, result);
     } else if (write_text || save_text) {
         Value text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, arguments[1].input, TEXT));

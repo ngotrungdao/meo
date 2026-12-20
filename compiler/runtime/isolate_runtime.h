@@ -168,9 +168,9 @@ static const char vo4_isolate_runtime[] =
     "    }\n"
     "    vo_signal();\n"
     "}\n"
-    "#ifdef VO4_ASYNC_OPERATIONS\n"
-    "#include \"async_operation_runtime.h\"\n"
-    "#endif\n"
+    "\n";
+
+static const char vo4_isolate_scheduler[] =
     "static void vo_isolate_cancel(VoTask *proxy) {\n"
     "    VoIsolate *child = proxy->child;\n"
     "    vo_lock();\n"
@@ -424,6 +424,9 @@ static const char vo4_isolate_runtime[] =
     "#endif\n"
     "    }\n"
     "    if (vo_isolate_count != 1 || vo_process_stacks || vo_process_charge_kib) abort();\n"
+    "#ifdef VO4_ASYNC_FILES\n"
+    "    vo_file_pool_join();\n"
+    "#endif\n"
     "    free(vo_workers); vo_isolate = NULL;\n"
     "#ifdef VO4_ASYNC_OPERATIONS\n"
     "    if (vo_io_waits || vo_io_pending || vo_io_heap.bytes) abort();\n"

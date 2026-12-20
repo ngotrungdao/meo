@@ -175,9 +175,10 @@ or a failed copy. Shutdown checks the registry and heap balances after joins.
 
 ### Async operation lifetime pilot
 
-The simulated backend alone includes the [internal operation header](../../compiler/runtime/async_operation_runtime.h).
-An operation and its native buffer share one allocation charged to a
-process-lifetime ledger and the process heap. The registry holds no pointer
+The simulated backend and asynchronous file reads share the
+[operation runtime](../../compiler/runtime/async_operation_runtime.h).
+An operation and its native storage are charged to a process-lifetime
+ledger and the process heap. The registry holds no pointer
 to a managed destination or task stack. A parked operation temporarily
 records its owning isolate for notification under the pool lock. The owner must
 install a cleanup guard before suspension. The backend must report one
@@ -220,6 +221,30 @@ After a wake the scheduler rechecks the deadline. When it collects a wait,
 an already published completion wins; otherwise an expired wait cancels
 delivery without freeing a buffer still in native use. This is a cooperative
 deadline, not a guarantee that native work stops at a particular instant.
+
+### Bounded file workers
+
+`readTextAsync` enables the scheduler and embeds the operation and file
+runtime in the generated C. The process starts file threads on demand,
+separate from the pinned isolate workers. Generated-C defaults are
+`VO4_FILE_WORKERS=2`, `VO4_FILE_REQUESTS=64` and `VO4_FILE_BYTES=16777216`.
+The request cap includes queued, running and completed but uncollected
+reads. The byte cap charges the terminated native path at admission and
+each retained chunk (header plus actual payload) as data arrives. Neither
+overload reserves the caller's maximum. Operation metadata, temporary
+path conversion and the returned string also count against heap limits.
+Admission or growth beyond the shared cap reports `busy` (`ERROR_BUSY` or `EAGAIN`).
+
+File workers read up to 4096 bytes at a time, carrying up to three
+incomplete UTF-8 bytes across reads. They check an optional limit before
+retaining each chunk. The final read can probe one byte past that limit
+to distinguish an exact fit from overflow.
+They publish the result under the pool lock. The owning isolate copies the
+chunks into one owned string under a cleanup guard. Cancelling a queued read
+removes it; a running read retains its reservation until native access
+ends. Shutdown joins the file threads and checks both budgets and the
+registry. If a native read stays blocked, shutdown warns once after
+`VO4_SHUTDOWN_WARNING_MS` and continues waiting.
 
 ### Reentrant cleanup during weak invalidation
 
