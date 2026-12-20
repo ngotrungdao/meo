@@ -146,6 +146,14 @@ static void collect_closure_statement_references(Statement *statement,
     }
 }
 
+static int task_result_supported(StructType *structure);
+
+static int isolate_value(Type type) {
+    StructType *structure = struct_for_type(base_value_type(type));
+    return type != WEAK && type != OBJECT && type != EMBEDDED && !is_native_pointer(type) &&
+           (!structure || (!structure->managed && task_result_supported(structure)));
+}
+
 static Binding *closure_captures(Function *lambda) {
     ClosureName *declared = NULL, *references = NULL;
     for (Binding *parameter = lambda->parameters; parameter; parameter = parameter->next)
@@ -158,6 +166,8 @@ static Binding *closure_captures(Function *lambda) {
         if (!closure_name_contains(references, local->name) ||
             closure_name_contains(declared, local->name))
             continue;
+        if (lambda->isolate_body && (!isolate_value(local->type) || local->exception_value))
+            fail("isolate capture '%s' must be a plain value or string", local->name);
         if (local->type == OBJECT)
             fail("closure cannot capture strong owner '%s'; capture a weak reference",
                  local->name);
@@ -274,9 +284,15 @@ static int task_result_supported(StructType *structure) {
 
 const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class *type,
                                const char *slot) {
+    if (type && type->isolate && (expression->kind != LAMBDA || !expression->lambda->isolate_body))
+        fail("Isolate<T> requires an isolate initializer");
     if (!type || !type->task_result || expression->kind != LAMBDA || !expression->lambda->task_body)
         fail("Task<T> requires an async block and a strong or embedded owner");
     Type result = type->task_result;
+    if (type->isolate != expression->lambda->isolate_body)
+        fail("isolate and async initializers cannot be interchanged");
+    if (type->isolate && !isolate_value(result))
+        fail("isolate result must be a plain value or string");
     StructType *structure = struct_for_type(base_value_type(result));
     if (!task_result_supported(structure))
         fail("task result must be a value without object references");
@@ -294,8 +310,9 @@ const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class 
     const char *env_owner;
     lower_environment(ctx, expression, signature, NULL, &env_owner);
     fprintf(ctx->output, "    vo_cleanup_to(&%s);\n"
-                         "    vo_task_launch(%s, &%s, %s_task, %s, %s);\n",
-            env_owner, slot, env_owner, emit_c_function_name(body),
+                         "    %s(%s, &%s, %s_task, %s, %s);\n",
+            env_owner, type->isolate ? "vo_isolate_launch" : "vo_task_launch",
+            slot, env_owner, emit_c_function_name(body),
             result == VOID ? "0" : emit_c_format("sizeof(%s)", emit_c_type(result)),
             result == TEXT ? "vo_list_drop_text" : result == NULL_TEXT ? "vo_list_drop_maybe_text" :
             emit_c_managed_struct(result) ? emit_c_struct_helper(result, "vo_struct_drop_") : "NULL");
@@ -307,6 +324,8 @@ Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expect
                           const char **environment_out,
                           const char **owner_entry_out) {
     StructType *callable = struct_for_type(base_value_type(expected));
+    if (expression->lambda->isolate_body)
+        fail("isolate requires a strong or embedded Isolate<T> owner");
     if (expression->lambda->task_body)
         fail("async requires a strong or embedded Task<T> owner");
     if (!callable || !callable->callable_type)

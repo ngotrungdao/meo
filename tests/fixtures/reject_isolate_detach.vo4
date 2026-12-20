@@ -1,0 +1,3 @@
+void main() {
+    isolate { print("detached"); };
+}

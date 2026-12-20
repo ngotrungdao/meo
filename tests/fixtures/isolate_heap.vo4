@@ -1,0 +1,18 @@
+void main() {
+    Isolate<void> s_worker = isolate {
+        string v_data = "0123456789";
+        int64 v_count = 0;
+        while (v_count < 16) {
+            v_data = v_data + v_data;
+            v_count = v_count + 1;
+        }
+        print("unexpected success");
+    };
+    try {
+        await s_worker;
+    } catch (IsolateException v_failure) {
+        print("worker budget");
+    }
+    Isolate<int64> s_other = isolate { return 42; };
+    print(await s_other);
+}

@@ -353,8 +353,8 @@ Continue to validate each feature with focused tests before expanding the langua
 
 ### Concurrency implementation order and step 1 checklist
 
-This is the working order. Step 3 includes public task syntax. Later steps
-and callbacks are separate approval gates:
+This is the working order. Steps 3 and 4 include public task and isolate
+syntax. Later steps and callbacks are separate approval gates:
 
 1. Platform feasibility probes: stack switching, migration, TLS, exceptions,
    guard pages and sanitizer behavior.
@@ -404,8 +404,28 @@ and cooperative cancellation. The [scheduler](implementation/runtime.md#single-i
 uses the step 2 boundary, a configurable aggregate stack budget and
 function-entry capacity checks. Independent review led to fixes for mutable
 captures across unwinding and non-retryable collection results.
-Atomic blocks, migration and parallel workers
-are not part of this implementation. See [platform results](implementation/platform-support.md#step-3-single-isolate-task-programs).
+Parallel workers are covered by step 4. See [platform results](implementation/platform-support.md#step-3-single-isolate-task-programs).
+
+Step 4 implements [public isolates](design/concurrency.md#using-isolates)
+for executables on a [bounded, pinned worker pool](implementation/runtime.md#pinned-isolate-workers).
+It includes independent statics and schedulers, synchronized handoff,
+cooperative tree shutdown, worker joins, heap accounting and aggregate
+stack reservation limits. [Platform checks](implementation/platform-support.md#step-4-pinned-isolate-workers)
+cover nested progress, parallel execution and failure cleanup. Migration,
+atomic blocks, channels and callbacks remain separate.
+
+### Step 4.5: Long-term task stack memory policy
+
+Limit actual memory consumption without unnecessarily restricting the
+number of concurrent tasks. Keep the current 256 MiB aggregate virtual
+reservation cap as a temporary safeguard, not a permanent language limit.
+
+- Reserve 1 MiB of virtual address space per task by default.
+- Target 16–64 KiB of initial stack commitment, growing on demand.
+- Make the maximum stack size per task configurable.
+- Provide a configurable aggregate budget for committed stack memory,
+  distinct from reserved virtual address space.
+- Choose platform-specific defaults for desktop, mobile and embedded devices.
 
 ## 17. Open issues and approval gates
 

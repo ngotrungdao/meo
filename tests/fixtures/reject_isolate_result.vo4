@@ -1,0 +1,6 @@
+struct Managed {
+    string v_text;
+}
+void main() {
+    Isolate<Managed> s_bad = isolate { return Managed("bad"); };
+}

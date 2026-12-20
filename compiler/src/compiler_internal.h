@@ -346,6 +346,7 @@ typedef struct Class {
     int abstract_class, interface_type;
     int generated_closure;
     Type task_result;
+    int isolate;
     int generic_instance;
     int exported;
     InterfaceLink *interfaces;
@@ -402,6 +403,7 @@ typedef struct Function {
     int static_method;
     int closure_invoke;
     int task_body;
+    int isolate_body;
     Class *closure_type;
     StructType *closure_signature;
     Binding *captures;

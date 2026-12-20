@@ -1,0 +1,8 @@
+void main() {
+    string v_name = "worker" + " input";
+    Isolate<string> s_work = isolate {
+        v_name = v_name + " copied";
+        return v_name + " result";
+    };
+    print(await s_work);
+}

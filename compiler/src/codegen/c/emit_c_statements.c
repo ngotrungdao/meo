@@ -109,7 +109,8 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
                 break;
             }
             if (s->value->kind == LAMBDA && s->value->lambda->task_body)
-                fail("async requires a strong or embedded Task<T> owner");
+                fail(s->value->lambda->isolate_body ? "isolate requires a strong or embedded Isolate<T> owner" :
+                     "async requires a strong or embedded Task<T> owner");
             if (s->value->kind != CALL)
                 fail("expected an assignment or function call");
             if (!s->value->token.qualified && equal(s->value->token.text, "print")) {

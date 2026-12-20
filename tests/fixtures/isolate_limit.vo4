@@ -1,0 +1,10 @@
+void main() {
+    try {
+        Isolate<void> s_child = isolate {
+            while (true) { yield(); }
+        };
+        Isolate<void> s_excess = isolate { print("unexpected launch"); };
+    } finally {
+        print("root cleanup");
+    }
+}

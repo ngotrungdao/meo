@@ -18,6 +18,8 @@ void parse_program(Parser *p) {
     ensure_builtin_exception("InvalidCastException");
     ensure_builtin_exception("TaskCancelledException");
     ensure_builtin_exception("TaskResultCopyException");
+    ensure_builtin_exception("IsolateException");
+    ensure_builtin_exception("IsolateCancelledException");
     Function **tail = &functions;
     Class **class_tail = &classes;
     while (*tail)

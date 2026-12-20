@@ -1,0 +1,46 @@
+class State {
+    static int64 v_value = 7;
+    static string v_label = "fresh";
+}
+
+exception Failure {}
+
+void main() {
+    State.v_value = 100;
+    string v_prefix = "copy" + " me";
+    Isolate<string> s_worker = isolate {
+        State.v_label = v_prefix + "!";
+        State.v_value = 9;
+        Isolate<int64> s_nested = isolate {
+            Task<int64> s_inner = async {
+                yield();
+                return State.v_value;
+            };
+            return await s_inner;
+        };
+        if (await s_nested != 7) {
+            throw Failure();
+        }
+        return State.v_label;
+    };
+    v_prefix = "changed";
+    Isolate<string> w_worker = s_worker;
+    Task<void> s_waiter = async {
+        print(await w_worker);
+    };
+    await s_waiter;
+    print(await s_worker);
+    print(State.v_label);
+    print(State.v_value);
+    Isolate<void> s_failure = isolate { throw Failure(); };
+    try {
+        await s_failure;
+    } catch (IsolateException v_failure) {
+        print("isolated failure");
+    }
+    try {
+        await s_failure;
+    } catch (IsolateException v_again) {
+        print("repeated failure");
+    }
+}

@@ -585,6 +585,25 @@ and a clean allocation ledger. The budget case reuses a completed stack's
 capacity while retaining its result. All seven programs passed optimized
 ASan/UBSan on Linux and Apple Silicon with the same caveats above.
 
+#### Step 4 pinned isolate workers
+
+Windows x64, WSL Linux x86-64 and Apple Silicon passed seven isolate
+fixtures with allocation accounting, including 12 injected failures in
+[isolate_fault](../../tests/fixtures/isolate_fault.vo4). The
+[overlap probe](../../tests/fixtures/isolate_overlap.vo4) requires two
+workers to reach a barrier and checks thread-local markers after yielding.
+The [nested case](../../tests/fixtures/isolates.vo4) uses only one worker.
+Other cases cover owner cancellation, isolate and heap limits, and
+[shutdown](../../tests/fixtures/isolate_shutdown.vo4) while a descendant
+is blocked in native code.
+
+Optimized Linux and Apple Silicon ASan/UBSan runs used the synchronized
+allocation probe and Windows-emitted C, with the step 3 sanitizer caveats.
+Linux also passed Clang ThreadSanitizer with explicit fiber-switch hooks
+and a Linux-built compiler. The Linux two-worker cancellation case passed
+500 repeated runs. These checks do not establish migration safety, freedom
+from all races or support for arbitrary native calls.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

@@ -1,0 +1,27 @@
+class Owner {
+    Isolate<void> e_worker;
+}
+
+void main() {
+    Owner s_owner = new Owner();
+    s_owner.e_worker = isolate {
+        Isolate<void> s_child = isolate {
+            while (true) { yield(); }
+        };
+        await s_child;
+    };
+    Isolate<void> w_worker = s_owner.e_worker;
+    Task<void> s_waiter = async {
+        try {
+            await w_worker;
+        } catch (IsolateCancelledException v_cancelled) {
+            print("cancelled");
+        }
+    };
+    yield();
+    s_owner.e_worker = null;
+    await s_waiter;
+    print(w_worker == null);
+    Isolate<int64> s_other = isolate { return 42; };
+    print(await s_other);
+}

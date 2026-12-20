@@ -1,5 +1,58 @@
 [
     {
+        "Name": "isolate_shutdown",
+        "Workers": 1,
+        "Output": "VO4 still waiting for isolate shutdown\nchild cleanup\nparent cleanup",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolate_heap",
+        "Workers": 1,
+        "Output": "VO4 string allocation failed\nworker budget\n42",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolates",
+        "Workers": 1,
+        "Output": "copy me!\ncopy me!\nfresh\n100\nisolated failure\nrepeated failure",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolate_cancel",
+        "Workers": 1,
+        "Output": "cancelled\ntrue\n42",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolate_overlap",
+        "Workers": 2,
+        "Output": "11\n22",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolate_limit",
+        "Workers": 1,
+        "Output": "VO4 isolate limit reached\nroot cleanup",
+        "Unordered": true,
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolate_fault",
+        "Workers": 1,
+        "Output": "worker input copied result",
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "task_capture_unwind",
         "Output": "42\noriginal updated\n99\n1\noriginal",
         "Status": 0,

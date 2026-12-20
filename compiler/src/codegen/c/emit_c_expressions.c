@@ -188,13 +188,22 @@ static Value lower_await(EmitCContext *ctx, Expression *e) {
     emit_c_lowering_track_weak(ctx, held.code);
     const char *pin = emit_c_format("vo_pin_%d", ++ctx->temporary_id);
     const char *task = emit_c_format("vo_await_%d", ++ctx->temporary_id);
-    StructType *error = find_struct((Token){NAME, "TaskCancelledException"});
+    StructType *error = find_struct((Token){NAME, binding->class_type->isolate ?
+                                          "IsolateCancelledException" : "TaskCancelledException"});
     fprintf(ctx->output, "    VoOwner %s_guard;\n    VoTask *%s = NULL;\n"
                          "    VoTask *%s = vo_task_await(vo_weak_target(%s), &%s_guard, &%s);\n"
                          "    if (!%s && %s) %s((%s){0}, %s, %d);\n",
             pin, pin, task, held.code, pin, pin, task, pin,
             emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
             emit_c_quoted_source_path(e->token.path), e->token.line);
+    if (binding->class_type->isolate) {
+        StructType *failure = find_struct((Token){NAME, "IsolateException"});
+        fprintf(ctx->output, "    if (%s && %s->failure[0]) {\n"
+                             "        %s->observed = 1;\n"
+                             "        %s((%s){0}, %s, %d);\n    }\n",
+                task, task, task, emit_c_symbol("vo_throw_", failure->name),
+                emit_c_type(failure->type), emit_c_quoted_source_path(e->token.path), e->token.line);
+    }
     ctx->this_live = 0;
     if (result == VOID)
         return (Value){"(void)0", VOID};

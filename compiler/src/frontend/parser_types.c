@@ -191,7 +191,8 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
         fail("collection type nesting limit exceeded");
     *list_type = LIST_NONE;
     Token declaration = p->token;
-    if (take(p, "Task")) {
+    int isolate = take(p, "Isolate");
+    if (isolate || take(p, "Task")) {
         require(p, "<");
         Type result = parser_type(p);
         require(p, ">");
@@ -199,15 +200,16 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
             fail("task results cannot be native pointers");
         Class **tail = &classes;
         while (*tail) {
-            if ((*tail)->task_result == result)
+            if ((*tail)->task_result == result && (*tail)->isolate == isolate)
                 return (*tail)->name;
             tail = &(*tail)->next;
         }
         char *name = allocate(40);
-        snprintf(name, 40, "<Task:%u>", (unsigned)result);
+        snprintf(name, 40, "<%s:%u>", isolate ? "Isolate" : "Task", (unsigned)result);
         Class *task = allocate(sizeof(*task));
         task->name = (Token){NAME, name, declaration.line, declaration.path};
         task->task_result = result;
+        task->isolate = isolate;
         task->exported = 1;
         *tail = task;
         return task->name;

@@ -32,6 +32,9 @@
     "rejections":  {
                        "reject_task_transfer": "strong Task<T> requires an async initializer",
                        "reject_task_collection": "task result must be a value without object references",
+                       "reject_isolate_capture": "isolate capture 'w_box' must be a plain value or string",
+                       "reject_isolate_result": "isolate result must be a plain value or string",
+                       "reject_isolate_detach": "isolate requires a strong or embedded Isolate<T> owner",
                        "reject_task_capture": "closure cannot capture strong owner 's_one'",
                        "reject_task_finally": "await is not allowed in finally",
                        "reject_task_detach": "async requires a strong or embedded Task<T> owner",

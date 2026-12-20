@@ -88,6 +88,46 @@ runtime code can still exhaust the stack between checks.
 Worker migration, async native I/O and C library contexts are
 not enabled. See [language examples](../design/concurrency.md#using-tasks).
 
+### Pinned isolate workers
+
+Executables using `Isolate<T>` add the [isolate runtime](../../compiler/runtime/isolate_runtime.h).
+The main isolate runs on the entry thread. Child isolates are assigned
+round-robin to lazily created workers. Each worker dispatches one task turn
+per runnable isolate before requeueing it. A waiting isolate occupies no
+worker turn, so nested awaits can progress even with one worker. The worker
+restores the isolate's runtime, ready queue and stack count before entry.
+The OS thread and scheduler stack stay fixed throughout a live stack's lifetime.
+
+The pool lock protects admission, queue links, notifications and completion.
+The child has exclusive use of the prepared capture snapshot. It writes a
+result or bounded failure description before publishing completion under
+the lock. Only the parent manipulates its local proxy and waiter list.
+Cancellation and publication use the same lock to determine which wins.
+No lock is held across user execution or cleanup. Termination drains tasks
+and descendants and releases statics before the parent reclaims the child.
+Main shutdown requests cooperative termination and joins the workers.
+It warns once if still waiting for workers; it never kills a blocked thread.
+
+Generated C build settings:
+
+| Define | Default | Meaning |
+| --- | --- | --- |
+| `VO4_WORKERS` | 0 (logical CPUs) | Maximum worker threads, excluding the entry thread |
+| `VO4_ISOLATE_LIMIT` | 256 | Main plus initializing, running and terminating isolates |
+| `VO4_TASK_STACK_BUDGET_MIB` | 256 | Per-isolate stack reservation limit |
+| `VO4_PROCESS_STACK_BUDGET_MIB` | Per-isolate limit | Aggregate stack reservation limit |
+| `VO4_ISOLATE_HEAP_BYTES` | `SIZE_MAX` | Per-isolate generated heap allocation limit |
+| `VO4_PROCESS_HEAP_BYTES` | `SIZE_MAX` | Aggregate generated heap allocation limit |
+| `VO4_SHUTDOWN_WARNING_MS` | 5000 | Delay before reporting a pending worker drain |
+
+Allocation charges include the accounting header and remain with the
+allocating isolate until freed, including capture and retained result
+storage released on another thread. The proxy keeps the child's accounting
+state alive through final delivery. Reservations roll back on failed
+allocation. These limits do not measure RSS, OS thread stacks, allocator
+overhead or memory obtained independently by native code. Native libraries
+and external resources are process-wide and must support concurrent use.
+
 ### Reentrant cleanup during weak invalidation
 
 When a weak map entry expires, dropping its value can request destruction

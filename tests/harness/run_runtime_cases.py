@@ -7,6 +7,7 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
+import subprocess
 import sys
 
 
@@ -84,13 +85,25 @@ def main():
             root = SOURCE_ROOTS[case["FixtureRoot"]] if "FixtureRoot" in case else FIXTURES
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
-            status, text = run_command([compiler, "--emit-c", *sources, "program.c"], scratch)
+            headers = (["--c-header", sources[0].with_suffix(".h")]
+                       if name in ("isolate_overlap", "isolate_shutdown") else [])
+            status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
                 raise RuntimeError(f"VO4 compilation failed for {name}: {text}")
             if text:
                 print(text, flush=True)
 
             defines = []
+            if "Workers" in case:
+                defines.extend(["-DISOLATE_PROBE", f"-DVO4_WORKERS={case['Workers']}"])
+                if name == "isolate_overlap":
+                    defines.append("-DISOLATE_OVERLAP")
+                if name == "isolate_limit":
+                    defines.append("-DVO4_ISOLATE_LIMIT=2")
+                if name == "isolate_shutdown":
+                    defines.extend(["-DISOLATE_SHUTDOWN", "-DVO4_SHUTDOWN_WARNING_MS=10"])
+                if name == "isolate_heap":
+                    defines.append("-DVO4_ISOLATE_HEAP_BYTES=65536")
             if case.get("CollectionCleanupProbe"):
                 defines.append("-DCOLLECTION_CLEANUP_PROBE")
             if case.get("CollectionReplacementProbe"):
@@ -113,7 +126,15 @@ def main():
                 raise RuntimeError(f"Allocation probe build failed for {name}: {text}")
             if text:
                 print(text, flush=True)
-            status, text = run_command([probe], scratch)
+            def run_probe(*arguments):
+                if "Workers" not in case:
+                    return run_command([probe, *arguments], scratch)
+                result = subprocess.run([probe, *map(str, arguments)], cwd=scratch,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True, timeout=15)
+                return result.returncode, result.stdout.rstrip("\r\n")
+
+            status, text = run_probe()
             expected = case["Output"].replace("{source}", sources[0].as_posix())
             if case.get("Unordered"):
                 actual_lines = sorted(text.split("\n"), key=str.casefold)
@@ -124,11 +145,16 @@ def main():
             if status != case["Status"] or not matches:
                 raise RuntimeError(f"Unexpected status or output for {probe} ({status}): {text}")
 
-            if case["Status"] == 0 or case.get("SweepFaults"):
+            if (case["Status"] == 0 and "Workers" not in case) or case.get("SweepFaults"):
                 limit = case.get("AllocationLimit", 64)
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):
-                    status, text = run_command([probe, failure], scratch)
+                    status, text = run_probe(failure)
+                    if name == "isolate_fault" and status == 1 and re.fullmatch(
+                            r"VO4 (worker pool allocation failed|isolate startup failed|"
+                            r"(?:string allocation failed\n)?uncaught exception "
+                            r"'(?:IsolateException|TaskResultCopyException)' at .+:\d+)", text):
+                        continue
                     if name in ("tasks", "task_lifetime") and status == 1 and re.search(
                             r"^VO4 uncaught exception 'TaskResultCopyException' at .+:\d+$", text, re.MULTILINE):
                         continue

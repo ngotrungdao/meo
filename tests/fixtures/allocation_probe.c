@@ -142,9 +142,42 @@ static void check_cleanup(void) {
     }
 }
 
+#ifdef ISOLATE_PROBE
+#ifdef _WIN32
+static SRWLOCK ledger = SRWLOCK_INIT;
+static void ledger_lock(void) { AcquireSRWLockExclusive(&ledger); }
+static void ledger_unlock(void) { ReleaseSRWLockExclusive(&ledger); }
+#else
+#include <pthread.h>
+static pthread_mutex_t ledger = PTHREAD_MUTEX_INITIALIZER;
+static void ledger_lock(void) { if (pthread_mutex_lock(&ledger)) abort(); }
+static void ledger_unlock(void) { if (pthread_mutex_unlock(&ledger)) abort(); }
+#endif
+static void *locked_malloc(size_t size) {
+    ledger_lock();
+    void *ptr = probe_malloc(size);
+    ledger_unlock();
+    return ptr;
+}
+static void *locked_calloc(size_t count, size_t size) {
+    ledger_lock();
+    void *ptr = probe_calloc(count, size);
+    ledger_unlock();
+    return ptr;
+}
+static void locked_free(void *ptr) {
+    ledger_lock();
+    probe_free(ptr);
+    ledger_unlock();
+}
+#define malloc locked_malloc
+#define calloc locked_calloc
+#define free locked_free
+#else
 #define malloc probe_malloc
 #define calloc probe_calloc
 #define free probe_free
+#endif
 #ifndef ALLOCATION_PROBE_SELF_TEST
 #ifdef COMPILER_PROBE
 #ifdef GENERIC_CONTRACT_PROBE
@@ -179,6 +212,40 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef ISOLATE_OVERLAP
+static unsigned arrived;
+static VO4_RUNTIME_THREAD_LOCAL int64_t worker_marker;
+void vo_probe_arrive(int64_t marker) {
+    worker_marker = marker;
+    vo_lock();
+    ++arrived;
+    vo_signal();
+    while (arrived != 2) vo_wait();
+    vo_unlock();
+}
+int64_t vo_probe_marker(void) { return worker_marker; }
+#endif
+#ifdef ISOLATE_SHUTDOWN
+static int started;
+void vo_probe_block(void) {
+    vo_lock();
+    started = 1;
+    vo_signal();
+    while (!vo_isolate_stopping()) vo_wait();
+    vo_unlock();
+#ifdef _WIN32
+    Sleep(100);
+#else
+    struct timespec delay = {0, 100000000};
+    nanosleep(&delay, NULL);
+#endif
+}
+void vo_probe_started(void) {
+    vo_lock();
+    while (!started) vo_wait();
+    vo_unlock();
+}
+#endif
 #ifdef VO4_EXAMPLE_NATIVE_PROBE
 #include "api.c"
 #endif

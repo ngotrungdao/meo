@@ -12,6 +12,7 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 #include "task_runtime.h"
+#include "isolate_runtime.h"
 #include <string.h>
 
 /* Inference can call the emitter through the existing compiler-wide API. */
@@ -2362,9 +2363,13 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (body_size < 0 || fflush(bodies) || ferror(bodies))
         fail("could not write temporary C output");
     ctx->output = destination;
-    int tasks = 0, process_args = 0;
-    for (Class *type = classes; type; type = type->next)
+    int tasks = 0, isolates = 0, process_args = 0;
+    for (Class *type = classes; type; type = type->next) {
         if (type->task_result) tasks = 1;
+        if (type->isolate) isolates = 1;
+    }
+    if (isolates)
+        fputs("#define VO4_ISOLATES 1\n", destination);
     for (Function *fn = functions; fn; fn = fn->next)
         if (fn->builtin_process) process_args = 1;
     if (tasks) {
@@ -2375,6 +2380,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
               "#ifdef __APPLE__\n#define _DARWIN_C_SOURCE 1\n#endif\n", destination);
     }
     fputs("#ifdef VO4_IOS_APP\n#define main vo4_program_main\n#endif\n", ctx->output);
+    if (isolates)
+        fputs(vo4_isolate_heap, destination);
     emit_c_runtime_prefix(ctx->output);
     emit_native_transfer_literal_checks(ctx->output, 0);
     fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
@@ -2412,6 +2419,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     /* Lowering can discover more implementing specializations after a cast. */
     emit_c_interface_casts(ctx->output, ctx->interface_casts);
     emit_c_static_declarations(ctx);
+    if (isolates)
+        fputs(vo4_isolate_runtime, ctx->output);
     fputs(tasks ? "#define VO4_ENTRY vo_task_main\n" : "#define VO4_ENTRY main\n", ctx->output);
     for (Function *function = functions; function; function = function->next) {
         if (function->builtin_file || function->builtin_console || function->builtin_process || function->abstract_method)
@@ -2504,6 +2513,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     }
     emit_ios_application_callbacks(ctx->output);
     emit_library_exports(ctx->output, library_header);
+    if (isolates)
+        fputs("#pragma pop_macro(\"free\")\n#pragma pop_macro(\"calloc\")\n#pragma pop_macro(\"malloc\")\n", destination);
 
     if (fflush(ctx->output) || ferror(ctx->output))
         fail("could not write generated C");

@@ -1,7 +1,8 @@
 # Concurrency
 
-**Status:** executable programs support single-threaded cooperative tasks.
-Atomic blocks, multiple isolates, workers and channels remain planned.
+**Status:** executable programs support cooperative tasks within each isolate
+and parallel isolates on a bounded pool of pinned workers.
+Atomic blocks, worker migration and channels remain planned.
 The design below also records longer-term goals, not just shipped behavior.
 
 ## Design
@@ -69,6 +70,41 @@ The root and each unfinished task use a 1 MiB stack. The default aggregate
 budget is 256 MiB. Exceeding the budget or reaching the low-stack threshold
 at a generated function entry triggers fatal cleanup, not a catchable
 exception. See [stack limits](../implementation/runtime.md#single-isolate-task-scheduler).
+
+### Using isolates
+
+```vo4
+void main() {
+    int64 v_base = 21;
+    Isolate<int64> s_worker = isolate {
+        return v_base * 2;
+    };
+    v_base = 0;
+    print(await s_worker); // 42
+}
+```
+
+An isolate has its own statics and task scheduler. It may launch tasks and
+child isolates. The parent copies captures before launch; only plain values,
+strings and eligible unmanaged structs can cross this boundary. References,
+callables and native pointers cannot. Use `Isolate<void>` for no result.
+`await` parks only the calling task. Multiple waiters and repeated awaits
+receive independent copies. A result-copy failure raises
+`TaskResultCopyException` locally and can be retried.
+
+An `s_` local or `e_` class field owns the isolate. A `w_` reference does
+not keep it alive. As with tasks, an expired weak await yields null for
+non-void results. Losing the owner before completion requests cooperative
+termination of the subtree and wakes pending waiters with
+`IsolateCancelledException`. Committed results survive owner loss.
+Unhandled worker errors become `IsolateException` in the awaiting isolate;
+the original exception object does not cross threads. Unobserved failures
+produce a bounded diagnostic. Bare launches and ownership transfers are
+not supported.
+
+Workers do not migrate live stacks. Blocking native code can delay other
+isolates on that worker and shutdown. Do not rely on a particular worker
+count for progress. See [worker limits and shutdown](../implementation/runtime.md#pinned-isolate-workers).
 
 ## 10. Coroutines, tasks and atomic blocks
 

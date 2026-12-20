@@ -20,7 +20,7 @@ static int reserved_name(const char *name) {
         equal(name, "c_unsigned_short") || equal(name, "c_unsigned_int") || equal(name, "c_long_long") ||
         equal(name, "c_unsigned_long_long") || equal(name, "c_intmax_t") || equal(name, "c_uintmax_t") ||
         equal(name, "Map") || equal(name, "Set") || equal(name, "Task") ||
-        equal(name, "await") || equal(name, "async") ||
+        equal(name, "await") || equal(name, "async") || equal(name, "Isolate") || equal(name, "isolate") ||
         equal(name, "this") || equal(name, "constructor") || equal(name, "extends") ||
         equal(name, "super") || equal(name, "protected") || equal(name, "virtual") ||
         equal(name, "override") || equal(name, "abstract") || equal(name, "interface") ||

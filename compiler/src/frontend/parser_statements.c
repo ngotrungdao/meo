@@ -62,7 +62,8 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         }
     } else {
         binding->type = WEAK;
-        int task = equal(p->token.text, "Task");
+        int isolate = equal(p->token.text, "Isolate");
+        int task = isolate || equal(p->token.text, "Task");
         binding->class_name = parser_object_type(p, &binding->list_type);
         if (binding->list_type == LIST_NATIVE_RESOURCE && allow_embedded && take(p, "<")) {
             binding->native_resource_contract = parser_named_type(p);
@@ -82,7 +83,8 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         binding->name = parser_name(p, 0).text;
         if (task && !parser_has_prefix(binding->name, 'w') &&
             !(allow_embedded && parser_has_prefix(binding->name, 'e')))
-            fail("Task<T> requires a weak parameter or a weak or embedded field");
+            fail("%s<T> requires a weak parameter or a weak or embedded field",
+                 isolate ? "Isolate" : "Task");
         if (binding->native_resource_contract.text) {
             if (optional || !parser_has_prefix(binding->name, 'e'))
                 fail("NativeResource field requires an e_ name and exact release contract");
@@ -114,14 +116,15 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
 
 static void parse_object_local(Parser *p, Statement *node) {
     const char *name;
-    int task = equal(p->token.text, "Task");
+    int isolate = equal(p->token.text, "Isolate");
+    int task = isolate || equal(p->token.text, "Task");
     node->kind = OWN;
     node->class_name = parser_object_type(p, &node->list_type);
     int optional = take(p, "?");
     node->token = parser_name(p, 0);
     name = node->token.text;
     if (task && !parser_has_prefix(name, 's') && !parser_has_prefix(name, 'w'))
-        fail("Task<T> requires an s_ or w_ local");
+        fail("%s<T> requires an s_ or w_ local", isolate ? "Isolate" : "Task");
     if (node->list_type == LIST_NATIVE_VIEW && !parser_has_prefix(name, 's'))
         fail("NativeView is currently supported only as a strong local");
     if (node->list_type == LIST_NATIVE_BUFFER && !parser_has_prefix(name, 's'))
@@ -157,8 +160,9 @@ static void parse_object_local(Parser *p, Statement *node) {
         fail("object local '%s' requires s_ or w_", name);
     require(p, "=");
     if (task) {
-        if (!equal(p->token.text, "async"))
-            fail("strong Task<T> requires an async initializer");
+        if (!equal(p->token.text, isolate ? "isolate" : "async"))
+            fail(isolate ? "strong Isolate<T> requires an isolate initializer" :
+                 "strong Task<T> requires an async initializer");
         node->value = parse_expression(p, 1, 0);
         return;
     }
@@ -168,6 +172,8 @@ static void parse_object_local(Parser *p, Statement *node) {
         return;
     }
     require(p, "new");
+    if (equal(p->token.text, "Isolate"))
+        fail("Isolate<T> requires an isolate initializer");
     if (equal(p->token.text, "Task"))
         fail("Task<T> requires an async initializer");
     node->constructor = parser_object_type(p, &node->list_constructor);
