@@ -114,6 +114,14 @@ void compiler_install_console(Module *module, const void *package) {
     }
 }
 
+void compiler_install_net(Module *module, const void *package) {
+    static const Vo4Source source = {
+        "<builtin.net>",
+        "module net; public exception NetworkError { string v_operation; int64 v_code; }"
+    };
+    compiler_parse_source(source, module, 0, package);
+}
+
 void compiler_install_process(Module *module, const void *package) {
     static const Vo4Source source = {
         "<builtin.process>",

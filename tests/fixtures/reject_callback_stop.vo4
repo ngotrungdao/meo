@@ -1,0 +1,10 @@
+extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+extern "C" int64 unsubscribe(NativePtr v_handle);
+
+void receive(int64 v_value) {}
+
+void main() {
+    unsafe {
+        NativeCallback s_events = new NativeCallback(subscribe, unsubscribe, receive);
+    }
+}

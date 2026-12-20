@@ -17,7 +17,8 @@ The design below also records longer-term goals, not just shipped behavior.
 ## Implementation boundary
 
 Process and filesystem calls are synchronous except for
-[readTextAsync](syntax.md#asynchronous-text-reads). Python build and
+[readTextAsync](syntax.md#asynchronous-text-reads). [TCP](syntax.md#built-in-tcp)
+connect, accept, read and write suspend only the calling task. Python build and
 test scripts do not implement language-level concurrency; consult the
 [roadmap](../roadmap.md#16-implementation-roadmap)
 and current tests for implementation status.

@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
-#if defined(VO4_SOCKET_PROBE) && defined(_WIN32)
+#if (defined(VO4_SOCKET_PROBE) || defined(VO4_TCP_PROBE)) && defined(_WIN32)
 #include <winsock2.h>
 #endif
 #if defined(COMPILER_PROBE) && defined(_WIN32)
@@ -215,7 +215,7 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 #ifdef VO4_SOCKET_PROBE
 static void vo_probe_socket_shutdown(void);
 #endif
-#if defined(ASYNC_OPERATION_PROBE) || defined(VO4_SOCKET_PROBE)
+#if defined(ASYNC_OPERATION_PROBE) || defined(VO4_SOCKET_PROBE) || defined(VO4_CALLBACK_PROBE)
 #define VO4_ASYNC_OPERATIONS 1
 #endif
 #ifdef VO4_FILE_POOL_PROBE
@@ -224,6 +224,9 @@ static void vo_file_probe_before_read(void);
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef VO4_CALLBACK_PROBE
+#include "retained_callback_probe.h"
+#endif
 #ifdef VO4_SOCKET_PROBE
 #include "async_socket_probe.h"
 #endif
@@ -408,6 +411,9 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
     int status = sample_main(argc, argv);
 #else
     int status = sample_main();
+#endif
+#ifdef VO4_CALLBACK_PROBE
+    vo_probe_callback_join(status);
 #endif
 #ifdef ASYNC_OPERATION_PROBE
     io_check_empty();

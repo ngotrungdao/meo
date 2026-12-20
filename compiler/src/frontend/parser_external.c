@@ -165,6 +165,10 @@ void parser_native_struct(Parser *p) {
 }
 
 static Type parse_external_type(Parser *p, int result) {
+    if (!result && take(p, "c_callback_int64"))
+        return C_CALLBACK_INT64;
+    if (!result && take(p, "c_callback_done"))
+        return C_CALLBACK_DONE;
     if (take(p, "c_int"))
         return C_INT;
     if (take(p, "c_size_t"))

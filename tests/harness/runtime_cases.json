@@ -1,5 +1,48 @@
 [
     {
+        "Name": "callback_int64",
+        "Workers": 1,
+        "Output": "false\nfalse\ntrue\n-9223372036854775808\ntrue\ncaught\n9223372036854775807\nfalse\n2\n42\n4",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "retained_callback",
+        "Workers": 1,
+        "Output": "12356\ncancelled\nnative drained",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "tcp",
+        "Sources": ["modules\\tcp\\main.vo4"],
+        "Workers": 1,
+        "Output": "1\n1\n255\n0\n1\n1\n255\n0",
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "tcp_async",
+        "Sources": ["modules\\tcp_async\\main.vo4"],
+        "Workers": 1,
+        "Output": "address\ntrue\ntimeout\n1\ntimeout\n93\nrange\nread\nconnect",
+        "Status": 0,
+        "SweepFaults": true,
+        "AllocationLimit": 96,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "tcp_flow",
+        "Sources": ["modules\\tcp_flow\\main.vo4"],
+        "Workers": 1,
+        "Output": "cancelled\n8388608\n117\n8388608",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "async_socket",
         "Workers": 1,
         "Output": "loopback complete",

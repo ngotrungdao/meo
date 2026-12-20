@@ -1,0 +1,52 @@
+module tcp_async;
+import builtin.net as net;
+
+void main() {
+    try {
+        net.TcpStream s_bad = net.connectAsync("localhost", 80);
+    } catch (net.NetworkError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code != 0);
+    }
+    net.TcpListener s_server = net.listen("127.0.0.1", 0);
+    int64 v_port = s_server.localPort();
+    try {
+        net.TcpStream s_none = s_server.acceptAsync(5);
+    } catch (net.NetworkError v_accept) {
+        print(v_accept.v_operation);
+    }
+    Task<void> s_sender = async {
+        net.TcpStream s_client = net.connectAsync("127.0.0.1", v_port);
+        NativeBuffer s_out = new NativeBuffer(1);
+        s_out[0] = 93;
+        s_client.writeAsync(s_out, 0, 1, 5000);
+        s_client.readAsync(s_out, 0, 1);
+    };
+    net.TcpStream s_peer = s_server.acceptAsync(5000);
+    NativeBuffer s_in = new NativeBuffer(1);
+    print(s_peer.readAsync(s_in, 0, 1));
+    try {
+        s_peer.readAsync(s_in, 0, 1, 5);
+    } catch (net.NetworkError v_read) {
+        print(v_read.v_operation);
+    }
+    print(s_in[0]);
+    try {
+        s_peer.writeAsync(s_in, 1, 1);
+    } catch (net.NetworkError v_write) {
+        print(v_write.v_operation);
+    }
+    s_peer.close();
+    await s_sender;
+    try {
+        s_peer.readAsync(s_in, 0, 1, 0);
+    } catch (net.NetworkError v_closed) {
+        print(v_closed.v_operation);
+    }
+    s_server.close();
+    try {
+        net.TcpStream s_refused = net.connectAsync("127.0.0.1", v_port, 5000);
+    } catch (net.NetworkError v_connect) {
+        print(v_connect.v_operation);
+    }
+}

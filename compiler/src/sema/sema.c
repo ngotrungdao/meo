@@ -31,10 +31,13 @@ void validate_selective_imports(SourceUnit *units) {
                 Class *class_type = find_class(name);
                 StructType *structure = find_struct(name);
                 int builtin_child = is_builtin_process_module(entry->module) && equal(name.text, "ChildProcess");
+                int builtin_tcp = is_builtin_net_module(entry->module) &&
+                    (equal(name.text, "TcpListener") || equal(name.text, "TcpStream") ||
+                     equal(name.text, "listen") || equal(name.text, "connectAsync"));
                 int builtin_decoder = is_builtin_native_module(entry->module) && equal(name.text, "Utf8Decoder");
-                int found = builtin_child || builtin_decoder || class_type || (structure && structure->defined);
+                int found = builtin_tcp || builtin_child || builtin_decoder || class_type || (structure && structure->defined);
                 int exported = (class_type && class_type->exported) ||
-                               (structure && structure->defined && structure->exported) || builtin_child || builtin_decoder;
+                               (structure && structure->defined && structure->exported) || builtin_tcp || builtin_child || builtin_decoder;
                 for (Function *function = functions; function; function = function->next) {
                     if (token_module(function->name) == entry->module && equal(function->name.text, name.text)) {
                         found = 1;
@@ -325,6 +328,14 @@ void validate_functions(int require_main) {
             if (result_struct && !result_struct->native_struct)
                 fail("external struct result requires a C struct type");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+                if (parameter->type == C_CALLBACK_INT64 || parameter->type == C_CALLBACK_DONE) {
+                    Binding *context = function->parameters->next;
+                    Binding *done = context ? context->next : NULL;
+                    if (!callback_start(function) || function->external_result != NATIVE_PTR ||
+                        !done || context->type != NATIVE_PTR || done->type != C_CALLBACK_DONE || done->next)
+                        fail("callback parameters require a NativeCallback start signature "
+                             "NativePtr (c_callback_int64, NativePtr, c_callback_done)");
+                }
                 if (parameter->native_release_nonzero) {
                     if (function->parameters != parameter || parameter->next ||
                         function->external_result != C_INT ||

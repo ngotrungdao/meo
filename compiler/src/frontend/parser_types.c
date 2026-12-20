@@ -92,6 +92,8 @@ TypePattern *parser_type_pattern(Parser *p, int object_qualifier) {
 }
 
 Token parser_named_type(Parser *p) {
+    if (equal(p->token.text, "NativeCallback"))
+        fail("NativeCallback is currently supported only as a strong local");
     if (equal(p->token.text, "NativeView"))
         fail("NativeView is currently supported only as a strong local");
     TypeArgument *argument = parser_current_type_argument(p);
@@ -268,6 +270,10 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
         *tail = task;
         return task->name;
     }
+    if (take(p, "NativeCallback")) {
+        *list_type = LIST_NATIVE_CALLBACK;
+        return declaration;
+    }
     if (take(p, "NativeView")) {
         *list_type = LIST_NATIVE_VIEW;
         return declaration;
@@ -301,6 +307,11 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
             return argument->class_type->name;
         }
         Token name = parser_named_type(p);
+        if (is_builtin_net_module(name.qualified)) {
+            if (equal(name.text, "TcpListener")) *list_type = LIST_TCP_LISTENER;
+            if (equal(name.text, "TcpStream")) *list_type = LIST_TCP_STREAM;
+            if (tcp_type(*list_type)) return name;
+        }
         if (equal(name.text, "ChildProcess") && is_builtin_process_module(name.qualified))
             *list_type = LIST_CHILD_PROCESS;
         if (equal(name.text, "Utf8Decoder") && is_builtin_native_module(name.qualified))

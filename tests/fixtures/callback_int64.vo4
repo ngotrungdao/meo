@@ -1,0 +1,64 @@
+extern "C" NativePtr test_subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+extern "C" NativePtr test_reject(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+extern "C" NativePtr test_idle(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+extern "C" void test_unsubscribe(NativePtr v_handle);
+extern "C" void test_fire();
+extern "C" int64 test_stops();
+
+exception HandlerError {}
+
+void onValue(int64 v_value) {
+    if (v_value == -7) { throw HandlerError(); }
+    yield();
+    print(v_value);
+}
+
+void failOnValue(int64 v_value) {
+    throw HandlerError();
+}
+
+void main() {
+    unsafe {
+        NativeCallback s_failed = new NativeCallback(test_reject, test_unsubscribe, onValue);
+        print(s_failed.isOpen());
+        print(s_failed.dispatchAsync());
+        NativeCallback s_events = new NativeCallback(test_subscribe, test_unsubscribe, onValue);
+        print(s_events.isOpen());
+        print(s_events.dispatchAsync());
+        try { s_events.dispatchAsync(); }
+        catch (HandlerError v_error) { print("caught"); }
+        s_events.dispatchAsync();
+        s_events.close();
+        s_events.close();
+        print(s_events.dispatchAsync());
+    }
+    try {
+        unsafe {
+            NativeCallback s_throw = new NativeCallback(test_subscribe, test_unsubscribe, failOnValue);
+            s_throw.dispatchAsync();
+        }
+    } catch (HandlerError v_unwound) {
+        unsafe { print(test_stops()); }
+    }
+    Task<void> s_receiver = async {
+        unsafe {
+            NativeCallback s_wait = new NativeCallback(test_idle, test_unsubscribe, onValue);
+            s_wait.dispatchAsync();
+        }
+    };
+    yield();
+    unsafe { test_fire(); }
+    await s_receiver;
+    {
+        Task<void> s_cancel = async {
+            unsafe {
+                NativeCallback s_pending = new NativeCallback(test_idle, test_unsubscribe, onValue);
+                s_pending.dispatchAsync();
+                print("unexpected delivery");
+            }
+        };
+        yield();
+    }
+    yield();
+    unsafe { print(test_stops()); }
+}

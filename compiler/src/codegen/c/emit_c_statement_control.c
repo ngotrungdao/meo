@@ -192,6 +192,8 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
         fail("NativeView iteration is not supported");
     if (source->list_type == LIST_UTF8_DECODER)
         fail("Utf8Decoder iteration is not supported");
+    if (tcp_type(source->list_type) || source->list_type == LIST_NATIVE_CALLBACK)
+        fail("%s iteration is not supported", source->class_name.text);
     if (source->list_type == LIST_CHILD_PROCESS)
         fail("ChildProcess iteration is not supported");
     if (source->list_type == LIST_NATIVE_RESOURCE)

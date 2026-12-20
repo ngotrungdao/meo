@@ -2,6 +2,9 @@
     "modules":  {
                     "reject_async_file_finally": "readTextAsync is not allowed in finally",
                     "reject_async_file_callable": "readTextAsync must be called directly",
+                    "reject_tcp_finally": "acceptAsync is not allowed in finally",
+                    "reject_tcp_copy": "TcpListener requires a direct net.listen call",
+                    "reject_tcp_buffer": "readAsync requires a strong NativeBuffer local",
                     "alias_original":  "module \u0027geometry\u0027 is not imported in this file",
                     "select_collision":  "imported name \u0027rectangle\u0027 conflicts with a declaration in module \u0027select_collision\u0027",
                     "alias_private":  "\u0027geometry._multiply\u0027 is private to module \u0027geometry\u0027",
@@ -32,6 +35,13 @@
                     "internal_app":  "\u0027geometry.internal_number\u0027 is private to module \u0027geometry\u0027"
                 },
     "rejections":  {
+                       "reject_callback_direct": "callback start function 'subscribe' is only usable by NativeCallback",
+                       "reject_callback_stop": "NativeCallback requires an external stop function with signature void (NativePtr)",
+                       "reject_callback_weak": "NativeCallback is currently supported only as a strong local",
+                       "reject_callback_unsafe": "NativeCallback construction requires an unsafe block",
+                       "reject_callback_handler": "NativeCallback requires a named non-generic Vo4 handler with signature void (int64)",
+                       "reject_callback_finally": "dispatchAsync is not allowed in finally",
+                       "reject_callback_contract": "callback parameters require a NativeCallback start signature",
                        "reject_task_transfer": "strong Task<T> requires an async initializer",
                        "reject_task_collection": "task result must be a value without object references",
                        "reject_isolate_capture": "isolate capture 'w_box' must be a plain value or string",

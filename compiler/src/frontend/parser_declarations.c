@@ -220,6 +220,8 @@ void parser_class_body(Parser *p, Class *class_type) {
                     fail("NativeBuffer is currently supported only as a strong local");
                 if (field->list_type == LIST_NATIVE_RESOURCE)
                     fail("NativeResource is currently supported only as a strong local");
+                if (tcp_type(field->list_type) || field->list_type == LIST_NATIVE_CALLBACK)
+                    fail("%s is currently supported only as a strong local", field->class_name.text);
                 if (field->list_type == LIST_CHILD_PROCESS)
                     fail("ChildProcess is currently supported only as a strong local");
                 if (field->list_type == LIST_UTF8_DECODER)

@@ -318,8 +318,7 @@ static Binding *lookup_binding(Expression *e) {
             binding->list_type = map->value_collection;
             return binding;
         }
-        if (list->list_type >= LIST_VALUE_BASE || list->list_type == LIST_UTF8_DECODER || list->list_type == LIST_CHILD_PROCESS || list->list_type == LIST_NATIVE_BUFFER ||
-            list->list_type == LIST_NATIVE_RESOURCE || list->list_type == LIST_NATIVE_VIEW)
+        if (list->list_type >= LIST_NATIVE_BUFFER)
             return NULL;
         binding = allocate(sizeof(*binding));
         binding->type = weak_list(list->list_type) ? WEAK : EMBEDDED;
@@ -367,8 +366,7 @@ Function *resolve_bound_method(Expression *e, Binding **receiver) {
 Class *reference_class(Token name, int list_type) {
     while (nested_list(list_type))
         list_type = nested_list_child(list_type);
-    if (list_type < 0 || list_type >= LIST_VALUE_BASE || list_type == LIST_UTF8_DECODER || list_type == LIST_CHILD_PROCESS || list_type == LIST_NATIVE_BUFFER ||
-        list_type == LIST_NATIVE_RESOURCE || list_type == LIST_NATIVE_VIEW)
+    if (list_type < 0 || list_type >= LIST_NATIVE_BUFFER)
         return NULL;
     Class *type = require_class(name);
     if (list_type == LIST_EMBED && type->interface_type)
@@ -382,6 +380,8 @@ Binding *resolve_list_receiver(Expression *e) {
         fail("list operation requires List<embed T>");
     if (receiver->list_type == LIST_NATIVE_RESOURCE && e->kind == INDEX)
         fail("NativeResource does not support indexing");
+    if ((tcp_type(receiver->list_type) || receiver->list_type == LIST_NATIVE_CALLBACK) && e->kind == INDEX)
+        fail("%s does not support indexing", receiver->class_name.text);
     if (receiver->list_type == LIST_CHILD_PROCESS && e->kind == INDEX)
         fail("ChildProcess does not support indexing");
     if (receiver->list_type == LIST_UTF8_DECODER && e->kind == INDEX)

@@ -101,6 +101,12 @@ static void named_signature(FILE *output, Function *function, const char *name, 
     else if (!function->parameters)
         fputs("void", output);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+        if (parameter->type == C_CALLBACK_INT64 || parameter->type == C_CALLBACK_DONE) {
+            fprintf(output, parameter->type == C_CALLBACK_INT64 ?
+                    "int (*%s)(void *, int64_t)%s" : "void (*%s)(void *)%s",
+                    emit_c_parameter_name(parameter), parameter->next ? ", " : "");
+            continue;
+        }
         if (parameter->native_string_depth) {
             if (parameter->native_string_depth < 0)
                 fputs("const char *const *", output);

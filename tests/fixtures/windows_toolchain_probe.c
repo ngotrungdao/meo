@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
-               L"-rtlib=libgcc -static -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\"";
+               L"-rtlib=libgcc -static -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\" -lws2_32";
     length = wcslen(expected);
     if (!vo4_windows_clang_executable_command(&clang, command, length + 1, L"in.c", L"out.exe") ||
         wcscmp(command, expected) ||
@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
                L"-rtlib=libgcc -static -Wl,--dynamicbase -Wl,--icf=none -Wl,--no-gc-sections "
                L"-o \"out.exe\" -x none \"input.o\" -x assembler \"witness.s\" -x none "
-               L"\"a lib.a\" \"b.a\"";
+               L"\"a lib.a\" \"b.a\" -lws2_32";
     length = wcslen(expected);
     if (!vo4_windows_clang_native_command(&clang, command, length + 1, L"input.o", L"witness.s",
                                            libraries, 2, L"out.exe", 0) ||

@@ -446,7 +446,7 @@ and callbacks remain planned.
 
 ### Step 6: Async I/O and callbacks
 
-**6.1–6.4 complete for desktop file reads and internal TCP loopback; 6.5–6.6 not started.**
+**6.1–6.4.1 complete for desktop file reads and TCP; 6.5 and 6.5.1 complete for retained notifications; 6.6 not started.**
 Approve each milestone separately. Reuse the
 existing scheduler and pinned workers. Start with desktop executables;
 mobile and embedded backends can follow later. See the
@@ -471,11 +471,25 @@ mobile and embedded backends can follow later. See the
 4. **6.4 — Native asynchronous I/O.** The [internal TCP loopback pilot](implementation/runtime.md#internal-tcp-loopback)
    uses Windows IOCP, Linux epoll and macOS kqueue. [Desktop checks](implementation/platform-support.md#step-64-internal-tcp-loopback)
    cover snapshots, destination revalidation, partial transfers, EOF,
-   backpressure, cancellation and shutdown. Public networking remains open.
-5. **6.5 — Retained native callbacks.** Approve the C adapter and
-   unregistration contract first. Queue copied notifications to the owning
-   isolate. Test callbacks racing owner loss, unregistration and shutdown;
-   reclaim registration storage only once native callers can no longer use it.
+   backpressure, cancellation and shutdown.
+   - **6.4.1 — Public TCP clients and servers.** [builtin.net](design/syntax.md#built-in-tcp)
+     supports numeric IPv4/IPv6, owned listeners and streams, optional
+     deadlines, short reads, full writes and catchable `NetworkError`.
+     [Desktop checks](implementation/platform-support.md#step-641-public-tcp)
+     cover real connections and cleanup. DNS remains future work.
+5. **6.5 — Retained native callbacks.** The [internal pilot](implementation/runtime.md#retained-callback-pilot)
+   queues copied notifications for the owning isolate. Owner loss stops
+   delivery without blocking the scheduler; the provider confirms that all
+   native calls have returned before reclamation. [Desktop checks](implementation/platform-support.md#step-65-retained-callback-pilot)
+   cover registration failure, queue saturation, cancellation and shutdown.
+
+   **6.5.1 — Public retained callbacks.** Desktop executables can construct
+   a [NativeCallback](design/syntax.md#retained-native-callbacks) in `unsafe`.
+   Each `dispatchAsync()` delivers one copied `int64` to a named handler on
+   the owning task. Explicit close and scope cleanup request unregistration.
+   [Windows checks](implementation/platform-support.md#step-651-public-retained-callbacks)
+   cover the public binding. General C function pointers remain open.
+
 6. **6.6 — Synchronous callback feasibility.** Separately review thread
    affinity, reentrancy, suspension restrictions and exception translation
    at the C boundary. Require a safe, tested contract before exposing an
@@ -485,6 +499,22 @@ For each implementation milestone, record desktop results for normal
 operation, allocation failures, cancellation races and shutdown. Check
 that allocations and registrations return to baseline, with sanitizer
 coverage where supported. Callback approval is not implied by I/O approval.
+
+### Deferred refactor: Move I/O built-ins into standard library packages
+
+Keep `builtin.net` as the working reference until ordinary Vo4 packages can
+provide the same ownership, cancellation and cleanup guarantees. Prefer
+writing the standard library in Vo4, with native adapters for platform APIs.
+
+1. Keep scheduling, deadlines, cancellation, resource ownership and safe
+   buffer access in the runtime. Expose a general asynchronous I/O interface
+   that standard library and third-party packages can both use.
+2. Move TCP clients and servers into `std.net`. Build future protocols such
+   as TLS, HTTP and WebSocket as packages without new compiler special cases.
+3. Migrate filesystem and process APIs incrementally. Retire each built-in
+   and its compiler-specific lowering only after providing a migration path
+   and verifying behavior, allocation failures, cancellation and shutdown
+   against the existing fixtures.
 
 ## 17. Open issues and approval gates
 

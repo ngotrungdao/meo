@@ -5,7 +5,6 @@
 #include "compiler.h"
 
 Function *find_struct_method(StructType *structure, const char *name);
-Function *find_function_with_arity(Token name, unsigned count);
 Function *find_own_method(Class *owner, const char *name);
 Binding *find_field(Class *owner, const char *name);
 Binding *find_static_field(Class *owner, const char *name);

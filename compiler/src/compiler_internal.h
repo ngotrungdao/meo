@@ -69,6 +69,7 @@ enum {
     NULL_FLOAT, NULL_FLOAT32, NULL_BOOL, NULL_TEXT,
     CHAR4, NULL_CHAR4,
     OBJECT, WEAK, EMBEDDED, NATIVE_PTR, CSTRING, NATIVE_BUFFER_ARG, NATIVE_CONST_BUFFER_ARG,
+    C_CALLBACK_INT64, C_CALLBACK_DONE,
     C_INT, C_SIZE_T, C_LONG, C_UNSIGNED_LONG, C_PTRDIFF_T, C_INTPTR_T, C_UINTPTR_T,
     C_CHAR, C_SIGNED_CHAR, C_UNSIGNED_CHAR, C_SHORT, C_UNSIGNED_SHORT, C_UNSIGNED_INT,
     C_LONG_LONG, C_UNSIGNED_LONG_LONG,
@@ -169,7 +170,9 @@ typedef struct CallableParameter {
 /* Embedded and weak lists share interned child shapes. The outer weak
    qualifier adds LIST_WEAK without changing the child's own qualifiers. */
 enum { LIST_NONE, LIST_EMBED, LIST_WEAK = 1 << 20, LIST_NATIVE_BUFFER = 2 * LIST_WEAK,
-       LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_NATIVE_VIEW, LIST_VALUE_BASE };
+       LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_NATIVE_VIEW,
+       LIST_TCP_LISTENER, LIST_TCP_STREAM, LIST_NATIVE_CALLBACK, LIST_VALUE_BASE };
+static inline int tcp_type(int tag) { return tag == LIST_TCP_LISTENER || tag == LIST_TCP_STREAM; }
 static inline int weak_list(int tag) { return tag >= LIST_WEAK && tag < LIST_NATIVE_BUFFER; }
 static inline int nested_list(int tag) { return tag > LIST_EMBED && tag < LIST_NATIVE_BUFFER && tag != LIST_WEAK; }
 int intern_nested_list(int child);
@@ -431,6 +434,10 @@ typedef struct Function {
     struct Function *virtual_root;
     struct Function *next;
 } Function;
+/* Sema validates the complete registration signature for this marker. */
+static inline int callback_start(Function *function) {
+    return function->external && function->parameters && function->parameters->type == C_CALLBACK_INT64;
+}
 enum { BUILTIN_FILE_NONE, BUILTIN_FILE_READ, BUILTIN_FILE_WRITE,
        BUILTIN_FILE_CREATE, BUILTIN_FILE_TRUNCATE, BUILTIN_FILE_INFO,
        BUILTIN_DIRECTORY_CREATE, BUILTIN_DIRECTORY_LIST,
@@ -476,6 +483,7 @@ Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
 int is_builtin_process_module(Module *module);
+int is_builtin_net_module(Module *module);
 int is_builtin_native_module(Module *module);
 Module *imported_module(SourceUnit *unit, const char *name);
 Module *selective_module(SourceUnit *unit, const char *name);
@@ -501,6 +509,7 @@ void bind(const char *name, Type type);
 void reset_bindings(void);
 int comparison(const char *operator);
 Function *find_function(Token name);
+Function *find_function_with_arity(Token name, unsigned count);
 Function *find_function_call(Expression *call);
 unsigned parameter_count(Function *function);
 Function *find_method(Class *owner, const char *name);

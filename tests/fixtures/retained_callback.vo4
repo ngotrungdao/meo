@@ -1,0 +1,33 @@
+extern "C" int64 vo_probe_callback_receive();
+extern "C" void vo_probe_callback_send();
+extern "C" void vo_probe_callback_park(int64 v_mode);
+extern "C" void vo_probe_callback_ready(int64 v_mode);
+
+void main() {
+    Isolate<int64> s_receiver = isolate {
+        Task<int64> s_consumer = async {
+            unsafe { return vo_probe_callback_receive(); }
+        };
+        yield();
+        unsafe { vo_probe_callback_send(); }
+        return await s_consumer;
+    };
+    print(await s_receiver);
+    {
+        Task<void> s_cancel = async {
+            try {
+                unsafe { vo_probe_callback_park(1); }
+                print("unexpected delivery");
+            } finally {
+                print("cancelled");
+            }
+        };
+        unsafe { vo_probe_callback_ready(1); }
+    }
+    yield();
+    Task<void> s_shutdown = async {
+        unsafe { vo_probe_callback_park(2); }
+        print("unexpected shutdown delivery");
+    };
+    unsafe { vo_probe_callback_ready(2); }
+}

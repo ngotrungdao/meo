@@ -17,7 +17,135 @@ static void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) 
             result, result, emit_c_quoted_source_path(token.path), token.line);
 }
 
+static const char *tcp_timeout(EmitCContext *ctx, Expression *call, Expression *timeout) {
+    if (ctx->finally_depth)
+        fail("%s is not allowed in finally", call->token.text);
+    if (!timeout) return "-1";
+    if (timeout->next || timeout->argument_label)
+        fail("%s expects at most one positional timeout", call->token.text);
+    return emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER)).code;
+}
+
+static const char *tcp_result(EmitCContext *ctx, Token token, Module *module, const char *call) {
+    Token name = {NAME, "NetworkError", 0, NULL, NULL, module};
+    StructType *error = find_struct(name);
+    if (!error || !error->exception_type)
+        fail("missing built-in NetworkError type");
+    const char *result = emit_c_format("vo_tcp_result_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    VoTcpResult %s = %s;\n"
+            "    if (%s.operation) %s((%s){vo_string_literal(%s.operation), %s.code}, %s, %d);\n",
+            result, call, result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
+            result, result, emit_c_quoted_source_path(token.path), token.line);
+    ctx->this_live = 0;
+    return result;
+}
+
+void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
+    Expression *e = s->value;
+    int listener = s->list_type == LIST_TCP_LISTENER;
+    Module *module = token_module(s->class_name);
+    const char *owner = emit_c_name("vo_owner_", s->token.text);
+    const char *out = emit_c_name("vo_v_", s->token.text);
+    ctx->tcp = 1;
+    fprintf(ctx->output, "    VoOwner %s;\n    VoTcp *%s = vo_tcp_new(&%s);\n", owner, out, owner);
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    const char *call = NULL;
+    if (e->weak_access || e->type_arguments ||
+        (e->kind == CALL && e->left && (e->left->kind != VARIABLE || e->left->type_arguments ||
+                                         find_local(e->left->token.text))))
+        fail("%s requires a direct initializer", s->class_name.text);
+    if (e->kind == CALL && e->token.qualified == module &&
+        equal(e->token.text, listener ? "listen" : "connectAsync")) {
+        Expression *address = e->arguments;
+        Expression *port = address ? address->next : NULL;
+        if (!port || address->argument_label || port->argument_label || (listener && port->next))
+            fail("%s expects an address and port%s", e->token.text, listener ? "" : " and optional timeout");
+        Value host = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, address, TEXT));
+        Value number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, port, INTEGER));
+        if (listener)
+            call = emit_c_format("vo_tcp_listen(%s, %s, %s)", out, host.code, number.code);
+        else {
+            const char *timeout = tcp_timeout(ctx, e, port->next);
+            call = emit_c_format("vo_tcp_connect(%s, %s, %s, %s)", out, host.code, number.code, timeout);
+        }
+    } else if (!listener && e->kind == METHOD && equal(e->token.text, "acceptAsync")) {
+        Binding *server = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
+        if (!server || server->type != OBJECT || server->list_type != LIST_TCP_LISTENER)
+            fail("acceptAsync requires a strong TcpListener local");
+        const char *timeout = tcp_timeout(ctx, e, e->arguments);
+        call = emit_c_format("vo_tcp_accept(%s, %s, %s)", out, emit_c_name("vo_v_", server->name), timeout);
+    } else {
+        fail(listener ? "TcpListener requires a direct net.listen call" :
+                        "TcpStream requires a direct net.connectAsync or TcpListener.acceptAsync call");
+    }
+    tcp_result(ctx, e->token, module, call);
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    bind(s->token.text, OBJECT);
+    locals->list_type = s->list_type;
+    locals->class_name = s->class_name;
+}
+
+static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding) {
+    if (e->kind != METHOD || e->weak_access || e->left->kind != VARIABLE || binding->type != OBJECT)
+        fail("%s requires a direct call on a strong local", e->token.text);
+    const char *socket = emit_c_name("vo_v_", binding->name);
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    const char *method = e->token.text;
+    int close = equal(method, "close");
+    int listener = binding->list_type == LIST_TCP_LISTENER;
+    const char *call = NULL;
+    if (listener && equal(method, "acceptAsync"))
+        fail("acceptAsync requires a strong TcpStream local initializer");
+    if (close || (listener && equal(method, "localPort"))) {
+        if (e->arguments) fail("%s expects no arguments", method);
+        call = emit_c_format("vo_tcp_%s(%s)", close ? "close" : "port", socket);
+    } else if (!listener && (equal(method, "readAsync") || equal(method, "writeAsync"))) {
+        Expression *first = e->arguments;
+        if (!first || !first->next || !first->next->next ||
+            first->argument_label || first->next->argument_label || first->next->next->argument_label)
+            fail("%s expects a buffer, offset, length and optional timeout", method);
+        Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
+        if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+            fail("%s requires a strong NativeBuffer local", method);
+        Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
+        Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
+        const char *timeout = tcp_timeout(ctx, e, first->next->next->next);
+        call = emit_c_format("vo_tcp_%s(%s, %s, %s, %s, %s)", equal(method, "readAsync") ? "read" : "write",
+                             socket, emit_c_name("vo_v_", buffer->name), offset.code, length.code, timeout);
+    } else {
+        fail("unknown %s method '%s'", binding->class_name.text, method);
+    }
+    const char *result = tcp_result(ctx, e->token, token_module(binding->class_name), call);
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    if (close) return (Value){"(void)0", VOID};
+    return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.value", result), INTEGER});
+}
+
 Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding) {
+    if (binding->list_type == LIST_NATIVE_CALLBACK) {
+        const char *method = e->token.text;
+        if (e->kind != METHOD || e->weak_access || e->type_arguments ||
+            e->left->kind != VARIABLE || binding->type != OBJECT)
+            fail("%s requires a direct call on a strong NativeCallback local", method);
+        if (e->arguments)
+            fail("%s expects no arguments", method);
+        const char *owner = emit_c_name("vo_v_", binding->name);
+        if (equal(method, "close")) {
+            ctx->this_live = 0;
+            fprintf(ctx->output, "    vo_callback_stop(%s);\n", owner);
+            return (Value){"(void)0", VOID};
+        }
+        if (equal(method, "isOpen"))
+            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_is_open(%s)", owner), BOOL});
+        if (!equal(method, "dispatchAsync"))
+            fail("unknown NativeCallback method '%s'", method);
+        if (ctx->finally_depth)
+            fail("dispatchAsync is not allowed in finally");
+        ctx->this_live = 0;
+        return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
+    }
+    if (tcp_type(binding->list_type))
+        return tcp_method(ctx, e, binding);
     if (binding->list_type == LIST_NATIVE_VIEW) {
         const char *view = emit_c_name("vo_v_", binding->name);
         if (e->kind == METHOD) {

@@ -1,0 +1,7 @@
+module reject_tcp_copy;
+import builtin.net as net;
+
+void main() {
+    net.TcpListener s_server = net.listen("::1", 0);
+    net.TcpListener s_copy = s_server;
+}

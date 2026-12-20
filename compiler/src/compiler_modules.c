@@ -7,7 +7,7 @@ static SourceUnit *units;
 static Vo4ResolvePackage package_resolver;
 static void *package_context;
 static unsigned module_scope_count;
-static char filesystem_package, native_package, console_package, process_package;
+static char filesystem_package, native_package, console_package, process_package, net_package;
 
 static Module *module_in_package(Token name, const void *package) {
     for (Module *module = modules; module; module = module->next)
@@ -58,6 +58,8 @@ Module *module_builtin(Token name) {
         package = &console_package;
     else if (equal(name.text, "process"))
         package = &process_package;
+    else if (equal(name.text, "net"))
+        package = &net_package;
     else {
         locate(name);
         fail("unknown built-in module '%s'", name.text);
@@ -70,6 +72,10 @@ Module *module_builtin(Token name) {
         module->scope_id = ++module_scope_count;
     }
     return module;
+}
+
+int is_builtin_net_module(Module *module) {
+    return module && module->package == &net_package;
 }
 
 int is_builtin_process_module(Module *module) {
@@ -218,6 +224,11 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
         if (module->package == &console_package) {
             module->loaded = 1;
             compiler_install_console(module, &console_package);
+            continue;
+        }
+        if (module->package == &net_package) {
+            module->loaded = 1;
+            compiler_install_net(module, &net_package);
             continue;
         }
         if (module->package == &process_package) {

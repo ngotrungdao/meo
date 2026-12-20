@@ -1073,6 +1073,71 @@ See [89_process_streams](../../examples/89_process_streams/app/main.vo4) for a r
 See [90_process_utf8](../../examples/90_process_utf8/app/main.vo4) for a full-duplex example with explicit UTF-8 conversion. Child output is not necessarily UTF-8; use the binary API when its encoding is unknown.
 See [80_cli_status](../../examples/80_cli_status/app/main.vo4) for stderr and exit-code handling.
 
+### Built-in TCP
+
+Desktop executables can open TCP connections using `builtin.net`. This
+example binds an ephemeral loopback port, connects a client, and sends one
+byte to the accepted stream:
+
+```vo4
+module example;
+import builtin.net as net;
+
+void main() {
+    try {
+        net.TcpListener s_server = net.listen("127.0.0.1", 0);
+        net.TcpStream s_client = net.connectAsync("127.0.0.1", s_server.localPort(), 5000);
+        net.TcpStream s_peer = s_server.acceptAsync(5000);
+        NativeBuffer s_data = new NativeBuffer(2);
+        s_data[0] = 42;
+        s_client.writeAsync(s_data, 0, 1, 5000);
+        int64 v_count = s_peer.readAsync(s_data, 1, 1, 5000);
+        if (v_count == 1) { print(s_data[1]); }
+    } catch (net.NetworkError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}
+```
+
+Use numeric IPv4 or IPv6 addresses, such as `"127.0.0.1"` or `"::1"`.
+No hostname lookup, zone IDs, TLS or protocol framing is provided.
+`listen(address, port)` binds synchronously to the specified interface;
+`"0.0.0.0"` and `"::"` bind all interfaces of their respective family.
+IPv6 listeners are IPv6-only. Ports are `int64` from 1 to 65535; only
+`listen` accepts 0 to request an OS-assigned port. `localPort()` on the
+listener returns the bound port.
+
+`TcpListener` and `TcpStream` are strong locals, initialized directly by
+`listen`, `connectAsync` or `acceptAsync` as shown. They have one owner,
+cannot be copied, and close automatically on scope exit, including on
+exceptions or cancellation. Explicit `close()` is idempotent. Closing the
+listener does not close accepted streams.
+
+`connectAsync(address, port)`, `acceptAsync()`, `readAsync(buffer, offset, length)`
+and `writeAsync(buffer, offset, length)` accept an optional final `int64`
+timeout in milliseconds. Omit it or pass `-1` to wait indefinitely. `0`
+does not wait for a future readiness notification. The deadline covers the
+whole operation, not each retry. These calls suspend the current task as
+needed and return their result directly, not a `Task`. Do not call them
+in `finally`. For concurrent work, start a separate `async` block and
+create its socket inside that block.
+
+Use a strong `NativeBuffer` local with a nonnegative byte offset and a
+positive length within its bounds. Both transfers return an `int64` count.
+A read returns available bytes, possibly fewer than requested, or zero at
+EOF. Only the returned range changes. A write snapshots the range and
+returns its full length once accepted by the local TCP stack. This is not
+confirmation of receipt. A failed or timed-out write may already have sent
+a prefix; retrying the whole message can duplicate bytes.
+
+Catch `net.NetworkError` for invalid input, timeout, resource limits and OS
+failures. `string v_operation` identifies the step (`address`, `port`,
+`range`, `timeout`, `startup`, `socket`, `bind`, `listen`, `localPort`,
+`connect`, `accept`, `watch`, `read`, `write` or `close`). `int64 v_code`
+is platform-specific. Out-of-memory remains fatal with cleanup. See the
+[runtime limits and cancellation rules](../implementation/runtime.md#public-tcp).
+
 ### Built-in filesystem
 
 The Windows x64 compiler and experimental Linux driver provide synchronous, potentially blocking text reads and writes, bounded binary file reads and writes, file creation and truncation, metadata, and directory operations. Synchronous functions with value-only signatures may also be used as callables. Desktop executables also support [asynchronous text reads](#asynchronous-text-reads).
@@ -3030,6 +3095,69 @@ void main() {
     }
 }
 ```
+
+### Retained native callbacks
+
+Desktop executables can register a named `void(int64)` Vo4 function for
+notifications from C. The native thread posts a copied integer, not a call
+into Vo4. Each `dispatchAsync()` consumes **one** notification on the owning
+task. There is no background Vo4 handler.
+
+```vo4
+extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+extern "C" void unsubscribe(NativePtr v_handle);
+
+void onValue(int64 v_value) {
+    print(v_value);
+}
+
+void main() {
+    unsafe {
+        NativeCallback s_events = new NativeCallback(subscribe, unsubscribe, onValue);
+        if (s_events.isOpen()) {
+            s_events.dispatchAsync();
+            s_events.close();
+        } else {
+            print("registration failed");
+        }
+    }
+}
+```
+
+The matching C header must declare the following signatures (names may vary):
+
+```c
+#include <stdint.h>
+void *subscribe(int (*post)(void *context, int64_t value),
+                void *context, void (*done)(void *context));
+void unsubscribe(void *handle);
+```
+
+`NativeCallback` is a strong local, not a copyable function pointer. Construct
+it in `unsafe` with the start and stop declarations and a named Vo4 handler.
+The external-only types `c_callback_int64` and `c_callback_done` describe
+the adapter and acknowledgment, not general-purpose C function pointers.
+Use a native shim for other provider signatures.
+
+- Start may post immediately. Return a non-null native handle for success.
+  A null result means failure: all calls must have returned, no pointers
+  may be retained, and neither stop nor `done` will run. The owner is closed.
+- `post(context, value)` may run on any thread. It returns `0` for queued,
+  `1` for full (four pending values), or `2` for closed. A full queue does
+  not overwrite earlier values. Acceptance does not guarantee delivery.
+- `dispatchAsync()` waits if needed, calls the handler and returns `true`
+  on normal completion. It returns `false` when closed. The handler may
+  suspend or throw; errors propagate to the dispatch caller, never to C.
+  A thrown notification is consumed. Dispatch is not allowed in `finally`.
+- `close()` is idempotent. Owner cleanup also closes delivery and discards
+  pending values. Stop receives the native handle and must request
+  unregistration without blocking the scheduler. Call `done(context)`
+  **exactly once** after all posts have returned and future calls are
+  impossible. This can happen inside stop or later on another thread.
+  Do not touch the context afterward. Shutdown waits for acknowledgment.
+
+See the [Vo4 fixture](../../tests/fixtures/callback_int64.vo4) and
+[C provider](../../tests/fixtures/callback_int64_provider.c) for a working pair.
 
 ### Native calls and build inputs
 

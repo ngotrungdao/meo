@@ -369,6 +369,8 @@ static void stage_string_array(FILE *out, const char *slot, Binding *list, int d
 
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows) {
+    if (callback_start(function))
+        fail("callback start function '%s' is only usable by NativeCallback", function->name.text);
     if (function->parameters && function->parameters->native_release_nonzero)
         fail("status release function is only usable by NativeResource");
     unsigned count = parameter_count(function);

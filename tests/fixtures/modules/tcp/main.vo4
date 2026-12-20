@@ -1,0 +1,23 @@
+module tcp;
+import builtin.net as net;
+
+void exchange(string v_address) {
+    net.TcpListener s_server = net.listen(v_address + "", 0);
+    int64 v_port = s_server.localPort();
+    net.TcpStream s_client = net.connectAsync(v_address, v_port, 5000);
+    net.TcpStream s_peer = s_server.acceptAsync();
+    NativeBuffer s_buffer = new NativeBuffer(4);
+    s_buffer[1] = 255;
+    print(s_client.writeAsync(s_buffer, 1, 1));
+    print(s_peer.readAsync(s_buffer, 2, 2, 5000));
+    print(s_buffer[2]);
+    s_client.close();
+    s_client.close();
+    print(s_peer.readAsync(s_buffer, 0, 1));
+    s_server.close();
+}
+
+void main() {
+    exchange("127.0.0.1");
+    exchange("::1");
+}

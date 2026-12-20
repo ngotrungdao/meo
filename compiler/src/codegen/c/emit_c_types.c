@@ -241,6 +241,12 @@ const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type
         return "NativeBuffer";
     if (list_type == LIST_NATIVE_RESOURCE)
         return "NativeResource";
+    if (list_type == LIST_NATIVE_CALLBACK)
+        return "NativeCallback";
+    if (list_type == LIST_TCP_LISTENER)
+        return "TcpListener";
+    if (list_type == LIST_TCP_STREAM)
+        return "TcpStream";
     if (list_type == LIST_CHILD_PROCESS)
         return "ChildProcess";
     if (list_type == LIST_UTF8_DECODER)

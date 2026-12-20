@@ -86,7 +86,8 @@ def main():
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
             headers = (["--c-header", sources[0].with_suffix(".h")]
-                       if name in ("async_operation", "async_socket", "async_file_pool", "isolate_overlap", "isolate_shutdown",
+                       if name in ("async_operation", "async_socket", "retained_callback", "callback_int64",
+                                   "async_file_pool", "isolate_overlap", "isolate_shutdown",
                                    "task_stack_growth") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
@@ -95,6 +96,11 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name == "retained_callback":
+                defines.append("-DVO4_CALLBACK_PROBE")
+                shutil.copy(FIXTURES / "retained_callback_probe.h", scratch)
+            if name in ("tcp", "tcp_async", "tcp_flow"):
+                defines.append("-DVO4_TCP_PROBE")
             if name == "async_socket":
                 defines.append("-DVO4_SOCKET_PROBE")
                 shutil.copy(ROOT / "compiler" / "runtime" / "socket_pilot.h", scratch)
@@ -144,7 +150,9 @@ def main():
                 defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
             probe = scratch / f"probe-{name}.exe"
             probes.append(probe)
-            extra = ["-lws2_32"] if name == "async_socket" and sys.platform == "win32" else []
+            extra = ["-lws2_32"] if (name == "async_socket" or "-DVO4_TCP_PROBE" in defines) and sys.platform == "win32" else []
+            if name == "callback_int64":
+                extra.append(FIXTURES / "callback_int64_provider.c")
             status, text = run_command([backend, *backend_flags, *defines, "-o", probe, "probe.c", *libraries, *extra],
                                        scratch, backend_env)
             if status:
@@ -175,6 +183,24 @@ def main():
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):
                     status, text = run_probe(failure)
+                    if name in ("retained_callback", "callback_int64"):
+                        if status == 0 and text == expected:
+                            break
+                        if status == 1 and re.search(
+                                r"^VO4 (callback allocation|operation allocation|worker pool allocation|"
+                                r"object allocation|task allocation|weak handle acquisition|isolate startup|"
+                                r"exception storage) failed$", text, re.MULTILINE):
+                            continue
+                        raise RuntimeError(f"Unexpected callback fault {failure} ({status}): {text}")
+                    if name in ("tcp", "tcp_async"):
+                        if status == 0 and text == expected:
+                            break
+                        if status == 1 and re.search(
+                                r"^VO4 (operation allocation|worker pool allocation|string allocation|"
+                                r"task allocation|object allocation|weak handle acquisition|native buffer allocation|exception storage) failed$",
+                                text, re.MULTILINE):
+                            continue
+                        raise RuntimeError(f"Unexpected TCP fault {failure} ({status}): {text}")
                     if name == "async_socket":
                         if status == 0 and text == expected:
                             break

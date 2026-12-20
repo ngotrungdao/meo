@@ -65,8 +65,60 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
     return field;
 }
 
+static Function *callback_function(Expression *argument, unsigned arity) {
+    if (argument->kind != VARIABLE || argument->type_arguments || argument->token.generic_type ||
+        find_local(argument->token.text))
+        return NULL;
+    Function *function = find_function_with_arity(argument->token, arity);
+    if (function)
+        require_visible(argument->token, function->exported);
+    return function;
+}
+
+static void emit_callback_local(EmitCContext *ctx, Statement *s) {
+    Expression *first = s->value->arguments;
+    Expression *second = first ? first->next : NULL;
+    Expression *third = second ? second->next : NULL;
+    if (!s->value->unsafe_context)
+        fail("NativeCallback construction requires an unsafe block");
+    if (s->list_constructor != LIST_NATIVE_CALLBACK || !third || third->next ||
+        first->argument_label || second->argument_label || third->argument_label)
+        fail("NativeCallback constructor expects start, stop and handler functions");
+    Function *start = callback_function(first, 3);
+    Function *stop = callback_function(second, 1);
+    Function *handler = callback_function(third, 1);
+    if (!start || !callback_start(start))
+        fail("NativeCallback requires an external start function with signature "
+             "NativePtr (c_callback_int64, NativePtr, c_callback_done)");
+    if (!stop || !stop->external || stop->external_result != VOID || stop->parameters->type != NATIVE_PTR)
+        fail("NativeCallback requires an external stop function with signature void (NativePtr)");
+    if (!handler || handler->external || handler->generic_template || handler->closure_invoke ||
+        handler->owner || handler->struct_owner || handler->type != VOID ||
+        handler->parameters->type != INTEGER || handler->parameters->named_parameter ||
+        handler->builtin_console || handler->builtin_file || handler->builtin_process)
+        fail("NativeCallback requires a named non-generic Vo4 handler with signature void (int64)");
+    start->external_called = stop->external_called = 1;
+    ctx->callbacks = 1;
+    const char *owner = emit_c_name("vo_owner_", s->token.text);
+    fprintf(ctx->output, "    VoOwner %s;\n    VoNativeCallback *%s = vo_callback_new(&%s, %s, %s, %s);\n",
+            owner, emit_c_name("vo_v_", s->token.text), owner, emit_c_function_name(start),
+            emit_c_function_name(stop), emit_c_function_name(handler));
+    bind(s->token.text, OBJECT);
+    ctx->this_live = 0;
+    locals->list_type = LIST_NATIVE_CALLBACK;
+    locals->class_name = s->class_name;
+}
+
 void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     const char *name = s->token.text;
+    if (s->list_type == LIST_NATIVE_CALLBACK) {
+        emit_callback_local(ctx, s);
+        return;
+    }
+    if (tcp_type(s->list_type)) {
+        emit_c_tcp_local(ctx, s);
+        return;
+    }
     if (s->value->kind == LAMBDA && s->value->lambda->task_body) {
         Class *type = reference_class(s->class_name, s->list_type);
         emit_c_launch_task(ctx, s->value, type, emit_c_name("vo_v_", name));

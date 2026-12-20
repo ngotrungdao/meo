@@ -1,0 +1,3 @@
+extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context);
+
+void main() {}

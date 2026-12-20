@@ -14,5 +14,6 @@ void compiler_install_filesystem(Module *module, const void *package);
 void compiler_install_native(Module *module, const void *package);
 void compiler_install_console(Module *module, const void *package);
 void compiler_install_process(Module *module, const void *package);
+void compiler_install_net(Module *module, const void *package);
 
 #endif

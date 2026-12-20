@@ -701,6 +701,51 @@ It also exercises a child isolate, partial EOF, a full send window with a
 deadline and shutdown with a parked read. This is not a public networking
 API or a test of asynchronous connection setup.
 
+#### Step 6.4.1 public TCP
+
+The `tcp`, `tcp_async` and `tcp_flow` fixtures passed on Windows and WSL
+Linux. They cover IPv4 and IPv6 loopback, ephemeral ports, short reads,
+EOF, refusal, invalid input, deadlines, explicit and automatic close,
+cancellation of a parked accept and an 8 MiB write with a concurrent reader.
+The Windows driver also linked and ran `tcp_async` outside the probe.
+
+Optimized Windows-emitted C passed 30 runs per fixture per configuration
+under Linux TSan, Linux ASan/UBSan and Apple Silicon ASan/UBSan.
+The `tcp` and `tcp_async` allocation sweeps exercised 21 and 39 failures
+on Windows and Linux, and 24 and 39 on macOS in the recorded runs. Counts
+can vary with readiness timing. The probes checked heap and socket
+accounting. macOS ASan leak detection was disabled. These checks use
+loopback, not remote networks.
+
+#### Step 6.5 retained callback pilot
+
+The [retained callback fixture](../../tests/fixtures/retained_callback.vo4)
+passed on Windows and WSL Linux. Optimized Windows, Linux TSan, Linux
+ASan/UBSan and Apple Silicon ASan/UBSan each passed 100 runs, 26 injected
+allocation failures and a clean run at allocation 27. The sanitizer runs
+used Windows-emitted C. macOS ASan leak detection was disabled.
+
+The native provider checks early copied messages, FIFO saturation, failed
+registration, synchronous acknowledgment and dispatch to a parked child
+isolate. Separate foreign threads hold adapter frames open across task
+cancellation and shutdown. Both calls must report closed before the provider
+acknowledges and the runtime frees their registrations. This does not test
+arbitrary third-party providers or synchronous invocation of Vo4 from C.
+
+#### Step 6.5.1 public retained callbacks
+
+On Windows x64, the [public fixture](../../tests/fixtures/callback_int64.vo4)
+and [C provider](../../tests/fixtures/callback_int64_provider.c) passed runtime
+validation, 24 injected allocation failures and a clean run at allocation 25.
+The fixture checks failed registration, queue saturation, signed limits,
+foreign-thread wakeup, cancellation, handler suspension, exceptions caught
+inside and outside the owner scope, repeated close and rejected posts during
+stop. The provider acknowledges inline. The separate internal pilot covers
+delayed acknowledgment. Linux and macOS verification of the public binding
+remains open.
+
+Run both with `python tests/harness/run.py --test-case callback_int64 retained_callback`.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

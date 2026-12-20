@@ -1,0 +1,3 @@
+void main() {
+    NativeCallback w_events;
+}

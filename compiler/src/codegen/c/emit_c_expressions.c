@@ -344,6 +344,10 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                             emit_c_format("(*%s)", emit_c_name("vo_v_", text)) : emit_c_name("vo_v_", text));
     }
     case CALL: {
+        if (is_builtin_net_module(e->token.qualified) &&
+            (equal(text, "listen") || equal(text, "connectAsync")))
+            fail("%s requires a strong %s local initializer", text,
+                 equal(text, "listen") ? "TcpListener" : "TcpStream");
         Binding *callee_binding = e->left && e->left->kind == VARIABLE ?
                                   find_local(e->left->token.text) : NULL;
         StructType *callee_type = struct_for_type(callee_binding ? callee_binding->type :

@@ -1,0 +1,39 @@
+module tcp_flow;
+import builtin.net { TcpListener, TcpStream, listen, connectAsync };
+
+void main() {
+    {
+        Task<void> s_waiting = async {
+            TcpListener s_idle = listen("::1", 0);
+            try {
+                TcpStream s_never = s_idle.acceptAsync();
+                print("unexpected accept");
+            } finally {
+                print("cancelled");
+            }
+        };
+        yield();
+    }
+    yield();
+    TcpListener s_server = listen("::1", 0);
+    int64 v_port = s_server.localPort();
+    Task<int64> s_send = async {
+        TcpStream s_client = connectAsync("::1", v_port, 5000);
+        NativeBuffer s_body = new NativeBuffer(8388608);
+        s_body[8388607] = 117;
+        return s_client.writeAsync(s_body, 0, 8388608, 5000);
+    };
+    TcpStream s_peer = s_server.acceptAsync(5000);
+    NativeBuffer s_chunk = new NativeBuffer(65536);
+    int64 v_total = 0;
+    int64 v_last = 0;
+    int64 v_size = s_peer.readAsync(s_chunk, 0, 65536, 5000);
+    while (v_size > 0) {
+        v_total = v_total + v_size;
+        v_last = s_chunk[v_size - 1];
+        v_size = s_peer.readAsync(s_chunk, 0, 65536, 5000);
+    }
+    print(v_total);
+    print(v_last);
+    print(await s_send);
+}

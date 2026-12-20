@@ -108,7 +108,7 @@ mapped stacks use the start of the writable region. Low space initiates
 coordinated fatal cleanup. This is a soft check after the function prologue,
 not recovery from a guard fault. Large individual frames, native calls and
 runtime code can still exhaust the stack between checks.
-Worker migration, async native I/O and C library contexts are
+Worker migration and C library contexts are
 not enabled. See [language examples](../design/concurrency.md#using-tasks).
 
 ### Pinned isolate workers
@@ -266,6 +266,57 @@ transfers and remove watches under the pool lock. Events carry operation IDs,
 so stale readiness cannot address a reused slot. Task guards cancel abandoned
 operations, including timed-out sends. Shutdown drains native slots, wakes
 and joins the reactor, then closes the pair before registry and heap checks.
+
+### Public TCP
+
+The [public TCP runtime](../../compiler/runtime/tcp_runtime.h) uses one
+lazy readiness thread per process. Unlike the fixed-pair IOCP probe, it
+does not lend the OS a buffer between task turns. Windows uses
+`WSAEventSelect` and one wait set (63 simultaneous watches plus shutdown;
+exhaustion raises `NetworkError` with `watch` and `WSAENOBUFS`). This
+limits concurrent waits, not open sockets. Linux uses one-shot epoll,
+macOS uses kqueue with `EV_DISPATCH`. The Windows driver links `ws2_32`;
+include `-lws2_32` when compiling emitted C manually with MinGW.
+
+The reactor publishes only non-reused operation IDs. The owning isolate
+performs nonblocking socket calls, checks connection completion and retries
+short sends against the original monotonic deadline. Each parked task
+owns a watch guard. Cancellation, timeout and normal completion remove the
+watch before socket cleanup. An already dequeued ID cannot notify a later
+operation. Shutdown signals and joins the reactor before tearing down the
+operation registry. Runtime validation checks the live socket count.
+
+Outgoing snapshots and read staging are charged to the owning heap and
+released on all exits. Reads stage at most 64 KiB per call, recheck the
+strong local buffer's resize epoch and bounds, then copy without suspending.
+See [public TCP syntax](../design/syntax.md#built-in-tcp).
+
+### Retained callback pilot
+
+The [shared adapter](../../compiler/runtime/retained_callback_runtime.h)
+backs both the internal byte probe and [public int64 callbacks](../design/syntax.md#retained-native-callbacks).
+The provider receives a C function pointer, opaque registration pointer
+and completion function. Posting takes the pool lock and copies one value
+into a four-entry FIFO. The 256-byte payload and invalid-buffer checks
+are probe-only. Posting never allocates, waits for space or runs Vo4.
+Acceptance means queued, not guaranteed delivery. Only the owning Vo4
+object stores the handler. Dispatch removes a value and releases the lock
+before invoking the handler, so suspension and exception cleanup stay
+on the owning task.
+
+One task consumes the queue on its pinned isolate. The consumer rechecks
+the queue under the publication lock before parking. Only a non-reused
+operation ID crosses into the wakeup path. The task's cleanup guard closes
+delivery, drops queued messages, retires any wait and requests native stop
+outside the lock. The provider must keep its own state alive independently
+of the task. Stop may acknowledge inline if already quiescent or arrange
+later acknowledgment without waiting for the scheduler.
+
+Registration storage uses the process-lifetime I/O heap. Only the provider's
+final acknowledgment releases a successfully registered queue. Shutdown
+drains outstanding acknowledgments before destroying scheduler synchronization,
+warning once after `VO4_SHUTDOWN_WARNING_MS` rather than freeing live state.
+A provider that never acknowledges can prevent shutdown.
 
 ### Reentrant cleanup during weak invalidation
 

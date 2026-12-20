@@ -14,7 +14,9 @@
 #include "task_runtime.h"
 #include "isolate_runtime.h"
 #include "async_operation_runtime.h"
+#include "retained_callback_runtime.h"
 #include "async_file_runtime.h"
+#include "tcp_runtime.h"
 #include "channel_runtime.h"
 #include <string.h>
 
@@ -2258,6 +2260,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     ctx->temporary_id = 0;
     ctx->callable_wrappers = NULL;
     ctx->async_files = 0;
+    ctx->tcp = 0;
+    ctx->callbacks = 0;
     ctx->interface_implementations = NULL;
     ctx->interface_casts = NULL;
     bodies = open_function_output();
@@ -2379,9 +2383,16 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         tasks = isolates = 1;
         fputs("#define VO4_CHANNELS 1\n", destination);
     }
-    if (ctx->async_files) {
+    if (ctx->async_files || ctx->tcp || ctx->callbacks) {
         tasks = isolates = 1;
-        fputs("#define VO4_ASYNC_OPERATIONS 1\n#define VO4_ASYNC_FILES 1\n", destination);
+        fputs("#define VO4_ASYNC_OPERATIONS 1\n", destination);
+        if (ctx->callbacks)
+            fputs("#define VO4_RETAINED_CALLBACKS 1\n", destination);
+        if (ctx->async_files)
+            fputs("#define VO4_ASYNC_FILES 1\n", destination);
+        if (ctx->tcp)
+            fputs("#define VO4_TCP 1\n#ifdef _WIN32\n#include <winsock2.h>\n#include <ws2tcpip.h>\n"
+                  "#elif defined(__linux__) && !defined(_GNU_SOURCE)\n#define _GNU_SOURCE 1\n#endif\n", destination);
     }
     if (isolates)
         fputs("#define VO4_ISOLATES 1\n", destination);
@@ -2439,6 +2450,9 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (isolates) {
         fputs(vo4_isolate_runtime, ctx->output);
         fputs(vo4_async_operation_runtime, ctx->output);
+        fputs(vo4_retained_callback_runtime, ctx->output);
+        if (ctx->tcp)
+            fputs(vo4_tcp_runtime, ctx->output);
         if (ctx->async_files)
             fputs(vo4_async_file_runtime, ctx->output);
         fputs(vo4_isolate_scheduler, ctx->output);

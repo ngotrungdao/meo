@@ -205,6 +205,16 @@ Type hint(Expression *e) {
                    receiver->native_resource_release->parameters &&
                    receiver->native_resource_release->parameters->native_release_nonzero ? NULL_INTEGER : VOID;
         }
+        if (receiver->list_type == LIST_NATIVE_CALLBACK) {
+            if (equal(e->token.text, "close")) return VOID;
+            return equal(e->token.text, "dispatchAsync") || equal(e->token.text, "isOpen") ? BOOL : INVALID;
+        }
+        if (tcp_type(receiver->list_type)) {
+            if (equal(e->token.text, "close")) return VOID;
+            if (receiver->list_type == LIST_TCP_LISTENER)
+                return equal(e->token.text, "localPort") ? INTEGER : INVALID;
+            return equal(e->token.text, "readAsync") || equal(e->token.text, "writeAsync") ? INTEGER : INVALID;
+        }
         if (receiver->list_type == LIST_CHILD_PROCESS) {
             if (equal(e->token.text, "closeStdin")) return BOOL;
             if (equal(e->token.text, "exitCode")) return NULL_INTEGER;

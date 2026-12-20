@@ -11,7 +11,8 @@ static int reserved_name(const char *name) {
         equal(name, "break") || equal(name, "continue") ||
         equal(name, "class") || equal(name, "new") || equal(name, "List") || equal(name, "NativeBuffer") ||
         equal(name, "NativeResource") || equal(name, "NativeView") || equal(name, "nativeresource") ||
-        equal(name, "nativebuffer") ||
+        equal(name, "nativebuffer") || equal(name, "NativeCallback") ||
+        equal(name, "c_callback_int64") || equal(name, "c_callback_done") ||
         equal(name, "c_int") || equal(name, "c_size_t") ||
         equal(name, "c_long") || equal(name, "c_unsigned_long") ||
         equal(name, "c_ptrdiff_t") || equal(name, "c_intptr_t") || equal(name, "c_uintptr_t") ||

@@ -78,6 +78,8 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
             fail("NativeBuffer is currently supported only as a strong local");
         if (binding->list_type == LIST_NATIVE_RESOURCE && !binding->native_resource_contract.text)
             fail("NativeResource is currently supported only as a strong local");
+        if (tcp_type(binding->list_type) || binding->list_type == LIST_NATIVE_CALLBACK)
+            fail("%s is currently supported only as a strong local", binding->class_name.text);
         if (binding->list_type == LIST_CHILD_PROCESS)
             fail("ChildProcess is currently supported only as a strong local");
         if (binding->list_type == LIST_UTF8_DECODER)
@@ -139,6 +141,8 @@ static void parse_object_local(Parser *p, Statement *node) {
         fail("NativeBuffer is currently supported only as a strong local");
     if (node->list_type == LIST_NATIVE_RESOURCE && !parser_has_prefix(name, 's'))
         fail("NativeResource is currently supported only as a strong local");
+    if ((tcp_type(node->list_type) || node->list_type == LIST_NATIVE_CALLBACK) && !parser_has_prefix(name, 's'))
+        fail("%s is currently supported only as a strong local", node->class_name.text);
     if (node->list_type == LIST_CHILD_PROCESS && !parser_has_prefix(name, 's'))
         fail("ChildProcess is currently supported only as a strong local");
     if (node->list_type == LIST_UTF8_DECODER && !parser_has_prefix(name, 's'))
@@ -167,6 +171,10 @@ static void parse_object_local(Parser *p, Statement *node) {
     if (!parser_has_prefix(name, 's'))
         fail("object local '%s' requires s_ or w_", name);
     require(p, "=");
+    if (tcp_type(node->list_type)) {
+        node->value = parse_expression(p, 1, 0);
+        return;
+    }
     if (task) {
         if (!equal(p->token.text, isolate ? "isolate" : "async"))
             fail(isolate ? "strong Isolate<T> requires an isolate initializer" :

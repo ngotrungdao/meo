@@ -4,7 +4,8 @@
 native C interoperability. Filesystem and process argument support also have
 experimental Linux backends, as do child streams. Linux x86-64 supports native
 header and native provider validation and executable linking. Desktop
-executables support [bounded asynchronous UTF-8 reads](syntax.md#asynchronous-text-reads).
+executables support [bounded asynchronous UTF-8 reads](syntax.md#asynchronous-text-reads)
+and [TCP clients and servers](syntax.md#built-in-tcp).
 
 ## Design and syntax
 
@@ -478,18 +479,26 @@ exactly once. The native API must provide a contract that makes unregistration
 and callback quiescence possible. Never free callback state while native code
 can still call it, and do not assume C prevents calls after unregistration.
 
-Define separate synchronous and retained-callback contracts before implementing
+Keep separate synchronous and retained-callback contracts when extending
 either. Synchronous callbacks must specify reentrancy and the enclosing
 context; retained callbacks must specify foreign threads, dispatch to the
 owning context or isolate, shutdown, and a non-deadlocking unregistration
 protocol. No Vo4 exception or runtime unwind may cross C frames: adapters need
 an explicit error result/reporting contract appropriate to the C signature.
 Arbitrary C code can violate these contracts, so callback use requires an
-unsafe boundary. Callback syntax, thread attachment, error mapping, and APIs
-without a user-data pointer remain open design decisions.
+unsafe boundary. General callback signatures, thread attachment, error
+mapping and APIs without a user-data pointer remain open design decisions.
 
-**Proposed first callback milestone, not implemented:** begin with synchronous
-callbacks for native APIs that promise to invoke the callback only on the
+**Retained callbacks:** the [public binding](syntax.md#retained-native-callbacks)
+accepts `int64` notifications. The [runtime adapter](../implementation/runtime.md#retained-callback-pilot)
+copies the value or reports rejection; it never calls Vo4 on the producer's thread.
+Registration failure must leave no retained pointer or in-flight call.
+Successful registration requires a nonblocking stop request and exactly one
+acknowledgment after all admitted calls return and further calls are impossible.
+Providers unable to guarantee this lifetime are outside the pilot contract.
+
+**Proposed synchronous callback milestone, not implemented:** consider native
+APIs that promise to invoke the callback only on the
 calling thread, before the enclosing native call returns, and never retain the
 function pointer or its user-data pointer. The adapter and state are borrowed
 for that call; their Vo4 owner must remain alive through all invocations. A
