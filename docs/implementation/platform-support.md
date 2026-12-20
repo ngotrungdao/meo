@@ -1015,6 +1015,39 @@ with ASan/UBSan. The allocation probe also exercised all 13 allocation
 failure points on both hosts and Windows x64. The macOS harness adjustment
 and sanitizer caveats from 7.3.8 apply.
 
+#### Step 7.4.1 resource ownership
+
+The [owner and field fixture](../../tests/fixtures/native_owner_returns_tests.py)
+checks native handle identities and release counts independently of the
+allocation probe. A throwing finalizer interrupts a replacement result.
+A separate allocation failure interrupts a local-to-field move before the
+source is detached. Both paths check the previous field and a view of its
+handle. The second path also checks that the source remains open.
+
+Windows x64, macOS arm64 and WSL Linux x86-64 passed the owner fixture,
+including 83 injected allocation failures and six compile-time rejections.
+A Windows negative control freed the backing allocation directly and
+the handle check reported one acquisition and zero releases. macOS and
+WSL repeated the fixture with ASan/UBSan, with LeakSanitizer enabled on
+Linux. Both hosts passed 413 rejection checks, 79 selected runtime cases
+and the coroutine state, blocked release and interleaving probes. The
+macOS runtime harness adjustment from 7.3.8 applies.
+
+The native alias and transfer library probes distinguish an allocation
+failure before the export body runs from a fatal error inside it. Failing
+to allocate call storage must leave the result untouched, make no native
+calls and allow the next export to succeed. The fatal cases must preserve
+the result and poison the context. Both paths check release counts and
+the runtime allocation balance after context destruction.
+
+The original resource and transfer runs on macOS and WSL reached two
+library probes that assumed every failed allocation poisoned the context.
+The corrected probes passed separately on both hosts and Windows,
+including the simulated wide result checks. The combined transfer,
+owned-output and factory cases also passed with pooled and allocated
+handles. WSL additionally ran the immediate-free and combined library
+sanitizer checks.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

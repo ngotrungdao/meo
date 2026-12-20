@@ -147,7 +147,7 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
             fprintf(ctx->output, "        if (%s && (const void *)%s == %s->handle) %s = 1;\n",
                     borrow->temporary, borrow->temporary, resource_code(local), alias);
         }
-        fprintf(ctx->output, "        if (%s) %s = 1; else %s->handle = (void *)%s;\n"
+        fprintf(ctx->output, "        if (%s) %s = 1; else vo_native_resource_acquire(%s, (void *)%s);\n"
                              "    }\n",
                 alias, error, resource_code(borrow->local), borrow->temporary);
     }
@@ -789,7 +789,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                             resources[item] != resources[earlier]) {
                             const char *owner = resource_code(resources[item]);
                             const char *first = resource_code(resources[earlier]);
-                            fprintf(ctx->output, "        if (%s != %s && %s->handle && %s->handle == %s->handle) %s->handle = NULL;\n",
+                            fprintf(ctx->output, "        if (%s != %s && %s->handle && %s->handle == %s->handle) vo_native_resource_consumed(%s);\n",
                                     owner, first, owner, owner, first, owner);
                         }
                 fputs("        fputs(\"VO4 native transfer aliases another resource\\n\", stderr); vo_cleanup_and_exit();\n    }\n", ctx->output);

@@ -149,6 +149,18 @@ struct Record *owned_triple_factory(struct Record **a, struct Record **b, struct
     owned_three(a, b, c, old, mode == 0 || mode == 3 ? 1 : 3);
     return mode == 1 ? *b : mode == 2 ? old : mode == 3 ? *a : acquire();
 }
+/* The first allocation is export call storage, before the fatal boundary
+   and before any native entry. Its failure must leave the context usable. */
+static int expected_failure(VoLibraryContext *context, int failure, int status, int64_t result) {
+    int64_t value = 99;
+    if (result != 12345678) return 0;
+    if (failure == 1)
+        return attempts == 1 && !opens && !calls && status == VO4_LIBRARY_FAILED &&
+               vo4_p5_alias_value(context, &value) == VO4_LIBRARY_OK && value == 7;
+    return status == VO4_LIBRARY_FATAL &&
+           vo4_p5_alias_value(context, &value) == VO4_LIBRARY_FAILED && value == 99;
+}
+
 int main(int argc, char **argv) {
     if (argc > 2 || (argc == 2 && strcmp(argv[1], "pointer"))) return 20;
     /* Each fatal call leaves a persistent, poisoned context, not a process
@@ -170,8 +182,7 @@ int main(int argc, char **argv) {
                 if (mode || result != 42 ||
                     vo4_p5_alias_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 3;
             } else {
-                if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                    vo4_p5_alias_value(context, &value) != VO4_LIBRARY_FAILED || value != 99) return 4;
+                if (!expected_failure(context, failure, status, result)) return 4;
             }
             if (reached && (opens != (mode == 1 ? 3 : 2) || calls != 1)) return 5;
             if (vo4_p5_alias_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 6;
@@ -183,7 +194,7 @@ int main(int argc, char **argv) {
         int completed = 0;
         for (int failure = 0; failure < 64; ++failure) {
             VoLibraryContext *context = NULL;
-            int64_t result = 12345678, value = 99;
+            int64_t result = 12345678;
             fail_at = 0;
             if (vo4_p5_alias_context_create(&context) != VO4_LIBRARY_OK) return 8;
             attempts = opens = releases = calls = ledger_count = 0;
@@ -193,8 +204,7 @@ int main(int argc, char **argv) {
             /* The simulated result guard must fail only after native entry,
                and every acquired handle must be freed exactly once. */
             if (opens != releases || native_any() || !ledger_exact(opens)) return 9;
-            if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                vo4_p5_alias_value(context, &value) != VO4_LIBRARY_FAILED || value != 99) return 10;
+            if (!expected_failure(context, failure, status, result)) return 10;
             int reached = calls && (failure == 0 || attempts < failure);
             if (reached && (calls != 1 || opens != mode + 1)) return 11;
             if (vo4_p5_alias_context_destroy(context) != VO4_LIBRARY_OK || runtime_live) return 12;
@@ -206,15 +216,14 @@ int main(int argc, char **argv) {
         int completed = 0;
         for (int failure = 0; failure < 64; ++failure) {
             VoLibraryContext *context = NULL;
-            int64_t result = 12345678, value = 99;
+            int64_t result = 12345678;
             fail_at = 0;
             if (vo4_p5_alias_context_create(&context) != VO4_LIBRARY_OK) return 14;
             attempts = opens = releases = calls = ledger_count = stage_allocations = stage_frees = 0;
             fail_at = failure;
             int status = vo4_p5_alias_pointer_exercise(context, &result);
             fail_at = 0;
-            if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                vo4_p5_alias_value(context, &value) != VO4_LIBRARY_FAILED || value != 99) return 15;
+            if (!expected_failure(context, failure, status, result)) return 15;
             if (opens != releases || opens > 1 || native_any() || !ledger_exact(opens) ||
                 staged || stage_allocations != stage_frees) return 16;
             int reached = calls && (failure == 0 || attempts < failure);
@@ -250,8 +259,7 @@ int main(int argc, char **argv) {
                 if (mode != 7 || result != 12345678 ||
                     vo4_p5_alias_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 24;
             } else {
-                if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                    vo4_p5_alias_value(context, &value) != VO4_LIBRARY_FAILED || value != 99) return 25;
+                if (!expected_failure(context, failure, status, result)) return 25;
             }
             if (reached && (calls != 1 || opens !=
                            (mode == 1 ? 1 : mode == 3 || mode == 4 || mode == 6 || mode == 8 ? 2 : 3))) return 26;
@@ -281,8 +289,7 @@ int main(int argc, char **argv) {
             if (status == VO4_LIBRARY_OK) {
                 if ((mode != 3 && mode != 8) || result != (mode == 3 ? -9 : 42) ||
                     vo4_p5_alias_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 31;
-            } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                       vo4_p5_alias_value(context, &value) != VO4_LIBRARY_FAILED || value != 99) {
+            } else if (!expected_failure(context, failure, status, result)) {
                 return 32;
             }
             if (reached && (calls != 1 || !ledger_exact(triple_opens[mode]) ||

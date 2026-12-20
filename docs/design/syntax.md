@@ -2713,8 +2713,33 @@ Malformed input, including overlong sequences, surrogates and out-of-range scala
 
 `s_buffer.writeUtf8(v_text, v_sourceByteOffset, v_bufferOffset)` copies as many UTF-8 bytes from the string as fit and returns the byte count. Both offsets may equal their respective lengths, yielding zero progress; out-of-range offsets throw `NativeStringError` with reason `range` and offset `-1`, without modifying the buffer. Offsets and counts are bytes, not characters: a copy may split a multibyte scalar, so preserve the byte order when sending successive chunks.
 
-`NativeResource` is a strong local that uniquely owns one native handle
-(stored internally as an opaque pointer):
+### Native resource ownership
+
+A `NativeResource` owner is a strong local, a supported owning instance
+field or a temporary root used during a move or return. Each open owner
+holds one unique native handle and its matching release contract.
+A closed owner holds no handle. An uninitialized resource field is closed
+even before its wrapper is allocated.
+
+| Operation | Ownership and failure behavior |
+| --- | --- |
+| Acquire | Prepare a tracked owner before calling C. Register each distinct eligible result before fallible validation. A null result leaves the owner closed. |
+| Borrow | Check the handle after evaluating arguments. The owner retains responsibility for release. |
+| Move within Vo4 | Prepare a closed replacement before detaching the source. Move the wrapper with its release contract and view identity. The source becomes closed. |
+| Replace a field | Stage the incoming owner first. Publish the new child before destroying the old child. A failure before publication leaves the old field installed. |
+| Return | Keep the result rooted across finalizers. If a finalizer throws, release the pending handle before forwarding the exception. |
+| Transfer to C | Only a matching native transfer predicate consumes the handle. Consumption closes the owner and invalidates its views without invoking its release function. |
+| Close or destroy | Invalidate the handle and its views before calling the release function once. Closing a closed owner does nothing. |
+
+A move that fails while allocating the closed replacement leaves the source
+intact. These guarantees apply to each ownership transition. They do not
+undo side effects of evaluating arguments, native calls, or finalizers.
+A moved-from owner and an explicitly closed owner have the same runtime
+state. A matching owned output can reopen either without reviving old views.
+
+#### Local resource construction
+
+A strong local can own an opaque pointer returned by a native factory.
 
 ```vo4
 extern "C" NativePtr native_open(cstring v_name);
@@ -2779,8 +2804,8 @@ It requires an open strong resource local; moving a closed local fails fatally
 with normal cleanup. The new owner retains the original resource object,
 release binding, native pointee and constness; existing views remain valid.
 The source becomes closed and can be reopened through a matching owned-output
-binding. Allocating the replacement closed source can fail before the move;
-fatal cleanup still releases the original.
+binding. If allocating the replacement fails, the original owner remains open.
+Normal unwinding releases it if the exception leaves its scope.
 
 Internal top-level functions can declare a typed release contract, and
 instance class fields can use the same contract:

@@ -25,8 +25,38 @@ void alias_outputs(uint8_t **, uint8_t **);
 """
 PROVIDER = """#include "api.h"
 #include <stdlib.h>
-uint8_t *acquire(void) { return calloc(1, 1); }
-void release(uint8_t *p) { free(p); }
+/* Check the provider's handle identities independently of the heap ledger. */
+static uint8_t *handles[64];
+static unsigned acquired, released;
+static void verify_handles(void) {
+    if (acquired != released) {
+        fprintf(stderr, "native handles: %u acquired, %u released\\n", acquired, released);
+        probe_exit(97);
+    }
+}
+uint8_t *acquire(void) {
+    if (!acquired && atexit(verify_handles)) abort();
+    uint8_t *p = calloc(1, 1);
+    if (!p) return NULL;
+    for (unsigned i = 0; i < 64; ++i) {
+        if (handles[i]) continue;
+        handles[i] = p;
+        ++acquired;
+        return p;
+    }
+    abort();
+}
+void release(uint8_t *p) {
+    if (!p) abort();
+    for (unsigned i = 0; i < 64; ++i) {
+        if (handles[i] != p) continue;
+        handles[i] = NULL;
+        ++released;
+        free(p);
+        return;
+    }
+    abort();
+}
 int read_byte(const uint8_t *p) { return *p; }
 void refill(uint8_t **p) { *p = acquire(); }
 _Bool consume(uint8_t *p, _Bool yes) { if (yes) release(p); return yes; }
@@ -63,6 +93,11 @@ NativeResource<release> make() { unsafe {
     s_v[0] = 42;
     try { return transfer s_r; }
     finally { print(s_r.isOpen()); print(s_v[0]); }
+} }
+NativeResource<release> interrupted() { unsafe {
+    NativeResource s_new = new NativeResource(acquire(), release);
+    try { return transfer s_new; }
+    finally { throw Problem(9); }
 } }
 NativeResource<release> chain() { return transfer make(); }
 int64 badArg() { throw Problem(8); }
@@ -135,6 +170,24 @@ void main() { unsafe {
     print(s_other.isOpen());
     NativeResource s_failed = new NativeResource(transfer failedArg());
     print(s_failed.isOpen());
+    // A failed result must leave the old field and its existing view intact.
+    NativeView s_old = new NativeView(s_failed, 0, 1);
+    s_holder.e_r = transfer s_failed;
+    try { s_holder.e_r = transfer interrupted(); }
+    catch (Problem v_error) { print(v_error.v_code); }
+    print(read_byte(s_holder.e_r));
+    print(s_old[0]);
+    // Failure to allocate the replacement wrapper must leave both owners intact.
+    NativeResource s_next = new NativeResource(acquire(), release);
+    try { s_holder.e_r = transfer s_next; }
+    catch (OutOfMemoryException v_oom) {
+        print(s_next.isOpen());
+        print(s_old[0]);
+        print(read_byte(s_holder.e_r));
+        return;
+    }
+    print(s_next.isOpen());
+    print(read_byte(s_holder.e_r));
 } }
 '''
 
@@ -169,13 +222,17 @@ def main():
             checked([cc, *flags, "-I", root, HERE / "allocation_probe.c", "-o", probe])
         expected = ("false\n42\n42\nfalse\n42\n42\ntrue\nfalse\n0\nfalse\ntrue\nfalse\n0\n"
                     "false\n42\ntrue\nfalse\n42\n42\n42\nfalse\n0\n0\nfalse\n0\nfalse\n42\ntrue\n0\n5\n7\ntrue\n"
-                    "8\nfalse\n42\ntrue")
+                    "8\nfalse\n42\ntrue\n9\n42\n42\nfalse\n0")
         if checked([probe]) != expected:
             raise RuntimeError("incorrect resource return result")
-        for failure in range(1, 100):
+        recovered = 0
+        for failure in range(1, 150):
             status, text = run_command([probe, failure], root)
             if status == 0 and text == expected:
                 break
+            if status == 0 and text == expected.rsplit("\n", 2)[0] + "\ntrue\n42\n42":
+                recovered += 1
+                continue
             if status != 1 or not re.search(
                     r"VO4 (object allocation|weak reference|weak handle acquisition|"
                     r"exception storage|native resource is closed|native view invalid)", text):
@@ -184,6 +241,8 @@ def main():
                 raise RuntimeError(f"cleanup failure {failure}:\n{text}")
         else:
             raise RuntimeError("allocation sweep did not finish")
+        if recovered != 1:
+            raise RuntimeError(f"expected one failed replacement with preserved owners, got {recovered}")
         rejections = [
             ('''NativeResource<release> f() { unsafe {
                 NativeResource s_r = new NativeResource(acquire(), release); return s_r;

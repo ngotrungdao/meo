@@ -7,28 +7,62 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-Function *emit_c_resource_contract(EmitCContext *ctx, Token name) {
+/* Named contracts describe fields and returns. Local construction also
+   accepts a factory-specific pointer signature or an initially closed owner. */
+typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
+
+static Function *resource_release(EmitCContext *ctx, Token name, ResourceContractKind kind,
+                                  Function *factory) {
     Function *release = find_function(name);
     if (!release || !release->external || !release->parameters ||
         release->parameters->next || release->external_owned_result ||
         release->external_borrowed_result ||
         (release->external_result != VOID &&
          !(release->external_result == C_INT && release->parameters->native_release_nonzero)))
-        fail("NativeResource contract requires an external release function");
+        fail(kind == RESOURCE_NAMED ? "NativeResource contract requires an external release function" :
+                                      "NativeResource release function must have a matching pointer signature");
+
     Binding *parameter = release->parameters;
-    if ((parameter->native_pointer != 1 && parameter->native_pointer != 2) ||
-        parameter->native_erased_pointer || parameter->native_owned_out ||
-        parameter->native_struct_array || parameter->native_nullable)
+    int status = parameter->native_release_nonzero;
+    int raw = parameter->type == NATIVE_PTR && !parameter->native_pointer;
+    int typed = (parameter->native_pointer == 1 || parameter->native_pointer == 2) &&
+                !parameter->native_erased_pointer && !parameter->native_owned_out &&
+                !parameter->native_struct_array;
+    if (kind == RESOURCE_FACTORY) {
+        if (factory->external_owned_result) {
+            if (!typed || parameter->type != factory->external_result ||
+                parameter->native_pointer != (factory->external_owned_result == 2 ? 1 : 2))
+                fail("NativeResource release function must have a matching pointer signature");
+        } else if (!raw) {
+            fail("NativeResource release function must have signature void (NativePtr)");
+        }
+    } else if (kind == RESOURCE_NAMED && (!typed || parameter->native_nullable)) {
         fail("NativeResource contract requires an exact typed release pointer");
+    } else if (kind == RESOURCE_CLOSED && !(raw && status) && (!typed || parameter->native_nullable)) {
+        fail("closed NativeResource release function must have an exact typed pointer signature");
+    }
     require_visible(name, release->exported);
     release->external_called = 1;
     emit_c_note_native(ctx, release);
-    if (!release->native_release_thunk)
+    if ((typed || status) && !release->native_release_thunk)
         release->native_release_thunk = ++ctx->temporary_id;
     return release;
 }
 
+Function *emit_c_resource_contract(EmitCContext *ctx, Token name) {
+    return resource_release(ctx, name, RESOURCE_NAMED, NULL);
+}
+
+void emit_c_bind_resource(Binding *binding, Function *release) {
+    Binding *parameter = release->parameters;
+    binding->native_resource_release = release;
+    binding->native_resource_pointee = parameter->native_pointer ? parameter->type : INVALID;
+    binding->native_resource_const = parameter->native_pointer == 1;
+}
+
 const char *emit_c_resource_callback(Function *release) {
+    if (!release->native_release_thunk)
+        return emit_c_function_name(release);
     return emit_c_format("vo_native_release_thunk_%d", release->native_release_thunk);
 }
 
@@ -58,9 +92,7 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
     if (!field->native_resource_contract.text || field->static_member)
         fail("expected an owning NativeResource field");
     Function *release = emit_c_resource_contract(ctx, field->native_resource_contract);
-    field->native_resource_release = release;
-    field->native_resource_pointee = release->parameters->type;
-    field->native_resource_const = release->parameters->native_pointer == 1;
+    emit_c_bind_resource(field, release);
     *parent = emit_c_name("vo_v_", receiver->name);
     *slot = emit_c_lowering_field_code(expression, *parent);
     return field;
@@ -226,18 +258,16 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             const char *resource = emit_c_name("vo_v_", name);
             const char *callback = emit_c_resource_callback(closer);
             int status = closer->parameters->native_release_nonzero;
-            fprintf(ctx->output, "    if (!%s || !((VoNativeResource *)%s)->handle) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+            fprintf(ctx->output, "    (void)vo_native_resource_borrow((VoNativeResource *)%s);\n"
                     "    VoOwner %s;\n"
                     "    VoNativeResource *volatile %s = vo_native_resource_new_status(&%s, %s, %s);\n"
                     "    vo_native_resource_take_field((VoObject *)%s, &%s, &%s);\n"
                     "    %s = (VoNativeResource *)%s.object;\n",
-                    slot, slot, owner, resource, owner, status ? "NULL" : callback,
+                    slot, owner, resource, owner, status ? "NULL" : callback,
                     status ? callback : "NULL", parent, slot, owner, resource, owner);
             bind(name, OBJECT);
             locals->list_type = LIST_NATIVE_RESOURCE;
-            locals->native_resource_const = field->native_resource_const;
-            locals->native_resource_pointee = field->native_resource_pointee;
-            locals->native_resource_release = closer;
+            emit_c_bind_resource(locals, closer);
             ctx->this_live = 0;
             return;
         }
@@ -249,11 +279,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             if (!function || !function->native_result_release.text)
                 fail("NativeResource transfer requires an internal resource-returning function");
             Function *closer = emit_c_resource_contract(ctx, function->native_result_release);
-            Binding *parameter = closer->parameters;
             const char *owner = emit_c_name("vo_owner_", name);
             const char *resource = emit_c_name("vo_v_", name);
             const char *callback = emit_c_resource_callback(closer);
-            int status = parameter->native_release_nonzero;
+            int status = closer->parameters->native_release_nonzero;
             fprintf(ctx->output, "    VoOwner %s;\n"
                     "    VoNativeResource *volatile %s = vo_native_resource_new_status(&%s, %s, %s);\n",
                     owner, resource, owner, status ? "NULL" : callback, status ? callback : "NULL");
@@ -261,9 +290,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n", resource, owner);
             bind(name, OBJECT);
             locals->list_type = LIST_NATIVE_RESOURCE;
-            locals->native_resource_const = parameter->native_pointer == 1;
-            locals->native_resource_pointee = parameter->type;
-            locals->native_resource_release = closer;
+            emit_c_bind_resource(locals, closer);
             ctx->this_live = 0;
             return;
         }
@@ -279,7 +306,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             emit_c_note_native(ctx, source->native_resource_release);
             const char *source_owner = emit_c_name("vo_owner_", source->name);
             const char *source_resource = emit_c_name("vo_v_", source->name);
-            fprintf(ctx->output, "    if (!%s->handle) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n",
+            fprintf(ctx->output, "    (void)vo_native_resource_borrow(%s);\n",
                     source_resource);
             fprintf(ctx->output, "    VoOwner %s;\n"
                     "    VoNativeResource *volatile %s = vo_native_resource_new_status(&%s, %s->release, %s->release_status);\n"
@@ -290,9 +317,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                     source_owner, owner, source_resource, source_owner, resource, owner);
             bind(name, OBJECT);
             locals->list_type = LIST_NATIVE_RESOURCE;
-            locals->native_resource_const = source->native_resource_const;
-            locals->native_resource_pointee = source->native_resource_pointee;
-            locals->native_resource_release = source->native_resource_release;
+            emit_c_bind_resource(locals, source->native_resource_release);
             ctx->this_live = 0;
             return;
         }
@@ -316,47 +341,14 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                 fail("external function '%s' does not accept named arguments", opener->name.text);
         if (release->kind != VARIABLE || find_local(release->token.text))
             fail("NativeResource requires an external release function");
-        Function *closer = find_function(release->token);
-        if (!closer || !closer->external ||
-            (closer->external_result != VOID &&
-             !(closer->external_result == C_INT && closer->parameters &&
-               closer->parameters->native_release_nonzero)) ||
-            closer->external_borrowed_result || closer->external_owned_result ||
-            !closer->parameters || closer->parameters->next)
-            fail("NativeResource release function must have a matching pointer signature");
-        Binding *parameter = closer->parameters;
-        int status = parameter->native_release_nonzero;
-        int typed = closed ? parameter->native_pointer != 0 : opener->external_owned_result != 0;
-        if (closed) {
-            if (status && parameter->type == NATIVE_PTR && !parameter->native_pointer) {
-                /* An initially closed erased owner can later receive no typed output. */
-            } else if (parameter->native_erased_pointer || parameter->native_owned_out ||
-                parameter->native_struct_array || parameter->native_nullable ||
-                (parameter->native_pointer != 1 && parameter->native_pointer != 2))
-                fail("closed NativeResource release function must have an exact typed pointer signature");
-            if ((typed || status) && !closer->native_release_thunk)
-                closer->native_release_thunk = ++ctx->temporary_id;
-        } else if (opener->external_owned_result) {
-            if (parameter->native_erased_pointer || parameter->native_struct_array || parameter->type != opener->external_result ||
-                parameter->native_pointer != (opener->external_owned_result == 2 ? 1 : 2))
-                fail("NativeResource release function must have a matching pointer signature");
-            if (!closer->native_release_thunk)
-                closer->native_release_thunk = ++ctx->temporary_id;
-        } else if (parameter->type != NATIVE_PTR || parameter->native_pointer) {
-            fail("NativeResource release function must have signature void (NativePtr)");
-        }
-        if (status && !closer->native_release_thunk)
-            closer->native_release_thunk = ++ctx->temporary_id;
-        require_visible(release->token, closer->exported);
+        Function *closer = resource_release(ctx, release->token,
+                                            closed ? RESOURCE_CLOSED : RESOURCE_FACTORY, opener);
         if (opener)
             opener->external_called = 1;
-        closer->external_called = 1;
-        emit_c_note_native(ctx, closer);
+        int status = closer->parameters->native_release_nonzero;
         const char *owner = emit_c_name("vo_owner_", name);
         const char *resource = emit_c_name("vo_v_", name);
-        const char *callback = (typed || status) ?
-            emit_c_format("vo_native_release_thunk_%d", closer->native_release_thunk) :
-            emit_c_function_name(closer);
+        const char *callback = emit_c_resource_callback(closer);
         fprintf(ctx->output, "    VoOwner %s;\n    VoNativeResource *volatile %s = vo_native_resource_new_status(&%s, %s, %s);\n",
                 owner, resource, owner, status ? "NULL" : callback, status ? callback : "NULL");
         if (!closed) {
@@ -370,7 +362,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             const char *output_error = emit_c_acquire_native_outputs(ctx, factory->arguments, opener, borrows, result);
             const char *result_alias = emit_c_guard_native_factory_result(ctx, factory->arguments, opener, result);
             /* No fallible work between acquiring a distinct handle and owning it. */
-            fprintf(ctx->output, "    if (!%s) %s->handle = %s;\n", result_alias, resource, result);
+            fprintf(ctx->output, "    if (!%s) vo_native_resource_acquire(%s, %s);\n", result_alias, resource, result);
             fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native factory result aliases a borrowed NativeResource handle\\n\", stderr); vo_cleanup_and_exit(); }\n", result_alias);
             if (output_error)
                 fprintf(ctx->output, "    if (%s) { fputs(\"VO4 native owned output aliases an owned handle\\n\", stderr); vo_cleanup_and_exit(); }\n", output_error);
@@ -379,10 +371,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         }
         bind(name, OBJECT);
         locals->list_type = LIST_NATIVE_RESOURCE;
-        locals->native_resource_const = closed ? parameter->native_pointer == 1 : opener->external_owned_result == 2;
-        locals->native_resource_pointee = closed ? (typed ? parameter->type : INVALID) :
-                                          opener->external_owned_result ? opener->external_result : INVALID;
-        locals->native_resource_release = closer;
+        emit_c_bind_resource(locals, closer);
         ctx->this_live = 0;
         return;
     }

@@ -509,7 +509,7 @@ coverage where supported. Callback approval is not implied by I/O approval.
 | 7.1 | Suspension semantics and analysis | Implemented |
 | 7.2 | Atomic blocks | Implemented |
 | 7.3 | Cleanup, cancellation and failure semantics | Implemented |
-| 7.4 | Resource ownership and composition | Planned |
+| 7.4 | Resource ownership and composition | In progress |
 | 7.5 | Generic type-system consistency | Planned |
 | 7.6 | Smart casts and control-flow analysis | Planned |
 | 7.7 | User-defined iteration and collection extensibility | Planned |
@@ -607,6 +607,19 @@ See the [desktop checks](implementation/platform-support.md#step-739-cleanup-con
 
 The [coordinated fatal cleanup proposal](design/functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved)
 remains open for wider containment and reporting of blocked calls.
+
+**7.4 — Resource ownership and composition.** In progress.
+
+**7.4.1 — [Unified resource ownership semantics](design/syntax.md#native-resource-ownership).**
+The compiler validates release contracts and derives owner metadata in
+[one place](../compiler/src/codegen/c/emit_c_statement_bindings.c).
+The [runtime](../compiler/runtime/embedded_runtime.h) registers acquired
+handles, invalidates views on consumption and commits staged replacements.
+The [owner tests](../tests/fixtures/native_owner_returns_tests.py) check
+handle balances and preservation of live owners on failure.
+See the [desktop checks](implementation/platform-support.md#step-741-resource-ownership).
+
+**7.4.2 — Compile-time ownership flow analysis.** Planned.
 
 ### Phase 8 — Compiler and standard library separation
 

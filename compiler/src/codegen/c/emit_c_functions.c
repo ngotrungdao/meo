@@ -428,9 +428,7 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
             if (!field->native_resource_contract.text)
                 continue;
             Function *release = emit_c_resource_contract(ctx, field->native_resource_contract);
-            field->native_resource_release = release;
-            field->native_resource_pointee = release->parameters->type;
-            field->native_resource_const = release->parameters->native_pointer == 1;
+            emit_c_bind_resource(field, release);
         }
         for (Binding *field = class_type->static_fields; field; field = field->next) {
             locate(field->class_name.text ? field->class_name : class_type->name);

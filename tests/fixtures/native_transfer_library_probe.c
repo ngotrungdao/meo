@@ -130,13 +130,25 @@ int status_mixed(struct Item *p, const struct Other *other, uint32_t *ch) {
     if (p->mode) { ++taken; ++c_releases; freed(p); return -1; }
     return 0;
 }
+/* The first allocation is export call storage, before the fatal boundary
+   and before any native entry. Its failure must leave the context usable. */
+static int expected_failure(VoLibraryContext *context, int failure, int status, int64_t result) {
+    int64_t value = 99;
+    if (result != 12345678) return 0;
+    if (failure == 1)
+        return attempts == 1 && !opens && !calls && status == VO4_LIBRARY_FAILED &&
+               vo4_p5_pilot_value(context, &value) == VO4_LIBRARY_OK && value == 7;
+    return status == VO4_LIBRARY_FATAL &&
+           vo4_p5_pilot_value(context, &value) == VO4_LIBRARY_FAILED && value == 99;
+}
+
 int main(void) {
 #ifdef SIMULATED_WIDE_TRANSFER
     for (int policy = 0; policy < 2; ++policy) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
             VoLibraryContext *context = NULL;
-            int64_t result = 12345678, value = 99;
+            int64_t result = 12345678;
             fail_at = 0;
             if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 60;
             attempts = opens = vo_releases = c_releases = calls = taken = 0;
@@ -146,8 +158,7 @@ int main(void) {
             int reached = failure == 0 || attempts < failure;
             if (native_live || opens != vo_releases + c_releases ||
                 vo_releases != opens - taken || c_releases != taken ||
-                status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_FAILED || value != 99)
+                !expected_failure(context, failure, status, result))
                 return 61;
             if (reached && (opens != 1 || calls != 1 || taken != policy)) {
                 fprintf(stderr, "wide policy=%d failure=%d attempts=%d opens=%d calls=%d taken=%d\n",
@@ -179,8 +190,7 @@ int main(void) {
                 if (status == VO4_LIBRARY_OK) {
                     if (mode >= 2 || result != 42 ||
                         vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 52;
-                } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                           vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_FAILED || value != 99)
+                } else if (!expected_failure(context, failure, status, result))
                     return 53;
                 if (reached && (opens != 1 || calls != 1 ||
                     taken != ((mode % 2 != 0) == policy) ||
@@ -212,8 +222,7 @@ int main(void) {
             if (status == VO4_LIBRARY_OK) {
                 if ((mode >= 3 && mode != 8) || result != 42 ||
                     vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 3;
-            } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                       vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_FAILED || value != 99)
+            } else if (!expected_failure(context, failure, status, result))
                 return 4;
             if (reached && (opens != 1 || calls != (mode != 4))) return 5;
             if (reached) {
@@ -254,8 +263,7 @@ int main(void) {
                 if (status == VO4_LIBRARY_OK) {
                     if (expected_fatal || result != 42 ||
                         vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_OK || value != 7) return 22;
-                } else if (status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                           vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_FAILED || value != 99)
+                } else if (!expected_failure(context, failure, status, result))
                     return 23;
                 if (reached && (opens != 1 || calls != 1)) return 24;
                 if (reached) {
@@ -274,7 +282,7 @@ int main(void) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
             VoLibraryContext *context = NULL;
-            int64_t result = 12345678, value = 99;
+            int64_t result = 12345678;
             fail_at = 0;
             if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 30;
             attempts = opens = vo_releases = c_releases = calls = taken = 0;
@@ -285,9 +293,7 @@ int main(void) {
             fail_at = 0;
             if (native_live || other_live || opens != vo_releases + c_releases ||
                 vo_releases != opens - taken || c_releases != taken ||
-                other_opens != other_releases || status != VO4_LIBRARY_FATAL ||
-                result != 12345678 ||
-                vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_FAILED || value != 99)
+                other_opens != other_releases || !expected_failure(context, failure, status, result))
                 return 31;
             int reached = failure == 0 || attempts < failure;
             if (reached && (opens != 1 || other_opens != 1 || calls != 1 || taken != mode))
@@ -301,7 +307,7 @@ int main(void) {
         int completed = 0;
         for (int failure = 0; failure < 100; ++failure) {
             VoLibraryContext *context = NULL;
-            int64_t result = 12345678, value = 99;
+            int64_t result = 12345678;
             fail_at = 0;
             if (vo4_p5_pilot_context_create(&context) != VO4_LIBRARY_OK) return 40;
             attempts = opens = vo_releases = c_releases = calls = taken = 0;
@@ -310,8 +316,7 @@ int main(void) {
             fail_at = 0;
             int reached = failure == 0 || attempts < failure;
             if (native_live || opens != vo_releases + c_releases ||
-                status != VO4_LIBRARY_FATAL || result != 12345678 ||
-                vo4_p5_pilot_value(context, &value) != VO4_LIBRARY_FAILED || value != 99)
+                !expected_failure(context, failure, status, result))
                 return 41;
             if (reached && (opens != 1 || calls != 1 || c_releases != 1 ||
                             vo_releases != 0 || taken != 1)) return 42;

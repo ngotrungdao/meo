@@ -84,7 +84,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
                 fail("NativeResource release contracts do not match");
             const char *resource = emit_c_name("vo_v_", local->name);
             const char *owner = emit_c_name("vo_owner_", local->name);
-            fprintf(ctx->output, "    if (!%s->handle) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+            fprintf(ctx->output, "    (void)vo_native_resource_borrow(%s);\n"
                     "    vo_native_resource_move_local(&%s, &vo_pending_resource_owner);\n"
                     "    %s = (VoNativeResource *)%s.object;\n",
                     resource, owner, resource, owner);
@@ -93,9 +93,9 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
             Binding *field = emit_c_resource_field(ctx, source, &parent, &slot);
             if (field->native_resource_release != release)
                 fail("NativeResource release contracts do not match");
-            fprintf(ctx->output, "    if (!%s || !((VoNativeResource *)%s)->handle) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n"
+            fprintf(ctx->output, "    (void)vo_native_resource_borrow((VoNativeResource *)%s);\n"
                     "    vo_native_resource_take_field((VoObject *)%s, &%s, &vo_pending_resource_owner);\n",
-                    slot, slot, parent, slot);
+                    slot, parent, slot);
         } else if (source->kind == CALL) {
             emit_c_resource_call(ctx, source, find_function_call(source), release,
                                  "vo_pending_resource_owner");
