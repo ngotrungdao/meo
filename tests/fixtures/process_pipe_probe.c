@@ -537,6 +537,14 @@ int main(int argc, char **argv) {
         return generated_main();
     }
     if (argc > 1 && !strcmp(argv[1], "stream")) {
+        VoOwner input_owner;
+        VoChildProcess *input = start_stream_child(&input_owner, "stream-hold");
+        fail_pipe_close = 1;
+        VoProcessResult closed = vo_child_stream_close_input(input);
+        require(closed.operation && closed.code == ERROR_INVALID_HANDLE && !input->pipes[0].parent,
+                "failed close retained the child input handle");
+        require(!vo_child_stream_close_input(input).operation, "child input close was retried");
+        vo_release_owner();
         test_stream_pressure();
         test_stream_pending_cleanup(0, 0);
         test_stream_pending_cleanup(1, 0);
@@ -722,6 +730,9 @@ int main(int argc, char **argv) {
         vo_exception_jump();
     }
     vo_exception_frames = frame.previous;
+    /* Allocation injection can interrupt setup before the synthetic jump.
+       Propagate the real failure after unwinding, before inspecting the child. */
+    if (vo_pending_exception || vo_control_unwinding()) vo_exception_forward();
     require(exception_observer &&
             WaitForSingleObject((HANDLE)exception_observer, 5000) == WAIT_OBJECT_0,
             "exception cleanup did not stop child");

@@ -29,6 +29,9 @@ static size_t total_frees;
 static unsigned attempts;
 static unsigned fail_at;
 static int fail_continuously;
+#ifdef VO4_COUNT_ATTEMPTS
+static int report_attempts;
+#endif
 
 static int fail_allocation(void) {
     ++attempts;
@@ -136,6 +139,9 @@ static void probe_free(void *pointer) {
 }
 
 static void check_cleanup(void) {
+#ifdef VO4_COUNT_ATTEMPTS
+    if (report_attempts) fprintf(stderr, "allocation attempts %u\n", attempts);
+#endif
 #ifdef VO4_CHECK_LAST_ALLOCATION
     if (fail_at && attempts != fail_at) {
         fprintf(stderr, "expected last allocation attempt %u, saw %u\n", fail_at, attempts);
@@ -430,6 +436,9 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
     if (argc > 1)
         fail_at = (unsigned)strtoul(argv[1], NULL, 10);
     fail_continuously = argc > 2 && !strcmp(argv[2], "repeat");
+#ifdef VO4_COUNT_ATTEMPTS
+    report_attempts = argc > 1 && !strcmp(argv[1], "count");
+#endif
     if (atexit(check_cleanup))
         return 99;
 #ifdef EMBEDDED_PROBE
@@ -463,7 +472,7 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
 #ifdef ASYNC_OPERATION_PROBE
     io_check_empty();
     if (!status) {
-        if (!io_drained)
+        if (!io_drained || io_released[2] != 1 || io_released[4] != 1)
             abort();
         puts("native cleanup");
     }

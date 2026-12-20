@@ -1,0 +1,74 @@
+extern "C" c_owned uint8 numbered(c_int v_tag);
+extern "C" void open_child(c_in uint8 v_parent, c_owned_out uint8 v_child, c_int v_tag);
+extern "C" c_int order();
+exception Stop {}
+NativeResource<release> make(int64 v_id) { unsafe {
+    NativeResource s_item = new NativeResource(numbered(v_id), release);
+    return transfer s_item;
+} }
+class Base {
+    NativeResource<release> e_db;
+    constructor() { this.e_db = transfer make(1); }
+}
+class Session extends Base {
+    NativeResource<release> e_stmt dependsOn e_db;
+    NativeResource<release> e_row dependsOn e_stmt;
+    NativeResource<release> e_peer dependsOn e_db;
+    constructor(bool v_fail) {
+        super();
+        unsafe {
+            open_child(this.e_db, this.e_stmt, 2);
+            open_child(this.e_stmt, this.e_row, 3);
+            if (v_fail) { throw Stop(); }
+            open_child(this.e_db, this.e_peer, 4);
+        }
+    }
+}
+class Tree {
+    NativeResource<release> e_first;
+    Session e_session;
+    NativeResource<release> e_last;
+}
+void build() { unsafe {
+    Tree s_tree = new Tree();
+    s_tree.e_first = transfer make(5);
+    s_tree.e_session = new Session(false);
+    s_tree.e_last = transfer make(6);
+    print(read_byte(s_tree.e_session?.e_peer));
+} }
+NativeResource<release> interrupted() {
+    NativeResource s_waiting = new NativeResource(transfer make(9));
+    try { return transfer s_waiting; }
+    finally { throw Stop(); }
+}
+void main() { unsafe {
+    build();
+    print(order());
+    try { Session s_bad = new Session(true); } catch (Stop v_error) { print(order()); }
+    Tree s_root = new Tree();
+    s_root.e_session = new Session(false);
+    try { s_root.e_session?.e_peer = transfer interrupted(); }
+    catch (Stop v_failed) {
+        print(order());
+        print(read_byte(s_root.e_session?.e_peer));
+    }
+    s_root.e_session?.e_peer = transfer make(7);
+    print(order());
+    s_root.e_session?.e_row.close();
+    s_root.e_session?.e_stmt.close();
+    s_root.e_session?.e_peer.close();
+    print(order());
+    s_root.e_session?.e_db = transfer make(8);
+    print(order());
+    open_child(s_root.e_session?.e_db, s_root.e_session?.e_stmt, 2);
+    open_child(s_root.e_session?.e_stmt, s_root.e_session?.e_row, 3);
+    s_root.e_session = null;
+    print(order());
+    int64 v_i = 0;
+    while (v_i < 100) {
+        s_root.e_session = new Session(false);
+        s_root.e_session = null;
+        if (order() != 4321) { print("wrong order"); }
+        v_i = v_i + 1;
+    }
+} }

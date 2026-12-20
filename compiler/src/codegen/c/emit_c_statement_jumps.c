@@ -92,6 +92,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         } else if (source->kind == FIELD) {
             const char *parent, *slot;
             Binding *field = emit_c_resource_field(ctx, source, &parent, &slot);
+            emit_c_require_transferable_field(field);
             if (field->native_resource_release != release)
                 fail("NativeResource release contracts do not match");
             fprintf(ctx->output, "    (void)vo_native_resource_borrow((VoNativeResource *)%s);\n"

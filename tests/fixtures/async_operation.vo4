@@ -1,4 +1,5 @@
 extern "C" void vo_probe_io_cases();
+extern "C" void vo_probe_io_retiring_child();
 extern "C" void vo_probe_io_backend();
 extern "C" void vo_probe_io_race();
 extern "C" void vo_probe_io_park();
@@ -30,7 +31,7 @@ void main() {
     unsafe { vo_probe_io_cases(); }
     checkScheduler();
     Isolate<void> s_clock = isolate {
-        unsafe { vo_probe_io_delay(5); }
+        unsafe { vo_probe_io_delay(5); vo_probe_io_retiring_child(); }
     };
     await s_clock;
     Isolate<void> s_backend = isolate {

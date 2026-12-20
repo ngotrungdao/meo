@@ -6,11 +6,16 @@ from pathlib import Path
 import re
 import tempfile
 
-from test_support import build_windows_executable, run_command
+from test_support import allocation_sites, build_windows_executable, run_command
 
 HERE = Path(__file__).resolve().parent
 HEADER = """#include <stdint.h>
+void accounting_control(int);
 uint8_t *acquire(void);
+uint8_t *numbered(int);
+void open_child(const uint8_t *, uint8_t **, int);
+_Bool take_and_open(uint8_t *, uint8_t **);
+int order(void);
 void fail_after(int);
 void before_move(void);
 void after_move(void);
@@ -38,15 +43,23 @@ void after_move(void) {
     if (attempts != move_attempts || released != move_releases + 1) abort();
 }
 static void verify_handles(void) {
-    if (acquired != released) {
+    unsigned live = 0;
+    for (unsigned i = 0; i < 64; ++i) live += handles[i] != NULL;
+    if (live || acquired != released) {
         fprintf(stderr, "native handles: %u acquired, %u released\\n", acquired, released);
         probe_exit(97);
     }
 }
-uint8_t *acquire(void) {
-    if (!acquired && atexit(verify_handles)) abort();
-    uint8_t *p = calloc(1, 1);
+static unsigned require_live(const uint8_t *p, const char *action) {
+    for (unsigned i = 0; i < 64; ++i)
+        if (p && handles[i] == p) return i;
+    fprintf(stderr, "native handles: invalid %s\\n", action);
+    probe_exit(97);
+    return 0;
+}
+static uint8_t *track_handle(uint8_t *p) {
     if (!p) return NULL;
+    if (!acquired && atexit(verify_handles)) abort();
     for (unsigned i = 0; i < 64; ++i) {
         if (handles[i]) continue;
         handles[i] = p;
@@ -55,26 +68,58 @@ uint8_t *acquire(void) {
     }
     abort();
 }
-void release(uint8_t *p) {
-    if (!p) abort();
-    for (unsigned i = 0; i < 64; ++i) {
-        if (handles[i] != p) continue;
-        handles[i] = NULL;
-        ++released;
-        free(p);
-        return;
-    }
-    abort();
+uint8_t *acquire(void) { return track_handle(calloc(1, 1)); }
+/* A static token makes these failures invisible to heap leak detection. */
+static uint8_t token;
+void accounting_control(int mode) {
+    track_handle(&token);
+    if (mode == 1) return;
+    release(&token);
+    if (mode == 2) release(&token);
+    if (mode == 3) (void)read_byte(&token);
 }
-int read_byte(const uint8_t *p) { return *p; }
+/* The composition fixture assigns distinct nonzero digits to live handles. */
+static unsigned tags[64], providers[64], trace;
+uint8_t *numbered(int tag) {
+    uint8_t *p = acquire();
+    if (!p) return NULL;
+    *p = (uint8_t)tag;
+    for (unsigned i = 0; i < 64; ++i)
+        if (handles[i] == p) tags[i] = tag;
+    return p;
+}
+void open_child(const uint8_t *parent, uint8_t **child, int tag) {
+    require_live(parent, "read");
+    *child = numbered(tag);
+    if (!*child) return;
+    for (unsigned i = 0; i < 64; ++i)
+        if (handles[i] == *child) providers[i] = *parent;
+}
+_Bool take_and_open(uint8_t *p, uint8_t **out) {
+    (void)p; (void)out; abort(); /* Must be rejected before native entry. */
+}
+int order(void) { int value = (int)trace; trace = 0; return value; }
+void release(uint8_t *p) {
+    unsigned i = require_live(p, "release");
+    if (tags[i]) {
+        for (unsigned j = 0; j < 64; ++j)
+            if (providers[j] == tags[i]) abort();
+        trace = trace * 10 + tags[i];
+        tags[i] = providers[i] = 0;
+    }
+    handles[i] = NULL;
+    ++released;
+    if (p != &token) free(p);
+}
+int read_byte(const uint8_t *p) { require_live(p, "read"); return *p; }
 void refill(uint8_t **p) { *p = acquire(); }
-_Bool consume(uint8_t *p, _Bool yes) { if (yes) release(p); return yes; }
+_Bool consume(uint8_t *p, _Bool yes) { require_live(p, "consume"); if (yes) release(p); return yes; }
 const uint8_t *acquire_const(void) { return acquire(); }
 void release_const(const uint8_t *p) { release((uint8_t *)p); }
 int release_status(uint8_t *p) { release(p); return 5; }
-uint8_t *duplicate(const uint8_t *p) { uint8_t *q = acquire(); if (q) *q = *p; return q; }
+uint8_t *duplicate(const uint8_t *p) { uint8_t *q = acquire(); if (q) *q = read_byte(p); return q; }
 _Bool take_with_read(uint8_t *a, const uint8_t *b, _Bool yes) {
-    (void)*b; if (yes) release(a); return yes;
+    (void)read_byte(b); return consume(a, yes);
 }
 void refill_pair(uint8_t **a, uint8_t **b) { *a = acquire(); *b = acquire(); }
 void alias_outputs(uint8_t **a, uint8_t **b) { *a = acquire(); *b = *a; }
@@ -205,7 +250,7 @@ REASSIGN = DECL + '''void main() { unsafe {
     s_src = transfer s_dst;
     print(s_live[0]);
     int64 v_round = 0;
-    while (v_round < 1000) {
+    while (v_round < 10000) {
         refill(s_dst);
         before_move();
         s_src = transfer s_dst;
@@ -347,7 +392,7 @@ def main():
                 raise RuntimeError(f"{command}: {status}\n{text}")
             return text
         probe = root / ("probe.exe" if os.name == "nt" else "probe")
-        flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE"]
+        flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE", "-DVO4_COUNT_ATTEMPTS"]
         if args.asan:
             flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
         def build_probe(program):
@@ -359,6 +404,13 @@ def main():
             else:
                 checked([cc, *flags, "-I", root, HERE / "allocation_probe.c", "-o", probe])
 
+        for mode, diagnostic in enumerate(("", "1 acquired, 0 released", "invalid release", "invalid read")):
+            build_probe('extern "C" void accounting_control(c_int v_mode);\n'
+                        'void main() { unsafe { accounting_control(' + str(mode) + '); } }')
+            status, text = run_command([probe], root)
+            if (status, text) != ((97, "native handles: " + diagnostic) if mode else (0, "")):
+                raise RuntimeError(f"native accounting control {mode}: {status}\n{text}")
+        print("Native accounting passed clean, leak, duplicate release and stale read controls")
         build_probe('extern "C" void before_move();\nextern "C" void after_move();\n' + REASSIGN)
         moved = "false\n73\n73\n73\nfalse\ntrue\n0"
         # Failure 2 is a null destination factory result. A closed destination is valid.
@@ -369,6 +421,31 @@ def main():
             if status != 1 or "VO4 object allocation" not in text or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free", text):
                 raise RuntimeError(f"local owner acquisition failure {attempt}: {status}\n{text}")
+        composition = DECL + (HERE / "native_composition.vo4").read_text()
+        build_probe(composition)
+        result = checked([probe])
+        if result != "4\n643215\n321\n9\n4\n4\n327\n1\n328":
+            raise RuntimeError(f"incorrect resource destruction order {result!r}")
+        build_probe(composition.partition("void main()")[0] + """
+void main() { unsafe {
+    Tree s_tree = new Tree();
+    s_tree.e_session = new Session(false);
+    print(read_byte(s_tree.e_session?.e_row));
+    print(read_byte(s_tree.e_session?.e_peer));
+    s_tree.e_session = null;
+    print(order());
+} }
+""")
+        for attempt in allocation_sites(probe, root):
+            status, text = run_command([probe, attempt], root)
+            if status == 0 and text == "3\n4\n4321":
+                continue
+            if status != 1 or not re.search(
+                    r"VO4 (object allocation|embedded object allocation|weak reference|weak handle acquisition|"
+                    r"exception storage|native resource is closed|native resource dependency)", text) or re.search(
+                    r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
+                raise RuntimeError(f"composition allocation {attempt}: {status}\n{text}")
+        print(f"Resource composition: {attempt} allocation failures")
         matrix = DECL + (HERE / "native_transfer_matrix.vo4").read_text()
         build_probe(matrix)
         result = checked([probe])
@@ -404,23 +481,38 @@ void main() { unsafe {
     print(read_byte(s_final));
 } }
 """)
-        for attempt in range(1, 150):
+        for attempt in allocation_sites(probe, root):
             status, text = run_command([probe, attempt], root)
             if status == 0 and text == "0\n0":
-                break
+                continue
             # A null C factory result produces a closed resource.
             if status != 1 or not re.search(r"VO4 (object allocation|weak reference|weak handle acquisition|exception storage|native resource is closed)", text) or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
                 raise RuntimeError(f"wrapper allocation {attempt}: {status}\n{text}")
-        else:
-            raise RuntimeError("wrapper allocation sweep did not finish")
-        print(f"Resource wrapper: {attempt - 1} allocation failures")
+        print(f"Resource wrapper: {attempt} allocation failures")
         build_probe(PARAMETERS)
         if checked([probe]) != "true\nabsent\nfalse\n\n57\n114\ntrue\n57\n-1\n57\n0":
             raise RuntimeError("incorrect weak access, forwarding, exception or owner state")
         # The caller can suspend once weak arguments have gone out of scope.
         # Check coroutine stacks with the heap and native ledgers outside ASan.
         if not args.asan:
+            build_probe(composition.partition("void main()")[0] + """
+class Tasks { Task<void> e_job; }
+void main() {
+    Tasks s_tasks = new Tasks();
+    s_tasks.e_job = async {
+        Session s_session = new Session(false);
+        yield();
+        print("unexpected");
+    };
+    yield();
+    s_tasks.e_job = null;
+    yield();
+    unsafe { print(order()); }
+}
+""")
+            if checked([probe]) != "4321":
+                raise RuntimeError("unexpected composition cancellation order")
             build_probe(CANCEL_TRANSFER)
             result = checked([probe])
             if result != "callee\n61\ntrue":
@@ -438,10 +530,10 @@ void main() { unsafe {
         if checked([probe]) != expected:
             raise RuntimeError("incorrect resource return result")
         recovered = 0
-        for failure in range(1, 150):
+        for failure in allocation_sites(probe, root):
             status, text = run_command([probe, failure], root)
             if status == 0 and text == expected:
-                break
+                continue
             if status == 0 and text == expected.rsplit("\n", 2)[0] + "\ntrue\n42\n42":
                 recovered += 1
                 continue
@@ -451,8 +543,6 @@ void main() { unsafe {
                 raise RuntimeError(f"failure {failure}: {status}\n{text}")
             if re.search(r"AddressSanitizer|runtime error:|live allocation|double free", text):
                 raise RuntimeError(f"cleanup failure {failure}:\n{text}")
-        else:
-            raise RuntimeError("allocation sweep did not finish")
         if recovered != 1:
             raise RuntimeError(f"expected one failed replacement with preserved owners, got {recovered}")
         rejections = [
@@ -521,6 +611,23 @@ void main() { unsafe {
             ('''class H { NativeResource<read_byte> e_r; } void main() {}''',
              "requires an external release function"),
         ]
+        pair = '''class Pair {
+            NativeResource<release> e_db;
+            NativeResource<release> e_child dependsOn e_db;
+        } '''
+        for dependency in ["e_missing", "e_child", "e_later", "v_number"]:
+            rejections.append(("class Bad { int64 v_number; NativeResource<release> e_child dependsOn "
+                               + dependency + "; NativeResource<release> e_later; } void main() {}",
+                               "must name an earlier NativeResource field"))
+        for escape in ["s_dst = transfer s_pair.e_child;",
+                       "s_other.e_db = transfer s_pair.e_child;",
+                       "consume(transfer s_pair.e_child, true);",
+                       "NativeResource s_x = new NativeResource(transfer s_pair.e_child);"]:
+            rejections.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); "
+                               "Pair s_other = new Pair(); NativeResource s_dst = new NativeResource(null, release); "
+                               + escape + " } }", "cannot transfer dependent resource"))
+        rejections.append((pair + "NativeResource<release> bad(Pair w_p) { return transfer w_p?.e_child; } "
+                           "void main() {}", "cannot transfer dependent resource"))
         for parameters, args, error in [
             ("NativeResource<release> w_x, const NativeResource<release> w_y", "s_a, s_a", "conflicting resource"),
             ("NativeResource<release> w_x, NativeResource<release> w_y", "s_a, s_a", "conflicting resource"),
@@ -611,13 +718,34 @@ void main() { unsafe {
                 take_with_read(transfer s_h.e_r, s_h.e_r, true); } }''',
              "VO4 native transfer aliases another resource"),
         ]
+        for operation in [
+                "s_pair.e_db.close();",
+                "s_pair.e_db = transfer s_dst;",
+                "s_dst = transfer s_pair.e_db;",
+                "consume(transfer s_pair.e_db, true);",
+                "Pair w_alias = s_pair; w_alias?.e_db.close();",
+                "Pair s_other = new Pair(); s_other.e_db = transfer s_pair.e_db;",
+                "NativeResource s_take = new NativeResource(transfer s_pair.e_db);"]:
+            faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); "
+                           "NativeResource s_dst = new NativeResource(acquire(), release); "
+                           "refill(s_pair.e_db); refill(s_pair.e_child); " + operation + " } }",
+                           "VO4 native resource has live dependents"))
+        faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_child); } }",
+                       "VO4 native resource dependency must remain open"))
+        faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_db); "
+                       "s_pair.e_child = transfer s_pair.e_db; } }",
+                       "VO4 native resource dependency must remain open"))
+        faults.append(('extern "C" bool take_and_open(c_take_if_true uint8 v_p, c_owned_out uint8 v_out); '
+                       + pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_db); "
+                       "take_and_open(transfer s_pair.e_db, s_pair.e_child); } }",
+                       "VO4 native resource dependency must remain open"))
         for program, diagnostic in faults:
             build_probe(DECL + program)
             status, text = run_command([probe], root)
             if status != 1 or diagnostic not in text or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free", text):
                 raise RuntimeError(f"expected fatal {diagnostic}: {status}\n{text}")
-        print(f"Native owner returns and fields: {failure - 1} allocation failures, {len(rejections)} rejections")
+        print(f"Native owner returns and fields: {failure} allocation failures, {len(rejections)} rejections")
 
 
 if __name__ == "__main__":

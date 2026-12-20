@@ -1,6 +1,7 @@
 """Helpers for compiler integration tests."""
 
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -12,6 +13,16 @@ def run_command(command, cwd, env=None):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             encoding="utf-8", errors="replace", env=env)
     return result.returncode, result.stdout.rstrip("\r\n")
+
+
+def allocation_sites(probe, root):
+    # A recovered fault can produce normal output. Measure the entire
+    # successful path before injecting failures instead of stopping early.
+    status, result = run_command([probe, "count"], root)
+    match = re.search(r"^allocation attempts (\d+)$", result, re.MULTILINE)
+    if status or not match or not int(match[1]):
+        raise RuntimeError(f"missing allocation count: {status} {result}")
+    return range(1, int(match[1]) + 1)
 
 
 def find_archiver(compiler):

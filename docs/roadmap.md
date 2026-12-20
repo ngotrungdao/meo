@@ -509,7 +509,7 @@ coverage where supported. Callback approval is not implied by I/O approval.
 | 7.1 | Suspension semantics and analysis | Implemented |
 | 7.2 | Atomic blocks | Implemented |
 | 7.3 | Cleanup, cancellation and failure semantics | Implemented |
-| 7.4 | Resource ownership and composition | In progress |
+| 7.4 | Resource ownership and composition | Implemented |
 | 7.5 | Generic type-system consistency | Planned |
 | 7.6 | Smart casts and control-flow analysis | Planned |
 | 7.7 | User-defined iteration and collection extensibility | Planned |
@@ -608,7 +608,7 @@ See the [desktop checks](implementation/platform-support.md#step-739-cleanup-con
 The [coordinated fatal cleanup proposal](design/functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved)
 remains open for wider containment and reporting of blocked calls.
 
-**7.4 — Resource ownership and composition.** In progress.
+**7.4 — Resource ownership and composition.** Implemented.
 
 **7.4.1 — [Unified resource ownership semantics](design/syntax.md#native-resource-ownership).**
 The compiler validates release contracts and derives owner metadata in
@@ -690,7 +690,66 @@ and [executable fixture](../tests/fixtures/native_transfer_matrix.vo4).
 - 7.4.5.9–10 cover interrupted transfers and compatibility verification.
   The native C interface and release contracts remain unchanged.
 
-**7.4.6 — Resource composition and destruction ordering.** Next.
+**7.4.6 — Resource composition and destruction ordering.** Implemented.
+See [composite destruction order](design/ownership.md#composite-destruction-order)
+and [resource dependencies](design/syntax.md#resource-dependencies).
+
+- 7.4.6.1–2 specify iterative child-first cleanup and verify sibling order.
+- 7.4.6.3–6 support `dependsOn` within a single owner, prevent invalidation
+  through aliases and native transfers, and check replacement and reopening.
+- 7.4.6.7–8 cover inherited and nested resources, partial construction,
+  failed acquisition, interrupted replacement and cancellation.
+
+**7.4.7 — Consistent release and failure semantics.** Implemented.
+See [release and failure priority](design/ownership.md#release-and-failure-priority)
+and [release verification](implementation/platform-support.md#step-747-release-and-failure-semantics).
+
+- 7.4.7.1–3 cover the resource audit, idempotent closure and explicit
+  reporting through the existing result types.
+- 7.4.7.4–6 preserve primary failures and use allocation-free reporting
+  for secondary native, socket, file and process cleanup errors.
+- 7.4.7.7 checks release counts during replacement, return, exception,
+  cancellation, fatal unwinding and library cleanup.
+
+**7.4.8 — Asynchronous resource lifetime management.** Complete for the
+current runtime backends. The general asynchronous interface remains in 7.8.
+
+- 7.4.8.1–4 separate logical close from physical release. Track outstanding
+  operations per handle generation and reject new work after close.
+- 7.4.8.5–6 revoke delivery on cancellation or owner destruction. Keep only
+  backend storage needed for completion and release each retired handle once.
+- 7.4.8.7–8 drain releases on the owning isolate before teardown. Restrict
+  operation delivery, cancellation and socket access to that isolate.
+- 7.4.8.9 covers early and late completion, reopening, shutdown, allocation
+  failure and concurrent cancellation on Linux WSL and macOS.
+
+**7.4.8 limitation.** Shutdown waits for the backend to acknowledge completion.
+If it never returns, shutdown can wait indefinitely. Releasing a handle while
+the backend can still use it would risk use after release. Carry this constraint
+into the 7.8 backend contract.
+
+**7.4.9 — Final ownership verification.** Complete on Linux WSL and macOS.
+
+- 7.4.9.1 checks native handle identity and release counts independently of
+  heap allocation. Negative controls cover a leaked non-heap token, duplicate
+  release and access after release.
+- 7.4.9.2 injects allocation failures at each measured position in the
+  composition, wrapper, return and release-status scenarios. A recoverable
+  failure no longer ends a sweep early.
+- 7.4.9.3–5 cover stale views, repeated close, invalid transfers, weak
+  access and escape diagnostics, exceptions, cancellation and fatal cleanup.
+- 7.4.9.6–7 exercise 10,000 owner replacements, 512 threaded native
+  completion races and 1,024 socket pairs per stress run.
+- 7.4.9.8 builds the [scratch library](../examples/96_scratch_library/README.md).
+  Its C consumer checks normal and exceptional cleanup in one reusable context.
+- 7.4.9.9 runs sanitizer probes on Linux WSL and macOS. The library consumer
+  uses LeakSanitizer on Linux and the system leaks tool on macOS.
+- 7.4.9.10 reviews the [ownership rules](design/ownership.md), native ABI
+  compatibility and [verification scope](implementation/platform-support.md#native-handle-accounting).
+  Explicit transfer remains restricted to resource slots. The C caller
+  receives no managed owner, and the public C interface is unchanged.
+
+**7.5 — Generic type-system consistency.** Next.
 
 ### Phase 8 — Compiler and standard library separation
 

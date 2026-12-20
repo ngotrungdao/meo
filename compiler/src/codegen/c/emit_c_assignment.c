@@ -107,6 +107,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 if (input->kind == FIELD) {
                     const char *parent, *field_slot;
                     Binding *field = emit_c_resource_field(ctx, input, &parent, &field_slot);
+                    emit_c_require_transferable_field(field);
                     if (field->native_resource_release != release)
                         fail("NativeResource release contracts do not match");
                     fprintf(ctx->output, "    vo_native_resource_field_to_local((VoObject *)%s, &%s, &%s);\n",
@@ -153,21 +154,23 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         Expression *source = s->value;
         Expression *input = source && source->kind == TRANSFER ? source->left : NULL;
         Function *closer = field->native_resource_release;
+        const char *provider = emit_c_resource_provider(field, parent);
         if (input && input->kind == FIELD) {
             const char *source_parent, *source_slot;
             Binding *from = emit_c_resource_field(ctx, input, &source_parent, &source_slot);
+            emit_c_require_transferable_field(from);
             if (from->native_resource_release != closer)
                 fail("NativeResource release contracts do not match");
             if (destination->weak_access)
                 fprintf(ctx->output, "    if (%s)\n", parent);
-            fprintf(ctx->output, "    vo_native_resource_field_to_field(&%s, (VoObject *)%s, &%s);\n",
-                    source_slot, parent, field_slot);
+            fprintf(ctx->output, "    vo_native_resource_field_to_field(&%s, (VoObject *)%s, &%s, %s);\n",
+                    source_slot, parent, field_slot, provider);
         } else if (input && (input->kind == CALL || input->kind == METHOD)) {
             const char *result = stage_resource_result(ctx, input, closer);
             if (destination->weak_access)
                 fprintf(ctx->output, "    if (%s)\n", parent);
-            fprintf(ctx->output, "    vo_native_resource_commit_field((VoObject *)%s, &%s, &%s);\n",
-                    parent, field_slot, result);
+            fprintf(ctx->output, "    vo_native_resource_commit_field((VoObject *)%s, &%s, &%s, %s);\n",
+                    parent, field_slot, result, provider);
         } else {
             Binding *local = input && input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
@@ -176,9 +179,9 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             if (local->native_resource_release != closer)
                 fail("NativeResource release contracts do not match");
             const char *owner = emit_c_name("vo_owner_", local->name);
-            fprintf(ctx->output, "    vo_native_resource_local_to_field(&%s, (VoObject *)%s, &%s);\n"
+            fprintf(ctx->output, "    vo_native_resource_local_to_field(&%s, (VoObject *)%s, &%s, %s);\n"
                     "    %s = (VoNativeResource *)%s.object;\n",
-                    owner, parent, field_slot, emit_c_name("vo_v_", local->name), owner);
+                    owner, parent, field_slot, provider, emit_c_name("vo_v_", local->name), owner);
         }
         emit_c_lowering_cleanup_to(ctx, staged);
         if (destination->weak_access) fputs("    }\n", ctx->output);

@@ -18,7 +18,68 @@ static void io_check_empty(void) {
         abort();
 }
 
+static int io_handles[5], io_released[5];
+static VoIsolate *io_owner, *io_child;
+
+static void io_release_handle(void *token) {
+    int *handle = token;
+    if (vo_isolate != (handle == &io_handles[4] ? io_child : io_owner)) abort();
+    if (++io_released[handle - io_handles] != 1) abort();
+    /* Release must not run under the scheduler lock. */
+    vo_lock();
+    vo_unlock();
+}
+
+static void io_admission_failure(void) {
+    fputs("VO4 operation allocation failed\n", stderr);
+    vo_cleanup_and_exit();
+}
+
+static void io_lifetime_cases(void) {
+    io_owner = vo_isolate;
+    VoOwner owner;
+    VoNativeResource *resource = vo_native_resource_new(&owner, io_release_handle);
+    vo_native_resource_acquire(resource, &io_handles[0]);
+    unsigned char *a, *b, *none;
+    void *handle;
+    uint64_t first = vo_native_resource_begin_io(resource, 1, &a, &handle);
+    if (!first) io_admission_failure();
+    if (handle != &io_handles[0]) abort();
+    uint64_t second = vo_native_resource_begin_io(resource, 1, &b, &handle);
+    if (!second) {
+        vo_io_cancel(&first);
+        vo_io_finish(first, 0, 1);
+        io_admission_failure();
+    }
+    if (!vo_io_resource_busy(resource)) abort();
+    *b = 12;
+    if (vo_io_finish(second, 1, 0) != VO_IO_EARLY) abort();
+    uint64_t epoch = resource->view_epoch;
+    vo_native_resource_close(resource);
+    vo_native_resource_close(resource);
+    if (resource->handle || epoch == resource->view_epoch || io_released[0] ||
+        vo_native_resource_begin_io(resource, 1, &none, &handle) || handle || none) abort();
+    vo_native_resource_acquire(resource, &io_handles[1]);
+    vo_release_owner();
+    if (io_released[0] || !io_released[1]) abort();
+    unsigned char out = 99;
+    size_t written = 3;
+    if (vo_io_finish(second, 1, 0) != VO_IO_STALE ||
+        vo_io_receive(second, &out, 1, &written) != VO_IO_GONE || out != 99 || written != 3) abort();
+    vo_io_cancel(&second);
+    vo_io_drain_releases();
+    if (io_released[0]) abort();
+    vo_io_cancel(&first);
+    *a = 7;
+    if (vo_io_finish(first, 1, 0) != VO_IO_DISCARDED ||
+        vo_io_finish(first, 1, 0) != VO_IO_STALE || io_released[0]) abort();
+    vo_io_drain_releases();
+    if (io_released[0] != 1 || vo_isolate->retiring) abort();
+    io_check_empty();
+}
+
 void vo_probe_io_cases(void) {
+    io_lifetime_cases();
     unsigned char *buffer;
     unsigned char out[4] = {0};
     size_t written = 99;
@@ -84,6 +145,11 @@ void vo_probe_io_backend(void) {
         vo_unlock();
         if (!id)
             return;
+        /* The backend may complete by ID, never deliver or cancel for its caller. */
+        unsigned char foreign = 0;
+        size_t size = 0;
+        if (vo_io_receive(id, &foreign, 1, &size) != VO_IO_GONE) abort();
+        vo_io_cancel(&id);
         buffer[0] = 7;
         VoIoNotice notice = vo_io_finish(id, 1, 0);
         if ((notice != VO_IO_DISCARDED && notice != VO_IO_NOTIFY) ||
@@ -104,10 +170,16 @@ void vo_probe_io_backend(void) {
 }
 
 void vo_probe_io_race(void) {
+    VoOwner owner;
+    VoNativeResource *resource = vo_native_resource_new(&owner, io_release_handle);
+    vo_native_resource_acquire(resource, &io_handles[3]);
     for (int i = 0; i < 32; ++i) {
         unsigned char *buffer, out = 0;
         size_t written = 0;
-        uint64_t id = io_start(&buffer);
+        void *handle;
+        uint64_t id = vo_native_resource_begin_io(resource, 4, &buffer, &handle);
+        if (!id) io_admission_failure();
+        if (handle != &io_handles[3]) abort();
         if (vo_io_receive(id, &out, 1, &written) != VO_IO_WAIT)
             abort();
         io_submit(id, buffer, 0);
@@ -130,6 +202,28 @@ void vo_probe_io_race(void) {
             abort();
         io_check_empty();
     }
+    if (vo_io_resource_busy(resource)) abort();
+    vo_release_owner();
+    if (io_released[3] != 1) abort();
+}
+
+/* The final notification queues release immediately before the child exits.
+   Its parent must not observe completion before the child's queue drains. */
+void vo_probe_io_retiring_child(void) {
+    io_child = vo_isolate;
+    VoOwner owner;
+    VoNativeResource *resource = (VoNativeResource *)vo_allocate_object(&vo_native_resource_type);
+    if (!resource) io_admission_failure();
+    vo_track_owner(&owner, (VoObject *)resource);
+    resource->release = io_release_handle;
+    vo_native_resource_acquire(resource, &io_handles[4]);
+    unsigned char *buffer;
+    void *handle;
+    uint64_t id = vo_native_resource_begin_io(resource, 1, &buffer, &handle);
+    if (!id) io_admission_failure();
+    vo_release_owner();
+    *buffer = 42;
+    if (vo_io_finish(id, 1, 0) != VO_IO_DISCARDED || io_released[4]) abort();
 }
 
 static void io_detach(void *slot) {
@@ -143,8 +237,17 @@ static void io_detach(void *slot) {
 void vo_probe_io_park(void) {
     unsigned char *buffer, out = 0;
     size_t written = 0;
-    uint64_t id = io_start(&buffer);
-    VoOwner guard;
+    VoOwner owner, guard;
+    /* This child is cancelled without await. Route setup OOM through the
+       probe's fatal admission path instead of leaving an unobserved throw. */
+    VoNativeResource *resource = (VoNativeResource *)vo_allocate_object(&vo_native_resource_type);
+    if (!resource) io_admission_failure();
+    vo_track_owner(&owner, (VoObject *)resource);
+    resource->release = io_release_handle;
+    vo_native_resource_acquire(resource, &io_handles[2]);
+    void *handle;
+    uint64_t id = vo_native_resource_begin_io(resource, 4, &buffer, &handle);
+    if (!id) io_admission_failure();
     vo_track_value(&guard, &id, io_detach, NULL);
     if (vo_io_receive(id, &out, 1, &written) != VO_IO_WAIT)
         abort();

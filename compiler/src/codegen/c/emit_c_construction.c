@@ -159,6 +159,10 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
         fprintf(ctx->output, "        if (%s) %s = 1; else vo_native_resource_acquire(%s, (void *)%s);\n"
                              "    }\n",
                 alias, error, resource_code(borrow->local), borrow->temporary);
+        if (borrow->local->resource_provider)
+            fprintf(ctx->output, "    if (%s) vo_native_resource_attach((VoObject *)%s, %s);\n",
+                    borrow->owned_out_eligible, resource_code(borrow->local),
+                    emit_c_resource_provider(borrow->local, borrow->local->native_resource_parent));
     }
     return error;
 }
@@ -452,6 +456,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 fail("native transfer requires explicit transfer of a strong NativeResource local");
             Expression *owner = input->left;
             Binding *local = resource_argument(ctx, owner);
+            if (local) emit_c_require_transferable_field(local);
             if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 fail("transfer requires a strong NativeResource local");
@@ -801,6 +806,24 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         if (resources[index] && resources[index]->native_resource_code)
             fprintf(ctx->output, "    if (!%s) { fputs(\"VO4 native resource is closed\\n\", stderr); vo_cleanup_and_exit(); }\n",
                     resource_code(resources[index]));
+    /* Validate after argument effects, before any native consumption. */
+    for (unsigned i = 0; i < count; ++i)
+        if (transfers[i] && resources[i]) {
+            fprintf(ctx->output, "    vo_native_resource_require_idle((VoObject *)%s);\n",
+                    resource_code(resources[i]));
+            if (resources[i]->native_resource_slot)
+                fprintf(ctx->output, "    vo_native_resource_require_free((VoObject *)%s);\n",
+                        resource_code(resources[i]));
+        }
+    for (NativeBorrow *b = *borrows; b; b = b->next) {
+        if (!b->owned_out || !b->local->resource_provider) continue;
+        const char *provider = emit_c_resource_provider(b->local, b->local->native_resource_parent);
+        fprintf(ctx->output, "    vo_native_resource_require_provider(%s, NULL);\n", provider);
+        for (unsigned i = 0; i < count; ++i)
+            if (transfers[i] && resources[i])
+                fprintf(ctx->output, "    vo_native_resource_require_provider(%s, (VoObject *)%s);\n",
+                        provider, resource_code(resources[i]));
+    }
     /* No output may designate the same resource object as another output or
        input. Field expressions can name the same slot through separate ASTs. */
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {

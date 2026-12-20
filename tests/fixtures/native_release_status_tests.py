@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from test_support import (build_windows_coff_archive, build_windows_executable,
+from test_support import (allocation_sites, build_windows_coff_archive, build_windows_executable,
                           find_archiver, run_command)
 
 FIXTURES = Path(__file__).resolve().parent
@@ -32,6 +32,8 @@ const int *open_const(int);
 int close_typed(int *);
 int close_const(const int *);
 int close_count(void);
+void forbid_allocations(void);
+void verify_allocations(void);
 _Bool take_typed(int *, _Bool);
 void make_typed(int **);
 '''
@@ -41,6 +43,15 @@ PROVIDER = '''
 static int slots[100], used[100];
 static int releases;
 #ifdef VO4_EXAMPLE_NATIVE_PROBE
+static unsigned cleanup_attempts;
+void forbid_allocations(void) {
+    cleanup_attempts = attempts;
+    fail_at = attempts + 1; fail_continuously = 1;
+}
+void verify_allocations(void) {
+    if (attempts != cleanup_attempts) abort();
+    fail_at = fail_continuously = 0;
+}
 static void check_native_handles(void) {
     for (int i = 0; i < 100; ++i) if (used[i]) {
         fputs("native handle leaked\\n", stderr); _Exit(98);
@@ -91,15 +102,15 @@ def main():
         def run(command):
             return run_command(command, root)
 
-        def emit(program):
-            source.write_text(program, encoding="utf-8")
-            status, text = run([compiler, "--emit-c", "--c-header", header, source, output])
+        def emit(program, unit=source):
+            unit.write_text(program, encoding="utf-8")
+            status, text = run([compiler, "--emit-c", "--c-header", header, unit, output])
             if status:
                 raise RuntimeError(f"emit failed: {text}")
 
         def build(program):
             emit(program)
-            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE"]
+            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_EXAMPLE_NATIVE_PROBE", "-DVO4_COUNT_ATTEMPTS"]
             if args.asan:
                 flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
             if os.name == "nt":
@@ -157,15 +168,11 @@ void main() { unsafe {
             process.stderr.close()
             if process.wait(timeout=30) != 0:
                 raise RuntimeError("broken stderr pipe interrupted cleanup")
-        for failure in range(1, 100):
+        for failure in allocation_sites(probe, root):
             status, text = run([probe, failure])
-            if status == 0:
-                break
             if status != 1 or not re.search(r"allocation|weak handle acquisition", text) or re.search(
                     r"live allocation|double free|AddressSanitizer|runtime error:", text):
                 raise RuntimeError(f"allocation {failure}: {status}\n{text}")
-        else:
-            raise RuntimeError("allocation sweep did not finish")
 
         fault = DECL + '''
 void main() { unsafe {
@@ -192,6 +199,91 @@ void main() { try { f(); } catch (Problem v_p) { print(v_p.v_code); } }
         status, text = run([probe])
         if status or "77" not in text or text.count("release failed") != 2:
             raise RuntimeError(f"exception cleanup: {status}\n{text}")
+        # A failing dependent is consumed once, before its provider. Neither
+        # replacement nor mandatory unwinding may allocate or retry a close.
+        composite = DECL + """
+class Pair {
+    NativeResource<close_typed> e_base;
+    NativeResource<close_typed> e_leaf dependsOn e_base;
+    constructor() { unsafe {
+        NativeResource s_parent = new NativeResource(open_typed(11), close_typed);
+        NativeResource s_child = new NativeResource(open_typed(-13), close_typed);
+        this.e_base = transfer s_parent;
+        this.e_leaf = transfer s_child;
+    } }
+}
+"""
+        build(composite + """
+extern "C" void forbid_allocations();
+extern "C" void verify_allocations();
+void check() { unsafe {
+    Pair s_pair = new Pair();
+    NativeResource s_next = new NativeResource(open_typed(15), close_typed);
+    forbid_allocations();
+    s_pair.e_leaf = transfer s_next;
+} }
+void main() { unsafe {
+    check();
+    verify_allocations();
+    print(close_count());
+    Pair s_pair = new Pair();
+    print(s_pair.e_leaf.close() ?? 0);
+    print(s_pair.e_leaf.close() == null);
+    print(s_pair.e_base.close() ?? 0);
+    print(close_count());
+} }
+""")
+        status, text = run([probe])
+        report = "VO4 native resource release failed"
+        if status or text.count(report) != 3 or [line for line in text.splitlines()
+                if line != report] != ["3", "-13", "true", "11", "5"]:
+            raise RuntimeError(f"composite release: {status}\n{text}")
+
+        if not args.asan:
+            build(composite + """
+class Host { Task<void> e_task; }
+void main() {
+    Host s_host = new Host();
+    s_host.e_task = async {
+        Pair s_pair = new Pair();
+        try { yield(); print("unexpected"); }
+        finally { print("cancelled"); }
+    };
+    yield();
+    s_host.e_task = null;
+    yield();
+    unsafe { print(close_count()); }
+}
+""")
+            status, text = run([probe])
+            if status or text.count(report) != 2 or [line for line in text.splitlines()
+                    if line != report] != ["cancelled", "2"]:
+                raise RuntimeError(f"cancelled release: {status}\n{text}")
+
+        if os.name != "nt":
+            # Exercise generated TCP and native cleanup using local socket pairs.
+            module = root / "releaseprobe"
+            module.mkdir()
+            emit("""module releaseprobe;
+import builtin.net as net;
+void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
+""", module / "main.vo4")
+            flags = ["-fsanitize=address,undefined"] if args.asan else []
+            status, text = run([cc, *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root,
+                                FIXTURES / "native_release_probe.c", "-pthread", "-lm", "-o", probe])
+            if status:
+                raise RuntimeError(text)
+            status, text = run([probe])
+            if status or text.count("VO4 TCP close failed (code ") != 1 or text.count(report) != 1:
+                raise RuntimeError(f"release probe: {status}\n{text}")
+            reader, writer = os.pipe()
+            os.close(reader)
+            try:
+                result = subprocess.run([probe], cwd=root, stderr=writer, timeout=30)
+                if result.returncode:
+                    raise RuntimeError("broken stderr interrupted release")
+            finally:
+                os.close(writer)
         # Header-backed typed prototypes must be checked by the target C compiler.
         header.write_text(HEADER.replace("int close_const(const int *);", "int close_const(int *);"))
         source.write_text(normal, encoding="utf-8")
@@ -272,7 +364,7 @@ assert destroy(a) == 0 and destroy(b) == 0
                                 text=True)
         if result.returncode or result.stdout.count("VO4 native resource release failed") != 2:
             raise RuntimeError(f"library cleanup: {result.returncode}\n{result.stdout}")
-        print(f"Native status releases: normal, fatal, exception, library, header, {failure - 1} allocation failures, {len(rejections)} rejections")
+        print(f"Native status releases: normal, fatal, exception, library, header, {failure} allocation failures, {len(rejections)} rejections")
 
 
 if __name__ == "__main__":

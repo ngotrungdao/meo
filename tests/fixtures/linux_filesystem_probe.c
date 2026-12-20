@@ -1,3 +1,8 @@
+/* Include the POSIX signal declarations used by the embedded release reporter
+   before any system header selects the strict C99 feature set. */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>

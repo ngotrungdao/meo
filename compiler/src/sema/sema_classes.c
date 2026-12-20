@@ -171,6 +171,16 @@ void validate_class_members(Class *class_type) {
         if (field_type && field_type->exception_type)
             fail("exception values cannot be stored in fields");
         field->declaring_class = class_type;
+        if (field->resource_dependency.text) {
+            /* Base fields and earlier siblings form an acyclic order. */
+            Binding *provider = find_field(class_type->base, field->resource_dependency.text);
+            for (Binding *b = class_type->fields; b != field; b = b->next)
+                if (equal(b->name, field->resource_dependency.text)) provider = b;
+            if (!provider || !provider->native_resource_contract.text)
+                fail("resource dependency '%s' must name an earlier NativeResource field",
+                     field->resource_dependency.text);
+            field->resource_provider = provider;
+        }
         if (field->type == EMBEDDED && field->class_name.generic_type && !field->list_type) {
             StructType *signature = find_struct(field->class_name);
             if (signature && signature->callable_type)

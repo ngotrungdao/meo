@@ -2874,14 +2874,15 @@ suspend, or re-enter Vo4. Vo4 invalidates the owner and its views before the
 call. Explicit close returns the raw status, or null if already closed, and
 does not report failures. A zero status emits no automatic-cleanup diagnostic;
 each nonzero status prints a fixed failure line to stderr. Automatic scope,
-exception, fatal, and library cleanup continues after each such failure,
+replacement, exception, cancellation, fatal and library cleanup continues after each such failure,
 without allocating or replacing a primary exception, fatal outcome, or
-library-call result. Stderr reporting is best effort, not a structured library
+library-call result. See [release and failure priority](ownership.md#release-and-failure-priority).
+Stderr reporting is best effort, not a structured library
 diagnostic channel; failures of the diagnostic sink itself cannot be reported.
 The binding is unsafe: Vo4 cannot verify that native code fulfills these
 promises.
 
-`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
+`nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Deferred release belongs to internal runtime operations only. It does not extend the lifetime of a C argument.
 
 #### Explicit resource transfers
 
@@ -2986,6 +2987,49 @@ still requires a local owner or compatible weak parameter.
 Resource signatures support concrete instance and static methods. Virtual,
 override, interface and exported C resource signatures remain unsupported.
 The library C ABI and C ownership contracts are unchanged.
+
+#### Resource dependencies
+
+A dependent resource must close before the resource it uses. Declare
+`dependsOn` on an instance field to enforce that order within one object.
+
+```vo4
+class Session {
+    NativeResource<release_db> e_db;
+    NativeResource<release_stmt> e_stmt dependsOn e_db;
+    NativeResource<release_row> e_row dependsOn e_stmt;
+}
+```
+
+Here a row needs an open statement, and a statement needs an open database.
+The object owns all three. Automatic cleanup releases the row first, then
+the statement, then the database. No additional strong reference is created.
+
+- A field may name one earlier resource field on the same object, including
+  an inherited one. Several fields may depend on the same provider. The
+  declaration order excludes self-dependencies and cycles.
+- Acquire the provider first. Transfer an open resource into the dependent
+  field or use an existing owned-output binding. The provider must be open
+  at transfer commit or before native entry for an output. A null or
+  ineligible output establishes no dependency.
+- The dependency lasts from publication until close or replacement. While
+  it is live, closing, moving, replacing or passing the provider to a
+  consuming native parameter fails with cleanup. A native call cannot
+  consume a provider and create a dependent on it in the same call.
+  These checks include weak aliases. They run before native consumption.
+- A dependent can be read, closed, reopened or replaced when it has no
+  live dependents of its own. Reading an open field remains valid while
+  it has dependents. Moving a declared dependent out of its field is a
+  compile-time error, including a return or a native transfer.
+- A failed result or interrupted replacement leaves the old relationship
+  intact unless evaluating the source explicitly changed it. Before
+  publication, native code and the caller remain responsible for any
+  lifetime requirements of a staged handle.
+
+The declaration enforces release order. It cannot verify which native
+handles a C library actually uses. Existing C signatures, pointer lifetime
+rules and release contracts still apply. See the
+[composition fixture](../../tests/fixtures/native_composition.vo4).
 
 ### Owned native output slots
 

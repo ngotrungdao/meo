@@ -274,6 +274,11 @@ void parser_class_body(Parser *p, Class *class_type) {
             }
         } else {
             parser_binding(p, field, 1);
+            if (take(p, "dependsOn")) {
+                if (!field->native_resource_contract.text)
+                    fail("dependsOn requires a NativeResource field");
+                field->resource_dependency = parser_name(p, 0);
+            }
         }
         field->protected_member = protected_member;
         if (field->type == VOID)

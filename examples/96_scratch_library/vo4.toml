@@ -1,0 +1,7 @@
+[package]
+name = "scratch"
+kind = "library"
+
+[native]
+headers = ["stream.h"]
+libraries = ["stream.native"]

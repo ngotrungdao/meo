@@ -134,6 +134,77 @@ A null check never turns a weak pointer into a strong one or a permanently valid
 - Synchronous logical destruction; deferred physical reclamation only for active execution/native access safety, tracked until complete. Cleanup includes strings, weak handles, collections, subscriptions, timers and resources. Derived-to-base generated cleanup.
 - O(N) traversal target excluding resource-specific costs. Allocation-free traversal metadata takes priority over compact headers; exact layout remains unresolved.
 
+#### Composite destruction order
+
+After weak invalidation, reclaim each subtree in postorder, visiting the
+most recently linked child first. Finish a child subtree before moving to
+the next sibling. At each object, run generated field cleanup from derived
+class to base class. A throwing constructor follows the same rules for
+children already attached. Empty slots have no handle to release.
+
+[Dependent native fields](syntax.md#resource-dependencies) are siblings
+under one owner. Opening a dependent places it ahead of its provider,
+including when a closed slot is reused. Each provider counts live dependents
+solely to block invalidation. This count never prolongs the owner's lifetime.
+Closing a dependent clears its relationship. Destruction needs no sorting,
+recursion or extra allocation.
+
+The [scratch library](../../examples/96_scratch_library/README.md) shows a
+constructor transferring an opaque native stream into an embedded field.
+The exported function returns a value. Both the ordinary return and a thrown
+exception end the local wrapper's lifetime within the call.
+
+#### Outstanding asynchronous operations
+
+Scope exit destroys the sole managed owner. Closing invalidates the handle
+and its views immediately, including when an operation is still running.
+Reopening starts a separate generation. An unread result from the old
+generation is discarded and cannot reach the new owner.
+
+Cancellation withdraws delivery. The backend can still be using its own
+buffer until it reports completion. A file operation owns its staging
+storage. A TCP watch unregisters before closing a detached descriptor.
+For independent native handles the runtime counts operations per generation.
+After close, only the native token, release contract and operation bookkeeping
+survive until the last operation retires. No strong reference to a managed
+owner escapes its scope.
+
+Only the owning isolate can receive or cancel an operation. A backend may
+signal completion by ID. The owning isolate runs deferred release once,
+outside the scheduler lock, and drains releases before shutdown. A backend
+that never signals completion can therefore delay shutdown indefinitely.
+Deferred failures follow mandatory cleanup reporting.
+
+The private native path excludes dependent handles and providers with live
+dependents. Outstanding work prevents native consumption and the creation
+of new dependencies. External C calls remain synchronous.
+
+#### Release and failure priority
+
+A release has one logical commit point. Validate liveness, dependencies
+and any pending operation before consuming the handle. A rejected request
+such as closing a busy child input stream leaves the handle open. Once
+release begins, the owner becomes closed before invoking the platform or
+native operation. A reported failure does not authorize retry. Reopening
+creates a new generation. Views of the old generation stay invalid.
+
+| Resource | Explicit operation | Mandatory cleanup |
+| --- | --- | --- |
+| Native handle | A void release returns no status. A status release returns the signed C result or `null` when already closed. | Report a nonzero result once, then continue. Replacement follows this rule. |
+| TCP socket | Deliver the existing close error to the caller. Repeated close succeeds without another OS call. | Report close failure and retire the live owner even on OS error. |
+| Child input | Return the existing process result. A busy stream remains available. | Finish pending I/O before releasing storage. Report secondary close errors. |
+| File or directory | Preserve an earlier operation failure and record the close error separately in the file result. | Retire the staged handle and report failure without retry. |
+| Retained callback | Clear the registration before requesting stop. | The provider's completion protocol governs final reclamation. |
+
+Automatic release errors never turn a successful return into an exception
+or override a pending exception, cancellation, fatal exit or library result.
+Release diagnostics use fixed storage and best-effort writes. A broken
+diagnostic pipe cannot cancel remaining releases. This rule covers ordinary
+release errors. It does not make an unsafe native callback recoverable if
+it blocks, crashes or violates its release contract. If the runtime cannot
+establish that an I/O worker has stopped, the existing fail-stop safeguards
+still apply.
+
 ### Weak control blocks (CB)
 
 - Lazy control block allocated only when needed; one current block per object. Ownership metadata separate. Count weak copies and compiler temporaries; decrement on every exit. Prevent overflow/underflow.

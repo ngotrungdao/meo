@@ -63,8 +63,10 @@ def main():
         parser.error("--sysroot requires Windows --clang")
     elif sys.platform == "win32":
         backend_flags, libraries = ["-Wl,--dynamicbase"], []
-    elif sys.platform.startswith("linux"):
+    elif sys.platform.startswith("linux") or (sys.platform == "darwin" and args.test_case):
         backend_flags, libraries = ["-std=c99"], ["-lm"]
+    elif sys.platform == "darwin":
+        parser.error("Select portable runtime fixtures with --test-case on macOS")
     else:
         parser.error("Runtime fixture testing is supported on Windows and Linux")
     compiler = args.compiler.resolve()
@@ -311,6 +313,13 @@ def main():
                     if name == "async_operation":
                         if status == 0 and text == expected:
                             break
+                        # A failed admission inside s_clock propagates at its await.
+                        source = re.escape(sources[0].as_posix())
+                        if status == 1 and re.fullmatch(
+                                r"VO4 operation allocation failed\n"
+                                rf"VO4 uncaught exception 'IsolateException' at {source}:(\d+)\n"
+                                rf"  at main \({source}:\1\)", text):
+                            continue
                         if status == 1 and re.fullmatch(
                                 r"VO4 (operation allocation|worker pool allocation|isolate startup|"
                                 r"task allocation|object allocation|weak handle acquisition) failed"

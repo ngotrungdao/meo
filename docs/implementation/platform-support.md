@@ -1157,6 +1157,94 @@ runtime cases passed.
 As in 7.4.4, the macOS runtime harness used its Clang path in a temporary
 copy. The alternate-stack negative controls retain their existing limits.
 
+#### Step 7.4.6 resource composition
+
+The [composition fixture](../../tests/fixtures/native_composition.vo4)
+uses [a native test provider](../../tests/fixtures/native_owner_returns_tests.py)
+that records release order and aborts on an early provider release.
+WSL Linux x86-64 and Apple Silicon macOS verified child-first cleanup,
+including inherited fields, a throwing constructor, a failed replacement,
+reopening under a replacement provider and 100 repeated tree destructions.
+The trace for a partially constructed session was row, statement, database.
+Cancellation produced the complete session order of peer, row, statement,
+database. A mixed transfer and output probe also checked that an invalid
+call never reached C.
+
+Both hosts passed 14 composition, 33 wrapper and 81 other owner allocation
+failures, 43 owner rejection cases, 48 flow diagnostics and 21 accepted
+flow cases. Runtime validation and the allocation and native handle
+ledgers ran on both hosts. The composition tests ran under ASan and
+UBSan with LeakSanitizer on Linux. The cancellation test ran separately
+with accounting enabled outside ASan. No supported case reported a leak,
+premature release or double release.
+
+Both hosts passed native transfer, resource, owned-output, view, opaque
+pointer and release-status suites, including application and library ABI
+checks. They also passed 418 compiler rejection checks and 99 selected runtime
+cases. The macOS runtime runner used its Clang path in a temporary copy.
+The existing unsupported alternate-stack negative controls remain outside
+the cleanup guarantee.
+
+#### Step 7.4.7 release and failure semantics
+
+WSL Linux x86-64 and Apple Silicon macOS passed
+[native release tests](../../tests/fixtures/native_release_status_tests.py)
+with 16 injected allocation failures and seven declaration rejections.
+The tests disable allocation across replacement and scope exit, count
+releases, and verify the raw explicit status, repeated close and automatic
+diagnostics. A failing release preserved the original exception, cancellation,
+fatal outcome and poisoned library result.
+
+The [runtime probe](../../tests/fixtures/native_release_probe.c) forces a TCP
+close error, checks the logical live count, verifies that a second close
+does nothing and checks error-state preservation for both native release
+forms. Both hosts ran the probe normally and with ASan and UBSan, including
+a broken stderr pipe. Linux enabled LeakSanitizer. Cancellation ran separately
+with native handle and heap accounting. No supported case showed a leak or
+duplicate release.
+
+Both hosts passed 418 compiler rejection checks and 99 selected runtime
+cases. The temporary macOS harness used the Clang path. Linux passed
+filesystem and child-stream cleanup tests, including 77 filesystem and
+nine process allocation failures. Windows also passed native status,
+file read, directory, staged save and child-process checks. The Windows
+pipe probe simulates a failed input close after the OS has retired the
+handle and rejects any second attempt. The existing unsupported
+alternate-stack controls remain outside the cleanup guarantee.
+
+#### Native handle accounting
+
+The provider in `tests/fixtures/native_owner_returns_tests.py` checks handle
+identity before access and release. At exit it checks both the live slots and
+the acquisition and release totals. Four controls use a static token so heap
+accounting cannot mask a missing native release. A balanced run must succeed.
+An omitted release, duplicate release or stale read must each exit with code
+97 and the corresponding provider diagnostic. Run with and without `--asan`.
+These checks cover the test provider. External providers remain responsible
+for honoring their declared ownership contracts.
+
+With `VO4_COUNT_ATTEMPTS` enabled, passing `count` to the allocation probe
+reports the successful path's allocation count. Composition, wrapper,
+owner-return and status-release tests inject a failure at each measured
+position, including positions after a recoverable allocation failure.
+These sweeps cover the measured paths. They cannot exhaust all possible
+programs, schedules or allocations inside arbitrary native libraries.
+
+The [scratch library](../../examples/96_scratch_library/README.md) is built
+by both native header harnesses. Its consumer alternates 256 exceptions and
+256 successful calls under a 64-descriptor limit. The fixture's `--leaks`
+option runs the consumer with LeakSanitizer on Linux or `leaks` on macOS.
+
+#### Asynchronous resource lifetime probes
+
+The `async_operation` runtime case exercises early completion, cancellation,
+reopening, stale delivery, foreign isolates and shutdown under allocation
+failure injection. The native release status suite runs a POSIX probe with
+512 threaded completion races and 1,024 socket pairs. It destroys owner storage
+before draining operations and checks callback identity, descriptor lifetime,
+release counts and empty operation storage. Use `--asan` for AddressSanitizer
+and UndefinedBehaviorSanitizer. Linux also supports LeakSanitizer here.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

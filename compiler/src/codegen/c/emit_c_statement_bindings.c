@@ -110,6 +110,19 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
     ctx->this_live = 0;
 }
 
+const char *emit_c_resource_provider(Binding *field, const char *parent) {
+    Binding *provider = field->resource_provider;
+    if (!provider) return "NULL";
+    return emit_c_format("&((%s *)vo_resource_parent((VoObject *)%s))->%s",
+                         emit_c_symbol("vo_class_", provider->declaring_class->name), parent,
+                         emit_c_name("vo_field_", provider->name));
+}
+
+void emit_c_require_transferable_field(Binding *field) {
+    if (field->resource_provider)
+        fail("cannot transfer dependent resource field '%s' out of its owner", field->name);
+}
+
 Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
                               const char **parent, const char **slot) {
     if (!expression || expression->kind != FIELD)
@@ -299,6 +312,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             !release && !factory->argument_label) {
             const char *parent, *slot;
             Binding *field = emit_c_resource_field(ctx, factory->left, &parent, &slot);
+            emit_c_require_transferable_field(field);
             Function *closer = field->native_resource_release;
             const char *owner = emit_c_name("vo_owner_", name);
             const char *resource = emit_c_name("vo_v_", name);

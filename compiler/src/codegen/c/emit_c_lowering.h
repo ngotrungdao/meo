@@ -64,6 +64,8 @@ const char *emit_c_resource_callback(Function *release);
 Function *emit_c_resource_callee(Expression *call);
 void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
                           Function *release, const char *owner);
+const char *emit_c_resource_provider(Binding *field, const char *parent);
+void emit_c_require_transferable_field(Binding *field);
 Binding *emit_c_resource_field(EmitCContext *ctx, Expression *field,
                               const char **parent, const char **slot);
 const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argument, Function *function,

@@ -298,6 +298,8 @@ typedef struct Binding {
     struct Function *native_resource_release;
     enum { RESOURCE_LOCAL, RESOURCE_READ, RESOURCE_MUT } resource_mode;
     Token native_resource_contract;
+    Token resource_dependency;
+    struct Binding *resource_provider;
     /* Codegen-only resource field place; NULL for an ordinary local. */
     const char *native_resource_code;
     const char *native_resource_parent, *native_resource_slot;
