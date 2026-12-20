@@ -1,5 +1,39 @@
 [
     {
+        "Name": "task_stack_growth",
+        "TaskStackChargeKiB": 144,
+        "Output": "64\n128\n144\n64",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_stack_charge",
+        "Sources": ["task_stack_capacity.vo4"],
+        "TaskStackChargeKiB": 128,
+        "Output": "VO4 isolate stack charge exhausted\nchild cleanup\nroot cleanup",
+        "Unordered": true,
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolate_stack_charge",
+        "Workers": 1,
+        "ProcessStackChargeKiB": 160,
+        "Output": "VO4 process stack charge exhausted\nchild cleanup\nworker stopped\n42",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_stack_admission",
+        "Sources": ["task_stack_budget.vo4"],
+        "TaskStackChargeKiB": 128,
+        "Output": "retained result\nVO4 isolate stack charge exhausted\nroot cleanup\npeer cleanup",
+        "Unordered": true,
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "isolate_shutdown",
         "Workers": 1,
         "Output": "VO4 still waiting for isolate shutdown\nchild cleanup\nparent cleanup",
@@ -60,7 +94,8 @@
     },
     {
         "Name": "task_stack_budget",
-        "TaskStackBudgetMiB": 2,
+        "TaskStackBudgetMiB": 1,
+        "TaskStackMaxKiB": 512,
         "Output": "retained result\nVO4 task stack budget exhausted\nroot cleanup\npeer cleanup",
         "Unordered": true,
         "Status": 1,

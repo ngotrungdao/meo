@@ -212,6 +212,13 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef STACK_GROWTH_PROBE
+int64_t vo_probe_stack_charge(void) {
+    if (vo_process_charge_kib != vo_active_runtime->stack_charge_kib)
+        abort();
+    return (int64_t)vo_process_charge_kib;
+}
+#endif
 #ifdef ISOLATE_OVERLAP
 static unsigned arrived;
 static VO4_RUNTIME_THREAD_LOCAL int64_t worker_marker;

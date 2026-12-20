@@ -1,0 +1,23 @@
+extern "C" int64 vo_probe_stack_charge();
+
+int64 charge() {
+    unsafe { return vo_probe_stack_charge(); }
+}
+
+void grow() {
+    if (charge() == 128) {
+        grow();
+    }
+}
+
+void main() {
+    print(charge());
+    Task<int64> s_child = async {
+        print(charge());
+        grow();
+        yield();
+        return charge();
+    };
+    print(await s_child);
+    print(charge());
+}

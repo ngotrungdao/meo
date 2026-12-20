@@ -1,0 +1,22 @@
+void descend(int64 v_depth) {
+    if (v_depth > 0) {
+        descend(v_depth - 1);
+    }
+}
+
+void main() {
+    Isolate<void> s_deep = isolate {
+        try {
+            descend(100000);
+        } finally {
+            print("child cleanup");
+        }
+    };
+    try {
+        await s_deep;
+    } catch (IsolateException v_failure) {
+        print("worker stopped");
+    }
+    Isolate<int64> s_next = isolate { return 42; };
+    print(await s_next);
+}

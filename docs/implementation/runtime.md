@@ -70,14 +70,37 @@ The environment is a separate managed root until execution ends. Managed
 results are dropped on last release; immutable exception records are shared
 across repeated awaits. Fatal failure drains the isolate before static cleanup.
 
-The current backends are Windows fibers, Linux `ucontext` and a non-arm64e
-Apple Silicon switch. Stack reserve is 1 MiB per coroutine, with guard pages
-on mapped stacks. `VO4_TASK_STACK_BUDGET_MIB` is a positive integer C build
-define, default 256. It counts usable reservations including the root, not
-guard pages, the scheduler's host stack, OS metadata or heap allocations.
-The scheduler checks before launch and returns capacity only after freeing
-the stack, independently of retained results. Exhaustion triggers fatal
-unwind rather than waiting for another task.
+### Stack reservations and growth
+
+Windows fibers and Linux and Apple Silicon mapped stacks keep stable
+addresses. The generated C define `VO4_TASK_STACK_MAX_KIB` sets both the
+reservation and maximum per stack (default 1024, minimum 128, multiple of
+64). The temporary aggregate reservation caps count usable reserved bytes,
+including roots, not guard pages, host stacks, OS metadata or heap allocations.
+For example, a 1 MiB reservation budget fits two 512 KiB stacks.
+
+The scheduler separately charges an estimate of stack usage. Windows
+requests the initial charge as the fiber's commit size. POSIX mappings
+remain demand-paged; the initial charge does not force pages into RAM.
+
+| Policy | Initial charge | Default per-isolate and process soft budgets |
+| --- | ---: | ---: |
+| Desktop | 64 KiB | 64 MiB each |
+| Android / iOS | 32 KiB | 16 MiB each |
+| ESP / Pico | 16 KiB | 1 MiB each |
+
+Mobile and embedded values are provisional policy defaults, not evidence
+of working stack backends on those targets. Each generated function entry
+samples stack depth, adds 8 KiB of slack and rounds up to 16 KiB. Only
+increases count; returning from a function or suspending a task does not
+lower its charge. These high-water estimates are not OS commit or RSS
+measurements. Native code can exceed them between checks.
+
+Admission and growth check both budgets before changing either counter.
+With workers, the pool lock serializes these updates. Failed stack creation
+refunds the initial charge. Retirement refunds the whole charge only after
+freeing the stack off-stack, independently of retained results. Exhaustion
+triggers fatal unwind in the affected isolate rather than waiting for capacity.
 
 Generated function entries check a real callee frame against the stack base
 plus 64 KiB of cleanup headroom. Windows uses the fiber allocation base;
@@ -95,7 +118,7 @@ The main isolate runs on the entry thread. Child isolates are assigned
 round-robin to lazily created workers. Each worker dispatches one task turn
 per runnable isolate before requeueing it. A waiting isolate occupies no
 worker turn, so nested awaits can progress even with one worker. The worker
-restores the isolate's runtime, ready queue and stack count before entry.
+restores the isolate's runtime (including stack counts and charges) and ready queue before entry.
 The OS thread and scheduler stack stay fixed throughout a live stack's lifetime.
 
 The pool lock protects admission, queue links, notifications and completion.
@@ -116,6 +139,8 @@ Generated C build settings:
 | `VO4_ISOLATE_LIMIT` | 256 | Main plus initializing, running and terminating isolates |
 | `VO4_TASK_STACK_BUDGET_MIB` | 256 | Per-isolate stack reservation limit |
 | `VO4_PROCESS_STACK_BUDGET_MIB` | Per-isolate limit | Aggregate stack reservation limit |
+| `VO4_TASK_STACK_CHARGE_KIB` | 65536 on desktop | Per-isolate soft stack budget, including root |
+| `VO4_PROCESS_STACK_CHARGE_KIB` | 65536 on desktop | Independent process-wide soft stack budget |
 | `VO4_ISOLATE_HEAP_BYTES` | `SIZE_MAX` | Per-isolate generated heap allocation limit |
 | `VO4_PROCESS_HEAP_BYTES` | `SIZE_MAX` | Aggregate generated heap allocation limit |
 | `VO4_SHUTDOWN_WARNING_MS` | 5000 | Delay before reporting a pending worker drain |

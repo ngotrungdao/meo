@@ -414,7 +414,15 @@ stack reservation limits. [Platform checks](implementation/platform-support.md#s
 cover nested progress, parallel execution and failure cleanup. Migration,
 atomic blocks, channels and callbacks remain separate.
 
-### Step 4.5: Long-term task stack memory policy
+### Step 4.5: Dynamic task stack accounting
+
+Implemented the [soft-budget policy](implementation/runtime.md#stack-reservations-and-growth)
+on the existing desktop backends. Each task starts with a 64 KiB charge
+that grows with sampled stack depth. The isolate and process each default
+to a 64 MiB charged-stack budget. Both limits and the per-stack reservation
+are configurable. [Platform checks](implementation/platform-support.md#step-45-stack-accounting)
+cover growth, denial, cleanup and reuse. Exact OS commitment tracking,
+hard enforcement and mobile/embedded validation remain open.
 
 Limit actual memory consumption without unnecessarily restricting the
 number of concurrent tasks. Keep the current 256 MiB aggregate virtual

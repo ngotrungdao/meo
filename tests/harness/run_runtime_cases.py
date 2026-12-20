@@ -86,7 +86,7 @@ def main():
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
             headers = (["--c-header", sources[0].with_suffix(".h")]
-                       if name in ("isolate_overlap", "isolate_shutdown") else [])
+                       if name in ("isolate_overlap", "isolate_shutdown", "task_stack_growth") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
                 raise RuntimeError(f"VO4 compilation failed for {name}: {text}")
@@ -94,6 +94,8 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name == "task_stack_growth":
+                defines.append("-DSTACK_GROWTH_PROBE")
             if "Workers" in case:
                 defines.extend(["-DISOLATE_PROBE", f"-DVO4_WORKERS={case['Workers']}"])
                 if name == "isolate_overlap":
@@ -114,6 +116,12 @@ def main():
                 defines.append("-DVO4_RUNTIME_VALIDATE")
             if "TaskStackBudgetMiB" in case:
                 defines.append(f"-DVO4_TASK_STACK_BUDGET_MIB={case['TaskStackBudgetMiB']}")
+            if "TaskStackMaxKiB" in case:
+                defines.append(f"-DVO4_TASK_STACK_MAX_KIB={case['TaskStackMaxKiB']}")
+            if "TaskStackChargeKiB" in case:
+                defines.append(f"-DVO4_TASK_STACK_CHARGE_KIB={case['TaskStackChargeKiB']}")
+            if "ProcessStackChargeKiB" in case:
+                defines.append(f"-DVO4_PROCESS_STACK_CHARGE_KIB={case['ProcessStackChargeKiB']}")
             if case.get("EmptyBeforeCallocAfter"):
                 defines.append(f"-DEXPECT_EMPTY_BEFORE_CALLOC_AFTER={case['EmptyBeforeCallocAfter']}")
             if case.get("OnlyOwnerBeforeWeakAfter"):

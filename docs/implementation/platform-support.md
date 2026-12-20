@@ -604,6 +604,22 @@ and a Linux-built compiler. The Linux two-worker cancellation case passed
 500 repeated runs. These checks do not establish migration safety, freedom
 from all races or support for arbitrary native calls.
 
+#### Step 4.5 stack accounting
+
+The [growth probe](../../tests/fixtures/task_stack_growth.vo4) measured
+64, 128, 144 and 64 KiB on Windows x64, WSL Linux x86-64 and Apple Silicon:
+root alone, child admitted, child after deeper recursion and suspension,
+and root after child retirement. This measures accounting, not physical
+pages. Tests also exercised a 512 KiB maximum with a 1 MiB reservation
+cap, initial and growth denial, and [process budget reuse](../../tests/fixtures/isolate_stack_charge.vo4)
+after a worker failed. Windows and Linux passed 18 task/isolate cases
+including 147 injected allocation failures each.
+
+Six stack cases plus nested isolates, worker overlap and shutdown passed
+at `-O2` with ASan/UBSan on Linux and Apple Silicon and with TSan on Linux,
+using Windows-emitted C and the sanitizer limitations above. Mobile and
+embedded policy defaults have not been validated on devices.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

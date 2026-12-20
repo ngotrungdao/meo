@@ -66,10 +66,13 @@ cleanup checkpoints across nested calls and finalizers. After that, the
 runtime reports exhaustion once and continues mandatory cleanup only. This
 is not a timeout for native calls or fatal cleanup.
 
-The root and each unfinished task use a 1 MiB stack. The default aggregate
-budget is 256 MiB. Exceeding the budget or reaching the low-stack threshold
-at a generated function entry triggers fatal cleanup, not a catchable
-exception. See [stack limits](../implementation/runtime.md#single-isolate-task-scheduler).
+The root and each unfinished task reserve 1 MiB by default. On desktop,
+each starts with a 64 KiB accounting charge that grows with observed stack
+depth. The per-isolate and process-wide soft budgets both default to 64 MiB,
+separate from the temporary 256 MiB virtual reservation cap. These charges
+are estimates, not measurements of physical memory. Exceeding either
+budget or reaching the low-stack threshold triggers fatal cleanup in the
+affected isolate. See [stack limits](../implementation/runtime.md#stack-reservations-and-growth).
 
 ### Using isolates
 
@@ -113,7 +116,7 @@ count for progress. See [worker limits and shutdown](../implementation/runtime.m
 - Cooperative two-phase cancellation: immediate public invalidation, mark cancelling, retain active stack until safe unwind, reclaim off-stack. Checkpoints function entry/return, loop backedges, before/after suspension/I/O and potentially destroying operations. No normal resume or catch swallowing cancellation. Cleanup all scopes, no suspension, exactly once, pending reclaim tracked, safe completion IDs.
 - Atomic blocks isolate-local: no coroutine switch, no direct/indirect suspension, nested depth restored all exits, no rollback, other isolates continue. Cancellation/termination priority remains. New tasks cannot execute until exit/yield; locally owned task may cancel before running. Synchronous callbacks allowed but no reentrancy protection. Native explicitly atomic-safe only; no isolate creation/await; nonblocking channel operations allowed, not collectively atomic across isolates. No global lock/mutex exposed V1. Debug long-block warning, no mandatory time limit.
 - Scheduler per-isolate FIFO round robin, waiting no CPU, automatic and explicit yield, hybrid time/counter budgets, compiler checkpoints, no arbitrary preemption. Intrusive queues, no allocation per switch, cancellation priority. Bounded worker pool default logical processors configurable; one worker per isolate at a time, synchronized migration, global runnable queue/bounded turns. Work stealing/affinity optimization deferred; native affinity respected.
-- Stable independent coroutine stacks; reserve virtual memory where supported, demand-backed, guard pages, compiler capacity checks, configurable max and total budget. Overflow detection/emergency cleanup; fixed fallback. No relocation/segmented stack V1. Suggested 8–16 KiB initial and 1 MiB reserve unbenchmarked. ABI/TLS/migration and overflow recovery pending.
+- Stable independent coroutine stacks; reserve virtual memory where supported, demand-backed, guard pages, compiler capacity checks, configurable max and total budget. Overflow detection/emergency cleanup; fixed fallback. No relocation/segmented stack V1. Smaller initial commitments, including 8–16 KiB, remain candidates for constrained targets. ABI/TLS/migration and overflow recovery pending.
 
 ## 11. Isolates and communication
 
