@@ -687,6 +687,20 @@ shutdown. This simulates a blocked call, not OS-level interruption.
 The synchronous filesystem regressions passed on Windows and Linux;
 the Linux probe required `_GNU_SOURCE` for POSIX signal declarations.
 
+#### Step 6.4 internal TCP loopback
+
+`async_socket` passed on Windows IOCP and WSL Linux epoll with 45 injected
+allocation failures each. Optimized Windows ran 100 times. Windows-emitted C
+passed 50 runs and the 45-failure sweep per configuration on Linux
+ASan/UBSan, Linux TSan and Apple Silicon macOS kqueue ASan/UBSan. macOS
+used allocation tracking with ASan leak detection disabled.
+
+The fixture forces small transfer slices, mutates the write source, resizes
+and expires read targets, and checks cancellation before and after commit.
+It also exercises a child isolate, partial EOF, a full send window with a
+deadline and shutdown with a parked read. This is not a public networking
+API or a test of asynchronous connection setup.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

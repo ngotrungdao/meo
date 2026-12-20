@@ -246,6 +246,27 @@ ends. Shutdown joins the file threads and checks both budgets and the
 registry. If a native read stays blocked, shutdown warns once after
 `VO4_SHUTDOWN_WARNING_MS` and continues waiting.
 
+### Internal TCP loopback
+
+The [socket pilot](../../compiler/runtime/socket_pilot.h) is compiled only by
+the `async_socket` probe. The fixture establishes a local TCP pair synchronously;
+only connected reads and writes are asynchronous. One reactor services one
+read and one write slot, each accepting up to 64 KiB per operation. A second
+submission in the same direction while native access continues returns busy.
+
+Writes snapshot the source before returning from submission. Reads accumulate
+in operation storage until full or EOF. Only the owning isolate resolves the
+weak `NativeBuffer` target and checks its resize epoch and range immediately
+before commit. A cancelled read cannot copy later; cancellation does not
+undo bytes already sent or consumed on the wire.
+
+Windows keeps each `OVERLAPPED` and buffer alive through IOCP dequeue,
+including after `CancelIoEx`. Linux epoll and macOS kqueue use nonblocking
+transfers and remove watches under the pool lock. Events carry operation IDs,
+so stale readiness cannot address a reused slot. Task guards cancel abandoned
+operations, including timed-out sends. Shutdown drains native slots, wakes
+and joins the reactor, then closes the pair before registry and heap checks.
+
 ### Reentrant cleanup during weak invalidation
 
 When a weak map entry expires, dropping its value can request destruction

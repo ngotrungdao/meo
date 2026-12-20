@@ -86,7 +86,7 @@ def main():
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
             headers = (["--c-header", sources[0].with_suffix(".h")]
-                       if name in ("async_operation", "async_file_pool", "isolate_overlap", "isolate_shutdown",
+                       if name in ("async_operation", "async_socket", "async_file_pool", "isolate_overlap", "isolate_shutdown",
                                    "task_stack_growth") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
@@ -95,6 +95,10 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name == "async_socket":
+                defines.append("-DVO4_SOCKET_PROBE")
+                shutil.copy(ROOT / "compiler" / "runtime" / "socket_pilot.h", scratch)
+                shutil.copy(FIXTURES / "async_socket_probe.h", scratch)
             if name in ("async_file", "async_file_pool"):
                 (scratch / "async-input.txt").write_bytes(b"hello")
                 (scratch / "async-large.txt").write_bytes(b"a" * 4095 + b"\xf0\x9f\x98\x80" + b"z" * 4096)
@@ -140,7 +144,8 @@ def main():
                 defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
             probe = scratch / f"probe-{name}.exe"
             probes.append(probe)
-            status, text = run_command([backend, *backend_flags, *defines, "-o", probe, "probe.c", *libraries],
+            extra = ["-lws2_32"] if name == "async_socket" and sys.platform == "win32" else []
+            status, text = run_command([backend, *backend_flags, *defines, "-o", probe, "probe.c", *libraries, *extra],
                                        scratch, backend_env)
             if status:
                 raise RuntimeError(f"Allocation probe build failed for {name}: {text}")
@@ -170,6 +175,15 @@ def main():
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):
                     status, text = run_probe(failure)
+                    if name == "async_socket":
+                        if status == 0 and text == expected:
+                            break
+                        if status == 1 and re.fullmatch(
+                                r"VO4 (operation allocation|worker pool allocation|isolate startup|"
+                                r"task allocation|object allocation|weak handle acquisition|native buffer allocation) failed"
+                                r"(?:\nVO4 uncaught exception 'IsolateException' at .+:\d+)?", text):
+                            continue
+                        raise RuntimeError(f"Unexpected socket fault {failure} ({status}): {text}")
                     if name == "async_file":
                         if status == 0 and text == expected:
                             break

@@ -1,0 +1,35 @@
+extern "C" void vo_probe_socket_open();
+extern "C" void vo_probe_socket_pending();
+extern "C" void vo_probe_socket_busy();
+extern "C" void vo_probe_socket_exchange(int64 v_mode);
+extern "C" void vo_probe_socket_eof();
+
+void main() {
+    unsafe { vo_probe_socket_open(); }
+    {
+        Task<void> s_cancel = async {
+            unsafe { vo_probe_socket_pending(); }
+            print("unexpected resume");
+        };
+        yield();
+        unsafe { vo_probe_socket_busy(); }
+    }
+    yield();
+    unsafe {
+        vo_probe_socket_exchange(0);
+        vo_probe_socket_exchange(1);
+        vo_probe_socket_exchange(2);
+        vo_probe_socket_exchange(3);
+    }
+    Isolate<void> s_peer = isolate {
+        unsafe { vo_probe_socket_exchange(0); }
+    };
+    await s_peer;
+    unsafe { vo_probe_socket_eof(); }
+    Task<void> s_shutdown = async {
+        unsafe { vo_probe_socket_pending(); }
+        print("unexpected shutdown resume");
+    };
+    yield();
+    print("loopback complete");
+}

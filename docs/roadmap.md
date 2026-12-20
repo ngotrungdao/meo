@@ -446,7 +446,7 @@ and callbacks remain planned.
 
 ### Step 6: Async I/O and callbacks
 
-**6.1–6.3 complete for the desktop file-read pilot; 6.4–6.6 not started.**
+**6.1–6.4 complete for desktop file reads and internal TCP loopback; 6.5–6.6 not started.**
 Approve each milestone separately. Reuse the
 existing scheduler and pinned workers. Start with desktop executables;
 mobile and embedded backends can follow later. See the
@@ -468,11 +468,10 @@ mobile and embedded backends can follow later. See the
    bounds outstanding requests and native buffer bytes. Saturation raises
    `FileError` without waiting for capacity. [Desktop checks](implementation/platform-support.md#step-63-bounded-file-reads)
    cover real reads, failed allocations, saturation, cancellation and shutdown.
-4. **6.4 — Native asynchronous I/O.** Exercise socket reads and writes on
-   Windows IOCP, Linux epoll and macOS kqueue. Snapshot outgoing data, use
-   native input buffers and revalidate destinations before committing.
-   Test partial transfers, disconnects, backpressure and cancellation
-   without later destination mutation.
+4. **6.4 — Native asynchronous I/O.** The [internal TCP loopback pilot](implementation/runtime.md#internal-tcp-loopback)
+   uses Windows IOCP, Linux epoll and macOS kqueue. [Desktop checks](implementation/platform-support.md#step-64-internal-tcp-loopback)
+   cover snapshots, destination revalidation, partial transfers, EOF,
+   backpressure, cancellation and shutdown. Public networking remains open.
 5. **6.5 — Retained native callbacks.** Approve the C adapter and
    unregistration contract first. Queue copied notifications to the owning
    isolate. Test callbacks racing owner loss, unregistration and shutdown;

@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#if defined(VO4_SOCKET_PROBE) && defined(_WIN32)
+#include <winsock2.h>
+#endif
 #if defined(COMPILER_PROBE) && defined(_WIN32)
 #include <process.h>
 #define probe_exit _exit
@@ -209,7 +212,10 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 }
 #endif
 #else
-#ifdef ASYNC_OPERATION_PROBE
+#ifdef VO4_SOCKET_PROBE
+static void vo_probe_socket_shutdown(void);
+#endif
+#if defined(ASYNC_OPERATION_PROBE) || defined(VO4_SOCKET_PROBE)
 #define VO4_ASYNC_OPERATIONS 1
 #endif
 #ifdef VO4_FILE_POOL_PROBE
@@ -218,6 +224,9 @@ static void vo_file_probe_before_read(void);
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef VO4_SOCKET_PROBE
+#include "async_socket_probe.h"
+#endif
 #ifdef VO4_FILE_POOL_PROBE
 static int file_started, file_released;
 static void vo_file_probe_before_read(void) {

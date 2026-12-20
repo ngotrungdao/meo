@@ -1,5 +1,13 @@
 [
     {
+        "Name": "async_socket",
+        "Workers": 1,
+        "Output": "loopback complete",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
         "Name": "async_file",
         "Sources": ["modules\\async_file\\main.vo4"],
         "Workers": 1,
