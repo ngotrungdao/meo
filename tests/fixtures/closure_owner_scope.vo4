@@ -1,0 +1,32 @@
+alias Reader<T : value> = T Function();
+exception Done {}
+
+string fallback() { return "fallback"; }
+
+void main() {
+    Reader<string> v_copy = fallback;
+    Reader<string> w_copy;
+    int64 v_i = 0;
+    while (v_i < 3) {
+        string v_label = `item ${v_i}`;
+        Reader<string> s_read = () { return v_label; };
+        v_copy = s_read;
+        w_copy = s_read;
+        v_copy = fallback;
+        print(s_read());
+        print(w_copy() ?? "missing");
+        v_i = v_i + 1;
+        if (v_i == 1) { continue; }
+        break;
+    }
+    print(v_copy() ?? "missing");
+    print(w_copy() ?? "expired");
+    try {
+        string v_text = `throw ${v_i}`;
+        Reader<string> s_throw = () { return v_text; };
+        v_copy = s_throw;
+        throw Done();
+    } catch {
+        print(v_copy() ?? "expired");
+    }
+}

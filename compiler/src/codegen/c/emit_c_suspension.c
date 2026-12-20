@@ -56,7 +56,7 @@ struct SuspensionNode {
     const char *atomic_restriction;
     Target *dispatch, *closures, *direct;
     Call *initializers;
-    int has_restricted_calls, registered;
+    int has_restricted_calls, registered, borrows_resource;
     Instance *instances;
     Node *next;
 };
@@ -81,6 +81,11 @@ static Node *current_node(EmitCContext *ctx) {
 
 static const char *atomic_region(EmitCContext *ctx) {
     return ctx->static_initializer ? "static initialization" : "atomic blocks";
+}
+
+void emit_c_note_resource_borrow(EmitCContext *ctx) {
+    Node *n = current_node(ctx);
+    n->borrows_resource = n->has_restricted_calls = ctx->check_restricted_calls = 1;
 }
 
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation) {
@@ -583,4 +588,11 @@ void emit_c_check_suspension(EmitCContext *ctx) {
         if (n->has_restricted_calls && !n->instances)
             instance(&a, n->function, unknown_inputs(n->function));
     solve(&a);
+    for (Node *n = ctx->effect_functions; n; n = n->next)
+        if (n->borrows_resource)
+            for (Instance *i = n->instances; i; i = i->next)
+                if (i->operation) {
+                    locate(n->function->name);
+                    fail("resource borrow in '%s' may suspend via '%s'", n->function->name.text, i->operation);
+                }
 }

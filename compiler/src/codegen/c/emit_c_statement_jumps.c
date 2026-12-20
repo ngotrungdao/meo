@@ -78,6 +78,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         Expression *source = s->value->left;
         if (source->kind == VARIABLE) {
             Binding *local = find_local(source->token.text);
+            if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 fail("NativeResource return requires a strong resource local");
             if (local->native_resource_release != release)
@@ -96,9 +97,11 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
             fprintf(ctx->output, "    (void)vo_native_resource_borrow((VoNativeResource *)%s);\n"
                     "    vo_native_resource_take_field((VoObject *)%s, &%s, &vo_pending_resource_owner);\n",
                     slot, parent, slot);
-        } else if (source->kind == CALL) {
-            emit_c_resource_call(ctx, source, find_function_call(source), release,
+        } else if (source->kind == CALL || source->kind == METHOD) {
+            emit_c_resource_call(ctx, source, emit_c_resource_callee(source), release,
                                  "vo_pending_resource_owner");
+            if (source->weak_access)
+                fputs("    (void)vo_native_resource_borrow((VoNativeResource *)vo_pending_resource_owner.object);\n", ctx->output);
         } else {
             fail("NativeResource return requires a local or direct resource call");
         }

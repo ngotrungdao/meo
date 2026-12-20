@@ -230,10 +230,10 @@ This register maps the available numbered design-rule families to the substantiv
 | Earlier TCC backend decision | Clang/LLVM with C generation for development and release |
 | Mandatory C++/LLVM runtime toolchain | Small native runtime behind C-compatible interfaces; initial compiler direction C |
 | ARC, ORC, tracing GC or BDWGC object management | Single logical ownership and deterministic cleanup; weak metadata counts only |
-| Strong static/global roots | Strong declarations only inside functions |
-| Strong parameters/returns, moves, adoption or reparenting | Weak object parameters and returns, permanent ownership |
+| Unrestricted global roots | Function-local roots and approved isolate-local class static roots only |
+| Strong managed-object parameters/returns, moves, adoption or reparenting | Weak object parameters and returns, permanent ownership. See the [native handle and adapter exceptions](ownership.md#ownership-compliance-audit) |
 | User-visible arena ownership or general-purpose borrowing | Function roots and dynamic embedding; internal allocator optimizations allowed, new mechanisms require approval |
-| Strong class properties | Weak or embedded object properties, plus ordinary values |
+| Strong instance properties | Weak or embedded object properties, plus ordinary values |
 | Explicit mutating-method syntax | Compiler inference of mutation/effects |
 | Always allocate a weak control block or retain until object dies | Lazy block and reclaim when no weak handles/runtime need remain |
 | Recursive mandatory destruction | Allocation-free iterative destruction |

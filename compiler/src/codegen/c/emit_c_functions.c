@@ -172,7 +172,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     const char *exception_state_type = exception_frame ?
         emit_c_format("VoExceptionState_%s", emit_c_function_name(function)) : NULL;
     if (function->native_result_release.text &&
-        (function->owner || function->struct_owner || function->c_export))
+        (function->struct_owner || function->c_export))
         fail("NativeResource returns currently require an internal top-level function");
     reset_bindings();
     ctx->active_exception_context = NULL;
@@ -305,7 +305,23 @@ static void lower_function(EmitCContext *ctx, Function *function) {
         bind(parameter->name, parameter->type);
         locals->class_type = parameter->class_type;
         locals->list_type = parameter->list_type;
-        if (parameter->type == WEAK) {
+        if (parameter->resource_mode) {
+            Function *release = emit_c_resource_contract(ctx, parameter->native_resource_contract);
+            emit_c_bind_resource(locals, release);
+            locals->resource_mode = parameter->resource_mode;
+            if (parameter->resource_mode == RESOURCE_READ) locals->native_resource_const = 1;
+            if (parameter->resource_mode == RESOURCE_MUT && locals->native_resource_const)
+                fail("mutable borrow requires a mutable release contract");
+            emit_c_note_resource_borrow(ctx);
+            const char *slot = emit_c_name("vo_v_", parameter->name);
+            const char *arg = emit_c_name("vo_arg_", parameter->name);
+            const char *epoch = emit_c_name("vo_epoch_", parameter->name);
+            fprintf(ctx->output, "    VoWeakControl *volatile %s = vo_weak_from_owner((VoObject *)%s);\n"
+                    "    const uint64_t %s = %s ? %s->view_epoch : UINT64_MAX;\n",
+                    slot, arg, epoch, arg, arg);
+            emit_c_lowering_track_weak(ctx, slot);
+            locals->native_resource_code = emit_c_format("vo_resource_target(%s, %s)", slot, epoch);
+        } else if (parameter->type == WEAK) {
             const char *slot = emit_c_name("vo_v_", parameter->name);
             fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot,
                     emit_c_name("vo_arg_", parameter->name));

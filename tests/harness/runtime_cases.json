@@ -815,6 +815,13 @@
         "RuntimeValidation":  true
     },
     {
+        "Name": "closure_owner_scope",
+        "Output": "item 0\nitem 0\nitem 1\nitem 1\nfallback\nexpired\nexpired",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
         "Name":  "nested_closures",

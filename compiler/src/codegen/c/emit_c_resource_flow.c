@@ -449,7 +449,7 @@ static void block(Flow *f, State s, Statement *stmt, Exits *out) {
                 if (p->declaration != stmt) continue;
                 if (p->field) s[p->index] = stmt->local_class ? CLOSED : UNKNOWN;
                 else s[p->index] = arg && emit_c_is_null(arg) ? CLOSED :
-                                   arg && arg->kind == TRANSFER ? OPEN : UNKNOWN;
+                                   arg && arg->kind == TRANSFER && !arg->left->weak_access ? OPEN : UNKNOWN;
             }
             break;
         }
@@ -458,15 +458,21 @@ static void block(Flow *f, State s, Statement *stmt, Exits *out) {
             for (Relation *r = f->relations; s && r; r = r->next)
                 if (r->result == stmt) s[r->index] = CURRENT;
             break;
-        case ASSIGN:
+        case ASSIGN: {
+            State skipped = (stmt->destination->weak_access ||
+                (e && e->kind == TRANSFER && e->left->kind == METHOD && e->left->weak_access))
+                ? copy(f, s) : NULL;
             forget_result(f, s, stmt->destination);
             s = expression(f, s, stmt->destination, errors);
-            /* Only field replacement may throw while staging a new root. */
-            if (stmt->destination->kind == FIELD && place(f, stmt->destination))
+            /* Receiver evaluation and result staging can fail before commit. */
+            if (stmt->destination->kind == FIELD ||
+                (e && e->kind == TRANSFER && e->left->kind != VARIABLE))
                 join(f, errors, s);
             s = expression(f, s, e, errors);
             set(f, s, stmt->destination, OPEN);
+            join(f, &s, skipped);
             break;
+        }
         default:
             s = expression(f, s, e, errors);
             break;
@@ -477,6 +483,11 @@ static void block(Flow *f, State s, Statement *stmt, Exits *out) {
 
 void emit_c_check_resource_flow(Function *function, Statement *body) {
     Flow f = {0};
+    for (Binding *b = function->parameters; b; b = b->next) {
+        if (!b->resource_mode) continue;
+        add_place(&f, NULL, NULL);
+        f.places->owner = b->name;
+    }
     if (function->owner && function == function->owner->constructor)
         fields(&f, NULL, function->owner);
     collect(&f, body);
@@ -485,7 +496,7 @@ void emit_c_check_resource_flow(Function *function, Statement *body) {
     memset(entry, UNKNOWN, f.count);
     for (Relation *r = f.relations; r; r = r->next) entry[r->index] = INVALIDATED;
     for (Place *p = f.places; p; p = p->next)
-        if (!p->declaration && !function->owner->base) entry[p->index] = CLOSED;
+        if (!p->declaration && p->field && !function->owner->base) entry[p->index] = CLOSED;
     Exits out = {0};
     block(&f, entry, body, &out);
     Use *bad = NULL;

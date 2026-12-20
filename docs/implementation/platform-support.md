@@ -1066,6 +1066,97 @@ stale views and fatal cleanup. Both platforms ran ASan and UBSan with
 native handle and heap accounting. LeakSanitizer was enabled on Linux only.
 The separate owner-return and field sweep covered 83 allocation failures.
 
+#### Step 7.4.3 resource parameters
+
+The [owner fixture](../../tests/fixtures/native_owner_returns_tests.py)
+ran on Linux WSL and macOS with AddressSanitizer, UndefinedBehaviorSanitizer,
+runtime validation, native handle accounting and heap allocation tracking.
+Linux also enabled LeakSanitizer. Tests cover shared reads, exclusive writes,
+null and closed inputs, forwarding, exceptions, fatal cleanup and 1,000
+repeated two-resource calls. Failure injection at both weak registrations
+checks that the caller retains both owners. The suite includes 27 rejection
+cases across parameters, returns and fields.
+The cancellation test checks that a caller can suspend after the weak call
+returns and that cancellation releases its owner. This coroutine case uses
+the native and heap ledgers without ASan. Both platforms also passed 413
+compiler rejections and 79 selected runtime cases. The macOS run used
+the Clang test path in a temporary harness copy.
+
+The [runtime probe](../../tests/fixtures/native_view_runtime_probe.c) checks
+weak identity across moves, invalidation of replaced and destroyed targets,
+and reopening at the same address. It checks that no weak controls or
+runtime allocations remain at exit.
+
+#### Ownership compliance audit
+
+For 7.4.3.11, WSL Linux x86-64 and Apple Silicon macOS passed 418 compiler
+rejection checks and 99 selected runtime cases. The five new rejections
+cover strong closure reassignment from an empty handle, an inner closure,
+a named function, a fresh literal and a generic callable alias. Before the
+fix, the WSL compiler accepted all five. The [scope fixture](../../tests/fixtures/closure_owner_scope.vo4)
+keeps copies assignable and checks expiration after loop exits and a throw.
+
+Both hosts ran the scope fixture, nested closures, generic callable aliases,
+strong scope cleanup and generic embedded scope with runtime validation,
+allocation accounting, ASan and UBSan. Linux also enabled LeakSanitizer.
+The resource owner, view and native buffer suites passed, including their
+allocation-failure checks. The macOS runtime harness used the existing
+Clang path in a temporary copy.
+
+The supported paths tested showed no allocation imbalance. The coroutine
+negative controls deliberately bypass scheduler cleanup and still reproduce
+retained peer allocations on unprotected alternate stacks. This remains a
+limit of the runtime guarantee.
+
+#### Step 7.4.4 resource-owning classes
+
+The [wrapper fixture](../../tests/fixtures/native_resource_wrapper.vo4)
+runs with the declarations and native provider in
+[native_owner_returns_tests.py](../../tests/fixtures/native_owner_returns_tests.py).
+WSL Linux x86-64 and Apple Silicon macOS passed the wrapper under ASan and
+UBSan with runtime allocation accounting and an independent native handle
+ledger. Linux also used LeakSanitizer. The tests cover a throwing derived
+constructor, nested fields, weak receiver loss during method arguments,
+replacement and native transfer, repeated close and 100 repeated moves.
+They include 23 wrapper allocation failures, 83 other owner allocation
+failures and 32 rejection cases. No supported case reported a leak or
+duplicate release.
+
+Both hosts passed the native transfer, resource, view, owned-output,
+opaque pointer and release-status suites, including application and
+library ABI checks. Linux also passed immediate-free ASan checks for
+direct and nested struct transfers.
+
+Both hosts passed 45 resource-flow diagnostics, 20 accepted flow cases,
+418 compiler rejection cases and 99 selected runtime cases. The macOS
+runtime cases used the existing Clang path in a temporary harness copy.
+The known unprotected alternate-stack negative controls remain outside
+the cleanup guarantee.
+
+#### Step 7.4.5 explicit resource transfers
+
+WSL Linux x86-64 and Apple Silicon macOS ran the
+[transfer matrix](../../tests/fixtures/native_transfer_matrix.vo4)
+with runtime validation, ASan, UBSan and independent heap and handle
+accounting. Linux also enabled LeakSanitizer. For populated direct slots,
+the provider checks that each replacement releases the old handle exactly
+once with no allocation. The tests follow a view across nested moves,
+destroy the former parents, and exercise 200 local and field round trips.
+A separate coroutine test cancels a suspended result producer and checks
+the original destination in cleanup with the heap and handle ledgers active.
+
+Both hosts passed 33 wrapper and 81 other owner allocation failures,
+34 owner rejection cases, 48 flow diagnostics and 21 accepted flow cases.
+The owner sweep has two fewer allocation points after wrapper reuse.
+The wrapper sweep includes ten additional points for new transfer paths.
+No supported test reported a handle imbalance, duplicate release or leak.
+The native transfer, resource, view, owned-output, opaque pointer and
+release-status suites passed on both hosts, including application and
+library ABI checks. The 418 compiler rejection cases and 99 selected
+runtime cases passed.
+As in 7.4.4, the macOS runtime harness used its Clang path in a temporary
+copy. The alternate-stack negative controls retain their existing limits.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

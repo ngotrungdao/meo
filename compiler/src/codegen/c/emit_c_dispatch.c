@@ -80,6 +80,8 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         fprintf(output, "%s %s(", result_type, name);
     if (function->native_result_release.text) {
         fputs("VoOwner *vo_result_owner", output);
+        if (function->owner && !function->static_method)
+            fputs(", VoWeakControl *vo_this_arg", output);
         if (function->parameters)
             fputs(", ", output);
     } else if (function->closure_invoke) {
@@ -102,6 +104,11 @@ static void named_signature(FILE *output, Function *function, const char *name, 
     else if (!function->parameters)
         fputs("void", output);
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+        if (parameter->resource_mode) {
+            fprintf(output, "VoNativeResource *%s", emit_c_name("vo_arg_", parameter->name));
+            if (parameter->next) fputs(", ", output);
+            continue;
+        }
         if (parameter->type == C_CALLBACK_INT64 || parameter->type == C_CALLBACK_DONE) {
             fprintf(output, parameter->type == C_CALLBACK_INT64 ?
                     "int (*%s)(void *, int64_t)%s" : "void (*%s)(void *)%s",

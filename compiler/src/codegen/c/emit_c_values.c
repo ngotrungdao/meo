@@ -221,6 +221,7 @@ const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class
     if (!e || emit_c_is_null(e))
         return "NULL";
     Binding *source = emit_c_lowering_reference_source(e, expected, list_type);
+    if (resource_borrowed(source)) fail("weak resource parameter cannot escape");
     if (source->type == OBJECT) {
         /* An observation, argument or method receiver can provide another
            path to the fields. Disqualify this owner for its whole lifetime. */

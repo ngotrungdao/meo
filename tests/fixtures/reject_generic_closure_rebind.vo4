@@ -1,0 +1,7 @@
+alias Reader<T : value> = T Function();
+void main() {
+    string v_text = "owned";
+    Reader<string> s_read = () { return v_text; };
+    Reader<string> w_copy = s_read;
+    s_read = w_copy;
+}

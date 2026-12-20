@@ -109,6 +109,8 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
 
 static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *class_type, Type expected) {
     Function *method = resolve_static_method(e, class_type);
+    if (method->native_result_release.text)
+        fail("NativeResource result requires an explicit transfer");
     if (method->generic_template)
         method = infer_generic_method(e, method, expected, 1);
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
@@ -132,6 +134,8 @@ static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *
 
 static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver, Type expected) {
     Function *method = resolve_method(e, receiver);
+    if (method->native_result_release.text)
+        fail("NativeResource result requires an explicit transfer");
     e->exact_receiver = emit_c_exact_receiver(e, receiver);
     if (method->generic_template)
         method = infer_generic_method(e, method, expected, 1);

@@ -170,6 +170,7 @@ static Binding *closure_captures(Function *lambda) {
         if (lambda->isolate_body && !(captured && captured->endpoint_message) &&
             (!isolate_value(local->type) || local->exception_value))
             fail("isolate capture '%s' must be a plain value or string", local->name);
+        if (resource_borrowed(local)) fail("cannot capture a weak resource parameter");
         if (local->type == OBJECT)
             fail("closure cannot capture strong owner '%s'; capture a weak reference",
                  local->name);

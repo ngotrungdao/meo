@@ -1,0 +1,79 @@
+extern "C" void fail_after(c_int v_n);
+exception Trouble {}
+class Box {
+    NativeResource<release> e_r;
+    constructor() { unsafe {
+        NativeResource s_local = new NativeResource(acquire(), release);
+        this.e_r = transfer s_local;
+    } }
+    int64 read() { unsafe { return read_byte(this?.e_r); } }
+    NativeResource<release> replacement() { unsafe {
+        NativeResource s_new = new NativeResource(acquire(), release);
+        return transfer s_new;
+    } }
+    void failedReplace() { unsafe {
+        NativeResource s_next = new NativeResource(acquire(), release);
+        try { fail_after(1); this?.e_r = transfer this?.replacement(); }
+        catch (OutOfMemoryException v_oom) { print(s_next.isOpen()); print(this?.e_r.isOpen()); }
+    } }
+    void dropDuringReplace(Outer w_parent) { this?.e_r = transfer dropAndMake(w_parent); }
+    NativeResource<release> takeAfter(int64 v_n) { return transfer this?.e_r; }
+    void close() { this?.e_r.close(); }
+    void replace() { unsafe {
+        NativeResource s_next = new NativeResource(acquire(), release);
+        this?.e_r = transfer s_next;
+    } }
+    NativeResource<release> take() { return transfer this?.e_r; }
+    NativeResource<release> forward() { return transfer this?.take(); }
+    void inspect(const NativeResource<release> w_input) { unsafe { print(read_byte(w_input)); } }
+    void change(NativeResource<release> w_input) { unsafe {
+        NativeView s_view = new NativeView(w_input, 0, 1);
+        s_view[0] = 42;
+    } }
+}
+class Outer { Box e_box; }
+class Derived extends Box {
+    NativeResource<release> e_other;
+    constructor(bool v_fail) {
+        super();
+        unsafe { refill(this.e_other); }
+        if (v_fail) { throw Trouble(); }
+    }
+}
+int64 drop(Outer w_parent) { w_parent?.e_box = null; return 1; }
+NativeResource<release> dropAndMake(Outer w_parent) { unsafe {
+    int64 v_drop = drop(w_parent);
+    NativeResource s_new = new NativeResource(acquire(), release);
+    return transfer s_new;
+} }
+void main() { unsafe {
+    try { Derived s_bad = new Derived(true); } catch (Trouble v_err) { print("caught"); }
+    Derived s_good = new Derived(false);
+    print(s_good.read());
+    NativeResource s_out = new NativeResource(transfer s_good.forward());
+    s_good.change(s_out);
+    s_good.inspect(s_out);
+    s_good.replace();
+    s_good.failedReplace();
+    s_good.close();
+    s_good.close();
+    Outer s_outer = new Outer();
+    s_outer.e_box = new Box();
+    s_outer.e_box?.e_r.close();
+    refill(s_outer.e_box?.e_r);
+    print(read_byte(s_outer.e_box?.e_r));
+    s_outer.e_box?.e_r.close();
+    s_outer.e_box?.dropDuringReplace(s_outer);
+    s_outer.e_box = new Box();
+    NativeResource s_missed = new NativeResource(transfer s_outer.e_box?.takeAfter(drop(s_outer)));
+    print(s_missed.isOpen());
+    int64 v_count = 0;
+    while (v_count < 100) {
+        s_outer.e_box = new Box();
+        s_good.e_r = transfer s_outer.e_box?.take();
+        v_count = v_count + 1;
+    }
+    Box w_empty = null;
+    NativeResource s_empty = new NativeResource(transfer w_empty?.take());
+    print(s_empty.isOpen());
+} }

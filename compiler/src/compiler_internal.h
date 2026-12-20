@@ -247,7 +247,8 @@ typedef struct Expression {
     struct Binding *static_access;
     struct Function *direct_call;
     int exact_receiver;
-    struct Binding *resource_parameter; /* Resolved native argument contract. */
+    struct Binding *resource_argument; /* Reuse staged field through native copyback. */
+    struct Binding *resource_parameter; /* Resolved resource or native argument contract. */
 } Expression;
 typedef struct Binding {
     const char *name;
@@ -295,6 +296,7 @@ typedef struct Binding {
     int native_resource_const;
     Type native_resource_pointee;
     struct Function *native_resource_release;
+    enum { RESOURCE_LOCAL, RESOURCE_READ, RESOURCE_MUT } resource_mode;
     Token native_resource_contract;
     /* Codegen-only resource field place; NULL for an ordinary local. */
     const char *native_resource_code;
@@ -304,6 +306,10 @@ typedef struct Binding {
     unsigned type_parameter;
     TypePattern *type_pattern;
 } Binding;
+
+static inline int resource_borrowed(const Binding *b) {
+    return b && (b->resource_mode == RESOURCE_READ || b->resource_mode == RESOURCE_MUT);
+}
 struct StructType {
     Type endpoint_message;
     int sender;

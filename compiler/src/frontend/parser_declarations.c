@@ -38,7 +38,25 @@ void parser_function_parameters(Parser *p, Function *function) {
                             collection_pattern = 1;
                 locate(p->token);
             }
-            if (function->c_export && take(p, "NativeBuffer")) {
+            Parser mode = *p;
+            int readonly = take(&mode, "const");
+            if (take(&mode, "NativeResource") && equal(mode.token.text, "<")) {
+                Binding *b = *parameter;
+                if (function->struct_owner || function->c_export ||
+                    function->external || function->closure_invoke || function->abstract_method ||
+                    function->type == INVALID || p->generic_signature_probe)
+                    fail("resource parameters require an internal function or concrete class method");
+                b->resource_mode = readonly ? RESOURCE_READ : RESOURCE_MUT;
+                *p = mode;
+                require(p, "<");
+                b->native_resource_contract = parser_named_type(p);
+                require(p, ">");
+                b->name = parser_name(p, 0).text;
+                if (!parser_has_prefix(b->name, 'w'))
+                    fail("resource parameter requires a w_ name");
+                b->type = WEAK;
+                b->list_type = LIST_NATIVE_RESOURCE;
+            } else if (function->c_export && take(p, "NativeBuffer")) {
                 (*parameter)->type = OBJECT;
                 (*parameter)->list_type = LIST_NATIVE_BUFFER;
                 (*parameter)->name = parser_name(p, 0).text;
@@ -99,8 +117,8 @@ static Function *parse_function(Parser *p, Class *owner, int constructor, int ab
         require(p, "constructor");
     } else {
         if (take(p, "NativeResource")) {
-            if (owner || c_export)
-                fail("NativeResource returns currently require an internal top-level function");
+            if (c_export)
+                fail("NativeResource returns require an internal top-level function or concrete class method");
             function->type = OBJECT;
             require(p, "<");
             function->native_result_release = parser_named_type(p);

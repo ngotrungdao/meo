@@ -24,6 +24,7 @@ typedef struct EmitCContext {
     int this_live;
 } EmitCContext;
 
+void emit_c_note_resource_borrow(EmitCContext *ctx);
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation);
 void emit_c_note_native(EmitCContext *ctx, Function *function);
 int emit_c_exact_receiver(Expression *expression, Binding *receiver);
@@ -60,6 +61,7 @@ typedef struct NativeBorrow NativeBorrow;
 Function *emit_c_resource_contract(EmitCContext *ctx, Token release);
 void emit_c_bind_resource(Binding *binding, Function *release);
 const char *emit_c_resource_callback(Function *release);
+Function *emit_c_resource_callee(Expression *call);
 void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
                           Function *release, const char *owner);
 Binding *emit_c_resource_field(EmitCContext *ctx, Expression *field,

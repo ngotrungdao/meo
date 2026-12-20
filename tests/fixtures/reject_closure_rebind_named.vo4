@@ -1,0 +1,6 @@
+alias Reader = int64 Function();
+int64 other() { return 9; }
+void main() {
+    Reader s_read = () { return 7; };
+    s_read = other;
+}

@@ -79,7 +79,7 @@ Value variables, properties, and parameters must use `v_`, or `_v_` where privat
 - Functions and methods pass values by value using `v_`. This prefix covers primitives, strings, enums, structs, and ordinary noncapturing function references.
 - Managed object properties use `w_` for weak references or `e_` for embedded children.
 - Functions and methods accept managed object parameters as weak references using `w_`. Ownership stays with the existing owner, including the parent of an embedded child.
-- Strong ownership (`s_`) is reserved for function-local declarations.
+- Strong managed roots (`s_`) are function-local or class static. Strong closure locals keep their original environment for the whole scope. Assign a callable copy to a `v_` or `w_` local when the target must change.
 
 ## Function declarations
 
@@ -1838,7 +1838,9 @@ string. The caller must release every successful result with that library's
 Only pass buffers returned by the same library (or a zero-initialized buffer)
 to its release function. Release an existing result before reusing its slot.
 
-An exported `NativeBuffer s_data` parameter is a borrowed, mutable buffer.
+An exported `NativeBuffer s_data` parameter names a mutable temporary owned
+by the C export adapter for the duration of the call. This special parameter
+does not pass ownership of a Vo4 object across the C boundary.
 Its C arguments are input bytes, input length, and a `vo4_buffer *` output.
 The library copies the input into a temporary Vo4 buffer and returns its
 final contents as a separate library-owned buffer, which must be released with
@@ -2760,6 +2762,66 @@ When aliases, unknown mutations, nullable factory results or different
 paths leave the state uncertain, runtime checks still apply. Successful
 local replacement marks the destination open and the source transferred.
 
+#### Weak resource parameters
+
+An internal, non-generic function or concrete class method can receive a native resource
+by weak reference. The caller retains ownership. Use a `w_` name for the
+parameter and `?.` to call its methods.
+
+```vo4
+extern "C" void release(c_inout uint8 v_p);
+extern "C" c_int read_byte(c_in uint8 v_p);
+extern "C" void clear_byte(c_inout uint8 v_p);
+
+int64 inspect(const NativeResource<release> w_item) {
+    if (w_item?.isOpen() == true) {
+        unsafe { return read_byte(w_item); }
+    }
+    return -1;
+}
+
+void clear(NativeResource<release> w_item) {
+    if (w_item?.isOpen() == true) {
+        unsafe { clear_byte(w_item); }
+    }
+}
+
+// Given a strong local s_data with the same release declaration:
+// print(inspect(s_data));
+// clear(s_data);
+// s_data.close();
+// print(inspect(s_data));  // -1
+```
+
+- `const NativeResource<release>` permits shared reads, including
+  read-only views and native `c_in` access.
+- `NativeResource<release>` permits exclusive access to the pointee.
+  It requires a mutable release contract. It can be forwarded for reading
+  or writing. A read-only reference cannot be forwarded for writing.
+- Pass a strong local, a compatible weak resource parameter or `null`.
+  Non-null arguments must match the exact typed release declaration. A local
+  can appear in multiple resource positions only if all are read-only.
+- Neither form permits closing, reopening, replacing, transferring, capturing
+  or storing the reference. Functions with these parameters cannot suspend
+  directly or through a callee. Ownership transfers to native C functions
+  retain their existing explicit contracts.
+
+A closed owner can be passed for inspection. `w_item?.isOpen()` yields
+`false` for a live closed owner and `null` for a missing or expired target.
+Access to native data still requires an open handle. Unsafe C functions must
+honor the declared access mode and must never retain the pointer.
+
+Argument evaluation finishes before the callee registers weak references.
+If registration fails, unwinding releases any earlier references. Earlier
+argument side effects remain in effect. A reference follows resource identity
+across a move. It expires when its target is destroyed or the observed handle
+generation changes. Reopening a slot cannot revive a previous reference,
+even if the native address is reused. Each call releases its weak references
+on all supported exits.
+
+Resource field arguments, virtual dispatch and exported C signatures are outside
+this parameter form.
+
 #### Local resource construction
 
 A strong local can own an opaque pointer returned by a native factory.
@@ -2821,26 +2883,50 @@ promises.
 
 `nativeresource` is an external-only parameter mapped to C `void *`; it accepts an open strong `NativeResource` local or supported owning field and supplies a synchronous borrowed handle. Passing a closed resource fails explicitly with normal cleanup. Resource owners cannot be implicitly copied, aliased, captured, stored in collections, or accessed asynchronously. Factories and borrowed calls require `unsafe`: the factory must return a uniquely owned handle, and native code must not retain, return, or release a borrowed handle or otherwise invalidate it. A void release must not fail, suspend, or re-enter Vo4. Such native contracts cannot be enforced by Vo4; crashes, contract violations and process termination are outside the cleanup guarantee. Other ownership forms and deferred physical release for asynchronous access remain future work.
 
-A move into a newly declared local is written
-`NativeResource s_next = new NativeResource(transfer s_old);`.
-It requires an open strong resource local. If closure is detected only at
-runtime, the move fails fatally with normal cleanup. The new owner retains the original resource object,
-release binding, native pointee and constness; existing views remain valid.
-The source becomes closed and can be reopened through a matching owned-output
-binding. If allocating the replacement fails, the original owner remains open.
-Normal unwinding releases it if the exception leaves its scope.
+#### Explicit resource transfers
 
-To replace an existing strong local, write `s_dst = transfer s_src;`.
-Both locals must be distinct and have the same resolved release declaration.
-The runtime checks that the source is open before changing either owner.
-It releases an open destination once under the automatic cleanup rules,
-then swaps the registered resource objects without allocating. A nonzero
-release status is reported and replacement completes. The source is now
-closed. Views of the transferred resource remain valid. Views of the former
-destination stay invalid even if the source is reopened. Implicit copying,
-field sources and call results are unsupported for this assignment form.
+Use `transfer` to move a resource to one owner. The source and destination
+must use the same resolved release declaration, including its pointer type,
+constness and release policy. The compiler infers the contract of a new local.
+A weak parameter can never supply or receive ownership. An owning field can
+be reached through a live weak parent.
 
-Internal top-level functions can declare a typed release contract, and
+| Source | New local | Existing local | Owning instance field | Typed return |
+| --- | --- | --- | --- | --- |
+| Open strong resource local | Yes | Yes | Yes | Yes |
+| Open resource field, including nested fields | Yes | Yes | Yes | Yes |
+| Internal resource function result | Yes | Yes | Yes | Yes |
+| Concrete resource method result | Yes | Yes | Yes | Yes |
+| Weak resource parameter | No | No | No | No |
+
+```vo4
+NativeResource s_dst = new NativeResource(transfer s_src);
+s_dst = transfer s_box.e_item;
+s_dst = transfer makeItem();
+s_dst = transfer s_box.take();
+s_pair.e_right?.e_item = transfer s_pair.e_left?.e_item;
+```
+
+The source becomes closed. Its resource object, handle and live views move
+together. Views of the replaced destination expire, even if that wrapper is
+later reopened through an owned output. Replacing an open destination invokes
+its automatic release once. A nonzero status is reported and replacement
+completes. Direct local self-transfer is rejected at compile time. A closed
+source or overlapping field slots detected at runtime fail with cleanup.
+
+Existing locals and populated fields can exchange wrappers without allocating.
+A field-to-field move relinks the resource directly and clears the source slot.
+A first move from a local into an empty field needs a closed replacement for
+the local. Resolving nested weak receivers can also allocate.
+
+A call result is staged under a separate owner until return and cleanup
+succeed. An allocation failure, exception or cancellation before commit
+leaves the destination unchanged by the transfer. Side effects of evaluating
+the source still apply. Scope exit releases all remaining owners. Native C
+factory results still require the existing explicit construction and release
+contract. The native parameter transfer policies are unchanged.
+
+Internal functions and concrete class methods can declare a typed release contract, and
 instance class fields can use the same contract:
 
 ```vo4
@@ -2862,21 +2948,44 @@ Both `void` and the documented `c_int` status release are supported.
 Return expressions require explicit `transfer` of a local, supported field,
 or direct resource-returning call. A pending return remains owned through
 `finally`; if a finalizer throws, it is released before propagation.
-Fields start closed; replacement releases an old resource, and a field may be
-moved to or from a local, another supported field, or a direct result call.
-Runtime checks for a closed source or an overlapping self-move remain fatal.
-Existing views follow the moved object and are invalidated by close, consumed
-transfer, replacement, or destruction. Replacement closed objects may be
-allocated before moving; allocation failure cleans up the original owners.
+Resource fields start closed.
 
-This pilot only accepts a field whose receiver is a strong local class object;
-weak, nested and static field receivers and resource-returning methods are
-unsupported. A field can receive resource-method calls and be passed to
-compatible synchronous native borrows (`nativeresource` or exact typed
-`c_in`/`c_inout T`), explicit transfer parameters, and owned-output bindings.
-A new `NativeView` still requires a local backing owner. Implicit copies, local
-assignment moves and general object moves remain unsupported. This does not
-change the experimental library C ABI or expose resource handles to hosts.
+#### Resource-owning classes
+
+A resource field belongs to its enclosing object. A constructor can use
+`this.e_item` directly. Instance methods use the ordinary weak receiver
+`this?.e_item`. An embedded receiver also requires guarded access, as in
+`s_outer.e_box?.e_item.close()`. Destroying a partially constructed derived
+object releases acquired fields, including those in its base class.
+
+```vo4
+class Box {
+    NativeResource<release_item> e_item;
+    constructor() { this.e_item = transfer makeItem(); }
+    void replace() { this?.e_item = transfer makeItem(); }
+    void close() { this?.e_item.close(); }
+    NativeResource<release_item> take() {
+        return transfer this?.e_item;
+    }
+}
+```
+
+The old field remains owned until the replacement is ready. If the destination
+expires while evaluating the source, cleanup releases the staged result.
+A missing weak method receiver skips its arguments. If it expires during
+argument evaluation, the method is skipped. A skipped resource call leaves a
+new local closed and an existing destination unchanged. A return still
+requires an open resource.
+
+On an expired parent, `isOpen()` reports false and `close()` does nothing.
+Operations requiring a live field, including a native borrow or an explicit
+move from that field, fail with cleanup. Fields support compatible synchronous
+C borrows, explicit native transfers and owned outputs. A new `NativeView`
+still requires a local owner or compatible weak parameter.
+
+Resource signatures support concrete instance and static methods. Virtual,
+override, interface and exported C resource signatures remain unsupported.
+The library C ABI and C ownership contracts are unchanged.
 
 ### Owned native output slots
 

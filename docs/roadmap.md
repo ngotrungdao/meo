@@ -630,9 +630,67 @@ and [desktop checks](implementation/platform-support.md#step-742-resource-flow).
 **7.4.2.3 — Local resource reassignment.** Implemented here from 7.4.5.2.
 An explicit transfer between existing strong locals with identical release
 contracts reuses both registered roots. Field sources and function results
-for existing local destinations remain in 7.4.5.3 and 7.4.5.4.
+for existing local destinations are covered by 7.4.5.3 and 7.4.5.4.
 
-**7.4.3 — Resource parameters and borrowing.** Planned.
+**7.4.3 — Weak resource parameters.** Implemented for internal, non-generic
+top-level functions. The caller keeps ownership. See the
+[parameter rules](design/syntax.md#weak-resource-parameters) and
+[desktop checks](implementation/platform-support.md#step-743-resource-parameters).
+
+| Step | Scope |
+|---|---|
+| 7.4.3.1 | Use existing `w_` names and `?.` access |
+| 7.4.3.2 | Track weak identity and native handle generation |
+| 7.4.3.3 | Support read-only `const NativeResource<release>` |
+| 7.4.3.4 | Support mutable `NativeResource<release>` |
+| 7.4.3.5 | Require the same typed release declaration |
+| 7.4.3.6 | Prevent escape and changes to ownership or lifetime |
+| 7.4.3.7 | Allow overlapping reads and reject conflicting access |
+| 7.4.3.8 | Check direct and indirect suspension |
+| 7.4.3.9 | Check moves, closure, replacement, reopening and destruction |
+| 7.4.3.10 | Verify cleanup and allocation failures on both desktop test hosts |
+
+**7.4.3.11 — Ownership design compliance audit.** Completed before 7.4.4.
+See the [ownership rules](design/ownership.md#ownership-compliance-audit)
+and [verification results](implementation/platform-support.md#ownership-compliance-audit).
+
+| Review | Outcome |
+|---|---|
+| Strong closure reassignment | Fixed assignments from inner closures, empty handles, named functions, literals and generic aliases |
+| Strong binding classification | Local objects and closure environments are permanent roots. Class static roots belong to their isolate |
+| Assignment checks | Locals and static properties share the permanent-owner check |
+| Native resource moves | Kept the explicit single-owner handle exception |
+| Exported native buffers | Documented the call-local copy and C output release obligation |
+| Generics | Checked specialized callables, weak fields, embedded children and static collections |
+| Scope and deferred cleanup | Checked normal exits, jumps, exceptions, cancellation and shutdown |
+| Regression coverage | Added five compile-time cases and a scope and expiration test |
+| Documentation | Reconciled static roots, callable copies, native adapters and task lifetime |
+| Desktop verification | Checked allocation failures and sanitizer runs on WSL and macOS |
+
+**7.4.4 — Resource-owning classes and methods.** Implemented for concrete
+class methods. See [resource-owning classes](design/syntax.md#resource-owning-classes)
+and the [wrapper fixture](../tests/fixtures/native_resource_wrapper.vo4).
+
+- 7.4.4.1–2 validate access through `this` and constructor acquisition.
+- 7.4.4.3–6 support borrowing, close, replacement, explicit returns and
+  scoped weak resource parameters without adding strong parameters.
+- 7.4.4.7–8 handle embedded receivers and recheck weak targets after
+  argument evaluation and before replacement.
+- 7.4.4.9–10 exercise partial construction, inherited cleanup, repeated
+  moves, failure injection and native handle accounting.
+
+**7.4.5 — Complete explicit ownership transfers.** Implemented for
+`NativeResource`. See the [transfer matrix](design/syntax.md#explicit-resource-transfers)
+and [executable fixture](../tests/fixtures/native_transfer_matrix.vo4).
+
+- 7.4.5.1–4 cover existing locals, owning fields and typed function and
+  method results. Local-to-local replacement was completed in 7.4.2.3.
+- 7.4.5.5–8 cover nested fields, overlap checks, view identity, direct
+  relinking and reuse of closed wrappers.
+- 7.4.5.9–10 cover interrupted transfers and compatibility verification.
+  The native C interface and release contracts remain unchanged.
+
+**7.4.6 — Resource composition and destruction ordering.** Next.
 
 ### Phase 8 — Compiler and standard library separation
 

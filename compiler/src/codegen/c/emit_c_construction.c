@@ -18,10 +18,18 @@ struct NativeBorrow {
 };
 
 static Binding *resource_argument(EmitCContext *ctx, Expression *input) {
-    if (input->kind == VARIABLE)
-        return find_local(input->token.text);
+    if (input->kind == VARIABLE) {
+        Binding *local = find_local(input->token.text);
+        if (!resource_borrowed(local)) return local;
+        /* Native argument lowering uses the checked target, never the weak slot. */
+        Binding *target = allocate(sizeof(*target));
+        *target = *local;
+        target->type = OBJECT;
+        return target;
+    }
     if (input->kind != FIELD)
         return NULL;
+    if (input->resource_argument) return input->resource_argument;
     Binding *field = resolve_field(input);
     if (!field->native_resource_contract.text)
         return NULL;
@@ -33,6 +41,7 @@ static Binding *resource_argument(EmitCContext *ctx, Expression *input) {
     binding->native_resource_parent = parent;
     binding->native_resource_slot = slot;
     binding->native_resource_code = emit_c_format("((VoNativeResource *)%s)", slot);
+    input->resource_argument = binding;
     return binding;
 }
 
@@ -405,7 +414,37 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
     for (unsigned order = 0; order < count; order++) {
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
+        if (function->external) {
+            Expression *arg = input->kind == TRANSFER ? input->left : input;
+            arg->resource_argument = NULL;
+        }
         Value value;
+        if (parameter->resource_mode) {
+            if (emit_c_is_null(input)) {
+                values[bound[order].index] = "NULL";
+                continue;
+            }
+            if (input->kind == TRANSFER)
+                fail("weak resource parameter cannot accept transfer");
+            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!local || local->list_type != LIST_NATIVE_RESOURCE ||
+                (local->type != OBJECT && !resource_borrowed(local)))
+                fail("resource parameter requires a NativeResource local or weak parameter");
+            if (parameter->resource_mode == RESOURCE_MUT && local->native_resource_const)
+                fail("cannot mutably borrow a read-only resource");
+            if (local->native_resource_release != emit_c_resource_contract(ctx, parameter->native_resource_contract))
+                fail("NativeResource release contracts do not match");
+            for (unsigned j = 0; j < order; ++j) {
+                Binding *other = bound[j].parameter;
+                if (!other->resource_mode) continue;
+                Expression *prior = bound[j].input;
+                if (prior->kind == VARIABLE && equal(prior->token.text, local->name) &&
+                    (other->resource_mode != RESOURCE_READ || parameter->resource_mode != RESOURCE_READ))
+                    fail("conflicting resource arguments for '%s'", local->name);
+            }
+            values[bound[order].index] = resource_code(local);
+            continue;
+        }
         if (function->external && (parameter->native_pointer || parameter->type == NATIVE_RESOURCE_ARG))
             input->resource_parameter = parameter;
         if (parameter->native_take_policy) {
@@ -413,6 +452,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 fail("native transfer requires explicit transfer of a strong NativeResource local");
             Expression *owner = input->left;
             Binding *local = resource_argument(ctx, owner);
+            if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 fail("transfer requires a strong NativeResource local");
             if (local->native_resource_pointee != parameter->type ||
@@ -426,6 +466,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             fail("transfer is only supported for a native transfer parameter");
         if (parameter->native_owned_out) {
             Binding *local = resource_argument(ctx, input);
+            if (resource_borrowed(local)) fail("cannot replace a weak resource parameter");
             if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
                 fail("owned output requires a strong NativeResource local");
             if (function == local->native_resource_release)
@@ -745,7 +786,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         values[bound[order].index] = value.code;
     }
     /* Prepare initially empty field slots only after all argument evaluation.
-       Their parent is a strong local and remains alive throughout the call. */
+       Weak parents are checked again when resolving the staged slot. */
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
         if (!borrow->owned_out || !borrow->local->native_resource_code)
             continue;

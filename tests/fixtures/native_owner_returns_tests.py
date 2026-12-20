@@ -11,6 +11,7 @@ from test_support import build_windows_executable, run_command
 HERE = Path(__file__).resolve().parent
 HEADER = """#include <stdint.h>
 uint8_t *acquire(void);
+void fail_after(int);
 void before_move(void);
 void after_move(void);
 void release(uint8_t *);
@@ -30,6 +31,7 @@ PROVIDER = """#include "api.h"
 /* Check the provider's handle identities independently of the heap ledger. */
 static uint8_t *handles[64];
 static unsigned acquired, released;
+void fail_after(int n) { fail_at = attempts + n; }
 static unsigned move_attempts, move_releases;
 void before_move(void) { move_attempts = attempts; move_releases = released; }
 void after_move(void) {
@@ -90,6 +92,109 @@ extern "C" bool take_with_read(c_take_if_true uint8 v_a, c_in uint8 v_b, bool v_
 extern "C" void refill_pair(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
 extern "C" void alias_outputs(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
 '''
+PARAMETERS = DECL + """
+void inspectOptional(const NativeResource<release> w_x) {
+    print(w_x?.isOpen() == null);
+    unsafe { print(w_x?.copyUtf8Z(1) ?? "absent"); }
+}
+int64 peek(const NativeResource<release> w_x) {
+    if (w_x?.isOpen() == true) { unsafe { return read_byte(w_x); } }
+    return -1;
+}
+void changeByte(NativeResource<release> w_x) { unsafe {
+    NativeView s_v = new NativeView(w_x, 0, 1);
+    s_v[0] = 57;
+    print(peek(w_x));
+} }
+int64 pairRead(const NativeResource<release> w_a, const NativeResource<release> w_b) {
+    return peek(w_a) + peek(w_b);
+}
+exception Trouble {}
+int64 interrupt() { throw Trouble(); }
+void checkArg(NativeResource<release> w_x, int64 v_code) { throw Trouble(); }
+void main() { unsafe {
+    NativeResource s_a = new NativeResource(acquire(), release);
+    NativeResource s_b = new NativeResource(acquire(), release);
+    inspectOptional(null);
+    inspectOptional(s_a);
+    changeByte(s_a);
+    print(pairRead(s_a, s_a));
+    try { checkArg(s_a, interrupt()); }
+    catch (Trouble v_e) { print(s_a.isOpen()); }
+    try { checkArg(s_a, 1); }
+    catch (Trouble v_error) { print(peek(s_a)); }
+    s_b = transfer s_a;
+    print(peek(s_a)); print(peek(s_b));
+    refill(s_a);
+    print(peek(s_a));
+    int64 v_i = 0;
+    while (v_i < 1000) {
+        if (pairRead(s_a, s_b) != 57) { print("incorrect"); }
+        v_i = v_i + 1;
+    }
+} }
+"""
+CANCEL_AFTER_ACCESS = DECL + """
+void inspect(const NativeResource<release> w_data) { print(w_data?.isOpen() ?? true); }
+class Owner { Task<void> e_child; }
+void main() {
+    Owner s_parent = new Owner();
+    s_parent.e_child = async {
+        unsafe {
+            NativeResource s_a = new NativeResource(acquire(), release);
+            inspect(s_a);
+            s_a.close();
+            inspect(s_a);
+            inspect(null);
+            refill(s_a);
+            try { inspect(s_a); yield(); print("unexpected"); }
+            finally { print("cleanup"); }
+        }
+    };
+    yield();
+    s_parent.e_child = null;
+    yield();
+    print(s_parent.e_child == null);
+}
+"""
+CANCEL_TRANSFER = DECL + """
+class Owner { Task<void> e_child; }
+NativeResource<release> pauseBeforeReturn() { unsafe {
+    NativeResource s_next = new NativeResource(acquire(), release);
+    try { yield(); return transfer s_next; }
+    finally { print("callee"); }
+} }
+void main() {
+    Owner s_parent = new Owner();
+    s_parent.e_child = async { unsafe {
+        NativeResource s_dst = new NativeResource(acquire(), release);
+        NativeView s_old = new NativeView(s_dst, 0, 1);
+        s_old[0] = 61;
+        try { s_dst = transfer pauseBeforeReturn(); print("unexpected"); }
+        finally { print(s_old[0]); }
+    } };
+    yield();
+    s_parent.e_child = null;
+    yield();
+    print(s_parent.e_child == null);
+}
+"""
+WEAK_FAILURE = DECL + """
+extern "C" void fail_after(c_int v_n);
+void inspectBoth(const NativeResource<release> w_a, NativeResource<release> w_b) {
+    print("unexpected");
+}
+void main() { unsafe {
+    NativeResource s_a = new NativeResource(acquire(), release);
+    NativeResource s_b = new NativeResource(acquire(), release);
+    int64 v_step = 1;
+    while (v_step <= 2) {
+        try { fail_after(v_step); inspectBoth(s_a, s_b); }
+        catch (OutOfMemoryException v_oom) { print(s_a.isOpen()); print(s_b.isOpen()); }
+        v_step = v_step + 1;
+    }
+} }
+"""
 REASSIGN = DECL + '''void main() { unsafe {
     NativeResource s_dst = new NativeResource(acquire(), release);
     NativeResource s_src = new NativeResource(acquire(), release);
@@ -211,7 +316,7 @@ void main() { unsafe {
     print(s_old[0]);
     // Failure to allocate the replacement wrapper must leave both owners intact.
     NativeResource s_next = new NativeResource(acquire(), release);
-    try { s_holder.e_r = transfer s_next; }
+    try { s_pair.e_r = transfer s_next; }
     catch (OutOfMemoryException v_oom) {
         print(s_next.isOpen());
         print(s_old[0]);
@@ -219,7 +324,7 @@ void main() { unsafe {
         return;
     }
     print(s_next.isOpen());
-    print(read_byte(s_holder.e_r));
+    print(read_byte(s_pair.e_r));
 } }
 '''
 
@@ -264,6 +369,68 @@ def main():
             if status != 1 or "VO4 object allocation" not in text or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free", text):
                 raise RuntimeError(f"local owner acquisition failure {attempt}: {status}\n{text}")
+        matrix = DECL + (HERE / "native_transfer_matrix.vo4").read_text()
+        build_probe(matrix)
+        result = checked([probe])
+        if result != "73\nfalse\n73\n73\n73\n73\nfalse\n73\n41\n41\n0\n5":
+            raise RuntimeError(f"incorrect transfer matrix {result!r}")
+        wrapper = DECL + (HERE / "native_resource_wrapper.vo4").read_text()
+        build_probe(wrapper)
+        result = checked([probe])
+        if result != "caught\n0\n42\ntrue\ntrue\n0\nfalse\nfalse":
+            raise RuntimeError(f"incorrect class ownership {result!r}")
+        # Keep this path free of explicit failure injection and catch handlers
+        # so each successful allocation in the wrapper can fail in turn.
+        build_probe(wrapper.partition("void main()")[0] + """
+class Factory {
+    static NativeResource<release> make() { unsafe {
+        NativeResource s_value = new NativeResource(acquire(), release);
+        return transfer s_value;
+    } }
+}
+void main() { unsafe {
+    Derived s_parent = new Derived(false);
+    print(read_byte(s_parent.e_other));
+    Outer s_outer = new Outer();
+    s_outer.e_box = new Box();
+    s_outer.e_box?.e_r = transfer Factory.make();
+    s_parent.e_r = transfer s_outer.e_box?.take();
+    NativeResource s_final = new NativeResource(transfer s_parent.forward());
+    s_outer.e_box?.e_r = transfer s_final;
+    s_final = transfer s_outer.e_box?.e_r;
+    s_final = transfer Factory.make();
+    s_outer.e_box?.e_r = transfer s_final;
+    s_final = transfer s_outer.e_box?.take();
+    print(read_byte(s_final));
+} }
+""")
+        for attempt in range(1, 150):
+            status, text = run_command([probe, attempt], root)
+            if status == 0 and text == "0\n0":
+                break
+            # A null C factory result produces a closed resource.
+            if status != 1 or not re.search(r"VO4 (object allocation|weak reference|weak handle acquisition|exception storage|native resource is closed)", text) or re.search(
+                    r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
+                raise RuntimeError(f"wrapper allocation {attempt}: {status}\n{text}")
+        else:
+            raise RuntimeError("wrapper allocation sweep did not finish")
+        print(f"Resource wrapper: {attempt - 1} allocation failures")
+        build_probe(PARAMETERS)
+        if checked([probe]) != "true\nabsent\nfalse\n\n57\n114\ntrue\n57\n-1\n57\n0":
+            raise RuntimeError("incorrect weak access, forwarding, exception or owner state")
+        # The caller can suspend once weak arguments have gone out of scope.
+        # Check coroutine stacks with the heap and native ledgers outside ASan.
+        if not args.asan:
+            build_probe(CANCEL_TRANSFER)
+            result = checked([probe])
+            if result != "callee\n61\ntrue":
+                raise RuntimeError(f"incorrect interrupted transfer {result!r}")
+            build_probe(CANCEL_AFTER_ACCESS)
+            if checked([probe]) != "true\nfalse\ntrue\ntrue\ncleanup\ntrue":
+                raise RuntimeError("incorrect weak liveness or cancellation cleanup")
+        build_probe(WEAK_FAILURE)
+        if checked([probe]) != "true\ntrue\ntrue\ntrue":
+            raise RuntimeError("failed weak registration changed caller ownership")
         build_probe(PROGRAM)
         expected = ("false\n42\n42\nfalse\n42\n42\ntrue\nfalse\n0\nfalse\ntrue\nfalse\n0\n"
                     "false\n42\ntrue\nfalse\n42\n42\n42\nfalse\n0\n0\nfalse\n0\nfalse\n42\ntrue\n0\n5\n7\ntrue\n"
@@ -289,6 +456,51 @@ def main():
         if recovered != 1:
             raise RuntimeError(f"expected one failed replacement with preserved owners, got {recovered}")
         rejections = [
+            ('''class Box { NativeResource<release_status> e_r; }
+            void main() { unsafe {
+                Box s_box = new Box();
+                NativeResource s_dst = new NativeResource(null, release);
+                s_dst = transfer s_box.e_r;
+            } }''', "contracts do not match"),
+            ('''NativeResource<release_status> get() { unsafe {
+                NativeResource s_item = new NativeResource(acquire(), release_status);
+                return transfer s_item;
+            } }
+            void main() { unsafe {
+                NativeResource s_dst = new NativeResource(null, release);
+                s_dst = transfer get();
+            } }''', "contracts do not match"),
+            ('void f(NativeResource<release> s_r) {} void main() {}', "requires a w_ name"),
+            ('void f(NativeResource<release> w_r) { w_r.isOpen(); } void main() {}', "require '?.'"),
+            ('void f(NativeResource<release> w_r) { w_r?.close(); } void main() {}', "cannot close"),
+            ('class H { NativeResource<release> e_r; void f() { this.e_r.close(); } } void main() {}', "weak field access"),
+            ('class H { void f(NativeResource<release> s_r) {} } void main() {}', "w_ name"),
+            ('class H { void f(NativeResource<release> w_r) { yield(); } } void main() {}', "may suspend"),
+            ('class H { void f(NativeResource<release> w_r) { w_r?.close(); } } void main() {}', "cannot close"),
+            ('class H { NativeResource<release> e_r; NativeResource<release_status> f() { return transfer this?.e_r; } } void main() {}', "contracts do not match"),
+            ('class H { NativeResource<release> e_r; NativeResource<release> f() { return transfer this?.e_r; } } void main() { H s_h = new H(); s_h.f(); }', "explicit transfer"),
+            ('void f(NativeResource<release> w_r) { w_r = null; } void main() {}', "cannot replace"),
+            ('void f(NativeResource<release> w_r) { unsafe { refill(w_r); } } void main() {}', "cannot replace"),
+            ('void f(NativeResource<release> w_r) { unsafe { consume(transfer w_r, true); } } void main() {}',
+             "cannot transfer"),
+            ('NativeResource<release> f(NativeResource<release> w_r) { return transfer w_r; } void main() {}',
+             "cannot transfer"),
+            ('void f(NativeResource<release> w_r) { unsafe { NativeResource s_x = new NativeResource(transfer w_r); } } void main() {}',
+             "cannot transfer"),
+            ('void f(const NativeResource<release> w_r) { unsafe { NativeView s_v = new NativeView(w_r, 0, 1); s_v[0] = 2; } } void main() {}',
+             "read-only NativeView"),
+            ('extern "C" void modify(c_inout uint8 v_p); void f(const NativeResource<release> w_x) { unsafe { modify(w_x); } } void main() {}',
+             "cannot be passed to mutable"),
+            ('void f(const NativeResource<release> w_r) { yield(); } void main() {}', "may suspend"),
+            ('void pause() { yield(); } void f(NativeResource<release> w_r) { pause(); } void main() {}', "may suspend"),
+            ('void f(NativeResource<release_const> w_r) {} void main() {}', "mutable borrow requires"),
+            ('void g(NativeResource<release> w_y) {} void f(const NativeResource<release> w_x) { g(w_x); } void main() {}',
+             "read-only resource"),
+            ('class Box { NativeResource<release> e_r; } void f(NativeResource<release> w_x) { Box s_b = new Box(); s_b.e_r = transfer w_x; } void main() {}',
+             "cannot transfer"),
+            ('void f(NativeResource<release> w_x) { Task<void> s_t = async { print(w_x?.isOpen()); }; } void main() {}',
+             "cannot capture"),
+
             ('''NativeResource<release> f() { unsafe {
                 NativeResource s_r = new NativeResource(acquire(), release); return s_r;
             } } void main() {}''', "requires explicit transfer"),
@@ -309,6 +521,15 @@ def main():
             ('''class H { NativeResource<read_byte> e_r; } void main() {}''',
              "requires an external release function"),
         ]
+        for parameters, args, error in [
+            ("NativeResource<release> w_x, const NativeResource<release> w_y", "s_a, s_a", "conflicting resource"),
+            ("NativeResource<release> w_x, NativeResource<release> w_y", "s_a, s_a", "conflicting resource"),
+            ("const NativeResource<release> w_x", "transfer s_a", "cannot accept transfer"),
+            ("const NativeResource<release_status> w_x", "s_a", "contracts do not match"),
+        ]:
+            rejections.append((f"void f({parameters}) {{}} void main() {{ unsafe {{ "
+                               f"NativeResource s_a = new NativeResource(acquire(), release); f({args}); "
+                               "} }", error))
         for program, diagnostic in rejections:
             source.write_text(DECL + program)
             status, text = run_command(
@@ -316,6 +537,38 @@ def main():
             if not status or diagnostic not in text:
                 raise RuntimeError(f"expected {diagnostic}: {status}\n{text}")
         faults = [
+            ('''class Box { NativeResource<release> e_r; }
+            void main() { unsafe {
+                Box s_box = new Box();
+                Box w_alias = s_box;
+                refill(s_box.e_r);
+                w_alias?.e_r = transfer s_box.e_r;
+            } }''', "VO4 overlapping native resource move"),
+            ('''class Box { NativeResource<release> e_r; }
+            void main() { unsafe {
+                Box s_box = new Box();
+                NativeResource s_dst = new NativeResource(acquire(), release);
+                NativeView s_old = new NativeView(s_dst, 0, 1);
+                refill(s_box.e_r);
+                s_dst = transfer s_box.e_r;
+                refill(s_box.e_r);
+                print(s_old[0]);
+            } }''', "VO4 native view invalid"),
+            ('''class Box { NativeResource<release> e_r; }
+            class Parent { Box e_box; }
+            bool drop(Parent w_parent) { w_parent?.e_box = null; return true; }
+            void main() { unsafe {
+                Parent s_parent = new Parent();
+                s_parent.e_box = new Box();
+                refill(s_parent.e_box?.e_r);
+                consume(transfer s_parent.e_box?.e_r, drop(s_parent));
+            } }''', "VO4 native resource receiver expired"),
+            ('''void readOpen(const NativeResource<release> w_a) { unsafe { read_byte(w_a); } }
+            void main() { unsafe {
+                NativeResource s_a = new NativeResource(acquire(), release);
+                s_a.close();
+                readOpen(s_a);
+            } }''', "VO4 native resource is closed"),
             ('''void main() { unsafe {
                 NativeResource s_a = new NativeResource(acquire(), release);
                 NativeResource s_b = new NativeResource(acquire(), release);

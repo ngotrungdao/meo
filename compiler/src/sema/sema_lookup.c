@@ -396,7 +396,9 @@ Binding *resolve_list_receiver(Expression *e) {
         fail("Utf8Decoder does not support indexing");
     if (receiver->list_type < 0 && map_type(receiver->list_type)->value == VOID && e->kind == INDEX)
         fail("set elements are accessed with contains() or for-in");
-    if (receiver->native_resource_contract.text) {
+    if (resource_borrowed(receiver)) {
+        if (!e->weak_access) fail("weak resource parameter methods require '?.'");
+    } else if (receiver->native_resource_contract.text) {
         if (e->weak_access)
             fail("owning NativeResource field methods use '.'");
     } else if ((receiver->type != OBJECT) != e->weak_access) {

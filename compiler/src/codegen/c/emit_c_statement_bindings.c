@@ -66,35 +66,80 @@ const char *emit_c_resource_callback(Function *release) {
     return emit_c_format("vo_native_release_thunk_%d", release->native_release_thunk);
 }
 
+Function *emit_c_resource_callee(Expression *call) {
+    if (call->kind == CALL) return find_function_call(call);
+    if (call->kind != METHOD) return NULL;
+    if (call->left->kind == VARIABLE && !find_local(call->left->token.text)) {
+        Class *type = find_class(call->left->token);
+        if (type) return resolve_static_method(call, type);
+    }
+    Binding *receiver = object_binding(call->left);
+    if (!receiver->class_type || receiver->list_type)
+        fail("resource method requires a class receiver");
+    return resolve_method(call, receiver);
+}
+
 void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
                           Function *release, const char *owner) {
-    if (!function || !function->native_result_release.text || function->owner ||
-        function->external || call->weak_access || call->type_arguments)
+    if (!function || !function->native_result_release.text ||
+        function->external || call->type_arguments)
         fail("NativeResource transfer requires an internal resource-returning function");
     if (emit_c_resource_contract(ctx, function->native_result_release) != release)
         fail("NativeResource release contracts do not match");
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    const char *arguments = emit_c_lowering_arguments(ctx, NULL, call->arguments, function, "");
+    const char *receiver = "";
+    if (function->owner && !function->static_method) {
+        Binding *binding = object_binding(call->left);
+        const char *handle = emit_c_lowering_acquire_weak(ctx, call->left, binding->class_type, 0);
+        receiver = emit_c_lowering_temporary(ctx, (Value){handle, WEAK}).code;
+        emit_c_lowering_track_weak(ctx, receiver);
+        if (call->weak_access)
+            fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", receiver);
+    }
+    const char *args_scope = call->weak_access ? emit_c_lowering_cleanup_mark(ctx) : NULL;
+    const char *arguments = emit_c_lowering_arguments(ctx, call, call->arguments, function, receiver);
+    if (call->weak_access)
+        fprintf(ctx->output, "    if (vo_weak_target(%s))\n", receiver);
     fprintf(ctx->output, "    %s(&%s%s%s);\n", emit_c_function_name(function), owner,
             *arguments ? ", " : "", arguments);
+    if (call->weak_access) {
+        emit_c_lowering_cleanup_to(ctx, args_scope);
+        fputs("    }\n", ctx->output);
+    }
     emit_c_lowering_cleanup_to(ctx, boundary);
+    ctx->this_live = 0;
 }
 
 Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
                               const char **parent, const char **slot) {
-    if (!expression || expression->kind != FIELD || expression->weak_access ||
-        !expression->left || expression->left->kind != VARIABLE)
-        fail("NativeResource field move requires a strong local class receiver");
-    Binding *receiver = find_local(expression->left->token.text);
-    if (!receiver || receiver->type != OBJECT || !receiver->class_type)
-        fail("NativeResource field move requires a strong local class receiver");
-    Binding *field = resolve_field(expression);
-    if (!field->native_resource_contract.text || field->static_member)
+    if (!expression || expression->kind != FIELD)
         fail("expected an owning NativeResource field");
+    Binding *field = resolve_field(expression);
+    if (!field->native_resource_contract.text || field->static_member || !field->declaring_class)
+        fail("expected an owning NativeResource field");
+    Expression *base = expression->left;
+    Binding *receiver = object_binding(base);
+    if (expression->weak_access) {
+        /* Keep the original parent identity through argument evaluation.
+           Resolve the weak handle again at every access to its slot. */
+        const char *held;
+        if (base->kind == VARIABLE && receiver->type == WEAK) {
+            held = emit_c_name("vo_v_", receiver->name);
+        } else {
+            const char *handle = emit_c_lowering_acquire_weak(ctx, base, receiver->class_type, 0);
+            held = emit_c_lowering_temporary(ctx, (Value){handle, WEAK}).code;
+            emit_c_lowering_track_weak(ctx, held);
+        }
+        *parent = emit_c_format("vo_weak_target(%s)", held);
+    } else {
+        if (base->kind != VARIABLE || receiver->type != OBJECT || !receiver->class_type)
+            fail("NativeResource field move requires a strong local class receiver");
+        *parent = emit_c_name("vo_v_", receiver->name);
+    }
     Function *release = emit_c_resource_contract(ctx, field->native_resource_contract);
     emit_c_bind_resource(field, release);
-    *parent = emit_c_name("vo_v_", receiver->name);
-    *slot = emit_c_lowering_field_code(expression, *parent);
+    const char *checked = expression->weak_access ? emit_c_format("vo_resource_parent(%s)", *parent) : *parent;
+    *slot = emit_c_lowering_field_code(expression, checked);
     return field;
 }
 
@@ -170,7 +215,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             count->next || source->argument_label || offset->argument_label || count->argument_label)
             fail("NativeView constructor expects a strong buffer/resource local, offset, and count");
         Binding *backing = source->kind == VARIABLE ? find_local(source->token.text) : NULL;
-        if (!backing || backing->type != OBJECT ||
+        if (!backing || (backing->type != OBJECT && !resource_borrowed(backing)) ||
             (backing->list_type != LIST_NATIVE_BUFFER && backing->list_type != LIST_NATIVE_RESOURCE))
             fail("NativeView requires a strong NativeBuffer or NativeResource local");
         int resource = backing->list_type == LIST_NATIVE_RESOURCE;
@@ -181,7 +226,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         const char *owner = emit_c_name("vo_owner_", name);
         fprintf(ctx->output, "    VoOwner %s;\n"
                 "    VoNativeView *%s = vo_native_view_new(&%s, (VoObject *)%s, %d, %d, %s, %s);\n",
-                owner, emit_c_name("vo_v_", name), owner, emit_c_name("vo_v_", backing->name),
+                owner, emit_c_name("vo_v_", name), owner,
+                resource_borrowed(backing) ? backing->native_resource_code : emit_c_name("vo_v_", backing->name),
                 resource, resource && backing->native_resource_const, start.code, length.code);
         bind(name, OBJECT);
         locals->list_type = LIST_NATIVE_VIEW;
@@ -272,10 +318,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             return;
         }
         if (s->list_constructor == LIST_NATIVE_RESOURCE && factory &&
-            factory->kind == TRANSFER && factory->left->kind == CALL &&
+            factory->kind == TRANSFER && (factory->left->kind == CALL || factory->left->kind == METHOD) &&
             !release && !factory->argument_label) {
             Expression *call = factory->left;
-            Function *function = find_function_call(call);
+            Function *function = emit_c_resource_callee(call);
             if (!function || !function->native_result_release.text)
                 fail("NativeResource transfer requires an internal resource-returning function");
             Function *closer = emit_c_resource_contract(ctx, function->native_result_release);
@@ -298,6 +344,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             factory->kind == TRANSFER && !release && !factory->argument_label) {
             Binding *source = factory->left->kind == VARIABLE ?
                               find_local(factory->left->token.text) : NULL;
+            if (resource_borrowed(source)) fail("cannot transfer a weak resource parameter");
             if (!source || source->type != OBJECT || source->list_type != LIST_NATIVE_RESOURCE)
                 fail("NativeResource move requires transfer of a strong NativeResource local");
             const char *owner = emit_c_name("vo_owner_", name);

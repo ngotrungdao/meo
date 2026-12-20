@@ -199,8 +199,8 @@ Type hint(Expression *e) {
         if (receiver->list_type == LIST_NATIVE_RESOURCE) {
             if (!receiver->native_resource_release && receiver->native_resource_contract.text)
                 receiver->native_resource_release = find_function(receiver->native_resource_contract);
-            return equal(e->token.text, "isOpen") ? BOOL :
-                   equal(e->token.text, "copyUtf8Z") ? TEXT :
+            return equal(e->token.text, "isOpen") ? (e->weak_access ? NULL_BOOL : BOOL) :
+                   equal(e->token.text, "copyUtf8Z") ? (e->weak_access ? NULL_TEXT : TEXT) :
                    equal(e->token.text, "close") && receiver->native_resource_release &&
                    receiver->native_resource_release->parameters &&
                    receiver->native_resource_release->parameters->native_release_nonzero ? NULL_INTEGER : VOID;

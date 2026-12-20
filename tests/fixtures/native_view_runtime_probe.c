@@ -24,6 +24,35 @@ static void release_nothing(void *pointer) { (void)pointer; }
 int main(int argc, char **argv) {
     int mode = argc > 1 ? atoi(argv[1]) : 0;
     assert(!atexit(empty_at_exit));
+    /* Test expiration that scoped source-level parameters cannot provoke. */
+    if (!mode) {
+        VoOwner src, dst;
+        unsigned char a = 1, b = 2;
+        VoNativeResource *r = vo_native_resource_new(&src, release_nothing);
+        VoNativeResource *old = vo_native_resource_new(&dst, release_nothing);
+        vo_native_resource_acquire(r, &a);
+        vo_native_resource_acquire(old, &b);
+        VoWeakControl *moved = vo_weak_from_owner((VoObject *)r);
+        VoWeakControl *retired = vo_weak_from_owner((VoObject *)old);
+        uint64_t epoch = r->view_epoch, previous = old->view_epoch;
+        vo_native_resource_replace_local(&src, &dst);
+        assert(vo_resource_target(moved, epoch) == (VoNativeResource *)dst.object);
+        assert(!vo_resource_target(retired, previous));
+        uint64_t closed_epoch = old->view_epoch;
+        assert(vo_resource_target(retired, closed_epoch) == old);
+        vo_native_resource_acquire(old, &b);
+        assert(!vo_resource_target(retired, closed_epoch));
+        assert(!vo_resource_target(retired, previous));
+        vo_native_resource_close(r);
+        assert(!vo_resource_target(moved, epoch));
+        vo_native_resource_acquire(r, &a);
+        assert(!vo_resource_target(moved, epoch));
+        epoch = r->view_epoch;
+        vo_cleanup_to(NULL);
+        assert(!vo_resource_target(moved, epoch));
+        vo_weak_release(moved);
+        vo_weak_release(retired);
+    }
     VoOwner b_owner, v_owner, other_owner;
     VoNativeBuffer *b = vo_native_buffer_new(&b_owner, 16);
     VoNativeView *v = vo_native_view_new(&v_owner, (VoObject *)b, 0, 0, 0, 16);

@@ -47,18 +47,25 @@ Step	Task
 7.4.2.9	Implement field-sensitive ownership analysis
 7.4.2.10	Handle aliases and unknown mutations conservatively
 7.4.2.11	Verify diagnostics and runtime fallback checks
-7.4.3 — Resource parameters and borrowing
+7.4.3 — Weak resource parameters
 Step	Task
-7.4.3.1	Define resource parameter syntax and semantics
-7.4.3.2	Implement read-only borrowed parameters
-7.4.3.3	Implement mutable borrowed parameters
-7.4.3.4	Implement consuming parameters
-7.4.3.5	Enforce release-contract compatibility
-7.4.3.6	Prevent borrowed resource escape
-7.4.3.7	Detect conflicting and overlapping borrows
-7.4.3.8	Integrate borrowing with suspension analysis
-7.4.3.9	Handle failed argument evaluation and partial transfers
-7.4.3.10	Verify borrowing, consumption and cleanup
+7.4.3.1	Use w_ names and ?. access for resource parameters
+7.4.3.2	Track weak liveness and native handle generations
+7.4.3.3	Support read-only const NativeResource<release> parameters
+7.4.3.4	Support mutable NativeResource<release> parameters
+7.4.3.5	Enforce exact release-contract compatibility
+7.4.3.6	Prevent parameter escape and unauthorized lifetime changes
+7.4.3.7	Reject overlapping access unless all references are read-only
+7.4.3.8	Reject direct and indirect suspension with weak resource parameters
+7.4.3.9	Verify identity and invalidation on move, close, replacement, reopening and destruction
+7.4.3.10	Verify cleanup on success, argument failure, allocation failure, exceptions and fatal exits
+Ordinary Vo4 calls never consume resource arguments. Keep explicit native ownership transfers separate.
+7.4.3.11 — Ownership design compliance audit before 7.4.4
+Keep one destruction responsibility per managed object. Strong roots belong to a function scope or an approved class static. Embedded children belong to their parent.
+Reject reassignment of strong roots, including generic and non-generic s_ closures. Callable copies do not own the captured environment.
+Review the narrow NativeResource transfer and exported NativeBuffer adapter exceptions separately. Neither authorizes managed-object transfers.
+Verify scope exit, weak expiry, generic ownership, exceptions, cancellation and deferred reclamation with allocation accounting and sanitizers on WSL and macOS.
+See docs/design/ownership.md and the 7.4.3.11 audit in docs/roadmap.md.
 7.4.4 — Resource-owning classes and methods
 Step	Task
 7.4.4.1	Validate resource-field access through this
@@ -66,7 +73,7 @@ Step	Task
 7.4.4.3	Support resource borrowing through instance methods
 7.4.4.4	Support explicit close and replacement through methods
 7.4.4.5	Support resource-returning methods
-7.4.4.6	Support consuming method parameters
+7.4.4.6	Apply weak resource parameter rules to methods
 7.4.4.7	Support nested owning-field access
 7.4.4.8	Implement safe weak-receiver validation
 7.4.4.9	Verify partial construction and inheritance cleanup

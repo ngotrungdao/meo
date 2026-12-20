@@ -26,6 +26,12 @@ and scope cleanup.
 
 ## 7. Functions, closures and control flow
 
+A strong callable local such as `Reader s_read = () { return v_text; };`
+keeps its original environment until scope exit. Reassignment is rejected
+for every callable signature, including generic specializations. To change
+targets, assign a callable copy to a `v_` or `w_` local. Copies of a closure
+observe its environment weakly and expire when its owner leaves scope.
+
 - Functions and methods accept value parameters by value (`v_`) and managed object parameters as weak references (`w_`). The existing owner retains ownership, including when an embedded child is passed. Copy elision is allowed. Strong, embedded, ref, out, and inout parameters are prohibited. Parameters are mutable locals by default and may be readonly. Named and required named parameters and compile-time constant defaults are supported. Arguments are evaluated left to right, with cleanup on every exit path.
 - Overload by parameter type/count, not return/name alone. Exact beats implicit, non-generic preferred otherwise equal, fewer defaults otherwise equal, ambiguity error; static types, no lossy or ownership bypass. Complex ranking pending.
 - Callable signatures use aliases such as `alias Unary = int64 Function(int64);`; a named function reference and a lambda such as `(int64 v_value) { return v_value + v_delta; }` have that callable type. Calls use `callback(args)`, and weak/nullable callbacks use `callback?.(args)`. A call that may be skipped because the callback is weak/expired produces a nullable result; invoking a live strong local closure produces its declared result type.

@@ -66,6 +66,12 @@ void validate_selective_imports(SourceUnit *units) {
 void validate_parameters(Function *function) {
     if (function->generic_template)
         return;
+    int unsupported_resource = function->struct_owner || function->c_export ||
+        function->external || function->closure_invoke || function->abstract_method ||
+        function->declares_virtual || function->declares_override ||
+        (function->owner && function->owner->interface_type);
+    if (function->native_result_release.text && unsupported_resource)
+        fail("NativeResource returns require an internal top-level function or concrete class method");
     if (function->type == WEAK)
         weak_result_class(function);
     StructType *result = struct_for_type(base_value_type(function->type));
@@ -76,6 +82,8 @@ void validate_parameters(Function *function) {
         fail("functions cannot return exception values");
     }
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+        if (parameter->resource_mode && unsupported_resource)
+            fail("resource parameters require an internal function or concrete class method");
         if (parameter->type == VOID)
             fail("parameter '%s' cannot have type void", parameter->name);
         StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
