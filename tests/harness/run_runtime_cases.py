@@ -97,6 +97,8 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name == "pending_return_library":
+                defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_PENDING_RETURN_LIBRARY"])
             if name == "retained_callback":
                 defines.append("-DVO4_CALLBACK_PROBE")
                 shutil.copy(FIXTURES / "retained_callback_probe.h", scratch)
@@ -160,12 +162,17 @@ def main():
                 raise RuntimeError(f"Allocation probe build failed for {name}: {text}")
             if text:
                 print(text, flush=True)
+            probe_env = os.environ.copy()
+            probe_env.pop("VO4_CLEANUP_BUDGET", None)
+            if "CleanupBudget" in case:
+                probe_env["VO4_CLEANUP_BUDGET"] = str(case["CleanupBudget"])
+
             def run_probe(*arguments):
                 if "Workers" not in case:
-                    return run_command([probe, *arguments], scratch)
+                    return run_command([probe, *arguments], scratch, probe_env)
                 result = subprocess.run([probe, *map(str, arguments)], cwd=scratch,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        text=True, timeout=15)
+                                        text=True, timeout=15, env=probe_env)
                 return result.returncode, result.stdout.rstrip("\r\n")
 
             status, text = run_probe()
@@ -179,7 +186,7 @@ def main():
             if status != case["Status"] or not matches:
                 raise RuntimeError(f"Unexpected status or output for {probe} ({status}): {text}")
 
-            if (case["Status"] == 0 and "Workers" not in case) or case.get("SweepFaults"):
+            if case.get("SweepFaults", case["Status"] == 0 and "Workers" not in case):
                 limit = case.get("AllocationLimit", 64)
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):

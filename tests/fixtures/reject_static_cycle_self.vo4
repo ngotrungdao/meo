@@ -1,0 +1,2 @@
+class State { static int64 v_a = State.v_a + 1; }
+void main() {}

@@ -131,6 +131,8 @@ void emit_c_note_call(EmitCContext *ctx, Function *function, CallArgument *argum
     if (result) {
         result->call_result = call;
         call->exact = result->exact_receiver;
+        if (!function->virtual_root || call->exact)
+            result->direct_call = function;
     }
 }
 

@@ -1,0 +1,14 @@
+struct Message { string v_text; }
+
+Message message() {
+    try {
+        return Message("hello" + " world");
+    } finally {
+        int64 v_zero = 0;
+        print(10 : v_zero);
+    }
+}
+
+void main() {
+    print(message().v_text);
+}

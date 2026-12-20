@@ -1,0 +1,9 @@
+class State {
+    static bool v_enabled = false;
+    static int64 v_a = read();
+}
+int64 read() {
+    if (State.v_enabled) { return State.v_a; }
+    else { return State.v_a + 1; }
+}
+void main() {}

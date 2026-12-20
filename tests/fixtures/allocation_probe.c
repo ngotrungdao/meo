@@ -224,6 +224,19 @@ static void vo_file_probe_before_read(void);
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef VO4_PENDING_RETURN_LIBRARY
+static int sample_main(void) {
+    VoLibraryContext *context = NULL;
+    unsigned char sentinel = 0;
+    VoLibraryBuffer output = {&sentinel, 123};
+    if (vo4_p7_pending_context_create(&context)) return 1;
+    if (vo4_p7_pending_read_message(context, &output) != VO4_LIBRARY_FATAL) return 2;
+    if (vo4_p7_pending_read_message(context, &output) != VO4_LIBRARY_FAILED) return 3;
+    if (output.data != &sentinel || output.length != 123) return 4;
+    if (vo4_p7_pending_context_destroy(context)) return 5;
+    return 0;
+}
+#endif
 #ifdef VO4_CALLBACK_PROBE
 #include "retained_callback_probe.h"
 #endif

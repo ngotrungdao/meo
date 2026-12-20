@@ -811,7 +811,7 @@ On Linux and macOS, each of `atomic_blocks`, `suspension_fields`,
 and 100 ASan/UBSan runs. The temporary macOS harness adjustment and
 sanitizer caveats from 7.1 apply here too.
 
-#### Step 7.3 static initialization
+#### Step 7.3.1 static initialization
 
 Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 400
 rejection checks and 30 focused runtime cases. The 20 cases from 7.2
@@ -827,7 +827,7 @@ On both Linux and macOS, `static_atomic` and `static_members` each passed
 100 runs at `-O2` and 100 at `-O1` with ASan/UBSan. The macOS harness
 adjustment and sanitizer caveats described for 7.1 apply.
 
-#### Step 7.3.1 static initialization exceptions
+#### Step 7.3.2 static initialization exceptions
 
 The revised `static_initializer_cycle` case catches a cycle across two
 properties, checks both failed states and verifies that a self-referential
@@ -837,11 +837,96 @@ and two subsequent reads with a single constructor attempt. The
 `static_cancel` case catches a later read from a surviving task.
 
 Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed the
-400 rejection checks and 30 runtime cases from 7.3. The cycle and failure
+400 rejection checks and 30 runtime cases from 7.3.1. The cycle and failure
 cases each passed nine injected allocation failures on every host with
 no tracked leaks. Linux and macOS each also passed 100 runs
 per revised case at `-O2` and 100 at `-O1` with ASan/UBSan. The temporary
 macOS harness adjustment and sanitizer caveats from 7.1 apply.
+
+#### Step 7.3.3 static initialization cycles
+
+Eight rejection cases check the exact dependency chain for direct,
+cross-class, argument, helper, constructor, local construction, condition
+and shared-branch cycles. The 7.3.2 constructor cycle now depends on a
+mutable flag so the runtime still exercises recovery. The new
+`static_cycle_paths` case checks short-circuit operands, an early return
+and shared acyclic dependencies.
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 408
+rejection checks and 31 focused runtime cases. On Linux and macOS, `static_cycle_paths`,
+`static_initializer_cycle` and `static_initializer_failure` passed 100 runs
+each at `-O2` and 100 each with ASan/UBSan at `-O1`. The temporary macOS
+harness adjustment and sanitizer caveats from 7.1 apply.
+
+A separate Windows compiler check accepted a 1,000-property chain and
+reported every link when the last property referred back to the first.
+
+#### Step 7.3.4 pending returns
+
+Before the fix, the Windows allocation probe reported one live 32-byte
+block and exit status 98 for each of `pending_return_fatal_text` and
+`pending_return_fatal_struct`. A separate build using the previous return
+handling reproduced both leaks and the same 32-byte leak in
+`pending_return_library` on Linux and macOS.
+
+With the fix, the executable probes report the expected arithmetic fault
+and exit with status 1 with no tracked leaks. The C export returns
+`VO4_FATAL`, leaves the output untouched and rejects reuse of its context.
+The probe checks allocation balance after destroying that context.
+`pending_return_nested` covers successful delivery, an outer finalizer
+throwing and a replacement return from a catch. `pending_return_cancel`
+cancels a task during its inner finalizer and checks the outer cleanup.
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 408
+rejection checks and 38 focused runtime cases. Linux and macOS each ran
+all five new probes 100 times at `-O2` and 100 times
+at `-O1` with ASan/UBSan. The temporary macOS harness adjustment and
+sanitizer caveats from 7.1 apply. These checks cover ownership of pending
+results. They do not establish that every fatal exit executes all enclosing
+user finalizers.
+
+#### Step 7.3.5 fatal unwinding
+
+Before the fix, Windows skipped enclosing finalizers in `fatal_unwind`,
+`fatal_priority` and the updated `pending_return_library` case. A scheduled
+task already reached its enclosing finalizer during fatal cancellation.
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 408
+rejection checks and 44 focused runtime cases. The 7.3.4 set gained
+`fatal_unwind`, `fatal_priority`, `fatal_cancel`, `fatal_secondary_limit`,
+`fatal_isolate` and `channel_fatal`. Windows repeated the seven affected
+cases after moving the library cleanup marker ahead of the first release.
+On Linux and macOS those seven cases each passed 100 optimized runs and
+100 ASan/UBSan runs. The stress runner checked finalizer output order
+separately from diagnostics. The temporary macOS harness adjustment and
+sanitizer caveats from 7.1 apply.
+
+The generated coroutine state and blocked native release probes also
+passed on all three hosts, including sanitizer modes on Linux and macOS.
+Header validation initially exposed missing callback entries in both native
+type tables, shifting `c_int` to C `long`. The corrected tables have
+compile-time size checks. The blocked C export stayed busy while waiting,
+preserved caller outputs and poisoned only the failed context. The
+unprotected alternate-stack negative control still demonstrates incomplete
+cleanup outside the supported scheduler boundary.
+
+#### Step 7.3.6 cleanup budgets
+
+Windows x64, WSL Linux x86-64 and Apple Silicon macOS each passed 408
+rejection checks and 51 focused runtime cases. Seven new cases cover zero,
+the maximum, malformed and overflowing settings, exhaustion at checkpoint
+10,000 with a 9,999 limit, independent task allowances across nested
+finalizers, and [isolate termination](../../tests/fixtures/isolate_cleanup_budget.vo4).
+Allocation accounting checked mandatory releases, including a pending
+string return at zero budget and owned values in interrupted worker cleanup.
+
+On Linux and macOS, `isolate_cleanup_budget`, `task_budget_independent`,
+`task_budget_zero`, `task_budget_nested`, `task_cleanup_budget` and
+`fatal_cancel` each passed 100 optimized runs and 100 ASan/UBSan runs.
+The generated coroutine state and blocked release probes also passed
+with sanitizer coverage. The temporary macOS harness adjustment and
+sanitizer caveats from 7.1 apply. The stress runs used the allocation
+ledger on both hosts and enabled LeakSanitizer on Linux only.
 
 #### Running the coroutine probes
 

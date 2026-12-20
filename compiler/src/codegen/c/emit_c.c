@@ -1753,7 +1753,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
               "        vo_exception_frame_push(&exception, NULL);\n"
               "        if (setjmp(exception.target)) {\n"
               "            vo_exception_frame_pop(&exception);\n"
-              "            if (!vo_pending_exception) abort();\n"
+              "            if (!vo_pending_exception) vo_exception_forward();\n"
               "            context->error = (VoLibraryError){vo_pending_exception->name, vo_pending_exception->path, vo_pending_exception->line};\n"
               "            vo_exception_record_drop(&vo_pending_exception);\n"
               "            status = VO4_LIBRARY_EXCEPTION;\n"
@@ -2530,6 +2530,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             emit_c_virtual_dispatch(ctx->output, ctx->interface_implementations, function);
     /* Virtual dispatch emission has now registered every concrete target. */
     emit_c_check_suspension(ctx);
+    emit_c_check_static_cycles();
     emit_c_callable_wrappers(ctx->output, ctx->callable_wrappers);
     fputc('\n', ctx->output);
     if (fseek(bodies, 0, SEEK_SET))

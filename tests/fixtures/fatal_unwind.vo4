@@ -1,0 +1,23 @@
+exception Secondary { string v_text; }
+class Item {
+    string v_text;
+    constructor() {
+        this.v_text = "partial" + " object";
+        try { int64 v_fault = 1 : 0; }
+        finally { print("constructor"); }
+    }
+}
+void run() {
+    try { Item s_item = new Item(); }
+    catch { print("caught fatal"); }
+    finally {
+        try { throw Secondary("handled" + " value"); }
+        catch (Secondary v_local) { print(v_local.v_text); }
+        throw Secondary("unhandled" + " value");
+    }
+}
+void main() {
+    try { run(); }
+    catch { print("caught secondary"); }
+    finally { print("outer"); }
+}

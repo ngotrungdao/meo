@@ -1,4 +1,5 @@
 class Registry {
+    static bool v_reenter = false;
     static int64 v_marker = Registry.s_root.v_value;
     static Node s_root = new Node();
 }
@@ -7,7 +8,9 @@ class Node {
     int64 v_value;
 
     constructor() {
-        Registry.v_marker = Registry.v_marker + 1;
+        if (Registry.v_reenter) {
+            Registry.v_marker = Registry.v_marker + 1;
+        }
     }
 }
 
@@ -25,6 +28,7 @@ int64 initialize() {
 }
 
 void main() {
+    Registry.v_reenter = true;
     try {
         print(Registry.s_root.v_value);
     } catch (CircularInitializationException v_cycle) {

@@ -1,0 +1,17 @@
+class Owner { Task<string> e_child; }
+
+void main() {
+    Owner s_parent = new Owner();
+    Owner w_parent = s_parent;
+    s_parent.e_child = async {
+        try {
+            try { return "pending" + " value"; }
+            finally {
+                w_parent?.e_child = null;
+                print("unexpected");
+            }
+        } finally { print("cancelled"); }
+    };
+    yield();
+    print(s_parent.e_child == null);
+}

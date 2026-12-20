@@ -1,0 +1,12 @@
+string message() {
+    try {
+        return "hello" + " world";
+    } finally {
+        int64 v_zero = 0;
+        print(10 : v_zero);
+    }
+}
+
+void main() {
+    print(message());
+}

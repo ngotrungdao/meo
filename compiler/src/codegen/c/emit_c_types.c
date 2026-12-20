@@ -10,6 +10,7 @@ static const char *const c_types[] = {
     "VoMaybeInt64", "VoMaybeInt8", "VoMaybeInt16", "VoMaybeInt32", "VoMaybeUInt8", "VoMaybeUInt16", "VoMaybeUInt32", "VoMaybeUInt64",
     "VoMaybeFloat64", "VoMaybeFloat32", "VoMaybeBool", "VoMaybeString", "uint32_t", "VoMaybeChar4", "invalid",
     "VoWeakControl *", "VoObject *", "void *", "const char *", "void *", "const void *",
+    "int (*)(void *, int64_t)", "void (*)(void *)",
     "int", "size_t", "long", "unsigned long", "ptrdiff_t", "intptr_t", "uintptr_t",
     "char", "signed char", "unsigned char", "short", "unsigned short", "unsigned int",
     "long long", "unsigned long long", "intmax_t", "uintmax_t", "void *", "const void *",
@@ -20,6 +21,8 @@ static const char *const c_types[] = {
     "double *", "const double *", "float *", "const float *",
     "uint32_t *", "const uint32_t *", "_Bool *", "const _Bool *"
 };
+_Static_assert(sizeof(c_types) / sizeof(*c_types) == NATIVE_C_ARRAY_BASE,
+               "c_types must match the built-in type IDs");
 
 const char *emit_c_native_transfer_literal(const Binding *parameter) {
     unsigned long long magnitude = (unsigned long long)parameter->native_take_magnitude;

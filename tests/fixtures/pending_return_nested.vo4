@@ -1,0 +1,31 @@
+exception Interrupted {}
+struct Message { string v_text; }
+
+Message message(bool v_fail) {
+    try {
+        try {
+            return Message("original" + " value");
+        } finally {
+            print("inner");
+        }
+    } finally {
+        if (v_fail) { throw Interrupted(); }
+        print("outer");
+    }
+}
+
+string recover() {
+    try {
+        try { return "abandoned" + " value"; }
+        finally { throw Interrupted(); }
+    } catch (Interrupted v_error) {
+        return "replacement" + " value";
+    }
+}
+
+void main() {
+    print(message(false).v_text);
+    try { print(message(true).v_text); }
+    catch (Interrupted v_error) { print("caught"); }
+    print(recover());
+}

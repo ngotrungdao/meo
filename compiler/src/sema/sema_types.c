@@ -91,6 +91,7 @@ static const char *const vo_types[] = {
     "int64?", "int8?", "int16?", "int32?", "uint8?", "uint16?", "uint32?", "uint64?",
     "float64?", "float32?", "bool?", "string?", "char4", "char4?", "object", "weak reference",
     "embedded object", "NativePtr", "cstring", "nativebuffer", "const nativebuffer",
+    "c_callback_int64", "c_callback_done",
     "c_int", "c_size_t", "c_long", "c_unsigned_long", "c_ptrdiff_t", "c_intptr_t", "c_uintptr_t",
     "c_char", "c_signed_char", "c_unsigned_char", "c_short", "c_unsigned_short", "c_unsigned_int",
     "c_long_long", "c_unsigned_long_long", "c_intmax_t", "c_uintmax_t",
@@ -102,6 +103,8 @@ static const char *const vo_types[] = {
     "c_inout float64[]", "c_in float64[]", "c_inout float32[]", "c_in float32[]",
     "c_inout char4[]", "c_in char4[]", "c_inout bool[]", "c_in bool[]"
 };
+_Static_assert(sizeof(vo_types) / sizeof(*vo_types) == NATIVE_C_ARRAY_BASE,
+               "vo_types must match the built-in type IDs");
 
 StructType *find_struct(Token name) {
     if (name.generic_type)

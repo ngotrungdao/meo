@@ -1,0 +1,18 @@
+exception RootFailure {}
+void main() {
+    Isolate<void> s_worker = isolate {
+        Task<void> s_child = async {
+            try { yield(); }
+            finally {
+                try { int64 v_fault = 1 : 0; }
+                finally { print("worker cleanup"); }
+            }
+        };
+        yield();
+        throw RootFailure();
+    };
+    try { await s_worker; }
+    catch (IsolateException v_error) { print("isolated"); }
+    yield();
+    print("parent resumed");
+}

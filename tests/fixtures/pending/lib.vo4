@@ -1,0 +1,13 @@
+module pending;
+string message() {
+    try {
+        return "heap" + " value";
+    } finally {
+        int64 v_fault = 1 : 0;
+    }
+}
+export "C" string read_message() {
+    try { return message(); }
+    catch { return "unexpected"; }
+    finally { print("export cleanup"); }
+}

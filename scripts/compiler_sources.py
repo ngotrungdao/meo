@@ -27,7 +27,7 @@ GROUPS = {
         "emit_c_literals.c", "emit_c_list_stored.c", "emit_c_map.c", "emit_c_map_construction.c",
         "emit_c_map_operations.c", "emit_c_methods.c", "emit_c_names.c", "emit_c_operators.c",
         "emit_c_runtime.c", "emit_c_statements.c", "emit_c_statement_bindings.c",
-        "emit_c_statement_control.c", "emit_c_statement_jumps.c", "emit_c_statics.c", "emit_c_strings.c",
+        "emit_c_statement_control.c", "emit_c_statement_jumps.c", "emit_c_statics.c", "emit_c_static_cycles.c", "emit_c_strings.c",
         "emit_c_struct.c", "emit_c_suspension.c", "emit_c_switch.c", "emit_c_types.c", "emit_c_values.c",
     ),
 }

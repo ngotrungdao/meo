@@ -1,0 +1,7 @@
+class State { static int64 v_a = load(); }
+int64 load() {
+    Node s_node = new Node();
+    return 1;
+}
+class Node { constructor() { print(State.v_a); } }
+void main() {}

@@ -10,8 +10,9 @@ const char *emit_c_struct_weak_visitor(Type type);
 int emit_c_managed_value(Type type);
 const char *emit_c_struct_helper(Type type, const char *prefix);
 const char *emit_c_text_slot(const char *slot, Type type);
-void emit_c_track_text(FILE *output, int *temporary_id, const char *slot);
-void emit_c_track_storage(FILE *output, int *temporary_id, const char *slot, Type type);
+/* Return the generated owner name, or NULL for unmanaged storage. */
+const char *emit_c_track_text(FILE *output, int *temporary_id, const char *slot);
+const char *emit_c_track_storage(FILE *output, int *temporary_id, const char *slot, Type type);
 void emit_c_clear_moved_storage(FILE *output, const char *slot, Type type);
 void emit_c_drop_storage(FILE *output, const char *slot, Type type);
 Value emit_c_unpack_storage(Value storage, const char *guard);

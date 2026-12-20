@@ -1,0 +1,18 @@
+void main() {
+    {
+        Task<void> s_child = async {
+            try {
+                try { yield(); }
+                finally { int64 v_fault = 1 : 0; }
+            } catch { print("caught"); }
+            finally {
+                int64 v_i = 0;
+                while (v_i < 12000) { v_i = v_i + 1; }
+                print("child cleanup");
+            }
+        };
+        yield();
+    }
+    try { yield(); print("resumed"); }
+    finally { print("parent cleanup"); }
+}

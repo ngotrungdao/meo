@@ -413,6 +413,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             fail("NativeBuffer constructor expects one positional size");
         arguments = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, size, INTEGER)).code;
     } else {
+        if (!s->list_type && class_type)
+            s->value->direct_call = class_type->constructor;
         arguments = emit_c_lowering_constructor_arguments(ctx, class_type, s->list_type, s->value->arguments);
     }
     bind(name, OBJECT);

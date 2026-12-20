@@ -244,6 +244,8 @@ typedef struct Expression {
     int unsafe_context;
     struct Function *callable_target;
     struct SuspensionCall *call_result;
+    struct Binding *static_access;
+    struct Function *direct_call;
     int exact_receiver;
 } Expression;
 typedef struct Binding {
@@ -264,6 +266,7 @@ typedef struct Binding {
     int static_member;
     int closure_owner;
     struct Statement *local_owner;
+    struct InitNode *init_node;
     /* Export-only ABI annotation: 1 copy-in, 2 copy-in/out. */
     int library_struct_pointer;
     /* Export-only pointer/length input backed by a Vo4 List<T> parameter. */
@@ -442,6 +445,7 @@ typedef struct Function {
     struct Function *generic_origin;
     struct Function *virtual_root;
     struct SuspensionNode *suspension;
+    struct InitNode *init_node;
     struct Function *next;
 } Function;
 /* Sema validates the complete registration signature for this marker. */

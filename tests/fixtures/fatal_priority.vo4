@@ -1,0 +1,14 @@
+exception Primary { string v_message; }
+void main() {
+    try {
+        try {
+            try { throw Primary("saved" + " exception"); }
+            finally { int64 v_first = 1 : 0; }
+        } finally {
+            print("middle");
+            int64 v_second = 2 : 0;
+            print("unreachable");
+        }
+    } catch { print("caught"); }
+    finally { print("outer"); }
+}

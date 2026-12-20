@@ -42,7 +42,14 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
                         "    vo_exception_untrack(&%s);\n"
                         "    vo_pending_exception = %s;\n",
                 frame, frame, saved, owner, saved);
+    } else if (return_slot && return_type != OBJECT) {
+        /* Fatal exits can drain owners without jumping to an exception frame.
+           Keep the pending value rooted until this finalizer completes. */
+        const char *guard = emit_c_track_storage(ctx->output, &ctx->temporary_id, return_slot, return_type);
+        emit_c_lower_block(ctx, ctx->current_function, context->finally_body, NULL);
+        fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", guard);
     } else if (return_slot) {
+        /* Native transfers already have a function-scope owner. */
         unsigned id = (unsigned)++ctx->temporary_id;
         const char *frame = emit_c_format("vo_finally_frame_%u", id);
         const char *boundary = emit_c_format("vo_finally_boundary_%u", id);
@@ -56,10 +63,7 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
                         "    } else {\n"
                         "        vo_exception_frame_pop(&%s);\n",
                 frame, frame);
-        if (return_type == OBJECT)
-            fprintf(ctx->output, "        vo_native_resource_release(%s.object);\n", return_slot);
-        else
-            emit_c_drop_storage(ctx->output, return_slot, return_type);
+        fprintf(ctx->output, "        vo_native_resource_release(%s.object);\n", return_slot);
         fputs("        vo_exception_forward();\n        abort();\n    }\n", ctx->output);
     } else {
         emit_c_lower_block(ctx, ctx->current_function, context->finally_body, NULL);

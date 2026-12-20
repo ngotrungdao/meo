@@ -1,0 +1,6 @@
+class State {
+    static int64 v_a = State.read();
+    static int64 read() { return load(); }
+}
+int64 load() { return State.v_a; }
+void main() {}

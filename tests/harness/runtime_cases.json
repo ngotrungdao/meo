@@ -1,5 +1,86 @@
 [
     {
+        "Name": "fatal_secondary_limit",
+        "Output": "VO4 integer arithmetic error\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 secondary exception in finally: Secondary\nVO4 further secondary failures omitted\nfinished",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "Unordered": true
+    },
+    {
+        "Name": "fatal_isolate",
+        "Output": "VO4 integer arithmetic error\nVO4 fatal failure during cancellation\nworker cleanup\nisolated\nparent resumed",
+        "Workers": 1,
+        "Status": 0,
+        "RuntimeValidation": true,
+        "Unordered": true
+    },
+    {
+        "Name": "fatal_unwind",
+        "Output": "VO4 integer arithmetic error\nconstructor\nhandled value\nVO4 secondary exception in finally: Secondary\nouter",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "Unordered": true
+    },
+    {
+        "Name": "fatal_priority",
+        "Output": "VO4 integer arithmetic error\nVO4 exception superseded by fatal failure: Primary\nmiddle\nVO4 integer arithmetic error\nVO4 secondary fatal failure during cleanup\nouter",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "Unordered": true
+    },
+    {
+        "Name": "fatal_cancel",
+        "Output": "VO4 integer arithmetic error\nVO4 fatal failure during cancellation\nchild cleanup\nparent cleanup",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "Unordered": true,
+        "Workers": 1
+    },
+    {
+        "Name": "pending_return_cancel",
+        "Output": "cancelled\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "Workers": 1
+    },
+    {
+        "Name": "pending_return_library",
+        "Sources": [
+            "pending/lib.vo4"
+        ],
+        "Output": "VO4 integer arithmetic error\nexport cleanup",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": false
+    },
+    {
+        "Name": "pending_return_nested",
+        "Output": "inner\nouter\noriginal value\ninner\ncaught\nreplacement value",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "pending_return_fatal_text",
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "pending_return_fatal_struct",
+        "Output": "VO4 integer arithmetic error",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "static_cycle_paths",
+        "Output": "false\ntrue\n42",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "static_atomic",
         "Output": "begin\nend\n42\n42\ncaught\n41\nbegin\nend\n42\n99",
         "Workers": 1,
@@ -310,6 +391,78 @@
     {
         "Name": "task_failure",
         "Output": "committed error\ncommitted error\nVO4 unobserved task exception 'Failure' at {source}:31",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "isolate_cleanup_budget",
+        "Workers": 1,
+        "CleanupBudget": 16,
+        "Output": "VO4 task cancellation cleanup budget exhausted\nworker cleanup",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_budget_independent",
+        "CleanupBudget": 4,
+        "Output": "inner\nouter\nVO4 task cancellation cleanup budget exhausted\ninner\nouter\nVO4 task cancellation cleanup budget exhausted",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_budget_zero",
+        "Sources": [
+            "pending_return_cancel.vo4"
+        ],
+        "CleanupBudget": 0,
+        "Output": "VO4 task cancellation cleanup budget exhausted\ntrue",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_budget_max",
+        "Sources": [
+            "task_cleanup_budget.vo4"
+        ],
+        "CleanupBudget": 4294967295,
+        "Output": "first cleanup\ncheckpoint 9999\ncheckpoint 10000\nbudget reset\nbudget bypass\nnormal cleanup",
+        "Unordered": true,
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_budget_invalid",
+        "Sources": [
+            "task_cleanup_budget.vo4"
+        ],
+        "CleanupBudget": "2x",
+        "Output": "VO4_CLEANUP_BUDGET must be a decimal integer from 0 to 4294967295",
+        "Unordered": true,
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_budget_overflow",
+        "Sources": [
+            "task_cleanup_budget.vo4"
+        ],
+        "CleanupBudget": "4294967296",
+        "Output": "VO4_CLEANUP_BUDGET must be a decimal integer from 0 to 4294967295",
+        "Unordered": true,
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "task_budget_nested",
+        "Sources": [
+            "task_cleanup_budget.vo4"
+        ],
+        "CleanupBudget": 9999,
+        "Output": "VO4 task cancellation cleanup budget exhausted\nfirst cleanup\ncheckpoint 9999\nnormal cleanup",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true

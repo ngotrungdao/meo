@@ -1,0 +1,35 @@
+class Item {}
+
+void consume() {
+    Item s_item = new Item();
+    string v_text = "owned" + " value";
+    int64 v_i = 0;
+    while (v_i < 100) { v_i = v_i + 1; }
+    print("unexpected completion");
+}
+
+void main() {
+    Channel<int64> s_ready = new Channel<int64>(1, 64);
+    Sender<int64> v_tx = s_ready.sender();
+    Receiver<int64> v_rx = s_ready.receiver();
+    {
+        Isolate<void> s_worker = isolate {
+            Item s_outer = new Item();
+            try {
+                try {
+                    v_tx.send(1);
+                    while (true) { yield(); }
+                } finally {
+                    print("worker cleanup");
+                    consume();
+                }
+            } catch {
+                print("caught exhaustion");
+            } finally {
+                print("budget reset");
+            }
+        };
+        int64 v_ack = 0;
+        v_rx.receive(v_ack);
+    }
+}

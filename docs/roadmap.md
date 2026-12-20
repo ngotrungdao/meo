@@ -502,17 +502,30 @@ operation, allocation failures, cancellation races and shutdown. Check
 that allocations and registrations return to baseline, with sanitizer
 coverage where supported. Callback approval is not implied by I/O approval.
 
-### Step 7: Core language completion
+### Phase 7 — Core language completion
 
-**7.1 — Suspension analysis for cleanup.** Implemented the
+| Step | Milestone | Status |
+|---|---|---|
+| 7.1 | Suspension semantics and analysis | Implemented |
+| 7.2 | Atomic blocks | Implemented |
+| 7.3 | Cleanup, cancellation and failure semantics | In progress |
+| 7.4 | Resource ownership and composition | Planned |
+| 7.5 | Generic type-system consistency | Planned |
+| 7.6 | Smart casts and control-flow analysis | Planned |
+| 7.7 | User-defined iteration and collection extensibility | Planned |
+| 7.8 | General asynchronous runtime interface | Planned |
+| 7.9 | Core language specification review | Planned |
+
+#### Implementation progress
+
+**7.1 — Suspension semantics and analysis.** Implemented the
 [transitive check for finally](design/concurrency.md#suspension-in-cleanup).
 The compiler follows ordinary calls, constructors, generic specializations,
 dynamic dispatch and callable targets. A [runtime fixture](../tests/fixtures/suspension_cleanup.vo4)
 checks scheduling through nested cleanup calls, nonblocking channel access
 and exception propagation. [Linux and macOS checks](implementation/platform-support.md#step-71-suspension-analysis)
 passed the rejection suite and focused runtime cases. The check requires no new syntax. Explicit
-callable effect annotations, atomic blocks and synchronous native callbacks
-remain outside this step.
+callable effect annotations and synchronous native callbacks remain deferred.
 
 **7.1.1 — Flow-sensitive callable targets.** The compiler now checks
 [the targets reaching each call](design/concurrency.md#callable-targets-in-cleanup)
@@ -531,19 +544,80 @@ transitive call checks, cancellation checkpoints and cleanup on all exits.
 Native calls require both `extern "C" atomic_safe` and an unsafe call site.
 See the [desktop checks](implementation/platform-support.md#steps-712-and-72).
 
-**7.3 — [Static initialization and cleanup](design/io-and-native.md#12-static-state-events-timers-and-io).**
+**7.3 — Cleanup, cancellation and failure semantics.** In progress.
+Review deterministic cleanup across normal and exceptional exits, task
+cancellation, isolate termination, partial construction, native release,
+allocation failure and fatal unwinding. The completed static initialization
+work below covers one part of this milestone.
+
+**7.3.1 — [Static initialization and cleanup](design/io-and-native.md#12-static-state-events-timers-and-io).**
 Lazy initialization uses the atomic call checks and scheduling guard.
 Cancellation and exceptions leave a failed property in its own isolate.
 Cleanup may use already initialized properties but cannot start a new
-initializer. See the [desktop checks](implementation/platform-support.md#step-73-static-initialization).
+initializer. See the [desktop checks](implementation/platform-support.md#step-731-static-initialization).
 
-**7.3.1 — Catchable static initialization failures.** Recursive access
+**7.3.2 — Catchable static initialization failures.** Recursive access
 throws `CircularInitializationException`. If initialization fails, the
 original exception propagates and later reads throw `InitializationException`
 without retrying. See the [recovery rules](design/io-and-native.md#12-static-state-events-timers-and-io)
-and [desktop checks](implementation/platform-support.md#step-731-static-initialization-exceptions).
+and [desktop checks](implementation/platform-support.md#step-732-static-initialization-exceptions).
 
-### Deferred refactor: Move I/O built-ins into standard library packages
+**7.3.3 — Compile-time static initialization cycle detection.** The compiler
+reports the dependency chain for unconditional cycles through static
+properties, direct calls and constructors. Conditional cycles and recovery
+paths retain the [runtime checks](design/io-and-native.md#12-static-state-events-timers-and-io).
+See the [desktop checks](implementation/platform-support.md#step-733-static-initialization-cycles).
+
+**7.3.4 — Pending return ownership during fatal cleanup.** Reproduced and
+fixed a leak when a fatal failure interrupted a managed return inside
+`finally`. The [compiler](../compiler/src/codegen/c/emit_c_exceptions.c)
+now registers the pending value on the owner stack during each finalizer
+and disarms that guard on success. See the [desktop checks](implementation/platform-support.md#step-734-pending-returns).
+
+**7.3.5 — [Consistent fatal unwinding and failure priority](design/functions-and-closures.md#fatal-unwinding).**
+Checked fatal failures now traverse live Vo4 frames in plain executables
+and C exports as well as scheduled tasks. Enclosing finalizers run, and
+fatal failure takes priority over cancellation and ordinary exceptions.
+See the [desktop checks](implementation/platform-support.md#step-735-fatal-unwinding).
+
+**7.3.6 — Cancellation and termination budgets.**
+The [scheduler](../compiler/runtime/task_runtime.h) reads `VO4_CLEANUP_BUDGET`
+at startup. Each cancelled task gets its own allowance, including during
+isolate termination. Exhaustion stops user finalizers while mandatory
+releases continue. See the [desktop checks](implementation/platform-support.md#step-736-cleanup-budgets).
+
+#### Remaining 7.3 work
+
+The [coordinated fatal cleanup proposal](design/functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved)
+covers wider containment and reporting for blocked calls. Those choices
+remain open beyond the frame unwinding implemented in 7.3.5.
+
+- **Control flow inside cleanup.** The [jump check](../compiler/src/codegen/c/emit_c_statement_jumps.c)
+  rejects every `break` and `continue` inside `finally`. Permit jumps
+  whose targets stay within the same finalizer while rejecting escapes.
+- **Exception records and allocation failure.** The [runtime record](../compiler/runtime/object_runtime.h)
+  stores the throw site. Stack capture and preservation across rethrow
+  and await remain open. General catchable out-of-memory handling needs
+  bounded emergency storage and a tested exhaustion path. The dedicated
+  task result copy failure record covers only one case.
+
+### Phase 8 — Compiler and standard library separation
+
+These proposed milestones follow the Phase 7 core review.
+
+| Step | Milestone |
+|---|---|
+| 8.1 | Separate runtime-backed types from collection classifications |
+| 8.2 | Establish standard library package infrastructure |
+| 8.3 | Extract console and basic process functions |
+| 8.4 | Extract filesystem functionality |
+| 8.5 | Extract TCP and asynchronous I/O APIs |
+| 8.6 | Extract text and conversion utilities |
+| 8.7 | Evaluate collection API extraction |
+| 8.8 | Remove redundant compiler special cases |
+| 8.9 | V1 compatibility and verification baseline |
+
+#### Moving I/O built-ins into standard library packages
 
 Keep `builtin.net` as the working reference until ordinary Vo4 packages can
 provide the same ownership, cancellation and cleanup guarantees. Prefer
@@ -552,12 +626,12 @@ writing the standard library in Vo4, with native adapters for platform APIs.
 1. Keep scheduling, deadlines, cancellation, resource ownership and safe
    buffer access in the runtime. Expose a general asynchronous I/O interface
    that standard library and third-party packages can both use.
-2. Move TCP clients and servers into `std.net`. Build future protocols such
-   as TLS, HTTP and WebSocket as packages without new compiler special cases.
-3. Migrate filesystem and process APIs incrementally. Retire each built-in
-   and its compiler-specific lowering only after providing a migration path
-   and verifying behavior, allocation failures, cancellation and shutdown
-   against the existing fixtures.
+2. Migrate console, process and filesystem APIs incrementally, then move
+   TCP clients and servers into `std.net`. Build future protocols such as TLS,
+   HTTP and WebSocket as packages without new compiler special cases.
+3. Retire each built-in and its compiler-specific lowering only after
+   providing a migration path and verifying behavior, allocation failures,
+   cancellation and shutdown against the existing fixtures.
 
 ## 17. Open issues and approval gates
 
@@ -565,7 +639,7 @@ writing the standard library in Vo4, with native adapters for platform APIs.
 - Allocation-free iterative destruction metadata/layout; compact header feasibility.
 - Exact grammar, module resolution, file extension, generic ABI and ownership-qualified syntax, overload ranking, protected receiver/override visibility, compound computed properties and readonly embedding.
 - Object-identity collection details: identity representation and address reuse, embedded set operations, automatic expiration and iteration, reentrancy, construction sequencing, argument revalidation, and failure cleanup.
-- Further checkpoint tuning, configurable cleanup budgets, recovery after actual stack guard faults and platform ABI/TLS migration.
+- Further checkpoint tuning, recovery after actual stack guard faults and platform ABI/TLS migration.
 - Initial [stack-switching probes](implementation/platform-support.md#coroutine-platform-feasibility) expose optimizer-sensitive thread-state hazards during migration; production stack switching and migration are not yet established.
 - The unprotected alternate-stack control still exposes incomplete fatal cleanup outside the scheduler boundary. General containment, arbitrary native failures and recovery from damaged runtime state remain open.
 - Future weak channel destinations, event cursor complexity, timer active cancellation/exception API.

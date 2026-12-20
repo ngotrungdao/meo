@@ -136,6 +136,7 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
             emit_c_lowering_class_field_defaults(ctx, actual, emit_c_format("((%s *)%s)",
                                      emit_c_symbol("vo_class_", actual->name), object));
             if (actual->constructor) {
+                initial->direct_call = actual->constructor;
                 const char *arguments = emit_c_lowering_constructor_arguments(ctx, actual, 0, initial->arguments);
                 emit_c_lowering_call_constructor(ctx, actual, emit_c_format("(%s *)%s", emit_c_symbol("vo_class_", actual->name), object),
                                  arguments);

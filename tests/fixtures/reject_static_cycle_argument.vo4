@@ -1,0 +1,3 @@
+class State { static int64 v_a = identity(State.v_a); }
+int64 identity(int64 v_value) { return v_value; }
+void main() {}

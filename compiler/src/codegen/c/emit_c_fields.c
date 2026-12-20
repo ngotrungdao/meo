@@ -14,8 +14,10 @@ const char *emit_c_lowering_struct_this_code(EmitCContext *ctx) {
 
 const char *emit_c_lowering_field_code(Expression *e, const char *receiver) {
     Binding *field = resolve_field(e);
-    if (field->static_member)
+    if (field->static_member) {
+        e->static_access = field;
         return emit_c_format("(*%s())", emit_c_static_field_getter(field));
+    }
     return emit_c_format("((%s *)(%s))->%s", emit_c_symbol("vo_class_", field->declaring_class->name),
                   receiver, emit_c_name("vo_field_", e->token.text));
 }

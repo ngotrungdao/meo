@@ -62,6 +62,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
         emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, structure->type);
         const char *scope = emit_c_lowering_cleanup_mark(ctx);
         if (structure->constructor) {
+            e->direct_call = structure->constructor;
             const char *args = emit_c_lowering_arguments(ctx, NULL, argument, structure->constructor, emit_c_format("&%s", slot));
             fprintf(ctx->output, "    %s(%s);\n", emit_c_function_name(structure->constructor), args);
         } else {

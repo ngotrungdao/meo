@@ -1,0 +1,6 @@
+class State { static bool v_ok = read(); }
+bool read() {
+    if (State.v_ok) { return false; }
+    return true;
+}
+void main() {}

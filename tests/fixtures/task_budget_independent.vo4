@@ -1,0 +1,20 @@
+void cancelOne() {
+    {
+        Task<void> s_child = async {
+            try {
+                try { yield(); }
+                finally { print("inner"); }
+            } finally {
+                print("outer");
+                print("unexpected reset");
+            }
+        };
+        yield();
+    }
+    yield();
+}
+
+void main() {
+    cancelOne();
+    cancelOne();
+}

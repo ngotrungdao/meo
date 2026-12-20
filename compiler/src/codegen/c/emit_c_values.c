@@ -87,21 +87,24 @@ const char *emit_c_map_hash_code(Type type, const char *value, const char *seed)
            emit_c_format("vo_map_mix(%s, (uint64_t)(%s))", seed, value);
 }
 
-void emit_c_track_text(FILE *output, int *temporary_id, const char *slot) {
+const char *emit_c_track_text(FILE *output, int *temporary_id, const char *slot) {
     const char *entry = emit_c_format("vo_cleanup_%d", ++(*temporary_id));
     fprintf(output, "    VoOwner %s;\n    vo_track_text(&%s, &%s);\n", entry, entry, slot);
+    return entry;
 }
 
-void emit_c_track_storage(FILE *output, int *temporary_id, const char *slot, Type type) {
+const char *emit_c_track_storage(FILE *output, int *temporary_id, const char *slot, Type type) {
     if (base_value_type(type) == TEXT) {
-        emit_c_track_text(output, temporary_id, emit_c_text_slot(slot, type));
+        return emit_c_track_text(output, temporary_id, emit_c_text_slot(slot, type));
     } else if (emit_c_managed_struct(type)) {
         const char *entry = emit_c_format("vo_cleanup_%d", ++(*temporary_id));
         fprintf(output, "    VoOwner %s;\n"
                         "    vo_track_value(&%s, &%s, %s, %s);\n",
                 entry, entry, slot, emit_c_struct_helper(type, "vo_struct_drop_"),
                 emit_c_struct_weak_visitor(type));
+        return entry;
     }
+    return NULL;
 }
 
 void emit_c_clear_moved_storage(FILE *output, const char *slot, Type type) {

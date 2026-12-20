@@ -64,10 +64,19 @@ owner destruction. A task cannot catch its own cancellation.
 
 An unhandled task exception is retained and raised again on each await.
 Destroying an unobserved failure reports it. Cyclic waits are fatal rather
-than silently hanging. `finally` cannot suspend. Cancellation permits 10,000
-cleanup checkpoints across nested calls and finalizers. After that, the
-runtime reports exhaustion once and continues mandatory cleanup only. This
-is not a timeout for native calls or fatal cleanup.
+than silently hanging. `finally` cannot suspend. Each cancelled task, including
+an isolate's root task during termination, gets 10,000 cleanup checkpoints
+by default. Nested calls and finalizers spend the same allowance. The
+first checkpoint beyond the limit reports exhaustion once for that task.
+Ordinary handlers cannot catch exhaustion. The runtime skips remaining
+user cleanup and still releases owned values and pending returns.
+
+Set the environment variable `VO4_CLEANUP_BUDGET` to a decimal integer
+from 0 through 4294967295 to change the allowance. The scheduler reads it
+once before starting user code or worker threads. Invalid values produce
+a diagnostic and startup failure. Zero skips user cleanup on cancellation.
+Normal execution and fatal cleanup are exempt. Checkpoints measure work
+in Vo4 code and cannot interrupt a blocked native call.
 
 The root and each unfinished task reserve 1 MiB by default. On desktop,
 each starts with a 64 KiB accounting charge that grows with observed stack
