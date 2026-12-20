@@ -294,6 +294,8 @@ typedef struct Binding {
     TypePattern *type_pattern;
 } Binding;
 struct StructType {
+    Type endpoint_message;
+    int sender;
     Token name;
     Token external_use;
     Type type;
@@ -346,6 +348,7 @@ typedef struct Class {
     int abstract_class, interface_type;
     int generated_closure;
     Type task_result;
+    Type channel_message;
     int isolate;
     int generic_instance;
     int exported;

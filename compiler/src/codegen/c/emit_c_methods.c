@@ -183,7 +183,97 @@ Value emit_c_lower_index(EmitCContext *ctx, Expression *e) {
     return emit_c_lowering_collection_operation(ctx, e, binding);
 }
 
+static void channel_copy(FILE *out, Type type, const char *dst, const char *src, int id) {
+    if (emit_c_managed_struct(type)) {
+        fprintf(out, "    if (!%s(&%s, &%s)) vo_string_failure();\n",
+                emit_c_struct_helper(type, "vo_struct_try_copy_"), dst, src);
+    } else if (base_value_type(type) == TEXT) {
+        fprintf(out, "    VoString vo_msg_text_%d = vo_string_copy(%s);\n"
+                     "    vo_string_replace(&%s, vo_msg_text_%d);\n",
+                id, emit_c_text_slot(src, type), emit_c_text_slot(dst, type), id);
+        if (type == NULL_TEXT)
+            fprintf(out, "    %s.present = %s.present;\n", dst, src);
+    } else {
+        fprintf(out, "    %s = %s;\n", dst, src);
+    }
+}
+
+static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, StructType *endpoint) {
+    const char *method = e->token.text;
+    const char *slot = emit_c_name("vo_v_", local->name);
+    Type status = find_struct((Token){NAME, "ChannelStatus"})->type;
+    if (e->type_arguments || e->weak_access)
+        fail("channel operations require an ordinary method call");
+    if (!endpoint) {
+        if (local->type != OBJECT || e->arguments)
+            fail("channel owner operations require a strong local and no arguments");
+        if (equal(method, "close"))
+            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_channel_close(%s)", slot), status});
+        if (!equal(method, "sender") && !equal(method, "receiver"))
+            fail("Channel<T> supports sender(), receiver() and close()");
+        Type type = hint(e);
+        return (Value){emit_c_format("(%s){%s->token}", emit_c_type(type), slot), type};
+    }
+    int send = endpoint->sender;
+    int block = equal(method, send ? "send" : "receive");
+    if (!block && !equal(method, send ? "trySend" : "tryReceive"))
+        fail("invalid operation '%s' for %s endpoint", method, send ? "sender" : "receiver");
+    if (block && ctx->finally_depth)
+        fail("blocking channel operations are not allowed in finally");
+    Expression *arg = e->arguments;
+    if (!arg || arg->next || arg->argument_label)
+        fail("%s requires one positional argument", method);
+    Type type = endpoint->endpoint_message;
+    const char *ctype = emit_c_type(type);
+    int id = ++ctx->temporary_id;
+    const char *op = emit_c_format("vo_channel_op_%d", id);
+    const char *data = emit_c_format("(*(%s *)(void *)(%s.message + 1))", ctype, op);
+    const char *value;
+    if (send) {
+        Value source = emit_c_lowering_expect(ctx, arg, type);
+        value = emit_c_format("vo_channel_input_%d", id);
+        fprintf(ctx->output, "    %s %s = %s;\n", ctype, value,
+                emit_c_lowering_storage_code(source, type, 0));
+    } else {
+        Binding *destination = arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
+        if (!destination || destination->type != type || destination->exception_value ||
+            equal(destination->name, "this"))
+            fail("receive requires a mutable local of the exact message type");
+        value = emit_c_name("vo_v_", destination->name);
+    }
+    fprintf(ctx->output, "    VoChannelOp %s = {0};\n    VoOwner %s_guard;\n"
+                         "    vo_track_value(&%s_guard, &%s, vo_channel_cleanup, NULL);\n", op, op, op, op);
+    if (send) {
+        const char *drop = type == TEXT ? "vo_list_drop_text" : type == NULL_TEXT ? "vo_list_drop_maybe_text" :
+                           emit_c_managed_struct(type) ? emit_c_struct_helper(type, "vo_struct_drop_") : "NULL";
+        fprintf(ctx->output, "    vo_message_start(&%s, sizeof(%s), %s);\n", op, ctype, drop);
+        channel_copy(ctx->output, type, data, value, id);
+        fprintf(ctx->output, "    vo_message_finish(&%s);\n", op);
+        if (base_value_type(type) == TEXT)
+            fprintf(ctx->output, "    %s.message->bytes = %s.length;\n", op, emit_c_text_slot(data, type));
+    }
+    Value result = emit_c_lowering_temporary(ctx, (Value){
+        emit_c_format("vo_channel_run(&%s, %s.token, %d, %d)", op, slot, send, block), status});
+    if (!send) {
+        fprintf(ctx->output, "    if (%s == VO_RECEIVED) {\n", result.code);
+        channel_copy(ctx->output, type, value, data, id);
+        fputs("    }\n", ctx->output);
+    }
+    fputs("    vo_release_owner();\n", ctx->output);
+    if (block)
+        ctx->this_live = 0;
+    return result;
+}
+
 Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type result_context) {
+    if (e->left->kind == VARIABLE) {
+        Binding *local = find_local(e->left->token.text);
+        StructType *endpoint = local ? struct_for_type(local->type) : NULL;
+        if (endpoint && endpoint->endpoint_message)
+            return lower_channel(ctx, e, local, endpoint);
+        if (local && local->class_type && local->class_type->channel_message)
+            return lower_channel(ctx, e, local, NULL);
+    }
     if (equal(e->token.text, "create") && e->left->kind == FIELD) {
         Binding *field = resolve_field(e->left);
         if (field->callable_signature) {

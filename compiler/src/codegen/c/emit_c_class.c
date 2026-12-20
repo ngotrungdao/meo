@@ -7,6 +7,12 @@ void emit_c_class(FILE *output, Class *class_type) {
     if (class_type->interface_type)
         return;
     const char *name = emit_c_symbol("vo_class_", class_type->name);
+    if (class_type->channel_message) {
+        fprintf(output, "typedef VoChannel %s;\n"
+                        "static const VoTypeInfo %s_type = {sizeof(VoChannel), vo_channel_destroy, NULL};\n",
+                name, name);
+        return;
+    }
     if (class_type->task_result) {
         fprintf(output, "typedef VoTaskHandle %s;\n"
                         "static const VoTypeInfo %s_type = {sizeof(VoTaskHandle), vo_task_destroy, NULL};\n",

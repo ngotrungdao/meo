@@ -1,0 +1,7 @@
+class Item {}
+struct Batch {
+    List<weak Item> e_items;
+}
+void main() {
+    Channel<Batch> s_invalid = new Channel<Batch>(1, 64);
+}

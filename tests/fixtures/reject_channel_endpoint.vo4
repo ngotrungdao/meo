@@ -1,0 +1,3 @@
+void main() {
+    Channel<Sender<int64>> s_invalid = new Channel<Sender<int64>>(1, 64);
+}

@@ -1,0 +1,5 @@
+void main() {
+    Channel<int64> s_queue = new Channel<int64>(1, 64);
+    Receiver<int64> v_rx = s_queue.receiver();
+    v_rx.send(1);
+}

@@ -13,6 +13,7 @@
 #include "emit_c_values.h"
 #include "task_runtime.h"
 #include "isolate_runtime.h"
+#include "channel_runtime.h"
 #include <string.h>
 
 /* Inference can call the emitter through the existing compiler-wide API. */
@@ -2363,10 +2364,17 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (body_size < 0 || fflush(bodies) || ferror(bodies))
         fail("could not write temporary C output");
     ctx->output = destination;
-    int tasks = 0, isolates = 0, process_args = 0;
+    int tasks = 0, isolates = 0, channels = 0, process_args = 0;
     for (Class *type = classes; type; type = type->next) {
         if (type->task_result) tasks = 1;
         if (type->isolate) isolates = 1;
+        if (type->channel_message) channels = 1;
+    }
+    for (StructType *type = structs; type; type = type->next)
+        if (type->endpoint_message) channels = 1;
+    if (channels) {
+        tasks = isolates = 1;
+        fputs("#define VO4_CHANNELS 1\n", destination);
     }
     if (isolates)
         fputs("#define VO4_ISOLATES 1\n", destination);
@@ -2402,6 +2410,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     emit_c_runtime_after_types(ctx->output);
     if (tasks)
         fputs(vo4_task_runtime, ctx->output);
+    if (channels)
+        fputs(vo4_channel_types, ctx->output);
     if (has_native_structs)
         fputs("/* VO4_NATIVE_HEADER_INCLUDES */\n#ifndef VO4_NATIVE_HEADERS_INCLUDED\n"
               "#error C struct headers must be supplied by the Vo4 driver\n#endif\n", ctx->output);
@@ -2421,6 +2431,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     emit_c_static_declarations(ctx);
     if (isolates)
         fputs(vo4_isolate_runtime, ctx->output);
+    if (channels)
+        fputs(vo4_channel_runtime, ctx->output);
     fputs(tasks ? "#define VO4_ENTRY vo_task_main\n" : "#define VO4_ENTRY main\n", ctx->output);
     for (Function *function = functions; function; function = function->next) {
         if (function->builtin_file || function->builtin_console || function->builtin_process || function->abstract_method)

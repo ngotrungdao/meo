@@ -123,6 +123,19 @@ Type hint(Expression *e) {
                weak_list(list_type) ? WEAK : EMBEDDED;
     }
     case METHOD: {
+        if (e->left->kind == VARIABLE && (local = find_local(e->left->token.text))) {
+            StructType *endpoint = struct_for_type(local->type);
+            if (endpoint && endpoint->endpoint_message)
+                return find_struct((Token){NAME, "ChannelStatus"})->type;
+            if (local->class_type && local->class_type->channel_message) {
+                if (equal(e->token.text, "close"))
+                    return find_struct((Token){NAME, "ChannelStatus"})->type;
+                for (StructType *s = structs; s; s = s->next)
+                    if (s->endpoint_message == local->class_type->channel_message &&
+                        s->sender == equal(e->token.text, "sender"))
+                        return s->type;
+            }
+        }
         if (equal(e->token.text, "create") && e->left->kind == FIELD) {
             Binding *field = resolve_field(e->left);
             if (field->callable_signature && field->type == EMBEDDED)

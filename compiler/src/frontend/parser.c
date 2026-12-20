@@ -13,6 +13,20 @@ static void ensure_builtin_exception(const char *text) {
 }
 
 void parse_program(Parser *p) {
+    Token status_name = {NAME, "ChannelStatus"};
+    if (!find_struct(status_name)) {
+        StructType *status = intern_struct(status_name);
+        status->defined = status->exported = status->enum_type = 1;
+        status->enum_backing = ENUM_I32;
+        EnumMember **tail = &status->enum_members;
+        const char *names[] = {"Sent", "Received", "Full", "Empty", "Closed", "Expired", "TooLarge"};
+        for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
+            *tail = allocate(sizeof(**tail));
+            (*tail)->name = (Token){NAME, names[i]};
+            (*tail)->value = i;
+            tail = &(*tail)->next;
+        }
+    }
     ensure_builtin_exception("EnumConversionError");
     ensure_builtin_exception("ConversionError");
     ensure_builtin_exception("InvalidCastException");

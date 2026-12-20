@@ -1,0 +1,26 @@
+void main() {
+    Channel<int64> s_queue = new Channel<int64>(3, 24);
+    Sender<int64> v_tx = s_queue.sender();
+    Receiver<int64> v_rx = s_queue.receiver();
+    Isolate<int64> s_reader = isolate {
+        int64 v_i = 0;
+        int64 v_item;
+        while (v_rx.receive(v_item) == ChannelStatus.Received) {
+            if (v_item != v_i) {
+                return -1;
+            }
+            v_i = v_i + 1;
+        }
+        return v_i;
+    };
+    Isolate<void> s_writer = isolate {
+        int64 v_i = 0;
+        while (v_i < 2000) {
+            v_tx.send(v_i);
+            v_i = v_i + 1;
+        }
+    };
+    await s_writer;
+    s_queue.close();
+    print(await s_reader);
+}

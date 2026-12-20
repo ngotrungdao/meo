@@ -1,0 +1,40 @@
+void main() {
+    Channel<int64> s_ready = new Channel<int64>(0, 8);
+    Sender<int64> v_signal = s_ready.sender();
+    Receiver<int64> v_wait = s_ready.receiver();
+    int64 v_i = 0;
+    while (v_i < 100) {
+        Channel<int64> s_queue = new Channel<int64>(1, 8);
+        Sender<int64> v_push = s_queue.sender();
+        Receiver<int64> v_pop = s_queue.receiver();
+        int64 v_item = -1;
+        {
+            Isolate<void> s_child = isolate {
+                v_push.send(1);
+                v_signal.send(0);
+                v_push.send(2);
+            };
+            v_wait.receive(v_item);
+            if (v_i % 2 == 0) {
+                v_pop.receive(v_item);
+            }
+        }
+        s_queue.close();
+        if (v_i % 2 != 0) {
+            v_pop.receive(v_item);
+        }
+        if (v_item != 1) {
+            print("lost first");
+        }
+        if (v_pop.tryReceive(v_item) == ChannelStatus.Received) {
+            if (v_item != 2 || v_i % 2 != 0) {
+                print("unexpected second");
+            }
+        }
+        if (v_pop.tryReceive(v_item) != ChannelStatus.Closed) {
+            print("duplicate");
+        }
+        v_i = v_i + 1;
+    }
+    print(v_i);
+}

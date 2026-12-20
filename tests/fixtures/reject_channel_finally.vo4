@@ -1,0 +1,8 @@
+void main() {
+    Sender<int64> v_tx;
+    try {
+        print(1);
+    } finally {
+        v_tx.send(1);
+    }
+}

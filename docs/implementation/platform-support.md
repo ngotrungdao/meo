@@ -620,6 +620,23 @@ at `-O2` with ASan/UBSan on Linux and Apple Silicon and with TSan on Linux,
 using Windows-emitted C and the sanitizer limitations above. Mobile and
 embedded policy defaults have not been validated on devices.
 
+#### Step 5 typed channels
+
+Eight executable fixtures passed on Windows, WSL Linux and Apple Silicon
+macOS with runtime validation and synchronized allocation tracking. Four
+deterministic sweeps exercised 281 failures per host (11 buffered, 36
+lifetime, 200 nested collection, 34 rendezvous). Other cases cover a
+single-worker rendezvous, fatal cleanup, two-worker cancellation and FIFO
+delivery. The Windows rejection suite passed 342 checks.
+
+Optimized Windows-emitted C passed Linux and Apple Silicon ASan/UBSan and
+Linux TSan. Each sanitizer configuration repeated the isolate rendezvous,
+100-iteration cancellation race and 2,000-message FIFO test ten times.
+Fault sweeps ran under ASan/UBSan, not TSan. Linux ASan warns about partial
+`makecontext`/`swapcontext` support. macOS leak detection was disabled;
+the allocation probe still checked for live blocks. No Windows sanitizer
+result is claimed.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

@@ -1,5 +1,67 @@
 [
     {
+        "Name": "channels",
+        "Workers": 1,
+        "Output": "true\n99\ntrue\ntrue\n1\ntrue\ntrue\n2\n3\ntrue\n3",
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "channel_isolates",
+        "Workers": 1,
+        "Output": "true\ntrue\none two",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "channel_lifetime",
+        "Workers": 1,
+        "Output": "true\nunchanged\ntrue\ntrue\ntrue\ntrue\nsender cleanup\nabcde\nx\ntrue\ntrue\nuntouched",
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "channel_collections",
+        "Workers": 1,
+        "Output": "snapshot\ntrue\ntrue",
+        "Status": 0,
+        "SweepFaults": true,
+        "AllocationLimit": 512,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "channel_rendezvous",
+        "Workers": 1,
+        "Output": "true\nold\ntrue\nnull\nnext\ntrue",
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "channel_cancel",
+        "Workers": 2,
+        "Output": "100",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "channel_fatal",
+        "Workers": 1,
+        "Output": "VO4 invalid channel limits\nsender cleanup",
+        "Status": 1,
+        "Unordered": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "channel_stress",
+        "Workers": 2,
+        "Output": "2000",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "task_stack_growth",
         "TaskStackChargeKiB": 144,
         "Output": "64\n128\n144\n64",

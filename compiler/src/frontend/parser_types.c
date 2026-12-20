@@ -126,7 +126,36 @@ Type parser_nullable_named_struct(Token name) {
     return type;
 }
 
+static StructType *endpoint_type(Type message, int sender, Token use) {
+    char *symbol = allocate(48);
+    snprintf(symbol, 48, "<%s:%u>", sender ? "Sender" : "Receiver", (unsigned)message);
+    StructType *endpoint = intern_struct((Token){NAME, symbol});
+    endpoint->name.line = use.line;
+    endpoint->name.path = use.path;
+    endpoint->defined = endpoint->exported = 1;
+    endpoint->endpoint_message = message;
+    endpoint->sender = sender;
+    return endpoint;
+}
+
+static StructType *parse_endpoint(Parser *p) {
+    Token use = p->token;
+    int sender = equal(p->token.text, "Sender");
+    advance(p);
+    require(p, "<");
+    if (++p->type_depth > 128)
+        fail("channel type nesting limit exceeded");
+    Type message = parser_type(p);
+    --p->type_depth;
+    require(p, ">");
+    if (message == VOID || is_native_pointer(message))
+        fail("invalid channel message type");
+    return endpoint_type(message, sender, use);
+}
+
 Type parser_type(Parser *p) {
+    if (equal(p->token.text, "Sender") || equal(p->token.text, "Receiver"))
+        return parse_endpoint(p)->type;
     Token use = p->token;
     Type type = parser_current_type(p);
     if (type) {
@@ -191,6 +220,31 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
         fail("collection type nesting limit exceeded");
     *list_type = LIST_NONE;
     Token declaration = p->token;
+    if (equal(p->token.text, "Sender") || equal(p->token.text, "Receiver"))
+        return parse_endpoint(p)->name;
+    if (take(p, "Channel")) {
+        require(p, "<");
+        Type message = parser_type(p);
+        require(p, ">");
+        if (message == VOID || is_native_pointer(message))
+            fail("invalid channel message type");
+        Class **tail = &classes;
+        while (*tail) {
+            if ((*tail)->channel_message == message)
+                return (*tail)->name;
+            tail = &(*tail)->next;
+        }
+        char *name = allocate(48);
+        snprintf(name, 48, "<Channel:%u>", (unsigned)message);
+        Class *channel = allocate(sizeof(*channel));
+        channel->name = (Token){NAME, name, declaration.line, declaration.path};
+        channel->channel_message = message;
+        endpoint_type(message, 1, declaration);
+        endpoint_type(message, 0, declaration);
+        channel->exported = 1;
+        *tail = channel;
+        return channel->name;
+    }
     int isolate = take(p, "Isolate");
     if (isolate || take(p, "Task")) {
         require(p, "<");

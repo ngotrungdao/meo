@@ -1,8 +1,8 @@
 # Concurrency
 
 **Status:** executable programs support cooperative tasks within each isolate
-and parallel isolates on a bounded pool of pinned workers.
-Atomic blocks, worker migration and channels remain planned.
+and parallel isolates on a bounded pool of pinned workers. Typed channels
+connect tasks and isolates. Atomic blocks and worker migration remain planned.
 The design below also records longer-term goals, not just shipped behavior.
 
 ## Design
@@ -89,7 +89,7 @@ void main() {
 
 An isolate has its own statics and task scheduler. It may launch tasks and
 child isolates. The parent copies captures before launch; only plain values,
-strings and eligible unmanaged structs can cross this boundary. References,
+strings, eligible unmanaged structs and direct channel endpoints can cross this boundary. References,
 callables and native pointers cannot. Use `Isolate<void>` for no result.
 `await` parks only the calling task. Multiple waiters and repeated awaits
 receive independent copies. A result-copy failure raises
@@ -108,6 +108,58 @@ not supported.
 Workers do not migrate live stacks. Blocking native code can delay other
 isolates on that worker and shutdown. Do not rely on a particular worker
 count for progress. See [worker limits and shutdown](../implementation/runtime.md#pinned-isolate-workers).
+
+### Using channels
+
+```vo4
+void main() {
+    Channel<string> s_jobs = new Channel<string>(0, 1024);
+    Sender<string> v_tx = s_jobs.sender();
+    Receiver<string> v_rx = s_jobs.receiver();
+    Isolate<void> s_worker = isolate {
+        v_tx.send("ready");
+    };
+    string v_item = "unchanged";
+    if (v_rx.receive(v_item) == ChannelStatus.Received) {
+        print(v_item);
+    }
+    await s_worker;
+    s_jobs.close();
+}
+```
+
+The strong local owns the channel. Give other tasks or isolates copies of
+the sender or receiver, not the owner. Only the owner can close it.
+`close()` returns `ChannelStatus.Closed` even on repeated calls. Receivers
+drain accepted messages before seeing `Closed`. Destroying the owner instead
+discards buffered messages and wakes pending operations with `Expired`.
+
+`send(value)` and `receive(v_item)` suspend only the calling task when
+necessary. Neither is allowed in `finally`. The `trySend` and `tryReceive`
+variants never suspend. All four return a `ChannelStatus`:
+
+| Status | Meaning |
+| --- | --- |
+| `Sent`, `Received` | The message was accepted or delivered, respectively. |
+| `Full`, `Empty` | A nonblocking operation could not proceed immediately. |
+| `TooLarge` | One message exceeds the byte limit, even for a rendezvous. |
+| `Closed` | Sending has ended, or the closed channel has drained. |
+| `Expired` | No live owner exists for the endpoint. |
+
+Receive takes a mutable local of exactly the message type. Only `Received`
+replaces its contents. Send snapshots primitives, enums, strings, eligible
+nullable values and structs, including nested embedded lists, maps and sets.
+References, endpoints, callables, exceptions and native handles are excluded
+recursively. Snapshot allocation failure is a runtime fault, not `Full`.
+
+The first constructor argument bounds buffered message count; zero requires
+a sender and receiver to rendezvous. The second is a positive queued-byte
+limit. Strings use UTF-8 length; other values use the generated value size
+plus charged deep-copy allocations. Pending sends hold snapshots against
+runtime heap limits, outside the accepted queue. Waiters are FIFO. A send
+commits when buffered or paired; a receive commits when assigned a message.
+Cancellation before commitment removes the waiter. After commitment it
+cannot retract a send or return a delivery to the queue.
 
 ## 10. Coroutines, tasks and atomic blocks
 
@@ -131,6 +183,6 @@ count for progress. See [worker limits and shutdown](../implementation/runtime.m
 - Channels single logical owner, bounded message count and bytes, zero-capacity rendezvous, no unbounded buffers. Endpoint tokens ID/generation/permissions, copyable, nonowning, send/receive-only, explicitly distributed at isolate creation, no global named channels, no endpoint transfer in messages. Thread-safe registry and internal operation protection; expired tokens do not retain storage.
 - Full send/empty receive suspend current task; trySend/tryReceive nonblocking. Graceful close stops sends and drains queue, wakes waiters, closed-empty status, idempotent/no reopen. Destruction invalidates endpoints, discards queue, wakes waiters, reclaims after active ops; registry removal exactly once.
 - Send snapshot before suspend, source mutation/destruction independent. Commit synchronized with cancellation; before commit cancel removes pending and reclaims, after commit message unaffected, exactly once/no duplicates. Pending snapshots count toward limits.
-- Receive retains temporary weak destination, revalidate before commit; expired destination does not consume; cancel before commit leaves message; final delivery no suspend/callback, destination isolate alone modifies it. Cleanup temps all exits.
-- FIFO accepted messages and eligible waiting senders/receivers; no bypass, remove cancelled/expired; simultaneous cross-isolate ordering unspecified, no priorities. Large binary copied, no zero-copy/shared binary, chunking and limits. Detailed rendezvous reservation/status API pending.
+- Receive currently targets a local on the receiving task. Future object destinations would require temporary weak references and revalidation before commitment. Expired destinations must not consume a message. Final delivery has no suspension or callbacks; only the receiving isolate modifies its destination.
+- FIFO accepted messages and eligible waiting senders/receivers; no bypass, remove cancelled/expired; simultaneous cross-isolate ordering unspecified, no priorities. Large binary copied, no zero-copy/shared binary, chunking and limits.
 

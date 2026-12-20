@@ -1,0 +1,44 @@
+struct Batch {
+    string v_name;
+    Map<string, embed List<embed Set<string>>> e_groups;
+}
+
+void publish(Sender<Batch> v_tx) {
+    Batch v_batch = Batch("snap" + "shot", new Map<string, embed List<embed Set<string>>>());
+    v_batch.e_groups?.insert("team", new List<embed Set<string>>());
+    v_batch.e_groups?.["team"]?.add(new Set<string>());
+    Set<string> w_tags = v_batch.e_groups?.["team"]?.[0];
+    w_tags?.add("red" + " tag");
+    v_tx.send(v_batch);
+    v_batch.e_groups?.clear();
+}
+
+void main() {
+    Channel<Batch> s_batches = new Channel<Batch>(2, 65536);
+    Sender<Batch> v_tx = s_batches.sender();
+    Receiver<Batch> v_rx = s_batches.receiver();
+    {
+        Isolate<void> s_producer = isolate { publish(v_tx); };
+        await s_producer;
+    }
+    Batch v_result;
+    v_rx.receive(v_result);
+    print(v_result.v_name);
+    Set<string> w_copy = v_result.e_groups?.["team"]?.[0];
+    print(w_copy?.contains("red tag") ?? false);
+    publish(v_tx);
+    v_tx.send(v_result);
+    {
+        Task<void> s_pending = async {
+            publish(v_tx);
+            print("unexpected send");
+        };
+        yield();
+    }
+    yield();
+    w_copy?.clear();
+    v_rx.receive(v_result);
+    v_rx.receive(v_result);
+    Set<string> w_saved = v_result.e_groups?.["team"]?.[0];
+    print(w_saved?.contains("red tag") ?? false);
+}

@@ -1,0 +1,56 @@
+void main() {
+    Receiver<string> v_stale;
+    Sender<string> v_dead;
+    string v_item = "unchanged";
+    {
+        Channel<string> s_old = new Channel<string>(1, 10);
+        v_dead = s_old.sender();
+        v_stale = s_old.receiver();
+        v_dead.send("discard" + " me");
+    }
+    Channel<string> s_live = new Channel<string>(2, 6);
+    Sender<string> v_tx = s_live.sender();
+    Receiver<string> v_rx = s_live.receiver();
+    print(v_stale.receive(v_item) == ChannelStatus.Expired);
+    print(v_item);
+    print(v_dead.send("bad") == ChannelStatus.Expired);
+    v_tx.send("abcde");
+    print(v_tx.trySend("xy") == ChannelStatus.Full);
+    {
+        Task<void> s_waiting = async {
+            try {
+                v_tx.send("ab" + "cd");
+                print("unexpected send");
+            } finally {
+                print("sender cleanup");
+            }
+        };
+        yield();
+        print(v_tx.trySend("x") == ChannelStatus.Full);
+    }
+    print(v_tx.trySend("x") == ChannelStatus.Sent);
+    yield();
+    v_rx.receive(v_item);
+    print(v_item);
+    v_rx.receive(v_item);
+    print(v_item);
+    {
+        Task<void> s_cancel = async {
+            string v_value;
+            v_rx.receive(v_value);
+            print("unexpected receive");
+        };
+        yield();
+        v_tx.send("ok" + "ay");
+    }
+    yield();
+    print(v_rx.tryReceive(v_item) == ChannelStatus.Empty);
+    Task<void> s_closed = async {
+        string v_value = "untouched";
+        print(v_rx.receive(v_value) == ChannelStatus.Closed);
+        print(v_value);
+    };
+    yield();
+    s_live.close();
+    await s_closed;
+}

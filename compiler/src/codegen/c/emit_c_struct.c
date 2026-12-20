@@ -352,7 +352,9 @@ void emit_c_struct(FILE *output, StructType *structure) {
         fprintf(output, "typedef struct %s %s;\n", structure->name.text, name);
     } else {
         fprintf(output, "typedef struct %s {\n", name);
-        if (!structure->fields)
+        if (structure->endpoint_message)
+            fputs("    uint64_t token;\n", output);
+        else if (!structure->fields)
             fputs("    uint8_t empty;\n", output);
         for (Binding *field = structure->fields; field; field = field->next)
             fprintf(output, "    %s %s;\n", emit_c_type(field->type), emit_c_name("vo_field_", field->name));
@@ -406,10 +408,13 @@ void emit_c_struct(FILE *output, StructType *structure) {
         compare_member(output, field->type, field->list_type,
                        emit_c_format("left.%s", member), emit_c_format("right.%s", member));
     }
-    fputs("    return 1;\n}\n\n", output);
+    fputs(structure->endpoint_message ? "    return left.token == right.token;\n}\n\n" :
+                                       "    return 1;\n}\n\n", output);
     if (map_types && map_key_supported(structure->type)) {
         fprintf(output, "static uint64_t %s(%s key, uint64_t seed) {\n",
                 emit_c_symbol("vo_struct_hash_", structure->name), name);
+        if (structure->endpoint_message)
+            fprintf(output, "    seed = %s;\n", emit_c_map_hash_code(TYPE_UINT64, "key.token", "seed"));
         for (Binding *field = structure->fields; field; field = field->next) {
             const char *member = emit_c_format("key.%s", emit_c_field_name(field));
             fprintf(output, "    seed = %s;\n", emit_c_map_hash_code(field->type, member, "seed"));

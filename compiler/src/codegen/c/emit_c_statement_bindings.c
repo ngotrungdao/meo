@@ -340,7 +340,15 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     owner_name = emit_c_name("vo_owner_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments;
-    if (s->list_type == LIST_NATIVE_BUFFER) {
+    if (class_type && class_type->channel_message) {
+        Expression *capacity = s->value->arguments;
+        if (!capacity || !capacity->next || capacity->next->next ||
+            capacity->argument_label || capacity->next->argument_label)
+            fail("Channel<T> requires message and byte limits");
+        Value count = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, capacity, INTEGER));
+        Value bytes = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, capacity->next, INTEGER));
+        arguments = emit_c_format("%s, %s", count.code, bytes.code);
+    } else if (s->list_type == LIST_NATIVE_BUFFER) {
         Expression *size = s->value->arguments;
         if (!size || size->next || size->argument_label)
             fail("NativeBuffer constructor expects one positional size");
@@ -367,6 +375,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                 s->list_type ? "vo_list_new_owner" : "vo_new_owner", owner_name, type_name);
     if (!s->list_type)
         emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("vo_v_", name));
+    if (class_type && class_type->channel_message)
+        fprintf(ctx->output, "    vo_channel_init(%s, %s);\n", emit_c_name("vo_v_", name), arguments);
     if (!s->list_type && class_type->constructor)
         emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("vo_v_", name), arguments);
     if (!s->list_type && class_type->constructor)

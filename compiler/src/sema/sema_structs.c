@@ -17,6 +17,33 @@ static void require_copyable_collection(int tag) {
     }
 }
 
+static void check_message(Type type, int tag, unsigned depth) {
+    if (depth > 128)
+        fail("channel message nesting is recursive or too deep");
+    if (type == EMBEDDED) {
+        if (tag < 0) {
+            MapType *map = map_type(tag);
+            check_message(map->key, map->key_collection, depth + 1);
+            if (map->value != VOID)
+                check_message(map->value, map->value_collection, depth + 1);
+        } else if (nested_list(tag) && !weak_list(tag)) {
+            check_message(EMBEDDED, nested_list_child(tag), depth + 1);
+        } else if (tag >= LIST_VALUE_BASE) {
+            check_message(list_element_type(tag), 0, depth + 1);
+        } else {
+            fail("channel messages cannot contain object references");
+        }
+        return;
+    }
+    StructType *s = struct_for_type(base_value_type(type));
+    if (type == WEAK || type == OBJECT || is_native_pointer(type) ||
+        (s && (s->native_struct || s->native_opaque || s->exception_type || s->callable_type || s->endpoint_message)))
+        fail("channel messages require values without references, handles or endpoints");
+    if (s)
+        for (Binding *field = s->fields; field; field = field->next)
+            check_message(field->type, field->list_type, depth + 1);
+}
+
 void validate_structs(void) {
     StructType **tail = &struct_layouts;
     size_t remaining = 0;
@@ -26,6 +53,8 @@ void validate_structs(void) {
         if (structure->ordered)
             continue;
         locate(structure->name);
+        if (structure->endpoint_message)
+            check_message(structure->endpoint_message, 0, 0);
         if (!structure->defined && find_class(structure->name))
             fail("catch type '%s' is not an exception", structure->name.text);
         if (!structure->defined)

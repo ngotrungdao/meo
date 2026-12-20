@@ -158,6 +158,9 @@ def main():
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):
                     status, text = run_probe(failure)
+                    if name.startswith("channel") and status == 1 and re.search(
+                            r"^VO4 (channel allocation|worker pool allocation|isolate startup) failed$", text, re.MULTILINE):
+                        continue
                     if name == "isolate_fault" and status == 1 and re.fullmatch(
                             r"VO4 (worker pool allocation failed|isolate startup failed|"
                             r"(?:string allocation failed\n)?uncaught exception "
@@ -173,6 +176,8 @@ def main():
                         if status == 0 and (not copy_failure_seen or text != expected):
                             raise RuntimeError(f"Task copy failure or retry not verified: {text}")
                     if case["Status"] == 0 and status == 0:
+                        if name.startswith("channel") and text != expected:
+                            raise RuntimeError(f"Unexpected channel output at allocation {failure}: {text}")
                         break
                     if case.get("SweepFaults") and status == case["Status"] and text == expected:
                         break

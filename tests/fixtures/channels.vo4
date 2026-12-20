@@ -1,0 +1,27 @@
+void main() {
+    Channel<int64> s_jobs = new Channel<int64>(2, 16);
+    Sender<int64> v_tx = s_jobs.sender();
+    Receiver<int64> v_rx = s_jobs.receiver();
+    int64 v_item = 99;
+    print(v_rx.tryReceive(v_item) == ChannelStatus.Empty);
+    print(v_item);
+    print(v_tx.send(1) == ChannelStatus.Sent);
+    v_tx.send(2);
+    print(v_tx.trySend(3) == ChannelStatus.Full);
+    Task<void> s_send = async {
+        print(v_tx.send(3) == ChannelStatus.Sent);
+    };
+    yield();
+    v_rx.receive(v_item);
+    print(v_item);
+    await s_send;
+    s_jobs.close();
+    s_jobs.close();
+    print(v_tx.trySend(4) == ChannelStatus.Closed);
+    v_rx.receive(v_item);
+    print(v_item);
+    v_rx.receive(v_item);
+    print(v_item);
+    print(v_rx.receive(v_item) == ChannelStatus.Closed);
+    print(v_item);
+}

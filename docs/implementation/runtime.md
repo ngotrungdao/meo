@@ -153,6 +153,26 @@ allocation. These limits do not measure RSS, OS thread stacks, allocator
 overhead or memory obtained independently by native code. Native libraries
 and external resources are process-wide and must support concurrent use.
 
+### Channel ownership and delivery
+
+The pool lock protects the channel registry, FIFO waiters, buffered messages
+and each isolate's completed-operation queue. Tokens are never reused.
+Destroying the owner unregisters its token and unlinks waiters under the
+lock, then releases the discarded buffer outside it. A parked task owns
+its operation on its stack. Cancellation removes the operation from its
+wait queue or completion queue before that stack can unwind. Only the
+task's own worker moves it onto the ready queue.
+
+Each send builds a guarded snapshot before parking. The envelope uses a
+process-lifetime channel ledger; deep allocations use a ledger inside the
+envelope. Both count toward the process heap limit, including during
+construction and while pending. Neither retains the sender's heap ledger.
+Validation builds detach snapshot object registrations after copying and
+restore them in the releasing runtime before destruction. Commitment moves
+the snapshot pointer under the lock. The receiving task copies into its
+local outside the lock. Its guard releases the snapshot even on cancellation
+or a failed copy. Shutdown checks the registry and heap balances after joins.
+
 ### Reentrant cleanup during weak invalidation
 
 When a weak map entry expires, dropping its value can request destruction

@@ -15,8 +15,8 @@ Status labels describe the current compiler implementation, not the completeness
 4. **Implemented:** Classes, single ownership, weak references and embedding.
 5. **Partial:** Automatic scope cleanup and allocation-failure behavior have test coverage. The allocation probe tracks live blocks and requested bytes, rejects unknown/double frees, checks for zero tracked allocations at process exit, and self-tests leak detection. Custom exception values, typed/universal catches, rethrow, cleanup during unwinding, and `finally` are implemented; built-in runtime faults and out-of-memory remain uncatchable. This is not a formal memory-safety proof.
 6. **Partial:** Collections, generics, interfaces, inheritance, and documented switch patterns are implemented. Generic functions and methods support `value`, `object`, `unmanaged`, `numeric`, `integer`, `hashable`, and named class/interface constraints within the documented type subset; constraints can be combined with `&`. Generic methods work on classes, structs, and interfaces, including generic types; class generic methods cannot be declared virtual, abstract, or override. Generic interfaces support invariant `value`, `hashable`, `object`, and named class/interface specializations, and classes can extend specialized generic classes, including abstract ones. Static `List`, `Map`, and `Set` roots support normal collection operations and shutdown cleanup, with allocation-failure tests. Direct inheritance from a type parameter and collection/extractor patterns remain unsupported.
-7. **Not implemented:** Stackful coroutines and atomic blocks.
-8. **Not implemented:** Isolates and channels.
+7. **Partial:** Stackful tasks are implemented. Atomic blocks remain planned.
+8. **Implemented for executables:** Pinned isolates and typed channels.
 9. **Partial:** Experimental C interoperability supports source-file and package
    builds on Windows and Linux, local packages on macOS, and Linux-hosted
    Android targets. Standalone library packages can produce C headers and
@@ -412,7 +412,7 @@ It includes independent statics and schedulers, synchronized handoff,
 cooperative tree shutdown, worker joins, heap accounting and aggregate
 stack reservation limits. [Platform checks](implementation/platform-support.md#step-4-pinned-isolate-workers)
 cover nested progress, parallel execution and failure cleanup. Migration,
-atomic blocks, channels and callbacks remain separate.
+atomic blocks and callbacks remain separate.
 
 ### Step 4.5: Dynamic task stack accounting
 
@@ -435,6 +435,15 @@ reservation cap as a temporary safeguard, not a permanent language limit.
   distinct from reserved virtual address space.
 - Choose platform-specific defaults for desktop, mobile and embedded devices.
 
+### Step 5: Typed channels
+
+Implemented [channels](design/concurrency.md#using-channels) with strong
+local owners, directional endpoints, bounded buffering, zero-capacity
+rendezvous, named statuses and nested collection snapshots. Receives target
+mutable locals. [Desktop checks](implementation/platform-support.md#step-5-typed-channels)
+cover cancellation, owner loss, close, FIFO and failed copies. Async I/O
+and callbacks remain a separate approval gate.
+
 ## 17. Open issues and approval gates
 
 - Validate the LLVM transition, C99 lowering, target ABI, native executable/shared-library generation, runtime atomics and platform support before changing the default backend.
@@ -444,7 +453,7 @@ reservation cap as a temporary safeguard, not a permanent language limit.
 - Further checkpoint tuning, configurable cleanup budgets, recovery after actual stack guard faults and platform ABI/TLS migration.
 - Initial [stack-switching probes](implementation/platform-support.md#coroutine-platform-feasibility) expose optimizer-sensitive thread-state hazards during migration; production stack switching and migration are not yet established.
 - The unprotected alternate-stack control still exposes incomplete fatal cleanup outside the scheduler boundary. General containment, arbitrary native failures and recovery from damaged runtime state remain open.
-- Channel rendezvous reservation/status/limits, event cursor complexity, timer active cancellation/exception API.
+- Future weak channel destinations, event cursor complexity, timer active cancellation/exception API.
 - Native indefinite calls, callback and release contracts, safe buffer access without new syntax, platform-specific ABI details.
 - Benchmarking and implementation verification remain outstanding. Any new language mechanism or syntax must be approved before adoption. Earlier speculative syntax is not automatic approval.
 

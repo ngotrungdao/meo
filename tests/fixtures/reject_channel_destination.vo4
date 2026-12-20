@@ -1,0 +1,4 @@
+void main() {
+    Receiver<int64> v_rx;
+    v_rx.receive(1);
+}

@@ -62,6 +62,8 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         }
     } else {
         binding->type = WEAK;
+        if (equal(p->token.text, "Channel"))
+            fail("Channel<T> requires a strong local owner; pass an endpoint instead");
         int isolate = equal(p->token.text, "Isolate");
         int task = isolate || equal(p->token.text, "Task");
         binding->class_name = parser_object_type(p, &binding->list_type);
@@ -116,6 +118,8 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
 
 static void parse_object_local(Parser *p, Statement *node) {
     const char *name;
+    int channel = equal(p->token.text, "Channel");
+    int endpoint = equal(p->token.text, "Sender") || equal(p->token.text, "Receiver");
     int isolate = equal(p->token.text, "Isolate");
     int task = isolate || equal(p->token.text, "Task");
     node->kind = OWN;
@@ -123,6 +127,10 @@ static void parse_object_local(Parser *p, Statement *node) {
     int optional = take(p, "?");
     node->token = parser_name(p, 0);
     name = node->token.text;
+    if (channel && !parser_has_prefix(name, 's'))
+        fail("Channel<T> requires a strong local owner");
+    if (endpoint && !parser_has_prefix(name, 'v'))
+        fail("channel endpoints require a v_ local");
     if (task && !parser_has_prefix(name, 's') && !parser_has_prefix(name, 'w'))
         fail("%s<T> requires an s_ or w_ local", isolate ? "Isolate" : "Task");
     if (node->list_type == LIST_NATIVE_VIEW && !parser_has_prefix(name, 's'))

@@ -1,0 +1,13 @@
+void main() {
+    Channel<string> s_jobs = new Channel<string>(0, 16);
+    Sender<string> v_tx = s_jobs.sender();
+    Task<void> s_blocked = async {
+        try {
+            v_tx.send("pending" + " snapshot");
+        } finally {
+            print("sender cleanup");
+        }
+    };
+    yield();
+    Channel<int64> s_bad = new Channel<int64>(1, 0);
+}

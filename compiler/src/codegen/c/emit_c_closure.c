@@ -166,7 +166,9 @@ static Binding *closure_captures(Function *lambda) {
         if (!closure_name_contains(references, local->name) ||
             closure_name_contains(declared, local->name))
             continue;
-        if (lambda->isolate_body && (!isolate_value(local->type) || local->exception_value))
+        StructType *captured = struct_for_type(local->type);
+        if (lambda->isolate_body && !(captured && captured->endpoint_message) &&
+            (!isolate_value(local->type) || local->exception_value))
             fail("isolate capture '%s' must be a plain value or string", local->name);
         if (local->type == OBJECT)
             fail("closure cannot capture strong owner '%s'; capture a weak reference",
@@ -273,7 +275,8 @@ static const char *lower_environment(EmitCContext *ctx, Expression *expression, 
 static int task_result_supported(StructType *structure) {
     if (!structure)
         return 1;
-    if (structure->exception_type || structure->native_opaque || structure->callable_type)
+    if (structure->exception_type || structure->native_opaque || structure->callable_type ||
+        structure->endpoint_message)
         return 0;
     for (Binding *field = structure->fields; field; field = field->next)
         if (field->type == EMBEDDED || field->type == WEAK || is_native_pointer(field->type) ||
