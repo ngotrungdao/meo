@@ -364,8 +364,8 @@ syntax. Later steps and callbacks are separate approval gates:
 4. Isolates and worker pool: independent state, synchronized handoff and
    shutdown.
 5. Channels: bounded snapshots, rendezvous and cancellation/commit races.
-6. Async I/O and callbacks: build on the established lifecycle and thread
-   model.
+6. [Async I/O and callbacks](#step-6-async-io-and-callbacks): extend the
+   existing scheduler in separately approved milestones.
 
 Step 1 checklist:
 
@@ -442,7 +442,48 @@ local owners, directional endpoints, bounded buffering, zero-capacity
 rendezvous, named statuses and nested collection snapshots. Receives target
 mutable locals. [Desktop checks](implementation/platform-support.md#step-5-typed-channels)
 cover cancellation, owner loss, close, FIFO and failed copies. Async I/O
-and callbacks remain a separate approval gate.
+and callbacks remain planned.
+
+### Step 6: Async I/O and callbacks
+
+**6.1 complete for the simulated backend; 6.2–6.6 not started.**
+Approve each milestone separately. Reuse the
+existing scheduler and pinned workers. Start with desktop executables;
+mobile and embedded backends can follow later. See the
+[I/O and native lifetime rules](design/io-and-native.md#12-static-state-events-timers-and-io).
+
+1. **6.1 — Operation lifetime and cancellation.** The internal
+   [lifetime pilot](implementation/runtime.md#async-operation-lifetime-pilot)
+   separates native buffer access from task delivery. [Desktop checks](implementation/platform-support.md#step-61-simulated-async-operations)
+   cover early completion, cancellation before and after commit, stale
+   notifications, allocation failure and shutdown with work in flight.
+   No public I/O API or scheduler wakeup path is enabled.
+2. **6.2 — Scheduler wakeups and deadlines.** Deliver completions to the
+   owning isolate and add monotonic deadline waits. Verify idle workers
+   sleep without polling, unrelated tasks progress, and cancellation
+   removes waits without losing wakeups. Public timer callbacks are separate.
+3. **6.3 — Bounded blocking I/O.** Pilot an asynchronous file read on a
+   separate, bounded blocking pool. Limit queued operations and buffer
+   bytes. Test saturation, failed reads and shutdown during a blocked call.
+   Native workers must never access the managed heap.
+4. **6.4 — Native asynchronous I/O.** Exercise socket reads and writes on
+   Windows IOCP, Linux epoll and macOS kqueue. Snapshot outgoing data, use
+   native input buffers and revalidate destinations before committing.
+   Test partial transfers, disconnects, backpressure and cancellation
+   without later destination mutation.
+5. **6.5 — Retained native callbacks.** Approve the C adapter and
+   unregistration contract first. Queue copied notifications to the owning
+   isolate. Test callbacks racing owner loss, unregistration and shutdown;
+   reclaim registration storage only once native callers can no longer use it.
+6. **6.6 — Synchronous callback feasibility.** Separately review thread
+   affinity, reentrancy, suspension restrictions and exception translation
+   at the C boundary. Require a safe, tested contract before exposing an
+   adapter; otherwise keep synchronous callbacks deferred.
+
+For each implementation milestone, record desktop results for normal
+operation, allocation failures, cancellation races and shutdown. Check
+that allocations and registrations return to baseline, with sanitizer
+coverage where supported. Callback approval is not implied by I/O approval.
 
 ## 17. Open issues and approval gates
 

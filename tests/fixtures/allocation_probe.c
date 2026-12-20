@@ -212,6 +212,9 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 #define main sample_main
 #include "program.c"
 #undef main
+#ifdef ASYNC_OPERATION_PROBE
+#include "async_operation_probe.h"
+#endif
 #ifdef STACK_GROWTH_PROBE
 int64_t vo_probe_stack_charge(void) {
     if (vo_process_charge_kib != vo_active_runtime->stack_charge_kib)
@@ -368,6 +371,14 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
     int status = sample_main(argc, argv);
 #else
     int status = sample_main();
+#endif
+#ifdef ASYNC_OPERATION_PROBE
+    io_check_empty();
+    if (!status) {
+        if (!io_drained)
+            abort();
+        puts("native cleanup");
+    }
 #endif
 #ifdef UTF8_STREAM_BOUND_PROBE
     if (!status && peak_live_bytes > 2048) {

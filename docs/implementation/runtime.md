@@ -173,6 +173,34 @@ the snapshot pointer under the lock. The receiving task copies into its
 local outside the lock. Its guard releases the snapshot even on cancellation
 or a failed copy. Shutdown checks the registry and heap balances after joins.
 
+### Async operation lifetime pilot
+
+The simulated backend alone includes the [internal operation header](../../compiler/runtime/async_operation_runtime.h).
+An operation and its native buffer share one allocation charged to a
+process-lifetime ledger and the process heap. The registry holds no pointer
+to a managed destination, task stack or submitting isolate. The owner must
+install a cleanup guard before suspension. The backend must report one
+terminal result, including on submission failure, **after** its last buffer
+access. Later notifications may carry only the never-reused ID.
+
+The pool lock serializes these decisions:
+
+- The owner either observes a ready result or arms a wait. Completion
+  before arming requires no wakeup; completion after arming reports that a
+  notification is needed. Routing that notification belongs to step 6.2.
+- Cancelling a pending operation gives up delivery, not native access.
+  The terminal notification then removes and frees the operation. If the
+  result was already ready, cancellation removes and frees it instead.
+- Only the owner can commit a ready result. It removes the entry, checks
+  both buffer lengths and copies without suspension. Failed results leave
+  the destination and written count unchanged. Later cancellation or
+  duplicate completion cannot repeat the copy or free.
+
+The pilot uses a worker as the simulated backend. Its shutdown case keeps
+native access alive past task cleanup and checks for an empty registry and
+zero charged bytes after worker join. Real backends must provide the same
+last-access guarantee; a cancellation request alone is not proof of it.
+
 ### Reentrant cleanup during weak invalidation
 
 When a weak map entry expires, dropping its value can request destruction

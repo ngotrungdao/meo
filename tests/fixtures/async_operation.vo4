@@ -1,0 +1,21 @@
+extern "C" void vo_probe_io_cases();
+extern "C" void vo_probe_io_backend();
+extern "C" void vo_probe_io_race();
+extern "C" void vo_probe_io_park();
+
+void main() {
+    unsafe { vo_probe_io_cases(); }
+    Isolate<void> s_backend = isolate {
+        unsafe { vo_probe_io_backend(); }
+    };
+    unsafe { vo_probe_io_race(); }
+    Task<void> s_pending = async {
+        try {
+            unsafe { vo_probe_io_park(); }
+            print("unexpected resume");
+        } finally {
+            print("owner cleanup");
+        }
+    };
+    yield();
+}

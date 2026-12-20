@@ -637,6 +637,21 @@ Fault sweeps ran under ASan/UBSan, not TSan. Linux ASan warns about partial
 the allocation probe still checked for live blocks. No Windows sanitizer
 result is claimed.
 
+#### Step 6.1 simulated async operations
+
+The `async_operation` runtime fixture passed on Windows and WSL Linux
+with the synchronized allocation probe. Optimized Linux ASan/UBSan,
+Linux TSan and Apple Silicon ASan/UBSan each passed 100 normal runs,
+47 injected allocation failures and a clean run at allocation 48.
+Apple Silicon used Windows-emitted C with leak detection disabled;
+the allocation ledger remained active. No Windows sanitizer run is claimed.
+
+Each normal run exercises early and duplicate completion, stale IDs,
+failed and oversized transfers, 32 cross-thread handoffs alternating
+delivery and cancellation, and a parked task unwound during shutdown.
+The simulated backend writes after owner cleanup before relinquishing
+the buffer. These checks do not exercise OS I/O or scheduler wakeups.
+
 #### Running the coroutine probes
 
 Run the probe with a host Clang (the Windows command expects the existing

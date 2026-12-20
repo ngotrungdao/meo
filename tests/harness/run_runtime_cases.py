@@ -86,7 +86,7 @@ def main():
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
             headers = (["--c-header", sources[0].with_suffix(".h")]
-                       if name in ("isolate_overlap", "isolate_shutdown", "task_stack_growth") else [])
+                       if name in ("async_operation", "isolate_overlap", "isolate_shutdown", "task_stack_growth") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
                 raise RuntimeError(f"VO4 compilation failed for {name}: {text}")
@@ -94,6 +94,10 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name == "async_operation":
+                defines.append("-DASYNC_OPERATION_PROBE")
+                shutil.copy(ROOT / "compiler" / "runtime" / "async_operation_runtime.h", scratch)
+                shutil.copy(FIXTURES / "async_operation_probe.h", scratch)
             if name == "task_stack_growth":
                 defines.append("-DSTACK_GROWTH_PROBE")
             if "Workers" in case:
@@ -158,6 +162,14 @@ def main():
                 copy_failure_seen = False
                 for failure in range(1, limit + 1):
                     status, text = run_probe(failure)
+                    if name == "async_operation":
+                        if status == 0 and text == expected:
+                            break
+                        if status == 1 and re.fullmatch(
+                                r"VO4 (operation allocation|worker pool allocation|isolate startup|"
+                                r"task allocation|object allocation) failed(?:\nowner cleanup)?", text):
+                            continue
+                        raise RuntimeError(f"Unexpected operation fault {failure} ({status}): {text}")
                     if name.startswith("channel") and status == 1 and re.search(
                             r"^VO4 (channel allocation|worker pool allocation|isolate startup) failed$", text, re.MULTILINE):
                         continue

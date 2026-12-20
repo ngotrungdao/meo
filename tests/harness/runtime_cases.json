@@ -1,5 +1,13 @@
 [
     {
+        "Name": "async_operation",
+        "Workers": 1,
+        "Output": "owner cleanup\nnative cleanup",
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "channels",
         "Workers": 1,
         "Output": "true\n99\ntrue\ntrue\n1\ntrue\ntrue\n2\n3\ntrue\n3",
