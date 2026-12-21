@@ -1,0 +1,4 @@
+extern "C" void drop(c_inout uint8 v_p);
+void change<T : value>(NativeResource<drop> w_r, T v_n) {}
+void read<T : value>(const NativeResource<drop> w_r, T v_n) { change(w_r, v_n); }
+void main() { read(null, 7); }

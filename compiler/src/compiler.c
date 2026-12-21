@@ -83,6 +83,7 @@ void *allocate(size_t bytes) {
 int equal(const char *a, const char *b) { return strcmp(a, b) == 0; }
 
 static void release_allocations(void) {
+    reset_bindings();
     if (function_output) {
         fclose(function_output);
         function_output = NULL;
@@ -136,6 +137,8 @@ static int generate_project(const Vo4Source *sources, size_t count, FILE *destin
                 locate(function->name);
                 fail("external functions are not supported in package builds");
             }
+    discover_specializations();
+    seal_specializations();
     emit_program(destination, declarations, symbols, library_header);
     if (validate && !validate(validation_context, destination, declarations, symbols)) {
         release_allocations();

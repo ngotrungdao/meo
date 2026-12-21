@@ -1,0 +1,9 @@
+struct Cell<T : value> { T v_item; }
+class Store<T : value> { T v_item; }
+T copy<T : value>(T v_input) { return v_input; }
+T blank<T : value>() { T v_x; return v_x; }
+void main() {
+    Store<Cell<string>> s_store = new Store();
+    Cell<string> v_cell = Cell(copy(blank()));
+    s_store.v_item = copy(v_cell);
+}

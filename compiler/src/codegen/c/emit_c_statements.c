@@ -9,7 +9,7 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
     Binding *outer = locals;
     Statement *outer_statement = ctx->current_statement;
     const char *block_scope = emit_c_lowering_cleanup_mark(ctx);
-    if (!ctx->this_live)
+    if (!current_this_live)
         fputs("#ifdef VO4_TASKS\n    vo_task_poll();\n#endif\n", ctx->output);
     else
         fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
@@ -70,10 +70,10 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
             emit_c_statement_loop_jump(ctx, s, loop_boundary);
             break;
         case TRY: {
-            emit_c_invalidate_assigned_smart_types(s->body);
-            emit_c_invalidate_assigned_smart_types(s->finally_body);
+            invalidate_assigned_smart_types(s->body);
+            invalidate_assigned_smart_types(s->finally_body);
             for (CatchClause *clause = s->catches; clause; clause = clause->next)
-                emit_c_invalidate_assigned_smart_types(clause->body);
+                invalidate_assigned_smart_types(clause->body);
             /* Check finalizer jumps even after an unconditional exit. */
             int try_returns = emit_c_lower_try(ctx, function, s, loop_boundary);
             returned = returned || try_returns;
@@ -98,11 +98,7 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
             break;
         case ASSIGN:
             emit_c_assignment(ctx, s);
-            if (s->destination->kind == VARIABLE) {
-                Binding *assigned = find_local(s->destination->token.text);
-                if (assigned)
-                    assigned->smart_class = NULL;
-            }
+            flow_assignment(s->destination);
             break;
         case RETURN:
             emit_c_statement_return(ctx, function, s, is_main);
@@ -117,7 +113,7 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
                 if (ctx->finally_depth)
                     fail("yield is not allowed in finally");
                 emit_c_note_suspension(ctx, "yield");
-                ctx->this_live = 0;
+                current_this_live = 0;
                 fputs("#ifdef VO4_TASKS\n    vo_task_pause(0);\n#endif\n", ctx->output);
                 break;
             }

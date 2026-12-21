@@ -1,0 +1,2 @@
+struct Cell<T : integer> { T v_item; }
+void main() { Cell("bad"); }

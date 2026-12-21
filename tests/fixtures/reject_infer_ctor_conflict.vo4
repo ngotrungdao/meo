@@ -1,0 +1,2 @@
+struct Pair<T : value> { T v_a; T v_b; }
+void main() { Pair("a", true); }

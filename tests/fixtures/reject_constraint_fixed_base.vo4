@@ -1,0 +1,5 @@
+class A {}
+class B {}
+interface Need<T : A> {}
+void check<T : Need<B>>() {}
+void main() {}

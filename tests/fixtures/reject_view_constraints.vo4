@@ -1,0 +1,7 @@
+interface Tag<T : value> { bool ok(); }
+class Base<K : value> implements Tag<K> { bool ok() { return true; } }
+class Child extends Base<int64> implements Tag<string> {}
+interface Test { bool check<T : Base<K>, K : value>(T w_x); }
+class Parent { bool check<T : Tag<string>, K : value>(T w_x) { return true; } }
+class Bad extends Parent implements Test {}
+void main() {}

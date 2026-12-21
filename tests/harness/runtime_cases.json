@@ -21,6 +21,13 @@
         "Unordered": true
     },
     {
+        "Name": "generic_fatal_cleanup",
+        "Output": "VO4 integer arithmetic error\ninner\nouter",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "Unordered": true
+    },
+    {
         "Name": "fatal_unwind",
         "Output": "VO4 integer arithmetic error\nconstructor\nhandled value\nVO4 secondary exception in finally: Secondary\nouter",
         "Status": 1,
@@ -232,6 +239,14 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "channel_generic_tokens",
+        "Workers": 1,
+        "Output": "true\ntrue\n7\ntrue\ntrue\ntrue\n99\n42\ntrue\ntrue",
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "channel_isolates",
         "Workers": 1,
         "Output": "true\ntrue\none two",
@@ -330,7 +345,7 @@
     {
         "Name": "isolate_heap",
         "Workers": 1,
-        "Output": "VO4 string allocation failed\nworker budget\n42",
+        "Output": "worker budget\n42",
         "Unordered": true,
         "Status": 0,
         "RuntimeValidation": true
@@ -2021,6 +2036,132 @@
         "Name":  "generic_weak"
     },
     {
+        "Output":  "1\nok\n42\n42\ntrue\ntrue\n42\n-1\nfalse\nfalse\ntrue",
+        "Name":  "generic_weak_parameters",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "7\n8\n9\nok\nsaved",
+        "Name":  "generic_message",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\n19\n19\n23\n23\ntrue\nfalse",
+        "Name":  "generic_nested_inference",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\n17\n0\ntrue",
+        "Name":  "generic_shared_types",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_managed_lifetime",
+        "Output":  "7\n-1\nsecond:2\n12\nfailed:2\nnew:4\nkept:3",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_callable_context",
+        "Output":  "5\n7\n6\n9\n2\n5\n8\n7\nitem:8\ninline\n1\n1\n2\n3\n4\nstatic\nnested\n5\nlive\n2\n1\ntrue\nexpired\ntrue\ndispatch\ntrue\nexpired",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_inheritance_views",
+        "Output":  "true\ntrue\n0\nkey\ntrue\ntrue\ntrue\n9\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "channel_generic_collections",
+        "Workers":  1,
+        "Output":  "true\n1\n1\ntrue\n0",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_ownership_effects",
+        "Output":  "kept\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_ownership_cancel",
+        "Output":  "true\ntrue",
+        "Status":  0,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_inference_pairs",
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_consolidation",
+        "Output":  "42\ntrue\ntrue\ntrue",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_lifecycle",
+        "Output":  "true\ntrue\nsaved\nexplicit\ninferred\n7\n8",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_contexts",
+        "Output":  "true\n3\ntrue\n0\n2\nsaved:4\ntrue\n-7\ntrue\ntrue\ntrue\ntrue\n0\n0\n4\nabc:3\ntext:1\n7\n5\ntrue\n0",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_class_struct",
+        "Output":  "1\nalive\nalive\ntext:2\ntext:2\nchanged\ntrue\ntrue\ntrue\nitem:1\ntrue\nkey:3\n8",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "true\ntrue\n8\ntrue\nok\n9",
+        "Name":  "generic_unified_constraints",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "7\n0",
+        "Name":  "generic_discovery",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Output":  "1\n1\n2\n2\ntrue\n9\ntrue\ntrue\ntrue\ntrue\n3\n4\n4\nchosen:4\nbound\ntrue",
+        "Name":  "generic_expression_types",
+        "Status":  0,
+        "SweepFaults":  true,
+        "RuntimeValidation":  true
+    },
+    {
         "Output":  "true",
         "Status":  0,
         "Name":  "generic_weak_scope",
@@ -2176,7 +2317,7 @@
                     ],
         "Status":  0,
         "Name":  "generic_modules",
-        "Output":  "true\ntrue\ntrue\ntrue\ntrue"
+        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue"
     },
     {
         "Output":  "true\ntrue",
@@ -2199,7 +2340,7 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "true\ntrue\ntrue\ntrue\ntrue",
+        "Output":  "inferred\nexplicit\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Name":  "generic_callable_modules",
         "Sources":  [
                         "modules\\generic_callable_app\\main.vo4"

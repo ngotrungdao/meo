@@ -52,7 +52,7 @@ static Value lower_common_list_method(EmitCContext *ctx, Expression *e, Binding 
         if (present)
             fprintf(ctx->output, "    if (%s) ", present);
         fprintf(ctx->output, "    vo_require_list(vo_list_clear(%s));\n", list);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return (Value){"(void)0", VOID};
     }
     const char *query = result == BOOL ? emit_c_format("(%s->count == 0)", list) :
@@ -82,7 +82,7 @@ static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Bindin
     const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
     const char *needle = "NULL";
     if (!emit_c_is_null(argument)) {
-        Binding *source = emit_c_lowering_reference_source(argument, binding->class_type, nested_list_child(binding->list_type));
+        Binding *source = checked_reference_source(argument, binding->class_type, nested_list_child(binding->list_type));
         if (source->type == OBJECT && argument->kind != VARIABLE) {
             Value value = emit_c_lowering_lower(ctx, argument, OBJECT);
             needle = emit_c_format("vo_identity_argument_%d", ++ctx->temporary_id);
@@ -108,7 +108,7 @@ static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Bindin
                 position, list, position);
     }
     if (remove_match || remove_all)
-        ctx->this_live = 0;
+        current_this_live = 0;
     if (held)
         fprintf(ctx->output, "    %s = 1;\n    }\n", present);
     emit_c_lowering_cleanup_to(ctx, argument_scope);
@@ -233,6 +233,6 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     if (held)
         fputs("    }\n    vo_release_owner();\n", ctx->output);
     if (!indexing)
-        ctx->this_live = 0;
+        current_this_live = 0;
     return indexing ? (Value){result, EMBEDDED} : (Value){"(void)0", VOID};
 }

@@ -88,21 +88,37 @@ Type common_list_method(const char *name) {
     return INVALID;
 }
 
-static Type method_hint(Expression *e, Function *method) {
-    if (method->generic_template)
-        method = infer_generic_method(e, method, INVALID, 0);
-    return method ? base_value_type(method->type) : INVALID;
+void require_value_binding(Binding *binding) {
+    if (current_struct && !current_struct->enum_type && equal(binding->name, "this"))
+        fail("struct 'this' cannot escape; use a field or method on it");
+    if (binding->type == OBJECT)
+        fail("strong owner '%s' can only be used for field access", binding->name);
 }
 
-Type hint(Expression *e) {
+/* Contextual hints leave literals open and unwrap optional storage.
+   Inference needs the full result before any target conversion. */
+static Type storage_type(Type type, int exact) {
+    return exact ? type : base_value_type(type);
+}
+
+static Type method_hint(Expression *e, Function *method, int exact) {
+    method = resolve_call_target(e, method, INVALID, NULL, 0);
+    return method ? storage_type(method->type, exact) : INVALID;
+}
+
+static Type expression_type(Expression *e, int exact) {
     Binding *local;
     Function *function;
     switch (e->kind) {
     case AWAIT: {
         Binding *task = object_binding(e->left);
-        return task && task->class_type ? base_value_type(task->class_type->task_result) : INVALID;
+        return task && task->class_type ? storage_type(task->class_type->task_result, exact) : INVALID;
     }
     case LITERAL:
+        if (exact && e->token.kind == NUMBER)
+            return has_fractional_literal(e) ? FLOAT : INTEGER;
+        if (exact && (equal(e->token.text, "true") || equal(e->token.text, "false")))
+            return BOOL;
         if (e->token.kind == CHARACTER)
             return CHAR4;
         return e->token.kind == STRING || e->token.kind == TEMPLATE ? TEXT : INVALID;
@@ -114,13 +130,10 @@ Type hint(Expression *e) {
     case TYPE_TEST:
         return BOOL;
     case INDEX: {
-        int list_type = resolve_list_receiver(e)->list_type;
-        if (list_type == LIST_NATIVE_BUFFER || list_type == LIST_NATIVE_VIEW)
-            return INTEGER;
-        if (list_type < 0)
-            return base_value_type(map_type(list_type)->value);
-        return list_type >= LIST_VALUE_BASE ? base_value_type(list_element_type(list_type)) :
-               weak_list(list_type) ? WEAK : EMBEDDED;
+        Binding *receiver = resolve_list_receiver(e);
+        Type value = indexed_member(receiver).type;
+        Type optional = exact && receiver->list_type < 0 ? nullable_type(value) : INVALID;
+        return optional ? optional : storage_type(value, exact);
     }
     case METHOD: {
         if (e->left->kind == VARIABLE && (local = find_local(e->left->token.text))) {
@@ -131,7 +144,7 @@ Type hint(Expression *e) {
                 if (equal(e->token.text, "close"))
                     return find_struct((Token){NAME, "ChannelStatus"})->type;
                 for (StructType *s = structs; s; s = s->next)
-                    if (s->endpoint_message == local->class_type->channel_message &&
+                    if (s->endpoint_message && s->endpoint_message->type == local->class_type->channel_message &&
                         s->sender == equal(e->token.text, "sender"))
                         return s->type;
             }
@@ -144,14 +157,16 @@ Type hint(Expression *e) {
         if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);
             if (class_type)
-                return method_hint(e, resolve_static_method(e, class_type));
+                return method_hint(e, resolve_static_method(e, class_type), exact);
             StructType *enumeration = find_struct(e->left->token);
             if (enumeration && enumeration->enum_type) {
                 Function *method = resolve_enum_static_method(e, enumeration);
                 if (method)
-                    return base_value_type(method->type);
+                    return storage_type(method->type, exact);
                 if (equal(e->token.text, "count"))
                     return INTEGER;
+                if (exact && equal(e->token.text, "tryFromInt64"))
+                    return nullable_type(enumeration->type);
                 if (equal(e->token.text, "fromInt64") ||
                     equal(e->token.text, "tryFromInt64"))
                     return enumeration->type;
@@ -165,7 +180,7 @@ Type hint(Expression *e) {
             (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")))
             return VOID;
         if (receiver_type == TEXT)
-            return base_value_type(string_operation(e->token)->result);
+            return storage_type(string_operation(e->token)->result, exact);
         if (is_integer_type(receiver_type) || receiver_type == CHAR4 || receiver_type == FLOAT || receiver_type == FLOAT32 ||
             receiver_type == BOOL || receiver_type == INVALID) {
             if (equal(e->token.text, "toString"))
@@ -173,10 +188,10 @@ Type hint(Expression *e) {
             if (equal(e->token.text, "toFloat64"))
                 return FLOAT;
             if (equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32"))
-                return FLOAT32;
+                return exact && equal(e->token.text, "tryToFloat32") ? NULL_FLOAT32 : FLOAT32;
             Type target = integer_conversion_target(e->token.text);
             if (target)
-                return target;
+                return exact && !strncmp(e->token.text, "tryTo", 5) ? nullable_type(target) : target;
         }
         StructType *structure = struct_for_type(receiver_type);
         if (structure && structure->enum_type) {
@@ -186,7 +201,7 @@ Type hint(Expression *e) {
                 return equal(e->token.text, "name") ? TEXT : INTEGER;
         }
         if (structure)
-            return method_hint(e, resolve_struct_method(e, structure));
+            return method_hint(e, resolve_struct_method(e, structure), exact);
         Binding *receiver = object_binding(e->left);
         if (receiver->list_type == LIST_NATIVE_VIEW)
             return equal(e->token.text, "count") ? INTEGER : INVALID;
@@ -197,8 +212,6 @@ Type hint(Expression *e) {
         if (receiver->list_type == LIST_UTF8_DECODER)
             return equal(e->token.text, "decode") ? TEXT : VOID;
         if (receiver->list_type == LIST_NATIVE_RESOURCE) {
-            if (!receiver->native_resource_release && receiver->native_resource_contract.text)
-                receiver->native_resource_release = find_function(receiver->native_resource_contract);
             return equal(e->token.text, "isOpen") ? (e->weak_access ? NULL_BOOL : BOOL) :
                    equal(e->token.text, "copyUtf8Z") ? (e->weak_access ? NULL_TEXT : TEXT) :
                    equal(e->token.text, "close") && receiver->native_resource_release &&
@@ -249,16 +262,20 @@ Type hint(Expression *e) {
         if (receiver->list_type && (equal(e->token.text, "indexOf") || equal(e->token.text, "lastIndexOf") ||
                                     equal(e->token.text, "removeAll")))
             return INTEGER;
-        return receiver->list_type ? VOID : method_hint(e, resolve_method(e, receiver));
+        return receiver->list_type ? VOID : method_hint(e, resolve_method(e, receiver), exact);
     }
     case VARIABLE:
         local = find_local(e->token.text);
-        return local ? base_value_type(local->type) : INVALID;
+        if (exact && local) {
+            locate(e->token);
+            require_value_binding(local);
+        }
+        return local ? storage_type(local->type, exact) : INVALID;
     case FIELD:
         if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);
             if (class_type)
-                return base_value_type(resolve_field(e)->type);
+                return storage_type(resolve_field(e)->type, exact);
             StructType *enumeration = find_struct(e->left->token);
             if (find_enum_member(enumeration, e->token.text)) {
                 require_visible(e->left->token, enumeration->exported);
@@ -269,43 +286,56 @@ Type hint(Expression *e) {
         }
         Binding *field = resolve_field(e);
         return field->callable_signature ? field->callable_signature->type :
-               base_value_type(field->type);
+               storage_type(field->type, exact);
     case CALL: {
-        local = e->left && e->left->kind == VARIABLE ?
-                find_local(e->left->token.text) : NULL;
-        StructType *callable = struct_for_type(local ? local->type :
-                                                e->left ? hint(e->left) : INVALID);
-        if (callable && callable->callable_type) {
+        StructType *callable = callable_receiver(e, &local);
+        if (callable) {
             Type result = callable->callable_result;
             if (result == WEAK)
                 return WEAK;
-            return result != VOID && (!local || !local->closure_owner || e->weak_access) ?
-                   nullable_type(result) : base_value_type(result);
+            if (result != VOID && (!local || !local->closure_owner || e->weak_access)) {
+                Type optional = nullable_type(result);
+                return exact && !optional ? result : optional;
+            }
+            return storage_type(result, exact);
         }
-        StructType *structure = e->specialization ? NULL : find_struct(e->token);
+        Token constructor = e->left && e->left->kind == VARIABLE ? e->left->token : e->token;
+        StructType *structure = e->specialization ? NULL : find_struct(constructor);
+        if (!structure && !local && !e->specialization)
+            structure = infer_struct_constructor(e, INVALID, 0);
         if (structure) {
             if (structure->native_opaque)
                 fail("opaque C struct '%s' cannot be constructed", structure->name.text);
             require_visible(e->token, structure->exported);
             return structure->type;
         }
-        function = find_function_call(e);
-        if (!function)
-            function = infer_generic_call(e, INVALID, 0);
-        return function ? base_value_type(function->type) : INVALID;
+        function = resolve_call_target(e, NULL, INVALID, NULL, 0);
+        return function ? storage_type(function->type, exact) : INVALID;
     }
     case NEGATE:
-        return hint(e->left);
+        return exact ? expression_value_type(e->left) : hint(e->left);
     case BINARY: {
+        if (exact && equal(e->token.text, "??")) {
+            Type left = expression_value_type(e->left);
+            Type right = expression_value_type(e->right);
+            if (is_null_literal(e->right) || has_nullable_storage(right))
+                return left;
+            return base_value_type(left);
+        }
         if (comparison(e->token.text) || equal(e->token.text, "&&") || equal(e->token.text, "||"))
             return BOOL;
         Type left = hint(e->left);
-        return left ? left : hint(e->right);
+        Type operand = left ? left : hint(e->right);
+        if (exact && !operand)
+            return has_fractional_literal(e) ? FLOAT : INTEGER;
+        return operand;
     }
     case SWITCH_EXPRESSION:
         for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next) {
-            Type result = arm->result ? hint(arm->result) : INVALID;
-            if (result)
+            if (!arm->result)
+                continue;
+            Type result = switch_arm_type(arm, exact);
+            if (result && result != VOID)
                 return result;
         }
         return INVALID;
@@ -313,6 +343,23 @@ Type hint(Expression *e) {
         return INVALID;
     }
     return INVALID;
+}
+
+Type hint(Expression *e) {
+    return expression_type(e, 0);
+}
+
+Type expression_value_type(Expression *e) {
+    Type result = expression_type(e, 1);
+    if (e->weak_access && (e->kind == FIELD || e->kind == METHOD || e->kind == INDEX)) {
+        if (e->kind == FIELD && current_this_live && e->left->kind == VARIABLE &&
+            equal(e->left->token.text, "this"))
+            return result;
+        Type optional = nullable_type(result);
+        if (optional)
+            return optional;
+    }
+    return result;
 }
 
 int has_fractional_literal(Expression *e) {

@@ -30,10 +30,48 @@ COMPILER_GROUPS = (
     ("generic_interface_method_cleanup", "reject_generic_method_constraints", "reject_generic_method_type_pattern", "reject_generic_method_named_constraint", "reject_generic_method_type_argument"),
     ("generic_inheritance_compiler_cleanup", "reject_generic_inheritance_cycle", "reject_generic_inheritance_override", "reject_generic_inheritance_constraint"),
     ("abstract_generic_compiler_cleanup", "reject_abstract_generic_new", "reject_abstract_generic_missing_override", "reject_abstract_generic_bad_override"),
+    ("generic_reference_cleanup", "reject_callable_generic_ambiguous", "reject_callable_generic_conflict",
+     "reject_callable_generic_constraint", "reject_callable_generic_owner", "reject_callable_generic_wrong_outer",
+     "reject_callable_generic_unresolved", "reject_callable_generic_precedence", "reject_callable_generic_named"),
+    ("generic_inheritance_views_cleanup", "reject_view_ambiguous", "reject_view_conflict",
+     "reject_view_constraints", "reject_view_signature"),
+    ("generic_collection_messages_cleanup", "reject_nested_map_ownership", "reject_nested_set_ownership",
+     "reject_endpoint_direction", "reject_endpoint_payload_conflict", "reject_endpoint_nested_payload",
+     "reject_nested_set_unhashable"),
+    ("generic_ownership_cleanup", "reject_generic_atomic_transitive", "reject_generic_finally_transitive",
+     "reject_generic_resource_transitive", "reject_generic_resource_const",
+     "reject_generic_resource_invalid_release", "reject_generic_resource_alias"),
+    ("generic_lifecycle_cleanup", "reject_generic_inheritance_cycle", "reject_generic_struct_recursive",
+     "reject_infer_nested_ambiguous"),
+    ("generic_consolidation", "reject_generic_weak_index", "reject_generic_ordinary_priority"),
+    ("generic_inference_pairs", "reject_infer_method_partial", "reject_infer_reference_partial",
+     "reject_infer_named_conflict", "reject_infer_reference_conflict", "reject_infer_weak_null"),
+    ("flow_resource_cleanup", "reject_generic_resource_transitive", "reject_generic_resource_const"),
+    ("smart_casts", "reject_smart_after_assignment", "reject_smart_after_branch",
+     "reject_smart_outside_if", "reject_smart_loop_assignment",
+     "reject_smart_switch_assignment", "reject_smart_try_assignment"),
+    ("generic_context_cleanup", "reject_infer_ctor_null", "reject_infer_ctor_conflict",
+     "reject_infer_ctor_constraint", "reject_infer_nested_ambiguous", "reject_infer_nested_typed_conflict",
+     "reject_infer_class_wrong_tuple", "reject_infer_weak_conflict"),
+    ("generic_class_struct_cleanup", "reject_generic_struct_object_bound", "reject_generic_struct_embedded_owner",
+     "reject_generic_struct_owned_list", "reject_generic_struct_managed_unmanaged", "reject_generic_class_hashable",
+     "reject_generic_class_bad_storage", "reject_generic_class_nullable_integer", "reject_generic_struct_recursive_message"),
+    ("generic_unified_cleanup", "reject_constraint_unrelated", "reject_constraint_dependent_family",
+     "reject_constraint_dependent_base", "reject_constraint_unused_arity", "reject_constraint_dependent_nullable",
+     "reject_constraint_unused_scalar", "reject_constraint_generic_bases", "reject_constraint_fixed_base",
+     "reject_constraint_nested_family"),
     ("generic_constraint_compiler_cleanup", "reject_constraint_numeric_string", "reject_constraint_integer_float", "reject_constraint_unmanaged_struct", "reject_constraint_unmanaged_inferred"),
     ("generic_named_constraint_cleanup", "reject_named_constraint_base", "reject_named_constraint_interface", "reject_named_constraint_dependent", "reject_named_constraint_unused"),
     ("generic_multiple_constraint_cleanup", "reject_multiple_constraint_base", "reject_multiple_constraint_interface", "reject_multiple_constraint_managed", "reject_multiple_constraint_contradiction"),
     ("generic_hashable_cleanup", "reject_hashable_float", "reject_hashable_nested", "reject_hashable_late", "reject_hashable_recursive", "reject_hashable_conflict"),
+    ("channel_generic_tokens", "reject_channel_static", "reject_channel_static_limits",
+     "reject_channel_static_weak", "reject_endpoint_generic_message", "reject_endpoint_generic_result"),
+    ("generic_weak_parameter_cleanup", "reject_generic_weak_parameter", "reject_generic_weak_invariant",
+     "reject_generic_weak_owner"),
+    ("generic_nested_cleanup", "reject_inferred_nested_conflict", "reject_inferred_ambiguous",
+     "reject_inferred_nested_null"),
+    ("generic_message_cleanup", "reject_message_endpoint", "reject_message_weak",
+     "reject_message_callable", "reject_message_proof", "reject_message_storage"),
 )
 
 
@@ -192,6 +230,17 @@ def main():
         for path in ("compiler/include", "compiler/src", "compiler/src/driver", "compiler/runtime", "third_party/tomlc17"):
             includes.extend(["-I", ROOT.joinpath(*path.split("/"))])
         units = [path for group in ("core", "sema", "frontend", "codegen") for path in sources(group)]
+        semantic_units = [path for group in ("core", "sema", "frontend") for path in sources(group)]
+        semantic = build("semantic-expression-probe", includes, FIXTURES / "semantic_expression_probe.c",
+                         [ROOT / "compiler" / "src" / "compiler.c", *semantic_units])
+        checked([semantic], "Expression inference without C generation failed", "")
+        print("PASS semantic expression inference without C generation", flush=True)
+        lifecycle = build("specialization-probe", includes, FIXTURES / "specialization_probe.c",
+                          [ROOT / "compiler" / "src" / "compiler.c", *semantic_units])
+        text = checked([lifecycle], "Specialization limit or recovery failed")
+        if "generic specialization limit exceeded (1024)" not in text:
+            raise RuntimeError(f"Missing specialization limit diagnostic: {text}")
+        print("PASS specialization limits and recovery", flush=True)
         probe = build("compiler-probe", ["-DCOMPILER_PROBE", *includes], extra=units)
         contract = None
         for index, group in enumerate(COMPILER_GROUPS):

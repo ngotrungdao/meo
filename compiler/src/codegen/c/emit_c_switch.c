@@ -254,7 +254,6 @@ SwitchPlan *emit_c_prepare_switch(EmitCContext *ctx, SwitchArm *arms, SwitchSubj
                 emit_c_format("!(%s)", subject.value.present);
         } else if (pattern->kind == SWITCH_TYPE) {
             Class *matched = require_class(pattern->type_name);
-            plans[index].class_type = matched;
             plans[index].condition = emit_c_type_match(ctx->output, &ctx->temporary_id, &ctx->interface_casts, subject.target, matched);
         } else if (pattern->kind == SWITCH_STRUCT) {
             plans[index].struct_type = structure;
@@ -286,28 +285,23 @@ static void emit_struct_pattern_bindings(EmitCContext *ctx, SwitchPattern *patte
                 fprintf(ctx->output, "    VoWeakControl *%s = %s(%s);\n", slot,
                         field->type == WEAK ? "vo_weak_copy" : "vo_weak_from_owner", field_code);
                 emit_c_lowering_track_weak(ctx, slot);
-                bind(binding->name.text, WEAK);
-                locals->class_type = field->class_type;
-                locals->list_type = field->list_type;
                 continue;
             }
             Value copy = emit_c_lowering_read_storage(ctx, field->type, field_code);
             fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(field->type), slot,
                     emit_c_lowering_storage_code(copy, field->type, 1));
             emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, field->type);
-            bind(binding->name.text, field->type);
         }
     }
 }
 
 void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSubject subject) {
     SwitchPattern *pattern = plan->arm->pattern;
+    bind_switch_pattern(pattern);
     if (pattern->kind == SWITCH_TYPE && pattern->binding.text) {
         const char *slot = emit_c_name("vo_v_", pattern->binding.text);
         fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot, subject.weak);
         emit_c_lowering_track_weak(ctx, slot);
-        bind(pattern->binding.text, WEAK);
-        locals->class_type = plan->class_type;
         return;
     }
     if (pattern->kind == SWITCH_STRUCT) {
@@ -315,20 +309,10 @@ void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSubject s
     }
 }
 
-static Type switch_result_type(EmitCContext *ctx, SwitchArm *arms, Type expected) {
-    if (expected != INVALID && expected != VOID)
-        return expected;
-    for (SwitchArm *arm = arms; arm; arm = arm->next) {
-        Type type = emit_c_lowering_probe_value_type(ctx, arm->result, INVALID);
-        if (type != INVALID && type != VOID)
-            return type;
-    }
-    fail("switch expression arms must produce a value");
-    return INVALID;
-}
-
 Value emit_c_switch_expression(EmitCContext *ctx, Expression *expression, Type expected) {
-    Type result_type = switch_result_type(ctx, expression->switch_arms, expected);
+    Type result_type = expected != INVALID && expected != VOID ? expected : expression_value_type(expression);
+    if (result_type == INVALID || result_type == VOID)
+        fail("switch expression arms must produce a value");
     const char *result = emit_c_format("vo_switch_result_%u", (unsigned)++ctx->temporary_id);
     fprintf(ctx->output, "    %s %s = {0};\n", emit_c_type(result_type), result);
     emit_c_track_storage(ctx->output, &ctx->temporary_id, result, result_type);

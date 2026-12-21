@@ -1,0 +1,3 @@
+alias Source = int64 Function();
+int64 get<T : value>() { return 2; }
+void main() { Source v_cb = get; }

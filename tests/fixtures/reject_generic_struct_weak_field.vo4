@@ -1,6 +1,6 @@
 class Note {}
 struct Pair<T : unmanaged> {
     T v_item;
-    Note w_note;
+    T w_note;
 }
 void main() {}

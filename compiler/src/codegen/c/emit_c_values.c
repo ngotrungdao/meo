@@ -113,7 +113,7 @@ void emit_c_clear_moved_storage(FILE *output, const char *slot, Type type) {
 }
 
 int emit_c_is_null(Expression *e) {
-    return e->kind == LITERAL && equal(e->token.text, "null");
+    return is_null_literal(e);
 }
 
 const char *emit_c_lowering_list_storage_arguments(int list_type) {
@@ -204,23 +204,11 @@ const char *emit_c_lowering_target_code(Value value) {
     return value.type == EMBEDDED ? value.code : emit_c_format("vo_weak_target(%s)", value.code);
 }
 
-Binding *emit_c_lowering_reference_source(Expression *e, Class *expected, int list_type) {
-    Binding *source = object_binding_expected(e, expected);
-    if (source->list_type != list_type)
-        fail("weak reference requires a matching object or embedded-list type");
-    if (list_type ? source->class_type != expected :
-        !is_subclass(source->class_type, expected) &&
-        !(expected->interface_type && implements_interface(source->class_type, expected)))
-        fail("expected weak reference to '%s', got '%s'", expected->name.text,
-             source->class_type->name.text);
-    return source;
-}
-
 /* The returned expression produces one owned handle. Its caller must store or release it. */
 const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class *expected, int list_type) {
     if (!e || emit_c_is_null(e))
         return "NULL";
-    Binding *source = emit_c_lowering_reference_source(e, expected, list_type);
+    Binding *source = checked_reference_source(e, expected, list_type);
     if (resource_borrowed(source)) fail("weak resource parameter cannot escape");
     if (source->type == OBJECT) {
         /* An observation, argument or method receiver can provide another

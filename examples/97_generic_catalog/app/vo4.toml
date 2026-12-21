@@ -1,0 +1,6 @@
+[package]
+name = "app"
+kind = "application"
+
+[dependencies]
+catalog = { path = "../catalog" }

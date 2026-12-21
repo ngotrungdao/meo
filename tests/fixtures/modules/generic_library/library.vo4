@@ -10,5 +10,7 @@ T _copy<T : value>(T v_input) { return v_input; }
 
 public struct Pair<T : unmanaged> { T v_item; }
 
+public T unpack<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_item; }
 public class Note {}
 public bool expired<T : object>(T w_item) { return w_item == null; }
+public T project<T : value>(Note w_note, T v_input) { return v_input; }

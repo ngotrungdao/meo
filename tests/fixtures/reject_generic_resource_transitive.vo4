@@ -1,0 +1,4 @@
+extern "C" void drop(c_inout uint8 v_p);
+void pause<T : value>(T v_n) { yield(); }
+void test<T : value>(const NativeResource<drop> w_r, T v_n) { pause(v_n); }
+void main() { test(null, "stop"); }

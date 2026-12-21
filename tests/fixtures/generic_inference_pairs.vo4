@@ -1,0 +1,27 @@
+alias Convert<T : value, U : value> = U Function(T);
+struct Pair<T : value, U : value> { T v_a; U v_b; }
+class Item {}
+class Ops {
+    static U second<T : value, U : value>(Pair<T, U> v_pair) { return v_pair.v_b; }
+    static U blank<T : value, U : value>(T v_input) { U v_result; return v_result; }
+}
+T keep<T : value>(T v_x) { return v_x; }
+T choose<T : value>(T v_x, {T v_y}) { return v_y; }
+weak T view<T : object>(T w_x) { return w_x; }
+void main() {
+    int8 v_n = 7;
+    int8 v_a = choose(keep(1), v_y: v_n);
+    int8 v_b = choose<int8>(keep<int8>(1), v_y: v_n);
+    print(v_a == v_b && v_a == 7);
+    string? v_null = keep(null);
+    print(v_null == keep<string?>(null));
+    Pair<int8, string> v_pair = Pair(keep(3), keep("saved"));
+    print(Ops.second(v_pair) == Ops.second<int8, string>(v_pair));
+    Convert<int8, bool> v_f = Ops.blank;
+    Convert<int8, bool> v_g = Ops.blank<int8, bool>;
+    print((v_f(v_n) ?? true) == (v_g(v_n) ?? true));
+    Item s_item = new Item();
+    Item w_inferred = view(null);
+    print(w_inferred == null && view<Item>(null) == null);
+    print(view(s_item) != null && view<Item>(s_item) != null);
+}

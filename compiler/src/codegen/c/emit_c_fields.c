@@ -129,7 +129,7 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
         return emit_c_lowering_read_storage(ctx, field->type, emit_c_format("(%s ? %s : (%s){0})", receiver, result,
                                                 emit_c_type(field->type)));
     Value present = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s != NULL)", receiver), BOOL});
-    int known_present = ctx->this_live && e->left->kind == VARIABLE && equal(e->left->token.text, "this");
+    int known_present = current_this_live && e->left->kind == VARIABLE && equal(e->left->token.text, "this");
     Value value;
     if (field->type == TEXT)
         value = emit_c_lowering_text_temporary(ctx, emit_c_format("(%s ? vo_string_copy(%s) : (VoString){0})", receiver, result),

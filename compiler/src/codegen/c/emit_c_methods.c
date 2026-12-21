@@ -9,10 +9,10 @@
 #include "emit_c_values.h"
 #include <string.h>
 
-static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *structure, Type expected) {
+static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *structure) {
     Function *method = resolve_struct_method(e, structure);
     if (method->generic_template)
-        method = infer_generic_method(e, method, expected, 1);
+        method = resolved_specialization(e, method);
     if (emit_c_lowering_is_struct_this(e->left) && ctx->current_function == current_struct->constructor)
         fail("constructor 'this' cannot call instance methods");
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
@@ -107,12 +107,12 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
     return result;
 }
 
-static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *class_type, Type expected) {
+static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *class_type) {
     Function *method = resolve_static_method(e, class_type);
     if (method->native_result_release.text)
         fail("NativeResource result requires an explicit transfer");
     if (method->generic_template)
-        method = infer_generic_method(e, method, expected, 1);
+        method = resolved_specialization(e, method);
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, "");
@@ -128,17 +128,17 @@ static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *
         result = emit_c_lowering_temporary(ctx, result);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
-    ctx->this_live = 0;
+    current_this_live = 0;
     return emit_c_lowering_owned_result(ctx, result, NULL);
 }
 
-static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver, Type expected) {
+static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     Function *method = resolve_method(e, receiver);
     if (method->native_result_release.text)
         fail("NativeResource result requires an explicit transfer");
     e->exact_receiver = emit_c_exact_receiver(e, receiver);
     if (method->generic_template)
-        method = infer_generic_method(e, method, expected, 1);
+        method = resolved_specialization(e, method);
     const char *result = NULL, *present = NULL;
     if (method->type != VOID) {
         result = emit_c_format("vo_method_result_%d", ++ctx->temporary_id);
@@ -175,7 +175,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver, T
     if (e->weak_access)
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, outer);
-    ctx->this_live = 0;
+    current_this_live = 0;
     return emit_c_lowering_owned_result(ctx, (Value){result ? result : "(void)0", method->type}, present);
 }
 
@@ -227,7 +227,7 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
     Expression *arg = e->arguments;
     if (!arg || arg->next || arg->argument_label)
         fail("%s requires one positional argument", method);
-    Type type = endpoint->endpoint_message;
+    Type type = endpoint->endpoint_message->type;
     const char *ctype = emit_c_type(type);
     int id = ++ctx->temporary_id;
     const char *op = emit_c_format("vo_channel_op_%d", id);
@@ -265,11 +265,11 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
     }
     fputs("    vo_release_owner();\n", ctx->output);
     if (block)
-        ctx->this_live = 0;
+        current_this_live = 0;
     return result;
 }
 
-Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type result_context) {
+Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
     if (e->left->kind == VARIABLE) {
         Binding *local = find_local(e->left->token.text);
         StructType *endpoint = local ? struct_for_type(local->type) : NULL;
@@ -289,7 +289,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
     if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
         Class *class_type = find_class(e->left->token);
         if (class_type)
-            return lower_class_static_method(ctx, e, class_type, result_context);
+            return lower_class_static_method(ctx, e, class_type);
         StructType *enumeration = find_struct(e->left->token);
         if (enumeration && enumeration->enum_type) {
             if (e->type_arguments)
@@ -330,7 +330,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
                     write ? "from_buffer" : "to_buffer", pointer.code,
                     emit_c_name("vo_v_", buffer->name), offset.code, native_offset.code, bound.code, count.code);
             emit_c_lowering_cleanup_to(ctx, boundary);
-            ctx->this_live = 0;
+            current_this_live = 0;
             return (Value){"(void)0", VOID};
         }
         if (e->type_arguments || e->weak_access || !equal(e->token.text, "copyUtf8Z"))
@@ -354,7 +354,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
         fprintf(ctx->output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
                 result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
                 result, result, emit_c_quoted_source_path(e->token.path), e->token.line);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
     if (receiver_type == TEXT) {
@@ -481,7 +481,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
             fail("method '%s' is not generic", e->token.text);
         for (Function *method = structure->methods; method; method = method->next) {
             if (!method->static_method && equal(method->name.text, e->token.text))
-                return lower_struct_method(ctx, e, structure, result_context);
+                return lower_struct_method(ctx, e, structure);
         }
         if (structure->flags_type && equal(e->token.text, "has")) {
             if (e->weak_access || !e->arguments || e->arguments->next ||
@@ -524,10 +524,10 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e, Type resu
         fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);
     }
     if (structure)
-        return lower_struct_method(ctx, e, structure, result_context);
+        return lower_struct_method(ctx, e, structure);
     Binding *receiver = object_binding(e->left);
     if (receiver->list_type && e->type_arguments)
         fail("method '%s' is not generic", e->token.text);
-    return receiver->list_type ? emit_c_lower_index(ctx, e) : lower_method(ctx, e, receiver, result_context);
+    return receiver->list_type ? emit_c_lower_index(ctx, e) : lower_method(ctx, e, receiver);
 }
 

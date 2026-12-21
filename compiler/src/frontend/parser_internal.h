@@ -19,6 +19,7 @@ Token parser_name(Parser *p, int primitive);
 Token parser_named_type(Parser *p);
 Type parser_type(Parser *p);
 Type parser_nullable_named_struct(Token name);
+Token contextual_constructor(Token name, Token destination);
 Token parser_object_type(Parser *p, int *list_type);
 Token parser_weak_result(Parser *p, Class **class_type);
 Token parser_collection_referent(Parser *p);

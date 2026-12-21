@@ -1,0 +1,3 @@
+T keep<T : value>(T v_x) { return v_x; }
+T choose<T : value>(T v_x, {T v_y}) { return v_y; }
+void main() { choose(keep("text"), v_y: true); }

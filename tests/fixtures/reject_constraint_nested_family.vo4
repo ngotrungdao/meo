@@ -1,0 +1,4 @@
+class Box<X : object> {}
+interface Need<T : value> {}
+void check<T : Need<Box<U>>, U : object>() {}
+void main() {}

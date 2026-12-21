@@ -72,6 +72,34 @@ MapType *map_type(int id) {
     return NULL;
 }
 
+/* Decode the interned representation once for all semantic walkers.
+   List chains carry a leaf class, while maps store each referent separately. */
+CollectionShape collection_shape(int tag, Class *leaf) {
+    if (tag < 0) {
+        MapType *map = map_type(tag);
+        if (!map)
+            fail("unknown map type");
+        int set = map->value == VOID;
+        return (CollectionShape){set ? "Set" : "Map", set ? 1u : 2u,
+            {{map->key, map->key_collection, map->key_referent},
+             {map->value, map->value_collection, map->referent}}};
+    }
+    if (tag >= LIST_VALUE_BASE)
+        return (CollectionShape){"List", 1, {{list_element_type(tag), 0, NULL}}};
+    if (tag == LIST_EMBED || weak_list(tag) || nested_list(tag))
+        return (CollectionShape){"List", 1, {{weak_list(tag) ? WEAK : EMBEDDED,
+                                             nested_list_child(tag), leaf}}};
+    return (CollectionShape){0};
+}
+
+/* resolve_list_receiver has already excluded sets and non-indexable handles. */
+CollectionMember indexed_member(Binding *receiver) {
+    CollectionShape shape = collection_shape(receiver->list_type, receiver->class_type);
+    if (!shape.count)
+        return (CollectionMember){INTEGER, 0, NULL}; /* NativeBuffer and NativeView */
+    return shape.members[shape.count - 1];
+}
+
 int map_key_supported(Type type) {
     if (has_nullable_storage(type))
         return map_key_supported(base_value_type(type));

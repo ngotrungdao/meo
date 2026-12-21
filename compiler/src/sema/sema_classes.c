@@ -1,9 +1,7 @@
 #include "sema_internal.h"
 #include <string.h>
 
-void order_classes(void) {
-    Class *remaining = classes;
-    Class **tail = &classes;
+static void append_ordered_classes(Class *remaining, Class **tail, int late) {
     while (remaining) {
         int progress = 0;
         for (Class **link = &remaining; *link;) {
@@ -14,6 +12,10 @@ void order_classes(void) {
             }
             *link = class_type->next;
             class_type->next = NULL;
+            if (late) {
+                validate_inheritance(class_type);
+                validate_contracts(class_type);
+            }
             class_type->ordered = 1;
             *tail = class_type;
             tail = &class_type->next;
@@ -24,6 +26,10 @@ void order_classes(void) {
             fail("inheritance cycle involving '%s'", remaining->name.text);
         }
     }
+}
+
+void order_classes(void) {
+    append_ordered_classes(classes, &classes, 0);
 }
 
 int same_function_signature(Function *method, Function *inherited) {
@@ -171,6 +177,9 @@ void validate_class_members(Class *class_type) {
         if (field_type && field_type->exception_type)
             fail("exception values cannot be stored in fields");
         field->declaring_class = class_type;
+        if (field->native_resource_contract.text)
+            bind_resource_contract(field, resolve_resource_release(field->native_resource_contract,
+                                                                   RESOURCE_NAMED, NULL));
         if (field->resource_dependency.text) {
             /* Base fields and earlier siblings form an acyclic order. */
             Binding *provider = find_field(class_type->base, field->resource_dependency.text);
@@ -219,10 +228,7 @@ void validate_class_members(Class *class_type) {
             Binding *source = object_binding_expected(field->initializer, field->class_type);
             if (source->list_type != field->list_type ||
                 (field->list_type ? source->class_type != field->class_type :
-                 !source->class_type || !field->class_type ||
-                 (!is_subclass(source->class_type, field->class_type) &&
-                  !(field->class_type->interface_type &&
-                    implements_interface(source->class_type, field->class_type)))))
+                 !reference_assignable(source->class_type, field->class_type)))
                 fail("static weak property '%s' requires a compatible object reference", field->name);
         }
     }
@@ -262,28 +268,7 @@ void validate_late_generic_classes(void) {
         *pending_tail = class_type;
         pending_tail = &class_type->next;
     }
-    while (pending) {
-        int progress = 0;
-        for (Class **link = &pending; *link;) {
-            Class *class_type = *link;
-            if (class_type->base && !class_type->base->ordered) {
-                link = &class_type->next;
-                continue;
-            }
-            *link = class_type->next;
-            class_type->next = NULL;
-            validate_inheritance(class_type);
-            validate_contracts(class_type);
-            class_type->ordered = 1;
-            *tail = class_type;
-            tail = &class_type->next;
-            progress = 1;
-        }
-        if (!progress) {
-            locate(pending->name);
-            fail("inheritance cycle involving '%s'", pending->name.text);
-        }
-    }
+    append_ordered_classes(pending, tail, 1);
     validate_late_generic_structs();
     validate_generic_constraints();
 }

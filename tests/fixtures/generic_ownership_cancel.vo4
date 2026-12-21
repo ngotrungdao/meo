@@ -1,0 +1,16 @@
+class Item {}
+weak T view<T : object>(T w_item) { return w_item; }
+void waitFor<T : object>(T w_item) {
+    try { yield(); print("unexpected resume"); }
+    finally { print(view(w_item) != null); }
+}
+void main() {
+    Item s_item = new Item();
+    Item w_item = s_item;
+    {
+        Task<void> s_cancel = async { waitFor(w_item); };
+        yield();
+    }
+    yield();
+    print(view(s_item) != null);
+}

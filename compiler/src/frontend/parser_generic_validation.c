@@ -2,36 +2,154 @@
 
 typedef struct PendingConstraint {
     Token use, bound;
-    Class *actual, *required;
+    Class *actual;
     struct PendingConstraint *next;
 } PendingConstraint;
 
 static PendingConstraint *pending_constraints;
-static TypeConstraint *bound_declarations;
+typedef struct BoundDeclaration {
+    TypeParameter *parameters, *outer;
+    struct BoundDeclaration *next;
+} BoundDeclaration;
+static BoundDeclaration *bound_declarations;
 
 void parser_reset_generic_constraints(void) {
     pending_constraints = NULL;
     bound_declarations = NULL;
 }
 
-void parser_register_bound_declaration(TypeConstraint *constraint) {
-    constraint->next_bound = bound_declarations;
-    bound_declarations = constraint;
+void parser_register_bounds(TypeParameter *parameters, TypeParameter *outer) {
+    for (TypeParameter *p = parameters; p; p = p->next)
+        for (TypeConstraint *entry = p->constraints; entry; entry = entry->next)
+            if (entry->named_bound) {
+                BoundDeclaration *group = allocate(sizeof(*group));
+                *group = (BoundDeclaration){parameters, outer, bound_declarations};
+                bound_declarations = group;
+                return;
+            }
 }
 
-static void validate_type_argument(Token use, TypeParameter *parameter, TypeConstraint *entry,
-                                   TypeArgument *argument, TypeParameter *scope,
-                                   TypeArgument *scope_arguments, int check_bounds) {
-    if (entry->constraint == OBJECT_CONSTRAINT) {
-        if (argument->unresolved_name.text) {
-            argument->class_type = require_class(argument->unresolved_name);
+static void reject_argument(Token use, TypeParameter *parameter, Constraint kind) {
+    locate(use);
+    fail("type argument for '%s' must be %s", parameter->name.text, builtin_constraint(kind)->requirement);
+}
+
+/* Early explicit uses and late inferred uses must agree once layout is known. */
+static int satisfies_layout_bound(Type type, StructType *structure, Constraint kind) {
+    if (kind == HASHABLE_CONSTRAINT)
+        return map_key_supported(type);
+    Type base = base_value_type(type);
+    return structure ? !structure->managed : (base >= INTEGER && base <= BOOL) || base == CHAR4;
+}
+
+static void check_pending_bound(StructType *structure, Token use, Constraint kind) {
+    if (use.text && !satisfies_layout_bound(structure->type, structure, kind)) {
+        locate(use);
+        fail("generic type argument '%s' must be %s", structure->name.text,
+             builtin_constraint(kind)->requirement);
+    }
+}
+
+void validate_generic_layout(StructType *structure) {
+    if (structure->generic_value_use.text)
+        validate_generic_value_storage(structure, structure->generic_value_use);
+    if (structure->message_use.text)
+        validate_message_argument(structure->type, structure->message_use);
+    check_pending_bound(structure, structure->unmanaged_use, UNMANAGED_CONSTRAINT);
+    check_pending_bound(structure, structure->hashable_use, HASHABLE_CONSTRAINT);
+}
+
+/* Resolve a tuple slot once, regardless of how many bounds the parameter has.
+   Named subtype relationships are checked after the complete tuple exists. */
+static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgument *argument) {
+    Token name = argument->unresolved_name;
+    if (parameter->capabilities & OBJECT_CONSTRAINT) {
+        if (name.text) {
+            argument->class_type = require_class(name);
             argument->type = OBJECT;
         }
-        if (argument->type != OBJECT || !argument->class_type || argument->class_type->interface_type) {
-            locate(use);
-            fail("type argument for '%s' must be a class", parameter->name.text);
+        if (argument->type != OBJECT || !argument->class_type || argument->class_type->interface_type)
+            reject_argument(use, parameter, OBJECT_CONSTRAINT);
+        return;
+    }
+
+    Constraint first = parameter->constraints->constraint;
+    if (argument->type == OBJECT)
+        reject_argument(use, parameter, first);
+    if (name.text) {
+        if (name.generic_type ? generic_class_export(name) >= 0 : find_class(name) != NULL) {
+            if (first == VALUE_CONSTRAINT && !name.generic_type)
+                fail("generic type argument '%s' must be a defined value type", name.text);
+            reject_argument(use, parameter, first);
         }
-        if (check_bounds && entry->named_bound) {
+        StructType *value = name.generic_type ? resolve_generic_struct(name.generic_type) : intern_struct(name);
+        if (name.qualified && value->defined)
+            require_visible(name, value->exported);
+        argument->type = value->type;
+    }
+    Type type = argument->type;
+    StructType *structure = struct_for_type(base_value_type(type));
+    if (structure) {
+        locate(use);
+        if (structure->native_opaque)
+            fail("opaque C struct '%s' cannot be used as a generic value argument", structure->name.text);
+        if (structure->exception_type)
+            fail("exception type '%s' cannot be used as a generic argument", structure->name.text);
+        validate_generic_value_storage(structure, use);
+    }
+
+    /* Layout-dependent facts are deferred for forward declarations. A
+       numeric argument already proves its implied storage and message rules. */
+    unsigned facts = is_integer_type(type) ? INTEGER_CONSTRAINT :
+                     type == FLOAT || type == FLOAT32 ? NUMERIC_CONSTRAINT : 0;
+    facts = implied_constraints(facts);
+    for (TypeConstraint *entry = parameter->constraints; entry; entry = entry->next) {
+        Constraint kind = entry->constraint;
+        if (facts & kind)
+            continue;
+        if (kind == NUMERIC_CONSTRAINT || kind == INTEGER_CONSTRAINT)
+            reject_argument(use, parameter, kind);
+        if (structure && !structure->defined && kind != UNMANAGED_CONSTRAINT && kind != HASHABLE_CONSTRAINT)
+            fail("generic type argument '%s' must be a defined value type", structure->name.text);
+        if (kind == MESSAGE_CONSTRAINT)
+            validate_message_argument(type, use);
+        if (kind == UNMANAGED_CONSTRAINT || kind == HASHABLE_CONSTRAINT) {
+            if (structure && !structure->ordered) {
+                Token *pending = kind == UNMANAGED_CONSTRAINT ?
+                                 &structure->unmanaged_use : &structure->hashable_use;
+                if (!pending->text)
+                    *pending = use;
+            } else if (!satisfies_layout_bound(type, structure, kind))
+                reject_argument(use, parameter, kind);
+        }
+        facts |= kind;
+    }
+}
+
+void parser_validate_type_arguments(Token use, TypeParameter *parameter, TypeArgument *argument) {
+    for (; argument && parameter; argument = argument->next, parameter = parameter->next)
+        validate_type_argument(use, parameter, argument);
+    if (argument || parameter) {
+        locate(use);
+        fail("wrong number of type arguments to '%s'", use.text);
+    }
+}
+
+/* Named bounds can depend on later parameters or the enclosing type.
+   Resolve the whole tuple first. Recursive classes must also be published. */
+void parser_check_named_bounds(Token use, TypeParameter *parameters, TypeArgument *arguments,
+                               TypeParameter *outer, TypeArgument *outer_arguments) {
+    TypeParameter *scope = parameters;
+    TypeArgument *scope_arguments = arguments;
+    if (outer) {
+        scope = parser_combined_type_parameters(parameters, outer);
+        scope_arguments = parser_combined_type_arguments(arguments, outer_arguments);
+    }
+    TypeArgument *argument = arguments;
+    for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next, argument = argument->next) {
+        for (TypeConstraint *entry = parameter->constraints; entry; entry = entry->next) {
+            if (!entry->named_bound)
+                continue;
             Parser bound = entry->bound;
             bound.type_parameters = scope;
             bound.type_arguments = scope_arguments;
@@ -42,121 +160,33 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeCons
                 locate(bound.token);
                 fail("a class or interface constraint cannot be nullable");
             }
-            Class *required = require_class(name);
+            /* Generic bounds are already on the type work list. Resolving
+               here would recursively parse another class for each bound. */
             PendingConstraint *pending = allocate(sizeof(*pending));
-            *pending = (PendingConstraint){use, name, argument->class_type, required, pending_constraints};
+            *pending = (PendingConstraint){use, name, argument->class_type, pending_constraints};
             pending_constraints = pending;
-        }
-    } else if (entry->constraint == NUMERIC_CONSTRAINT || entry->constraint == INTEGER_CONSTRAINT) {
-        Type type = argument->type;
-        if (!is_integer_type(type) &&
-            (entry->constraint == INTEGER_CONSTRAINT || (type != FLOAT && type != FLOAT32))) {
-            locate(use);
-            fail("type argument for '%s' must be %s", parameter->name.text,
-                 entry->constraint == INTEGER_CONSTRAINT ? "an integer type" : "a numeric type");
-        }
-    } else {
-        const char *constraint = entry->constraint == UNMANAGED_CONSTRAINT ? "an unmanaged value" :
-                                 entry->constraint == HASHABLE_CONSTRAINT ? "a hashable type" : "a value type";
-        Token unresolved = argument->unresolved_name;
-        int managed = unresolved.generic_type ? generic_class_export(unresolved) >= 0 :
-                      unresolved.text && find_class(unresolved);
-        if (argument->type == OBJECT ||
-            (managed && (entry->constraint == UNMANAGED_CONSTRAINT ||
-                         entry->constraint == HASHABLE_CONSTRAINT)) ||
-            (unresolved.generic_type && managed)) {
-            locate(use);
-            fail("type argument for '%s' must be %s", parameter->name.text, constraint);
-        }
-        if (unresolved.text) {
-            StructType *structure = unresolved.generic_type ? resolve_generic_struct(unresolved.generic_type) :
-                                   intern_struct(unresolved);
-            if (unresolved.qualified && structure->defined)
-                require_visible(unresolved, structure->exported);
-            argument->type = structure->type;
-        }
-        StructType *structure = struct_for_type(base_value_type(argument->type));
-        if (structure && structure->native_opaque) {
-            locate(use);
-            fail("opaque C struct '%s' cannot be used as a generic value argument", structure->name.text);
-        }
-        if (structure && structure->exception_type) {
-            locate(use);
-            fail("exception type '%s' cannot be used as a generic argument", structure->name.text);
-        }
-        if (structure && !structure->defined && entry->constraint != UNMANAGED_CONSTRAINT &&
-            entry->constraint != HASHABLE_CONSTRAINT)
-            fail("generic type argument '%s' must be a defined value type", structure->name.text);
-        if (entry->constraint == UNMANAGED_CONSTRAINT) {
-            Type base = base_value_type(argument->type);
-            if (structure)
-                structure->unmanaged_use = use;
-            if ((structure && structure->managed) ||
-                ((base < INTEGER || (base > BOOL && base != CHAR4)) && !structure)) {
-                locate(use);
-                fail("type argument for '%s' must be an unmanaged value", parameter->name.text);
-            }
-        }
-        if (entry->constraint == HASHABLE_CONSTRAINT) {
-            if (structure && !structure->ordered)
-                structure->hashable_use = use;
-            else if (!map_key_supported(argument->type)) {
-                locate(use);
-                fail("type argument for '%s' must be a hashable type", parameter->name.text);
-            }
         }
     }
 }
 
-void parser_validate_type_arguments(Token use, TypeParameter *parameter, TypeArgument *arguments,
-                                    TypeParameter *scope, TypeArgument *scope_arguments, int check_bounds) {
-    TypeArgument *argument = arguments;
-    for (; argument && parameter; argument = argument->next, parameter = parameter->next)
-        for (TypeConstraint *entry = parameter->constraints; entry; entry = entry->next)
-            validate_type_argument(use, parameter, entry, argument, scope, scope_arguments, check_bounds);
-    if (argument || parameter) {
-        locate(use);
-        fail("wrong number of type arguments to '%s'", use.text);
-    }
+void check_named_constraint(Token use, Token bound, Class *actual, Class *required) {
+    if (reference_assignable(actual, required))
+        return;
+    locate(use);
+    fail("type argument '%s' must %s '%s'", actual->name.text,
+         required->interface_type ? "implement" : "extend", bound.text);
 }
 
 void validate_generic_constraints(void) {
     while (bound_declarations) {
-        TypeConstraint *constraint = bound_declarations;
-        bound_declarations = constraint->next_bound;
-        Parser bound = constraint->bound;
-        bound.type_parameters = NULL;
-        bound.type_arguments = NULL;
-        Token name = parser_named_type(&bound);
-        if (equal(bound.token.text, "<")) {
-            GenericClass *generic = parser_find_generic_class(name);
-            if (!generic) {
-                locate(name);
-                fail("unknown generic class or interface '%s'", name.text);
-            }
-            require_visible(name, generic->exported);
-            advance(&bound);
-            if (!parser_skip_type_list(&bound))
-                fail("expected generic constraint type arguments");
-        } else {
-            require_class(name);
-        }
-        if (equal(bound.token.text, "?")) {
-            locate(bound.token);
-            fail("a class or interface constraint cannot be nullable");
-        }
+        BoundDeclaration *group = bound_declarations;
+        bound_declarations = group->next;
+        validate_bound_patterns(group->parameters, group->outer);
     }
     while (pending_constraints) {
         PendingConstraint *pending = pending_constraints;
         pending_constraints = pending->next;
-        if (!(pending->required->interface_type ?
-              implements_interface(pending->actual, pending->required) :
-              is_subclass(pending->actual, pending->required))) {
-            locate(pending->use);
-            fail("type argument '%s' must %s '%s'", pending->actual->name.text,
-                 pending->required->interface_type ? "implement" : "extend",
-                 pending->bound.text);
-        }
+        check_named_constraint(pending->use, pending->bound, pending->actual, require_class(pending->bound));
     }
 }
 

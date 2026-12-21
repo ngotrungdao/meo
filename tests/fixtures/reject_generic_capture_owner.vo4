@@ -1,0 +1,15 @@
+class Item {}
+weak T view<T : object>(T w_item) { return w_item; }
+void waitFor<T : object>(T w_item) {
+    try { yield(); }
+    finally { print(view(w_item) != null); }
+}
+void main() {
+    Item s_item = new Item();
+    {
+        Task<void> s_cancel = async { waitFor(s_item); };
+        yield();
+    }
+    yield();
+    print(view(s_item) != null);
+}

@@ -1,0 +1,7 @@
+class Item {}
+class Other {}
+weak Other pick() { return null; }
+weak T pick<T : object>() { return null; }
+void main() {
+    Item w_item = pick();
+}

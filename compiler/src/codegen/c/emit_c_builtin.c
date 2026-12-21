@@ -6,7 +6,7 @@
 
 Value emit_c_builtin_console(EmitCContext *ctx, Expression *call, Function *function) {
     int writing = function->builtin_console != BUILTIN_CONSOLE_READ_LINE;
-    CallArgument *arguments = emit_c_bind_call_arguments(call->arguments, function, writing ? 1 : 0);
+    CallArgument *arguments = bind_call_arguments(call->arguments, function, writing ? 1 : 0);
     if (call->weak_access)
         fail("console %s must be called directly", function->name.text);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -27,7 +27,7 @@ Value emit_c_builtin_console(EmitCContext *ctx, Expression *call, Function *func
             result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
             result, result, result, emit_c_quoted_source_path(call->token.path), call->token.line);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    ctx->this_live = 0;
+    current_this_live = 0;
     if (writing)
         return (Value){"(void)0", VOID};
     return emit_c_lowering_owned_result(ctx, emit_c_lowering_temporary(ctx, (Value){
@@ -39,7 +39,7 @@ Value emit_c_builtin_console(EmitCContext *ctx, Expression *call, Function *func
 Value emit_c_builtin_process(EmitCContext *ctx, Expression *call, Function *function) {
     int indexed = function->builtin_process == BUILTIN_PROCESS_ARGUMENT_AT;
     int setting = function->builtin_process == BUILTIN_PROCESS_SET_EXIT_CODE;
-    CallArgument *arguments = emit_c_bind_call_arguments(call->arguments, function, indexed || setting ? 1 : 0);
+    CallArgument *arguments = bind_call_arguments(call->arguments, function, indexed || setting ? 1 : 0);
     if (call->weak_access)
         fail("process %s must be called directly", function->name.text);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -60,7 +60,7 @@ Value emit_c_builtin_process(EmitCContext *ctx, Expression *call, Function *func
             result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
             result, result, emit_c_quoted_source_path(call->token.path), call->token.line);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    ctx->this_live = 0;
+    current_this_live = 0;
     if (setting)
         return (Value){"(void)0", VOID};
     if (!indexed)

@@ -167,14 +167,7 @@ void emit_c_inout_signature(FILE *output, Function *function) {
     named_signature(output, function, emit_c_inout_name(function), 1);
 }
 
-Function *emit_c_interface_implementation(InterfaceImplementation *implementations, Function *root, Class *class_type) {
-    for (InterfaceImplementation *entry = implementations; entry; entry = entry->next)
-        if (entry->root == root && entry->class_type == class_type)
-            return entry->method;
-    return NULL;
-}
-
-void emit_c_virtual_dispatch(FILE *output, InterfaceImplementation *implementations, Function *root) {
+void emit_c_virtual_dispatch(FILE *output, Function *root) {
     const char *arguments = "vo_this_arg";
     for (Binding *parameter = root->parameters; parameter; parameter = parameter->next)
         arguments = emit_c_format("%s, %s", arguments,
@@ -193,7 +186,7 @@ void emit_c_virtual_dispatch(FILE *output, InterfaceImplementation *implementati
             if (class_type->abstract_class || !implements_interface(class_type, root->owner))
                 continue;
             if (root->generic_origin) {
-                method = emit_c_interface_implementation(implementations, root, class_type);
+                method = interface_implementation(root, class_type);
                 if (!method)
                     fail("missing generic interface specialization for '%s'", root->name.text);
             }
@@ -253,41 +246,5 @@ void emit_c_interface_casts(FILE *output, InterfaceCast *casts) {
                         emit_c_symbol("vo_class_", class_type->name));
         fputs("    return 0;\n}\n", output);
     }
-}
-
-int emit_c_prepare_generic_interface_dispatches(InterfaceImplementation **implementations) {
-    int added = 0;
-    for (Function *root = functions; root; root = root->next) {
-        if (!root->abstract_method || !root->generic_origin || !root->owner ||
-            !root->owner->interface_type)
-            continue;
-        for (Class *class_type = classes; class_type; class_type = class_type->next) {
-            if (class_type->interface_type || class_type->abstract_class ||
-                !implements_interface(class_type, root->owner) ||
-                emit_c_interface_implementation(*implementations, root, class_type))
-                continue;
-            Function *template = find_method(class_type, root->name.text);
-            if (!template || !template->generic_template) {
-                locate(root->name);
-                fail("missing generic implementation of interface method '%s'", root->name.text);
-            }
-            Expression call = {0};
-            call.token = root->name;
-            Function *method = specialize_method_call(&call, template, root->generic_arguments);
-            specialize_functions();
-            validate_late_generic_structs();
-            validate_specialization_types();
-            validate_late_generic_classes();
-            if (!same_function_signature(root, method)) {
-                locate(root->name);
-                fail("specialization of '%s' must match its interface signature", root->name.text);
-            }
-            InterfaceImplementation *entry = allocate(sizeof(*entry));
-            *entry = (InterfaceImplementation){root, method, class_type, *implementations};
-            *implementations = entry;
-            added = 1;
-        }
-    }
-    return added;
 }
 

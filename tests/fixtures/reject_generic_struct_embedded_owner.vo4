@@ -1,0 +1,3 @@
+class Note {}
+struct Holder<T : value> { Note e_child; }
+void main() {  }

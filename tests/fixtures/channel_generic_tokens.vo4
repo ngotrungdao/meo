@@ -1,0 +1,36 @@
+struct Key<T : unmanaged & hashable> { T v_token; }
+T copy<T : value>(T v_item) { return v_item; }
+T plain<T : unmanaged>(T v_item) { return v_item; }
+T key<T : hashable>(T v_item) { return v_item; }
+
+void main() {
+    Sender<int64> v_old;
+    Receiver<int64> v_reader;
+    Map<Sender<int64>, int64> s_map = new Map<Sender<int64>, int64>();
+    Set<Key<Receiver<int64>>> s_keys = new Set<Key<Receiver<int64>>>();
+    Key<Receiver<int64>> v_key;
+    {
+        Channel<int64> s_jobs = new Channel<int64>(1, 64);
+        Sender<int64> v_tx = s_jobs.sender();
+        Receiver<int64> v_rx = s_jobs.receiver();
+        v_old = copy<Sender<int64>>(plain(key(v_tx)));
+        v_reader = copy(plain<Receiver<int64>>(key<Receiver<int64>>(v_rx)));
+        s_map[key<Sender<int64>>(v_tx)] = 42;
+        v_key.v_token = v_reader;
+        s_keys.add(v_key);
+        print(v_old.trySend(7) == ChannelStatus.Sent);
+        int64 v_num = 0;
+        print(v_reader.tryReceive(v_num) == ChannelStatus.Received);
+        print(v_num);
+        s_jobs.close();
+        print(v_old.trySend(8) == ChannelStatus.Closed);
+    }
+    Channel<int64> s_next = new Channel<int64>(1, 64);
+    int64 v_out = 99;
+    print(v_old.trySend(9) == ChannelStatus.Expired);
+    print(v_reader.tryReceive(v_out) == ChannelStatus.Expired);
+    print(v_out);
+    print(s_map[v_old] ?? -1);
+    print(s_map[s_next.sender()] == null);
+    print(s_keys.contains(key(v_key)));
+}

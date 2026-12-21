@@ -14,7 +14,6 @@ typedef struct SwitchSubject {
 typedef struct SwitchPlan {
     SwitchArm *arm;
     const char *condition;
-    Class *class_type;
     StructType *struct_type;
 } SwitchPlan;
 

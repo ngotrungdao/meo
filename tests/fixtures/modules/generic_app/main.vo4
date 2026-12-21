@@ -9,6 +9,8 @@ void main() {
     lib.Note w_note;
     print(lib.expired(w_note));
     print(lib.expired<lib.Note>(null));
+    print(lib.project(w_note, 7) == 7);
     Pair<lib.Number> v_pair = lib.Pair<lib.Number>(lib.Number(29));
-    print(v_pair.v_item.v_number == 29);
+    lib.Number v_result = lib.unpack(v_pair);
+    print(v_result.v_number == 29);
 }

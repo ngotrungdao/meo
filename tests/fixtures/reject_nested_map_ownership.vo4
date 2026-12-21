@@ -1,0 +1,5 @@
+void test<T : value>(Map<string, weak List<T>> w_map) {}
+void main() {
+    Map<string, embed List<int64>> s_map = new Map<string, embed List<int64>>();
+    test(s_map);
+}

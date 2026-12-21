@@ -1,0 +1,3 @@
+alias Convert = string Function(int64);
+T copy<T : value>(T v_x) { return v_x; }
+void main() { Convert v_cb = copy; }

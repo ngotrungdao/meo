@@ -1,0 +1,13 @@
+extern "C" void drop(c_inout uint8 v_p);
+void inspect(const NativeResource<drop> w_data, bool v_repeat) {
+    while (v_repeat) {
+        try {
+            while (true) {
+                if (w_data?.isOpen() == true) { break; }
+                return;
+            }
+            continue;
+        } finally { print(w_data?.isOpen() ?? false); }
+    }
+}
+void main() { inspect(null, false); }

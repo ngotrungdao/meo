@@ -1,0 +1,22 @@
+interface Read<T : value> { T read(); }
+class Item implements Read<int64> { int64 read() { return 42; } }
+class Child extends Item {}
+class Root { static Child s_item = new Child(); }
+weak Item choose() { return Root.s_item; }
+weak T choose<T : object>() { return null; }
+weak T empty<T : object>() { return null; }
+class Ops { static weak T empty<T : object>() { return null; } }
+void main() {
+    Item w_plain = choose();
+    Item w_explicit = choose<Item>();
+    print(w_plain?.read() ?? -1);
+    print(w_explicit == null);
+    Map<string, weak Item> s_index = new Map<string, weak Item>();
+    s_index.insert("key", Root.s_item);
+    s_index["key"] = empty();
+    print(s_index.count() == 0);
+    List<weak Item> s_items = new List<weak Item>();
+    s_items.add(Root.s_item);
+    s_items[0] = Ops.empty();
+    print(s_items.count() == 0);
+}

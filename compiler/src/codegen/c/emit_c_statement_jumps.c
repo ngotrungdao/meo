@@ -51,28 +51,22 @@ void emit_c_statement_throw(EmitCContext *ctx, Statement *s) {
             emit_c_lowering_storage_code(value, exception->type, 1),
             emit_c_quoted_source_path(s->token.path), s->token.line);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    ctx->this_live = 0;
+    current_this_live = 0;
 }
 
 void emit_c_statement_rethrow(EmitCContext *ctx) {
     if (!ctx->catch_depth)
         fail("rethrow is only permitted inside a catch clause");
     fputs("    vo_exception_rethrow();\n", ctx->output);
-    ctx->this_live = 0;
+    current_this_live = 0;
 }
 
 void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s, int is_main) {
     if (ctx->finally_depth)
         fail("return is not permitted inside a finally block");
-    if (s->value && s->value->kind == LAMBDA)
-        fail("capturing closures cannot be returned");
-    if (s->value && s->value->kind == VARIABLE) {
-        Binding *returned = find_local(s->value->token.text);
-        if (returned && returned->closure_owner)
-            fail("capturing closure owner '%s' cannot be returned", returned->name);
-    }
+    validate_return_ownership(s->value);
     if (function->native_result_release.text) {
-        Function *release = emit_c_resource_contract(ctx, function->native_result_release);
+        Function *release = emit_c_resource_contract(ctx, function->result_release);
         if (!s->value || s->value->kind != TRANSFER)
             fail("NativeResource return requires explicit transfer");
         Expression *source = s->value->left;

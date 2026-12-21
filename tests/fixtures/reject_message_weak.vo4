@@ -1,0 +1,5 @@
+class Note {}
+struct Box { Note w_item; }
+void check<T : message>() {}
+void takeValue<T : message>(T v_x) {}
+void main() { Box v_x; takeValue(v_x); }

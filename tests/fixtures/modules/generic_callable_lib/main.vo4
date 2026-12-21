@@ -1,5 +1,6 @@
 module generic_callable_lib;
 
+public T echo<T : value>(T v_input) { return v_input; }
 public alias Transform<T : value> = T Function(T);
 public alias Reader<T : object> = int64 Function(weak T);
 

@@ -104,6 +104,8 @@ def main():
             python(FIXTURES / "external_declaration_tests.py", "--compiler", compiler)
             python(FIXTURES / "native_struct_integer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_pointer_tests.py", "--compiler", compiler, "--cc", cc)
+            python(HARNESS / "generic_matrix.py", "--compiler", compiler)
+            python(FIXTURES / "native_type_capability_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_typed_pointer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_resource_flow_tests.py", "--compiler", compiler)
             python(FIXTURES / "native_owned_out_tests.py", "--compiler", compiler, "--cc", cc)

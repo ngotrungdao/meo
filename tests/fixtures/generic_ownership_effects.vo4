@@ -1,0 +1,24 @@
+class Item { string v_text; }
+class Box<T : object> {
+    T e_item;
+    constructor() { this.e_item = new T(); }
+}
+weak T view<T : object>(T w_item) { return w_item; }
+T pass<T : value>(T v_input) { return v_input; }
+exception Stop {}
+void interrupt<T : object>(T w_input) {
+    try { throw Stop(); }
+    finally { print(view(w_input) != null); }
+}
+void main() {
+    Item w_saved;
+    {
+        Box<Item> s_box = new Box<Item>();
+        s_box.e_item?.v_text = "kept";
+        w_saved = view(s_box.e_item);
+        atomic { print(pass(w_saved?.v_text ?? "missing")); }
+        try { interrupt<Item>(w_saved); }
+        catch (Stop v_stop) { print(w_saved != null); }
+    }
+    print(w_saved == null);
+}

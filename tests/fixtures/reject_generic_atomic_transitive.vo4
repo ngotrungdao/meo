@@ -1,0 +1,3 @@
+void pause<T : value>(T v_n) { yield(); }
+void relay<T : value>(T v_n) { pause(v_n); }
+void main() { atomic { relay(7); } }

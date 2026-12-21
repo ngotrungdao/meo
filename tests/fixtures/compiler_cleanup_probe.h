@@ -1,3 +1,9 @@
+/* Exercise native semantic analysis without invoking an external C compiler. */
+static int probe_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
+    (void)context;
+    return !ferror(generated) && !ferror(declarations) && !ferror(symbols);
+}
+
 static int run_generation(const char *path, int expected, unsigned failure) {
     char source[4096];
     FILE *input = fopen(path, "rb");
@@ -15,7 +21,17 @@ static int run_generation(const char *path, int expected, unsigned failure) {
         return 0;
     attempts = 0;
     fail_at = failure;
-    int result = vo4_generate(path, source, output, 1);
+    int result;
+    if (strstr(path, "flow_resource_cleanup.vo4")) {
+        Vo4Source unit = {path, source};
+        FILE *decls = tmpfile(), *symbols = tmpfile();
+        result = decls && symbols && vo4_generate_native_project(&unit, 1, output, 1,
+            NULL, NULL, decls, symbols, probe_native, NULL);
+        if (decls) fclose(decls);
+        if (symbols) fclose(symbols);
+    } else {
+        result = vo4_generate(path, source, output, 1);
+    }
     int closed = fclose(output);
     return !closed && result == expected && !live_count;
 }

@@ -72,7 +72,7 @@ static const char *native_policy_condition(Function *function, Binding *paramete
 const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argument, Function *function,
                                           const char *call) {
     unsigned count = parameter_count(function);
-    CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    CallArgument *bound = bind_call_arguments(argument, function, count);
     int has_transfer = 0;
     for (unsigned order = 0; order < count; ++order)
         has_transfer |= bound[order].parameter->native_take_policy != 0;
@@ -118,7 +118,7 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
                                          NativeBorrow *borrows, const char *raw_result) {
     const char *error = NULL;
     unsigned count = parameter_count(function);
-    CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    CallArgument *bound = bind_call_arguments(argument, function, count);
     /* Compute only result predicates here. In particular, a nonmatching slot
        is not read even for alias checks or later validation. */
     for (NativeBorrow *borrow = borrows; borrow; borrow = borrow->next) {
@@ -182,7 +182,7 @@ const char *emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *ar
     const char *alias = emit_c_format("vo_native_factory_alias_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    int %s = 0;\n", alias);
     unsigned count = parameter_count(function);
-    CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    CallArgument *bound = bind_call_arguments(argument, function, count);
     for (unsigned order = 0; order < count; ++order) {
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
@@ -290,7 +290,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
                 fprintf(ctx->output, "(void)(%s);\n", value);
         }
     unsigned count = parameter_count(function);
-    CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    CallArgument *bound = bind_call_arguments(argument, function, count);
     for (unsigned order = 0; order < count; ++order) {
         Binding *parameter = bound[order].parameter;
         if (!parameter->native_take_policy || parameter->native_take_policy == 3)
@@ -387,7 +387,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
     if (function->parameters && function->parameters->native_release_nonzero)
         fail("status release function is only usable by NativeResource");
     unsigned count = parameter_count(function);
-    CallArgument *bound = emit_c_bind_call_arguments(argument, function, count);
+    CallArgument *bound = bind_call_arguments(argument, function, count);
     emit_c_note_call(ctx, function, bound, result);
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
@@ -424,29 +424,10 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         }
         Value value;
         if (parameter->resource_mode) {
-            if (emit_c_is_null(input)) {
-                values[bound[order].index] = "NULL";
-                continue;
-            }
-            if (input->kind == TRANSFER)
-                fail("weak resource parameter cannot accept transfer");
-            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (!local || local->list_type != LIST_NATIVE_RESOURCE ||
-                (local->type != OBJECT && !resource_borrowed(local)))
-                fail("resource parameter requires a NativeResource local or weak parameter");
-            if (parameter->resource_mode == RESOURCE_MUT && local->native_resource_const)
-                fail("cannot mutably borrow a read-only resource");
-            if (local->native_resource_release != emit_c_resource_contract(ctx, parameter->native_resource_contract))
-                fail("NativeResource release contracts do not match");
-            for (unsigned j = 0; j < order; ++j) {
-                Binding *other = bound[j].parameter;
-                if (!other->resource_mode) continue;
-                Expression *prior = bound[j].input;
-                if (prior->kind == VARIABLE && equal(prior->token.text, local->name) &&
-                    (other->resource_mode != RESOURCE_READ || parameter->resource_mode != RESOURCE_READ))
-                    fail("conflicting resource arguments for '%s'", local->name);
-            }
-            values[bound[order].index] = resource_code(local);
+            Binding *local = resource_argument_binding(bound, order);
+            if (local)
+                emit_c_resource_contract(ctx, parameter->native_resource_release);
+            values[bound[order].index] = local ? resource_code(local) : "NULL";
             continue;
         }
         if (function->external && (parameter->native_pointer || parameter->type == NATIVE_RESOURCE_ARG))

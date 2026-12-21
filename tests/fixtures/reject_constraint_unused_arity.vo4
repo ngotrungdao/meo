@@ -1,0 +1,3 @@
+interface Pair<T : value, U : value> {}
+void check<T : Pair<int64>>() {}
+void main() {}

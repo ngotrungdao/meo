@@ -15,8 +15,8 @@ struct CallableWrapper {
 const char *emit_c_function_name(Function *function) {
     if (function->external)
         return function->name.text;
-    if (function->specialization_id)
-        return emit_c_format("vo_generic_%u", function->specialization_id);
+    if (function->generic_instance)
+        return emit_c_format("vo_generic_%u", function->generic_instance->id);
     if (function->struct_owner)
         return emit_c_format("%s_%s", emit_c_symbol("vo_sm_", function->struct_owner->name),
                       emit_c_name("method_", function->name.text));
@@ -24,21 +24,6 @@ const char *emit_c_function_name(Function *function) {
         return emit_c_format("%s_%s", emit_c_symbol("vo_m_", function->owner->name),
                       emit_c_name("method_", function->name.text));
     return emit_c_format("%s_%u", emit_c_symbol("vo_f_", function->name), parameter_count(function));
-}
-
-int emit_c_callable_matches_function(StructType *callable, Function *function) {
-    if (callable->callable_result != function->type ||
-        (function->type == WEAK && callable->callable_result_class != function->result_class))
-        return 0;
-    CallableParameter *signature = callable->callable_parameters;
-    Binding *parameter = function->parameters;
-    for (; signature && parameter; signature = signature->next, parameter = parameter->next) {
-        if (parameter->named_parameter || signature->type != parameter->type)
-            return 0;
-        if (signature->type == WEAK && signature->class_type != parameter->class_type)
-            return 0;
-    }
-    return !signature && !parameter;
 }
 
 static const char *callable_wrapper_name(StructType *callable, Function *function) {
@@ -182,81 +167,6 @@ const char *emit_c_dispatch_name(Function *root) {
     return emit_c_format("vo_dispatch_%s", emit_c_function_name(root));
 }
 
-CallArgument *emit_c_bind_call_arguments(Expression *argument, Function *function, unsigned count) {
-    CallArgument *bound = allocate(count * sizeof(*bound));
-    unsigned char *seen = allocate(count);
-    Binding *positional = function->parameters;
-    unsigned position = 0;
-    int started_named = 0;
-    for (unsigned order = 0; argument; argument = argument->next, order++) {
-        Binding *parameter = NULL;
-        Expression *input = argument;
-        unsigned index = 0;
-        if (argument->argument_label) {
-            for (Binding *candidate = function->parameters; candidate; candidate = candidate->next, ++index) {
-                if (candidate->named_parameter && equal(candidate->name, argument->argument_label)) {
-                    parameter = candidate;
-                    started_named = 1;
-                    break;
-                }
-            }
-        }
-        if (!parameter) {
-            if (!started_named && positional && !positional->named_parameter) {
-                parameter = positional;
-                index = position++;
-                positional = positional->next;
-            } else if (argument->argument_label && (started_named || (positional && positional->named_parameter))) {
-                locate(argument->token);
-                fail("unknown named argument '%s' to '%s'", argument->argument_label, function->name.text);
-            } else if (started_named || (positional && positional->named_parameter)) {
-                locate(argument->token);
-                fail("expected a named argument to '%s'", function->name.text);
-            } else {
-                locate(argument->token);
-                fail("too many arguments to '%s'", function->name.text);
-            }
-        }
-        if (seen[index]) {
-            locate(argument->token);
-            fail("duplicate argument '%s' to '%s'", parameter->name, function->name.text);
-        }
-        if (parameter->named_parameter)
-            input = argument->named_value;
-        seen[index] = 1;
-        bound[order] = (CallArgument){input, parameter, index};
-    }
-    unsigned index = 0;
-    for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
-        if (!seen[index]) {
-            if (parameter->named_parameter)
-                fail("missing named argument '%s' to '%s'", parameter->name, function->name.text);
-            fail("too few arguments to '%s'", function->name.text);
-        }
-    }
-    return bound;
-}
-
-Function *emit_c_function_for_callable(Token name, StructType *callable) {
-    Function *match = NULL;
-    for (Function *function = functions; function; function = function->next) {
-        if (function->specialization_id ||
-            token_module(function->name) != token_module(name) ||
-            !equal(function->name.text, name.text) ||
-            !emit_c_callable_matches_function(callable, function))
-            continue;
-        if (match)
-            fail("function reference '%s' is ambiguous for callable '%s'",
-                 name.text, callable->name.text);
-        match = function;
-    }
-    if (match)
-        require_visible(name, match->exported);
-    if (match && match->external)
-        fail("external function '%s' cannot be used as a callable value", name.text);
-    return match;
-}
-
 Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *callable,
                                  Binding *binding) {
     emit_c_note_callable_call(ctx, callable, e);
@@ -299,7 +209,7 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
         else
             fprintf(ctx->output, "    %s;\n", invoke);
         emit_c_lowering_cleanup_to(ctx, boundary);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return (Value){"(void)0", VOID};
     }
 
@@ -316,12 +226,12 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
     if (result_type == WEAK) {
-        ctx->this_live = 0;
+        current_this_live = 0;
         return weak_result;
     }
     Value result = emit_c_lowering_owned_result(ctx, (Value){storage, result_type},
                                 nullable_result ? present : NULL);
-    ctx->this_live = 0;
+    current_this_live = 0;
     return result;
 }
 

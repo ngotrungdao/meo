@@ -1,0 +1,3 @@
+interface Need<T : object> {}
+void check<T : Need<U>, U : value>() {}
+void main() {}

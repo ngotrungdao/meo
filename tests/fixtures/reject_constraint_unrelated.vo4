@@ -1,0 +1,4 @@
+class Left {}
+class Right {}
+void check<T : Left & Right>() {}
+void main() {}

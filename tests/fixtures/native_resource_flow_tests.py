@@ -27,6 +27,11 @@ MOVED = "NativeResource 's_r' was transferred"
 FIELD = "NativeResource 's_a.e_r' is closed"
 
 REJECT = [
+    ("while (true) { while (true) { s_r.close(); break; } break; } read_byte(s_r);", CLOSED),
+    ("while (true) { try { switch (v_flag) { case true: continue; default: break; } } "
+     "finally { s_r.close(); } break; } read_byte(s_r);", CLOSED),
+    ("try { try { return; } finally { s_r.close(); throw Failure(); } } "
+     "catch { read_byte(s_r); }", CLOSED),
     ("s_r = transfer s_a.e_r;", FIELD),
     ("s_a.e_r = transfer s_r; s_empty = transfer s_a.e_r; read_byte(s_a.e_r);",
      "'s_a.e_r' was transferred"),
@@ -82,6 +87,9 @@ REJECT = [
 ]
 
 ACCEPT = [
+    "if (v_flag) { s_r.close(); throw Failure(); } read_byte(s_r);",
+    "while (v_flag) { while (true) { s_r.close(); break; } continue; } read_byte(s_r);",
+    "try { throw Failure(); } catch { s_r.close(); return; } read_byte(s_r);",
     "s_a.e_r = transfer s_r; s_r = transfer s_a.e_r; refill(s_a.e_r); read_byte(s_r);",
     "s_empty = transfer s_r; s_r = transfer s_empty; read_byte(s_r);",
     "s_r.close(); s_r.close(); print(s_r.isOpen()); refill(s_r); read_byte(s_r);",

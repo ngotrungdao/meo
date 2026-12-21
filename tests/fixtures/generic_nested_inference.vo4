@@ -1,0 +1,39 @@
+struct Pair<T : unmanaged> { T v_x; }
+Pair<T> make<T : unmanaged>() { Pair<T> v_pair; return v_pair; }
+T read<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_x; }
+
+struct Outer<T : unmanaged> { T v_inner; }
+T nested<T : unmanaged>({Outer<Pair<T>> v_outer}) { return v_outer.v_inner.v_x; }
+Outer<Pair<T>> create<T : unmanaged>() { Outer<Pair<T>> v_outer; return v_outer; }
+interface Read<T : value> { T get(); }
+class Item implements Read<int64> { int64 get() { return 23; } }
+class Child extends Item {}
+class Box<T : object> { T w_item; }
+class Derived extends Box<Item> {}
+bool alive<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
+int64 use<T : value>(Read<T> w_reader) { return w_reader?.get() ?? 0; }
+alias Inspect<T : object> = bool Function(weak T);
+class Methods {
+    bool inspect<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
+    static T readPair<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_x; }
+}
+void main() {
+    Pair<int64> v_pair = make();
+    v_pair.v_x = 19;
+    print(read<int64>(v_pair) == read(v_pair));
+    print(Methods.readPair(v_pair));
+    Outer<Pair<int64>> v_outer = create();
+    v_outer.v_inner = v_pair;
+    print(nested(v_outer: v_outer));
+    Child s_child = new Child();
+    print(use(s_child));
+    Read<int64> w_reader = s_child;
+    print(use(w_reader));
+    Derived s_box = new Derived();
+    s_box.w_item = s_child;
+    print(alive(s_box));
+    Box<Item> s_direct = new Box<Item>();
+    Methods s_methods = new Methods();
+    Inspect<Box<Item>> v_check = s_methods.inspect;
+    print(alive(s_direct) || (v_check(s_direct) ?? true));
+}

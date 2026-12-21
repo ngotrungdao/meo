@@ -4,7 +4,6 @@
 #include "emit_c_closure.h"
 #include "emit_c_dispatch.h"
 #include "emit_c_fields.h"
-#include "emit_c_inference.h"
 #include "emit_c_literals.h"
 #include "emit_c_methods.h"
 #include "emit_c_names.h"
@@ -33,22 +32,6 @@ Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type) {
     if (value.type != base)
         fail("expected %s, got %s", type_name(type), type_name(value.type));
     return value;
-}
-
-/* Probe through the normal expression checker so inference sees the exact
-   value type, including nullability. Rewind the staged output before emitting
-   the real argument; none of the probe's operations enter the executable. */
-Type emit_c_lowering_probe_value_type(EmitCContext *ctx, Expression *input, Type expected) {
-    fpos_t start;
-    if (fgetpos(ctx->output, &start))
-        fail("could not mark temporary C output");
-    int saved_id = ctx->temporary_id, saved_liveness = ctx->this_live;
-    Value value = emit_c_lowering_lower(ctx, input, expected);
-    if (fflush(ctx->output) || fsetpos(ctx->output, &start))
-        fail("could not rewind temporary C output");
-    ctx->temporary_id = saved_id;
-    ctx->this_live = saved_liveness;
-    return emit_c_lowering_nullable(value) ? nullable_type(value.type) : value.type;
 }
 
 static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *structure) {
@@ -206,7 +189,7 @@ static Value lower_await(EmitCContext *ctx, Expression *e) {
                 task, task, task, emit_c_symbol("vo_throw_", failure->name),
                 emit_c_type(failure->type), emit_c_quoted_source_path(e->token.path), e->token.line);
     }
-    ctx->this_live = 0;
+    current_this_live = 0;
     if (result == VOID)
         return (Value){"(void)0", VOID};
     const char *type = emit_c_type(result);
@@ -256,7 +239,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
     case INDEX:
         return emit_c_lower_index(ctx, e);
     case METHOD:
-        return emit_c_lower_method_expression(ctx, e, result_context);
+        return emit_c_lower_method_expression(ctx, e);
     case NEW_OBJECT:
         fail("new requires a strong local or embedded field destination");
         break;
@@ -264,20 +247,17 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         StructType *callable = struct_for_type(base_value_type(expected));
         Binding *receiver = NULL;
         Function *method = callable && callable->callable_type ?
-                           resolve_bound_method(e, &receiver) : NULL;
+                           resolve_callable_reference(e, callable, &receiver) : NULL;
         if (!method) {
             if (e->type_arguments)
                 fail("type arguments require a generic method reference or call");
             return emit_c_lower_field(ctx, e);
         }
-        if (method->generic_template)
-            method = e->type_arguments ? infer_generic_method(e, method, INVALID, 1) :
-                                         emit_c_specialize_bound_method(e, method, callable);
-        e->callable_target = method;
-        e->exact_receiver = emit_c_exact_receiver(e, receiver);
-        if (!emit_c_callable_matches_function(callable, method))
-            fail("method '%s' does not match callable '%s'",
-                 e->token.text, callable->name.text);
+        e->exact_receiver = receiver && emit_c_exact_receiver(e, receiver);
+        if (method->static_method)
+            return (Value){emit_c_format("(%s){.target = NULL, .invoke = %s}", emit_c_type(callable->type),
+                                         emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, method)),
+                           callable->type};
         Value target = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, receiver->class_type, 0), WEAK});
         Value value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s){.target = %s, .invoke = %s ? %s : NULL}",
                                                emit_c_type(callable->type), target.code, target.code,
@@ -327,11 +307,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (!local) {
             StructType *callable = struct_for_type(expected);
             if (callable && callable->callable_type) {
-                Function *function = emit_c_function_for_callable(e->token, callable);
-                if (!function)
-                    fail("function '%s' does not match callable '%s'",
-                         text, callable->name.text);
-                e->callable_target = function;
+                Function *function = resolve_callable_reference(e, callable, NULL);
                 return (Value){emit_c_format("(%s){.target = NULL, .invoke = %s}",
                                       emit_c_type(callable->type),
                                       emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, function)),
@@ -341,10 +317,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         }
         if (emit_c_lowering_is_struct_this(e) && current_struct->enum_type)
             return emit_c_lowering_read_storage(ctx, current_struct->type, emit_c_lowering_struct_this_code(ctx));
-        if (emit_c_lowering_is_struct_this(e))
-            fail("struct 'this' cannot escape; use a field or method on it");
-        if (local->type == OBJECT)
-            fail("strong owner '%s' can only be used for field access", text);
+        require_value_binding(local);
         return emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
                             emit_c_format("(*%s)", emit_c_name("vo_v_", text)) : emit_c_name("vo_v_", text));
     }
@@ -369,8 +342,6 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             return lower_struct_literal(ctx, e, structure);
         }
         Function *function = find_function_call(e);
-        if (!function)
-            function = infer_generic_call(e, result_context, 1);
         if (equal(text, "main") || (!function && !find_function(e->token)))
             fail("unknown callable function '%s'", text);
         if (!function) {
@@ -516,7 +487,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (function->external)
             emit_c_validate_native_borrows(ctx, e->arguments, function, borrows);
         emit_c_lowering_cleanup_to(ctx, boundary);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return emit_c_lowering_owned_result(ctx, result, NULL);
     }
     case NEGATE:

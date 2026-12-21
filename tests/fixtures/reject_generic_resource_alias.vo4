@@ -1,0 +1,4 @@
+extern "C" void drop(c_inout uint8 v_p);
+void both<T : value>(NativeResource<drop> w_a, const NativeResource<drop> w_b, T v_n) {}
+void test<T : value>(NativeResource<drop> w_r, T v_n) { both(w_r, w_r, v_n); }
+void main() { test(null, 1); }

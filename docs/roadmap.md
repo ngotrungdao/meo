@@ -221,7 +221,7 @@ The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves
 - Continue validating Vo4-to-Pico-SDK calls on the Pico 2 W, including target ABI and necessary C bridges, independent of the future Pico package. A [narrow timer-and-delay self-check](../tests/platform/pico2_usb_serial/README.md#pico-2-w-vo4-to-sdk-interop-self-check) was cross-built and copied with authorization; the user reported its repeating success pattern. This does not establish peripheral support or general ABI compatibility.
 - Validate long-running 32-bit behavior, leak and allocation-failure paths, static and heap cleanup, and target threading; do not assume an OS is present. The earlier [buffer round-trip and injected-failure firmware](../tests/platform/pico2_usb_serial/README.md#pico-2-w-historical-buffer-and-allocation-failure-firmware) was copied to a user-identified Pico 2 W; the user reported its repeating success pattern. Current [source probes](../tests/platform/pico2_usb_serial/README.md#current-source-isolated-buffer-allocation-and-cleanup-probes) add first-allocation failure, resize-failure cleanup, and a finite repeated-lifetime batch. All three images were copied with user authorization, and the user reported each success pattern. Instrumentation covers generated-code allocations for these scenarios, not all native allocations or process shutdown.
 
-**Project refactoring (in progress):** Reorganize the growing compiler, runtime, tests, examples, and documentation incrementally, preserving language behavior, build workflows, and memory-safety and failure-path test coverage. Compiler sources, emitted runtime fragments, scripts, vendored dependencies, and test runners now have top-level homes. Compiler core units separate module loading and built-in registration from compilation orchestration, and the command-line driver separates source loading and backend handling. Package building separates graph discovery, source loading, lockfiles, native paths, and path helpers. Native library handling separates archive and PE inspection from staging and provider validation. The frontend separates names, types, expressions, statements, switches, declarations, module and import headers, external declarations, enum numeric parsing, generic specialization, argument validation, and constraint comparison. Semantic analysis separates types, lookup, expression hints, class validation, and struct validation. C code generation now separates expression lowering, call arguments and construction, strings, methods, operators, built-in operations, callables and closures, assignments, field access, function bodies, statement control flow, bindings, jumps and exception cleanup, static properties, generic inference, dispatch, class, struct and map type emission, stored-list operations, embedded-map construction, other map/set and list operations, switch lowering and validation, runtime fragments, and shared formatting and value helpers. Lowering shares an explicit context, although the existing inference callback still uses compiler-wide state. Weak-return and weak-reference lifetime fixtures have moved to `tests/runtime/weak_returns` and `tests/runtime/weak_lifetime`, and named runtime cases can be run with their allocation-failure sweeps. Further compiler decomposition and test fixture, example, and documentation reorganization remain planned.
+**Project refactoring (in progress):** Reorganize the growing compiler, runtime, tests, examples, and documentation incrementally, preserving language behavior, build workflows, and memory-safety and failure-path test coverage. Compiler sources, emitted runtime fragments, scripts, vendored dependencies, and test runners now have top-level homes. Compiler core units separate module loading and built-in registration from compilation orchestration, and the command-line driver separates source loading and backend handling. Package building separates graph discovery, source loading, lockfiles, native paths, and path helpers. Native library handling separates archive and PE inspection from staging and provider validation. The frontend separates names, types, expressions, statements, switches, declarations, module and import headers, external declarations, enum numeric parsing, generic specialization, argument validation, and constraint comparison. Semantic analysis separates types, lookup, expression hints, class validation, and struct validation. C code generation now separates expression lowering, call arguments and construction, strings, methods, operators, built-in operations, callables and closures, assignments, field access, function bodies, statement control flow, bindings, jumps and exception cleanup, static properties, dispatch, class, struct and map type emission, stored-list operations, embedded-map construction, other map/set and list operations, switch lowering and validation, runtime fragments, and shared formatting and value helpers. Lowering uses a per-emission context. Semantic analysis resolves expression types without calling the C backend. Weak-return and weak-reference lifetime fixtures have moved to `tests/runtime/weak_returns` and `tests/runtime/weak_lifetime`, and named runtime cases can be run with their allocation-failure sweeps. Further compiler decomposition and test fixture, example, and documentation reorganization remain planned.
 
 **Weak-reference returns:** Functions, methods, and callable values can return weak object references, including generic object type parameters. The returned reference remains non-owning and expires when its target is destroyed or replaced. Null and expired targets, cleanup, and allocation failures have test coverage.
 
@@ -510,8 +510,8 @@ coverage where supported. Callback approval is not implied by I/O approval.
 | 7.2 | Atomic blocks | Implemented |
 | 7.3 | Cleanup, cancellation and failure semantics | Implemented |
 | 7.4 | Resource ownership and composition | Implemented |
-| 7.5 | Generic type-system consistency | Planned |
-| 7.6 | Smart casts and control-flow analysis | Planned |
+| 7.5 | Generic type-system consistency | Complete |
+| 7.6 | Smart casts and control-flow analysis | In progress |
 | 7.7 | User-defined iteration and collection extensibility | Planned |
 | 7.8 | General asynchronous runtime interface | Planned |
 | 7.9 | Core language specification review | Planned |
@@ -749,7 +749,349 @@ into the 7.8 backend contract.
   Explicit transfer remains restricted to resource slots. The C caller
   receives no managed owner, and the public C interface is unchanged.
 
-**7.5 — Generic type-system consistency.** Next.
+**7.5 — Generic type-system consistency (complete).** Every specialization
+must obey the same storage, copying, ownership, lifetime and C boundary rules
+as its handwritten concrete equivalent.
+
+**7.5.1 — [Language type capability matrix](design/type-capabilities.md).**
+Guideline, source audit and compiler corrections complete.
+
+| Step | Scope | Status |
+|---|---|---|
+| 7.5.1.1–4 | Type categories, storage, copying, transfer, parameters and results | Documented |
+| 7.5.1.5–6 | Generic eligibility, constraint implications and declaration requirements | Documented and verified |
+| 7.5.1.7–8 | Collections, capture, suspension and communication | Documented |
+| 7.5.1.9 | Compare the compiler with the tables | Audited on WSL and macOS |
+| 7.5.1.10 | Resolve discrepancies and retain paired regression tests | A1 through A8 implemented and verified |
+
+The [audit and follow-up](design/type-capabilities.md#compiler-audit)
+cover 105 compile checks per host. After A2 the compiler accepted 53 and
+rejected 52 on both Linux WSL and macOS. The two newly accepted cases
+use a concrete weak class parameter and a specialized weak class parameter.
+
+- A1 rejects static channel declarations before initialization.
+- A2 resolves named weak class and interface parameters after substitution
+  for both top-level functions and methods. The caller retains ownership.
+- A3 preserves non-owning token equality, hashing and expiry for both
+  explicit and inferred generic endpoint arguments.
+- A4 allows equivalent constraints for structs and interfaces while
+  retaining the existing class and struct storage requirements.
+- A5 checks `message` arguments against recursive channel snapshot rules.
+  Numeric types imply message eligibility. Isolate results remain separate.
+- A6 checks nested native pointer fields in generic value arguments and
+  excludes C records from isolate captures and results. Ordinary native
+  calls and the C ABI are unchanged.
+
+- A7 supports weak parameters with fixed typed resource contracts on
+  internal generic functions and concrete class methods. Owners remain
+  local or embedded. Each specialization must preserve the caller's
+  ownership and cannot suspend with a live resource parameter.
+- A8 infers nested arguments from specialized values, weak class and
+  interface views, and matching expected result types. Ambiguous views
+  require explicit type arguments.
+
+**7.5.2 — Unified generic constraints (complete).**
+
+- 7.5.2.1–7.5.2.4 share built-in validation and implication across
+  declarations, concrete arguments and interface proofs. Redundant bounds
+  are removed. Conflicting ownership families and unrelated class bounds
+  are rejected even on unused declarations.
+- 7.5.2.5–7.5.2.6 check class and interface bounds against the complete
+  argument tuple. Later and enclosing parameters participate in dependent
+  bounds. Open arguments on the same base chain are compared after substitution.
+- 7.5.2.7–7.5.2.8 apply message and nullable payload rules without changing
+  ownership, channel eligibility or the C ABI. See the
+  [constraint rules](design/type-capabilities.md#shared-compiler-rules).
+- 7.5.2.9 verified runtime behavior, rejection diagnostics, allocation-failure
+  cleanup and native interop on macOS and Linux WSL.
+
+**7.5.3 — Generic class and struct consistency (complete).**
+
+- 7.5.3.1–7.5.3.4 allow classes to mix value and object parameters.
+  Numeric, integer, hashable and unmanaged bounds use the shared checks.
+- 7.5.3.5–7.5.3.6 allow managed and nested nullable struct specializations.
+  Struct parameters stay in the value family. Each concrete layout determines
+  its copy and cleanup requirements.
+- 7.5.3.7–7.5.3.9 cover constructors, methods, independent static storage,
+  weak expiry, embedded ownership, replacement and destruction. The
+  [class and struct tests](design/type-capabilities.md#declaration-rules)
+  include allocation failures, partial construction and C record compatibility
+  on macOS and Linux WSL.
+
+**7.5.4 — Unified generic type inference (complete).**
+
+- 7.5.4.1–7.5.4.3 resolve recursive type patterns in semantic analysis.
+  Named and positional arguments share parameter binding and preserve
+  source evaluation order.
+- 7.5.4.4–7.5.4.6 infer struct constructor tuples from arguments or
+  destinations. Class constructors can reuse a matching declared tuple.
+  Nested nullable results preserve payload types. A bare null supplies
+  no type evidence.
+- 7.5.4.7–7.5.4.9 propagate partial results and expected types through
+  nested calls before choosing numeric literal defaults.
+- 7.5.4.10–7.5.4.11 reject conflicting or ambiguous arguments. The
+  [backend-independent probe](../tests/fixtures/semantic_expression_probe.c)
+  checks that inferred and explicit calls share a specialization.
+  [Runtime tests](../tests/fixtures/generic_contexts.vo4) include weak
+  arguments and static construction. Constructor temporaries are released
+  before the staged owner transfers to static storage.
+
+**7.5.5 — Generic callable and method consistency (complete).**
+
+- 7.5.5.1–7.5.5.2 specialize function and method references with the
+  same argument checks as calls. Method slots remain distinct from
+  enclosing type parameters.
+- 7.5.5.3–7.5.5.6 match generic aliases against typed lambdas, imported
+  functions, static methods and weak bound methods. Ordinary overloads
+  retain arity precedence. Explicit tuples select generic declarations.
+  See [callable reference syntax](design/syntax.md#generic-callable-references).
+- 7.5.5.7–7.5.5.8 separate capture analysis from environment generation.
+  [Callable tests](../tests/fixtures/generic_callable_context.vo4) cover
+  interface dispatch and receiver expiry. The backend-independent probe
+  checks capture selection and specialization before lowering. Runtime
+  cleanup, allocation failures and native interop were verified on macOS
+  and Linux WSL.
+
+**7.5.6 — Generic interfaces and inheritance (complete).**
+
+- 7.5.6.1–7.5.6.4 use shared invariant argument matching for interface
+  signatures and competing inherited views. Inference follows specialized
+  bases and retries ambiguous views as other arguments supply evidence.
+- 7.5.6.5–7.5.6.6 check weak result compatibility, substituted signatures
+  and dependent bounds on inherited implementations.
+- 7.5.6.7–7.5.6.8 retain class-only object arguments and nonvirtual
+  generic class methods. See the [design decisions](design/type-capabilities.md).
+- 7.5.6.9 covers [dispatch, casts and runtime identity](../tests/fixtures/generic_inheritance_views.vo4),
+  compiler and runtime allocation failures, and native compatibility on
+  macOS and Linux WSL.
+
+**7.5.7 — Generic collections and message compatibility (complete).**
+
+- 7.5.7.1–7.5.7.4 share the collection shape across inference,
+  specialization discovery, struct copying and message validation.
+  Nested keys and values preserve each weak or embedded qualifier.
+- 7.5.7.5–7.5.7.7 reuse value-key eligibility for `hashable`, expose
+  endpoint payloads to generic inference and use one message check for
+  channels, endpoints and `message` bounds. Channel owners stay local.
+- 7.5.7.8 verifies [snapshot independence](../tests/fixtures/channel_generic_collections.vo4),
+  isolate restrictions, failure cleanup and C compatibility on Linux WSL
+  and macOS. See [collection rules](design/type-capabilities.md#collection-elements).
+
+**7.5.8 — Generic ownership, resources and suspension safety (complete).**
+
+- 7.5.8.1–7.5.8.4 share parameter resolution and binding, validate
+  closure ownership and preserve weak lifetimes and embedded destruction.
+  See the [ownership audit](design/type-capabilities.md#ownership-after-specialization)
+  and [scope and exception tests](../tests/fixtures/generic_ownership_effects.vo4).
+- 7.5.8.5–7.5.8.7 resolve fixed release functions and access modes on
+  concrete signatures. The suspension checker uses the restriction on
+  each specialization. Resource owners remain ineligible as type arguments.
+- 7.5.8.8–7.5.8.10 cover transitive suspension in atomic blocks and
+  cleanup, [cancellation](../tests/fixtures/generic_ownership_cancel.vo4),
+  exception priority, allocation failures and native handle accounting
+  on macOS and Linux WSL.
+
+**7.5.9 — Specialization lifecycle and compiler robustness (complete).**
+
+- 7.5.9.1–7.5.9.3 use one specialization record for functions, methods,
+  classes, interfaces, structs and callable aliases. The same ordered
+  argument comparison also handles nested collection referents.
+  [Recursion tests](../tests/fixtures/generic_lifecycle.vo4) cover explicit
+  and inferred calls, mutual recursion and separate generic receivers.
+- 7.5.9.4–7.5.9.7 queue dependent bounds, enforce the existing per-family
+  budgets and report the requesting chain on overflow. Discovery finishes
+  before C lowering. See the [lifecycle rules](design/type-capabilities.md#specialization-lifecycle).
+- 7.5.9.8 verifies [exact limits and same-process recovery](../tests/fixtures/specialization_probe.c),
+  allocation failure cleanup and native compatibility on macOS and Linux WSL.
+
+### 7.5.10 — Final generic verification
+
+| Step | Completed work on Linux WSL and macOS |
+|---|---|
+| 7.5.10.0 | Consolidated generic checks and documented the remaining differences. |
+| 7.5.10.1 | Verified the [compatibility matrix](design/type-capabilities.md#generic-compatibility-matrix). |
+| 7.5.10.2 | Compared explicit and inferred specializations, including incomplete and conflicting arguments. |
+| 7.5.10.3 | Checked constraint failures and required named owner diagnostics for collections, resources, task and I/O types. |
+| 7.5.10.4 | Built [package tests](../tests/fixtures/generic_package_tests.py) and rejected an invalid imported key type. |
+| 7.5.10.5 | Tested nesting through depth 128, rejection at 129, recursive calls, unbounded growth and [cache recovery](../tests/fixtures/specialization_probe.c). |
+| 7.5.10.6 | Injected compiler allocation failures and tested single and persistent runtime failures. |
+| 7.5.10.7 | Verified [exceptions](../tests/fixtures/generic_ownership_effects.vo4), [cancellation](../tests/fixtures/generic_ownership_cancel.vo4) and [fatal cleanup](../tests/fixtures/generic_fatal_cleanup.vo4). |
+| 7.5.10.8 | Built the [catalog library and application](../examples/97_generic_catalog/README.md) as separate packages. |
+| 7.5.10.9 | Ran sanitizers, allocation accounting, targeted leak checks and native interop tests. |
+| 7.5.10.10 | Reviewed the syntax and capability tables against the compiler and existing programs. |
+
+Continue with [Phase 7.6](#phase-76--smart-casts-and-control-flow-analysis).
+
+The final review covered all generic runtime fixtures and the full rejection
+suite. Invalid owner arguments now identify the offending type. Existing
+valid substitutions, ownership modes, release contracts and the public C
+ABI are unchanged. The [syntax guide](design/syntax.md#generic-callable-references)
+also clarifies inference from a weak result destination.
+
+Changes for 7.5.10.3–7.5.10.10 were compiler +27/−9, tests +59/−8,
+examples +51/−0 and documentation +79/−21.
+
+**Simplification throughout 7.5.7–7.5.10.** Trace each rule to its existing
+implementation before extending it. Share type matching, substitution,
+inference and constraint validation. Remove superseded paths in the same
+change. Apply ordinary ownership rules to specialized types and preserve
+the C ABI. Record compiler lines added and removed separately from tests
+and documentation, alongside the duplicate paths removed.
+
+**7.5.10.0 — Final consolidation audit (complete).**
+The [audit](design/type-capabilities.md#final-consolidation-audit) maps the
+shared checks and records why receiver lookup, mutable storage, class
+validation timing and scope-sensitive cleanup still differ. Consolidated
+declaration matching, class ordering, call and callable selection, weak
+compatibility and indexed assignment typing. Fixed lost weak referents
+and ordinary overload selection. No public C or runtime changes.
+
+Line changes against the pre-audit tree were compiler +157/−238, tests +46/−0,
+documentation +41/−18.
+
+**7.5.10.1 — Generic compatibility matrix (complete).**
+The [matrix](design/type-capabilities.md#generic-compatibility-matrix)
+runs with the full regression suite. It covers explicit substitutions
+and interface constraint implications on Linux WSL and macOS. Shared
+layout checks replace duplicate tests for unmanaged and hashable records.
+Line changes were compiler +35/−24, tests +170/−0 and documentation +42/−5.
+
+**7.5.10.2 — Positive and negative inference (complete).**
+[The semantic probe](../tests/fixtures/semantic_expression_probe.c) checks
+that explicit and inferred calls share a specialization before C emission.
+[Runtime pairs](../tests/fixtures/generic_inference_pairs.vo4) and five
+rejections cover partial tuples, named conflicts, references and weak nulls.
+Calls and references share the final completeness check. Line changes
+were compiler +20/−16, tests +70/−1 and documentation +26/−3.
+
+**Generic specialization before C lowering.** Semantic analysis follows
+concrete calls and interface implementations until no new instances appear.
+It checks generic constraints and dispatch signatures before sealing the
+specialization cache. C lowering consumes the resolved targets and retains
+its ownership and cleanup checks. See the
+[implementation guide](design/type-capabilities.md#shared-compiler-rules).
+
+**Ownership checks after specialization.** Semantic analysis resolves
+declared contracts. C lowering supplies final bindings for field and
+result transfers, records call effects and emits cleanup.
+
+### Phase 7.6 — Smart casts and control-flow analysis
+
+The [design and source audit](design/control-flow.md) define promotion,
+lifetime and cleanup rules. The 7.6.1 foundation is complete. Resource analysis now
+uses shared reachability, exit routing and loop convergence.
+Next is **7.6.2.1**.
+Unchecked tasks include partial mechanisms that still need integration.
+
+#### 7.6.1 — Unified control-flow analysis foundation
+
+- [x] 7.6.1.1 Audit smart casts, resource flow, suspension and return analysis
+- [x] 7.6.1.2 Define control-flow and ownership invariants
+- [x] 7.6.1.3 Establish [stable binding identities](design/control-flow.md#stable-binding-identities)
+- [x] 7.6.1.4 Introduce [shared flow-state infrastructure](design/control-flow.md#shared-flow-state)
+- [x] 7.6.1.5 [Represent reachable and unreachable paths](design/control-flow.md#shared-control-flow)
+- [x] 7.6.1.6 Represent normal, return, throw, break and continue exits
+- [x] 7.6.1.7 Implement shared state merging and convergence
+- [x] 7.6.1.8 Separate reusable flow mechanics from resource-specific rules
+- [x] 7.6.1.9 Establish regression and memory-allocation baselines
+
+#### 7.6.2 — Unified smart-cast semantics
+
+- [ ] 7.6.2.1 Replace single-pointer smart-cast tracking with flow facts
+- [ ] 7.6.2.2 Distinguish declared type from effective type
+- [ ] 7.6.2.3 Support class and interface narrowing
+- [ ] 7.6.2.4 Preserve compatible simultaneous type facts
+- [ ] 7.6.2.5 Support generic specialization narrowing
+- [ ] 7.6.2.6 Invalidate facts on reassignment
+- [ ] 7.6.2.7 Enforce scope boundaries and binding identity
+- [ ] 7.6.2.8 Preserve weak-reference lifetime semantics
+
+#### 7.6.3 — Boolean conditions and short-circuit analysis
+
+- [ ] 7.6.3.1 Track true and false condition outcomes
+- [ ] 7.6.3.2 Implement prefix Boolean `!` in the lexer, parser, type checker and C lowering, swap true and false flow facts, and test compatibility with `!=`
+- [ ] 7.6.3.3 Support short-circuit `&&` narrowing
+- [ ] 7.6.3.4 Support short-circuit `||` narrowing
+- [ ] 7.6.3.5 Support nested and grouped Boolean conditions
+- [ ] 7.6.3.6 Handle conflicting and redundant type tests
+- [ ] 7.6.3.7 Preserve evaluation order and side effects
+
+#### 7.6.4 — Nullable value promotion
+
+- [ ] 7.6.4.1 Define stable nullable local and parameter rules
+- [ ] 7.6.4.2 Support == null and != null refinement
+- [ ] 7.6.4.3 Promote nullable primitive values
+- [ ] 7.6.4.4 Promote nullable strings
+- [ ] 7.6.4.5 Promote nullable structs, enums and flags
+- [ ] 7.6.4.6 Promote specialized generic nullable values
+- [ ] 7.6.4.7 Integrate null-coalescing and conditional assignment
+- [ ] 7.6.4.8 Invalidate presence facts after mutation
+- [ ] 7.6.4.9 Verify managed-value cleanup and partial copies
+
+#### 7.6.5 — Branch merging and guard clauses
+
+- [ ] 7.6.5.1 Merge facts across if and else
+- [ ] 7.6.5.2 Support early-return guard clauses
+- [ ] 7.6.5.3 Support terminating throw and rethrow paths
+- [ ] 7.6.5.4 Exclude non-continuing paths from merges
+- [ ] 7.6.5.5 Preserve compatible facts established independently
+- [ ] 7.6.5.6 Handle nested conditional reassignment
+- [ ] 7.6.5.7 Unify return-path and reachability decisions
+
+#### 7.6.6 — Loop control-flow analysis
+
+- [ ] 7.6.6.1 Implement loop entry and exit states
+- [ ] 7.6.6.2 Implement loop-state convergence
+- [ ] 7.6.6.3 Support while condition narrowing
+- [ ] 7.6.6.4 Handle for-in binding lifetimes
+- [ ] 7.6.6.5 Track break paths independently
+- [ ] 7.6.6.6 Track continue paths independently
+- [ ] 7.6.6.7 Handle nested loops and switches
+- [ ] 7.6.6.8 Verify zero-iteration and repeated-iteration behavior
+
+#### 7.6.7 — Switch and pattern flow analysis
+
+- [ ] 7.6.7.1 Integrate existing switch type patterns
+- [ ] 7.6.7.2 Track independent facts for each arm
+- [ ] 7.6.7.3 Narrow stable switch subjects where proven
+- [ ] 7.6.7.4 Integrate nullable and Boolean patterns
+- [ ] 7.6.7.5 Handle exhaustive and non-exhaustive switches
+- [ ] 7.6.7.6 Merge switch expression and statement paths
+- [ ] 7.6.7.7 Verify pattern-binding cleanup and expiry
+
+#### 7.6.8 — Exception and cleanup control flow
+
+- [ ] 7.6.8.1 Track normal and exceptional paths separately
+- [ ] 7.6.8.2 Propagate valid facts into catch blocks
+- [ ] 7.6.8.3 Apply finally effects to every exit
+- [ ] 7.6.8.4 Handle nested try/catch/finally
+- [ ] 7.6.8.5 Preserve return, break and continue through cleanup
+- [ ] 7.6.8.6 Account for failed assignments and partial evaluation
+- [ ] 7.6.8.7 Verify cancellation and fatal unwinding compatibility
+
+#### 7.6.9 — Suspension, closures and mutation safety
+
+- [ ] 7.6.9.1 Define which facts survive suspension
+- [ ] 7.6.9.2 Preserve unchanged local type facts across yield and await
+- [ ] 7.6.9.3 Preserve weak-reference expiration checks
+- [ ] 7.6.9.4 Enforce closure capture boundaries
+- [ ] 7.6.9.5 Invalidate facts affected by unknown mutations
+- [ ] 7.6.9.6 Preserve resource ownership and release contracts
+- [ ] 7.6.9.7 Verify atomic blocks and native-call boundaries
+
+#### 7.6.10 — Compiler consolidation and final verification
+
+- [ ] 7.6.10.0 Final consolidation audit
+- [ ] 7.6.10.1 Remove duplicated smart-cast decisions from C generation
+- [ ] 7.6.10.2 Verify semantic analysis and generic inference consistency
+- [ ] 7.6.10.3 Verify positive and negative smart-cast cases
+- [ ] 7.6.10.4 Verify ownership and lifetime rejection diagnostics
+- [ ] 7.6.10.5 Stress deeply nested control flow and convergence
+- [ ] 7.6.10.6 Run allocation-failure injection
+- [ ] 7.6.10.7 Verify cleanup, exceptions, cancellation and fatal unwinding
+- [ ] 7.6.10.8 Verify C interoperability and backward compatibility
+- [ ] 7.6.10.9 Run sanitizer and leak verification on macOS and Linux WSL
+- [ ] 7.6.10.10 Complete specification and documentation review
 
 ### Phase 8 — Compiler and standard library separation
 

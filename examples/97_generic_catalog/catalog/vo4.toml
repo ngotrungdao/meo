@@ -1,0 +1,3 @@
+[package]
+name = "catalog"
+kind = "library"

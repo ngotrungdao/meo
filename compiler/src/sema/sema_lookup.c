@@ -3,6 +3,7 @@
 
 Binding *locals;
 Class *current_class;
+int current_this_live;
 StructType *current_struct;
 static Binding *declared;
 
@@ -48,42 +49,130 @@ Binding *find_local(const char *name) {
     return NULL;
 }
 
-void bind(const char *name, Type type) {
+static void bind_local(BindingId id, const char *name, Type type) {
     Binding *local;
     if (type == VOID)
         fail("variable '%s' cannot have type void", name);
-    /* A finally body is lowered on multiple exit paths. The lexer allocates
-       distinct text for each identifier token, so only the very same
-       declaration can reuse its name after its previous scope has ended. */
+    /* Lowering may revisit the same finally declaration after scope exit.
+       Different declarations still cannot reuse a name in this function. */
     int repeated = 0;
     for (Binding *previous = declared; previous; previous = previous->next_declared) {
         if (!equal(previous->name, name)) continue;
-        if (previous->name != name || previous->type != type || find_local(name))
+        if (previous->id != id || previous->type != type || find_local(name))
             fail("duplicate variable '%s'", name);
         repeated = 1;
         break;
     }
     local = allocate(sizeof(*local));
-    *local = (Binding){name, type, locals, declared};
+    *local = (Binding){.id = id, .name = name, .type = type, .next = locals, .next_declared = declared};
     locals = local;
     if (!repeated) declared = local;
 }
 
+void bind_token(const Token *declaration, Type type) {
+    bind_local(declaration, declaration->text, type);
+}
+
+void bind_receiver(Function *function, Type type) {
+    bind_local(function, "this", type);
+    locals->class_type = function->owner;
+}
+
+void bind_parameter(Binding *parameter) {
+    parameter->id = parameter;
+    bind_local(parameter->id, parameter->name, parameter->type);
+    locals->class_type = parameter->class_type;
+    locals->list_type = parameter->list_type;
+    locals->exception_value = parameter->exception_value;
+    if (parameter->resource_mode) {
+        locals->resource_mode = parameter->resource_mode;
+        locals->native_resource_contract = parameter->native_resource_contract;
+        locals->native_resource_release = parameter->native_resource_release;
+        locals->native_resource_pointee = parameter->native_resource_pointee;
+        locals->native_resource_const = parameter->native_resource_const;
+    }
+}
+
+void bind_parameters(Function *function) {
+    for (Binding *p = function->parameters; p; p = p->next)
+        bind_parameter(p);
+}
+
 void reset_bindings(void) {
+    current_flow = (FlowState){0};
+    current_this_live = 0;
     locals = NULL;
     declared = NULL;
+}
+
+/* Pattern bindings have the same types during inference and execution.
+   Embedded fields are observed through weak references in both paths. */
+void bind_switch_pattern(SwitchPattern *pattern) {
+    if (pattern->kind == SWITCH_TYPE && pattern->binding.text) {
+        bind_token(&pattern->binding, WEAK);
+        locals->class_type = require_class(pattern->type_name);
+    }
+    if (pattern->kind != SWITCH_STRUCT)
+        return;
+    StructType *structure = find_struct(pattern->type_name);
+    if (!structure || structure->enum_type)
+        fail("struct pattern type does not match the switch value");
+    Binding *field = structure->fields;
+    for (SwitchBinding *item = pattern->bindings; field && item; field = field->next, item = item->next) {
+        if (item->nested) {
+            bind_switch_pattern(item->nested);
+        } else if (!equal(item->name.text, "_")) {
+            if (field->type == WEAK || field->type == EMBEDDED) {
+                bind_token(&item->name, WEAK);
+                locals->class_type = field->class_type;
+                locals->list_type = field->list_type;
+            } else {
+                bind_token(&item->name, field->type);
+            }
+        }
+    }
+}
+
+Type switch_arm_type(SwitchArm *arm, int exact) {
+    Binding *outer = locals, *prior = declared;
+    bind_switch_pattern(arm->pattern);
+    Type result = exact ? expression_value_type(arm->result) : hint(arm->result);
+    locals = outer;
+    declared = prior;
+    return result;
+}
+
+/* Probes may need lexical lookup before capture selection. Neither probes
+   nor closure bodies may assume or modify the caller's flow facts. */
+LambdaScope enter_lambda_scope(Function *lambda) {
+    LambdaScope outer = {locals, declared, current_flow, current_this_live};
+    reset_bindings();
+    locals = lambda->closure_signature ? lambda->captures : outer.locals;
+    bind_parameters(lambda);
+    return outer;
+}
+
+void leave_lambda_scope(LambdaScope outer) {
+    locals = outer.locals;
+    declared = outer.declared;
+    current_flow = outer.flow;
+    current_this_live = outer.this_live;
 }
 
 int comparison(const char *operator) {
     return strchr("=!<>", *operator) != NULL;
 }
 
-Function *find_function(Token name) {
+static Function *lookup_function(Token name, const unsigned *arity) {
     for (Function *function = functions; function; function = function->next)
-        if (!function->specialization_id && token_module(function->name) == token_module(name) &&
-            equal(function->name.text, name.text))
+        if (!function->generic_instance && same_declaration_name(function->name, name) &&
+            (!arity || parameter_count(function) == *arity))
             return function;
     return NULL;
+}
+
+Function *find_function(Token name) {
+    return lookup_function(name, NULL);
 }
 
 unsigned parameter_count(Function *function) {
@@ -94,16 +183,14 @@ unsigned parameter_count(Function *function) {
 }
 
 Function *find_function_with_arity(Token name, unsigned count) {
-    for (Function *function = functions; function; function = function->next)
-        if (!function->specialization_id && token_module(function->name) == token_module(name) &&
-            equal(function->name.text, name.text) && parameter_count(function) == count)
-            return function;
-    return NULL;
+    return lookup_function(name, &count);
 }
 
 Function *find_function_call(Expression *call) {
     if (call->specialization)
         return call->specialization;
+    if (call->left && call->left->kind == VARIABLE && call->left->specialization)
+        return call->specialization = call->left->specialization;
     unsigned count = 0;
     for (Expression *argument = call->arguments; argument; argument = argument->next)
         ++count;
@@ -186,7 +273,7 @@ Class *find_class(Token name) {
     if (name.generic_type)
         return generic_struct_export(name) >= 0 ? NULL : resolve_generic_class(name.generic_type);
     for (Class *class_type = classes; class_type; class_type = class_type->next)
-        if (token_module(class_type->name) == token_module(name) && equal(class_type->name.text, name.text))
+        if (same_declaration_name(class_type->name, name))
             return class_type;
     return NULL;
 }
@@ -232,17 +319,22 @@ void require_concrete(Class *class_type) {
         fail("cannot construct abstract class '%s'", class_type->name.text);
 }
 
-static Binding *lookup_binding(Expression *e);
+
+
+int reference_assignable(Class *actual, Class *expected) {
+    return actual && expected && (is_subclass(actual, expected) ||
+        (expected->interface_type && implements_interface(actual, expected)));
+}
 
 Class *weak_result_class(Function *function) {
-    if (function->type != WEAK)
+    if (!function || function->type != WEAK)
         return NULL;
     if (!function->result_class)
         function->result_class = require_class(function->result_class_name);
     return function->result_class;
 }
 
-static Function *lookup_result_method(Expression *e) {
+Function *lookup_result_method(Expression *e) {
     Function *method = NULL;
     if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
         Class *owner = find_class(e->left->token);
@@ -268,99 +360,90 @@ static Function *lookup_result_method(Expression *e) {
     return method;
 }
 
-static Binding *lookup_binding(Expression *e) {
+static Binding *lookup_binding_context(Expression *e, Class *expected) {
     Binding *binding = NULL;
     if (e->kind == VARIABLE) {
         binding = find_local(e->token.text);
-        if (binding && binding->smart_class) {
+        Class *known = binding ? flow_narrowing(binding->id) : NULL;
+        if (known) {
             Binding *narrowed = allocate(sizeof(*narrowed));
             *narrowed = *binding;
-            narrowed->class_type = binding->smart_class;
+            narrowed->class_type = known;
             binding = narrowed;
         }
-    } else if (e->kind == CALL) {
-        Binding *local = e->left && e->left->kind == VARIABLE ?
-                         find_local(e->left->token.text) : NULL;
-        StructType *callable = struct_for_type(local ? local->type :
-                                               e->left ? hint(e->left) : INVALID);
+    } else if (e->kind == CALL || e->kind == METHOD || e->kind == CAST) {
         Class *result = NULL;
-        if (callable && callable->callable_type && callable->callable_result == WEAK) {
-            result = callable->callable_result_class;
-        } else if (!callable || !callable->callable_type) {
-            Function *function = find_function_call(e);
-            if (!function)
-                function = infer_generic_call(e, INVALID, 1);
-            if (function && function->type == WEAK)
-                result = weak_result_class(function);
+        if (e->kind == CAST)
+            result = require_class(e->token);
+        else if (e->kind == METHOD) {
+            Function *method = lookup_result_method(e);
+            if (method)
+                result = weak_result_class(resolve_call_target(e, method, INVALID, expected, 1));
+        } else {
+            Binding *local;
+            StructType *callable = callable_receiver(e, &local);
+            if (callable)
+                result = callable->callable_result == WEAK ? callable->callable_result_class : NULL;
+            else
+                result = weak_result_class(resolve_call_target(e, NULL, INVALID, expected, 1));
         }
         if (result) {
             binding = allocate(sizeof(*binding));
             binding->type = WEAK;
             binding->class_type = result;
         }
-    } else if (e->kind == METHOD) {
-        Function *method = lookup_result_method(e);
-        if (method && method->generic_template)
-            method = infer_generic_method(e, method, INVALID, 1);
-        if (method && method->type == WEAK) {
-            binding = allocate(sizeof(*binding));
-            binding->type = WEAK;
-            binding->class_type = weak_result_class(method);
-        }
-    } else if (e->kind == CAST) {
-        binding = allocate(sizeof(*binding));
-        binding->type = WEAK;
-        binding->class_type = require_class(e->token);
-    }
-    else if (e->kind == FIELD)
+    } else if (e->kind == FIELD)
         binding = resolve_field(e);
     else if (e->kind == INDEX) {
-        Binding *list = resolve_list_receiver(e);
-        if (list->list_type < 0) {
-            MapType *map = map_type(list->list_type);
-            if (map->value != WEAK && map->value != EMBEDDED)
-                return NULL;
-            binding = allocate(sizeof(*binding));
-            binding->type = map->value;
-            binding->class_type = map->referent;
-            binding->list_type = map->value_collection;
-            return binding;
-        }
-        if (list->list_type >= LIST_NATIVE_BUFFER)
+        CollectionMember item = indexed_member(resolve_list_receiver(e));
+        if (item.type != WEAK && item.type != EMBEDDED)
             return NULL;
         binding = allocate(sizeof(*binding));
-        binding->type = weak_list(list->list_type) ? WEAK : EMBEDDED;
-        binding->list_type = nested_list_child(list->list_type);
-        binding->class_type = list->class_type;
+        binding->type = item.type;
+        binding->class_type = item.referent;
+        binding->list_type = item.child;
     }
     return binding;
 }
 
-Binding *object_binding(Expression *e) {
-    Binding *binding = lookup_binding(e);
+Binding *lookup_binding(Expression *e) {
+    return lookup_binding_context(e, NULL);
+}
+
+Binding *object_binding_expected(Expression *e, Class *expected) {
+    Binding *binding = lookup_binding_context(e, expected);
     if (!binding || (!binding->class_type && !binding->list_type))
         fail("expected a managed object reference");
     return binding;
 }
 
-Binding *object_binding_expected(Expression *e, Class *expected) {
-    if (expected && !e->specialization) {
-        if (e->kind == CALL && (!e->left || e->left->kind != VARIABLE ||
-                                !find_local(e->left->token.text)) &&
-            generic_signature(e->token))
-            infer_generic_weak_call(e, expected, 1);
-        else if (e->kind == METHOD) {
-            Function *method = lookup_result_method(e);
-            if (method && method->generic_template)
-                infer_generic_weak_method(e, method, expected, 1);
-        }
-    }
-    return object_binding(e);
+Binding *object_binding(Expression *e) {
+    return object_binding_expected(e, NULL);
+}
+
+Binding *checked_reference_source(Expression *e, Class *expected, int list_type) {
+    Binding *source = object_binding(e);
+    if (source->list_type != list_type)
+        fail("weak reference requires a matching object or embedded-list type");
+    if (list_type ? source->class_type != expected :
+        !reference_assignable(source->class_type, expected))
+        fail("expected weak reference to '%s', got '%s'", expected->name.text,
+             source->class_type->name.text);
+    return source;
 }
 
 Function *resolve_bound_method(Expression *e, Binding **receiver) {
     if (!e || e->kind != FIELD)
         return NULL;
+    if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
+        Class *type = find_class(e->left->token);
+        if (type && !find_static_field(type, e->token.text) && find_method(type, e->token.text)) {
+            if (e->weak_access)
+                fail("static method references require '.'");
+            *receiver = NULL;
+            return resolve_static_method(e, type);
+        }
+    }
     Binding *owner = lookup_binding(e->left);
     if (!owner || !owner->class_type || owner->list_type ||
         find_field(owner->class_type, e->token.text) ||

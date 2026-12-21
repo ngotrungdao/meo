@@ -1,0 +1,3 @@
+T blank<T : value>() { T v_x; return v_x; }
+T echo<T : value>(T v_x) { return v_x; }
+void main() { echo(blank()); }

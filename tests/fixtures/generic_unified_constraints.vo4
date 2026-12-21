@@ -1,0 +1,35 @@
+interface Payload<P : hashable & message> {}
+class TextPayload implements Payload<string?> {}
+interface Reader {
+    int64 read<T : Payload<U?>, U : value>(T w_item, U v_data);
+}
+class Consumer implements Reader {
+    int64 read<X : object, Y : hashable & message>(X w_item, Y v_data) { return 9; }
+}
+class Parent {}
+class Child extends Parent {}
+class Root<X : object> {}
+class Leaf<X : object> extends Root<X> {}
+class Host<X : object> {
+    bool ok<T : Root<X> & Leaf<X>>(T w_item) { return w_item != null; }
+}
+bool live<T : object & Child & Parent & Child>(T w_item) { return w_item != null; }
+T copy<T : value & message & hashable & message>(T v_input) { return v_input; }
+T twice<T : unmanaged & integer & numeric & hashable & integer>(T v_input) {
+    return v_input + v_input;
+}
+void main() {
+    Child s_child = new Child();
+    print(live(s_child));
+    Host<Child> s_host = new Host<Child>();
+    Leaf<Child> s_leaf = new Leaf<Child>();
+    print(s_host.ok(s_leaf));
+    print(twice(4));
+    int64? v_empty = null;
+    print(copy(v_empty) == null);
+    print(copy<string?>("ok") ?? "bad");
+    TextPayload s_data = new TextPayload();
+    Consumer s_consumer = new Consumer();
+    Reader w_reader = s_consumer;
+    print(w_reader?.read<TextPayload, string>(s_data, "abc") ?? -1);
+}

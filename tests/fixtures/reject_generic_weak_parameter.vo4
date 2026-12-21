@@ -1,3 +1,7 @@
 class Note {}
+class Other {}
 T project<T : value>(Note w_note, T v_input) { return v_input; }
-void main() { project<int64>(null, 1); }
+void main() {
+    Other s_other = new Other();
+    project<int64>(s_other, 1);
+}

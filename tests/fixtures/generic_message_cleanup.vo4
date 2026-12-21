@@ -1,0 +1,3 @@
+struct Pair<T : numeric> { T v_x; }
+void check<T : message>() {}
+void main() { Pair<int64> v_pair; check<Pair<int64>>(); }

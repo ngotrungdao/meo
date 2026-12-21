@@ -26,7 +26,7 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
     }
     int write_text = function->builtin_file == BUILTIN_FILE_WRITE_TEXT;
     int save_text = function->builtin_file == BUILTIN_FILE_SAVE_TEXT;
-    CallArgument *arguments = emit_c_bind_call_arguments(call->arguments, function,
+    CallArgument *arguments = bind_call_arguments(call->arguments, function,
                                                   creating || information || create_directory || remove_file || remove_directory || read_text_all ? 1 :
                                                   truncating || rename_path || read_text || write_text || save_text ? 2 : writing || list_directory ? 4 : 3);
     if (call->weak_access)
@@ -91,7 +91,7 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
     Value value;
     if (read_text) {
         emit_c_lowering_cleanup_to(ctx, boundary);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return emit_c_lowering_owned_result(ctx, emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s_text.text", result), TEXT}), NULL);
     } else if (information) {
         StructType *info = struct_for_type(function->type);
@@ -105,6 +105,6 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
                 emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
-    ctx->this_live = 0;
+    current_this_live = 0;
     return value;
 }

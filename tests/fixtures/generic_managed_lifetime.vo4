@@ -1,0 +1,42 @@
+exception Failure { string v_text; }
+alias Reader = int64 Function();
+struct Value<T : value> { T v_item; }
+class Child { string v_text; }
+class Owner<T : value> {
+    static T v_saved;
+    T v_data;
+    Child e_child;
+    constructor(T v_input, bool v_fail) {
+        this.v_data = v_input;
+        this.e_child = new Child();
+        this.e_child?.v_text = `child:${1}`;
+        if (v_fail) { throw Failure(`failed:${2}`); }
+    }
+}
+void main() {
+    Value<Reader> v_copy;
+    {
+        int64 v_input = 7;
+        Reader s_get = () { return v_input; };
+        v_copy = Value<Reader>(s_get);
+        Reader v_current = v_copy.v_item;
+        print(v_current() ?? -1);
+    }
+    Reader v_after = v_copy.v_item;
+    print(v_after() ?? -1);
+    Owner<string>.v_saved = `first:${1}`;
+    Owner<int64>.v_saved = 12;
+    Owner<string>.v_saved = `second:${2}`;
+    print(Owner<string>.v_saved);
+    print(Owner<int64>.v_saved);
+    Value<string> v_data = Value<string>(`kept:${3}`);
+    try {
+        Owner<Value<string>> s_bad = new Owner<Value<string>>(v_data, true);
+    } catch (Failure v_error) {
+        print(v_error.v_text);
+    }
+    Owner<Value<string>> s_ok = new Owner<Value<string>>(v_data, false);
+    s_ok.v_data = Value<string>(`new:${4}`);
+    print(s_ok.v_data.v_item);
+    print(v_data.v_item);
+}

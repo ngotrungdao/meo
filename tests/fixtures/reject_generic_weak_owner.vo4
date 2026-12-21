@@ -1,0 +1,3 @@
+class Note {}
+void inspect<T : value>(Note s_note, T v_value) {}
+void main() { inspect<int64>(null, 1); }

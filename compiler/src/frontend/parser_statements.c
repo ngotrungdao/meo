@@ -193,6 +193,8 @@ static void parse_object_local(Parser *p, Statement *node) {
     if (equal(p->token.text, "Task"))
         fail("Task<T> requires an async initializer");
     node->constructor = parser_object_type(p, &node->list_constructor);
+    if (!node->list_type && !node->list_constructor)
+        node->constructor = contextual_constructor(node->constructor, node->class_name);
     require(p, "(");
     node->value = allocate(sizeof(*node->value));
     node->value->unsafe_context = p->unsafe_depth != 0;

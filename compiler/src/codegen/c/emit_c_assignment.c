@@ -119,7 +119,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n",
                         emit_c_name("vo_v_", binding->name), dst);
                 emit_c_lowering_cleanup_to(ctx, boundary);
-                ctx->this_live = 0;
+                current_this_live = 0;
                 return;
             }
             Binding *from = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
@@ -186,7 +186,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         emit_c_lowering_cleanup_to(ctx, staged);
         if (destination->weak_access) fputs("    }\n", ctx->output);
         emit_c_lowering_cleanup_to(ctx, boundary);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return;
     }
     if (binding->type == EMBEDDED) {
@@ -205,7 +205,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     entry, held ? target : strong_receiver, slot, child);
             if (held)
                 fputs("    }\n    vo_release_owner();\n", ctx->output);
-            ctx->this_live = 0;
+            current_this_live = 0;
             return;
         }
         if (!emit_c_is_null(source) && (source->kind != NEW_OBJECT ||
@@ -259,7 +259,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         emit_c_lowering_cleanup_to(ctx, boundary);
         if (held)
             fputs("    }\n    vo_release_owner();\n", ctx->output);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return;
     }
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);

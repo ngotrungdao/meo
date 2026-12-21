@@ -1,0 +1,4 @@
+class A<X : object> {}
+class B<X : object> {}
+void check<T : A<U> & B<U>, U : object>() {}
+void main() {}

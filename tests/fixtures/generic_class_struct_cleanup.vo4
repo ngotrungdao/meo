@@ -1,0 +1,10 @@
+class Note {}
+struct Pair<T : value> { T v_data; Note w_note; }
+class Holder<T : value, U : object> { T v_data; U w_item; }
+void main() {
+    Holder<Pair<string>, Note> s_holder = new Holder<Pair<string>, Note>();
+    Pair<string> v_data;
+    v_data.v_data = `managed:${1}`;
+    s_holder.v_data = v_data;
+    print(s_holder.v_data.v_data);
+}

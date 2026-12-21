@@ -162,7 +162,7 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
                 catch_frame, catch_frame, catch_boundary, catch_frame, catch_context_name);
         if (exception) {
             const char *slot = emit_c_name("vo_v_", clause->binding.text);
-            bind(clause->binding.text, exception->type);
+            bind_token(&clause->binding, exception->type);
             locals->exception_value = 1;
             const char *type = emit_c_type(exception->type);
             /* Emergency records have no heap payload. A fresh throw of the

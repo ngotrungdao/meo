@@ -1,0 +1,2 @@
+class Holder<T : value> { T e_item; }
+void main() { Holder<string> s_data = new Holder<string>(); }

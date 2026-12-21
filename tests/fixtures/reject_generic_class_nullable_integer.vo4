@@ -1,0 +1,2 @@
+class Holder<I : integer> { I v_item; }
+void main() { Holder<int64?> s_data = new Holder<int64?>(); }

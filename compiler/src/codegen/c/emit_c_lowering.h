@@ -15,13 +15,10 @@ typedef struct EmitCContext {
     struct SuspensionNode *effect_functions;
     int check_restricted_calls;
     CallableWrapper *callable_wrappers;
-    InterfaceImplementation *interface_implementations;
     InterfaceCast *interface_casts;
     struct ExceptionContext *active_exception_context;
     unsigned catch_depth, finally_depth, atomic_depth;
     int static_initializer;
-    /* Ordinary instance calls start live; facts are local to the invocation. */
-    int this_live;
 } EmitCContext;
 
 void emit_c_note_resource_borrow(EmitCContext *ctx);
@@ -40,7 +37,6 @@ int emit_c_lowering_is_struct_this(Expression *expression);
 const char *emit_c_lowering_struct_this_code(EmitCContext *ctx);
 Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected);
 Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type);
-Type emit_c_lowering_probe_value_type(EmitCContext *ctx, Expression *input, Type expected);
 void emit_c_lowering_track_weak(EmitCContext *ctx, const char *slot);
 const char *emit_c_lowering_cleanup_mark(EmitCContext *ctx);
 void emit_c_lowering_cleanup_to(EmitCContext *ctx, const char *name);
@@ -58,8 +54,7 @@ const char *emit_c_lowering_take_text(Value value);
 const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
                                      const char *arguments);
 typedef struct NativeBorrow NativeBorrow;
-Function *emit_c_resource_contract(EmitCContext *ctx, Token release);
-void emit_c_bind_resource(Binding *binding, Function *release);
+Function *emit_c_resource_contract(EmitCContext *ctx, Function *release);
 const char *emit_c_resource_callback(Function *release);
 Function *emit_c_resource_callee(Expression *call);
 void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
@@ -83,7 +78,6 @@ const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *expressi
 void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, const char *object);
 const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expression *expression,
                                                         Binding *binding);
-Binding *emit_c_lowering_reference_source(Expression *e, Class *expected, int list_type);
 const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class *expected, int list_type);
 const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list,
                                                    Expression *argument);

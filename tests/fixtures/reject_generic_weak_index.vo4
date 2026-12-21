@@ -1,0 +1,7 @@
+class Item {}
+class Other {}
+weak T pick<T : object>() { return null; }
+void main() {
+    Map<string, weak Item> s_map = new Map<string, weak Item>();
+    s_map["bad"] = pick<Other>();
+}

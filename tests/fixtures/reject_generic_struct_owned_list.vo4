@@ -1,0 +1,3 @@
+class Note {}
+struct Holder<T : value> { List<embed Note> e_items; }
+void main() { Holder<string> v_data; }

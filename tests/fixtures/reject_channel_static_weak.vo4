@@ -1,0 +1,2 @@
+class Outer { static Channel<int64> w_jobs; }
+void main() {}

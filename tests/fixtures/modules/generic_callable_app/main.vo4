@@ -17,6 +17,9 @@ class Store {
 }
 
 void main() {
+    lib.Transform<string> v_echo = lib.echo;
+    print(lib.apply(v_echo, "inferred"));
+    print(lib.apply(lib.echo<string>, "explicit"));
     {
         string v_prefix = `module ${12}: `;
         lib.Transform<string> s_callback = (string v_text) { return `${v_prefix}${v_text}`; };

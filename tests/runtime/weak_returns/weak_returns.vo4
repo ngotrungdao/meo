@@ -67,6 +67,8 @@ weak Item recover(Item w_first, Item w_second) {
 }
 
 void main() {
+    // The return cleanup increments an already initialized static.
+    Registry.v_finally = 0;
     Item w_expired;
     Reader v_expiredReader;
     {

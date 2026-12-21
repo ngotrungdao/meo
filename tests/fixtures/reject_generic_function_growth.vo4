@@ -1,0 +1,4 @@
+class Item {}
+class Box<T : object> {}
+void grow<T : object>() { grow<Box<T>>(); }
+void main() { grow<Item>(); }

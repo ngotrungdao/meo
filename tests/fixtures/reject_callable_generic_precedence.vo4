@@ -1,0 +1,4 @@
+alias Text = string Function(string);
+int64 choose(int64 v_x) { return v_x; }
+T choose<T : value>(T v_x) { return v_x; }
+void main() { Text v_fn = choose; }

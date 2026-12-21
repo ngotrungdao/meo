@@ -20,12 +20,6 @@
 #include "channel_runtime.h"
 #include <string.h>
 
-/* Inference can call the emitter through the existing compiler-wide API. */
-static EmitCContext emitter;
-Type emit_c_probe_value_type(Expression *input, Type expected) {
-    return emit_c_lowering_probe_value_type(&emitter, input, expected);
-}
-
 static void emit_ios_application_callbacks(FILE *output) {
     static const struct {
         const char *function_name;
@@ -2253,21 +2247,13 @@ static void emit_native_string_arrays(FILE *out, int vectors, int depth) {
 }
 
 void emit_program(FILE *destination, FILE *external_declarations, FILE *external_symbols, FILE *library_header) {
-    EmitCContext *ctx = &emitter;
-    /* Lowering can discover closure classes, callback adapters, and generic
-       specializations; all are needed by the declaration section. */
+    EmitCContext context = {0};
+    EmitCContext *ctx = &context;
+    /* Lowering discovers closure classes and callback adapters
+       needed by the declaration section. */
     FILE *bodies;
     long body_size = 0;
-    ctx->temporary_id = 0;
-    ctx->current_statement = NULL;
-    ctx->effect_functions = NULL;
-    ctx->check_restricted_calls = 0;
-    ctx->callable_wrappers = NULL;
-    ctx->async_files = 0;
-    ctx->tcp = 0;
-    ctx->callbacks = 0;
-    ctx->interface_implementations = NULL;
-    ctx->interface_casts = NULL;
+    current_this_live = 0;
     bodies = open_function_output();
     ctx->output = bodies;
     emit_c_lower_program_functions(ctx);
@@ -2448,7 +2434,6 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     emit_c_struct_collection_copies(ctx->output);
     for (Class *class_type = classes; class_type; class_type = class_type->next)
         emit_c_class(ctx->output, class_type);
-    /* Lowering can discover more implementing specializations after a cast. */
     emit_c_interface_casts(ctx->output, ctx->interface_casts);
     emit_c_static_declarations(ctx);
     if (isolates) {
@@ -2524,11 +2509,11 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     for (Class *class_type = classes; class_type; class_type = class_type->next)
         for (Function *method = class_type->methods; method; method = method->next)
             if (method->virtual_root == method && !method->generic_template)
-                emit_c_virtual_dispatch(ctx->output, ctx->interface_implementations, method);
+                emit_c_virtual_dispatch(ctx->output, method);
     for (Function *function = functions; function; function = function->next)
         if (function->abstract_method && function->generic_origin && function->owner &&
             function->owner->interface_type)
-            emit_c_virtual_dispatch(ctx->output, ctx->interface_implementations, function);
+            emit_c_virtual_dispatch(ctx->output, function);
     /* Virtual dispatch emission has now registered every concrete target. */
     emit_c_check_suspension(ctx);
     emit_c_check_static_cycles();

@@ -162,6 +162,9 @@ def main():
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_owner_returns_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
+    subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_type_capability_tests.py"),
+                    "--compiler", str(compiler), "--cc", str(cc)],
+                   env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)
     subprocess.run([sys.executable, str(ROOT / "tests" / "fixtures" / "native_scratch_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    env=dict(os.environ, VO4_CLANG=str(clang)), check=True, timeout=300)

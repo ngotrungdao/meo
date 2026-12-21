@@ -1,5 +1,6 @@
 #include "emit_c_statements.h"
 #include "emit_c_values.h"
+#include "sema/flow.h"
 
 #include <string.h>
 
@@ -36,10 +37,6 @@ typedef struct {
     unsigned count;
     Use *uses;
 } Flow;
-enum { NORMAL, BREAKING, CONTINUING, RETURNING, THROWING, EXIT_COUNT };
-typedef struct { State path[EXIT_COUNT]; } Exits;
-typedef struct { State yes, no; } Test;
-
 static void add_place(Flow *f, Statement *s, const char *field) {
     Place *p = allocate(sizeof(*p));
     *p = (Place){s ? s->token.text : "this", field, s, f->count++, f->places};
@@ -109,21 +106,15 @@ static void forget_result(Flow *f, State s, Expression *e) {
         if (equal(r->result->token.text, e->token.text)) s[r->index] = INVALIDATED;
 }
 
-static State copy(Flow *f, State s) {
-    return s ? memcpy(allocate(f->count), s, f->count) : NULL;
-}
-
-static int join(Flow *f, State *to, State from) {
-    if (!from) return 0;
-    if (!*to) {
-        *to = copy(f, from);
-        return 1;
-    }
+/* Resource facts are sets of possible states, including moved handles. */
+static int merge_resources(void *dest, const void *source, size_t width) {
+    State to = dest;
+    const unsigned char *from = source;
     int changed = 0;
-    for (unsigned i = 0; i < f->count; ++i) {
-        unsigned old = (*to)[i];
-        (*to)[i] |= from[i];
-        changed |= old != (*to)[i];
+    for (size_t i = 0; i < width; ++i) {
+        unsigned old = to[i];
+        to[i] |= from[i];
+        changed |= old != to[i];
     }
     return changed;
 }
@@ -151,9 +142,7 @@ static void set(Flow *f, State s, Expression *e, unsigned state) {
         if (r->place == p) s[r->index] = INVALIDATED;
 }
 
-static State expression(Flow *, State, Expression *, State *);
-static Test condition(Flow *, State, Expression *, State *);
-static void block(Flow *, State, Statement *, Exits *);
+static FlowPath expression(FlowAnalysis *, FlowPath, Expression *, FlowPath *);
 
 /* Match a direct native result test against the declared raw predicate.
    Unmatched comparisons and discarded results retain both outcomes. */
@@ -180,25 +169,26 @@ static int matches(Binding *b, Expression *literal) {
     return 0;
 }
 
-static Test call(Flow *f, State s, Expression *e, Expression *literal, State *errors) {
+static FlowTest call(FlowAnalysis *a, State s, Expression *e, Expression *literal, FlowPath *errors) {
+    Flow *f = a->context;
     /* All argument expressions run before native borrow/transfer checks. */
-    for (Expression *a = e->arguments; a; a = a->next)
-        if (!a->resource_parameter || a->kind != TRANSFER)
-            s = expression(f, s, a, errors);
-    for (Expression *a = e->arguments; a; a = a->next)
-        if (a->resource_parameter && a->resource_parameter->native_pointer == 2)
-            forget_result(f, s, a);
-    join(f, errors, s);
+    for (Expression *arg = e->arguments; arg; arg = arg->next)
+        if (!arg->resource_parameter || arg->kind != TRANSFER)
+            s = expression(a, s, arg, errors);
+    for (Expression *arg = e->arguments; arg; arg = arg->next)
+        if (arg->resource_parameter && arg->resource_parameter->native_pointer == 2)
+            forget_result(f, s, arg);
+    flow_join(a, errors, s);
     /* Check each input against the same pre-call snapshot. Runtime alias
        checks precede any mutation even for two spellings of one field. */
-    for (Expression *a = e->arguments; a; a = a->next)
-        if (a->resource_parameter)
-            check(f, s, a->kind == TRANSFER ? a->left : a, a->resource_parameter->native_owned_out);
-    Test out = {s, copy(f, s)};
-    for (Expression *a = e->arguments; a; a = a->next) {
-        Binding *b = a->resource_parameter;
+    for (Expression *arg = e->arguments; arg; arg = arg->next)
+        if (arg->resource_parameter)
+            check(f, s, arg->kind == TRANSFER ? arg->left : arg, arg->resource_parameter->native_owned_out);
+    FlowTest out = {s, flow_copy(a, s)};
+    for (Expression *arg = e->arguments; arg; arg = arg->next) {
+        Binding *b = arg->resource_parameter;
         if (!b) continue;
-        Expression *owner = a->kind == TRANSFER ? a->left : a;
+        Expression *owner = arg->kind == TRANSFER ? arg->left : arg;
         unsigned yes = OPEN, no = OPEN;
         int match = matches(b, literal);
         if (b->native_owned_out) {
@@ -218,8 +208,9 @@ static Test call(Flow *f, State s, Expression *e, Expression *literal, State *er
     return out;
 }
 
-static Test saved_result(Flow *f, State s, Expression *e, Expression *literal) {
-    Test t = {s, copy(f, s)};
+static FlowTest saved_result(FlowAnalysis *a, State s, Expression *e, Expression *literal) {
+    Flow *f = a->context;
+    FlowTest t = {s, flow_copy(a, s)};
     for (Relation *r = f->relations; r; r = r->next) {
         if (s[r->index] != CURRENT || !equal(r->result->token.text, e->token.text)) continue;
         int match = r->parameter ? matches(r->parameter, literal) : 1;
@@ -228,35 +219,37 @@ static Test saved_result(Flow *f, State s, Expression *e, Expression *literal) {
         if (r->parameter && r->parameter->native_owned_out) { yes = UNKNOWN; no = CLOSED; }
         else if (r->parameter) { yes = MOVED; no = OPEN; }
         unsigned i = r->place->index;
-        if (t.yes && !(t.yes[i] &= match > 0 ? yes : no)) t.yes = NULL;
-        if (t.no && !(t.no[i] &= match > 0 ? no : yes)) t.no = NULL;
+        if (t.yes && !(((State)t.yes)[i] &= match > 0 ? yes : no)) t.yes = NULL;
+        if (t.no && !(((State)t.no)[i] &= match > 0 ? no : yes)) t.no = NULL;
     }
     return t;
 }
 
-static Test condition(Flow *f, State s, Expression *e, State *errors) {
-    if (!s) return (Test){0};
+static FlowTest condition(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
+    Flow *f = a->context;
+    State s = path;
+    if (!s) return (FlowTest){0};
     const char *op = e->token.text;
-    if (e->kind == LITERAL && equal(op, "true")) return (Test){s, NULL};
-    if (e->kind == LITERAL && equal(op, "false")) return (Test){NULL, s};
+    if (e->kind == LITERAL && equal(op, "true")) return (FlowTest){s, NULL};
+    if (e->kind == LITERAL && equal(op, "false")) return (FlowTest){NULL, s};
     if (e->kind == METHOD && equal(op, "isOpen")) {
         Place *p = place(f, e->left);
         if (p) {
             unsigned state = s[p->index];
-            Test t = {state & OPEN ? copy(f, s) : NULL, state & (CLOSED | MOVED) ? s : NULL};
-            if (t.yes) t.yes[p->index] = OPEN;
-            if (t.no) t.no[p->index] &= ~OPEN;
+            FlowTest t = {state & OPEN ? flow_copy(a, s) : NULL, state & (CLOSED | MOVED) ? s : NULL};
+            if (t.yes) ((State)t.yes)[p->index] = OPEN;
+            if (t.no) ((State)t.no)[p->index] &= ~OPEN;
             return t;
         }
     }
-    if (e->kind == CALL) return call(f, s, e, NULL, errors);
-    if (e->kind == VARIABLE) return saved_result(f, s, e, NULL);
+    if (e->kind == CALL) return call(a, s, e, NULL, errors);
+    if (e->kind == VARIABLE) return saved_result(a, s, e, NULL);
     if (e->kind == BINARY && (equal(op, "&&") || equal(op, "||"))) {
-        Test left = condition(f, s, e->left, errors);
+        FlowTest left = condition(a, s, e->left, errors);
         int both = equal(op, "&&");
-        Test right = condition(f, both ? left.yes : left.no, e->right, errors);
-        if (both) join(f, &right.no, left.no);
-        else join(f, &right.yes, left.yes);
+        FlowTest right = condition(a, both ? left.yes : left.no, e->right, errors);
+        if (both) flow_join(a, &right.no, left.no);
+        else flow_join(a, &right.yes, left.yes);
         return right;
     }
     if (e->kind == BINARY && (equal(op, "==") || equal(op, "!="))) {
@@ -266,219 +259,102 @@ static Test condition(Flow *f, State s, Expression *e, State *errors) {
             v = e->left;
         }
         int invert = equal(op, "!=");
-        Test t;
+        FlowTest t;
         if (v->kind == LITERAL && (equal(v->token.text, "true") || equal(v->token.text, "false"))) {
-            t = condition(f, s, x, errors);
+            t = condition(a, s, x, errors);
             invert ^= equal(v->token.text, "false");
         } else if ((x->kind == CALL || x->kind == VARIABLE) && (v->kind == LITERAL ||
                    (v->kind == NEGATE && v->left->kind == LITERAL))) {
-            t = x->kind == CALL ? call(f, s, x, v, errors) : saved_result(f, s, x, v);
+            t = x->kind == CALL ? call(a, s, x, v, errors) : saved_result(a, s, x, v);
         } else goto unknown;
-        return invert ? (Test){t.no, t.yes} : t;
+        return invert ? (FlowTest){t.no, t.yes} : t;
     }
 unknown:
-    s = expression(f, s, e, errors);
-    return (Test){s, copy(f, s)};
+    s = expression(a, s, e, errors);
+    return (FlowTest){s, flow_copy(a, s)};
 }
 
-/* Boolean switch arms can refine the same predicates as if statements.
-   Keep an unmatched edge for switches without a default. */
-static State switch_paths(Flow *f, State s, Expression *subject, SwitchArm *arms,
-                          State *errors, Exits *out) {
-    int yes = 0, no = 0, fallback = 0;
-    for (SwitchArm *a = arms; a; a = a->next) {
-        if (a->pattern->kind == SWITCH_DEFAULT) fallback = 1;
-        Expression *k = a->pattern->constant;
-        if (k && k->kind == LITERAL) {
-            yes |= equal(k->token.text, "true");
-            no |= equal(k->token.text, "false");
-        }
-    }
-    Test t = {0};
-    if (yes || no) t = condition(f, s, subject, errors);
-    else s = expression(f, s, subject, errors);
-    State unmatched = yes ? (no ? NULL : t.no) : no ? t.yes : s;
-    Exits paths = {0};
-    for (SwitchArm *a = arms; a; a = a->next) {
-        State entry = unmatched;
-        if ((yes || no) && a->pattern->constant)
-            entry = equal(a->pattern->constant->token.text, "true") ? t.yes : t.no;
-        if (out) block(f, copy(f, entry), a->body, &paths);
-        else join(f, &paths.path[NORMAL], expression(f, copy(f, entry), a->result, errors));
-    }
-    if (out) {
-        if (!fallback) join(f, &paths.path[NORMAL], unmatched);
-        join(f, &paths.path[NORMAL], paths.path[BREAKING]);
-        for (int i = CONTINUING; i < EXIT_COUNT; ++i) join(f, &out->path[i], paths.path[i]);
-    }
-    return paths.path[NORMAL];
-}
-
-static State expression(Flow *f, State s, Expression *e, State *errors) {
+static FlowPath expression(FlowAnalysis *a, FlowPath s, Expression *e, FlowPath *errors) {
+    Flow *f = a->context;
     if (!s || !e || e->kind == LAMBDA) return s;
     if (e->kind == CALL || (e->kind == BINARY &&
         (equal(e->token.text, "&&") || equal(e->token.text, "||")))) {
-        Test t = condition(f, s, e, errors);
-        join(f, &t.yes, t.no);
+        FlowTest t = condition(a, s, e, errors);
+        flow_join(a, &t.yes, t.no);
         return t.yes;
     }
     if (e->kind == SWITCH_EXPRESSION)
-        return switch_paths(f, s, e->left, e->switch_arms, errors, NULL);
-    s = expression(f, s, e->left, errors);
+        return flow_switch(a, s, e->left, e->switch_arms, errors, NULL);
+    s = expression(a, s, e->left, errors);
     if (e->kind == TRANSFER) {
         check(f, s, e->left, 0);
         set(f, s, e->left, MOVED);
         return s;
     }
     if (e->kind == BINARY && equal(e->token.text, "??")) {
-        join(f, &s, expression(f, copy(f, s), e->right, errors));
+        flow_join(a, &s, expression(a, flow_copy(a, s), e->right, errors));
         return s;
     }
-    s = expression(f, s, e->right, errors);
-    for (Expression *a = e->arguments; a; a = a->next)
-        s = expression(f, s, a, errors);
+    s = expression(a, s, e->right, errors);
+    for (Expression *arg = e->arguments; arg; arg = arg->next)
+        s = expression(a, s, arg, errors);
     if (e->kind == METHOD && place(f, e->left)) {
         if (equal(e->token.text, "close")) set(f, s, e->left, CLOSED);
         else if (equal(e->token.text, "copyUtf8Z")) {
             /* A closed copy raises a catchable NativeStringError. */
-            join(f, errors, s);
+            flow_join(a, errors, s);
             set(f, s, e->left, OPEN);
         }
     } else if (e->kind == METHOD || e->kind == AWAIT || e->kind == INDEX ||
                e->kind == BINARY || e->kind == CAST) {
-        join(f, errors, s);
+        flow_join(a, errors, s);
     }
     return s;
 }
 
-static State loop(Flow *f, State s, Statement *stmt, Exits *out) {
-    State head = s;
-    if (stmt->kind == FOR_IN)
-        head = expression(f, head, stmt->value, &out->path[THROWING]);
-    State after = NULL;
-    int changed;
-    do {
-        Test t = stmt->kind == WHILE ?
-            condition(f, copy(f, head), stmt->value, &out->path[THROWING]) :
-            (Test){copy(f, head), head};
-        join(f, &after, t.no);
-        Exits body = {0};
-        block(f, t.yes, stmt->body, &body);
-        join(f, &after, body.path[BREAKING]);
-        join(f, &out->path[RETURNING], body.path[RETURNING]);
-        join(f, &out->path[THROWING], body.path[THROWING]);
-        changed = join(f, &head, body.path[CONTINUING]);
-        changed |= join(f, &head, body.path[NORMAL]);
-    } while (changed);
-    return after;
-}
-
-static State protected_block(Flow *f, State s, Statement *stmt, Exits *out) {
-    Exits paths = {0};
-    block(f, s, stmt->body, &paths);
-    State exceptions = paths.path[THROWING];
-    paths.path[THROWING] = NULL;
-    int catches_all = 0;
-    for (CatchClause *c = stmt->catches; c; c = c->next) {
-        block(f, copy(f, exceptions), c->body, &paths);
-        catches_all |= c->catch_all;
+static FlowPath resource_statement(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowPath *errors) {
+    Flow *f = a->context;
+    Expression *e = stmt->value;
+    switch (stmt->kind) {
+    case OWN: {
+        /* Allocation of a replacement wrapper precedes a move. */
+        flow_join(a, errors, s);
+        s = expression(a, s, e, errors);
+        Expression *arg = e ? e->arguments : NULL;
+        if (stmt->list_type == LIST_NATIVE_VIEW) check(f, s, arg, 0);
+        for (Place *p = f->places; p && s; p = p->next) {
+            if (p->declaration != stmt) continue;
+            if (p->field) ((State)s)[p->index] = stmt->local_class ? CLOSED : UNKNOWN;
+            else ((State)s)[p->index] = arg && emit_c_is_null(arg) ? CLOSED :
+                               arg && arg->kind == TRANSFER && !arg->left->weak_access ? OPEN : UNKNOWN;
+        }
+        break;
     }
-    if (!catches_all) join(f, &paths.path[THROWING], exceptions);
-    /* Finalizers run on every exit. Do not feed a return or a rethrow
-       into the state after the try, even when cleanup completes normally. */
-    State normal = NULL;
-    for (int i = 0; i < EXIT_COUNT; ++i) {
-        State edge = paths.path[i];
-        if (!edge) continue;
-        if (stmt->finally_body) {
-            Exits cleanup = {0};
-            block(f, edge, stmt->finally_body, &cleanup);
-            join(f, &out->path[THROWING], cleanup.path[THROWING]);
-            edge = cleanup.path[NORMAL];
-        }
-        if (i == NORMAL) normal = edge;
-        else join(f, &out->path[i], edge);
+    case DECLARE:
+        s = expression(a, s, e, errors);
+        for (Relation *r = f->relations; s && r; r = r->next)
+            if (r->result == stmt) ((State)s)[r->index] = CURRENT;
+        break;
+    case ASSIGN: {
+        State skipped = (stmt->destination->weak_access ||
+            (e && e->kind == TRANSFER && e->left->kind == METHOD && e->left->weak_access))
+            ? flow_copy(a, s) : NULL;
+        forget_result(f, s, stmt->destination);
+        s = expression(a, s, stmt->destination, errors);
+        /* Receiver evaluation and result staging can fail before commit. */
+        if (stmt->destination->kind == FIELD ||
+            (e && e->kind == TRANSFER && e->left->kind != VARIABLE))
+            flow_join(a, errors, s);
+        s = expression(a, s, e, errors);
+        set(f, s, stmt->destination, OPEN);
+        flow_join(a, &s, skipped);
+        break;
     }
-    return normal;
-}
-
-static void block(Flow *f, State s, Statement *stmt, Exits *out) {
-    State *errors = &out->path[THROWING];
-    for (; s && stmt; stmt = stmt->next) {
-        Expression *e = stmt->value;
-        switch (stmt->kind) {
-        case IF: {
-            Test t = condition(f, s, e, errors);
-            Exits arms = {0};
-            block(f, t.yes, stmt->body, &arms);
-            block(f, t.no, stmt->alternative, &arms);
-            for (int i = 1; i < EXIT_COUNT; ++i) join(f, &out->path[i], arms.path[i]);
-            s = arms.path[NORMAL];
-            break;
-        }
-        case SWITCH:
-            s = switch_paths(f, s, e, stmt->switch_arms, errors, out);
-            break;
-        case WHILE: case FOR_IN:
-            s = loop(f, s, stmt, out);
-            break;
-        case BLOCK: {
-            Exits nested = {0};
-            block(f, s, stmt->body, &nested);
-            for (int i = 1; i < EXIT_COUNT; ++i) join(f, &out->path[i], nested.path[i]);
-            s = nested.path[NORMAL];
-            break;
-        }
-        case TRY:
-            s = protected_block(f, s, stmt, out);
-            break;
-        case BREAK: case CONTINUE:
-            join(f, &out->path[stmt->kind == BREAK ? BREAKING : CONTINUING], s);
-            return;
-        case THROW: case RETHROW: case RETURN:
-            s = expression(f, s, e, errors);
-            join(f, &out->path[stmt->kind == RETURN ? RETURNING : THROWING], s);
-            return;
-        case OWN: {
-            /* Allocation of a replacement wrapper precedes a move. */
-            join(f, errors, s);
-            s = expression(f, s, e, errors);
-            Expression *arg = e ? e->arguments : NULL;
-            if (stmt->list_type == LIST_NATIVE_VIEW) check(f, s, arg, 0);
-            for (Place *p = f->places; p && s; p = p->next) {
-                if (p->declaration != stmt) continue;
-                if (p->field) s[p->index] = stmt->local_class ? CLOSED : UNKNOWN;
-                else s[p->index] = arg && emit_c_is_null(arg) ? CLOSED :
-                                   arg && arg->kind == TRANSFER && !arg->left->weak_access ? OPEN : UNKNOWN;
-            }
-            break;
-        }
-        case DECLARE:
-            s = expression(f, s, e, errors);
-            for (Relation *r = f->relations; s && r; r = r->next)
-                if (r->result == stmt) s[r->index] = CURRENT;
-            break;
-        case ASSIGN: {
-            State skipped = (stmt->destination->weak_access ||
-                (e && e->kind == TRANSFER && e->left->kind == METHOD && e->left->weak_access))
-                ? copy(f, s) : NULL;
-            forget_result(f, s, stmt->destination);
-            s = expression(f, s, stmt->destination, errors);
-            /* Receiver evaluation and result staging can fail before commit. */
-            if (stmt->destination->kind == FIELD ||
-                (e && e->kind == TRANSFER && e->left->kind != VARIABLE))
-                join(f, errors, s);
-            s = expression(f, s, e, errors);
-            set(f, s, stmt->destination, OPEN);
-            join(f, &s, skipped);
-            break;
-        }
-        default:
-            s = expression(f, s, e, errors);
-            break;
-        }
+    default:
+        s = expression(a, s, e, errors);
+        break;
     }
-    join(f, &out->path[NORMAL], s);
+    return s;
 }
 
 void emit_c_check_resource_flow(Function *function, Statement *body) {
@@ -497,8 +373,12 @@ void emit_c_check_resource_flow(Function *function, Statement *body) {
     for (Relation *r = f.relations; r; r = r->next) entry[r->index] = INVALIDATED;
     for (Place *p = f.places; p; p = p->next)
         if (!p->declaration && p->field && !function->owner->base) entry[p->index] = CLOSED;
-    Exits out = {0};
-    block(&f, entry, body, &out);
+    FlowAnalysis analysis = {
+        .context = &f, .width = f.count, .merge = merge_resources,
+        .condition = condition, .expression = expression, .statement = resource_statement
+    };
+    FlowExits out = {0};
+    flow_block(&analysis, entry, body, &out);
     Use *bad = NULL;
     for (Use *u = f.uses; u; u = u->next) {
         if (u->output ? u->states != OPEN : (u->states & OPEN) != 0) continue;

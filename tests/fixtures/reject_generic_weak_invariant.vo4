@@ -1,0 +1,8 @@
+class Note {}
+class Child extends Note {}
+class Box<T : object> {}
+void inspect<T : object>(Box<T> w_box) {}
+void main() {
+    Box<Child> s_child = new Box<Child>();
+    inspect<Note>(s_child);
+}

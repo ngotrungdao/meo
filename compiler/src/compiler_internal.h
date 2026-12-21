@@ -147,7 +147,6 @@ struct TypeArgument {
 };
 struct Class;
 int generic_type_parts(Type type, struct Class *class_type, Token *name, TypeArgument **arguments);
-int generic_callable_export(Token name);
 struct TypePattern {
     Token name;
     unsigned parameter;
@@ -236,7 +235,6 @@ typedef struct Expression {
     SwitchArm *switch_arms;
     TypeArgument *type_arguments;
     struct Function *specialization;
-    struct Expression *next_generic_call;
     struct Function *lambda;
     int weak_access;
     int cast_nullable;
@@ -250,12 +248,16 @@ typedef struct Expression {
     struct Binding *resource_argument; /* Reuse staged field through native copyback. */
     struct Binding *resource_parameter; /* Resolved resource or native argument contract. */
 } Expression;
+/* Opaque identity within one compilation. Points into the concrete AST,
+   never at a name string or a pass-local lookup result. */
+typedef const void *BindingId;
+
 typedef struct Binding {
+    BindingId id;
     const char *name;
     Type type;
     struct Binding *next, *next_declared;
     struct Class *class_type;
-    struct Class *smart_class;
     struct Class *declaring_class;
     Token class_name;
     StructType *callable_signature;
@@ -313,7 +315,8 @@ static inline int resource_borrowed(const Binding *b) {
     return b && (b->resource_mode == RESOURCE_READ || b->resource_mode == RESOURCE_MUT);
 }
 struct StructType {
-    Type endpoint_message;
+    struct Specialization *generic_instance;
+    TypeArgument *endpoint_message;
     int sender;
     Token name;
     Token external_use;
@@ -335,7 +338,8 @@ struct StructType {
     Token callable_result_class_name;
     struct Class *callable_result_class;
     CallableParameter *callable_parameters;
-    Token unmanaged_use, hashable_use;
+    Token generic_value_use, message_use, unmanaged_use, hashable_use;
+    int contains_native_pointer;
     int exported;
     Module *module;
     Binding *fields;
@@ -369,7 +373,7 @@ typedef struct Class {
     Type task_result;
     Type channel_message;
     int isolate;
-    int generic_instance;
+    struct Specialization *generic_instance;
     int exported;
     InterfaceLink *interfaces;
     Binding *fields;
@@ -418,6 +422,8 @@ typedef struct Function {
     Class *result_class;
     /* Explicit internal NativeResource return contract, naming its release. */
     Token native_result_release;
+    struct Function *result_release;
+    int borrows_resource;
     Binding *parameters;
     Statement *body;
     Class *owner;
@@ -450,14 +456,31 @@ typedef struct Function {
     int external_erased_result;
     int native_release_thunk;
     int external_called;
-    unsigned specialization_id;
-    TypeArgument *generic_arguments;
+    struct Specialization *generic_instance;
     struct Function *generic_origin;
+    struct InterfaceImplementation *implementations;
     struct Function *virtual_root;
     struct SuspensionNode *suspension;
     struct InitNode *init_node;
     struct Function *next;
 } Function;
+
+/* Each cache has one result kind. The key is the declaration and
+   its ordered type arguments, independent of the inference path. */
+typedef struct Specialization {
+    Token name;
+    TypeArgument *arguments;
+    union {
+        Function *function;
+        Class *class_type;
+        StructType *structure;
+    } result;
+    unsigned id;
+    struct Specialization *parent, *next;
+} Specialization;
+
+Specialization *set_specialization_context(Specialization *entry);
+
 /* Sema validates the complete registration signature for this marker. */
 static inline int callback_start(Function *function) {
     return function->external && function->parameters && function->parameters->type == C_CALLBACK_INT64;
@@ -474,6 +497,7 @@ enum { BUILTIN_PROCESS_NONE, BUILTIN_PROCESS_ARGUMENT_COUNT, BUILTIN_PROCESS_ARG
 typedef struct GenericSignature {
     Function function;
     unsigned type_count, result_parameter;
+    int numeric_result_parameter;
     TypePattern *result_pattern;
 } GenericSignature;
 typedef enum {
@@ -496,6 +520,7 @@ extern StructType *structs;
 extern StructType *struct_layouts;
 extern Binding *locals;
 extern Class *current_class;
+extern int current_this_live;
 extern StructType *current_struct;
 extern Module *entry_module;
 
@@ -512,6 +537,9 @@ int is_builtin_native_module(Module *module);
 Module *imported_module(SourceUnit *unit, const char *name);
 Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);
+static inline int same_declaration_name(Token a, Token b) {
+    return token_module(a) == token_module(b) && equal(a.text, b.text);
+}
 void require_visible(Token use, int exported);
 
 int valid_utf8(const unsigned char *s);
@@ -523,14 +551,35 @@ Type type_of(const char *text);
 const char *type_name(Type type);
 StructType *find_struct(Token name);
 StructType *struct_for_type(Type type);
+void validate_message_argument(Type type, Token use);
+void validate_generic_layout(StructType *structure);
+void validate_generic_value_storage(StructType *structure, Token use);
 StructType *intern_struct(Token name);
 EnumMember *find_enum_member(StructType *enumeration, const char *name);
 Type nullable_type(Type type);
 Type base_value_type(Type type);
 int has_nullable_storage(Type type);
 Binding *find_local(const char *name);
-void bind(const char *name, Type type);
+void bind_token(const Token *declaration, Type type);
+void bind_receiver(Function *function, Type type);
+/* A snapshot is a cheap value. Empty means no facts, not a dead path. */
+typedef struct FlowState {
+    const struct FlowEntry *head;
+} FlowState;
+
+typedef struct FlowBranch {
+    FlowState entry, then_exit;
+} FlowBranch;
+
+Class *flow_narrowing(BindingId id);
+void flow_assignment(Expression *destination);
+void invalidate_assigned_smart_types(Statement *statement);
+FlowBranch flow_begin_if(Expression *condition);
+void flow_begin_else(FlowBranch *branch);
+void flow_end_if(FlowBranch branch);
 void reset_bindings(void);
+void bind_switch_pattern(SwitchPattern *pattern);
+Type switch_arm_type(SwitchArm *arm, int exact);
 int comparison(const char *operator);
 Function *find_function(Token name);
 Function *find_function_with_arity(Token name, unsigned count);
@@ -548,31 +597,65 @@ Binding *resolve_field(Expression *e);
 Class *require_class(Token name);
 Class *reference_class(Token name, int list_type);
 int is_subclass(Class *actual, Class *expected);
+int reference_assignable(Class *actual, Class *expected);
 int implements_interface(Class *actual, Class *interface_type);
 void validate_generic_constraints(void);
 void require_concrete(Class *class_type);
 Binding *object_binding(Expression *e);
-Binding *object_binding_expected(Expression *e, Class *expected);
+Binding *checked_reference_source(Expression *e, Class *expected, int list_type);
 Binding *resolve_list_receiver(Expression *e);
 Type common_list_method(const char *name);
 Type hint(Expression *e);
 Type integer_conversion_target(const char *name);
 const StringOperation *string_operation(Token method);
 int has_fractional_literal(Expression *e);
+typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
+
+Function *resolve_resource_release(Token name, ResourceContractKind kind, Function *factory);
+Function *resolve_resource_factory(Statement *s, Function **opener_out);
+void bind_resource_contract(Binding *binding, Function *release);
+void bind_parameter(Binding *parameter);
+void resolve_parameter(Function *function, Binding *parameter);
+void validate_return_ownership(Expression *value);
 void validate_functions(int require_main);
 void reset_generics(void);
 void specialize_functions(void);
+void discover_specializations(void);
+void seal_specializations(void);
+int generic_method_named(const char *name);
+Function *interface_implementation(Function *root, Class *class_type);
+Function *resolved_specialization(Expression *call, Function *method);
 Function *specialize_call(Expression *call, TypeArgument *arguments);
 Function *specialize_method_call(Expression *call, Function *method, TypeArgument *arguments);
 GenericSignature *generic_signature(Token name);
 GenericSignature *generic_method_signature(Function *method);
+int same_pattern_name(Token left, Token right);
+int match_pattern_arguments(TypeArgument *arguments, TypePattern *patterns, TypeArgument *slots);
 int generic_method_signature_matches(Function *left, Function *right);
 GenericConstraintRelation generic_method_constraints_relation(Function *required, Function *implementation);
-int has_generic_functions(void);
-Function *infer_generic_call(Expression *call, Type expected, int required);
-Function *infer_generic_method(Expression *call, Function *method, Type expected, int required);
-Function *infer_generic_weak_call(Expression *call, Class *expected, int required);
-Function *infer_generic_weak_method(Expression *call, Function *method, Class *expected, int required);
+GenericSignature *generic_struct_signature(Token name);
+Token inferred_type_use(Token name, TypeArgument *arguments);
+typedef struct {
+    Expression *input;
+    Binding *parameter;
+    unsigned index;
+} CallArgument;
+
+Binding *resource_argument_binding(CallArgument *bound, unsigned order);
+
+CallArgument *bind_call_arguments(Expression *argument, Function *function, unsigned count);
+static inline int is_null_literal(Expression *e) {
+    return e->kind == LITERAL && equal(e->token.text, "null");
+}
+
+void require_value_binding(Binding *binding);
+Type expression_value_type(Expression *e);
+Function *resolve_callable_reference(Expression *expression, StructType *callable, Binding **receiver);
+void analyze_closure(Function *lambda, StructType *callable);
+StructType *analyze_task_closure(Function *body, Type result);
+int task_result_supported(StructType *structure, int isolate);
+int isolate_value(Type type);
+GenericSignature *callable_pattern(TypePattern *pattern);
 void validate_specialization_types(void);
 FILE *open_function_output(void);
 int generic_function_export(Token name);

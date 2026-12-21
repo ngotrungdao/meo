@@ -1,0 +1,78 @@
+class Note { string v_name; }
+struct Cell<T : value> {
+    T v_item;
+    constructor(T v_item) { this.v_item = v_item; }
+    T read() { return this.v_item; }
+    void replace(T v_next) { this.v_item = v_next; }
+}
+struct Envelope<T : message> { Cell<T>? v_cell; }
+struct Snapshot<T : value> {
+    Note w_note;
+    List<T> e_items;
+    constructor(Note w_note, T v_item) {
+        this.w_note = w_note;
+        this.e_items = new List<T>();
+        this.e_items?.add(v_item);
+    }
+}
+class Store<T : value, U : object> {
+    T v_item;
+    U w_view;
+    U e_child;
+    static T v_saved;
+    constructor(T v_item, U w_view) {
+        this.v_item = v_item;
+        this.w_view = w_view;
+        this.e_child = new U();
+    }
+    static T echo(T v_input) { return v_input; }
+}
+class Counter<N : numeric, I : integer, K : hashable> {
+    N v_n;
+    I v_i;
+    K v_key;
+}
+struct Key<T : hashable> { T v_key; }
+struct Plain<T : numeric> { T v_n; }
+T keep<T : unmanaged>(T v_input) { return v_input; }
+void main() {
+    Snapshot<string> v_copy;
+    Note w_child;
+    {
+        Note s_note = new Note();
+        s_note.v_name = "alive";
+        Snapshot<string> v_source = Snapshot<string>(s_note, `item:${1}`);
+        v_copy = v_source;
+        v_source.e_items?.add("other");
+        print(v_copy.e_items?.count() ?? -1);
+        print(v_copy.w_note?.v_name ?? "");
+        Cell<string> v_text = Cell<string>(`text:${2}`);
+        Store<Cell<string>, Note> s_box = new Store<Cell<string>, Note>(v_text, s_note);
+        w_child = s_box.e_child;
+        print(s_box.w_view?.v_name ?? "");
+        Store<Cell<string>, Note>.v_saved = Store<Cell<string>, Note>.echo(v_text);
+        v_text.replace("changed");
+        print(s_box.v_item.v_item);
+        print(Store<Cell<string>, Note>.v_saved.v_item);
+        Envelope<string> v_wrap;
+        v_wrap.v_cell = v_text;
+        Envelope<string> v_next = v_wrap;
+        v_wrap.v_cell = null;
+        Cell<string> v_unwrapped = v_next.v_cell ?? Cell<string>("bad");
+        print(v_unwrapped.read());
+    }
+    print(w_child == null);
+    print(v_copy.w_note == null);
+    List<string> w_old = v_copy.e_items;
+    v_copy = v_copy;
+    print(w_old == null);
+    print(v_copy.e_items?.join(",") ?? "");
+    Cell<string?> v_optional = Cell<string?>(null);
+    print(v_optional.read() == null);
+    Counter<float64, int64, string> s_count = new Counter<float64, int64, string>();
+    s_count.v_key = `key:${3}`;
+    Key<string> v_key = Key<string>(s_count.v_key);
+    print(v_key.v_key);
+    Plain<int64> v_plain = keep(Plain<int64>(8));
+    print(v_plain.v_n);
+}

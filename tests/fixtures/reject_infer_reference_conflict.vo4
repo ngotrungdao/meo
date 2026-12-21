@@ -1,0 +1,3 @@
+alias Convert = bool Function(int64);
+class Ops { static T keep<T : value>(T v_input) { return v_input; } }
+void main() { Convert v_fn = Ops.keep; }

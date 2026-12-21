@@ -1,0 +1,2 @@
+void test<T : message>(Sender<T> v_tx, Receiver<T> v_rx) {}
+void main() { Sender<string> v_tx; Receiver<int64> v_rx; test(v_tx, v_rx); }

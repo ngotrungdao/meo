@@ -11,6 +11,8 @@ weak Item fail(Item w_item) {
     }
 }
 void main() {
+    // Reach the intended arithmetic failure without lazy initialization in finally.
+    Registry.v_message = "";
     Item s_item = new Item(`item ${7}`);
     Registry.w_saved = s_item;
     Item w_result = fail(s_item);

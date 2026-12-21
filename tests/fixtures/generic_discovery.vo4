@@ -1,0 +1,15 @@
+interface Mapper { T map<T : value>(T v_input); }
+class Worker implements Mapper {
+    T map<T : value>(T v_input) { return relay(v_input); }
+}
+T relay<T : value>(T v_input) { return v_input; }
+int64 via(Mapper w_mapper) { return w_mapper?.map(7) ?? 0; }
+
+T zero<T : numeric>() { T v_value; return v_value; }
+void main() {
+    Worker s_worker = new Worker();
+    print(via(s_worker));
+    List<int64> s_items = new List<int64>();
+    s_items.add(zero());
+    print(s_items[0]);
+}

@@ -1,0 +1,4 @@
+alias Source<T : value> = T Function();
+class Box {}
+int64 test<T : value>(Source<T> v_f) { return 1; }
+void main() { Box s_box = new Box(); test(() { return s_box == null; }); }

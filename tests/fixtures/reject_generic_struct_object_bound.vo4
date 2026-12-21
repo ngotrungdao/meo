@@ -1,0 +1,2 @@
+struct Owner<T : object> { T w_item; }
+void main() {  }

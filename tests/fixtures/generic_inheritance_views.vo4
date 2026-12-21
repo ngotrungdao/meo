@@ -1,0 +1,47 @@
+interface Tag<K : value, V : value> {
+    U echo<U : integer>(U v_x);
+}
+class Root<K : value> implements Tag<K, string> {
+    U echo<U : numeric>(U v_x) { return v_x; }
+}
+class Branch<K : value> extends Root<K> implements Tag<string, int64> {}
+class Leaf extends Branch<int64> {}
+bool fixed<T : value>(Tag<int64, T> w_view) { return w_view?.echo(7) == 7; }
+T select<T : value, U : value>(Tag<T, U> w_view, T v_key) { return v_key; }
+bool base<T : value>(Root<T> w_base) { return w_base != null; }
+interface Verify {
+    bool check<T : Branch<K>, K : value>(T w_x, K v_key);
+}
+class Parent {
+    bool check<T : Tag<K, string>, K : value>(T w_x, K v_key) { return w_x != null; }
+}
+class VerifyLeaf extends Parent implements Verify {}
+bool source<T : value>(Tag<T, T> w_view) { return w_view != null; }
+class Same extends Leaf implements Tag<bool, bool> {}
+bool retry<A : value, B : value>(Tag<A, B> w_left, Tag<int64, A> w_right) {
+    return w_left != null;
+}
+T expected<T : value, U : value>(Tag<T, U> w_src) {
+    T v_answer;
+    return v_answer;
+}
+void main() {
+    Leaf s_leaf = new Leaf();
+    print(fixed(s_leaf));
+    print(retry(s_leaf, s_leaf));
+    int64 v_result = expected(s_leaf);
+    print(v_result);
+    print(select(s_leaf, "key"));
+    print(base(s_leaf));
+    VerifyLeaf s_verify = new VerifyLeaf();
+    Verify w_verify = s_verify;
+    print(w_verify?.check(s_leaf, 1) ?? false);
+    Same s_same = new Same();
+    print(source(s_same));
+    Tag<int64, string> w_first = s_leaf;
+    Tag<string, int64> w_second = w_first as? Tag<string, int64>;
+    print(w_second?.echo(9) ?? 0);
+    print((w_first as? Tag<int64, int64>) == null);
+    print((w_second as? Root<int64>) != null);
+    print((w_second as? Root<string>) == null);
+}

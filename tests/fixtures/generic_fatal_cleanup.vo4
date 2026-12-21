@@ -1,0 +1,11 @@
+struct Snapshot<T : value> { T v_data; }
+void failWith<T : value>(T v_input) {
+    Snapshot<T> v_saved = Snapshot<T>(v_input);
+    try { int64 v_bad = 1 : 0; }
+    finally { print("inner"); }
+}
+void main() {
+    try { failWith("managed" + " text"); }
+    catch { print("unexpected catch"); }
+    finally { print("outer"); }
+}

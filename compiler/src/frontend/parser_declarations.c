@@ -28,7 +28,11 @@ void parser_function_parameters(Parser *p, Function *function) {
             (*parameter)->type_parameter = parser_inference_parameter_index(p);
             int collection_pattern = 0;
             Parser pattern = *p;
-            if (p->generic_signature_probe) {
+            Parser mode = *p;
+            int readonly = take(&mode, "const");
+            int resource = take(&mode, "NativeResource") && equal(mode.token.text, "<");
+            /* A release function is a fixed contract, never inference evidence. */
+            if (p->generic_signature_probe && !resource) {
                 (*parameter)->type_pattern = parser_type_pattern(&pattern, 0);
                 TypePattern *type = (*parameter)->type_pattern;
                 if (equal(type->name.text, "List") || equal(type->name.text, "Map") ||
@@ -38,17 +42,17 @@ void parser_function_parameters(Parser *p, Function *function) {
                             collection_pattern = 1;
                 locate(p->token);
             }
-            Parser mode = *p;
-            int readonly = take(&mode, "const");
-            if (take(&mode, "NativeResource") && equal(mode.token.text, "<")) {
+            if (resource) {
                 Binding *b = *parameter;
                 if (function->struct_owner || function->c_export ||
                     function->external || function->closure_invoke || function->abstract_method ||
-                    function->type == INVALID || p->generic_signature_probe)
+                    function->type == INVALID)
                     fail("resource parameters require an internal function or concrete class method");
                 b->resource_mode = readonly ? RESOURCE_READ : RESOURCE_MUT;
                 *p = mode;
                 require(p, "<");
+                if (parser_current_type_argument(p))
+                    fail("resource parameter requires a concrete release function");
                 b->native_resource_contract = parser_named_type(p);
                 require(p, ">");
                 b->name = parser_name(p, 0).text;
@@ -230,6 +234,8 @@ void parser_class_body(Parser *p, Class *class_type) {
                 if (take(p, "="))
                     field->initializer = parse_expression(p, 1, 0);
             } else {
+                if (equal(p->token.text, "Channel"))
+                    fail("Channel<T> requires a strong local owner; pass an endpoint instead");
                 field->class_name = parser_object_type(p, &field->list_type);
                 int optional = take(p, "?");
                 if (field->list_type == LIST_NATIVE_VIEW)
@@ -264,6 +270,8 @@ void parser_class_body(Parser *p, Class *class_type) {
                     field->initializer = parse_expression(p, 1, 0);
                     if (field->initializer->kind != NEW_OBJECT)
                         fail("static strong property '%s' requires a constructor", field->name);
+                    if (!field->list_type && !field->initializer->list_type)
+                        field->initializer->token = contextual_constructor(field->initializer->token, field->class_name);
                 } else if (parser_has_prefix(field->name, 'w')) {
                     field->type = WEAK;
                     if (take(p, "="))

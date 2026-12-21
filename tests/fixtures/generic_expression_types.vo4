@@ -1,0 +1,49 @@
+T keep<T : value>(T v_x) { return v_x; }
+T number<T : integer>(T v_x) { return v_x; }
+int64? absent() { return null; }
+class Counter {
+    int64 v_count;
+    int64 current() { return number(this?.v_count); }
+    int64 next() {
+        this?.v_count = (this?.v_count ?? 0) + 1;
+        return this?.v_count ?? -1;
+    }
+}
+struct Entry { string v_text; }
+alias Get = int64 Function();
+void main() {
+    Counter s_counter = new Counter();
+    Counter w_counter = s_counter;
+    print(keep(s_counter.next()));
+    print(s_counter.current());
+    print(keep(w_counter?.next()) ?? 0);
+    print(keep(w_counter?.v_count) ?? 0);
+    print(keep(absent()) == null);
+    print(number(absent() ?? 9));
+    print(keep("bad".tryParseInt64()) == null);
+    int64 v_large = 300;
+    print(keep(v_large.tryToInt8()) == null);
+    List<int64?> s_values = new List<int64?>();
+    s_values.add(null);
+    print(keep(s_values[0]) == null);
+    Map<string, int64> s_map = new Map<string, int64>();
+    print(keep(s_map["missing"]) == null);
+    Get v_get = s_counter.next;
+    print(keep(v_get()) ?? 0);
+    print(keep(switch (true) {
+        case true => s_counter.next(),
+        case false => s_counter.next()
+    }));
+    print(s_counter.current());
+    print(keep(switch (false) {
+        case true => "unused",
+        case false => `chosen:${s_counter.current()}`
+    }));
+    Entry v_source = Entry("bound");
+    print(keep(switch (v_source) {
+        case Entry(v_label) => v_label,
+        default => "missing"
+    }));
+    Entry? v_entry = null;
+    print(keep(v_entry) == null);
+}

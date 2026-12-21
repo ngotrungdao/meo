@@ -192,6 +192,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             expression->token = parser_generic_suffix(p, expression->token);
         else if (adjacent_type_arguments && parser_starts_type_arguments(p))
             parser_type_arguments(p, expression);
+        else if (adjacent_type_arguments && parser_starts_bound_method_type_arguments(p))
+            expression->type_arguments = parser_type_list(p);
         if (take(p, "(")) {
             Expression *callee = expression;
             expression = allocate(sizeof(*expression));
@@ -251,8 +253,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                     continue;
                 }
                 if (adjacent_type_arguments &&
-                    (parser_starts_type_arguments(p) || (!module && parser_starts_bound_method_type_arguments(p)))) {
-                    if (module)
+                    (parser_starts_type_arguments(p) || parser_starts_bound_method_type_arguments(p))) {
+                    if (module && parser_starts_type_arguments(p))
                         parser_type_arguments(p, field);
                     else
                         field->type_arguments = parser_type_list(p);
@@ -273,8 +275,10 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                     field->kind = VARIABLE;
                     field->token.qualified = module;
                     field->left = NULL;
-                } else if (field->type_arguments && module) {
-                    fail("type arguments require a call");
+                } else if (module) {
+                    field->kind = VARIABLE;
+                    field->token.qualified = module;
+                    field->left = NULL;
                 }
             }
             expression = field;

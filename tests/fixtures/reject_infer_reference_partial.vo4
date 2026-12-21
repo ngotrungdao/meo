@@ -1,0 +1,5 @@
+alias Read = int64 Function(int64);
+class Ops {
+    static T keep<T : value, U : value>(T v_input) { return v_input; }
+}
+void main() { Read v_fn = Ops.keep; }

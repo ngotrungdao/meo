@@ -37,7 +37,7 @@ static const char *tcp_result(EmitCContext *ctx, Token token, Module *module, co
             "    if (%s.operation) %s((%s){vo_string_literal(%s.operation), %s.code}, %s, %d);\n",
             result, call, result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
             result, result, emit_c_quoted_source_path(token.path), token.line);
-    ctx->this_live = 0;
+    current_this_live = 0;
     return result;
 }
 
@@ -81,7 +81,7 @@ void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
     }
     tcp_result(ctx, e->token, module, call);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    bind(s->token.text, OBJECT);
+    bind_token(&s->token, OBJECT);
     locals->list_type = s->list_type;
     locals->class_name = s->class_name;
 }
@@ -133,7 +133,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         const char *owner = emit_c_name("vo_v_", binding->name);
         if (equal(method, "close")) {
             emit_c_note_native(ctx, binding->native_resource_release);
-            ctx->this_live = 0;
+            current_this_live = 0;
             fprintf(ctx->output, "    vo_callback_stop(%s);\n", owner);
             return (Value){"(void)0", VOID};
         }
@@ -144,7 +144,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         if (ctx->finally_depth)
             fail("dispatchAsync is not allowed in finally");
         emit_c_note_suspension(ctx, "dispatchAsync");
-        ctx->this_live = 0;
+        current_this_live = 0;
         return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
     }
     if (tcp_type(binding->list_type))
@@ -184,7 +184,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         }
         emit_utf8_error(ctx, e->token, result);
         emit_c_lowering_cleanup_to(ctx, boundary);
-        ctx->this_live = 0;
+        current_this_live = 0;
         if (equal(e->token.text, "finish")) return (Value){"(void)0", VOID};
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
@@ -246,7 +246,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         else
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
         emit_c_lowering_cleanup_to(ctx, boundary);
-        ctx->this_live = 0;
+        current_this_live = 0;
         return value;
     }
     if (binding->list_type == LIST_NATIVE_RESOURCE) {
@@ -297,7 +297,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
             fprintf(ctx->output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
                     result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
                     result, result, emit_c_quoted_source_path(e->token.path), e->token.line);
-            ctx->this_live = 0;
+            current_this_live = 0;
             return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), present);
         }
         if (e->arguments || (!equal(e->token.text, "isOpen") && !equal(e->token.text, "close")))
@@ -339,7 +339,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
                 emit_utf8_error(ctx, e->token, result);
                 Value count = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
                 emit_c_lowering_cleanup_to(ctx, boundary);
-                ctx->this_live = 0;
+                current_this_live = 0;
                 return count;
             }
             if (equal(e->token.text, "resize")) {

@@ -1,0 +1,3 @@
+interface Need<T : integer> {}
+void check<T : Need<float64>>() {}
+void main() {}

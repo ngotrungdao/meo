@@ -1,0 +1,5 @@
+class A {}
+class B {}
+weak T id<T : object>(T w_x) { return w_x; }
+void check<T : object>(T w_a, T w_b) {}
+void main() { A s_a = new A(); B s_b = new B(); check(id(s_a), s_b); }

@@ -1,0 +1,3 @@
+alias Read = bool Function(int64);
+class Box<A : value> { T read<T : value>(A v_x) { T v_out; return v_out; } }
+void main() { Box<string> s_box = new Box(); Read v_fn = s_box.read; }

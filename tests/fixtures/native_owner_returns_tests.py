@@ -138,6 +138,15 @@ extern "C" void refill_pair(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
 extern "C" void alias_outputs(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
 '''
 PARAMETERS = DECL + """
+T observe<T : value>(const NativeResource<release> w_x, T v_arg) {
+    if (w_x?.isOpen() != true) { print("unexpected"); }
+    return v_arg;
+}
+class Access {
+    static void change<T : value>(NativeResource<release> w_x, T v_arg) {
+        changeByte(w_x);
+    }
+}
 void inspectOptional(const NativeResource<release> w_x) {
     print(w_x?.isOpen() == null);
     unsafe { print(w_x?.copyUtf8Z(1) ?? "absent"); }
@@ -162,7 +171,9 @@ void main() { unsafe {
     NativeResource s_b = new NativeResource(acquire(), release);
     inspectOptional(null);
     inspectOptional(s_a);
-    changeByte(s_a);
+    Access.change(s_a, 1);
+    if (observe(s_a, "ok") != "ok") { print("unexpected"); }
+    if (observe<int64>(s_a, 7) != 7) { print("unexpected"); }
     print(pairRead(s_a, s_a));
     try { checkArg(s_a, interrupt()); }
     catch (Trouble v_e) { print(s_a.isOpen()); }
@@ -181,6 +192,9 @@ void main() { unsafe {
 """
 CANCEL_AFTER_ACCESS = DECL + """
 void inspect(const NativeResource<release> w_data) { print(w_data?.isOpen() ?? true); }
+void inspectBeforeYield<T : value>(const NativeResource<release> w_data, T v_label) {
+    inspect(w_data);
+}
 class Owner { Task<void> e_child; }
 void main() {
     Owner s_parent = new Owner();
@@ -192,7 +206,7 @@ void main() {
             inspect(s_a);
             inspect(null);
             refill(s_a);
-            try { inspect(s_a); yield(); print("unexpected"); }
+            try { inspectBeforeYield(s_a, "ready"); yield(); print("unexpected"); }
             finally { print("cleanup"); }
         }
     };
@@ -493,6 +507,33 @@ void main() { unsafe {
         build_probe(PARAMETERS)
         if checked([probe]) != "true\nabsent\nfalse\n\n57\n114\ntrue\n57\n-1\n57\n0":
             raise RuntimeError("incorrect weak access, forwarding, exception or owner state")
+        build_probe(PARAMETERS.partition("void main()")[0] + """
+void interruptAccess<T : value>(const NativeResource<release> w_r, T v_label) {
+    try { throw Trouble(); }
+    finally { print(observe(w_r, v_label)); }
+}
+void main() { unsafe {
+    NativeResource s_a = new NativeResource(acquire(), release);
+    Access.change<int64>(s_a, 1);
+    try { interruptAccess(s_a, "cop" + "ied"); }
+    catch (Trouble v_error) { if (s_a.isOpen() == false) { print("unexpected close"); } }
+    print(peek(s_a));
+} }
+""")
+        if checked([probe]) != "57\ncopied\n57":
+            raise RuntimeError("generic parameter changed the resource owner")
+        for attempt in allocation_sites(probe, root):
+            status, text = run_command([probe, attempt], root)
+            # Trouble remains primary if forwarding in finally runs out of memory.
+            # The last read must still see the caller's original handle.
+            secondary = "VO4 secondary exception in finally: OutOfMemoryException"
+            if status == 0 and text in ("57\ncopied\n57", f"{secondary}\n57\n57",
+                                         f"57\n{secondary}\n57"):
+                continue
+            if status != 1 or "VO4 " not in text or re.search(
+                    r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
+                raise RuntimeError(f"generic resource allocation {attempt}: {status}\n{text}")
+        print(f"Generic resource parameters: {attempt} allocation failures")
         # The caller can suspend once weak arguments have gone out of scope.
         # Check coroutine stacks with the heap and native ledgers outside ASan.
         if not args.asan:
@@ -637,6 +678,23 @@ void main() {
             rejections.append((f"void f({parameters}) {{}} void main() {{ unsafe {{ "
                                f"NativeResource s_a = new NativeResource(acquire(), release); f({args}); "
                                "} }", error))
+            rejections.append((f"void f<T : value>({parameters}, T v_n) {{}} void main() {{ unsafe {{ "
+                               f"NativeResource s_a = new NativeResource(acquire(), release); f({args}, 1); "
+                               "} }", error))
+        for body, error in [
+            ("yield();", "may suspend"),
+            ("pause();", "may suspend"),
+            ("w_x?.close();", "cannot close"),
+            ("w_x = null;", "cannot replace"),
+            ("unsafe { consume(transfer w_x, true); }", "cannot transfer"),
+            ("Task<void> s_t = async { print(w_x?.isOpen()); };", "cannot capture"),
+            ("unsafe { NativeView s_v = new NativeView(w_x, 0, 1); s_v[0] = 2; }", "read-only"),
+        ]:
+            rejections.append(("void pause() { yield(); } "
+                               "void f<T : value>(const NativeResource<release> w_x, T v_n) { "
+                               + body + " } void main() { f<int64>(null, 1); }", error))
+        rejections.append(("void f<T : value>(NativeResource<T> w_x) {} void main() {}",
+                           "concrete release function"))
         for program, diagnostic in rejections:
             source.write_text(DECL + program)
             status, text = run_command(

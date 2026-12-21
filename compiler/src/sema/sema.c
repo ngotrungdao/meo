@@ -63,6 +63,132 @@ void validate_selective_imports(SourceUnit *units) {
     }
 }
 
+Function *resolve_resource_release(Token name, ResourceContractKind kind, Function *factory) {
+    Function *release = find_function(name);
+    if (!release || !release->external || !release->parameters ||
+        release->parameters->next || release->external_owned_result ||
+        release->external_borrowed_result ||
+        (release->external_result != VOID &&
+         !(release->external_result == C_INT && release->parameters->native_release_nonzero)))
+        fail(kind == RESOURCE_NAMED ? "NativeResource contract requires an external release function" :
+                                      "NativeResource release function must have a matching pointer signature");
+
+    Binding *parameter = release->parameters;
+    int status = parameter->native_release_nonzero;
+    int raw = parameter->type == NATIVE_PTR && !parameter->native_pointer;
+    int typed = (parameter->native_pointer == 1 || parameter->native_pointer == 2) &&
+                !parameter->native_erased_pointer && !parameter->native_owned_out &&
+                !parameter->native_struct_array;
+    if (kind == RESOURCE_FACTORY) {
+        if (factory->external_owned_result) {
+            if (!typed || parameter->type != factory->external_result ||
+                parameter->native_pointer != (factory->external_owned_result == 2 ? 1 : 2))
+                fail("NativeResource release function must have a matching pointer signature");
+        } else if (!raw) {
+            fail("NativeResource release function must have signature void (NativePtr)");
+        }
+    } else if (kind == RESOURCE_NAMED && (!typed || parameter->native_nullable)) {
+        fail("NativeResource contract requires an exact typed release pointer");
+    } else if (kind == RESOURCE_CLOSED && !(raw && status) && (!typed || parameter->native_nullable)) {
+        fail("closed NativeResource release function must have an exact typed pointer signature");
+    }
+    require_visible(name, release->exported);
+    return release;
+}
+
+Function *resolve_resource_factory(Statement *s, Function **opener_out) {
+    Expression *factory = s->value->arguments;
+    Expression *release = factory ? factory->next : NULL;
+    if (s->list_constructor != LIST_NATIVE_RESOURCE || !factory || !release ||
+        release->next || factory->argument_label || release->argument_label)
+        fail("NativeResource constructor expects a factory call and release function");
+    int closed = is_null_literal(factory);
+    if (!closed && (factory->kind != CALL || factory->weak_access || factory->type_arguments ||
+        !factory->left || factory->left->kind != VARIABLE ||
+        find_local(factory->left->token.text)))
+        fail("NativeResource requires a direct external factory call");
+    Function *opener = closed ? NULL : find_function_call(factory);
+    if (!closed && (!opener || !opener->external ||
+        (!opener->external_owned_result &&
+         (opener->external_result != NATIVE_PTR || opener->external_borrowed_result))))
+        fail("NativeResource requires a direct external factory call returning NativePtr or c_owned pointer");
+    if (!closed && !factory->unsafe_context)
+        fail("call to external function '%s' requires an unsafe block", opener->name.text);
+    for (Expression *argument = factory->arguments; argument; argument = argument->next)
+        if (argument->argument_label && !find_local(argument->argument_label))
+            fail("external function '%s' does not accept named arguments", opener->name.text);
+    if (release->kind != VARIABLE || find_local(release->token.text))
+        fail("NativeResource requires an external release function");
+    *opener_out = opener;
+    return resolve_resource_release(release->token, closed ? RESOURCE_CLOSED : RESOURCE_FACTORY, opener);
+}
+
+void bind_resource_contract(Binding *binding, Function *release) {
+    Binding *parameter = release->parameters;
+    binding->native_resource_release = release;
+    binding->native_resource_pointee = parameter->native_pointer ? parameter->type : INVALID;
+    binding->native_resource_const = parameter->native_pointer == 1;
+}
+
+/* A specialized signature needs concrete referents before its first call.
+   Ordinary declarations use the same rules after all names are available. */
+void resolve_parameter(Function *function, Binding *parameter) {
+    if (parameter->type == VOID)
+        fail("parameter '%s' cannot have type void", parameter->name);
+    if (parameter->resource_mode) {
+        function->borrows_resource = 1;
+        if (!parameter->native_resource_release) {
+            Function *release = resolve_resource_release(parameter->native_resource_contract, RESOURCE_NAMED, NULL);
+            bind_resource_contract(parameter, release);
+            if (parameter->resource_mode == RESOURCE_MUT && parameter->native_resource_const)
+                fail("mutable borrow requires a mutable release contract");
+            if (parameter->resource_mode == RESOURCE_READ)
+                parameter->native_resource_const = 1;
+        }
+    } else if (parameter->type == WEAK && !parameter->class_type && parameter->class_name.text) {
+        parameter->class_type = reference_class(parameter->class_name, parameter->list_type);
+    }
+    if (function->generic_origin && (parameter->type == EMBEDDED ||
+        (parameter->type == WEAK && !parameter->class_type && !parameter->list_type)))
+        fail("generic parameter '%s' requires a value or weak reference", parameter->name);
+}
+
+void validate_return_ownership(Expression *value) {
+    if (value && value->kind == LAMBDA)
+        fail("capturing closures cannot be returned");
+    if (value && value->kind == VARIABLE) {
+        Binding *returned = find_local(value->token.text);
+        if (returned && returned->closure_owner)
+            fail("capturing closure owner '%s' cannot be returned", returned->name);
+    }
+}
+
+Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
+    Binding *parameter = bound[order].parameter;
+    Expression *input = bound[order].input;
+    if (is_null_literal(input))
+        return NULL;
+    if (input->kind == TRANSFER)
+        fail("weak resource parameter cannot accept transfer");
+    Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+    if (!local || local->list_type != LIST_NATIVE_RESOURCE ||
+        (local->type != OBJECT && !resource_borrowed(local)))
+        fail("resource parameter requires a NativeResource local or weak parameter");
+    if (parameter->resource_mode == RESOURCE_MUT && local->native_resource_const)
+        fail("cannot mutably borrow a read-only resource");
+    if (local->native_resource_release != parameter->native_resource_release)
+        fail("NativeResource release contracts do not match");
+    for (unsigned j = 0; j < order; ++j) {
+        Binding *other = bound[j].parameter;
+        if (!other->resource_mode) continue;
+        Expression *prior = bound[j].input;
+        if (prior->kind == VARIABLE && equal(prior->token.text, local->name) &&
+            (other->resource_mode != RESOURCE_READ || parameter->resource_mode != RESOURCE_READ))
+            fail("conflicting resource arguments for '%s'", local->name);
+    }
+    return local;
+}
+
 void validate_parameters(Function *function) {
     if (function->generic_template)
         return;
@@ -72,6 +198,8 @@ void validate_parameters(Function *function) {
         (function->owner && function->owner->interface_type);
     if (function->native_result_release.text && unsupported_resource)
         fail("NativeResource returns require an internal top-level function or concrete class method");
+    if (function->native_result_release.text)
+        function->result_release = resolve_resource_release(function->native_result_release, RESOURCE_NAMED, NULL);
     if (function->type == WEAK)
         weak_result_class(function);
     StructType *result = struct_for_type(base_value_type(function->type));
@@ -84,8 +212,7 @@ void validate_parameters(Function *function) {
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
         if (parameter->resource_mode && unsupported_resource)
             fail("resource parameters require an internal function or concrete class method");
-        if (parameter->type == VOID)
-            fail("parameter '%s' cannot have type void", parameter->name);
+        resolve_parameter(function, parameter);
         StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
         if (parameter_type && parameter_type->native_opaque &&
             !parameter->native_pointer && !parameter->native_erased_pointer)
@@ -93,9 +220,6 @@ void validate_parameters(Function *function) {
         if (parameter_type && parameter_type->exception_type) {
             locate(function->name);
             fail("functions cannot accept exception values");
-        }
-        if (parameter->type == WEAK && !parameter->class_type) {
-            parameter->class_type = reference_class(parameter->class_name, parameter->list_type);
         }
     }
 }
@@ -283,8 +407,8 @@ void validate_functions(int require_main) {
     for (Class *class_type = classes; class_type; class_type = class_type->next)
         validate_class_members(class_type);
     validate_late_generic_structs();
-    validate_generic_constraints();
     order_classes();
+    validate_generic_constraints();
     for (Class *class_type = classes; class_type; class_type = class_type->next)
         validate_inheritance(class_type);
     for (Class *class_type = classes; class_type; class_type = class_type->next)
@@ -388,7 +512,7 @@ void validate_functions(int require_main) {
             }
         }
         for (Function *other = functions; other != function; other = other->next) {
-            if (other->specialization_id || function->specialization_id ||
+            if (other->generic_instance || function->generic_instance ||
                 !equal(function->name.text, other->name.text) ||
                 (!function->external && !other->external))
                 continue;
@@ -400,7 +524,7 @@ void validate_functions(int require_main) {
         }
         if (equal(function->name.text, "print"))
             fail("reserved function name '%s'", function->name.text);
-        if (!function->specialization_id &&
+        if (!function->generic_instance &&
             find_function_with_arity(function->name, parameter_count(function)) != function)
             fail("duplicate function '%s' with %u parameters", function->name.text,
                  parameter_count(function));
@@ -415,7 +539,7 @@ void validate_functions(int require_main) {
                 fail("iOS application lifecycle callback '%s' must be in the entry module",
                      function->name.text);
             if (function->external || function->owner || function->struct_owner ||
-                function->generic_template || function->specialization_id ||
+                function->generic_template || function->generic_instance ||
                 function->type != VOID || function->parameters)
                 fail("iOS application lifecycle callback '%s' must be a non-generic top-level void function with no parameters",
                      function->name.text);

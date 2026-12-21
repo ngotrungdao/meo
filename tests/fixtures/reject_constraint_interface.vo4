@@ -1,2 +1,2 @@
 interface Reader<T : numeric> { T read(); }
-void main() {}
+void main() { Reader<string> w_reader; }

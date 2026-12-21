@@ -3,7 +3,7 @@
 
 #include "emit_c_lowering.h"
 
-Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *expression, Type expected);
+Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *expression);
 Value emit_c_lower_index(EmitCContext *ctx, Expression *expression);
 
 #endif

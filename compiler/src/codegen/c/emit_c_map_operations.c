@@ -260,7 +260,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, scope);
     if (embedded && (storing || removing || clearing))
-        ctx->this_live = 0;
+        current_this_live = 0;
     Value value = emit_c_unpack_storage((Value){result ? result : "(void)0", type}, present);
     value.owned = emit_c_managed_value(value.type);
     return value;

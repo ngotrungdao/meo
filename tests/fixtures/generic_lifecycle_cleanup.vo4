@@ -1,0 +1,5 @@
+T loop<T : value>(T v_x, int64 v_n) {
+    if (v_n == 0) { return v_x; }
+    return loop<T>(v_x, v_n - 1);
+}
+void main() { print(loop("live", 2)); print(loop<string>("again", 1)); }

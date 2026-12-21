@@ -1,0 +1,29 @@
+struct Cell<T : integer> { T v_data; }
+interface Reader<T : numeric> { T get(); }
+class Number implements Reader<int64> { int64 get() { return 11; } }
+class Box<T : object> { T w_item; }
+alias Read<T : numeric> = T Function();
+class Access {
+    T get<T : numeric>(Cell<T> v_cell) { return v_cell.v_data; }
+}
+T identity<T : numeric & hashable>(T v_arg) { return v_arg; }
+T read<T : integer>(Cell<T> v_cell) { return identity(v_cell.v_data); }
+int64 count<T : integer>(List<Cell<T>> w_cells) { return w_cells?.count() ?? -1; }
+int64 inspect<T : integer>(Reader<T> w_reader, Read<T> v_fn, Cell<T> v_cell) {
+    return read(v_cell);
+}
+bool alive<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
+void main() {
+    Cell<int64> v_cell;
+    v_cell.v_data = 17;
+    Number s_number = new Number();
+    Box<Number> s_box = new Box<Number>();
+    s_box.w_item = s_number;
+    Access s_access = new Access();
+    Read<int64> v_fn = s_number.get;
+    List<Cell<int64>> s_cells = new List<Cell<int64>>();
+    print(read<int64>(v_cell) == s_access.get(v_cell));
+    print(inspect(s_number, v_fn, v_cell));
+    print(count(s_cells));
+    print(alive(s_box));
+}

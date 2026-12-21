@@ -1,0 +1,4 @@
+class Note {}
+struct Cell<T : value> { T v_item; Note w_note; }
+void send<T : message>() {}
+void main() { send<Cell<string>>(); }

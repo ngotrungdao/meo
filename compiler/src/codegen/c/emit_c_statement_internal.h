@@ -3,7 +3,6 @@
 
 #include "emit_c_statements.h"
 
-void emit_c_invalidate_assigned_smart_types(Statement *statement);
 int emit_c_statement_if(EmitCContext *ctx, Function *function, Statement *statement,
                         LoopBoundary *loop_boundary);
 int emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *statement,

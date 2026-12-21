@@ -1,0 +1,2 @@
+void test<T : hashable>(List<embed List<T>> w_rows) {}
+void main() { List<embed List<float64>> s_rows = new List<embed List<float64>>(); test(s_rows); }

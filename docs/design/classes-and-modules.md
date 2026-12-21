@@ -18,7 +18,9 @@ visibility, modules, package builds, and dependencies.
 
 ## Implementation and evidence
 
-- [Generic lowering](../../compiler/src/codegen/c/emit_c_inference.c),
+- [Generic inference](../../compiler/src/sema/sema_inference.c),
+  [specialization discovery](../../compiler/src/sema/sema_specialization.c),
+  [expression typing](../../compiler/src/sema/sema_expressions.c),
   [module loading](../../compiler/src/compiler_modules.c), and
   package builds on [Windows](../../compiler/src/driver/host/windows/package_build.c)
   and [Linux](../../compiler/src/driver/host/linux/package_linux.c).

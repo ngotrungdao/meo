@@ -1,0 +1,26 @@
+module app;
+import catalog;
+
+class Book { string v_title; }
+
+void main() {
+    Map<int64, string> s_titles = new Map<int64, string>();
+    catalog.Entry<int64, string> v_entry = catalog.Entry<int64, string>(7, "Dune");
+    catalog.add(s_titles, v_entry);
+    v_entry.v_value = "Edited";
+    print(s_titles[7] ?? "missing");
+
+    Map<string, int64> s_stock = new Map<string, int64>();
+    catalog.add<string, int64>(s_stock, catalog.Entry<string, int64>("Dune", 3));
+    print(s_stock["Dune"] ?? 0);
+
+    Book w_saved;
+    {
+        Book s_book = new Book();
+        s_book.v_title = "Dune";
+        catalog.Selection<Book> s_choice = new catalog.Selection<Book>(s_book);
+        w_saved = s_choice.current();
+        print(w_saved?.v_title ?? "missing");
+    }
+    print(w_saved == null);
+}

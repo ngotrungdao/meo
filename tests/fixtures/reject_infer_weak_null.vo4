@@ -1,0 +1,2 @@
+weak T view<T : object>(T w_x) { return w_x; }
+void main() { view(null); }

@@ -1,0 +1,3 @@
+struct Cell<T : value> { T v_x; }
+struct Expand<T : value> { Expand<Cell<T>> v_next; }
+void main() { Expand<int64> v_first; }

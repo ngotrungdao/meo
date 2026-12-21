@@ -182,7 +182,9 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     current_class = function->owner;
     current_struct = function->struct_owner;
     ctx->current_function = function;
-    ctx->this_live = function->owner && !constructing && !function->static_method;
+    if (function->borrows_resource)
+        emit_c_note_resource_borrow(ctx);
+    current_this_live = function->owner && !constructing && !function->static_method;
     if (emit_c_has_library_inout(function))
         emit_c_inout_signature(ctx->output, function);
     else
@@ -254,7 +256,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
         emit_c_lowering_track_weak(ctx, "vo_return_weak");
     }
     if (function->native_result_release.text) {
-        Function *release = emit_c_resource_contract(ctx, function->native_result_release);
+        Function *release = emit_c_resource_contract(ctx, function->result_release);
         const char *callback = emit_c_resource_callback(release);
         int status = release->parameters->native_release_nonzero;
         fprintf(ctx->output, "    VoOwner vo_pending_resource_owner;\n"
@@ -272,10 +274,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
             const char *slot = emit_c_name("vo_v_", capture->name);
             const char *source = emit_c_format("%s->%s", environment,
                                         emit_c_name("vo_field_", capture->name));
-            bind(capture->name, capture->type);
-            locals->class_type = capture->class_type;
-            locals->list_type = capture->list_type;
-            locals->exception_value = capture->exception_value;
+            bind_parameter(capture);
             if (function->task_body) {
                 /* A task owns its single-use environment across setjmp/longjmp. */
                 fprintf(ctx->output, "#define %s (%s)\n", slot, source);
@@ -293,26 +292,17 @@ static void lower_function(EmitCContext *ctx, Function *function) {
         }
     }
     if (current_struct && !function->static_method)
-        bind("this", current_struct->type);
+        bind_receiver(function, current_struct->type);
     if (function->owner && !constructing && !function->static_method) {
         const char *slot = emit_c_name("vo_v_", "this");
-        bind("this", WEAK);
-        locals->class_type = function->owner;
+        bind_receiver(function, WEAK);
         fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(vo_this_arg);\n", slot);
         emit_c_lowering_track_weak(ctx, slot);
     }
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-        bind(parameter->name, parameter->type);
-        locals->class_type = parameter->class_type;
-        locals->list_type = parameter->list_type;
+        bind_parameter(parameter);
         if (parameter->resource_mode) {
-            Function *release = emit_c_resource_contract(ctx, parameter->native_resource_contract);
-            emit_c_bind_resource(locals, release);
-            locals->resource_mode = parameter->resource_mode;
-            if (parameter->resource_mode == RESOURCE_READ) locals->native_resource_const = 1;
-            if (parameter->resource_mode == RESOURCE_MUT && locals->native_resource_const)
-                fail("mutable borrow requires a mutable release contract");
-            emit_c_note_resource_borrow(ctx);
+            emit_c_resource_contract(ctx, parameter->native_resource_release);
             const char *slot = emit_c_name("vo_v_", parameter->name);
             const char *arg = emit_c_name("vo_arg_", parameter->name);
             const char *epoch = emit_c_name("vo_epoch_", parameter->name);
@@ -358,8 +348,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
                 emit_c_lowering_call_constructor(ctx, base, "&vo_this_arg->base", values);
             emit_c_lowering_cleanup_to(ctx, boundary);
         }
-        bind("this", OBJECT);
-        locals->class_type = function->owner;
+        bind_receiver(function, OBJECT);
         fprintf(ctx->output, "    %s *%s = vo_this_arg;\n",
                 emit_c_symbol("vo_class_", function->owner->name), slot);
     }
@@ -405,13 +394,8 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
     StructType **next_struct = &struct_layouts;
     Class **next_class = &classes;
     Function **next_function = &functions;
-    /* Inference can append declarations while lowering any function body. */
-    for (;;) {
-        if (!*next_struct && !*next_class && !*next_function) {
-            if (!emit_c_prepare_generic_interface_dispatches(&ctx->interface_implementations))
-                break;
-            continue;
-        }
+    /* Closure lowering can still append synthetic classes and task bodies. */
+    while (*next_struct || *next_class || *next_function) {
         if (*next_struct) {
             StructType *structure = *next_struct;
             if (structure->constructor) {
@@ -444,8 +428,7 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
         for (Binding *field = class_type->fields; field; field = field->next) {
             if (!field->native_resource_contract.text)
                 continue;
-            Function *release = emit_c_resource_contract(ctx, field->native_resource_contract);
-            emit_c_bind_resource(field, release);
+            emit_c_resource_contract(ctx, field->native_resource_release);
         }
         for (Binding *field = class_type->static_fields; field; field = field->next) {
             locate(field->class_name.text ? field->class_name : class_type->name);

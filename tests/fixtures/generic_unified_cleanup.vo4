@@ -1,0 +1,11 @@
+class Base {}
+class Item extends Base {}
+interface Holder<T : Base> {}
+class Test implements Holder<Item> {}
+bool check<T : Holder<U> & Holder<U>, U : Base & object>(T w_value) {
+    return w_value != null;
+}
+void main() {
+    Test s_test = new Test();
+    print(check<Test, Item>(s_test));
+}

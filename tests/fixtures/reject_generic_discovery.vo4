@@ -1,0 +1,3 @@
+T number<T : integer>(T v_input) { return v_input; }
+T outer<T : value>(T v_input) { return number(v_input); }
+void main() { outer("bad"); }

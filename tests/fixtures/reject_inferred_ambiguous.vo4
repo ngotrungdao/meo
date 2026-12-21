@@ -1,0 +1,4 @@
+interface Tag<T : value> { bool ok(); }
+class Both implements Tag<int64>, Tag<string> { bool ok() { return true; } }
+void check<T : value>(Tag<T> w_x) {}
+void main() { Both s_b = new Both(); check(s_b); }

@@ -135,15 +135,15 @@ static StructType *endpoint_type(Type message, int sender, Token use) {
     endpoint->name.line = use.line;
     endpoint->name.path = use.path;
     endpoint->defined = endpoint->exported = 1;
-    endpoint->endpoint_message = message;
+    if (!endpoint->endpoint_message) {
+        endpoint->endpoint_message = allocate(sizeof(TypeArgument));
+        endpoint->endpoint_message->type = message;
+    }
     endpoint->sender = sender;
     return endpoint;
 }
 
-static StructType *parse_endpoint(Parser *p) {
-    Token use = p->token;
-    int sender = equal(p->token.text, "Sender");
-    advance(p);
+static Type parse_message_type(Parser *p) {
     require(p, "<");
     if (++p->type_depth > 128)
         fail("channel type nesting limit exceeded");
@@ -152,7 +152,13 @@ static StructType *parse_endpoint(Parser *p) {
     require(p, ">");
     if (message == VOID || is_native_pointer(message))
         fail("invalid channel message type");
-    return endpoint_type(message, sender, use);
+    return message;
+}
+
+static StructType *parse_endpoint(Parser *p) {
+    Token use = p->token;
+    advance(p);
+    return endpoint_type(parse_message_type(p), equal(use.text, "Sender"), use);
 }
 
 Type parser_type(Parser *p) {
@@ -200,6 +206,18 @@ int parser_starts_collection(Parser *p) {
     return equal(p->token.text, "List") || equal(p->token.text, "Map") || equal(p->token.text, "Set");
 }
 
+static int builtin_handle(Token name) {
+    if (is_builtin_net_module(name.qualified)) {
+        if (equal(name.text, "TcpListener")) return LIST_TCP_LISTENER;
+        if (equal(name.text, "TcpStream")) return LIST_TCP_STREAM;
+    }
+    if (equal(name.text, "ChildProcess") && is_builtin_process_module(name.qualified))
+        return LIST_CHILD_PROCESS;
+    if (equal(name.text, "Utf8Decoder") && is_builtin_native_module(name.qualified))
+        return LIST_UTF8_DECODER;
+    return LIST_NONE;
+}
+
 static Token parse_object_type(Parser *p, int *list_type, unsigned depth);
 
 static Type collection_member(Parser *p, Token *name, int *tag, unsigned depth) {
@@ -225,11 +243,7 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
     if (equal(p->token.text, "Sender") || equal(p->token.text, "Receiver"))
         return parse_endpoint(p)->name;
     if (take(p, "Channel")) {
-        require(p, "<");
-        Type message = parser_type(p);
-        require(p, ">");
-        if (message == VOID || is_native_pointer(message))
-            fail("invalid channel message type");
+        Type message = parse_message_type(p);
         Class **tail = &classes;
         while (*tail) {
             if ((*tail)->channel_message == message)
@@ -307,15 +321,9 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
             return argument->class_type->name;
         }
         Token name = parser_named_type(p);
-        if (is_builtin_net_module(name.qualified)) {
-            if (equal(name.text, "TcpListener")) *list_type = LIST_TCP_LISTENER;
-            if (equal(name.text, "TcpStream")) *list_type = LIST_TCP_STREAM;
-            if (tcp_type(*list_type)) return name;
-        }
-        if (equal(name.text, "ChildProcess") && is_builtin_process_module(name.qualified))
-            *list_type = LIST_CHILD_PROCESS;
-        if (equal(name.text, "Utf8Decoder") && is_builtin_native_module(name.qualified))
-            *list_type = LIST_UTF8_DECODER;
+        *list_type = builtin_handle(name);
+        if (*list_type != LIST_NONE)
+            return name;
         return parser_generic_suffix(p, name);
     }
     require(p, "<");
@@ -424,6 +432,11 @@ int parser_starts_generic_type_receiver(Parser *p) {
     return result;
 }
 
+static void reject_owner_argument(Token name) {
+    locate(name);
+    fail("owner type '%s' cannot be used as a generic type argument", name.text);
+}
+
 TypeArgument *parser_type_list(Parser *p) {
     TypeArgument *arguments = NULL;
     TypeArgument **tail = &arguments;
@@ -433,15 +446,22 @@ TypeArgument *parser_type_list(Parser *p) {
     do {
         Token name = p->token;
         TypeArgument *argument = allocate(sizeof(*argument));
+        if (parser_starts_collection(p) || equal(name.text, "Task") ||
+            equal(name.text, "Isolate") || equal(name.text, "Channel") ||
+            equal(name.text, "NativeResource") || equal(name.text, "NativeBuffer") ||
+            equal(name.text, "NativeCallback") || equal(name.text, "NativeView"))
+            reject_owner_argument(name);
         TypeArgument *forwarded = parser_current_type_argument(p);
         if (forwarded && forwarded->type == OBJECT) {
             argument->type = OBJECT;
             argument->class_type = forwarded->class_type;
             advance(p);
-        } else if (parser_current_type(p)) {
+        } else if (parser_current_type(p) || equal(name.text, "Sender") || equal(name.text, "Receiver")) {
             argument->type = parser_type(p);
         } else {
             Token unresolved = parser_named_type(p);
+            if (builtin_handle(unresolved) != LIST_NONE)
+                reject_owner_argument(unresolved);
             argument->unresolved_name = parser_generic_suffix(p, unresolved);
             if (take(p, "?")) {
                 argument->type = parser_nullable_named_struct(argument->unresolved_name);

@@ -1,0 +1,16 @@
+module catalog;
+
+public struct Entry<K : hashable, V : value> {
+    K v_key;
+    V v_value;
+}
+
+public void add<K : hashable, V : value>(Map<K, V> w_index, Entry<K, V> v_entry) {
+    w_index?.insert(v_entry.v_key, v_entry.v_value);
+}
+
+public class Selection<T : object> {
+    T w_item;
+    constructor(T w_item) { this.w_item = w_item; }
+    weak T current() { return this?.w_item; }
+}

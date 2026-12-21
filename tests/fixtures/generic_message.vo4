@@ -1,0 +1,37 @@
+struct Pair<T : numeric> { T v_x; }
+struct Counter<T : integer> { T v_n; }
+interface Read<T : numeric> { T read(); }
+interface Slot<T : unmanaged> { T get(); }
+interface Sink<T : message> { T echo(T v_x); }
+interface Converter { T convert<T : numeric>(T v_x); }
+class Sample implements Read<int64>, Slot<int64>, Sink<string>, Converter {
+    int64 read() { return 7; }
+    int64 get() { return 8; }
+    string echo(string v_x) { return v_x; }
+    T convert<T : message>(T v_x) { return v_x; }
+}
+struct Text { string v_name; }
+struct Envelope { Text v_data; }
+T copy<T : message>(T v_x) { return v_x; }
+void check<T : message>() {}
+void main() {
+    check<int64>();
+    check<string?>();
+    check<Envelope?>();
+    Pair<float64> v_pair;
+    Counter<int64> v_counter;
+    Sample s_sample = new Sample();
+    Read<int64> w_read = s_sample;
+    Slot<int64> w_slot = s_sample;
+    Converter w_converter = s_sample;
+    Sink<string> w_sink = s_sample;
+    print(w_read?.read() ?? 0);
+    print(w_slot?.get() ?? 0);
+    print(w_converter?.convert<int64>(9) ?? 0);
+    print(w_sink?.echo("ok") ?? "");
+    Envelope v_source;
+    v_source.v_data.v_name = "saved";
+    Envelope v_result = copy(v_source);
+    v_source.v_data.v_name = "changed";
+    print(v_result.v_data.v_name);
+}

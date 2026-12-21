@@ -1,0 +1,3 @@
+interface Reader { T read<T : unmanaged>(T v_x); }
+class Test implements Reader { T read<T : message>(T v_x) { return v_x; } }
+void main() {}

@@ -125,7 +125,6 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
         if (field->list_type && initial->arguments)
             fail("this constructor expects no arguments");
         const char *object = emit_c_format("vo_static_object_%u", (unsigned)++ctx->temporary_id);
-        const char *constructor_scope = emit_c_lowering_cleanup_mark(ctx);
         fprintf(ctx->output, "    VoOwner vo_static_staged_owner;\n");
         if (field->list_type < 0) {
             fprintf(ctx->output, "    VoValueMap *%s = vo_map_new_owner(&vo_static_staged_owner, &vo_map_type_%d);\n",
@@ -151,11 +150,13 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
                 fail("this constructor expects no arguments");
             }
         }
+        /* Keep the object guarded while releasing constructor arguments.
+           Disarming requires the staged owner at the top of the stack. */
+        emit_c_lowering_cleanup_to(ctx, "&vo_static_staged_owner");
         fprintf(ctx->output, "    %s = %s;\n"
                         "    vo_disarm_owner(&vo_static_staged_owner);\n"
                         "    vo_track_static_owner(&%s, (VoObject *)%s);\n",
                 storage, object, owner, object);
-        emit_c_lowering_cleanup_to(ctx, constructor_scope);
     } else {
         if (field->initializer) {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);

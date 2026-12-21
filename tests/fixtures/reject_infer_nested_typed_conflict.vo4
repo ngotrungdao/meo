@@ -1,0 +1,3 @@
+T echo<T : value>(T v_x) { return v_x; }
+T first<T : value>(T v_x, {T v_y}) { return v_x; }
+void main() { first(echo("abc"), v_y: echo(true)); }

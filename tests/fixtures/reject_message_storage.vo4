@@ -1,0 +1,2 @@
+struct Box<T : message> { T v_item; }
+void main() { Box<Sender<int64>> v_box; }

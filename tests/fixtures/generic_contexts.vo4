@@ -1,0 +1,85 @@
+struct Cell<T : value> { T v_item; }
+struct Pair<T : value, U : value> {
+    T v_first;
+    U v_second;
+    constructor(T v_first, {U v_second}) {
+        this.v_first = v_first;
+        this.v_second = v_second;
+    }
+}
+class Note { string v_name; }
+class Box<T : value, U : object> {
+    T v_item;
+    U w_note;
+    constructor(T v_item, U w_note) {
+        this.v_item = v_item;
+        this.w_note = w_note;
+    }
+}
+class Root {
+    Box<int8, Note> e_box;
+    constructor(Note w_note) { this.e_box = new Box(blank(), w_note); }
+}
+class Ops {
+    static T echo<T : value>(T v_input) { return v_input; }
+    static T empty<T : value>() { T v_item; return v_item; }
+}
+T blank<T : value>() { T v_item; return v_item; }
+T echo<T : value>(T v_input) { return v_input; }
+T first<T : value>(T v_input, {T v_other}) { return v_input; }
+T? maybe<T : value>(T? v_input) { return v_input; }
+T read<T : value>(Cell<T> v_input) { return v_input.v_item; }
+T select<T : value, U : object>(Box<T, U> w_box, T v_default) {
+    return w_box?.v_item ?? v_default;
+}
+Cell<T> cell<T : value>(T v_input) { return Cell(v_input); }
+weak T expired<T : object>() { return null; }
+bool gone<T : object>(T w_a, T w_b) { return w_a == null; }
+T unpack<T : value, U : value>(Pair<T, U> v_pair) { return v_pair.v_first; }
+class Cache {
+    static Box<int8, Note> s_box = new Box(2, null);
+    static Box<string, Note> s_text = new Box<string, Note>(`saved:${4}`, null);
+}
+T number<T : integer>(T v_input) { return v_input; }
+void main() {
+    int8? v_lift = number(3);
+    int8 v_fallback = blank() ?? 4;
+    int8 v_expr = echo(1 + 2);
+    int8 v_calc = read(Cell(echo(1 + 2)));
+    int8 v_switch = echo(switch (true) { case true => 1, case false => 2 });
+    print((v_lift ?? 0) == 3 && v_fallback == 4 && v_expr == 3 && v_calc == 3 && v_switch == 1);
+    int8 v_n = 7;
+    int8 v_sum = echo(1) + Ops.echo(2);
+    print(v_sum);
+    print(first(1, v_other: echo(2.5)) == 1.0);
+    int8 v_partial = unpack(Pair(blank(), v_second: "typed"));
+    print(v_partial);
+    print(Cache.s_box.v_item);
+    print(Cache.s_text.v_item);
+    int8 v_small = first(echo(3), v_other: v_n);
+    print(v_small == first<int8>(echo<int8>(3), v_other: v_n));
+    int8 v_nested = Ops.echo(echo(Ops.echo(-7)));
+    print(v_nested);
+    float32 v_float = echo(Ops.echo(1.5));
+    print(v_float == 1.5);
+    print(first(2, v_other: 3.25) == 2.0);
+    int8? v_null = maybe(echo(null));
+    print(v_null == null);
+    string? v_none = echo(maybe(null));
+    print(v_none == null);
+    Cell<Cell<int8>> v_outer = cell(cell(blank()));
+    print(v_outer.v_item.v_item);
+    int8 v_empty = read(Cell(Ops.empty()));
+    print(v_empty);
+    Pair<int8, string> v_pair = Pair(echo(4), v_second: echo(`abc:${3}`));
+    print(v_pair.v_first);
+    print(v_pair.v_second);
+    print(read(Cell(`text:${1}`)));
+    print(read(Cell(v_n)));
+    Note s_note = new Note();
+    Box<int8, Note> s_box = new Box(echo(5), s_note);
+    print(select(s_box, blank()));
+    print(gone(expired(), s_note));
+    Root s_root = new Root(s_note);
+    print(s_root.e_box?.v_item ?? -1);
+}

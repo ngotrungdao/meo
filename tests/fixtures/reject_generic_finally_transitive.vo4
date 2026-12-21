@@ -1,0 +1,2 @@
+class Work { static void pause<T : value>(T v_n) { yield(); } }
+void main() { try {} finally { Work.pause<string>("stop"); } }

@@ -5,57 +5,6 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-typedef struct SmartState {
-    Binding *binding;
-    Class *before, *then_type;
-    struct SmartState *next;
-} SmartState;
-
-static SmartState *save_smart_states(Expression *condition) {
-    SmartState *states = NULL;
-    Binding *tested = condition->kind == TYPE_TEST && condition->left->kind == VARIABLE ?
-                      find_local(condition->left->token.text) : NULL;
-    for (Binding *binding = locals; binding; binding = binding->next) {
-        if (binding->type != WEAK || binding->list_type ||
-            (!binding->smart_class && binding != tested))
-            continue;
-        SmartState *state = allocate(sizeof(*state));
-        *state = (SmartState){binding, binding->smart_class, NULL, states};
-        states = state;
-    }
-    return states;
-}
-
-void emit_c_invalidate_assigned_smart_types(Statement *statement) {
-    for (; statement; statement = statement->next) {
-        if (statement->kind == ASSIGN && statement->destination->kind == VARIABLE) {
-            Binding *binding = find_local(statement->destination->token.text);
-            if (binding)
-                binding->smart_class = NULL;
-        }
-        emit_c_invalidate_assigned_smart_types(statement->body);
-        emit_c_invalidate_assigned_smart_types(statement->alternative);
-        emit_c_invalidate_assigned_smart_types(statement->finally_body);
-        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
-            emit_c_invalidate_assigned_smart_types(arm->body);
-        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
-            emit_c_invalidate_assigned_smart_types(clause->body);
-    }
-}
-
-static void promote_type_test(Expression *condition) {
-    if (condition->kind != TYPE_TEST || condition->left->kind != VARIABLE)
-        return;
-    Binding *binding = find_local(condition->left->token.text);
-    if (!binding || binding->type != WEAK || binding->list_type || !binding->class_type)
-        return;
-    Class *tested = require_class(condition->token);
-    Class *current = binding->smart_class ? binding->smart_class : binding->class_type;
-    if (!is_subclass(current, tested) &&
-        !(tested->interface_type && implements_interface(current, tested)))
-        binding->smart_class = tested;
-}
-
 static void emit_iteration_value(EmitCContext *ctx, const char *slot, Type type, const char *source) {
     Value copy = emit_c_lowering_read_storage(ctx, type, source);
     fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(type), slot, emit_c_lowering_storage_code(copy, type, 1));
@@ -66,37 +15,30 @@ int emit_c_statement_if(EmitCContext *ctx, Function *function, Statement *s, Loo
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     Value condition = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, BOOL));
     emit_c_lowering_cleanup_to(ctx, boundary);
-    SmartState *states = save_smart_states(s->value);
-    int entry_live = ctx->this_live;
+    FlowBranch branch = flow_begin_if(s->value);
+    int entry_live = current_this_live;
     int then_returns, else_returns = 0;
     fprintf(ctx->output, "    if (%s) {\n", condition.code);
-    promote_type_test(s->value);
     then_returns = emit_c_lower_block(ctx, function, s->body, loop_boundary);
-    for (SmartState *state = states; state; state = state->next) {
-        state->then_type = state->binding->smart_class;
-        state->binding->smart_class = state->before;
-    }
-    int then_live = ctx->this_live;
-    ctx->this_live = entry_live;
+    flow_begin_else(&branch);
+    int then_live = current_this_live;
+    current_this_live = entry_live;
     if (s->alternative) {
         fputs("    } else {\n", ctx->output);
         else_returns = emit_c_lower_block(ctx, function, s->alternative, loop_boundary);
     }
-    for (SmartState *state = states; state; state = state->next)
-        state->binding->smart_class =
-            state->before && state->then_type && state->binding->smart_class ?
-            state->before : NULL;
+    flow_end_if(branch);
     if (!then_returns && !else_returns)
-        ctx->this_live = then_live && ctx->this_live;
+        current_this_live = then_live && current_this_live;
     else if (else_returns)
-        ctx->this_live = then_live;
+        current_this_live = then_live;
     fputs("    }\n", ctx->output);
     return then_returns && else_returns;
 }
 
 int emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
-        emit_c_invalidate_assigned_smart_types(arm->body);
+        invalidate_assigned_smart_types(arm->body);
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
     SwitchSubject subject = emit_c_switch_subject(ctx, s->value);
     StructType *enumeration = subject.is_object ? NULL : struct_for_type(subject.value.type);
@@ -138,16 +80,16 @@ int emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *s,
     locals = switch_locals;
     fprintf(ctx->output, "%s: ;\n", label);
     emit_c_lowering_cleanup_to(ctx, scope);
-    ctx->this_live = 0;
+    current_this_live = 0;
     return (emit_c_has_default_pattern(s->switch_arms) || enumeration) &&
            all_return;
 }
 
 void emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     Value condition;
-    emit_c_invalidate_assigned_smart_types(s->body);
+    invalidate_assigned_smart_types(s->body);
     /* A later iteration can arrive after an invalidating operation in the body. */
-    ctx->this_live = 0;
+    current_this_live = 0;
     fputs("    for (;;) {\n", ctx->output);
     fprintf(ctx->output, "    vo_source_line = %d;\n", s->token.line);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -161,7 +103,7 @@ void emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *s,
 
 void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     const char *name = s->token.text;
-    emit_c_invalidate_assigned_smart_types(s->body);
+    invalidate_assigned_smart_types(s->body);
     StructType *enum_iteration = s->value->kind == VARIABLE &&
         !find_local(s->value->token.text) ? find_struct(s->value->token) : NULL;
     if (enum_iteration && enum_iteration->enum_type) {
@@ -178,8 +120,8 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
                 index, index, members, index);
         fprintf(ctx->output, "    %s %s = %s[%s].value;\n",
                 emit_c_type(enum_iteration->type), slot, members, index);
-        bind(name, enum_iteration->type);
-        ctx->this_live = 0;
+        bind_token(&s->token, enum_iteration->type);
+        current_this_live = 0;
         LoopBoundary loop = {scope, ctx->active_exception_context, loop_boundary, 1, NULL};
         emit_c_lower_block(ctx, function, s->body, &loop);
         locals = before_element;
@@ -267,7 +209,7 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
             fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->items[%s]);\n", slot, list, index);
         emit_c_lowering_track_weak(ctx, slot);
     }
-    bind(name, s->type ? s->type : WEAK);
+    bind_token(&s->token, s->type ? s->type : WEAK);
     locals->class_type = element;
     locals->list_type = s->list_type;
     if (paired) {
@@ -281,15 +223,15 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
                 fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->header.owned);\n",
                         value_slot, map_entry);
             emit_c_lowering_track_weak(ctx, value_slot);
-            bind(s->iteration_value.text, WEAK);
+            bind_token(&s->iteration_value, WEAK);
             locals->class_type = map->referent;
             locals->list_type = map->value_collection;
         } else {
             emit_iteration_value(ctx, value_slot, map->value, emit_c_format("%s->value", map_entry));
-            bind(s->iteration_value.text, map->value);
+            bind_token(&s->iteration_value, map->value);
         }
     }
-    ctx->this_live = 0;
+    current_this_live = 0;
     LoopBoundary loop = {iteration_scope, ctx->active_exception_context, loop_boundary, 1, NULL};
     emit_c_lower_block(ctx, function, s->body, &loop);
     locals = before_element;

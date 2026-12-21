@@ -1,0 +1,10 @@
+class Note {}
+class Box<T : object> { T w_item; }
+weak Note project<T : value>(Note w_note, T v_input) { return w_note; }
+bool empty<T : object>(Box<T> w_box) { return w_box?.w_item == null; }
+void main() {
+    Box<Note> s_box = new Box<Note>();
+    Note s_note = new Note();
+    s_box.w_item = project(s_note, 1);
+    print(empty<Note>(s_box));
+}

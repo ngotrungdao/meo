@@ -1,0 +1,2 @@
+struct Cell<T : value> { T v_item; }
+void main() { Cell(null); }

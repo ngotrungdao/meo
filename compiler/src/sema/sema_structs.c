@@ -4,35 +4,23 @@
 StructType *struct_layouts;
 
 static void require_copyable_collection(int tag) {
-    if (!tag || tag == LIST_EMBED)
+    CollectionShape shape = collection_shape(tag, NULL);
+    if (!shape.count)
         fail("struct fields cannot own class instances; use a weak reference instead");
-    if (tag < 0) {
-        MapType *map = map_type(tag);
-        if (map->key == EMBEDDED)
-            require_copyable_collection(map->key_collection);
-        if (map->value == EMBEDDED)
-            require_copyable_collection(map->value_collection);
-    } else if (nested_list(tag) && !weak_list(tag)) {
-        require_copyable_collection(nested_list_child(tag));
-    }
+    for (unsigned i = 0; i < shape.count; ++i)
+        if (shape.members[i].type == EMBEDDED)
+            require_copyable_collection(shape.members[i].child);
 }
 
 static void check_message(Type type, int tag, unsigned depth) {
     if (depth > 128)
         fail("channel message nesting is recursive or too deep");
     if (type == EMBEDDED) {
-        if (tag < 0) {
-            MapType *map = map_type(tag);
-            check_message(map->key, map->key_collection, depth + 1);
-            if (map->value != VOID)
-                check_message(map->value, map->value_collection, depth + 1);
-        } else if (nested_list(tag) && !weak_list(tag)) {
-            check_message(EMBEDDED, nested_list_child(tag), depth + 1);
-        } else if (tag >= LIST_VALUE_BASE) {
-            check_message(list_element_type(tag), 0, depth + 1);
-        } else {
+        CollectionShape shape = collection_shape(tag, NULL);
+        if (!shape.count || weak_list(tag))
             fail("channel messages cannot contain object references");
-        }
+        for (unsigned i = 0; i < shape.count; ++i)
+            check_message(shape.members[i].type, shape.members[i].child, depth + 1);
         return;
     }
     StructType *s = struct_for_type(base_value_type(type));
@@ -42,6 +30,31 @@ static void check_message(Type type, int tag, unsigned depth) {
     if (s)
         for (Binding *field = s->fields; field; field = field->next)
             check_message(field->type, field->list_type, depth + 1);
+}
+
+void validate_message_argument(Type type, Token use) {
+    StructType *structure = struct_for_type(base_value_type(type));
+    if (structure && !structure->ordered) {
+        if (!structure->message_use.text)
+            structure->message_use = use;
+        return;
+    }
+    locate(use);
+    check_message(type, 0, 0);
+}
+
+/* Explicit specializations can precede layout. Inferred ones may arrive
+   afterwards. Check the same by-value storage in both cases. */
+void validate_generic_value_storage(StructType *structure, Token use) {
+    if (!structure->ordered) {
+        if (!structure->generic_value_use.text)
+            structure->generic_value_use = use;
+        return;
+    }
+    if (structure->contains_native_pointer) {
+        locate(use);
+        fail("native pointers cannot be used as generic type arguments");
+    }
 }
 
 void validate_structs(void) {
@@ -54,7 +67,7 @@ void validate_structs(void) {
             continue;
         locate(structure->name);
         if (structure->endpoint_message)
-            check_message(structure->endpoint_message, 0, 0);
+            validate_message_argument(structure->endpoint_message->type, structure->name);
         if (!structure->defined && find_class(structure->name))
             fail("catch type '%s' is not an exception", structure->name.text);
         if (!structure->defined)
@@ -171,6 +184,8 @@ void validate_structs(void) {
             if (!unresolved) {
                 for (Binding *member = structure->fields; member; member = member->next) {
                     StructType *nested = struct_for_type(base_value_type(member->type));
+                    if (is_native_pointer(member->type) || (nested && nested->contains_native_pointer))
+                        structure->contains_native_pointer = 1;
                     if (base_value_type(member->type) == TEXT || (nested && nested->managed))
                         structure->managed = 1;
                 }
@@ -178,15 +193,8 @@ void validate_structs(void) {
                     structure->managed = 0;
                 if (structure->callable_type)
                     structure->managed = 1;
-                if (structure->managed && structure->unmanaged_use.text) {
-                    locate(structure->unmanaged_use);
-                    fail("generic type argument '%s' must be an unmanaged value", structure->name.text);
-                }
-                if (structure->hashable_use.text && !map_key_supported(structure->type)) {
-                    locate(structure->hashable_use);
-                    fail("generic type argument '%s' must be a hashable type", structure->name.text);
-                }
                 structure->ordered = 1;
+                validate_generic_layout(structure);
                 *tail = structure;
                 tail = &structure->layout_next;
                 remaining--;

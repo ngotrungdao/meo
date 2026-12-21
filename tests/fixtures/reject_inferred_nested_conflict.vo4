@@ -1,0 +1,3 @@
+struct Pair<T : unmanaged> { T v_x; }
+void check<T : unmanaged>(Pair<T> v_a, Pair<T> v_b) {}
+void main() { Pair<int64> v_a; Pair<bool> v_b; check(v_a, v_b); }

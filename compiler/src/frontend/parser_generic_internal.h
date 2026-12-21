@@ -4,29 +4,38 @@
 #include "parser_internal.h"
 
 typedef enum {
-    VALUE_CONSTRAINT, OBJECT_CONSTRAINT, UNMANAGED_CONSTRAINT,
-    NUMERIC_CONSTRAINT, INTEGER_CONSTRAINT, HASHABLE_CONSTRAINT
+    ANY_CONSTRAINT = 0,
+    VALUE_CONSTRAINT = 1 << 0,
+    OBJECT_CONSTRAINT = 1 << 1,
+    UNMANAGED_CONSTRAINT = 1 << 2,
+    NUMERIC_CONSTRAINT = 1 << 3,
+    INTEGER_CONSTRAINT = 1 << 4,
+    HASHABLE_CONSTRAINT = 1 << 5,
+    MESSAGE_CONSTRAINT = 1 << 6
 } Constraint;
 
 typedef struct TypeConstraint {
     Constraint constraint;
     Parser bound;
     int named_bound;
-    struct TypeConstraint *next, *next_bound;
+    struct TypeConstraint *next;
+    TypePattern *pattern;
 } TypeConstraint;
 
 struct TypeParameter {
     Token name;
     TypeParameter *next;
     TypeConstraint *constraints;
-    int object_constraint;
+    unsigned capabilities;
 };
 
-typedef struct Specialization {
-    TypeArgument *arguments;
-    Function *function;
-    struct Specialization *next;
-} Specialization;
+unsigned implied_constraints(unsigned constraints);
+Constraint take_builtin_constraint(Parser *p);
+typedef struct {
+    Constraint kind;
+    const char *name, *requirement;
+} BuiltinConstraint;
+const BuiltinConstraint *builtin_constraint(Constraint kind);
 
 typedef struct GenericFunction {
     Token name;
@@ -40,17 +49,11 @@ typedef struct GenericFunction {
     struct GenericFunction *next;
 } GenericFunction;
 
-typedef struct ClassSpecialization {
-    TypeArgument *arguments;
-    Class *type;
-    struct ClassSpecialization *next;
-} ClassSpecialization;
-
 typedef struct GenericClass {
     Token name;
     Parser body;
     TypeParameter *parameters;
-    ClassSpecialization *specializations;
+    Specialization *specializations;
     int exported, interface_type, abstract_class;
     struct GenericClass *next;
 } GenericClass;
@@ -60,21 +63,17 @@ typedef struct GenericStruct {
     Parser body;
     TypeParameter *parameters;
     int exported, callable;
+    GenericSignature *constructor_signature;
+    Parser *constructor_parameters;
     struct GenericStruct *next;
 } GenericStruct;
-
-typedef struct StructSpecialization {
-    Token name;
-    TypeArgument *arguments;
-    StructType *structure;
-    struct StructSpecialization *next;
-} StructSpecialization;
 
 struct GenericTypeUse {
     Token name;
     TypeArgument *arguments;
     Class *type;
     StructType *structure;
+    Specialization *parent;
     GenericTypeUse *next;
 };
 
@@ -82,8 +81,12 @@ TypeParameter *parser_combined_type_parameters(TypeParameter *method, TypeParame
 TypeArgument *parser_combined_type_arguments(TypeArgument *method, TypeArgument *outer);
 GenericFunction *parser_generic_method_template(Function *method);
 void parser_reset_generic_constraints(void);
-void parser_register_bound_declaration(TypeConstraint *constraint);
-void parser_validate_type_arguments(Token use, TypeParameter *parameter, TypeArgument *arguments,
-                                    TypeParameter *scope, TypeArgument *scope_arguments, int check_bounds);
+void check_named_constraint(Token use, Token bound, Class *actual, Class *required);
+void normalize_constraints(TypeParameter *parameter);
+void parser_register_bounds(TypeParameter *parameters, TypeParameter *outer);
+void validate_bound_patterns(TypeParameter *parameters, TypeParameter *outer);
+void parser_validate_type_arguments(Token use, TypeParameter *parameters, TypeArgument *arguments);
+void parser_check_named_bounds(Token use, TypeParameter *parameters, TypeArgument *arguments,
+                               TypeParameter *outer, TypeArgument *outer_arguments);
 
 #endif

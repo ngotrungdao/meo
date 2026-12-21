@@ -1,0 +1,11 @@
+alias Transform<T : value> = T Function(T);
+T copy<T : value>(T v_input) { return v_input; }
+class Worker { T echo<T : value>(T v_input) { return v_input; } }
+int64 check<T : value>(Transform<T> v_fn) { return 1; }
+void main() {
+    Worker s_worker = new Worker();
+    Transform<string> v_a = copy;
+    Transform<string> v_b = s_worker.echo;
+    string v_prefix = `item:${1}`;
+    print(check((string v_x) { return v_prefix + v_x; }));
+}

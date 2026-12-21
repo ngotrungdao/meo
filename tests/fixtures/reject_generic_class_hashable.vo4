@@ -1,0 +1,2 @@
+class Holder<K : hashable> { K v_key; }
+void main() { Holder<float64> s_data = new Holder<float64>(); }

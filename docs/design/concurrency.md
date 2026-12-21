@@ -175,9 +175,11 @@ void main() {
 ```
 
 An isolate has its own statics and task scheduler. It may launch tasks and
-child isolates. The parent copies captures before launch; only plain values,
-strings, eligible unmanaged structs and direct channel endpoints can cross this boundary. References,
-callables and native pointers cannot. Use `Isolate<void>` for no result.
+child isolates. The parent copies plain values, strings, eligible unmanaged
+structs and direct channel endpoints before launch. References, callables,
+native pointers and C records cannot cross this boundary. This includes C
+records nested in ordinary structs, even when every field is numeric.
+Endpoints are permitted only as direct captures. Use `Isolate<void>` for no result.
 `await` parks only the calling task. Multiple waiters and repeated awaits
 receive independent copies. A result-copy failure raises
 `TaskResultCopyException` locally and can be retried.
@@ -217,6 +219,11 @@ void main() {
 
 The strong local owns the channel. Give other tasks or isolates copies of
 the sender or receiver, not the owner. Only the owner can close it.
+The channel owner must be a strong local. Static channel fields are
+prohibited. Sender and receiver tokens can be copied through generic
+functions and used as keys. Equality and hashing use the token, so lookup
+remains stable after owner destruction. A copy cannot keep a channel alive.
+
 `close()` returns `ChannelStatus.Closed` even on repeated calls. Receivers
 drain accepted messages before seeing `Closed`. Destroying the owner instead
 discards buffered messages and wakes pending operations with `Expired`.
