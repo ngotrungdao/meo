@@ -1,89 +1,840 @@
 #include "sema_internal.h"
+#include "flow.h"
+#include <string.h>
 
-/* Immutable changes share their prefix with the incoming state. The
-   compilation arena owns every entry. A null type hides an earlier proof. */
+/* Each successful test creates one immutable read view. A null read
+   masks the entire set after a store. Declarations are never modified. */
 typedef struct FlowEntry {
     BindingId id;
-    Class *narrowed;
+    Binding *read;
     const struct FlowEntry *previous;
 } FlowEntry;
 
 FlowState current_flow;
 
-static Class *lookup(FlowState state, BindingId id) {
+static Binding *effective_read(FlowState state, BindingId id) {
     for (const FlowEntry *e = state.head; e; e = e->previous)
-        if (e->id == id)
-            return e->narrowed;
+        if (e->id == id) return e->read;
     return NULL;
 }
 
-Class *flow_narrowing(BindingId id) {
-    return lookup(current_flow, id);
+Binding *flow_read(Binding *declared) {
+    if (!declared || declared->type != WEAK || !declared->id) return declared;
+    Binding *read = effective_read(current_flow, declared->id);
+    return read ? read : declared;
 }
 
-static void record(BindingId id, Class *type) {
+int binding_assignable(Binding *source, Class *expected) {
+    if (reference_assignable(source->class_type, expected)) return 1;
+    for (const TypeView *v = source->other_views; v; v = v->next)
+        if (reference_assignable(v->type, expected)) return 1;
+    return 0;
+}
+
+static void record(BindingId id, Binding *read) {
     FlowEntry *entry = allocate(sizeof(*entry));
-    *entry = (FlowEntry){id, type, current_flow.head};
+    *entry = (FlowEntry){id, read, current_flow.head};
     current_flow.head = entry;
 }
 
+static void refine(Binding *declared, Class *tested) {
+    Binding *known = flow_read(declared);
+    if (binding_assignable(known, tested)) return;
+    Binding *read = allocate(sizeof(*read));
+    *read = *known;
+    /* A proven concrete subtype keeps dispatch priority over an
+       additional interface. Otherwise use the direct test as before. */
+    Class *extra = known->class_type;
+    if (known != declared && !extra->interface_type && tested->interface_type)
+        extra = tested;
+    else
+        read->class_type = tested;
+    if (!reference_assignable(read->class_type, extra)) {
+        TypeView *view = allocate(sizeof(*view));
+        *view = (TypeView){extra, known->other_views};
+        read->other_views = view;
+    }
+    record(declared->id, read);
+}
+
+/* A presence proof points at its declaration. The payload is still
+   stored in the original nullable slot, including for managed values. */
+int flow_present(Binding *binding) {
+    return binding && has_nullable_storage(binding->type) && binding->id &&
+           effective_read(current_flow, binding->id) != NULL;
+}
+
+static void prove_present(Binding *binding) {
+    if (!flow_present(binding)) record(binding->id, binding);
+}
+
 static void forget(BindingId id) {
-    if (flow_narrowing(id))
-        record(id, NULL);
+    if (effective_read(current_flow, id)) record(id, NULL);
 }
 
-void flow_assignment(Expression *destination) {
-    if (destination->kind == VARIABLE) {
-        Binding *binding = find_local(destination->token.text);
-        if (binding)
-            forget(binding->id);
+int flow_live_receiver(Expression *receiver) {
+    return current_this_live && receiver->kind == VARIABLE && equal(receiver->token.text, "this");
+}
+
+/* Calls can replace an embedded receiver, even without suspension.
+   They cannot rebind the caller's local slots. Weak views retain their
+   type, never a guarantee that their targets still exist. */
+int flow_receiver_boundary(Expression *e) {
+    return e->kind == CALL || e->kind == METHOD || e->kind == AWAIT;
+}
+
+void flow_stored(Statement *statement, int nullable_rhs) {
+    Expression *dest = statement->destination;
+    if (dest->kind != VARIABLE) return;
+    Binding *binding = find_local(dest->token.text);
+    if (statement->assign_if_absent && binding && has_nullable_storage(binding->type)) {
+        if (!nullable_rhs) prove_present(binding);
+        return;
+    }
+    if (binding) forget(binding->id);
+}
+
+int short_circuit(Expression *e) {
+    return e->kind == BINARY && (equal(e->token.text, "&&") || equal(e->token.text, "||"));
+}
+
+static int boolean_literal(Expression *e) {
+    if (e->kind != LITERAL) return 0;
+    return equal(e->token.text, "true") ? 1 : equal(e->token.text, "false") ? -1 : 0;
+}
+
+/* Normalize only comparisons against a literal. The other operand still
+   runs exactly once, in source order, in the generated program. */
+Expression *boolean_operand(Expression *e, int *invert) {
+    if (e->kind == LOGICAL_NOT) {
+        *invert = 1;
+        return e->left;
+    }
+    if (e->kind != BINARY || !(equal(e->token.text, "==") || equal(e->token.text, "!=")))
+        return NULL;
+    int value = boolean_literal(e->right);
+    Expression *operand = e->left;
+    if (!value) {
+        value = boolean_literal(e->left);
+        operand = e->right;
+    }
+    if (!value) return NULL;
+    *invert = equal(e->token.text, "!=") ^ (value < 0);
+    return operand;
+}
+
+typedef struct {
+    FlowState state;
+    int impossible;
+} Outcome;
+typedef struct { Outcome yes, no; } Outcomes;
+
+/* A positive test proves a referent type, never continued liveness.
+   Even a redundant test may fail after expiry. Only unrelated concrete
+   classes make the positive edge impossible under single inheritance. */
+static int conflicts(Binding *known, Class *tested) {
+    if (tested->interface_type) return 0;
+    TypeView first = {known->class_type, known->other_views};
+    for (const TypeView *v = &first; v; v = v->next)
+        if (!v->type->interface_type && !is_subclass(v->type, tested) &&
+            !is_subclass(tested, v->type)) return 1;
+    return 0;
+}
+
+/* Intersect the final views of a changed binding. Earlier entries may
+   describe a different object, even if the name and declaration match. */
+static void intersect_views(Binding *declared, Binding *left, Binding *right) {
+    if (has_nullable_storage(declared->type)) {
+        prove_present(declared);
+        return;
+    }
+    TypeView first = {left->class_type, left->other_views};
+    for (const TypeView *v = &first; v; v = v->next) {
+        for (Class *base = v->type; base; base = base->base) {
+            if (binding_assignable(right, base)) {
+                refine(declared, base);
+                break;
+            }
+            for (InterfaceLink *link = base->interfaces; link; link = link->next)
+                if (binding_assignable(right, link->type)) refine(declared, link->type);
+        }
     }
 }
 
-void invalidate_assigned_smart_types(Statement *statement) {
-    for (; statement; statement = statement->next) {
-        if (statement->kind == ASSIGN)
-            flow_assignment(statement->destination);
-        invalidate_assigned_smart_types(statement->body);
-        invalidate_assigned_smart_types(statement->alternative);
-        invalidate_assigned_smart_types(statement->finally_body);
-        for (SwitchArm *arm = statement->switch_arms; arm; arm = arm->next)
-            invalidate_assigned_smart_types(arm->body);
-        for (CatchClause *clause = statement->catches; clause; clause = clause->next)
-            invalidate_assigned_smart_types(clause->body);
+/* Both condition alternatives and statement arms share a prefix. Drop
+   stale incoming facts before rebuilding the intersection for changed IDs. */
+static Outcome common(Outcome entry, Outcome a, Outcome b) {
+    if (a.impossible && b.impossible) return (Outcome){entry.state, 1};
+    if (a.impossible) return b;
+    if (b.impossible || a.state.head == b.state.head) return a;
+    current_flow = entry.state;
+    FlowState arms[] = {a.state, b.state};
+    for (int i = 0; i < 2; ++i) {
+        for (const FlowEntry *e = arms[i].head; e != entry.state.head; e = e->previous) {
+            if (effective_read(arms[i], e->id) != e->read) continue;
+            Binding *left = effective_read(a.state, e->id);
+            Binding *right = effective_read(b.state, e->id);
+            if (!left || !right) {
+                forget(e->id);
+                continue;
+            }
+            Binding *declared = find_local(left->name);
+            if (!declared || declared->id != e->id) continue;
+            forget(e->id);
+            intersect_views(declared, left, right);
+        }
     }
+    return (Outcome){current_flow, 0};
+}
+
+/* Left-associative chains revisit each prefix when analyzing the next
+   operand. Reuse it only in the same lexical scope and input snapshot.
+   Fresh binding objects separate discovery, lowering and repeated finally. */
+typedef struct ConditionCache {
+    Binding *scope;
+    Outcome input;
+    Outcomes result;
+} ConditionCache;
+
+static Outcomes split(Expression *e, Outcome input) {
+    int invert;
+    Expression *operand = boolean_operand(e, &invert);
+    if (operand) {
+        Outcomes t = split(operand, input);
+        return invert ? (Outcomes){t.no, t.yes} : t;
+    }
+    if (short_circuit(e)) {
+        ConditionCache *cache = e->condition_cache;
+        if (cache && cache->scope == locals && cache->input.state.head == input.state.head &&
+            cache->input.impossible == input.impossible)
+            return cache->result;
+        Outcomes left = split(e->left, input);
+        int both = equal(e->token.text, "&&");
+        Outcomes right = split(e->right, both ? left.yes : left.no);
+        if (both) right.no = common(input, left.no, right.no);
+        else right.yes = common(input, left.yes, right.yes);
+        if (!cache) e->condition_cache = cache = allocate(sizeof(*cache));
+        *cache = (ConditionCache){locals, input, right};
+        return right;
+    }
+    Outcomes t = {input, input};
+    int literal = boolean_literal(e);
+    if (literal > 0) t.no.impossible = 1;
+    if (literal < 0) t.yes.impossible = 1;
+    if (e->kind == BINARY && (equal(e->token.text, "==") || equal(e->token.text, "!="))) {
+        Expression *x = is_null_literal(e->left) ? e->right :
+                        is_null_literal(e->right) ? e->left : NULL;
+        Binding *b = x && x->kind == VARIABLE ? find_local(x->token.text) : NULL;
+        if (b && b->id && has_nullable_storage(b->type)) {
+            current_flow = input.state;
+            int unequal = equal(e->token.text, "!=");
+            if (flow_present(b)) {
+                Outcome *absent = unequal ? &t.no : &t.yes;
+                absent->impossible = 1;
+            } else {
+                prove_present(b);
+                Outcome *present = unequal ? &t.yes : &t.no;
+                present->state = current_flow;
+            }
+        }
+    }
+    if (e->kind == TYPE_TEST && e->left->kind == VARIABLE) {
+        Binding *b = find_local(e->left->token.text);
+        if (b && b->type == WEAK && !b->list_type && b->class_type) {
+            current_flow = input.state;
+            Class *tested = require_class(e->token);
+            if (conflicts(flow_read(b), tested)) t.yes.impossible = 1;
+            else refine(b, tested);
+            t.yes.state = current_flow;
+        }
+    }
+    return t;
+}
+
+/* Binding metadata is lexical. Each path carries only its changing proofs. */
+typedef struct { FlowState entry, state; } ProofPath;
+
+static int covers(FlowState have, FlowState need) {
+    if (have.head == need.head) return 1;
+    for (Binding *b = locals; b; b = b->next) {
+        Binding *required = effective_read(need, b->id);
+        if (!required) continue;
+        Binding *read = effective_read(have, b->id);
+        if (read == required) continue;
+        if (!read || !binding_assignable(read, required->class_type)) return 0;
+        for (const TypeView *v = required->other_views; v; v = v->next)
+            if (!binding_assignable(read, v->type)) return 0;
+    }
+    return 1;
+}
+
+static int merge_proofs(void *to, const void *from, size_t width) {
+    (void)width;
+    ProofPath *a = to;
+    const ProofPath *b = from;
+    if (covers(b->state, a->state)) return 0;
+    a->state = common((Outcome){a->entry, 0}, (Outcome){a->state, 0},
+                      (Outcome){b->state, 0}).state;
+    return 1;
+}
+
+/* A region owns one merged state per possible failure type. INVALID
+   denotes an open set (for example a call without a known effect). */
+typedef struct Failure {
+    Type type;
+    ProofPath path;
+    struct Failure *next;
+} Failure;
+
+typedef struct {
+    Binding *outer;
+    Failure *pending;
+    ProofPath checkpoint;
+} Region;
+
+typedef struct HandlerEntry {
+    CatchClause *clause;
+    FlowState state;
+    struct HandlerEntry *next;
+} HandlerEntry;
+
+typedef struct {
+    Statement *root;
+    FlowPlan *plan;
+    Region *region;
+    Failure *caught;
+} ProofContext;
+
+void flow_enter_region(FlowState entry) {
+    current_flow = entry;
+    current_this_live = 0;
+}
+
+void flow_enter_handler(FlowPlan plan, CatchClause *clause) {
+    for (HandlerEntry *h = plan.handlers; h; h = h->next)
+        if (h->clause == clause) {
+            flow_enter_region(h->state);
+            return;
+        }
+    flow_enter_region(plan.cleanup);
+}
+
+static ProofPath region_path(Region *region, ProofPath path) {
+    Binding *inner = locals;
+    FlowState saved = current_flow;
+    current_flow = path.state;
+    flow_pop_locals(region->outer);
+    path.state = current_flow;
+    locals = inner;
+    current_flow = saved;
+    return path;
+}
+
+static void failure(FlowAnalysis *a, ProofPath path, FlowPath *errors, Type type) {
+    ProofContext *ctx = a->context;
+    Region *r = ctx->region;
+    if (!r) {
+        flow_join(a, errors, &path);
+        return;
+    }
+    path = region_path(r, path);
+    for (Failure *f = r->pending; f; f = f->next) {
+        if (f->type == type) {
+            merge_proofs(&f->path, &path, sizeof(path));
+            return;
+        }
+    }
+    Failure *f = allocate(sizeof(*f));
+    *f = (Failure){type, path, r->pending};
+    r->pending = f;
+}
+
+static Type builtin_failure(const char *name) {
+    StructType *type = find_struct((Token){NAME, name});
+    return type ? type->type : INVALID;
+}
+
+static void allocation_failure(FlowAnalysis *a, ProofPath path, FlowPath *errors) {
+    failure(a, path, errors, builtin_failure("OutOfMemoryException"));
+}
+
+/* Simple reads and tests cannot transfer control to a catch. Calls,
+   computed receivers and other compound expressions may fail before
+   producing their result. Cancellation and fatal exits bypass catches. */
+static int simple_read(Expression *e) {
+    if (!e) return 0;
+    if (e->kind == NEGATE && e->left->kind == LITERAL) e = e->left;
+    return (e->kind == VARIABLE && find_local(e->token.text)) ||
+           (e->kind == LITERAL && e->token.kind != TEMPLATE);
+}
+
+/* Recognize only operations whose receiver identifies a built-in.
+   User methods with the same spelling retain an open failure set. */
+static int builtin_method(Expression *e, Type *error, int *static_enum) {
+    Expression *receiver = e->left;
+    const char *name = e->token.text;
+    *static_enum = 0;
+    *error = INVALID;
+    if (receiver->kind == VARIABLE && !find_local(receiver->token.text)) {
+        StructType *type = find_struct(receiver->token);
+        if (!type || !type->enum_type || resolve_enum_static_method(e, type)) return 0;
+        *static_enum = 1;
+        if (equal(name, "fromInt64")) *error = builtin_failure("EnumConversionError");
+        return 1;
+    }
+    if (!simple_read(receiver)) return 0;
+    Type type = receiver->kind == VARIABLE
+              ? base_value_type(find_local(receiver->token.text)->type)
+              : expression_value_type(receiver);
+    if (type == TEXT) {
+        if (!strncmp(name, "parse", 5)) *error = builtin_failure("ConversionError");
+        return 1;
+    }
+    if (!is_integer_type(type) && type != CHAR4 && type != FLOAT && type != FLOAT32 && type != BOOL)
+        return 0;
+    if ((integer_conversion_target(name) && strncmp(name, "tryTo", 5)) ||
+        equal(name, "toFloat32"))
+        *error = builtin_failure("ConversionError");
+    return 1;
+}
+
+static void evaluation_errors(FlowAnalysis *a, ProofPath path, Expression *e, FlowPath *errors) {
+    if (simple_read(e)) {
+        /* Materializing a copy can allocate even when lookup cannot. */
+        if (e->kind == VARIABLE) {
+            Type type = base_value_type(find_local(e->token.text)->type);
+            if (type == TEXT || type == OBJECT || type == WEAK || type >= FIRST_STRUCT)
+                allocation_failure(a, path, errors);
+        }
+        return;
+    }
+    if (e->kind == TYPE_TEST && simple_read(e->left)) return;
+    if (e->kind == BINARY && (equal(e->token.text, "==") || equal(e->token.text, "!=")) &&
+        (is_null_literal(e->left) || is_null_literal(e->right)) &&
+        simple_read(e->left) && simple_read(e->right)) return;
+    int invert;
+    Expression *operand = boolean_operand(e, &invert);
+    if (operand) {
+        evaluation_errors(a, path, operand, errors);
+    } else if (short_circuit(e)) {
+        evaluation_errors(a, path, e->left, errors);
+        Outcomes left = split(e->left, (Outcome){path.state, 0});
+        Outcome rhs = equal(e->token.text, "&&") ? left.yes : left.no;
+        if (!rhs.impossible) {
+            path.state = rhs.state;
+            evaluation_errors(a, path, e->right, errors);
+        }
+    } else if (e->kind == METHOD) {
+        Type error;
+        int static_enum;
+        if (!builtin_method(e, &error, &static_enum)) {
+            failure(a, path, errors, INVALID);
+            return;
+        }
+        if (!static_enum) evaluation_errors(a, path, e->left, errors);
+        for (Expression *arg = e->arguments; arg; arg = arg->next)
+            evaluation_errors(a, path, arg, errors);
+        if (error) failure(a, path, errors, error);
+        allocation_failure(a, path, errors);
+    } else if (e->kind == CAST) {
+        evaluation_errors(a, path, e->left, errors);
+        allocation_failure(a, path, errors);
+        if (!e->cast_nullable)
+            failure(a, path, errors, builtin_failure("InvalidCastException"));
+    } else if (e->kind == BINARY) {
+        evaluation_errors(a, path, e->left, errors);
+        evaluation_errors(a, path, e->right, errors);
+        allocation_failure(a, path, errors);
+    } else {
+        failure(a, path, errors, INVALID);
+    }
+}
+
+static void raise_proofs(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath *errors) {
+    ProofContext *ctx = a->context;
+    ProofPath p = *(ProofPath *)path;
+    if (s->kind == RETHROW) {
+        if (!ctx->caught) failure(a, p, errors, INVALID);
+        for (Failure *f = ctx->caught; f; f = f->next)
+            failure(a, p, errors, f->type);
+        return;
+    }
+    Expression *e = s->value;
+    current_flow = p.state;
+    Type type = flow_expression_type(e);
+    StructType *exception = struct_for_type(type);
+    if (e->kind == CALL && exception && exception->exception_type &&
+        find_struct(e->token) == exception) {
+        for (Expression *arg = e->arguments; arg; arg = arg->next)
+            evaluation_errors(a, p, arg, errors);
+    } else {
+        evaluation_errors(a, p, e, errors);
+    }
+    /* Even a payload-free throw needs an exception record. */
+    allocation_failure(a, p, errors);
+    failure(a, p, errors, exception && exception->exception_type ? type : INVALID);
+}
+
+static FlowTest test_proofs(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
+    evaluation_errors(a, *(ProofPath *)path, e, errors);
+    ProofPath *p = path;
+    Outcomes t = split(e, (Outcome){p->state, 0});
+    ProofPath *yes = t.yes.impossible ? NULL : flow_copy(a, p);
+    if (yes) yes->state = t.yes.state;
+    p->state = t.no.state;
+    return (FlowTest){yes, t.no.impossible ? NULL : p};
+}
+
+static FlowPath expression_proofs(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
+    evaluation_errors(a, *(ProofPath *)path, e, errors);
+    return path;
+}
+
+static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath *errors) {
+    /* Staging the receiver or RHS may fail. A committed local store
+       reaches a handler only through a later failing operation. */
+    Binding *dest = s->kind == ASSIGN && s->destination->kind == VARIABLE
+                  ? find_local(s->destination->token.text) : NULL;
+    ProofPath *p = path;
+    current_flow = p->state;
+    if (dest && s->assign_if_absent && flow_present(dest)) return path;
+    if (s->kind == INVOKE && s->value && s->value->kind == CALL &&
+        !s->value->token.qualified && equal(s->value->token.text, "print")) {
+        for (Expression *arg = s->value->arguments; arg; arg = arg->next)
+            evaluation_errors(a, *p, arg, errors);
+    } else if (dest || s->kind == DECLARE || s->kind == OBSERVE || s->kind == INVOKE) {
+        if (s->value) evaluation_errors(a, *p, s->value, errors);
+    } else {
+        failure(a, *p, errors, INVALID);
+    }
+    if (s->kind == DECLARE || s->kind == OBSERVE || s->kind == OWN) {
+        Class *owner;
+        Type type = declaration_type(s, &owner);
+        bind_declaration(s, type, owner);
+    } else if (s->kind == ASSIGN) {
+        current_flow = p->state;
+        Type rhs = dest && has_nullable_storage(dest->type) && s->assign_if_absent && s->value &&
+                   !is_null_literal(s->value) && s->value->kind != SWITCH_EXPRESSION
+                 ? flow_expression_type(s->value) : INVALID;
+        flow_stored(s, !rhs || has_nullable_storage(rhs));
+        p->state = current_flow;
+        Region *r = ((ProofContext *)a->context)->region;
+        if (r && dest) {
+            ProofPath at_store = region_path(r, *p);
+            merge_proofs(&r->checkpoint, &at_store, sizeof(at_store));
+        }
+    }
+    return path;
+}
+
+/* Type nested subjects with the same declarations as discovery. Do not
+   evaluate initializers or create runtime owners. Remove local proofs on
+   every exit, including back edges, before merging into the outer scope. */
+static void proof_scope(FlowAnalysis *a, FlowPath entry, Statement *body, FlowExits *out,
+                        FlowScope scope) {
+    SemanticScope outer = save_scope();
+    current_this_live = 0;
+    if (scope.iteration) bind_iteration(scope.iteration);
+    if (scope.pattern) bind_switch_pattern(scope.pattern);
+    if (scope.handler) bind_catch(scope.handler);
+    FlowExits exits = {0};
+    flow_sequence(a, entry, body, &exits);
+    Binding *inner = locals;
+    for (int i = 0; i < FLOW_EXIT_COUNT; ++i) {
+        ProofPath *p = exits.path[i];
+        if (!p) continue;
+        locals = inner;
+        current_flow = p->state;
+        flow_pop_locals(outer.locals);
+        p->state = current_flow;
+        if (out->path[i]) flow_join(a, &out->path[i], p);
+        else out->path[i] = p;
+    }
+    restore_scope(outer);
+}
+
+/* Analyze a pending exception through cleanup without letting a
+   secondary failure replace its type. Cancellation and fatal unwinding
+   use the same cleanup but never feed a catch or ordinary continuation. */
+static void unwind_pending(FlowAnalysis *a, ProofPath input, Statement *body,
+                           Type primary, FlowPath *errors) {
+    ProofContext *ctx = a->context;
+    Region *outer = ctx->region;
+    Region cleanup = {locals, NULL, input};
+    ctx->region = &cleanup;
+    FlowExits exits = {0};
+    flow_block(a, &input, body, &exits);
+    ctx->region = outer;
+    if (outer) {
+        ProofPath interrupted_path = region_path(outer, cleanup.checkpoint);
+        merge_proofs(&outer->checkpoint, &interrupted_path, sizeof(input));
+    }
+    if (!errors) return;
+    ProofPath *normal = exits.path[FLOW_NORMAL];
+    if (normal) failure(a, *normal, errors, primary);
+    for (Failure *f = cleanup.pending; f; f = f->next)
+        failure(a, f->path, errors, primary);
+}
+
+static void protected_proofs(FlowAnalysis *a, FlowPath path, Statement *s,
+                             FlowExits *exits, FlowPath *errors) {
+    ProofContext *ctx = a->context;
+    Region *outer = ctx->region;
+    Region region = {locals, NULL, *(ProofPath *)path};
+    ctx->region = &region;
+    flow_block(a, path, s->body, exits);
+
+    /* Handler failures escape to the enclosing try, never a sibling. */
+    Failure *pending = region.pending;
+    region.pending = NULL;
+    for (CatchClause *c = s->catches; c; c = c->next) {
+        Type type = c->catch_all ? INVALID : intern_struct(c->type_name)->type;
+        Failure *remaining = pending;
+        FlowPath matched = NULL;
+        for (Failure **link = &pending; *link;) {
+            Failure *f = *link;
+            if (c->catch_all || !f->type || f->type == type)
+                flow_join(a, &matched, &f->path);
+            if (c->catch_all || (f->type && f->type == type))
+                *link = f->next;
+            else
+                link = &f->next;
+        }
+        if (!matched) continue;
+        if (s == ctx->root) {
+            HandlerEntry *h = allocate(sizeof(*h));
+            *h = (HandlerEntry){c, ((ProofPath *)matched)->state, ctx->plan->handlers};
+            ctx->plan->handlers = h;
+        }
+        Failure *saved = ctx->caught;
+        Failure typed = {.type = type};
+        ctx->caught = c->catch_all ? remaining : &typed;
+        proof_scope(a, matched, c->body, exits, (FlowScope){.handler = c});
+        ctx->caught = saved;
+    }
+    ctx->region = outer;
+    if (s == ctx->root) ctx->plan->cleanup = region.checkpoint.state;
+    if (outer) {
+        if (s->finally_body) {
+            unwind_pending(a, region.checkpoint, s->finally_body, INVALID, NULL);
+        } else {
+            ProofPath interrupted = region_path(outer, region.checkpoint);
+            merge_proofs(&outer->checkpoint, &interrupted, sizeof(interrupted));
+        }
+    }
+    Failure *groups[] = {pending, region.pending};
+    for (int k = 0; k < 2; ++k) {
+        for (Failure *f = groups[k]; f; f = f->next) {
+            if (s->finally_body && outer)
+                unwind_pending(a, f->path, s->finally_body, f->type, errors);
+            else
+                failure(a, f->path, errors, f->type);
+        }
+    }
+}
+
+int struct_pattern_irrefutable(SwitchPattern *pattern, StructType *structure) {
+    if (!structure) return 0;
+    Binding *field = structure->fields;
+    SwitchBinding *binding = pattern->bindings;
+    for (; field && binding; field = field->next, binding = binding->next) {
+        if (binding->nested &&
+            (has_nullable_storage(field->type) ||
+             !struct_pattern_irrefutable(binding->nested,
+                                         struct_for_type(base_value_type(field->type)))))
+            return 0;
+    }
+    return !field && !binding;
+}
+
+/* Patterns test a snapshot. Only a direct local still denotes that
+   snapshot. Destructured fields and weak targets retain their own lifetimes. */
+static Outcome arm_outcome(Expression *subject, SwitchArm *arms, SwitchPattern *pattern,
+                           FlowState entry, Type type) {
+    current_flow = entry;
+    Binding *b = subject->kind == VARIABLE ? find_local(subject->token.text) : NULL;
+    int fallback = !pattern || pattern->kind == SWITCH_DEFAULT;
+    int yes = 0, no = 0, absent = 0;
+    if (fallback) {
+        for (SwitchArm *arm = arms; arm; arm = arm->next) {
+            SwitchPattern *p = arm->pattern;
+            absent |= p->kind == SWITCH_NULL;
+            int value = p->constant ? boolean_literal(p->constant) : 0;
+            yes |= value > 0;
+            no |= value < 0;
+        }
+        if (!type && b) type = b->type;
+        StructType *record = type ? struct_for_type(base_value_type(type)) : NULL;
+        if (!pattern && record && record->enum_type) return (Outcome){entry, 1};
+        if (record && !record->enum_type && (absent || !has_nullable_storage(type) || flow_present(b))) {
+            for (SwitchArm *arm = arms; arm; arm = arm->next)
+                if (arm->pattern->kind == SWITCH_STRUCT && struct_pattern_irrefutable(arm->pattern, record))
+                    return (Outcome){entry, 1};
+        }
+        if (yes && no && (absent || type == BOOL || flow_present(b)))
+            return (Outcome){entry, 1};
+    }
+    if (b && has_nullable_storage(b->type)) {
+        if (fallback ? absent : pattern->kind != SWITCH_NULL) prove_present(b);
+        else if (!fallback && flow_present(b)) return (Outcome){entry, 1};
+    }
+    if (!fallback && pattern->kind == SWITCH_TYPE && b && b->type == WEAK &&
+        b->class_type && !b->list_type) {
+        Class *matched = require_class(pattern->type_name);
+        if (conflicts(flow_read(b), matched)) return (Outcome){entry, 1};
+        refine(b, matched);
+    }
+    int truth = fallback ? no - yes : pattern->constant ? boolean_literal(pattern->constant) : 0;
+    if (truth) {
+        Outcomes test = split(subject, (Outcome){current_flow, 0});
+        return truth > 0 ? test.yes : test.no;
+    }
+    return (Outcome){current_flow, 0};
+}
+
+/* Arms are alternatives. A call in one arm cannot invalidate the
+   receiver in its siblings, but can invalidate it after the expression. */
+FlowArms flow_begin_arms(Expression *subject, SwitchArm *arms) {
+    return (FlowArms){subject, arms, locals, current_flow, current_this_live, current_this_live};
+}
+
+void flow_enter_arm(FlowArms *scope, SwitchPattern *pattern) {
+    current_this_live = scope->live;
+    current_flow = arm_outcome(scope->subject, scope->arms, pattern, scope->entry, INVALID).state;
+    bind_switch_pattern(pattern);
+}
+
+void flow_leave_arm(FlowArms *scope) {
+    scope->all_live &= current_this_live;
+    current_this_live = scope->all_live;
+    /* Restore the whole snapshot, keeping function-wide duplicate checks. */
+    locals = scope->outer;
+    current_flow = scope->entry;
+}
+
+static FlowPath arm_proofs(FlowAnalysis *a, FlowPath path, Expression *subject,
+                           SwitchArm *arms, SwitchPattern *pattern) {
+    ProofPath *p = path;
+    current_flow = p->state;
+    Type type = pattern ? INVALID : flow_expression_type(subject);
+    Outcome arm = arm_outcome(subject, arms, pattern, p->state, type);
+    if (arm.impossible) return NULL;
+    ProofPath *result = flow_copy(a, p);
+    result->state = arm.state;
+    return result;
+}
+
+FlowPlan flow_plan_control(Statement *stmt) {
+    ProofPath header = {current_flow, current_flow};
+    FlowPlan plan = {0};
+    ProofContext context = {.root = stmt, .plan = &plan};
+    FlowAnalysis analysis = {
+        .context = &context, .protect = protected_proofs, .raise = raise_proofs,
+        .width = sizeof(header), .merge = merge_proofs, .condition = test_proofs,
+        .expression = expression_proofs, .statement = statement_proofs,
+        .arm = arm_proofs, .scope = proof_scope
+    };
+    FlowExits exits = {0};
+    ProofPath *after;
+    if (stmt->kind == TRY) {
+        after = flow_protected(&analysis, flow_copy(&analysis, &header), stmt, &exits);
+        current_this_live = 0;
+    } else if (stmt->kind == SWITCH) {
+        after = flow_switch(&analysis, &header, stmt->value, stmt->switch_arms,
+                            &exits.path[FLOW_THROW], &exits);
+    } else {
+        after = flow_loop(&analysis, &header, stmt, &exits);
+    }
+    plan.body = header.state;
+    plan.after = after ? after->state : header.entry;
+    plan.routes = after ? FLOW_NEXT : 0;
+    for (int i = 0; i < FLOW_EXIT_COUNT; ++i)
+        if (i != FLOW_NORMAL && exits.path[i]) plan.routes |= FLOW_ROUTE(i);
+    if (stmt->kind == WHILE) {
+        plan.body = split(stmt->value, (Outcome){header.state, 0}).yes.state;
+        current_flow = header.state;
+        current_this_live = 0;
+    } else {
+        current_flow = header.entry;
+    }
+    return plan;
+}
+
+FlowRoutes flow_finish_control(FlowPlan plan) {
+    flow_enter_region(plan.after);
+    return plan.routes;
+}
+
+FlowState flow_begin_rhs(Expression *e) {
+    FlowState saved = current_flow;
+    Outcomes left = split(e->left, (Outcome){saved, 0});
+    current_flow = equal(e->token.text, "&&") ? left.yes.state : left.no.state;
+    return saved;
+}
+
+FlowState flow_snapshot(void) {
+    return current_flow;
+}
+
+void flow_restore(FlowState state) {
+    current_flow = state;
 }
 
 FlowBranch flow_begin_if(Expression *condition) {
     FlowBranch branch = {.entry = current_flow};
-    if (condition->kind == TYPE_TEST && condition->left->kind == VARIABLE) {
-        Binding *b = find_local(condition->left->token.text);
-        if (b && b->type == WEAK && !b->list_type && b->class_type) {
-            Class *tested = require_class(condition->token);
-            Class *known = flow_narrowing(b->id);
-            if (!reference_assignable(known ? known : b->class_type, tested))
-                record(b->id, tested);
-        }
-    }
+    Outcomes t = split(condition, (Outcome){branch.entry, 0});
+    current_flow = t.yes.state;
+    branch.alternative = t.no.state;
+    branch.yes_impossible = t.yes.impossible;
+    branch.no_impossible = t.no.impossible;
+    branch.entry_live = current_this_live;
     return branch;
 }
 
 void flow_begin_else(FlowBranch *branch) {
     branch->then_exit = current_flow;
-    current_flow = branch->entry;
+    branch->then_live = current_this_live;
+    current_this_live = branch->entry_live;
+    current_flow = branch->alternative;
 }
 
-/* Until reachability is tracked, either arm can invalidate an incoming
-   proof. Only propagate writes. A branch-local test never escapes. */
-static void apply_invalidations(FlowState arm, FlowState entry) {
-    for (const FlowEntry *e = arm.head; e != entry.head; e = e->previous)
-        if (!e->narrowed)
-            forget(e->id);
+FlowRoutes flow_end_if(FlowBranch branch, FlowRoutes yes, FlowRoutes no) {
+    if (branch.yes_impossible) yes = 0;
+    if (branch.no_impossible) no = 0;
+    Outcome a = {branch.then_exit, !(yes & FLOW_NEXT)};
+    Outcome b = {current_flow, !(no & FLOW_NEXT)};
+    current_flow = common((Outcome){branch.entry, 0}, a, b).state;
+    current_this_live = ((yes | no) & FLOW_NEXT) &&
+                        (a.impossible || branch.then_live) && (b.impossible || current_this_live);
+    return yes | no;
 }
 
-void flow_end_if(FlowBranch branch) {
-    FlowState alternative = current_flow;
-    current_flow = branch.entry;
-    apply_invalidations(branch.then_exit, branch.entry);
-    apply_invalidations(alternative, branch.entry);
+/* Continue checking dead source, but never let it reopen a closed path. */
+FlowRoutes flow_append(FlowRoutes before, StatementKind kind, FlowRoutes nested) {
+    if (!(before & FLOW_NEXT)) return before;
+    switch (kind) {
+    case RETURN: nested = FLOW_ROUTE(FLOW_RETURN); break;
+    case THROW: case RETHROW: nested = FLOW_ROUTE(FLOW_THROW); break;
+    case BREAK: nested = FLOW_ROUTE(FLOW_BREAK); break;
+    case CONTINUE: nested = FLOW_ROUTE(FLOW_CONTINUE); break;
+    default: break;
+    }
+    return (before & ~FLOW_NEXT) | nested;
+}
+
+/* Stop a local proof from following a declaration into a later
+   lowering of the same source (for example an inlined finally). */
+void flow_pop_locals(Binding *outer) {
+    while (locals != outer) {
+        forget(locals->id);
+        locals = locals->next;
+    }
+}
+
+/* Drop block-local proofs. A loop installs its converged exit separately. */
+void flow_end_scope(FlowState entry) {
+    FlowState exit = current_flow;
+    current_flow = entry;
+    for (const FlowEntry *e = exit.head; e != entry.head; e = e->previous)
+        if (!e->read) forget(e->id);
 }

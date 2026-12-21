@@ -1,0 +1,58 @@
+exception Missing {}
+exception Ready { string v_text; }
+class Animal {}
+class Dog extends Animal { string name() { return "dog"; } }
+T copy<T : value>(T v_input) { return v_input; }
+int64 check(int64? v_n) {
+    try {
+        if (v_n == null) { throw Missing(); }
+        throw Ready("ready" + "!");
+    } catch (Missing v_missing) { return -1; }
+    catch (Ready v_ready) { print(v_ready.v_text); return copy(v_n); }
+}
+int64 nested(int64? v_n) {
+    try {
+        try {
+            if (v_n == null) { throw Missing(); }
+            throw Ready("inner");
+        } catch (Ready v_inner) { rethrow; }
+        finally { print("cleanup"); }
+    } catch (Ready v_outer) { return v_n; }
+    catch (Missing v_other) { return 0; }
+}
+string pet(Animal w_pet) {
+    try {
+        if (!(w_pet is Dog)) { throw Missing(); }
+        throw Ready("pet");
+    } catch (Ready v_ready) { return w_pet?.name() ?? "expired"; }
+    catch { return "other"; }
+}
+int64 converted(int64? v_n) {
+    try {
+        if (v_n == null) { throw Missing(); }
+        int64 v_value = "bad".parseInt64();
+        return v_value;
+    } catch (ConversionError v_conversion) { return v_n; }
+    catch (Missing v_absent) { return -1; }
+}
+int64 staged(int64? v_n) {
+    try {
+        if (v_n == null) { throw Missing(); }
+        v_n = "bad".parseInt64();
+        return 0;
+    } catch (ConversionError v_failed) { return v_n; }
+    catch (Missing v_absent) { return -1; }
+}
+void main() {
+    print(converted(10));
+    print(converted(null));
+    print(staged(11));
+    print(check(null));
+    print(check(8));
+    print(nested(null));
+    print(nested(9));
+    Dog s_pet = new Dog();
+    Animal s_other = new Animal();
+    print(pet(s_pet));
+    print(pet(s_other));
+}

@@ -7,12 +7,14 @@
    snapshot, even when every fact is unknown. Snapshots must be safe to
    copy bytewise. The analysis owns any immutable data they reference. */
 typedef void *FlowPath;
-typedef enum {
-    FLOW_NORMAL, FLOW_BREAK, FLOW_CONTINUE, FLOW_RETURN, FLOW_THROW, FLOW_EXIT_COUNT
-} FlowExit;
 typedef struct { FlowPath path[FLOW_EXIT_COUNT]; } FlowExits;
 typedef struct { FlowPath yes, no; } FlowTest;
 
+typedef struct {
+    Statement *iteration;
+    SwitchPattern *pattern;
+    CatchClause *handler;
+} FlowScope;
 typedef struct FlowAnalysis FlowAnalysis;
 struct FlowAnalysis {
     void *context;
@@ -23,10 +25,19 @@ struct FlowAnalysis {
     FlowPath (*expression)(FlowAnalysis *, FlowPath, Expression *, FlowPath *errors);
     FlowPath (*statement)(FlowAnalysis *, FlowPath, Statement *, FlowPath *errors);
     struct FlowScratch *scratch;
+    void (*protect)(FlowAnalysis *, FlowPath, Statement *, FlowExits *, FlowPath *);
+    void (*raise)(FlowAnalysis *, FlowPath, Statement *, FlowPath *);
+    void (*scope)(FlowAnalysis *, FlowPath, Statement *, FlowExits *, FlowScope);
+    /* A null pattern denotes the unmatched path. */
+    FlowPath (*arm)(FlowAnalysis *, FlowPath, Expression *, SwitchArm *, SwitchPattern *);
 };
 
 FlowPath flow_copy(FlowAnalysis *a, FlowPath from);
 int flow_join(FlowAnalysis *a, FlowPath *to, FlowPath from);
+FlowPath flow_protected(FlowAnalysis *a, FlowPath entry, Statement *stmt,
+                        FlowExits *out);
+FlowPath flow_loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *out);
+void flow_sequence(FlowAnalysis *a, FlowPath entry, Statement *body, FlowExits *out);
 void flow_block(FlowAnalysis *a, FlowPath entry, Statement *body, FlowExits *out);
 FlowPath flow_switch(FlowAnalysis *a, FlowPath entry, Expression *subject,
                      SwitchArm *arms, FlowPath *errors, FlowExits *out);

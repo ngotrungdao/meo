@@ -318,8 +318,10 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (emit_c_lowering_is_struct_this(e) && current_struct->enum_type)
             return emit_c_lowering_read_storage(ctx, current_struct->type, emit_c_lowering_struct_this_code(ctx));
         require_value_binding(local);
-        return emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
+        Value read = emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
                             emit_c_format("(*%s)", emit_c_name("vo_v_", text)) : emit_c_name("vo_v_", text));
+        read.known_present = flow_present(local);
+        return read;
     }
     case CALL: {
         if (is_builtin_net_module(e->token.qualified) &&
@@ -489,6 +491,10 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         emit_c_lowering_cleanup_to(ctx, boundary);
         current_this_live = 0;
         return emit_c_lowering_owned_result(ctx, result, NULL);
+    }
+    case LOGICAL_NOT: {
+        Value operand = emit_c_lowering_expect(ctx, e->left, BOOL);
+        return (Value){emit_c_format("(!(%s))", operand.code), BOOL};
     }
     case NEGATE:
     case BINARY:

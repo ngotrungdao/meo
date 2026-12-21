@@ -363,7 +363,9 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     }
     if (!returned && emit_c_is_entry(function))
         fputs(emit_c_entry_return(), ctx->output);
-    if (function->task_body && returned && function->type != VOID)
+    /* The C compiler cannot see all proven exits (notably longjmp
+       from an exception and tests proved by an enclosing guard). */
+    if (returned && function->type != VOID)
         fputs("    abort();\n", ctx->output);
     fputs("}\n\n", ctx->output);
     if (function->task_body)

@@ -1,0 +1,8 @@
+class Dog {
+    int64 v_number;
+    int64 waitFor(Task<void> w_job) {
+        await w_job;
+        return this?.v_number;
+    }
+}
+void main() {}

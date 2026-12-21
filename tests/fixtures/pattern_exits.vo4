@@ -1,0 +1,52 @@
+struct Pair { string v_name; int64 v_number; }
+T copy<T : value>(T v_value) { return v_value; }
+int64 choose(bool v_flag, int64? v_n) {
+    switch (v_flag) {
+        case true: if (v_n == null) { return 0; } break;
+        case false: v_n ??= 7;
+    }
+    return v_n;
+}
+int64 check(int64? v_n) {
+    switch (v_n) { case null: return -1; }
+    return v_n;
+}
+int64 boolChoice(bool? v_flag) {
+    switch (v_flag) {
+        case true: bool v_yes = v_flag; return 1;
+        case false: return 2;
+        case null: return 3;
+    }
+}
+string label(string? v_text) {
+    return switch (v_text) { case null => "empty", default => copy(v_text) };
+}
+string unpack(Pair? v_record) {
+    switch (v_record) {
+        case Pair(v_result, _): return v_result;
+        case null: return "none";
+    }
+}
+void main() {
+    print(choose(true, 4));
+    print(choose(false, null));
+    print(check(null));
+    print(check(9));
+    print(boolChoice(null));
+    print(boolChoice(true));
+    print(boolChoice(false));
+    print(label("hello"));
+    print(label(null));
+    Pair? v_pair = Pair(`saved${3}`, 3);
+    print(unpack(v_pair));
+    print(unpack(null));
+    switch (v_pair) {
+        case Pair(v_name, v_number):
+            Pair v_copy = v_pair;
+            v_pair = null;
+            print(v_name);
+            print(v_copy.v_number);
+            break;
+        default: return;
+    }
+}

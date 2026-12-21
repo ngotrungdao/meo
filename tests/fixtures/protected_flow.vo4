@@ -1,0 +1,51 @@
+exception Failure {}
+class Animal {}
+class Dog extends Animal { string name() { return "dog"; } }
+T copy<T : value>(T v_item) { return v_item; }
+string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
+string failText(string v_text) { throw Failure(); }
+bool failTest(int64 v_input) { throw Failure(); }
+int64 shortTest(int64? v_input) {
+    try {
+        if (v_input != null && failTest(v_input)) { return -1; }
+    } catch (Failure v_error) { return copy(v_input); }
+    return 0;
+}
+int64 failNumber() { throw Failure(); }
+int64 number(int64? v_input) {
+    try {
+        if (v_input == null) { return -1; }
+        v_input = failNumber();
+        return 0;
+    } catch (Failure v_error) {
+        return copy(v_input);
+    } finally { print("cleanup"); }
+}
+string replace(string? v_text) {
+    if (v_text == null) { return "empty"; }
+    try {
+        v_text = failText(copy(v_text) + " staged");
+        return "unexpected";
+    } catch (Failure v_error) {
+        return copy(v_text);
+    }
+}
+string pet(Animal w_pet) {
+    try {
+        if (!(w_pet is Dog)) { return "other"; }
+        throw Failure();
+    } catch (Failure v_error) {
+        return read(w_pet);
+    }
+}
+void main() {
+    print(shortTest(7));
+    print(shortTest(null));
+    print(number(8));
+    print(number(null));
+    print(replace("saved" + "7"));
+    Dog s_dog = new Dog();
+    print(pet(s_dog));
+    Animal s_other = new Animal();
+    print(pet(s_other));
+}

@@ -1,0 +1,12 @@
+class Slot { string? v_label; }
+string supply(Slot w_slot) {
+    Task<void> s_writer = async { w_slot?.v_label = `first:${1}`; };
+    await s_writer;
+    return `second:${2}`;
+}
+void main() {
+    Slot s_slot = new Slot();
+    Slot w_slot = s_slot;
+    w_slot?.v_label ??= supply(w_slot);
+    print(s_slot.v_label ?? "missing");
+}

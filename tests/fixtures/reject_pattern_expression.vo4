@@ -1,0 +1,4 @@
+int64 check(int64? v_n, bool? v_flag) {
+    return switch (v_n) { case 1 => v_n, default => v_n };
+}
+void main() { print(check(null, null)); }

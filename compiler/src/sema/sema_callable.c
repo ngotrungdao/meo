@@ -188,9 +188,12 @@ static Binding *closure_captures(Function *lambda) {
         if (lambda->task_body && local->exception_value)
             fail("async cannot capture an exception; copy its fields first");
         Binding *capture = allocate(sizeof(*capture));
+        /* Preserve the declared contract, including native restrictions.
+           A capture has its own identity, no owner link or flow proofs. */
         *capture = *local;
-        /* The environment owns a separate slot, even for a weak handle. */
         capture->id = capture;
+        capture->other_views = NULL;
+        capture->local_owner = NULL;
         capture->next = NULL;
         capture->next_declared = NULL;
         capture->declaring_class = NULL;

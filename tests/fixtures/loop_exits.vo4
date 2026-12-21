@@ -1,0 +1,37 @@
+int64 stop(int64? v_n) {
+    while (true) {
+        if (v_n == null) { return -1; }
+        try { break; } finally { print("cleanup"); }
+    }
+    return v_n;
+}
+int64 run(int64? v_n, bool v_fill) {
+    if (v_n == null) { return 0; }
+    List<int64> s_steps = new List<int64>();
+    if (v_fill) { s_steps.add(1); s_steps.add(2); }
+    for (int64 v_step in s_steps) {
+        int64 v_read = v_n;
+        switch (v_step) {
+            case 1: continue;
+            default: break;
+        }
+        while (true) { print(v_read); break; }
+        if (v_step > 2) { v_n = null; return -1; }
+    }
+    return v_n;
+}
+void main() {
+    print(stop(null));
+    print(stop(5));
+    print(run(7, false));
+    print(run(8, true));
+    int64? v_x = 9;
+    if (v_x != null) {
+        while (true) {
+            int64 v_copy = v_x;
+            print(v_copy);
+            v_x = null;
+            break;
+        }
+    }
+}

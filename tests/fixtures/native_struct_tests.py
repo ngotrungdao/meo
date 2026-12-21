@@ -285,10 +285,10 @@ if lib.vo4_p3_lib_context_destroy(context): sys.exit(3)
              "requires a C struct type"),
             ('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
              'export "C" CPoint point_make() { return CPoint(1, 2); } void main() {}',
-             "C export result must be"),
+             "C export result struct 'CPoint' must be non-empty and contain only supported values"),
             ('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
              'export "C" void point_value(CPoint v_point) {} void main() {}',
-             "C export parameters must be"),
+             "C export parameter struct 'CPoint' must be non-empty and contain only supported values"),
         ):
             source.write_text(program, encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", header, source, generated,

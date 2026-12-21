@@ -9,6 +9,9 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
                                 const char *return_slot, Type return_type) {
     if (!context->finally_body)
         return;
+    FlowState saved_flow = flow_snapshot();
+    int saved_live = current_this_live;
+    flow_enter_region(context->finally_entry);
     emit_c_lowering_cleanup_to(ctx, context->boundary);
     ExceptionContext *saved_context = ctx->active_exception_context;
     Binding *saved_locals = locals;
@@ -78,6 +81,8 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
     ctx->catch_depth = saved_catch_depth;
     locals = saved_locals;
     ctx->active_exception_context = saved_context;
+    flow_restore(saved_flow);
+    current_this_live = saved_live;
 }
 
 void emit_c_exception_unwind_until(EmitCContext *ctx, ExceptionContext *boundary,
@@ -91,20 +96,17 @@ void emit_c_exception_unwind_until(EmitCContext *ctx, ExceptionContext *boundary
     ctx->active_exception_context = saved;
 }
 
-static void emit_exception_unwind(EmitCContext *ctx) {
-    emit_c_exception_unwind_until(ctx, NULL, NULL, VOID);
-}
-
-int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement, LoopBoundary *loop_boundary) {
+FlowRoutes emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement, LoopBoundary *loop_boundary) {
     unsigned id = (unsigned)++ctx->temporary_id;
     const char *boundary = emit_c_format("vo_try_boundary_%u", id);
     const char *frame = emit_c_format("vo_try_frame_%u", id);
+    FlowPlan plan = flow_plan_control(statement);
     ExceptionContext context = {
-        frame, boundary, statement->finally_body, locals, ctx->active_exception_context, ctx->atomic_depth
+        frame, boundary, statement->finally_body, locals, ctx->active_exception_context, ctx->atomic_depth, plan.cleanup
     };
     ExceptionContext *outer_context = ctx->active_exception_context;
     Binding *outer_locals = locals;
-    int body_returns, catch_returns = 1, has_catch = 0;
+    int has_catch = 0;
     fprintf(ctx->output, "    {\n    VoOwner *%s = vo_owners;\n"
                     "    VoExceptionFrame %s;\n"
                     "    vo_exception_frame_push(&%s, %s);\n",
@@ -117,9 +119,9 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
     }
     fprintf(ctx->output, "    if (setjmp(%s.target) == 0) {\n", frame);
     ctx->active_exception_context = &context;
-    body_returns = emit_c_lower_block(ctx, function, statement->body, loop_boundary);
+    FlowRoutes routes = emit_c_lower_sequence(ctx, function, statement->body, loop_boundary);
     ctx->active_exception_context = outer_context;
-    if (!body_returns) {
+    if (routes & FLOW_NEXT) {
         fprintf(ctx->output, "    vo_exception_frame_pop(&%s);\n", frame);
         emit_finally_inline(ctx, &context, 0, NULL, VOID);
     }
@@ -133,8 +135,8 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
         const char *catch_context_name = emit_c_format("vo_catch_context_%u", (unsigned)ctx->temporary_id);
         const char *owner = emit_c_format("vo_catch_owner_%u", (unsigned)ctx->temporary_id);
         ExceptionContext catch_context;
+        flow_enter_handler(plan, clause);
         Binding *catch_outer = locals;
-        int caught_returns;
         if (clause->catch_all) {
             fprintf(ctx->output, "    %sif (vo_pending_exception) {\n", has_catch ? "else " : "");
             has_catch = 1;
@@ -162,8 +164,7 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
                 catch_frame, catch_frame, catch_boundary, catch_frame, catch_context_name);
         if (exception) {
             const char *slot = emit_c_name("vo_v_", clause->binding.text);
-            bind_token(&clause->binding, exception->type);
-            locals->exception_value = 1;
+            bind_catch(clause);
             const char *type = emit_c_type(exception->type);
             /* Emergency records have no heap payload. A fresh throw of the
                caught value still needs an addressable, empty Vo4 value. */
@@ -173,15 +174,15 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
                 fprintf(ctx->output, "        %s *%s = (%s *)%s->payload;\n", type, slot, type, record);
         }
         catch_context = (ExceptionContext){
-            catch_frame, catch_boundary, statement->finally_body, outer_locals, outer_context, ctx->atomic_depth
+            catch_frame, catch_boundary, statement->finally_body, outer_locals, outer_context, ctx->atomic_depth, context.finally_entry
         };
         ctx->active_exception_context = &catch_context;
         ctx->catch_depth++;
-        caught_returns = emit_c_lower_block(ctx, function, clause->body, loop_boundary);
+        FlowRoutes caught = emit_c_lower_sequence(ctx, function, clause->body, loop_boundary);
         ctx->catch_depth--;
         ctx->active_exception_context = outer_context;
-        locals = catch_outer;
-        if (!caught_returns) {
+        flow_pop_locals(catch_outer);
+        if (caught & FLOW_NEXT) {
             fprintf(ctx->output, "    vo_exception_frame_pop(&%s);\n", catch_frame);
             emit_c_lowering_cleanup_to(ctx, catch_boundary);
             emit_finally_inline(ctx, &catch_context, 0, NULL, VOID);
@@ -191,7 +192,6 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
         emit_finally_inline(ctx, &catch_context, 1, NULL, VOID);
         fputs("        vo_exception_forward();\n        abort();\n    }\n", ctx->output);
         fputs("    }\n", ctx->output);
-        catch_returns = catch_returns && caught_returns;
         if (clause->catch_all)
             break;
     }
@@ -204,6 +204,6 @@ int emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *statement
     fputs("    }\n    }\n", ctx->output);
     locals = outer_locals;
     ctx->active_exception_context = outer_context;
-    return body_returns && catch_returns;
+    return flow_finish_control(plan);
 }
 

@@ -88,7 +88,7 @@ the construct. Do not turn either into an ordinary catchable exception.
 Keep staged results and partially initialized values subject to existing
 commit, cleanup and failure-priority rules.
 
-### Prefix Boolean negation (planned for 7.6.3.2)
+### Prefix Boolean negation
 
 Recognize standalone `!` while preserving `!=` as one token. Parse it
 at unary precedence. Require a non-null `bool` operand and produce a
@@ -99,8 +99,7 @@ No implicit truth conversion or postfix force unwrap is introduced.
 Test `!flag`, `!!flag`, `!(w_pet is Dog)`, grouped conditions, calls with
 side effects and existing `!=` expressions. Reject non-Boolean operands
 and nullable values without a presence proof. Verify that a returning
-negated guard preserves the tested type on the continuing path once
-guard clauses are implemented in 7.6.5.
+negated guard preserves the tested type on the continuing path.
 
 ### Example targets
 
@@ -139,7 +138,7 @@ Keep C emission responsible for evaluation order, concrete storage,
 temporary handles, runtime guards and unwinding. Migrate one analysis
 at a time with regression comparisons. Resource release and suspension
 effects depend on resolved operations and must remain enforced throughout
-the migration. The planned prefix `!` operator leaves the public C ABI and
+the migration. The prefix `!` operator leaves the public C ABI and
 runtime ownership model unchanged.
 
 ## Stable binding identities
@@ -184,11 +183,232 @@ a known one uses compilation storage, released on success or failure.
 [Lambda scopes](../../compiler/src/sema/sema_lookup.c#L147) save the outer
 state and start empty, including during inference probes.
 
-Each arm starts from the incoming state, with direct positive type tests
-applied only to the true arm. On exit, a write on either arm invalidates
-an incoming proof. Branch-local proofs expire. An empty snapshot still
-describes a possible path. Smart casts still track a single narrowed class
-per binding until 7.6.2. Suspension analysis retains its own facts.
+Each arm starts with the proofs from its corresponding condition outcome.
+Only continuing paths contribute to the join. An empty snapshot still
+describes a possible path. Suspension analysis retains its own facts.
+
+## Effective weak references
+
+In 7.6.2, a direct positive `is` test builds an effective read for the
+declaration ID. [Lookup](../../compiler/src/sema/sema_lookup.c) reuses that
+read throughout its scope. The declared binding remains the assignment
+destination and the source of capture contracts. Clearing a binding hides
+all its proven views. A sibling branch starts with the original snapshot.
+
+A more specific class includes its base and implemented interfaces.
+Independent views remain available for member lookup and weak conversions.
+A proven concrete subtype keeps priority when a later test adds an
+interface. Otherwise the direct test supplies the primary read type.
+[Generic inference](../../compiler/src/sema/sema_inference.c) collects
+distinct matching specializations across those views and applies the
+existing ambiguity checks. Nested arguments and collection storage remain
+invariant. No fact proves liveness or changes the weak access operator.
+
+The [multi-view regression](../../tests/fixtures/smart_views.vo4) covers
+inferred and explicit calls, class fields, assignment and expiry after
+the owner clears an embedded child. Its rejection cases check reassignment,
+scope exit, wrong specialization, ambiguity and unsafe member access.
+
+## Boolean condition outcomes
+
+In 7.6.3, [condition analysis](../../compiler/src/sema/sema_flow.c) splits
+a snapshot into true and false outcomes. A direct test contributes a
+positive view only on success. Prefix `!` and comparisons to Boolean
+literals can exchange the outcomes. Resource analysis shares this
+normalization, including for `!s_resource.isOpen()`.
+
+Discovery and lowering temporarily install the true state for the right
+operand of `&&` and the false state for `||`. Both restore the incoming
+snapshot after that operand. An `if` starts each arm from the corresponding
+outcome of the full condition. For alternatives, retain shared supertypes
+and interfaces. Ignore impossible paths from Boolean constants and tests
+requiring two unrelated concrete classes. Keep checking source expressions
+on skipped paths. Never fold a redundant weak test to true.
+
+The compiler arena holds cached prefix results for the same lexical scope
+and incoming proof state. Runtime evaluation still proceeds left to right.
+Only the selected right operand runs and its temporary cleanup stays
+inside that branch.
+
+## Nullable value promotion
+
+7.6.4 records a presence proof against a nullable local or parameter's
+declaration ID. The success edge of `!= null` and the failure edge of
+`== null` prove presence, including reversed comparisons. A join requires
+presence on every reachable incoming edge. Tests of mutable fields,
+collection elements and weak handles never supply this proof.
+
+[Semantic reads](../../compiler/src/sema/sema_expressions.c) expose the
+payload type to generic inference. [Lowering](../../compiler/src/codegen/c/emit_c_expressions.c)
+keeps the optional representation and the original presence bit for null
+comparisons and `??`. Managed reads still use ordinary copy and cleanup.
+A mutable struct receiver uses the proven payload slot. The declaration,
+capture contract and native pointer rules stay unchanged.
+
+A direct store invalidates the proof. Conditional assignment evaluates its
+fallback once on absence and [rechecks the destination](../../compiler/src/codegen/c/emit_c_assignment.c)
+before committing. A non-null fallback proves presence for the remainder
+of the block until a write. A possibly absent fallback supplies no proof.
+Facts about block-local declarations expire at scope exit. A skipped loop,
+switch arm or interrupted try body cannot promote a later read.
+[Managed copy tests](../../tests/fixtures/nullable_managed_flow.vo4) cover
+nested strings, weak handles, interrupted fallback and discarded copies.
+
+## Branch merging and guard clauses
+
+In 7.6.5, [generic discovery](../../compiler/src/sema/sema_specialization.c)
+and [C lowering](../../compiler/src/codegen/c/emit_c_statements.c) use the
+same [exit and join rules](../../compiler/src/sema/sema_flow.c). Both check
+all source statements, including unreachable ones. Only a normal exit
+feeds the following statement. A function that requires a result cannot
+finish with a normal exit.
+
+An `if` merges the final snapshots of reachable, continuing arms. An omitted
+`else` starts with the false condition outcome. If one arm stops, the other
+supplies the continuation. If both stop, subsequent statements cannot
+reopen that path. Each changed binding contributes its latest proof only.
+Independent proofs retain common base classes, interface views and nullable
+presence. A write in a terminating arm cannot erase a continuing proof.
+
+A switch consumes its own breaks. Continue still targets the enclosing
+loop. A finalizer that cannot finish normally prevents the pending exit
+from resuming. Inlined cleanup starts with the protected region's
+conservative facts so a guard at one return site cannot change its generic
+specializations. The compiler still checks weak liveness at each use.
+
+## Loop control flow
+
+Since 7.6.6 both typing passes use [shared control planning](../../compiler/src/sema/sema_flow.c)
+before checking a loop. The shared walker starts with the entry proofs.
+A back edge can remove a proof or weaken a type view. It triggers another
+pass only when the incoming path fails to imply a required fact. This
+allows one lost proof to expose another write on a later iteration.
+The walker tracks declarations by binding ID. Nested switch subjects
+use semantic type inference without emitting C. Generic probes use private
+expression copies so a provisional type cannot fix the call site's
+specialization before the loop header stabilizes.
+
+A `while` condition uses the stable header. The true outcome supplies
+body facts and the false outcome joins reachable breaks. A `for` source
+uses the original entry state once. Exhaustion includes an empty source.
+Iteration bindings exist only in the body and follow ordinary scope cleanup.
+A return or uncaught throw contributes to neither header nor normal exit.
+See [condition tests](../../tests/fixtures/loop_guards.vo4),
+[exit tests](../../tests/fixtures/loop_exits.vo4) and
+[dependent invalidations](../../tests/fixtures/reject_loop_cascade.vo4).
+
+Before typing the body, the walker allows implicit exceptions around stores. A switch consumes its own
+breaks and forwards continues. A finally block runs before an exit resumes.
+During convergence, `??=` can establish presence when the fallback
+has a known non-null type. A switch-expression fallback can still require
+a fresh guard. Weak type tests never extend the target lifetime.
+
+## Switch and pattern flow
+
+In 7.6.7 [control planning](../../compiler/src/sema/sema_flow.c) computes
+each arm from the same input. A successful type pattern refines a direct
+weak local or parameter. It gives no guarantee that the target stays live.
+A non-null constant or struct match proves a nullable local present.
+After a null arm, the default and unmatched paths also know it is present.
+A Boolean pattern selects the corresponding condition outcome, including
+when a default represents the other outcome.
+
+The [walker](../../compiler/src/sema/sema_paths.c) merges reachable normal
+exits and switch breaks. A return, throw or enclosing loop continue cannot
+supply a fact to the next statement. An unmatched path participates unless
+coverage rules exclude it. A nullable Boolean needs its null case too.
+A nested struct pattern can fail when a required nested value is absent.
+Nested switches use the same subject type and coverage rules as outer
+switches. The walker enters a lexical scope for each block. It shares
+declaration, pattern, iteration and catch binding rules with discovery,
+without evaluating initializers or acquiring runtime ownership. On every
+exit it drops proofs for bindings leaving scope before joining outer facts.
+
+The [nested coverage tests](../../tests/fixtures/nested_coverage.vo4)
+exercise destructured Booleans, local enums, function results and changes
+to generic arguments on a back edge. A [nullable function result](../../tests/fixtures/reject_coverage_call.vo4)
+can still be unmatched after both Boolean cases. A [store](../../tests/fixtures/reject_coverage_reset.vo4)
+cancels the earlier presence proof.
+
+Expression inference, specialization discovery and [both C switch forms](../../compiler/src/codegen/c/emit_c_switch.c)
+apply the same arm facts. Expression arms contribute a result without
+promoting the enclosing scope. Generated code evaluates the subject once.
+Each arm owns its pattern copies and weak handles until automatic cleanup.
+See [weak expiry](../../tests/fixtures/pattern_flow.vo4) and
+[nullable exits and managed copies](../../tests/fixtures/pattern_exits.vo4).
+
+## Exception and cleanup control flow
+
+In 7.6.8 the [shared walker](../../compiler/src/sema/sema_paths.c)
+separates normal completion, failure, return, break and continue. Generic
+discovery and [C lowering](../../compiler/src/codegen/c/emit_c_exceptions.c)
+use the same [protected-region plan](../../compiler/src/sema/sema_flow.c).
+
+A local store commits after evaluation. An exception during staging sees
+the earlier value. A subsequent failing operation sees the committed
+store. A managed copy or weak handle acquisition can fail during staging.
+A short-circuit operand contributes a possible failure only on paths that
+reach it. An already-present local skips the fallback of `??=`.
+
+Each protected region groups failure paths by exception type. A typed
+catch joins only the matching group and any unknown failures. A catch-all
+receives the remaining groups. A handler's own throws bypass its siblings.
+A rethrow preserves the caught type when known. Unresolved calls retain
+an unknown failure path, including one that can escape a typed catch.
+
+The compiler separates argument evaluation from throwing the constructed
+exception. Record allocation can raise `OutOfMemoryException` even for an
+empty payload. Managed copies and weak acquisitions can also fail this way.
+A checked cast can raise `InvalidCastException`. Recognized primitive and
+enum conversions contribute their own conversion errors. User methods
+with similar names still have unknown effects. See [typed handlers](../../tests/fixtures/typed_handlers.vo4).
+
+The walker applies cleanup separately to each exit. Normal cleanup resumes
+the pending route with the resulting facts. A throwing finalizer prevents
+a pending return or jump from resuming. Existing runtime rules decide
+priority when an exception, cancellation or fatal failure is pending.
+A pending exception keeps its type when cleanup reports a secondary
+exception. Cleanup writes before that second failure still affect the
+state observed by the outer handler.
+
+All emitted copies of a finalizer share the intersection of proofs at
+region entry and after reachable local stores, including handler writes
+and nested cleanup. These points cover changes between runtime checkpoints.
+An unreachable write or a skipped `??=` cannot clear a proof. Clearing a
+binding and restoring it later still leaves an interruption point between
+the two stores. Cancellation and fatal unwinding never feed a catch or
+create a normal continuation. See [finalizer entries](../../tests/fixtures/cleanup_entries.vo4)
+and [interrupted restoration](../../tests/fixtures/reject_typed_handler_restore.vo4).
+
+See [failed assignments and guards](../../tests/fixtures/protected_flow.vo4),
+[nested cleanup and jumps](../../tests/fixtures/protected_exits.vo4) and
+[managed copy failure](../../tests/fixtures/reject_protected_copy.vo4).
+
+## Suspension, captures and mutation
+
+A local proof describes a particular slot. A non-null value stays present
+across `yield()` and `await` if the slot is unchanged. A weak local tested
+with `is Dog` can still select Dog methods after suspension. The owner may
+have destroyed the dog in the meantime. Every weak access still checks
+for expiration. Reassigning the local ends the old proof.
+
+| Boundary | What the compiler can rely on |
+| --- | --- |
+| Yield, await or a call that can run other code | Keep stable local facts. Drop the entry assumption that the method receiver is live. A subsequent `this?.v_number` can be absent. |
+| Embedded replacement or destruction | An alias can identify the receiver. Recheck weak targets even when the operation occurs in an atomic block. |
+| Field, static or indexed read | A later read can observe different storage. Save a local snapshot to test and use the same value. |
+| Closure, task or isolate creation | Apply capture eligibility first. Start each body with independent bindings of their declared types. Repeat any necessary guards inside the body. |
+| Resource or native operation | Preserve release contracts, move checks, generation checks and existing suspension restrictions. A type proof grants no ownership or permission to escape. |
+
+The generic discovery scan records possible receiver invalidation even
+when it can skip specialization for an entire expression, including a
+nested call on the right of an assignment. When discovery is required,
+it processes arguments before applying the call effect. Creating a
+closure does not execute its body.
+
+Atomic blocks still enforce suspension restrictions. Native calls still
+require the existing unsafe context and an explicit `atomic_safe` promise
+inside atomic blocks. That promise does not establish receiver liveness.
 
 ## Shared control flow
 
@@ -202,8 +422,8 @@ Later inputs use the analysis's monotone merge and report whether facts
 changed. A switch consumes break and forwards continue. Loops join normal
 and continue paths into the loop head until stable. False conditions,
 exhaustion and breaks reach the following statement. Return and throw
-propagate outward. Each catch conservatively sees the protected block's
-throw state. Uncaught throws propagate unless a catch-all handles them.
+propagate outward. Smart casts use type-specific handler inputs. Resource analysis
+conservatively shares the throw state. Uncaught throws propagate outward.
 A finally block runs separately for each incoming exit kind. Only normal
 cleanup resumes that exit. A cleanup throw propagates instead.
 
@@ -215,19 +435,49 @@ intersects proofs to test the same traversal with different merge rules.
 
 ## Implementation audit
 
-Source audit updated through 7.6.1.9. The findings below distinguish
+Source audit updated through 7.6.10. The findings below distinguish
 implemented behavior from the target rules above.
 
 | Area | Source evidence | Gap and next action |
 |---|---|---|
 | Binding identity | [Bindings](../../compiler/src/compiler_internal.h#L251) carry a declaration ID. [Local lookup](../../compiler/src/sema/sema_lookup.c#L45) searches by spelling. [Narrowed lookup](../../compiler/src/sema/sema_lookup.c#L363) copies a binding. | Resolved in [7.6.1.3](#stable-binding-identities). Copies preserve the origin. |
-| Direct tests and joins | [Snapshot, promotion and merge](../../compiler/src/sema/sema_flow.c#L57) accept a direct variable test. The merge can restore the old class or clear it. [If lowering](../../compiler/src/codegen/c/emit_c_statement_control.c#L14) uses branch return flags for receiver liveness but does not pass them to the smart merge. | 7.6.2 and 7.6.5 need separate exit states and compatible facts. A returning else currently loses a valid proof. |
-| Conditions | [Discovery](../../compiler/src/sema/sema_specialization.c#L300) visits binary operands without a fact split. [Operators](../../compiler/src/codegen/c/emit_c_operators.c#L63) short-circuit at runtime. | 7.6.3 must supply facts to the right operand during semantic analysis without changing evaluation. The [lexer](../../compiler/src/frontend/lexer.c#L136) supports `!=` but rejects standalone `!`. |
-| Nullable reads | [Expression checks](../../compiler/src/codegen/c/emit_c_expressions.c#L25) reject nullable input for a required value. [Field access](../../compiler/src/codegen/c/emit_c_fields.c#L132) uses receiver liveness for a limited presence optimization. | 7.6.4 needs local presence facts separate from receiver liveness, for both semantic typing and storage reads. |
-| Mutation and control structures | [Assignment scan](../../compiler/src/sema/sema_flow.c#L43) resolves assignment names and invalidates the corresponding IDs. [Body discovery](../../compiler/src/sema/sema_specialization.c#L326) and [statement emission](../../compiler/src/codegen/c/emit_c_statements.c#L71) repeat invalidation. [Switch and loop lowering](../../compiler/src/codegen/c/emit_c_statement_control.c#L40) clears facts in advance. | 7.6.5–7.6.8 need path-specific writes, pattern scope, loop convergence and exceptional edges. Preserve conservative rejection while proof is missing. |
+| Direct tests and joins | [Direct tests](../../compiler/src/sema/sema_flow.c) retain compatible views in nested true branches. | Implemented [continuation joins](#branch-merging-and-guard-clauses). |
+| Conditions | [Discovery](../../compiler/src/sema/sema_specialization.c) and [operators](../../compiler/src/codegen/c/emit_c_operators.c) share [condition outcomes](#boolean-condition-outcomes). | Presence facts reuse these outcomes. |
+| Nullable reads | [Presence proofs](#nullable-value-promotion) cover guarded locals, parameters and conditional assignment. | Both arms can establish presence independently. |
+| Mutation and control structures | [Control planning](../../compiler/src/sema/sema_flow.c) shares entry, handler and exit proofs across discovery and lowering. | Unknown calls contribute to every possible handler. |
 | Ownership flow | [Resource analysis](../../compiler/src/codegen/c/emit_c_resource_flow.c) uses shared exit routing and convergence. | Resource states, aliases and release checks stay independent of type facts. |
-| Suspension and capture | [Capture construction](../../compiler/src/sema/sema_callable.c#L194) clears outer narrowing. [Suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c#L442) has its own loop, call-target, try and jump logic. [Yield emission](../../compiler/src/codegen/c/emit_c_statements.c#L112) clears receiver liveness. | 7.6.9 needs systematic stability and expiry tests, including await, capture and mutation. Direct yield acceptance alone proves no runtime liveness guarantee. |
-| Return and cleanup | [Block lowering](../../compiler/src/codegen/c/emit_c_statements.c#L6) accumulates a return flag. [Jump lowering](../../compiler/src/codegen/c/emit_c_statement_jumps.c#L27) enforces finalizer boundaries. | 7.6.5, 7.6.8 and 7.6.10 should use common reachability facts while retaining runtime jumps, cleanup ordering and forbidden-exit diagnostics. |
+| Suspension and capture | [Capture construction](../../compiler/src/sema/sema_callable.c) separates slot identities. [Discovery](../../compiler/src/sema/sema_specialization.c) checks skipped expressions for receiver effects. | [Suspension tests](../../tests/fixtures/suspend_proofs.vo4) exercise live and expired weak observations. [Capture tests](../../tests/fixtures/capture_proofs.vo4) exercise independent invocation slots. |
+| Return and cleanup | [Block lowering](../../compiler/src/codegen/c/emit_c_statements.c) uses shared exit sets. [Jump lowering](../../compiler/src/codegen/c/emit_c_statement_jumps.c) enforces finalizer boundaries. | 7.6.8 applies cleanup per exit and uses a common input for inlined finalizers. |
+
+### Final consolidation audit
+
+The implementation review found that switch typing, specialization and C
+generation each managed arm entry separately. Restoring local facts alone
+allowed a call in one arm to invalidate the method receiver in a sibling.
+[Shared arm handling](../../compiler/src/sema/sema_flow.c) now restores
+the receiver assumption from just after subject evaluation for each arm.
+An expression keeps that assumption only if every arm preserves it.
+Statement switches still use the conservative control exit for receiver
+liveness. Local proofs follow reachable exits, including breaks.
+
+[Generic discovery](../../compiler/src/sema/sema_specialization.c) and
+[C generation](../../compiler/src/codegen/c/emit_c_switch.c) use the same
+arm scopes as result type queries. Scopes restore local bindings while
+retaining function-wide duplicate declaration checks. The compiler
+also shares iteration and catch bindings and the entry rules for loops,
+handlers and cleanup. The standalone inference probe uses the same
+assignment invalidation as ordinary programs.
+
+C generation still evaluates subjects once, creates and releases pattern
+copies, checks weak targets and emits native argument checks. The shared
+scope holds compiler references only and creates no runtime owner.
+
+[Independent arms](../../tests/fixtures/flow_consolidation.vo4) compare
+inferred and explicit calls. [The rejected join](../../tests/fixtures/reject_flow_join.vo4)
+checks that a potentially suspending arm invalidates the receiver on exit.
+[Compiler probes](../../tests/harness/run_probes.py) exercise 70 nested
+guard joins and chains of 8, 32 and 64 loop invalidations. These are test
+sizes, not language limits.
 
 ### Pre-change verification
 
@@ -243,28 +493,26 @@ leaked allocations or a compiler memory budget.
 | [object_type_test_noalloc](../../tests/fixtures/object_type_test_noalloc.vo4) | Pass | 0 |
 | [smart_casts](../../tests/fixtures/smart_casts.vo4) | Pass | 11 |
 
-All six `reject_smart_*` entries in the [rejection manifest](../../tests/harness/rejection_cases.json)
+The original six `reject_smart_*` entries in the [rejection manifest](../../tests/harness/rejection_cases.json)
 matched their diagnostics. They cover use outside the branch and writes
 in a direct assignment, branch, loop, switch or try. Revisit conservative
 expectations individually as the proof rules improve.
 
-Additional temporary compile probes used an `Animal w_pet` parameter,
+In the original audit, temporary compile probes used an `Animal w_pet` parameter,
 a derived `Dog` with a Boolean `ok()` method and an `int64? v_n` parameter.
-They checked C generation only. No permanent test fixtures were added.
+They checked C generation only. The table tracks changes since that baseline.
 
-| Probe | Current result | Target |
+| Probe | Baseline result | Target |
 |---|---|---|
 | Direct test followed by `w_pet?.ok()` inside the branch | Accepted | Preserve |
 | Same access after `yield()` inside the branch | Accepted | Preserve type and independently test expiry at runtime |
-| `w_pet is Dog && (w_pet?.ok() ?? false)` | Rejected on Animal | Accept |
-| `if ((w_pet is Dog) == false) { return; }` then access | Rejected on Animal | Accept |
-| `if (w_pet is Dog) {} else { return; }` then access | Rejected on Animal | Accept |
-| `while (w_pet is Dog)` with access before break | Rejected on Animal | Accept |
-| `if (v_n != null) { int64 v_copy = v_n; }` | Rejected as nullable | Accept |
+| `w_pet is Dog && (w_pet?.ok() ?? false)` | Rejected on Animal | Accepted in [7.6.3](../../tests/fixtures/smart_boolean.vo4) |
+| `if ((w_pet is Dog) == false) { return; }` then access | Rejected on Animal | Accepted in [7.6.5](../../tests/fixtures/branch_guards.vo4) |
+| `if (w_pet is Dog) {} else { return; }` then access | Rejected on Animal | Accepted in [7.6.5](../../tests/fixtures/branch_guards.vo4) |
+| `while (w_pet is Dog)` with access before break | Rejected on Animal | Accepted in [7.6.6](../../tests/fixtures/loop_guards.vo4) |
+| `if (v_n != null) { int64 v_copy = v_n; }` | Rejected as nullable | Accepted in [7.6.4](../../tests/fixtures/nullable_promotion.vo4) |
 
-For each implementation step, pair accepted programs with unsafe variants
-that reassign, expire or escape the tested value. Check inferred and explicit
-generic calls, first and subsequent loop iterations, failed evaluation,
-exceptions and finalizer exits. Repeat the baseline on both hosts. Before
-closing 7.6, run compiler failure recovery, managed copy and release
-accounting, sanitizer and leak checks, and the C interop suite.
+For future changes, pair accepted programs with unsafe variants that
+reassign, expire or escape the tested value. Repeat the baseline on both
+hosts with compiler failure recovery, managed copy and release accounting,
+sanitizers, leak checks and C interoperability tests.

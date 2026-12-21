@@ -1,7 +1,22 @@
 #include "emit_c_switch.h"
+#include "emit_c_statement_internal.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
+
+typedef struct SwitchSubject {
+    Value value;
+    const char *weak;
+    const char *target;
+    Class *class_type;
+    int is_object;
+} SwitchSubject;
+
+typedef struct SwitchPlan {
+    SwitchArm *arm;
+    const char *condition;
+    StructType *struct_type;
+} SwitchPlan;
 
 static EnumMember *enum_pattern_member(StructType *enumeration, SwitchPattern *pattern) {
     Expression *value = pattern->constant;
@@ -11,19 +26,6 @@ static EnumMember *enum_pattern_member(StructType *enumeration, SwitchPattern *p
     if (owner != enumeration)
         return NULL;
     return find_enum_member(enumeration, value->token.text);
-}
-
-static int struct_pattern_irrefutable(SwitchPattern *pattern, StructType *structure) {
-    Binding *field = structure->fields;
-    SwitchBinding *binding = pattern->bindings;
-    for (; field && binding; field = field->next, binding = binding->next) {
-        if (binding->nested &&
-            (has_nullable_storage(field->type) ||
-             !struct_pattern_irrefutable(binding->nested,
-                                         struct_for_type(base_value_type(field->type)))))
-            return 0;
-    }
-    return 1;
 }
 
 static int struct_pattern_covers(SwitchPattern *prior, SwitchPattern *current,
@@ -70,13 +72,6 @@ static int switch_constant_same(StructType *enumeration, SwitchPattern *left,
            equal(left->constant->token.text, right->constant->token.text);
 }
 
-int emit_c_has_default_pattern(SwitchArm *arms) {
-    for (SwitchArm *arm = arms; arm; arm = arm->next)
-        if (arm->pattern->kind == SWITCH_DEFAULT)
-            return 1;
-    return 0;
-}
-
 static void validate_struct_pattern(SwitchPattern *pattern, StructType *structure) {
     StructType *matched = find_struct(pattern->type_name);
     if (!structure || !matched || matched != structure || matched->enum_type)
@@ -103,7 +98,7 @@ static void validate_struct_pattern(SwitchPattern *pattern, StructType *structur
     }
 }
 
-void emit_c_validate_switch_patterns(SwitchArm *arms, SwitchSubject subject,
+static void emit_c_validate_switch_patterns(SwitchArm *arms, SwitchSubject subject,
                                      StructType *enumeration, StructType *structure,
                                      int expression_switch) {
     int has_default = 0, has_null = 0, has_true = 0, has_false = 0;
@@ -190,7 +185,7 @@ void emit_c_validate_switch_patterns(SwitchArm *arms, SwitchSubject subject,
     }
 }
 
-SwitchSubject emit_c_switch_subject(EmitCContext *ctx, Expression *expression) {
+static SwitchSubject emit_c_switch_subject(EmitCContext *ctx, Expression *expression) {
     SwitchSubject subject = {0};
     Type type = hint(expression);
     if (type == OBJECT || type == WEAK || type == EMBEDDED) {
@@ -236,12 +231,16 @@ static const char *struct_pattern_condition(SwitchPattern *pattern, StructType *
     return condition;
 }
 
-SwitchPlan *emit_c_prepare_switch(EmitCContext *ctx, SwitchArm *arms, SwitchSubject subject,
-                                  StructType *enumeration, StructType *structure) {
+static SwitchPlan *prepare_switch(EmitCContext *ctx, SwitchArm *arms, SwitchSubject subject,
+                                  int expression_switch) {
+    StructType *record = subject.is_object ? NULL : struct_for_type(subject.value.type);
+    StructType *enumeration = record && record->enum_type ? record : NULL;
+    StructType *structure = enumeration ? NULL : record;
+    emit_c_validate_switch_patterns(arms, subject, enumeration, structure, expression_switch);
     size_t count = 0;
     for (SwitchArm *arm = arms; arm; arm = arm->next)
         count++;
-    SwitchPlan *plans = allocate((count ? count : 1) * sizeof(*plans));
+    SwitchPlan *plans = allocate((count + 1) * sizeof(*plans));
     size_t index = 0;
     for (SwitchArm *arm = arms; arm; arm = arm->next, index++) {
         SwitchPattern *pattern = arm->pattern;
@@ -295,9 +294,8 @@ static void emit_struct_pattern_bindings(EmitCContext *ctx, SwitchPattern *patte
     }
 }
 
-void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSubject subject) {
+static void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSubject subject) {
     SwitchPattern *pattern = plan->arm->pattern;
-    bind_switch_pattern(pattern);
     if (pattern->kind == SWITCH_TYPE && pattern->binding.text) {
         const char *slot = emit_c_name("vo_v_", pattern->binding.text);
         fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot, subject.weak);
@@ -309,6 +307,48 @@ void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSubject s
     }
 }
 
+/* Both switch forms evaluate the subject once and own an independent
+   cleanup scope for each matched arm, including destructured copies. */
+static void emit_switch_arms(EmitCContext *ctx, Expression *source, SwitchArm *arms,
+                             Function *function, LoopBoundary *boundary,
+                             const char *result, Type result_type) {
+    SwitchSubject subject = emit_c_switch_subject(ctx, source);
+    SwitchPlan *plans = prepare_switch(ctx, arms, subject, result != NULL);
+    FlowArms branches = flow_begin_arms(source, arms);
+    for (size_t i = 0; plans[i].arm; ++i) {
+        SwitchArm *arm = plans[i].arm;
+        if (arm->pattern->kind == SWITCH_DEFAULT)
+            fputs(i ? "    else {\n" : "    {\n", ctx->output);
+        else
+            fprintf(ctx->output, i ? "    else if (%s) {\n" : "    if (%s) {\n", plans[i].condition);
+        const char *scope = emit_c_lowering_cleanup_mark(ctx);
+        flow_enter_arm(&branches, arm->pattern);
+        emit_c_switch_bindings(ctx, &plans[i], subject);
+        if (result) {
+            Value value = emit_c_lowering_expect(ctx, arm->result, result_type);
+            fprintf(ctx->output, "    %s = %s;\n", result, emit_c_lowering_storage_code(value, result_type, 1));
+        } else {
+            emit_c_lower_sequence(ctx, function, arm->body, boundary);
+        }
+        emit_c_lowering_cleanup_to(ctx, scope);
+        flow_leave_arm(&branches);
+        fputs("    }\n", ctx->output);
+    }
+}
+
+FlowRoutes emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
+    const char *scope = emit_c_lowering_cleanup_mark(ctx);
+    const char *label = emit_c_format("vo_switch_end_%u", (unsigned)++ctx->temporary_id);
+    LoopBoundary switch_boundary = {
+        scope, ctx->active_exception_context, loop_boundary, 0, label
+    };
+    FlowPlan plan = flow_plan_control(s);
+    emit_switch_arms(ctx, s->value, s->switch_arms, function, &switch_boundary, NULL, INVALID);
+    fprintf(ctx->output, "%s: ;\n", label);
+    emit_c_lowering_cleanup_to(ctx, scope);
+    return flow_finish_control(plan);
+}
+
 Value emit_c_switch_expression(EmitCContext *ctx, Expression *expression, Type expected) {
     Type result_type = expected != INVALID && expected != VOID ? expected : expression_value_type(expression);
     if (result_type == INVALID || result_type == VOID)
@@ -318,37 +358,7 @@ Value emit_c_switch_expression(EmitCContext *ctx, Expression *expression, Type e
     emit_c_track_storage(ctx->output, &ctx->temporary_id, result, result_type);
 
     const char *subject_scope = emit_c_lowering_cleanup_mark(ctx);
-    SwitchSubject subject = emit_c_switch_subject(ctx, expression->left);
-    StructType *enumeration = subject.is_object ? NULL : struct_for_type(subject.value.type);
-    if (enumeration && !enumeration->enum_type)
-        enumeration = NULL;
-    StructType *structure = subject.is_object ? NULL : struct_for_type(subject.value.type);
-    if (structure && structure->enum_type)
-        structure = NULL;
-    emit_c_validate_switch_patterns(expression->switch_arms, subject, enumeration, structure, 1);
-    size_t count = 0;
-    for (SwitchArm *arm = expression->switch_arms; arm; arm = arm->next)
-        count++;
-    SwitchPlan *plans = emit_c_prepare_switch(ctx, expression->switch_arms, subject, enumeration, structure);
-    int opened = 0;
-    for (size_t i = 0; i < count; ++i) {
-        SwitchArm *arm = plans[i].arm;
-        if (arm->pattern->kind == SWITCH_DEFAULT) {
-            fputs(opened ? "    else {\n" : "    {\n", ctx->output);
-        } else {
-            fprintf(ctx->output, opened ? "    else if (%s) {\n" : "    if (%s) {\n",
-                    plans[i].condition);
-        }
-        opened = 1;
-        const char *arm_scope = emit_c_lowering_cleanup_mark(ctx);
-        Binding *arm_locals = locals;
-        emit_c_switch_bindings(ctx, &plans[i], subject);
-        Value value = emit_c_lowering_expect(ctx, arm->result, result_type);
-        fprintf(ctx->output, "    %s = %s;\n", result, emit_c_lowering_storage_code(value, result_type, 1));
-        emit_c_lowering_cleanup_to(ctx, arm_scope);
-        locals = arm_locals;
-        fputs("    }\n", ctx->output);
-    }
+    emit_switch_arms(ctx, expression->left, expression->switch_arms, NULL, NULL, result, result_type);
     emit_c_lowering_cleanup_to(ctx, subject_scope);
     Value output_value = emit_c_unpack_storage((Value){result, result_type}, NULL);
     if (emit_c_managed_value(output_value.type))

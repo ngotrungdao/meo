@@ -3,8 +3,8 @@
 #include "emit_c_exceptions.h"
 #include "emit_c_strings.h"
 
-int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary) {
-    int returned = 0;
+FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary) {
+    FlowRoutes routes = FLOW_NEXT;
     int is_main = emit_c_is_entry(function);
     Binding *outer = locals;
     Statement *outer_statement = ctx->current_statement;
@@ -19,6 +19,7 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
         if (s->kind != WHILE && s->token.line > 0)
             fprintf(ctx->output, "    vo_source_line = %d;\n", s->token.line);
         fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
+        FlowRoutes nested = FLOW_NEXT;
         StatementKind kind = s->kind;
         if (kind == OBSERVE && !s->list_type && s->class_name.generic_type) {
             StructType *signature = find_struct(s->class_name);
@@ -32,60 +33,45 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
             fail("super(...) must be the first statement of a derived constructor");
             break;
         case BLOCK: {
-            int block_returns;
             fputs("    {\n", ctx->output);
             if (s->atomic_block) {
                 ++ctx->atomic_depth;
                 fputs("#ifdef VO4_TASKS\n    VoOwner vo_atomic_guard;\n"
                       "    vo_atomic_enter(&vo_atomic_guard);\n#endif\n", ctx->output);
             }
-            block_returns = emit_c_lower_block(ctx, function, s->body, loop_boundary);
+            nested = emit_c_lower_sequence(ctx, function, s->body, loop_boundary);
             if (s->atomic_block) {
                 --ctx->atomic_depth;
-                if (!block_returns)
+                if (nested & FLOW_NEXT)
                     fputs("#ifdef VO4_TASKS\n    vo_cleanup_to(vo_atomic_guard.previous);\n#endif\n", ctx->output);
             }
-            returned = returned || block_returns;
             fputs("    }\n", ctx->output);
             break;
         }
-        case IF: {
-            int branch_returns = emit_c_statement_if(ctx, function, s, loop_boundary);
-            returned = returned || branch_returns;
+        case IF:
+            nested = emit_c_statement_if(ctx, function, s, loop_boundary);
             break;
-        }
-        case SWITCH: {
-            int switch_returns = emit_c_statement_switch(ctx, function, s, loop_boundary);
-            returned = returned || switch_returns;
+        case SWITCH:
+            nested = emit_c_statement_switch(ctx, function, s, loop_boundary);
             break;
-        }
         case WHILE:
-            emit_c_statement_while(ctx, function, s, loop_boundary);
+            nested = emit_c_statement_while(ctx, function, s, loop_boundary);
             break;
         case FOR_IN:
-            emit_c_statement_for(ctx, function, s, loop_boundary);
+            nested = emit_c_statement_for(ctx, function, s, loop_boundary);
             break;
         case BREAK:
         case CONTINUE:
             emit_c_statement_loop_jump(ctx, s, loop_boundary);
             break;
-        case TRY: {
-            invalidate_assigned_smart_types(s->body);
-            invalidate_assigned_smart_types(s->finally_body);
-            for (CatchClause *clause = s->catches; clause; clause = clause->next)
-                invalidate_assigned_smart_types(clause->body);
-            /* Check finalizer jumps even after an unconditional exit. */
-            int try_returns = emit_c_lower_try(ctx, function, s, loop_boundary);
-            returned = returned || try_returns;
+        case TRY:
+            nested = emit_c_lower_try(ctx, function, s, loop_boundary);
             break;
-        }
         case THROW:
             emit_c_statement_throw(ctx, s);
-            returned = 1;
             break;
         case RETHROW:
             emit_c_statement_rethrow(ctx);
-            returned = 1;
             break;
         case OWN:
             emit_c_statement_own(ctx, s);
@@ -98,11 +84,9 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
             break;
         case ASSIGN:
             emit_c_assignment(ctx, s);
-            flow_assignment(s->destination);
             break;
         case RETURN:
             emit_c_statement_return(ctx, function, s, is_main);
-            returned = 1;
             break;
         case INVOKE: {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -141,18 +125,26 @@ int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, L
             break;
         }
         }
+        routes = flow_append(routes, kind, nested);
         fputs("#ifdef VO4_TASKS\n    vo_co_checkpoint();\n#endif\n"
               "#ifdef VO4_RUNTIME_VALIDATE\n"
               "    vo_validate_runtime(1);\n"
               "#endif\n", ctx->output);
     }
-    if (!returned)
+    if (routes & FLOW_NEXT)
         emit_c_lowering_cleanup_to(ctx, block_scope);
-    locals = outer;
+    flow_pop_locals(outer);
     ctx->current_statement = outer_statement;
-    return returned;
+    return routes;
+}
+
+FlowRoutes emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary) {
+    FlowState entry = flow_snapshot();
+    FlowRoutes routes = emit_c_lower_sequence(ctx, function, body, loop_boundary);
+    flow_end_scope(entry);
+    return routes;
 }
 
 int emit_c_lower_statements(EmitCContext *ctx, Function *function, Statement *body) {
-    return emit_c_lower_block(ctx, function, body, NULL);
+    return !(emit_c_lower_block(ctx, function, body, NULL) & FLOW_NEXT);
 }

@@ -1,0 +1,5 @@
+int64 check(int64? v_n, bool v_flag) {
+    if (v_n == null) { return 0; }
+    List<int64> s_items = new List<int64>(); for (int64 v_item in s_items) {} return v_item;
+}
+void main() { print(check(1, true)); }

@@ -1,0 +1,8 @@
+bool? test() { return null; }
+int64 choose() {
+    while (true) {
+        switch (test()) { case true: return 1; case false: return 2; }
+        break;
+    }
+}
+void main() { print(choose()); }

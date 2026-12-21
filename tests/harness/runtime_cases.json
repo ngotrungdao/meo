@@ -771,9 +771,142 @@
         "RuntimeValidation":  true
     },
     {
+        "Output":  "false\ntrue\ntrue\ncalled\ntrue\nfalse\ntrue\ntrue\ntrue\ndog\ntrue\ndog\ntrue\ndog\ntrue\ntrue\nfalse\ntrue\nother\nskip\ncat\nexpired\ntrue",
+        "Status":  0,
+        "Name":  "smart_boolean",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "7\n7\nfalse flag\nok\nempty\ntrue\ntrue\nnew\nold\ntwo 2\nchosen\nfallback\nset\nfirst\ntrue\ntrue",
+        "Status":  0,
+        "Name":  "nullable_promotion",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "right:84\ntrue\nleft:42\nleft:42\ntrue",
+        "Status":  0,
+        "Name":  "nullable_managed_flow",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "first:1",
+        "Status":  0,
+        "Name":  "nullable_revalidate",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "7\n8\ncleanup\ncaught\n1\nvalue:2\n2\n3\ndone",
+        "Status":  0,
+        "Name":  "branch_exits",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "-1\ncleanup\n5\n7\n8\n8\n9",
+        "Status":  0,
+        "Name":  "loop_exits",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "4\n7\n-1\n9\n3\n1\n2\nhello\nempty\nsaved3\nnone\nsaved3\n3",
+        "Status":  0,
+        "Name":  "pattern_exits",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "present\n1\n2\n3\n5\n7\n8\n9\n10\n0",
+        "Status":  0,
+        "Name":  "nested_coverage",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "joined\n3\njoined\n4\n5\n1\n2\n6\nstop\ncaught",
+        "Status":  0,
+        "Name":  "protected_exits",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "relay\n6\n7\n7\ninner\n8\n9",
+        "Status":  0,
+        "Name":  "cleanup_entries",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "10\n-1\n11\n-1\nready!\n8\ncleanup\n0\ncleanup\n9\ndog\nother",
+        "Status":  0,
+        "Name":  "typed_handlers",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "copy\ncopy\ncopy",
+        "Status":  0,
+        "Name":  "capture_proofs",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "dog\n-1\nexpired\nkept!\n-3\n-4",
+        "Status":  0,
+        "Name":  "suspend_proofs",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "42\n42\n1",
+        "Status":  0,
+        "Name":  "flow_consolidation",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "7\n0\ncleanup\n8\ncleanup\n-1\nsaved7\ndog\nother",
+        "Status":  0,
+        "Name":  "protected_flow",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "dog\ndogdog\ndog\nexpired\nexpired\nother\nother",
+        "Status":  0,
+        "Name":  "pattern_flow",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "dog\nother\ndog\nexpired\n3\n2",
+        "Status":  0,
+        "Name":  "loop_guards",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "id:7dog\nother\nmissing\ndog\ndog\ncat\n8\n4\n-1\nok\nretry\nexpired",
+        "Status":  0,
+        "Name":  "branch_guards",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
         "Output":  "dog\ndog\ndog\ndog\ndog\ndog\nother\ndog\ndog\ndog\ntrue\ntrue\nexpired\ntrue",
         "Status":  0,
         "Name":  "smart_casts",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
+        "Output":  "item\n0\n9\n9\n0\nitem\n0\n0\n0\ntrue\ngone\nfalse",
+        "Status":  0,
+        "Name":  "smart_views",
         "RuntimeValidation":  true,
         "AllocationLimit":  128
     },

@@ -6,7 +6,7 @@ void main() {
     Cat s_cat = new Cat();
     Animal w_animal = s_dog;
     if (w_animal is Dog) {
-        try { print("try"); }
+        try { print("bad".parseInt64()); }
         catch (ConversionError v_error) { w_animal = s_cat; }
         print(w_animal?.name());
     }

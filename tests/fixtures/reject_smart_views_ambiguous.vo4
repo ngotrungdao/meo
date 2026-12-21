@@ -1,0 +1,10 @@
+interface Label { string label(); }
+interface Score<T : value> { T score(); }
+class Base {}
+void probe<T : value>(Score<T> w_view) {}
+void check(Base w_base) {
+    if (w_base is Score<int64>) {
+        if (w_base is Label) { if (w_base is Score<string>) { probe(w_base); } }
+    }
+}
+void main() { check(null); }

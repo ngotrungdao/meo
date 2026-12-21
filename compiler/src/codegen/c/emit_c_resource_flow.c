@@ -244,7 +244,13 @@ static FlowTest condition(FlowAnalysis *a, FlowPath path, Expression *e, FlowPat
     }
     if (e->kind == CALL) return call(a, s, e, NULL, errors);
     if (e->kind == VARIABLE) return saved_result(a, s, e, NULL);
-    if (e->kind == BINARY && (equal(op, "&&") || equal(op, "||"))) {
+    int invert;
+    Expression *operand = boolean_operand(e, &invert);
+    if (operand) {
+        FlowTest t = condition(a, s, operand, errors);
+        return invert ? (FlowTest){t.no, t.yes} : t;
+    }
+    if (short_circuit(e)) {
         FlowTest left = condition(a, s, e->left, errors);
         int both = equal(op, "&&");
         FlowTest right = condition(a, both ? left.yes : left.no, e->right, errors);
@@ -258,12 +264,9 @@ static FlowTest condition(FlowAnalysis *a, FlowPath path, Expression *e, FlowPat
             x = e->right;
             v = e->left;
         }
-        int invert = equal(op, "!=");
+        invert = equal(op, "!=");
         FlowTest t;
-        if (v->kind == LITERAL && (equal(v->token.text, "true") || equal(v->token.text, "false"))) {
-            t = condition(a, s, x, errors);
-            invert ^= equal(v->token.text, "false");
-        } else if ((x->kind == CALL || x->kind == VARIABLE) && (v->kind == LITERAL ||
+        if ((x->kind == CALL || x->kind == VARIABLE) && (v->kind == LITERAL ||
                    (v->kind == NEGATE && v->left->kind == LITERAL))) {
             t = x->kind == CALL ? call(a, s, x, v, errors) : saved_result(a, s, x, v);
         } else goto unknown;
@@ -277,8 +280,7 @@ unknown:
 static FlowPath expression(FlowAnalysis *a, FlowPath s, Expression *e, FlowPath *errors) {
     Flow *f = a->context;
     if (!s || !e || e->kind == LAMBDA) return s;
-    if (e->kind == CALL || (e->kind == BINARY &&
-        (equal(e->token.text, "&&") || equal(e->token.text, "||")))) {
+    if (e->kind == CALL || short_circuit(e)) {
         FlowTest t = condition(a, s, e, errors);
         flow_join(a, &t.yes, t.no);
         return t.yes;
@@ -336,7 +338,7 @@ static FlowPath resource_statement(FlowAnalysis *a, FlowPath s, Statement *stmt,
             if (r->result == stmt) ((State)s)[r->index] = CURRENT;
         break;
     case ASSIGN: {
-        State skipped = (stmt->destination->weak_access ||
+        State skipped = (stmt->assign_if_absent || stmt->destination->weak_access ||
             (e && e->kind == TRANSFER && e->left->kind == METHOD && e->left->weak_access))
             ? flow_copy(a, s) : NULL;
         forget_result(f, s, stmt->destination);

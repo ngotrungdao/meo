@@ -1,0 +1,6 @@
+alias Reader = string Function();
+string read(string v_text) { return v_text; }
+void main() {
+    string? v_text = "ok";
+    if (v_text != null) { yield(); v_text = null; print(read(v_text)); }
+}

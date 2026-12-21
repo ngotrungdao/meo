@@ -1,0 +1,82 @@
+struct Options { bool v_enabled; string v_label; }
+enum Mode : uint8 { On, Off }
+bool test(bool v_value) { return v_value; }
+int64 fromPattern(Options v_options) {
+    switch (v_options) {
+        case Options(v_flag, v_text):
+            switch (v_flag) {
+                case true: return 1;
+                case false: return 2;
+            }
+        default: return 0;
+    }
+}
+int64 fromLocal() {
+    while (true) {
+        Mode v_mode = Mode.On;
+        switch (v_mode) {
+            case Mode.On: return 3;
+            case Mode.Off: return 4;
+        }
+        break;
+    }
+}
+int64 fromCall(bool v_flag) {
+    switch (v_flag) {
+        case true:
+            switch (test(v_flag)) {
+                case true: return 5;
+                case false: return 6;
+            }
+        case false: return 7;
+    }
+}
+T identity<T : value>(T v_input) { return v_input; }
+int64 fromLoop(bool v_flag) {
+    List<bool> s_items = new List<bool>();
+    s_items.add(v_flag);
+    for (bool v_item in s_items) {
+        switch (v_item) {
+            case true: return 8;
+            case false: continue;
+        }
+    }
+    return 9;
+}
+int64 guarded(bool v_flag, int64? v_input) {
+    switch (v_flag) {
+        case true:
+            bool? v_option = v_flag;
+            if (v_option == null) { return 0; }
+            switch (identity(v_option)) {
+                case true: if (v_input == null) { return 0; } break;
+                case false: return 0;
+            }
+        case false: return 0;
+    }
+    return v_input;
+}
+void changedInput() {
+    bool? v_flag = true;
+    if (v_flag == null) { return; }
+    while (true) {
+        switch (identity(identity(v_flag))) {
+            case true: print("present");
+            case false: print("unexpected");
+        }
+        if (v_flag == null) { break; }
+        v_flag = null;
+    }
+}
+void main() {
+    changedInput();
+    print(fromPattern(Options(true, "yes")));
+    print(fromPattern(Options(false, "no")));
+    print(fromLocal());
+    print(fromCall(true));
+    print(fromCall(false));
+    print(fromLoop(true));
+    print(fromLoop(false));
+    print(guarded(true, 10));
+    print(guarded(true, null));
+}

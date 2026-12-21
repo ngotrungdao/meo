@@ -1,0 +1,12 @@
+class Base {}
+class Left extends Base { int64 onlyLeft() { return 7; } }
+class Right extends Base {}
+void check(Base w_item, Base w_other, bool v_change) {
+    if (!(w_item is Left)) { return; }
+    if (v_change) {
+        w_item = w_other;
+        if (!(w_item is Right)) { return; }
+    }
+    print(w_item?.onlyLeft());
+}
+void main() {}

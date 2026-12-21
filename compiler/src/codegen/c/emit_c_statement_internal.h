@@ -3,13 +3,13 @@
 
 #include "emit_c_statements.h"
 
-int emit_c_statement_if(EmitCContext *ctx, Function *function, Statement *statement,
+FlowRoutes emit_c_statement_if(EmitCContext *ctx, Function *function, Statement *statement,
                         LoopBoundary *loop_boundary);
-int emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *statement,
+FlowRoutes emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *statement,
                             LoopBoundary *loop_boundary);
-void emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *statement,
+FlowRoutes emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *statement,
                            LoopBoundary *loop_boundary);
-void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *statement,
+FlowRoutes emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *statement,
                          LoopBoundary *loop_boundary);
 void emit_c_statement_own(EmitCContext *ctx, Statement *statement);
 void emit_c_statement_observe(EmitCContext *ctx, Statement *statement);

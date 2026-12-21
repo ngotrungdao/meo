@@ -19,8 +19,12 @@
 #define probe_exit _exit
 #endif
 
+#ifdef COMPILER_PROBE
+static void *live[8192];
+#else
 static void *live[2048];
-static size_t live_sizes[2048];
+#endif
+static size_t live_sizes[sizeof(live) / sizeof(live[0])];
 static size_t live_count;
 static size_t live_bytes;
 static size_t peak_live_bytes;
@@ -55,21 +59,17 @@ static void *track(void *pointer, size_t size) {
         fputs("allocation accounting overflow\n", stderr);
         probe_exit(96);
     }
-    for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); i++) {
-        if (!live[i]) {
-            live[i] = pointer;
-            live_sizes[i] = size;
-            ++live_count;
-            live_bytes += size;
-            ++total_allocations;
-            if (live_bytes > peak_live_bytes)
-                peak_live_bytes = live_bytes;
-            return pointer;
-        }
+    if (live_count == sizeof(live) / sizeof(live[0])) {
+        fputs("allocation probe capacity exceeded\n", stderr);
+        probe_exit(96);
     }
-    fputs("allocation probe capacity exceeded\n", stderr);
-    probe_exit(96);
-    return NULL;
+    live[live_count] = pointer;
+    live_sizes[live_count++] = size;
+    live_bytes += size;
+    ++total_allocations;
+    if (live_bytes > peak_live_bytes)
+        peak_live_bytes = live_bytes;
+    return pointer;
 }
 
 static void *probe_malloc(size_t size) {
@@ -119,16 +119,20 @@ static void *probe_calloc(size_t count, size_t size) {
 static void probe_free(void *pointer) {
     if (!pointer)
         return;
-    for (size_t i = 0; i < sizeof(live) / sizeof(live[0]); i++) {
+    /* Arena cleanup usually frees in reverse order. Keep a dense
+       prefix so arbitrary release order still detects double frees. */
+    for (size_t i = live_count; i-- > 0;) {
         if (live[i] == pointer) {
-            live[i] = NULL;
-            if (!live_count || live_bytes < live_sizes[i]) {
+            if (live_bytes < live_sizes[i]) {
                 fputs("allocation accounting underflow\n", stderr);
                 probe_exit(97);
             }
             live_bytes -= live_sizes[i];
-            live_sizes[i] = 0;
             --live_count;
+            live[i] = live[live_count];
+            live_sizes[i] = live_sizes[live_count];
+            live[live_count] = NULL;
+            live_sizes[live_count] = 0;
             ++total_frees;
             free(pointer);
             return;

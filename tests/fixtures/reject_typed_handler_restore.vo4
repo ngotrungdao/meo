@@ -1,0 +1,7 @@
+exception Missing {}
+exception Other {}
+void indirect() { throw Missing(); }
+int64 check(int64? v_n) {
+    if (v_n == null) { return 0; } try { v_n = null; v_n ??= 1; } finally { int64 v_bad = v_n; } return 0;
+}
+void main() { print(check(null)); }

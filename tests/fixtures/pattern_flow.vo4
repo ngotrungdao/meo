@@ -1,0 +1,37 @@
+class Animal {}
+class Dog extends Animal { string name() { return "dog"; } }
+class Box { Dog e_item; }
+string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
+string describe(Animal w_pet) {
+    switch (w_pet) {
+        case is Dog w_match: break;
+        default: return "other";
+    }
+    return read(w_pet);
+}
+string choose(Animal w_pet) {
+    return switch (w_pet) {
+        case is Dog w_dog => read(w_pet) + read(w_dog),
+        default => "other"
+    };
+}
+void main() {
+    Box s_box = new Box();
+    s_box.e_item = new Dog();
+    Animal w_pet = s_box.e_item;
+    print(describe(w_pet));
+    print(choose(w_pet));
+    switch (w_pet is Dog) {
+        case false: return;
+        default: print(read(w_pet));
+    }
+    switch (w_pet) {
+        case is Dog w_saved:
+            s_box.e_item = null;
+            print(read(w_saved));
+            print(read(w_pet));
+        default: return;
+    }
+    print(describe(w_pet));
+    print(choose(w_pet));
+}

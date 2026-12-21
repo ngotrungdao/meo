@@ -275,9 +275,9 @@ Parenthesize an integer literal before calling a method, for example `(42).toFlo
 
 `if` and `while` require a parenthesized `bool` condition and a braced body. An `if` can be followed by any number of `else if` clauses and an optional `else` block. A `while` checks its condition before each iteration.
 
-`break;` exits the nearest enclosing loop. `continue;` starts its next condition check. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.
+`break;` exits the nearest enclosing loop or switch. `continue;` advances the nearest enclosing loop. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.
 
-The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. From tightest to loosest, binary operators group as multiplication/division/modulo, addition/subtraction, ordering and object type tests/casts, equality, `&&`, and `||`.
+The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(w_pet is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. From tightest to loosest, binary operators group as multiplication/division/modulo, addition/subtraction, ordering and object type tests/casts, equality, `&&`, and `||`.
 
 ```vo4
 void main() {
@@ -807,6 +807,18 @@ void main() {
 }
 ```
 
+Nested direct tests on the same weak binding keep compatible types together.
+For example, inside `if (w_base is Score<int64>)` followed by
+`if (w_base is Label)`, the inner branch can call both `w_base?.score()`
+and `w_base?.label()` and still read fields declared by `Base`. A function
+taking `Score<T>` can infer `int64` there. Multiple matching specializations
+require enough evidence to distinguish them or explicit type arguments.
+See the [working example](../../tests/fixtures/smart_views.vo4).
+
+The declared type still controls assignment. Assigning a new `Base` to
+`w_base` clears all the old proofs. The inner proof survives a join only when every
+continuing path establishes it.
+
 An explicit cast remains available when preferred:
 
 ```vo4
@@ -830,6 +842,13 @@ void showExpiration(Kennel w_kennel) {
 }
 ```
 
+An unchanged local keeps its tested type across `yield()` and `await`.
+For example, after `w_pet is Dog`, you can still call
+`w_pet?.name() ?? "expired"` when execution resumes. The owner may have
+removed the dog while you waited. A closure or task that captures
+`w_pet` starts with its declared type and must repeat the test.
+See [suspension, captures and mutation](control-flow.md#suspension-captures-and-mutation).
+
 Assigning the local invalidates its smart cast; test it again before using the new type:
 
 ```vo4
@@ -846,15 +865,135 @@ void showReassignment(Animal w_animal, Cat w_cat) {
 }
 ```
 
-Conditional assignment on either branch also invalidates the smart cast afterward. Assignments inside loops, switches, and try/catch/finally conservatively invalidate an existing smart cast for that construct.
+After an `if`, the compiler keeps facts that hold on every path reaching
+the next statement. A missing `else` contributes the false outcome. A path
+that returns, throws, rethrows, breaks or continues does not participate
+in that join. A write on a continuing path clears the old proof, including
+when the write occurs inside another `if`.
 
-Smart casts do not currently propagate through compound conditions or into closure captures, and do not apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](../../examples/83_object_casts/main.vo4).
+```vo4
+string describeGuarded(Animal w_pet, string? v_prefix) {
+    if (!(w_pet is Dog)) { return "other"; }
+    if (v_prefix == null) { return "unnamed"; }
+    return v_prefix + (w_pet?.name() ?? "expired");
+}
+```
+
+Both guards leave a single continuing path. The string is present and the
+weak reference can still expire. Separate branches can also establish
+compatible views, such as two subclasses sharing a base or interface.
+See [guard clauses](../../tests/fixtures/branch_guards.vo4) and
+[control transfers](../../tests/fixtures/branch_exits.vo4).
+
+A `while` test narrows the body on every iteration. After the loop, a
+proof must hold both when the test fails and on every reachable `break`.
+
+```vo4
+int64 countOrDefault(int64? v_n) {
+    while (v_n == null) { v_n = 3; }
+    return v_n;
+}
+```
+
+A `continue` sends the current facts back to the next iteration. A `for`
+source may be empty, so the body alone cannot guarantee a value after
+the loop. Each switch arm starts with the facts available after evaluating
+the subject. A call in one arm cannot invalidate the receiver in another.
+After a switch expression, the receiver must still be live on every arm
+to keep that guarantee. A switch statement joins local facts from reachable
+arm exits and any unmatched path.
+
+A catch can use a proof that holds on every failure path that can reach that handler.
+For example, if `fetch()` throws before replacing a present local, the
+catch can still read its old value. A later failure after a successful
+replacement sees the new value.
+
+```vo4
+exception Missing {}
+exception Ready {}
+int64 checked(int64? v_number) {
+    try {
+        if (v_number == null) { throw Missing(); }
+        throw Ready();
+    } catch (Missing v_missing) { return 0; }
+    catch (Ready v_ready) { return v_number; }
+}
+```
+
+Only the second throw can reach the `Ready` handler, so `v_number` is
+present there. An earlier call with unknown exceptions could also reach
+that handler and would require a fresh guard.
+
+A `finally` block runs before a pending return, break, continue or exception
+leaves the region. Its writes affect the resumed path. The finalizer itself
+can also run during cancellation or fatal unwinding, so a value established
+partway through the protected body may need another guard inside `finally`.
+See [exception and cleanup control flow](control-flow.md#exception-and-cleanup-control-flow).
+
+A short-circuit expression uses the facts that let execution reach its right operand.
+Both of these expressions can call `ok()` on a `Dog` when `w_pet` is declared as `Animal`.
+
+```vo4
+bool v_matches = w_pet is Dog && (w_pet?.ok() ?? false);
+bool v_allowed = !(w_pet is Dog) || (w_pet?.ok() ?? false);
+```
+
+Negation swaps the true and false branches. Comparing a Boolean condition
+with `true` or `false` has the corresponding effect, in either operand order.
+For example, the `else` branch of `if (!(w_pet is Dog))` can use the Dog
+view. A failed type test alone cannot establish a live target or a different
+class. When multiple paths reach a branch, only shared type proofs survive.
+The [Boolean examples](../../tests/fixtures/smart_boolean.vo4) also show
+why repeated type tests must still check for weak expiration.
+
+Smart casts do not propagate into closure captures or apply to fields or collection elements. Constructor `this` cannot escape through a cast. See [83_object_casts](../../examples/83_object_casts/main.vo4).
 
 ## Nullability
 
 - A weak reference (`w_`) can be `null`. It starts as null without an initializer, can be assigned `null`, and behaves as null after its target is destroyed.
 - A strong owner (`s_`) is non-null. It receives a newly constructed object at declaration and owns it until scope exit.
 - Plain value types such as `int64`, `string`, enums, and structs are non-null. Add `?` to allow absence, for example `int64?`, `string?`, or `Point?`. These use `v_` bindings and start as `null` without an initializer.
+
+A stable nullable local or parameter can be read as its payload when a
+null check proves it present. This applies to primitives, strings, enums,
+flags, structs and specialized generic values. A guard can appear on either
+side of a comparison. Negation, short-circuit operands and the two branches
+of an `if` use the corresponding proof.
+
+```vo4
+int64 positive(int64? v_n) {
+    if (null != v_n && v_n > 0) {
+        int64 v_copy = v_n;
+        return v_copy;
+    }
+    return 0;
+}
+```
+
+An ordinary assignment clears the proof. The declared type still permits
+`null`, and another test can establish presence again. Repeated reads of
+fields, static properties and indexed elements require a fresh observation.
+Copy the value to a local before testing it. Weak objects still require
+`?.`. A presence proof cannot change a C pointer parameter's storage rules.
+
+Use `??=` on a nullable variable or field to evaluate a fallback only when
+the current value is absent. A guaranteed non-null fallback establishes
+presence for a nullable local or parameter in the current block.
+
+```vo4
+string display(string? v_name) {
+    v_name ??= "anonymous";
+    return v_name;
+}
+```
+
+A nullable fallback can leave the slot empty. Weak references can also
+use `??=` with a compatible reference but can expire immediately afterward.
+The assignment checks the receiver and slot again after evaluating the
+fallback. If the receiver expired or another write filled the slot, the
+staged value is discarded. Strong owners, embedded owners, resources and
+indexed destinations are excluded. See [nullable promotion](../../tests/fixtures/nullable_promotion.vo4)
+and [revalidation after suspension](../../tests/fixtures/nullable_revalidate.vo4).
 
 Nullable fields, parameters, and return values use value semantics. A present value can be assigned to its nullable counterpart. Assign `null` to clear it. Equality distinguishes absence from `0`, `false`, and `""`. Use `??` to provide a fallback when an expression might yield null.
 
@@ -872,7 +1011,7 @@ void main() {
 }
 ```
 
-Nullable values store their presence flag and payload inline. A nullable string or struct uses the existing value copy and cleanup rules for its payload. Nullable structs remain value types: assignment copies a present value, and clearing or replacing it releases any owned string fields. Use `??` to obtain a non-null struct before accessing its fields or methods.
+Nullable values store their presence flag and payload inline. A nullable string or struct uses the existing value copy and cleanup rules for its payload. Nullable structs remain value types: assignment copies a present value, and clearing or replacing it releases any owned string fields. Use a presence guard on a stable local or parameter, or supply a fallback with `??`, before accessing a nullable struct’s fields or methods.
 
 A weak access such as `w_chó?.v_tên` can still yield null when the receiver is absent. In that case, no field is read and the field's declared type stays `string`. Use `??` when the result needs a non-null fallback.
 
@@ -3531,6 +3670,25 @@ int64 v_number = switch (v_point) {
     default => 0
 };
 ```
+
+A match on a local or parameter can narrow the subject itself. For example,
+after this switch the only continuing path has a present value.
+
+```vo4
+int64 checked(int64? v_n) {
+    switch (v_n) { case null: return 0; }
+    return v_n;
+}
+```
+
+In a `case is Dog w_dog` arm, a direct weak subject also has the Dog
+view. Both references can expire. Assigning the subject removes its
+proof. Repeated field reads and function calls receive no such refinement.
+A switch on `bool?` needs a null arm or a default in addition to both
+Boolean cases to cover every value. A statement may leave a path unmatched.
+These rules apply at every nesting depth. For example, a nested switch
+on a `bool` bound by an outer struct pattern covers all values with
+`true` and `false`. A `bool?` binding can also be absent.
 
 Object pattern bindings use `w_` and remain weak. Struct fields bind in declaration order: value fields produce independent `v_` copies, and weak or embedded fields produce `w_` observations of the matched snapshot. `_` can ignore a struct field. Nested struct patterns must match the corresponding field's underlying struct type and bind all its fields. A nested pattern on a nullable struct field matches only when that field is present; if it is null, matching continues with the next arm. Subjects are evaluated once, arms never fall through, and `break` exits the nearest switch or loop while `continue` targets the nearest loop. Enum switches without `default` must cover every member, plus `null` for nullable enums. Switch expressions require all enum members, both bool values, or a `default`. Collection/rest and custom-extractor patterns are deferred.
 

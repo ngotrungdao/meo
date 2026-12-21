@@ -205,7 +205,7 @@ MapType *map_type(int id);
 int map_key_supported(Type type);
 typedef enum {
     LITERAL, VARIABLE, CALL, NEGATE, BINARY, FIELD, NEW_OBJECT, INDEX, METHOD, SWITCH_EXPRESSION,
-    LAMBDA, CAST, TYPE_TEST, TRANSFER, AWAIT
+    LAMBDA, CAST, TYPE_TEST, TRANSFER, AWAIT, LOGICAL_NOT
 } ExpressionKind;
 typedef enum { SWITCH_CONSTANT, SWITCH_NULL, SWITCH_TYPE, SWITCH_STRUCT, SWITCH_DEFAULT } SwitchPatternKind;
 typedef struct SwitchBinding {
@@ -245,6 +245,7 @@ typedef struct Expression {
     struct Binding *static_access;
     struct Function *direct_call;
     int exact_receiver;
+    struct ConditionCache *condition_cache;
     struct Binding *resource_argument; /* Reuse staged field through native copyback. */
     struct Binding *resource_parameter; /* Resolved resource or native argument contract. */
 } Expression;
@@ -252,8 +253,15 @@ typedef struct Expression {
    never at a name string or a pass-local lookup result. */
 typedef const void *BindingId;
 
+/* Additional proven views belong only to effective reads. */
+typedef struct TypeView {
+    struct Class *type;
+    const struct TypeView *next;
+} TypeView;
+
 typedef struct Binding {
     BindingId id;
+    const TypeView *other_views;
     const char *name;
     Type type;
     struct Binding *next, *next_declared;
@@ -398,6 +406,7 @@ typedef struct Statement {
     Type type;
     Expression *value;
     Expression *destination;
+    int assign_if_absent;
     Token class_name, constructor;
     Token iteration_value, iteration_class;
     int iteration_collection;
@@ -567,19 +576,62 @@ typedef struct FlowState {
     const struct FlowEntry *head;
 } FlowState;
 
+typedef enum {
+    FLOW_NORMAL, FLOW_BREAK, FLOW_CONTINUE, FLOW_RETURN, FLOW_THROW, FLOW_EXIT_COUNT
+} FlowExit;
+/* Bit set of exits reachable from a statement sequence. */
+typedef unsigned FlowRoutes;
+#define FLOW_ROUTE(kind) (1u << (kind))
+#define FLOW_NEXT FLOW_ROUTE(FLOW_NORMAL)
+
 typedef struct FlowBranch {
-    FlowState entry, then_exit;
+    FlowState entry, alternative, then_exit;
+    int yes_impossible, no_impossible;
+    int entry_live, then_live;
 } FlowBranch;
 
-Class *flow_narrowing(BindingId id);
-void flow_assignment(Expression *destination);
-void invalidate_assigned_smart_types(Statement *statement);
+int flow_live_receiver(Expression *receiver);
+int flow_receiver_boundary(Expression *e);
+Binding *flow_read(Binding *declared);
+int binding_assignable(Binding *source, Class *expected);
+int flow_present(Binding *binding);
+void flow_stored(Statement *statement, int nullable_rhs);
+FlowState flow_snapshot(void);
+void flow_end_scope(FlowState entry);
+void flow_pop_locals(Binding *outer);
+int short_circuit(Expression *e);
+Expression *boolean_operand(Expression *e, int *invert);
+FlowState flow_begin_rhs(Expression *e);
+void flow_restore(FlowState state);
+typedef struct {
+    FlowState body, after, cleanup;
+    struct HandlerEntry *handlers;
+    FlowRoutes routes;
+} FlowPlan;
+FlowPlan flow_plan_control(Statement *statement);
+FlowRoutes flow_finish_control(FlowPlan plan);
+void flow_enter_region(FlowState entry);
+void flow_enter_handler(FlowPlan plan, CatchClause *clause);
 FlowBranch flow_begin_if(Expression *condition);
 void flow_begin_else(FlowBranch *branch);
-void flow_end_if(FlowBranch branch);
+FlowRoutes flow_end_if(FlowBranch branch, FlowRoutes yes, FlowRoutes no);
+FlowRoutes flow_append(FlowRoutes before, StatementKind kind, FlowRoutes nested);
+int struct_pattern_irrefutable(SwitchPattern *pattern, StructType *structure);
+typedef struct {
+    Expression *subject;
+    SwitchArm *arms;
+    Binding *outer;
+    FlowState entry;
+    int live, all_live;
+} FlowArms;
+FlowArms flow_begin_arms(Expression *subject, SwitchArm *arms);
+void flow_enter_arm(FlowArms *scope, SwitchPattern *pattern);
+void flow_leave_arm(FlowArms *scope);
 void reset_bindings(void);
+void bind_iteration(Statement *s);
+void bind_catch(CatchClause *clause);
 void bind_switch_pattern(SwitchPattern *pattern);
-Type switch_arm_type(SwitchArm *arm, int exact);
+Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact);
 int comparison(const char *operator);
 Function *find_function(Token name);
 Function *find_function_with_arity(Token name, unsigned count);
@@ -649,6 +701,7 @@ static inline int is_null_literal(Expression *e) {
 }
 
 void require_value_binding(Binding *binding);
+Expression *named_argument_value(Expression *expression);
 Type expression_value_type(Expression *e);
 Function *resolve_callable_reference(Expression *expression, StructType *callable, Binding **receiver);
 void analyze_closure(Function *lambda, StructType *callable);

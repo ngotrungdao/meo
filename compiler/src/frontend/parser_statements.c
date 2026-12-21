@@ -358,7 +358,9 @@ Statement *parser_statement(Parser *p, int depth) {
         node->kind = INVOKE;
         node->value = parse_expression(p, 1, 0);
         if ((node->value->kind == VARIABLE || node->value->kind == FIELD ||
-             node->value->kind == INDEX) && take(p, "=")) {
+             node->value->kind == INDEX) && (equal(p->token.text, "=") || equal(p->token.text, "?" "?="))) {
+            node->assign_if_absent = equal(p->token.text, "?" "?=");
+            advance(p);
             node->kind = ASSIGN;
             node->token = node->value->token;
             node->destination = node->value;

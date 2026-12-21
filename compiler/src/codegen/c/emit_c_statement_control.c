@@ -1,7 +1,6 @@
 #include "emit_c_statement_internal.h"
 #include "emit_c_map.h"
 #include "emit_c_names.h"
-#include "emit_c_switch.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
@@ -11,85 +10,26 @@ static void emit_iteration_value(EmitCContext *ctx, const char *slot, Type type,
     emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, type);
 }
 
-int emit_c_statement_if(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
+FlowRoutes emit_c_statement_if(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     Value condition = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, BOOL));
     emit_c_lowering_cleanup_to(ctx, boundary);
     FlowBranch branch = flow_begin_if(s->value);
-    int entry_live = current_this_live;
-    int then_returns, else_returns = 0;
+    FlowRoutes no = FLOW_NEXT;
     fprintf(ctx->output, "    if (%s) {\n", condition.code);
-    then_returns = emit_c_lower_block(ctx, function, s->body, loop_boundary);
+    FlowRoutes yes = emit_c_lower_sequence(ctx, function, s->body, loop_boundary);
     flow_begin_else(&branch);
-    int then_live = current_this_live;
-    current_this_live = entry_live;
     if (s->alternative) {
         fputs("    } else {\n", ctx->output);
-        else_returns = emit_c_lower_block(ctx, function, s->alternative, loop_boundary);
+        no = emit_c_lower_sequence(ctx, function, s->alternative, loop_boundary);
     }
-    flow_end_if(branch);
-    if (!then_returns && !else_returns)
-        current_this_live = then_live && current_this_live;
-    else if (else_returns)
-        current_this_live = then_live;
     fputs("    }\n", ctx->output);
-    return then_returns && else_returns;
+    return flow_end_if(branch, yes, no);
 }
 
-int emit_c_statement_switch(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
-    for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
-        invalidate_assigned_smart_types(arm->body);
-    const char *scope = emit_c_lowering_cleanup_mark(ctx);
-    SwitchSubject subject = emit_c_switch_subject(ctx, s->value);
-    StructType *enumeration = subject.is_object ? NULL : struct_for_type(subject.value.type);
-    if (enumeration && !enumeration->enum_type)
-        enumeration = NULL;
-    StructType *structure = subject.is_object ? NULL : struct_for_type(subject.value.type);
-    if (structure && structure->enum_type)
-        structure = NULL;
-    emit_c_validate_switch_patterns(s->switch_arms, subject, enumeration, structure, 0);
-    size_t count = 0;
-    for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
-        count++;
-    SwitchPlan *plans = emit_c_prepare_switch(ctx, s->switch_arms, subject, enumeration, structure);
-    const char *label = emit_c_format("vo_switch_end_%u", (unsigned)++ctx->temporary_id);
-    LoopBoundary switch_boundary = {
-        scope, ctx->active_exception_context, loop_boundary, 0, label
-    };
-    int opened = 0;
-    int all_return = count != 0;
-    Binding *switch_locals = locals;
-    for (size_t i = 0; i < count; ++i) {
-        SwitchArm *arm = plans[i].arm;
-        if (arm->pattern->kind == SWITCH_DEFAULT) {
-            fputs(opened ? "    else {\n" : "    {\n", ctx->output);
-        } else {
-            fprintf(ctx->output, opened ? "    else if (%s) {\n" : "    if (%s) {\n",
-                    plans[i].condition);
-        }
-        opened = 1;
-        const char *arm_scope = emit_c_lowering_cleanup_mark(ctx);
-        Binding *arm_locals = locals;
-        emit_c_switch_bindings(ctx, &plans[i], subject);
-        int arm_returns = emit_c_lower_block(ctx, function, arm->body, &switch_boundary);
-        all_return = all_return && arm_returns;
-        emit_c_lowering_cleanup_to(ctx, arm_scope);
-        locals = arm_locals;
-        fputs("    }\n", ctx->output);
-    }
-    locals = switch_locals;
-    fprintf(ctx->output, "%s: ;\n", label);
-    emit_c_lowering_cleanup_to(ctx, scope);
-    current_this_live = 0;
-    return (emit_c_has_default_pattern(s->switch_arms) || enumeration) &&
-           all_return;
-}
-
-void emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
+FlowRoutes emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     Value condition;
-    invalidate_assigned_smart_types(s->body);
-    /* A later iteration can arrive after an invalidating operation in the body. */
-    current_this_live = 0;
+    FlowPlan plan = flow_plan_control(s);
     fputs("    for (;;) {\n", ctx->output);
     fprintf(ctx->output, "    vo_source_line = %d;\n", s->token.line);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -97,13 +37,15 @@ void emit_c_statement_while(EmitCContext *ctx, Function *function, Statement *s,
     emit_c_lowering_cleanup_to(ctx, boundary);
     fprintf(ctx->output, "    if (!(%s)) break;\n", condition.code);
     LoopBoundary loop = {boundary, ctx->active_exception_context, loop_boundary, 1, NULL};
+    flow_enter_region(plan.body);
     emit_c_lower_block(ctx, function, s->body, &loop);
     fputs("    }\n", ctx->output);
+    return flow_finish_control(plan);
 }
 
-void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
+FlowRoutes emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     const char *name = s->token.text;
-    invalidate_assigned_smart_types(s->body);
+    FlowPlan plan = flow_plan_control(s);
     StructType *enum_iteration = s->value->kind == VARIABLE &&
         !find_local(s->value->token.text) ? find_struct(s->value->token) : NULL;
     if (enum_iteration && enum_iteration->enum_type) {
@@ -120,15 +62,15 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
                 index, index, members, index);
         fprintf(ctx->output, "    %s %s = %s[%s].value;\n",
                 emit_c_type(enum_iteration->type), slot, members, index);
-        bind_token(&s->token, enum_iteration->type);
-        current_this_live = 0;
+        bind_iteration(s);
+        flow_enter_region(plan.body);
         LoopBoundary loop = {scope, ctx->active_exception_context, loop_boundary, 1, NULL};
         emit_c_lower_block(ctx, function, s->body, &loop);
-        locals = before_element;
+        flow_pop_locals(before_element);
         fputs("    }\n", ctx->output);
         emit_c_lowering_cleanup_to(ctx, scope);
         fputs("    }\n", ctx->output);
-        return;
+        return flow_finish_control(plan);
     }
     Binding *source = object_binding(s->value);
     if (source->list_type == LIST_NATIVE_VIEW)
@@ -209,9 +151,7 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
             fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->items[%s]);\n", slot, list, index);
         emit_c_lowering_track_weak(ctx, slot);
     }
-    bind_token(&s->token, s->type ? s->type : WEAK);
-    locals->class_type = element;
-    locals->list_type = s->list_type;
+    bind_iteration(s);
     if (paired) {
         const char *value_slot = emit_c_name("vo_v_", s->iteration_value.text);
         locate(s->iteration_value);
@@ -223,21 +163,18 @@ void emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, L
                 fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->header.owned);\n",
                         value_slot, map_entry);
             emit_c_lowering_track_weak(ctx, value_slot);
-            bind_token(&s->iteration_value, WEAK);
-            locals->class_type = map->referent;
-            locals->list_type = map->value_collection;
         } else {
             emit_iteration_value(ctx, value_slot, map->value, emit_c_format("%s->value", map_entry));
-            bind_token(&s->iteration_value, map->value);
         }
     }
-    current_this_live = 0;
+    flow_enter_region(plan.body);
     LoopBoundary loop = {iteration_scope, ctx->active_exception_context, loop_boundary, 1, NULL};
     emit_c_lower_block(ctx, function, s->body, &loop);
-    locals = before_element;
+    flow_pop_locals(before_element);
     emit_c_lowering_cleanup_to(ctx, iteration_scope);
     fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, scope);
     fputs("    }\n", ctx->output);
+    return flow_finish_control(plan);
 }
 

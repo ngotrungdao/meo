@@ -1,0 +1,7 @@
+exception Missing {}
+exception Other {}
+void indirect() { throw Missing(); }
+int64 check(int64? v_n) {
+    try { if (v_n == null) { throw Missing(); } throw Other(); } catch (OutOfMemoryException v_e) { return v_n; }
+}
+void main() { print(check(null)); }

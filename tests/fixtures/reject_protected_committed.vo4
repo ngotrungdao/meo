@@ -1,0 +1,7 @@
+exception Failure {}
+int64 fetch() { throw Failure(); }
+int64 check(int64? v_n, bool v_flag) {
+    if (v_n == null) { return 0; }
+    try { v_n = null; throw Failure(); } catch (Failure v_e) { return v_n; }
+}
+void main() { print(check(1, true)); }

@@ -1,0 +1,41 @@
+exception Failure {}
+int64 joined(int64? v_n, bool v_fail) {
+    try {
+        if (v_fail) { throw Failure(); }
+        if (v_n == null) { return 0; }
+    } catch (Failure v_error) {
+        v_n ??= 4;
+    } finally { print("joined"); }
+    return v_n;
+}
+int64 nested(int64? v_n) {
+    try {
+        try { throw Failure(); }
+        catch (Failure v_inner) { rethrow; }
+        finally { v_n ??= 5; }
+    } catch (Failure v_outer) { return v_n; }
+}
+int64 jump(int64? v_n) {
+    int64 v_i = 0;
+    while (true) {
+        try {
+            v_i = v_i + 1;
+            if (v_i == 1) { continue; }
+            break;
+        } finally {
+            v_n ??= 6;
+            print(v_i);
+        }
+    }
+    return v_n;
+}
+int64 stopped() {
+    try { print("stop"); } finally { throw Failure(); }
+}
+void main() {
+    print(joined(3, false));
+    print(joined(null, true));
+    print(nested(null));
+    print(jump(null));
+    try { print(stopped()); } catch (Failure v_error) { print("caught"); }
+}

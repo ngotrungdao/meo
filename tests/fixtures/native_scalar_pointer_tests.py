@@ -571,6 +571,8 @@ def main():
             ('extern "C" void f(c_in c_int? v_a, c_in c_long? v_b); '
              'void main() { int64? v_x = 0; unsafe { f(v_x, v_x); } }',
              "identical native pointee types"),
+            (DECL + "void main() { int8? v_x = 1; if (v_x != null) { unsafe { f_int8(v_x, v_x, v_x); } } }",
+             "matching non-null local"),
             (DECL + "void main() { int8? v_x = null; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
             (DECL + "void main() { int8? v_x = 1; unsafe { widen_first_int8(v_x, v_x); } }", "matching non-null local"),
             (DECL + "void main() { int8? v_x = 1; unsafe { widen_last_int8(v_x, v_x); } }", "matching non-null local"),

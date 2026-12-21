@@ -1,0 +1,9 @@
+struct Options { bool? v_enabled; }
+int64 choose(Options v_options) {
+    switch (v_options) {
+        case Options(v_flag):
+            switch (v_flag) { case true: return 1; case false: return 2; }
+        default: return 0;
+    }
+}
+void main() { print(choose(Options(null))); }

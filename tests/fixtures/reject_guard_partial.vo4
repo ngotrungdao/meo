@@ -1,0 +1,2 @@
+int64 value(bool v_flag) { if (v_flag) { return 1; } }
+void main() {}

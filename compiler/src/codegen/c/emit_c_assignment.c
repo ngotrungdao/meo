@@ -36,6 +36,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     const char *held = NULL;
     const char *target = NULL;
     const char *strong_receiver = NULL;
+    if (s->assign_if_absent && destination->kind == INDEX)
+        fail("conditional assignment requires a nullable variable or field");
     if (destination->kind == INDEX) {
         Binding *list = resolve_list_receiver(destination);
         if (list->list_type == LIST_NATIVE_VIEW) {
@@ -96,6 +98,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         if (equal(binding->name, "this"))
             fail("cannot reassign 'this'");
         if (resource_borrowed(binding)) fail("cannot replace a weak resource parameter");
+        if (s->assign_if_absent && binding->type == OBJECT)
+            fail("conditional assignment cannot replace a strong owner");
         if (binding->type == OBJECT && binding->list_type == LIST_NATIVE_RESOURCE &&
             s->value->kind == TRANSFER) {
             Expression *input = s->value->left;
@@ -143,6 +147,19 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         if (binding->exception_value)
             fail("exception values are immutable");
         slot = emit_c_name("vo_v_", binding->name);
+    }
+    /* Guard both evaluation and commit. A callback or suspension can
+       populate the field or destroy its weak receiver during the RHS. */
+    const char *absent = NULL;
+    if (s->assign_if_absent) {
+        if (binding->native_resource_contract.text ||
+            (!has_nullable_storage(binding->type) && binding->type != WEAK))
+            fail("conditional assignment requires a nullable variable or field");
+        if (held)
+            fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
+        absent = binding->type == WEAK ? emit_c_format("!vo_weak_target(%s)", slot)
+                                      : emit_c_format("!(%s).present", slot);
+        fprintf(ctx->output, "    if (%s) {\n", absent);
     }
     if (binding->native_resource_contract.text) {
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -278,10 +295,11 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         value = emit_c_lowering_expect(ctx, s->value, binding->type);
     else
         value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, expected));
-    if (held) {
+    if (held)
         fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
-        fprintf(ctx->output, "    if (%s) {\n", target);
-    }
+    if (held || absent)
+        fprintf(ctx->output, "    if (%s%s%s) {\n", held ? target : "",
+                held && absent ? " && " : "", absent ? absent : "");
     if (binding->type == WEAK)
         fprintf(ctx->output, "    vo_weak_replace(&%s, %s);\n", slot, value.code);
     else if (base_value_type(binding->type) == TEXT) {
@@ -304,14 +322,16 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    %s = %s;\n", slot,
                 code);
     }
-    if (held) {
+    if (held || absent) {
         fputs("    }", ctx->output);
         if (binding->type == WEAK)
             fprintf(ctx->output, " else vo_weak_release(%s);", value.code);
         fputc('\n', ctx->output);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
+    if (absent) fputs("    }\n", ctx->output);
     if (held)
         fputs("    }\n    vo_release_owner();\n", ctx->output);
+    flow_stored(s, emit_c_lowering_nullable(value));
 }
 

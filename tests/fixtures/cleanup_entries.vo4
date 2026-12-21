@@ -1,0 +1,41 @@
+exception Failure {}
+exception Other {}
+int64 stable(int64? v_n) {
+    if (v_n == null) { return 0; }
+    try {
+        if (false) { v_n = null; }
+        v_n ??= 8;
+        return v_n;
+    } catch (Other v_error) { v_n = null; return 0; }
+    finally { int64 v_snapshot = v_n; print(v_snapshot); }
+}
+int64 selected(int64? v_n) {
+    if (v_n == null) { return 0; }
+    try {
+        try { throw Failure(); }
+        catch (Other v_bad) { v_n = null; }
+        finally { print("inner"); }
+    } catch (Failure v_outer) { return v_n; }
+    return 0;
+}
+int64 after(int64? v_n) {
+    if (v_n == null) { return 0; }
+    try { throw Failure(); }
+    catch (Failure v_error) { v_n ??= 3; }
+    catch (Other v_other) { v_n = null; }
+    return v_n;
+}
+int64 relay(int64? v_n) {
+    if (v_n == null) { return 0; }
+    try {
+        try { throw Failure(); } catch { rethrow; }
+    } catch (Other v_other) { v_n = null; }
+    catch (Failure v_error) { print("relay"); }
+    return v_n;
+}
+void main() {
+    print(relay(6));
+    print(stable(7));
+    print(selected(8));
+    print(after(9));
+}

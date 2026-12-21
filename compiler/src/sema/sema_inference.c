@@ -121,23 +121,28 @@ static int matches_generic(TypePattern *pattern, Type type, Class *referent,
 
 /* Only an outer weak parameter permits a subtype conversion. Nested
    arguments, callable signatures and collection elements stay invariant. */
-static Class *inference_view(TypePattern *pattern, Class *source, Class **pending) {
-    Class *match = NULL;
+static void add_candidate(TypePattern *pattern, Class *type, const TypeView **matches) {
     TypeArgument *actual;
-    for (Class *base = source; base; base = base->base) {
-        if (matches_generic(pattern, OBJECT, base, &actual))
-            return base;
-        for (InterfaceLink *link = base->interfaces; link; link = link->next) {
-            if (!link->type || !matches_generic(pattern, OBJECT, link->type, &actual))
-                continue;
-            if (match && match != link->type) {
-                *pending = source;
-                return NULL;
-            }
-            match = link->type;
+    if (!type || !matches_generic(pattern, OBJECT, type, &actual)) return;
+    for (const TypeView *v = *matches; v; v = v->next)
+        if (v->type == type) return;
+    TypeView *candidate = allocate(sizeof(*candidate));
+    *candidate = (TypeView){type, *matches};
+    *matches = candidate;
+}
+
+static Class *inference_view(TypePattern *pattern, Binding *source, const TypeView **pending) {
+    const TypeView *matches = NULL;
+    TypeView primary = {source->class_type, source->other_views};
+    for (const TypeView *v = &primary; v; v = v->next)
+        for (Class *base = v->type; base; base = base->base) {
+            add_candidate(pattern, base, &matches);
+            for (InterfaceLink *link = base->interfaces; link; link = link->next)
+                add_candidate(pattern, link->type, &matches);
         }
-    }
-    return match;
+    if (matches && !matches->next) return matches->type;
+    *pending = matches;
+    return NULL;
 }
 
 static void infer_pattern(TypePattern *pattern, Type type, Class *referent,
@@ -242,13 +247,13 @@ static Type lambda_return(Function *lambda, TypePattern *result, Inference *stat
         suggest_literal(&state->literals[result->parameter - 1], literal);
         return INVALID;
     }
-    LambdaScope scope = enter_lambda_scope(lambda);
+    SemanticScope scope = enter_lambda_scope(lambda);
     Type type = deferred_input(value, result, state, call) ? INVALID : expression_value_type(value);
     if (type == WEAK) {
         Binding *weak = lookup_binding(value);
         *referent = weak ? weak->class_type : NULL;
     }
-    leave_lambda_scope(scope);
+    restore_scope(scope);
     return type;
 }
 
@@ -350,7 +355,7 @@ static int infer_callable_input(TypePattern *pattern, Expression *input, Inferen
 
 /* Resolve competing views only after collecting independent evidence.
    A rejected candidate must leave no bindings behind. */
-static int resolve_views(Class **views, CallArgument *bound, unsigned count,
+static int resolve_views(const TypeView **views, CallArgument *bound, unsigned count,
                          TypeArgument *arguments, unsigned width, Expression *call, int required) {
     TypeArgument *trial = NULL;
     TypePattern *unresolved;
@@ -366,22 +371,17 @@ static int resolve_views(Class **views, CallArgument *bound, unsigned count,
             TypePattern *pattern = bound[i].parameter->type_pattern;
             Class *match = NULL;
             int ambiguous = 0;
-            for (Class *base = views[i]; base && !ambiguous; base = base->base) {
-                for (InterfaceLink *link = base->interfaces; link; link = link->next) {
-                    TypeArgument *actual;
-                    if (!link->type || link->type == match ||
-                        !matches_generic(pattern, OBJECT, link->type, &actual))
-                        continue;
-                    for (unsigned j = 0; j < width; ++j)
-                        trial[j] = arguments[j];
-                    if (!match_pattern_arguments(actual, pattern->arguments, trial))
-                        continue;
-                    if (match) {
-                        ambiguous = 1;
-                        break;
-                    }
-                    match = link->type;
+            for (const TypeView *v = views[i]; v; v = v->next) {
+                TypeArgument *actual;
+                if (!matches_generic(pattern, OBJECT, v->type, &actual)) continue;
+                for (unsigned j = 0; j < width; ++j)
+                    trial[j] = arguments[j];
+                if (!match_pattern_arguments(actual, pattern->arguments, trial)) continue;
+                if (match) {
+                    ambiguous = 1;
+                    break;
                 }
+                match = v->type;
             }
             if (ambiguous) {
                 unresolved = pattern;
@@ -407,7 +407,7 @@ static int resolve_views(Class **views, CallArgument *bound, unsigned count,
 }
 
 static void infer_input(Binding *parameter, Expression *input, Inference *state, Expression *call,
-                        Class **pending_view) {
+                        const TypeView **pending_view) {
     TypeArgument *arguments = state->slots;
     TypePattern *pattern = parameter->type_pattern;
     if (!pattern || is_null_literal(input) || (!pattern->parameter && !pattern->arguments))
@@ -426,7 +426,7 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
         if (source->list_type)
             fail("weak generic parameter requires a class reference");
         Class *view = pattern->parameter ? source->class_type :
-                      inference_view(pattern, source->class_type, pending_view);
+                      inference_view(pattern, source, pending_view);
         if (pattern->parameter || view)
             infer_position(pattern, WEAK, view, arguments, call);
         return;
@@ -609,7 +609,7 @@ static TypeArgument *infer_arguments(Expression *call, GenericSignature *signatu
     Inference state = {arguments, allocate(signature->type_count * sizeof(Type))};
     if (probe)
         *probe = state;
-    Class **views = allocate(count * sizeof(*views));
+    const TypeView **views = allocate(count * sizeof(*views));
     unsigned char *pending = allocate(count);
     for (unsigned i = 0; i < count; ++i) {
         Binding *parameter = bound[i].parameter;

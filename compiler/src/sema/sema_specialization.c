@@ -65,9 +65,10 @@ static int prepare_dispatches(void) {
    keeps unrelated native operations and ownership checks on their normal path. */
 static int needs_block(Statement *body);
 
-static int needs_expression(Expression *e) {
+static int scan_expression(Expression *e, int *live) {
     if (!e)
         return 0;
+    if (live && flow_receiver_boundary(e)) *live = 0;
     if ((e->kind == VARIABLE && (e->type_arguments || generic_signature(e->token))) ||
         (e->kind == LAMBDA && !e->lambda->task_body) ||
         (e->kind == CALL && (e->specialization || (e->left && e->left->specialization) ||
@@ -76,15 +77,66 @@ static int needs_expression(Expression *e) {
          generic_class_export(e->token) >= 0) ||
         ((e->kind == METHOD || e->kind == FIELD) && generic_method_named(e->token.text)))
         return 1;
-    if (needs_expression(e->left) || needs_expression(e->right))
+    if (scan_expression(e->left, live) || scan_expression(e->right, live))
         return 1;
     for (Expression *arg = e->arguments; arg; arg = arg->next)
-        if (needs_expression(arg))
+        if (scan_expression(arg, live))
             return 1;
     for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next)
-        if (needs_expression(arm->result) || needs_expression(arm->pattern->constant))
+        if (scan_expression(arm->result, live) || scan_expression(arm->pattern->constant, live))
             return 1;
     return e->lambda && needs_block(e->lambda->body);
+}
+
+static int needs_expression(Expression *e) {
+    return scan_expression(e, NULL);
+}
+
+/* Commit effects only when skipping discovery. Otherwise visit in
+   evaluation order, after arguments. Lambda bodies have their own scope. */
+static int needs_visit(Expression *e) {
+    int live = current_this_live;
+    if (scan_expression(e, &live)) return 1;
+    current_this_live = live;
+    return 0;
+}
+
+/* A loop can weaken an argument type on the next pass. Inference records
+   its choices on call nodes, so probe a private expression tree until
+   discovery reaches the stable input. All copies use the compiler arena. */
+static Expression *probe_copy(Expression *e) {
+    if (!e) return NULL;
+    Expression *copy = allocate(sizeof(*copy));
+    *copy = *e;
+    copy->left = probe_copy(e->left);
+    copy->right = probe_copy(e->right);
+    if (e->named_value) copy->named_value = named_argument_value(copy);
+    Expression **tail = &copy->arguments;
+    for (Expression *arg = e->arguments; arg; arg = arg->next) {
+        *tail = probe_copy(arg);
+        tail = &(*tail)->next;
+    }
+    SwitchArm **arm = &copy->switch_arms;
+    for (SwitchArm *item = e->switch_arms; item; item = item->next) {
+        *arm = allocate(sizeof(**arm));
+        **arm = *item;
+        (*arm)->result = probe_copy(item->result);
+        arm = &(*arm)->next;
+    }
+    /* Lambda inference inspects a single return expression only. */
+    Statement *body = e->lambda ? e->lambda->body : NULL;
+    if (body && body->kind == RETURN && !body->next) {
+        copy->lambda = allocate(sizeof(*copy->lambda));
+        *copy->lambda = *e->lambda;
+        copy->lambda->body = allocate(sizeof(*body));
+        *copy->lambda->body = *body;
+        copy->lambda->body->value = probe_copy(body->value);
+    }
+    return copy;
+}
+
+Type flow_expression_type(Expression *subject) {
+    return expression_value_type(needs_expression(subject) ? probe_copy(subject) : subject);
 }
 
 static int needs_block(Statement *body) {
@@ -102,7 +154,7 @@ static int needs_block(Statement *body) {
     return 0;
 }
 
-static void discover_block(Statement *body, Type result, Class *result_class);
+static FlowRoutes discover_block(Statement *body, Type result, Class *result_class);
 static void discover(Expression *e, Type expected, Class *weak);
 
 static void arguments(Expression *args, Function *target, StructType *callable) {
@@ -176,11 +228,7 @@ static int builtin_arguments(Expression *e) {
 }
 
 static void discover(Expression *e, Type expected, Class *weak) {
-    if (!needs_expression(e)) {
-        if (e && (e->kind == CALL || e->kind == METHOD))
-            current_this_live = 0;
-        return;
-    }
+    if (!needs_visit(e)) return;
     locate(e->token);
     Function *target = NULL;
     StructType *callable = NULL;
@@ -198,12 +246,12 @@ static void discover(Expression *e, Type expected, Class *weak) {
             analyze_task_closure(e->lambda, weak->task_result);
         else if (!e->lambda->task_body && callable && callable->callable_type)
             analyze_closure(e->lambda, callable);
-        LambdaScope scope = enter_lambda_scope(e->lambda);
+        SemanticScope scope = enter_lambda_scope(e->lambda);
         if (callable && callable->callable_type)
             discover_block(e->lambda->body, callable->callable_result, callable->callable_result_class);
         else
             discover_block(e->lambda->body, weak ? weak->task_result : INVALID, NULL);
-        leave_lambda_scope(scope);
+        restore_scope(scope);
         return;
     }
     case CALL: {
@@ -275,17 +323,28 @@ static void discover(Expression *e, Type expected, Class *weak) {
         if (!e->list_type)
             target = require_class(e->token)->constructor;
         break;
-    case SWITCH_EXPRESSION:
+    case SWITCH_EXPRESSION: {
         discover(e->left, INVALID, NULL);
+        FlowArms scope = flow_begin_arms(e->left, e->switch_arms);
         for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next) {
             discover(arm->pattern->constant, hint(e->left), NULL);
-            Binding *outer = locals;
-            bind_switch_pattern(arm->pattern);
+            flow_enter_arm(&scope, arm->pattern);
             discover(arm->result, expected, weak);
-            locals = outer;
+            flow_leave_arm(&scope);
         }
         return;
+    }
+    case LOGICAL_NOT:
+        discover(e->left, BOOL, NULL);
+        return;
     case BINARY: {
+        if (short_circuit(e)) {
+            discover(e->left, BOOL, NULL);
+            FlowState saved = flow_begin_rhs(e);
+            discover(e->right, BOOL, NULL);
+            flow_restore(saved);
+            return;
+        }
         Type operand = inference_hint(e->left);
         if (!operand)
             operand = inference_hint(e->right);
@@ -307,37 +366,21 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     }
     arguments(e->arguments, target, callable);
-    if (e->kind == CALL || e->kind == METHOD)
-        current_this_live = 0;
+    if (flow_receiver_boundary(e)) current_this_live = 0;
 }
 
-static void discover_block(Statement *body, Type result, Class *result_class) {
+static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_class) {
+    FlowRoutes routes = FLOW_NEXT;
     Binding *outer = locals;
     for (Statement *s = body; s; s = s->next) {
+        FlowRoutes nested = FLOW_NEXT;
         locate(s->token);
-        if (s->kind == WHILE || s->kind == FOR_IN || s->kind == TRY) {
-            invalidate_assigned_smart_types(s->body);
-            current_this_live = 0;
-        }
-        if (s->kind == TRY) {
-            invalidate_assigned_smart_types(s->finally_body);
-            for (CatchClause *c = s->catches; c; c = c->next)
-                invalidate_assigned_smart_types(c->body);
-        }
-        for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
-            invalidate_assigned_smart_types(arm->body);
         switch (s->kind) {
         case DECLARE:
         case OWN:
         case OBSERVE: {
-            Type type = s->type;
             Class *owner = NULL;
-            if (s->kind == OBSERVE && s->class_name.generic_type && generic_struct_export(s->class_name) >= 0)
-                type = find_struct(s->class_name)->type;
-            if (!type) {
-                type = s->kind == OBSERVE ? WEAK : OBJECT;
-                owner = reference_class(s->class_name, s->list_type);
-            }
+            Type type = declaration_type(s, &owner);
             if (s->kind == OWN && s->constructor.text && needs_expression(s->value))
                 arguments(s->value->arguments, owner && !s->list_type ? owner->constructor : NULL, NULL);
             else
@@ -356,12 +399,11 @@ static void discover_block(Statement *body, Type result, Class *result_class) {
                         release = source->native_resource_release;
                 }
             }
-            bind_token(&s->token, type);
+            if (s->kind == OWN && (release || (owner && owner->constructor)))
+                current_this_live = 0;
+            bind_declaration(s, type, owner);
             if (release)
                 bind_resource_contract(locals, release);
-            locals->class_type = owner;
-            locals->list_type = s->list_type;
-            locals->closure_owner = s->kind == OWN && type != OBJECT;
             break;
         }
         case RETURN:
@@ -372,9 +414,10 @@ static void discover_block(Statement *body, Type result, Class *result_class) {
             Expression *dest = s->destination;
             discover(dest, INVALID, NULL);
             Binding *binding = dest->kind == VARIABLE ? find_local(dest->token.text) : NULL;
-            if (needs_expression(s->value)) {
-                if (dest->kind == FIELD)
-                    binding = resolve_field(dest);
+            int visit = needs_visit(s->value);
+            if (dest->kind == FIELD && (current_this_live || visit))
+                binding = resolve_field(dest);
+            if (visit) {
                 if (dest->kind == INDEX) {
                     CollectionMember item = indexed_member(resolve_list_receiver(dest));
                     discover(s->value, item.type, item.referent);
@@ -382,69 +425,86 @@ static void discover_block(Statement *body, Type result, Class *result_class) {
                     discover(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
                 }
             }
-            flow_assignment(dest);
+            if (binding && binding->type == EMBEDDED)
+                current_this_live = 0;
+            Type rhs = s->assign_if_absent && dest->kind == VARIABLE && binding &&
+                       has_nullable_storage(binding->type) && s->value->kind != SWITCH_EXPRESSION &&
+                       !is_null_literal(s->value)
+                     ? expression_value_type(s->value) : INVALID;
+            flow_stored(s, !rhs || has_nullable_storage(rhs));
             break;
         }
-        case FOR_IN: {
-            discover(s->value, INVALID, NULL);
+        case WHILE: case FOR_IN: {
+            FlowPlan plan = flow_plan_control(s);
+            discover(s->value, s->kind == WHILE ? BOOL : INVALID, NULL);
+            flow_enter_region(plan.body);
             Binding *before = locals;
-            bind_token(&s->token, s->type ? s->type : WEAK);
-            if (!s->type) {
-                locals->list_type = s->list_type;
-                locals->class_type = reference_class(s->class_name, s->list_type);
-            }
-            if (s->iteration_value.text) {
-                bind_token(&s->iteration_value, s->iteration_type ? s->iteration_type : WEAK);
-                if (!s->iteration_type) {
-                    locals->list_type = s->iteration_collection;
-                    locals->class_type = reference_class(s->iteration_class, s->iteration_collection);
-                }
-            }
+            if (s->kind == FOR_IN) bind_iteration(s);
             discover_block(s->body, result, result_class);
-            locals = before;
+            flow_pop_locals(before);
+            nested = flow_finish_control(plan);
             break;
         }
         case SUPER:
             arguments(s->value->arguments, current_class && current_class->base ?
                       current_class->base->constructor : NULL, NULL);
             break;
-        default: {
-            discover(s->value, s->kind == IF || s->kind == WHILE ? BOOL : INVALID, NULL);
-            FlowBranch branch;
-            if (s->kind == IF)
-                branch = flow_begin_if(s->value);
-            int live = current_this_live;
-            discover_block(s->body, result, result_class);
-            if (s->kind == IF) {
-                int then_live = current_this_live;
-                flow_begin_else(&branch);
-                current_this_live = live;
-                discover_block(s->alternative, result, result_class);
-                flow_end_if(branch);
-                current_this_live = current_this_live && then_live;
-            }
-            for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next) {
-                Binding *before = locals;
-                discover(arm->pattern->constant, INVALID, NULL);
-                bind_switch_pattern(arm->pattern);
-                discover_block(arm->body, result, result_class);
-                locals = before;
-            }
-            for (CatchClause *c = s->catches; c; c = c->next) {
-                Binding *before = locals;
-                if (c->binding.text) {
-                    bind_token(&c->binding, intern_struct(c->type_name)->type);
-                    locals->exception_value = 1;
-                }
-                discover_block(c->body, result, result_class);
-                locals = before;
-            }
-            discover_block(s->finally_body, result, result_class);
+        case IF: {
+            discover(s->value, BOOL, NULL);
+            FlowBranch branch = flow_begin_if(s->value);
+            FlowRoutes yes = discover_sequence(s->body, result, result_class);
+            flow_begin_else(&branch);
+            FlowRoutes no = discover_sequence(s->alternative, result, result_class);
+            nested = flow_end_if(branch, yes, no);
             break;
         }
+        case BLOCK:
+            nested = discover_sequence(s->body, result, result_class);
+            break;
+        case SWITCH: {
+            discover(s->value, INVALID, NULL);
+            FlowPlan plan = flow_plan_control(s);
+            FlowArms scope = flow_begin_arms(s->value, s->switch_arms);
+            for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next) {
+                discover(arm->pattern->constant, INVALID, NULL);
+                flow_enter_arm(&scope, arm->pattern);
+                discover_sequence(arm->body, result, result_class);
+                flow_leave_arm(&scope);
+            }
+            nested = flow_finish_control(plan);
+            break;
         }
+        case TRY: {
+            FlowPlan plan = flow_plan_control(s);
+            discover_sequence(s->body, result, result_class);
+            for (CatchClause *c = s->catches; c; c = c->next) {
+                flow_enter_handler(plan, c);
+                Binding *before = locals;
+                bind_catch(c);
+                discover_sequence(c->body, result, result_class);
+                flow_pop_locals(before);
+            }
+            flow_enter_region(plan.cleanup);
+            discover_sequence(s->finally_body, result, result_class);
+            nested = flow_finish_control(plan);
+            break;
+        }
+        default:
+            discover(s->value, INVALID, NULL);
+            if (s->body) discover_block(s->body, result, result_class);
+            break;
+        }
+        routes = flow_append(routes, s->kind, nested);
     }
-    locals = outer;
+    flow_pop_locals(outer);
+    return routes;
+}
+
+static FlowRoutes discover_block(Statement *body, Type result, Class *result_class) {
+    FlowState entry = flow_snapshot();
+    FlowRoutes routes = discover_sequence(body, result, result_class);
+    flow_end_scope(entry);
+    return routes;
 }
 
 static void visit_function(Function *function) {

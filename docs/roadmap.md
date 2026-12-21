@@ -511,7 +511,7 @@ coverage where supported. Callback approval is not implied by I/O approval.
 | 7.3 | Cleanup, cancellation and failure semantics | Implemented |
 | 7.4 | Resource ownership and composition | Implemented |
 | 7.5 | Generic type-system consistency | Complete |
-| 7.6 | Smart casts and control-flow analysis | In progress |
+| 7.6 | Smart casts and control-flow analysis | Complete |
 | 7.7 | User-defined iteration and collection extensibility | Planned |
 | 7.8 | General asynchronous runtime interface | Planned |
 | 7.9 | Core language specification review | Planned |
@@ -980,8 +980,29 @@ result transfers, records call effects and emits cleanup.
 The [design and source audit](design/control-flow.md) define promotion,
 lifetime and cleanup rules. The 7.6.1 foundation is complete. Resource analysis now
 uses shared reachability, exit routing and loop convergence.
-Next is **7.6.2.1**.
-Unchecked tasks include partial mechanisms that still need integration.
+7.6.2 adds [compatible weak-reference views](design/control-flow.md#effective-weak-references)
+for nested direct tests. 7.6.3 applies [Boolean condition outcomes](design/control-flow.md#boolean-condition-outcomes)
+to `!`, short-circuit operands and both arms of an `if`. 7.6.4 adds [nullable promotion](design/control-flow.md#nullable-value-promotion)
+and revalidation for `??=`. 7.6.5 shares [branch merging and guard clauses](design/control-flow.md#branch-merging-and-guard-clauses)
+between generic discovery and C lowering. 7.6.6 adds [loop control flow](design/control-flow.md#loop-control-flow)
+for both passes, including zero iterations, repeated tests, scoped iteration
+bindings and separate break and continue paths. 7.6.7 adds [switch and pattern flow](design/control-flow.md#switch-and-pattern-flow)
+with isolated arm proofs, stable subject narrowing, coverage checks and
+shared cleanup for statement and expression arms. 7.6.8 adds
+[exception and cleanup control flow](design/control-flow.md#exception-and-cleanup-control-flow)
+for failed assignments, [typed catch entry](../tests/fixtures/typed_handlers.vo4),
+nested handlers and [interruption-safe finalizers](../tests/fixtures/cleanup_entries.vo4).
+7.6.9 covers [suspension, captures and mutation](design/control-flow.md#suspension-captures-and-mutation).
+Generic discovery accounts for effects inside skipped expressions. Tests
+cover [receiver expiration](../tests/fixtures/suspend_proofs.vo4) and
+[independent capture slots](../tests/fixtures/capture_proofs.vo4).
+7.6.10 completes the [consolidation audit](design/control-flow.md#final-consolidation-audit).
+Semantic analysis and C generation share switch arm scopes, iteration
+bindings and handler entry. Both macOS and Linux WSL passed the paired
+switch regressions, nested guard and convergence tests, allocation failure
+checks and ownership, cleanup and C compatibility regressions.
+
+Next is **7.7 — User-defined iteration and collection extensibility**.
 
 #### 7.6.1 — Unified control-flow analysis foundation
 
@@ -997,101 +1018,106 @@ Unchecked tasks include partial mechanisms that still need integration.
 
 #### 7.6.2 — Unified smart-cast semantics
 
-- [ ] 7.6.2.1 Replace single-pointer smart-cast tracking with flow facts
-- [ ] 7.6.2.2 Distinguish declared type from effective type
-- [ ] 7.6.2.3 Support class and interface narrowing
-- [ ] 7.6.2.4 Preserve compatible simultaneous type facts
-- [ ] 7.6.2.5 Support generic specialization narrowing
-- [ ] 7.6.2.6 Invalidate facts on reassignment
-- [ ] 7.6.2.7 Enforce scope boundaries and binding identity
-- [ ] 7.6.2.8 Preserve weak-reference lifetime semantics
+- [x] 7.6.2.1 Replace single-pointer smart-cast tracking with flow facts
+- [x] 7.6.2.2 Distinguish declared type from effective type
+- [x] 7.6.2.3 Support class and interface narrowing
+- [x] 7.6.2.4 Preserve compatible simultaneous type facts
+- [x] 7.6.2.5 Support generic specialization narrowing
+- [x] 7.6.2.6 Invalidate facts on reassignment
+- [x] 7.6.2.7 Enforce scope boundaries and binding identity
+- [x] 7.6.2.8 Preserve weak-reference lifetime semantics
 
 #### 7.6.3 — Boolean conditions and short-circuit analysis
 
-- [ ] 7.6.3.1 Track true and false condition outcomes
-- [ ] 7.6.3.2 Implement prefix Boolean `!` in the lexer, parser, type checker and C lowering, swap true and false flow facts, and test compatibility with `!=`
-- [ ] 7.6.3.3 Support short-circuit `&&` narrowing
-- [ ] 7.6.3.4 Support short-circuit `||` narrowing
-- [ ] 7.6.3.5 Support nested and grouped Boolean conditions
-- [ ] 7.6.3.6 Handle conflicting and redundant type tests
-- [ ] 7.6.3.7 Preserve evaluation order and side effects
+- [x] 7.6.3.1 Track true and false condition outcomes
+- [x] 7.6.3.2 Implement prefix Boolean `!` in the lexer, parser, type checker and C lowering, swap true and false flow facts, and test compatibility with `!=`
+- [x] 7.6.3.3 Support short-circuit `&&` narrowing
+- [x] 7.6.3.4 Support short-circuit `||` narrowing
+- [x] 7.6.3.5 Support nested and grouped Boolean conditions
+- [x] 7.6.3.6 Handle conflicting and redundant type tests
+- [x] 7.6.3.7 Preserve evaluation order and side effects
 
 #### 7.6.4 — Nullable value promotion
 
-- [ ] 7.6.4.1 Define stable nullable local and parameter rules
-- [ ] 7.6.4.2 Support == null and != null refinement
-- [ ] 7.6.4.3 Promote nullable primitive values
-- [ ] 7.6.4.4 Promote nullable strings
-- [ ] 7.6.4.5 Promote nullable structs, enums and flags
-- [ ] 7.6.4.6 Promote specialized generic nullable values
-- [ ] 7.6.4.7 Integrate null-coalescing and conditional assignment
-- [ ] 7.6.4.8 Invalidate presence facts after mutation
-- [ ] 7.6.4.9 Verify managed-value cleanup and partial copies
+- [x] 7.6.4.1 Define stable nullable local and parameter rules
+- [x] 7.6.4.2 Support == null and != null refinement
+- [x] 7.6.4.3 Promote nullable primitive values
+- [x] 7.6.4.4 Promote nullable strings
+- [x] 7.6.4.5 Promote nullable structs, enums and flags
+- [x] 7.6.4.6 Promote specialized generic nullable values
+- [x] 7.6.4.7 Integrate null-coalescing and conditional assignment
+- [x] 7.6.4.8 Invalidate presence facts after mutation
+- [x] 7.6.4.9 Verify managed-value cleanup and partial copies
 
 #### 7.6.5 — Branch merging and guard clauses
 
-- [ ] 7.6.5.1 Merge facts across if and else
-- [ ] 7.6.5.2 Support early-return guard clauses
-- [ ] 7.6.5.3 Support terminating throw and rethrow paths
-- [ ] 7.6.5.4 Exclude non-continuing paths from merges
-- [ ] 7.6.5.5 Preserve compatible facts established independently
-- [ ] 7.6.5.6 Handle nested conditional reassignment
-- [ ] 7.6.5.7 Unify return-path and reachability decisions
+- [x] 7.6.5.1 Merge facts across if and else
+- [x] 7.6.5.2 Support early-return guard clauses
+- [x] 7.6.5.3 Support terminating throw and rethrow paths
+- [x] 7.6.5.4 Exclude non-continuing paths from merges
+- [x] 7.6.5.5 Preserve compatible facts established independently
+- [x] 7.6.5.6 Handle nested conditional reassignment
+- [x] 7.6.5.7 Unify return-path and reachability decisions
 
 #### 7.6.6 — Loop control-flow analysis
 
-- [ ] 7.6.6.1 Implement loop entry and exit states
-- [ ] 7.6.6.2 Implement loop-state convergence
-- [ ] 7.6.6.3 Support while condition narrowing
-- [ ] 7.6.6.4 Handle for-in binding lifetimes
-- [ ] 7.6.6.5 Track break paths independently
-- [ ] 7.6.6.6 Track continue paths independently
-- [ ] 7.6.6.7 Handle nested loops and switches
-- [ ] 7.6.6.8 Verify zero-iteration and repeated-iteration behavior
+- [x] 7.6.6.1 Implement loop entry and exit states
+- [x] 7.6.6.2 Implement loop-state convergence
+- [x] 7.6.6.3 Support while condition narrowing
+- [x] 7.6.6.4 Handle for-in binding lifetimes
+- [x] 7.6.6.5 Track break paths independently
+- [x] 7.6.6.6 Track continue paths independently
+- [x] 7.6.6.7 Handle nested loops and switches
+- [x] 7.6.6.8 Verify zero-iteration and repeated-iteration behavior
 
 #### 7.6.7 — Switch and pattern flow analysis
 
-- [ ] 7.6.7.1 Integrate existing switch type patterns
-- [ ] 7.6.7.2 Track independent facts for each arm
-- [ ] 7.6.7.3 Narrow stable switch subjects where proven
-- [ ] 7.6.7.4 Integrate nullable and Boolean patterns
-- [ ] 7.6.7.5 Handle exhaustive and non-exhaustive switches
-- [ ] 7.6.7.6 Merge switch expression and statement paths
-- [ ] 7.6.7.7 Verify pattern-binding cleanup and expiry
+- [x] 7.6.7.1 Integrate existing switch type patterns
+- [x] 7.6.7.2 Track independent facts for each arm
+- [x] 7.6.7.3 Narrow stable switch subjects where proven
+- [x] 7.6.7.4 Integrate nullable and Boolean patterns
+- [x] 7.6.7.5 Handle exhaustive and non-exhaustive switches
+- [x] 7.6.7.6 Merge switch expression and statement paths
+- [x] 7.6.7.7 Verify pattern-binding cleanup and expiry
+- [x] 7.6.7.8 Resolve [nested switch coverage](../tests/fixtures/nested_coverage.vo4) in lexical scope and isolate provisional generic inference
 
 #### 7.6.8 — Exception and cleanup control flow
 
-- [ ] 7.6.8.1 Track normal and exceptional paths separately
-- [ ] 7.6.8.2 Propagate valid facts into catch blocks
-- [ ] 7.6.8.3 Apply finally effects to every exit
-- [ ] 7.6.8.4 Handle nested try/catch/finally
-- [ ] 7.6.8.5 Preserve return, break and continue through cleanup
-- [ ] 7.6.8.6 Account for failed assignments and partial evaluation
-- [ ] 7.6.8.7 Verify cancellation and fatal unwinding compatibility
+- [x] 7.6.8.1 Track normal and exceptional paths separately
+- [x] 7.6.8.2 Propagate valid facts into catch blocks
+- [x] 7.6.8.3 Apply finally effects to every exit
+- [x] 7.6.8.4 Handle nested try/catch/finally
+- [x] 7.6.8.5 Preserve return, break and continue through cleanup
+- [x] 7.6.8.6 Account for failed assignments and partial evaluation
+- [x] 7.6.8.7 Verify cancellation and fatal unwinding compatibility
+- [x] 7.6.8.8 Exception-type-sensitive catch analysis
+- [x] 7.6.8.9 Track implicit failures and failed stores
+- [x] 7.6.8.10 Compute cancellation-aware finalizer entry facts
+- [x] 7.6.8.11 Verify ownership, cleanup and failure priority
 
 #### 7.6.9 — Suspension, closures and mutation safety
 
-- [ ] 7.6.9.1 Define which facts survive suspension
-- [ ] 7.6.9.2 Preserve unchanged local type facts across yield and await
-- [ ] 7.6.9.3 Preserve weak-reference expiration checks
-- [ ] 7.6.9.4 Enforce closure capture boundaries
-- [ ] 7.6.9.5 Invalidate facts affected by unknown mutations
-- [ ] 7.6.9.6 Preserve resource ownership and release contracts
-- [ ] 7.6.9.7 Verify atomic blocks and native-call boundaries
+- [x] 7.6.9.1 Define which facts survive suspension
+- [x] 7.6.9.2 Preserve unchanged local type facts across yield and await
+- [x] 7.6.9.3 Preserve weak-reference expiration checks
+- [x] 7.6.9.4 Enforce closure capture boundaries
+- [x] 7.6.9.5 Invalidate facts affected by unknown mutations
+- [x] 7.6.9.6 Preserve resource ownership and release contracts
+- [x] 7.6.9.7 Verify atomic blocks and native-call boundaries
 
 #### 7.6.10 — Compiler consolidation and final verification
 
-- [ ] 7.6.10.0 Final consolidation audit
-- [ ] 7.6.10.1 Remove duplicated smart-cast decisions from C generation
-- [ ] 7.6.10.2 Verify semantic analysis and generic inference consistency
-- [ ] 7.6.10.3 Verify positive and negative smart-cast cases
-- [ ] 7.6.10.4 Verify ownership and lifetime rejection diagnostics
-- [ ] 7.6.10.5 Stress deeply nested control flow and convergence
-- [ ] 7.6.10.6 Run allocation-failure injection
-- [ ] 7.6.10.7 Verify cleanup, exceptions, cancellation and fatal unwinding
-- [ ] 7.6.10.8 Verify C interoperability and backward compatibility
-- [ ] 7.6.10.9 Run sanitizer and leak verification on macOS and Linux WSL
-- [ ] 7.6.10.10 Complete specification and documentation review
+- [x] 7.6.10.0 Final consolidation audit
+- [x] 7.6.10.1 Remove duplicated smart-cast decisions from C generation
+- [x] 7.6.10.2 Verify semantic analysis and generic inference consistency
+- [x] 7.6.10.3 Verify positive and negative smart-cast cases
+- [x] 7.6.10.4 Verify ownership and lifetime rejection diagnostics
+- [x] 7.6.10.5 Stress deeply nested control flow and convergence
+- [x] 7.6.10.6 Run allocation-failure injection
+- [x] 7.6.10.7 Verify cleanup, exceptions, cancellation and fatal unwinding
+- [x] 7.6.10.8 Verify C interoperability and backward compatibility
+- [x] 7.6.10.9 Run sanitizer and leak verification on macOS and Linux WSL
+- [x] 7.6.10.10 Complete specification and documentation review
 
 ### Phase 8 — Compiler and standard library separation
 

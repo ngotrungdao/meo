@@ -1,0 +1,17 @@
+alias Reader = string Function();
+string read(string v_text) { return v_text; }
+void main() {
+    string? v_text = "copy";
+    if (v_text != null) {
+        Reader s_read = () {
+            if (v_text == null) { return "missing"; }
+            Reader s_inner = () { return v_text ?? "missing"; };
+            v_text = null;
+            return s_inner();
+        };
+        atomic { print(read(v_text)); }
+        v_text = null;
+        print(s_read());
+        print(s_read());
+    }
+}

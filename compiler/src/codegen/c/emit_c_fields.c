@@ -129,7 +129,7 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
         return emit_c_lowering_read_storage(ctx, field->type, emit_c_format("(%s ? %s : (%s){0})", receiver, result,
                                                 emit_c_type(field->type)));
     Value present = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s != NULL)", receiver), BOOL});
-    int known_present = current_this_live && e->left->kind == VARIABLE && equal(e->left->token.text, "this");
+    int known_present = flow_live_receiver(e->left);
     Value value;
     if (field->type == TEXT)
         value = emit_c_lowering_text_temporary(ctx, emit_c_format("(%s ? vo_string_copy(%s) : (VoString){0})", receiver, result),
@@ -152,6 +152,8 @@ const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *e, int r
     if (receiver) {
         Binding *binding = e->kind == VARIABLE ? find_local(e->token.text) :
                            e->kind == FIELD ? resolve_field(e) : NULL;
+        if (e->kind == VARIABLE && flow_present(binding))
+            return emit_c_format("(%s).value", emit_c_name("vo_v_", binding->name));
         if (binding && has_nullable_storage(binding->type))
             fail("use a fallback before accessing a field or method of a nullable struct");
     }

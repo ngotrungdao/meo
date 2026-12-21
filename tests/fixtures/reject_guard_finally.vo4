@@ -1,0 +1,5 @@
+void check(int64? v_n) {
+    try { if (v_n == null) { return; } }
+    finally { int64 v_bad = v_n; }
+}
+void main() {}

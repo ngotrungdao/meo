@@ -1,0 +1,12 @@
+int64 choose(bool v_flag, int64? v_n) {
+    switch (v_flag) {
+        case true:
+            bool? v_local = true;
+            if (v_local == null) { return 0; }
+            v_local = null;
+            switch (v_local) { case true: return 1; case false: return 2; }
+        default: return 0;
+    }
+    return v_n;
+}
+void main() { print(choose(true, null)); }

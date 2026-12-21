@@ -1,0 +1,36 @@
+exception Failure {}
+int64 always() { if (true) { return 7; } }
+int64 checked(int64? v_n) {
+    if (v_n == null) {
+        try { throw Failure(); } finally { print("cleanup"); }
+    }
+    return v_n;
+}
+void main() {
+    print(always());
+    print(checked(8));
+    try { print(checked(null)); } catch (Failure v_fault) { print("caught"); }
+    int64 v_i = 0;
+    while (v_i < 3) {
+        v_i = v_i + 1;
+        string? v_s;
+        if (v_i == 2) { v_s = `value:${v_i}`; }
+        try {
+            if (v_s == null) {
+                if (v_i == 1) { continue; }
+                break;
+            }
+            string v_read = v_s;
+            print(v_read);
+        } finally { print(v_i); }
+    }
+    int64? v_x;
+    switch (v_i) {
+        case 3:
+            if (v_x == null) { break; }
+            int64 v_required = v_x;
+            print(v_required);
+        default: return;
+    }
+    print("done");
+}

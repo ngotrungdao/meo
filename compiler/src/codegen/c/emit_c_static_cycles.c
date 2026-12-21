@@ -57,7 +57,7 @@ static void expression(InitNode *from, Expression *e) {
 static int statements(InitNode *from, Statement *s) {
     for (; s; s = s->next) {
         expression(from, s->destination);
-        expression(from, s->value);
+        if (!s->assign_if_absent) expression(from, s->value);
         switch (s->kind) {
         case IF: {
             InitNode yes = {0}, no = {0};

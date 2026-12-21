@@ -1,0 +1,5 @@
+class Box { int64? v_n; }
+void check(int64? v_x, bool v_test) {
+    Box w_box; if (w_box != null) { int64 v_bad = w_box?.v_n; }
+}
+void main() { check(null, false); }

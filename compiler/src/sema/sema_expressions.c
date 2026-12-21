@@ -270,7 +270,7 @@ static Type expression_type(Expression *e, int exact) {
             locate(e->token);
             require_value_binding(local);
         }
-        return local ? storage_type(local->type, exact) : INVALID;
+        return local ? storage_type(local->type, exact && !flow_present(local)) : INVALID;
     case FIELD:
         if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);
@@ -312,6 +312,8 @@ static Type expression_type(Expression *e, int exact) {
         function = resolve_call_target(e, NULL, INVALID, NULL, 0);
         return function ? storage_type(function->type, exact) : INVALID;
     }
+    case LOGICAL_NOT:
+        return BOOL;
     case NEGATE:
         return exact ? expression_value_type(e->left) : hint(e->left);
     case BINARY: {
@@ -322,7 +324,7 @@ static Type expression_type(Expression *e, int exact) {
                 return left;
             return base_value_type(left);
         }
-        if (comparison(e->token.text) || equal(e->token.text, "&&") || equal(e->token.text, "||"))
+        if (comparison(e->token.text) || short_circuit(e))
             return BOOL;
         Type left = hint(e->left);
         Type operand = left ? left : hint(e->right);
@@ -334,7 +336,7 @@ static Type expression_type(Expression *e, int exact) {
         for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next) {
             if (!arm->result)
                 continue;
-            Type result = switch_arm_type(arm, exact);
+            Type result = switch_arm_type(e, arm, exact);
             if (result && result != VOID)
                 return result;
         }
@@ -352,8 +354,7 @@ Type hint(Expression *e) {
 Type expression_value_type(Expression *e) {
     Type result = expression_type(e, 1);
     if (e->weak_access && (e->kind == FIELD || e->kind == METHOD || e->kind == INDEX)) {
-        if (e->kind == FIELD && current_this_live && e->left->kind == VARIABLE &&
-            equal(e->left->token.text, "this"))
+        if (e->kind == FIELD && flow_live_receiver(e->left))
             return result;
         Type optional = nullable_type(result);
         if (optional)

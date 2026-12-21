@@ -1,0 +1,7 @@
+class Animal {}
+class Dog extends Animal { bool ok() { return true; } }
+class Cat extends Animal {}
+void main() {
+    Animal w_pet = null;
+    if (w_pet is Dog && false) {} else { print(w_pet?.ok()); }
+}

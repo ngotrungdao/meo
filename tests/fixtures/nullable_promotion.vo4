@@ -1,0 +1,80 @@
+enum Color : int8 { Red = 1, Blue = 2 }
+flags Access : uint8 { Read, Write }
+struct Label {
+    string v_text;
+    void rename(string v_new) { this.v_text = v_new; }
+}
+struct Pair<T : value> { T v_first; T v_second; }
+class Box { string? v_name; Box w_peer; }
+class Owner { Box e_box; }
+string fill(Box w_box) {
+    w_box?.v_name = "first";
+    return `discarded ${42}`;
+}
+string expire(Owner w_owner) {
+    w_owner?.e_box = null;
+    return `dropped ${42}`;
+}
+string fallback() { print("fallback"); return "set"; }
+T identity<T : value>(T v_input) { return v_input; }
+T choose<T : value>(T? v_input, T v_default) {
+    if (null == v_input) { return v_default; }
+    else { return identity(v_input); }
+}
+void check(int32? v_n, bool? v_yes, string? v_label) {
+    if (v_n != null && v_n > 0) {
+        int32 v_copy = identity(v_n);
+        print(v_copy);
+        print(v_n ?? 0);
+    }
+    if (!(null == v_yes) && !v_yes) { print("false flag"); }
+    if (v_label == null || v_label == "") { print("empty"); }
+    else {
+        string v_copy2 = v_label;
+        v_label = null;
+        print(v_copy2);
+    }
+}
+void main() {
+    check(7, false, "ok");
+    check(null, null, null);
+    Color? v_color = Color.Red;
+    Access? v_bits = Access.Read;
+    if (v_color != null && null != v_bits) {
+        Color v_plain = v_color;
+        print(v_plain == Color.Red);
+        print((v_bits | Access.Write) == (Access.Read | Access.Write));
+    }
+    Label? v_name = Label("old");
+    if (v_name != null) {
+        Label v_saved = v_name;
+        v_name.rename("new");
+        print(v_name.v_text);
+        v_name.v_text = "changed";
+        print(v_saved.v_text);
+    }
+    Pair<string>? v_pair = Pair<string>(`one ${1}`, `two ${2}`);
+    if (v_pair != null) {
+        Pair<string> v_snapshot = identity(v_pair);
+        v_pair = null;
+        print(v_snapshot.v_second);
+    }
+    print(choose<string>("chosen", "default"));
+    string? v_text;
+    v_text ??= fallback();
+    v_text ??= fallback();
+    string v_done = identity(v_text);
+    print(v_done);
+    Owner s_owner = new Owner();
+    s_owner.e_box = new Box();
+    Box w_box = s_owner.e_box;
+    w_box?.v_name ??= fill(w_box);
+    print(w_box?.v_name ?? "bad");
+    w_box?.v_name = null;
+    w_box?.v_name ??= expire(s_owner);
+    print(w_box == null);
+    Box s_other = new Box();
+    w_box ??= s_other;
+    w_box?.w_peer ??= s_other;
+    print(w_box?.w_peer != null);
+}

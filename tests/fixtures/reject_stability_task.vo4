@@ -1,0 +1,6 @@
+alias Reader = string Function();
+string read(string v_text) { return v_text; }
+void main() {
+    string? v_text = "ok";
+    if (v_text != null) { Task<string> s_job = async { return read(v_text); }; }
+}

@@ -480,12 +480,14 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
             fprintf(ctx->output, "    %s = %s;\n", slot, emit_c_lowering_storage_code(value, s->type, 1));
         }
     } else {
-        const char *initial = has_nullable_storage(s->type) || struct_for_type(s->type) ? "{0}" : "0";
-        const char *default_value = emit_c_value_default(s->type);
-        if (default_value)
-            initial = default_value;
-        if (s->value)
-            initial = emit_c_lowering_storage_code(emit_c_lowering_expect(ctx, s->value, s->type), s->type, 1);
+        /* The same initializer must also be valid as an assignment
+           expression when the local resides in an exception frame. */
+        const char *initial = s->value ?
+            emit_c_lowering_storage_code(emit_c_lowering_expect(ctx, s->value, s->type), s->type, 1) :
+            emit_c_value_default(s->type);
+        if (!initial)
+            initial = has_nullable_storage(s->type) || struct_for_type(s->type) ?
+                      emit_c_format("(%s){0}", emit_c_type(s->type)) : "0";
         if (s->exception_frame_storage)
             fprintf(ctx->output, "    vo_exception_state->%s = %s;\n",
                     emit_c_name("vo_frame_", name), initial);

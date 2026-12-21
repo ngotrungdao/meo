@@ -6,7 +6,7 @@ static unsigned lambda_count;
 
 /* Remove the leading label and its colon from the positional parse.
    Division has the highest binary precedence and is left associative. */
-static Expression *named_argument_value(Expression *expression) {
+Expression *named_argument_value(Expression *expression) {
     if (equal(expression->token.text, ":") && expression->left->kind == VARIABLE)
         return expression->right;
     Expression *value = allocate(sizeof(*value));
@@ -149,8 +149,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     } else if (take(p, "transfer")) {
         expression->kind = TRANSFER;
         expression->left = parse_expression(p, 11, depth + 1);
-    } else if (take(p, "-") || take(p, "~")) {
-        expression->kind = NEGATE;
+    } else if (take(p, "-") || take(p, "~") || take(p, "!")) {
+        expression->kind = equal(expression->token.text, "!") ? LOGICAL_NOT : NEGATE;
         expression->left = parse_expression(p, 11, depth + 1);
     } else if (take(p, "switch")) {
         expression->kind = SWITCH_EXPRESSION;

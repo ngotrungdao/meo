@@ -1,0 +1,45 @@
+interface Named { string name(); }
+class Animal {}
+class Dog extends Animal implements Named {
+    string name() { return "dog"; }
+    bool ok() { return true; }
+}
+class Puppy extends Dog {}
+class Cat extends Animal implements Named { string name() { return "cat"; } }
+class Box { Dog e_dog; }
+bool clear(Box w_box) { w_box?.e_dog = null; return true; }
+bool mark(bool v_result) { print("called"); return v_result; }
+bool accepts<T : Dog>(T w_dog) { return w_dog?.ok() ?? false; }
+void check(Animal w_pet) {
+    print(w_pet is Dog && accepts(w_pet));
+    print(!(w_pet is Dog) || accepts(w_pet));
+    if (!(!(w_pet is Dog) || false)) { print(w_pet?.name() ?? "gone"); }
+    if (!(w_pet is Dog)) { print("other"); }
+    else { print(w_pet?.ok() ?? false); }
+    if ((w_pet is Dog) == false || !accepts(w_pet)) { print("skip"); }
+    else { print(w_pet?.name() ?? "gone"); }
+    if (false != (w_pet is Dog) && (w_pet is Dog)) { print(accepts(w_pet)); }
+    if ((w_pet is Cat) || (w_pet is Puppy)) { print(w_pet?.name() ?? "gone"); }
+    if ((w_pet is Puppy) || (w_pet is Dog)) { print(w_pet?.ok() ?? false); }
+    if ((w_pet is Dog && w_pet is Cat) || w_pet is Puppy) { print(accepts(w_pet)); }
+}
+void main() {
+    bool v_flag = true;
+    print(!v_flag);
+    print(!!v_flag);
+    print(!v_flag != v_flag);
+    print(!mark(false));
+    print(false && mark(true));
+    print(true || mark(false));
+    Puppy s_pup = new Puppy();
+    Cat s_cat = new Cat();
+    check(s_pup);
+    check(s_cat);
+    Box s_box = new Box();
+    s_box.e_dog = new Dog();
+    Animal w_child = s_box.e_dog;
+    if (w_child is Dog && clear(s_box)) {
+        print(w_child?.name() ?? "expired");
+        print(!(w_child is Dog));
+    }
+}

@@ -1,0 +1,5 @@
+int64 check(int64? v_n, bool v_flag) {
+    if (v_n == null) { return 0; }
+    while (true) { if (v_flag) { break; } return 1; }
+}
+void main() { print(check(1, true)); }

@@ -41,6 +41,17 @@ static FlowPath forward(FlowAnalysis *a, FlowExits *out, FlowExits *inner) {
     return inner->path[FLOW_NORMAL];
 }
 
+static void scoped_block(FlowAnalysis *a, FlowPath entry, Statement *body,
+                         FlowExits *out, FlowScope scope) {
+    if (!entry) return;
+    if (a->scope) a->scope(a, entry, body, out, scope);
+    else flow_sequence(a, entry, body, out);
+}
+
+void flow_block(FlowAnalysis *a, FlowPath entry, Statement *body, FlowExits *out) {
+    scoped_block(a, entry, body, out, (FlowScope){0});
+}
+
 /* Boolean arms can reuse predicate refinement. A switch consumes its
    own break, but continue still targets the surrounding loop. */
 FlowPath flow_switch(FlowAnalysis *a, FlowPath entry, Expression *subject,
@@ -49,7 +60,7 @@ FlowPath flow_switch(FlowAnalysis *a, FlowPath entry, Expression *subject,
     for (SwitchArm *arm = arms; arm; arm = arm->next) {
         if (arm->pattern->kind == SWITCH_DEFAULT) fallback = 1;
         Expression *k = arm->pattern->constant;
-        if (k && k->kind == LITERAL) {
+        if (!a->arm && k && k->kind == LITERAL) {
             yes |= equal(k->token.text, "true");
             no |= equal(k->token.text, "false");
         }
@@ -57,15 +68,24 @@ FlowPath flow_switch(FlowAnalysis *a, FlowPath entry, Expression *subject,
     FlowTest t = {0};
     if (yes || no) t = a->condition(a, entry, subject, errors);
     else entry = a->expression(a, entry, subject, errors);
+    /* Computed case values are staged before dispatch, even when the
+       subject itself is just a local read. */
+    if (a->arm && entry) {
+        for (SwitchArm *arm = arms; arm; arm = arm->next)
+            if (arm->pattern->constant)
+                a->expression(a, entry, arm->pattern->constant, errors);
+    }
     FlowPath unmatched = yes ? (no ? NULL : t.no) : no ? t.yes : entry;
+    if (a->arm && !fallback && entry)
+        unmatched = a->arm(a, entry, subject, arms, NULL);
     FlowExits paths = {0};
     for (SwitchArm *arm = arms; arm; arm = arm->next) {
         FlowPath path = unmatched;
         if ((yes || no) && arm->pattern->constant)
             path = equal(arm->pattern->constant->token.text, "true") ? t.yes : t.no;
+        path = a->arm && entry ? a->arm(a, entry, subject, arms, arm->pattern) : flow_copy(a, path);
         if (!path) continue;
-        path = flow_copy(a, path);
-        if (out) flow_block(a, path, arm->body, &paths);
+        if (out) scoped_block(a, path, arm->body, &paths, (FlowScope){.pattern = arm->pattern});
         else flow_join(a, &paths.path[FLOW_NORMAL], a->expression(a, path, arm->result, errors));
     }
     if (!out) return paths.path[FLOW_NORMAL];
@@ -75,7 +95,7 @@ FlowPath flow_switch(FlowAnalysis *a, FlowPath entry, Expression *subject,
     return forward(a, out, &paths);
 }
 
-static FlowPath loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *out) {
+FlowPath flow_loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *out) {
     if (stmt->kind == FOR_IN)
         head = a->expression(a, head, stmt->value, &out->path[FLOW_THROW]);
     if (!head) return NULL;
@@ -95,7 +115,8 @@ static FlowPath loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits 
         FlowTest t = stmt->kind == WHILE ?
             a->condition(a, flow_copy(a, head), stmt->value, &body.path[FLOW_THROW]) :
             (FlowTest){flow_copy(a, head), head};
-        flow_block(a, t.yes, stmt->body, &body);
+        scoped_block(a, t.yes, stmt->body, &body,
+                     (FlowScope){.iteration = stmt->kind == FOR_IN ? stmt : NULL});
         a->scratch = parent;
         flow_join(a, &after, t.no);
         flow_join(a, &after, body.path[FLOW_BREAK]);
@@ -107,17 +128,21 @@ static FlowPath loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits 
     return after;
 }
 
-static FlowPath protected_block(FlowAnalysis *a, FlowPath entry, Statement *stmt, FlowExits *out) {
+FlowPath flow_protected(FlowAnalysis *a, FlowPath entry, Statement *stmt,
+                        FlowExits *out) {
     FlowExits paths = {0};
-    flow_block(a, entry, stmt->body, &paths);
-    FlowPath exceptions = paths.path[FLOW_THROW];
-    paths.path[FLOW_THROW] = NULL;
-    int catches_all = 0;
-    for (CatchClause *c = stmt->catches; c; c = c->next) {
-        flow_block(a, flow_copy(a, exceptions), c->body, &paths);
-        catches_all |= c->catch_all;
+    if (a->protect) {
+        a->protect(a, entry, stmt, &paths, &out->path[FLOW_THROW]);
+    } else {
+        flow_block(a, entry, stmt->body, &paths);
+        FlowPath exceptions = paths.path[FLOW_THROW];
+        paths.path[FLOW_THROW] = NULL;
+        for (CatchClause *c = stmt->catches; c; c = c->next) {
+            scoped_block(a, flow_copy(a, exceptions), c->body, &paths, (FlowScope){.handler = c});
+            if (c->catch_all) exceptions = NULL;
+        }
+        flow_join(a, &paths.path[FLOW_THROW], exceptions);
     }
-    if (!catches_all) flow_join(a, &paths.path[FLOW_THROW], exceptions);
     if (stmt->finally_body) {
         /* Resume the incoming exit only when its cleanup completes normally.
            A new throw must not run this same finalizer a second time. */
@@ -132,7 +157,7 @@ static FlowPath protected_block(FlowAnalysis *a, FlowPath entry, Statement *stmt
     return forward(a, out, &paths);
 }
 
-void flow_block(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowExits *out) {
+void flow_sequence(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowExits *out) {
     FlowPath *errors = &out->path[FLOW_THROW];
     for (; s && stmt; stmt = stmt->next) {
         switch (stmt->kind) {
@@ -148,7 +173,7 @@ void flow_block(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowExits *out) {
             s = flow_switch(a, s, stmt->value, stmt->switch_arms, errors, out);
             break;
         case WHILE: case FOR_IN:
-            s = loop(a, s, stmt, out);
+            s = flow_loop(a, s, stmt, out);
             break;
         case BLOCK: {
             FlowExits nested = {0};
@@ -157,12 +182,16 @@ void flow_block(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowExits *out) {
             break;
         }
         case TRY:
-            s = protected_block(a, s, stmt, out);
+            s = flow_protected(a, s, stmt, out);
             break;
         case BREAK: case CONTINUE:
             flow_join(a, &out->path[stmt->kind == BREAK ? FLOW_BREAK : FLOW_CONTINUE], s);
             return;
         case THROW: case RETHROW: case RETURN:
+            if (stmt->kind != RETURN && a->raise) {
+                a->raise(a, s, stmt, errors);
+                return;
+            }
             if (stmt->value) s = a->expression(a, s, stmt->value, errors);
             flow_join(a, &out->path[stmt->kind == RETURN ? FLOW_RETURN : FLOW_THROW], s);
             return;

@@ -78,6 +78,46 @@ void bind_receiver(Function *function, Type type) {
     locals->class_type = function->owner;
 }
 
+Type declaration_type(Statement *s, Class **owner) {
+    Type type = s->type;
+    *owner = NULL;
+    if (s->kind == OBSERVE && s->class_name.generic_type && generic_struct_export(s->class_name) >= 0)
+        type = find_struct(s->class_name)->type;
+    if (!type) {
+        type = s->kind == OBSERVE ? WEAK : OBJECT;
+        *owner = reference_class(s->class_name, s->list_type);
+    }
+    return type;
+}
+
+void bind_declaration(Statement *s, Type type, Class *owner) {
+    bind_token(&s->token, type);
+    locals->class_type = owner;
+    locals->list_type = s->list_type;
+    locals->closure_owner = s->kind == OWN && type != OBJECT;
+}
+
+static void bind_item(Token *name, Type type, Token class_name, int collection) {
+    bind_token(name, type ? type : WEAK);
+    if (!type) {
+        locals->list_type = collection;
+        locals->class_type = reference_class(class_name, collection);
+    }
+}
+
+void bind_iteration(Statement *s) {
+    bind_item(&s->token, s->type, s->class_name, s->list_type);
+    if (s->iteration_value.text)
+        bind_item(&s->iteration_value, s->iteration_type, s->iteration_class, s->iteration_collection);
+}
+
+void bind_catch(CatchClause *c) {
+    if (c->binding.text) {
+        bind_token(&c->binding, intern_struct(c->type_name)->type);
+        locals->exception_value = 1;
+    }
+}
+
 void bind_parameter(Binding *parameter) {
     parameter->id = parameter;
     bind_local(parameter->id, parameter->name, parameter->type);
@@ -133,26 +173,30 @@ void bind_switch_pattern(SwitchPattern *pattern) {
     }
 }
 
-Type switch_arm_type(SwitchArm *arm, int exact) {
-    Binding *outer = locals, *prior = declared;
-    bind_switch_pattern(arm->pattern);
+Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact) {
+    SemanticScope outer = save_scope();
+    FlowArms scope = flow_begin_arms(expression->left, expression->switch_arms);
+    flow_enter_arm(&scope, arm->pattern);
     Type result = exact ? expression_value_type(arm->result) : hint(arm->result);
-    locals = outer;
-    declared = prior;
+    restore_scope(outer);
     return result;
+}
+
+SemanticScope save_scope(void) {
+    return (SemanticScope){locals, declared, current_flow, current_this_live};
 }
 
 /* Probes may need lexical lookup before capture selection. Neither probes
    nor closure bodies may assume or modify the caller's flow facts. */
-LambdaScope enter_lambda_scope(Function *lambda) {
-    LambdaScope outer = {locals, declared, current_flow, current_this_live};
+SemanticScope enter_lambda_scope(Function *lambda) {
+    SemanticScope outer = save_scope();
     reset_bindings();
     locals = lambda->closure_signature ? lambda->captures : outer.locals;
     bind_parameters(lambda);
     return outer;
 }
 
-void leave_lambda_scope(LambdaScope outer) {
+void restore_scope(SemanticScope outer) {
     locals = outer.locals;
     declared = outer.declared;
     current_flow = outer.flow;
@@ -239,13 +283,27 @@ static void check_member_access(Class *owner, const char *name, const char *kind
         fail("%s '%s' is protected", kind, name);
 }
 
+static Class *field_owner(Binding *receiver) {
+    if (receiver->class_type->interface_type)
+        for (const TypeView *v = receiver->other_views; v; v = v->next)
+            if (!v->type->interface_type) return v->type;
+    return receiver->class_type;
+}
+
+static Function *receiver_method(Binding *receiver, const char *name) {
+    Function *method = find_method(receiver->class_type, name);
+    for (const TypeView *v = receiver->other_views; !method && v; v = v->next)
+        method = find_method(v->type, name);
+    return method;
+}
+
 Function *resolve_method(Expression *e, Binding *receiver) {
     Function *method;
     if (receiver->type == OBJECT && equal(receiver->name, "this"))
         fail("constructor 'this' cannot call instance methods");
     if ((receiver->type != OBJECT) != e->weak_access)
         fail("use '%s' for this method call", receiver->type == OBJECT ? "." : "?.");
-    method = find_method(receiver->class_type, e->token.text);
+    method = receiver_method(receiver, e->token.text);
     if (!method)
         fail("class '%s' has no method '%s'", receiver->class_type->name.text, e->token.text);
     if (e->type_arguments && !method->generic_template)
@@ -363,14 +421,7 @@ Function *lookup_result_method(Expression *e) {
 static Binding *lookup_binding_context(Expression *e, Class *expected) {
     Binding *binding = NULL;
     if (e->kind == VARIABLE) {
-        binding = find_local(e->token.text);
-        Class *known = binding ? flow_narrowing(binding->id) : NULL;
-        if (known) {
-            Binding *narrowed = allocate(sizeof(*narrowed));
-            *narrowed = *binding;
-            narrowed->class_type = known;
-            binding = narrowed;
-        }
+        binding = flow_read(find_local(e->token.text));
     } else if (e->kind == CALL || e->kind == METHOD || e->kind == CAST) {
         Class *result = NULL;
         if (e->kind == CAST)
@@ -426,7 +477,7 @@ Binding *checked_reference_source(Expression *e, Class *expected, int list_type)
     if (source->list_type != list_type)
         fail("weak reference requires a matching object or embedded-list type");
     if (list_type ? source->class_type != expected :
-        !reference_assignable(source->class_type, expected))
+        !binding_assignable(source, expected))
         fail("expected weak reference to '%s', got '%s'", expected->name.text,
              source->class_type->name.text);
     return source;
@@ -446,9 +497,9 @@ Function *resolve_bound_method(Expression *e, Binding **receiver) {
     }
     Binding *owner = lookup_binding(e->left);
     if (!owner || !owner->class_type || owner->list_type ||
-        find_field(owner->class_type, e->token.text) ||
-        find_static_field(owner->class_type, e->token.text) ||
-        !find_method(owner->class_type, e->token.text))
+        find_field(field_owner(owner), e->token.text) ||
+        find_static_field(field_owner(owner), e->token.text) ||
+        !receiver_method(owner, e->token.text))
         return NULL;
     *receiver = owner;
     return resolve_method(e, owner);
@@ -527,8 +578,8 @@ Binding *resolve_field(Expression *e) {
     if ((owner->type != OBJECT) != e->weak_access)
         fail("use '%s' for %s field access", owner->type == OBJECT ? "." : "?.",
              owner->type == WEAK ? "weak" : owner->type == EMBEDDED ? "embedded" : "strong");
-    Binding *field = find_field(owner->class_type, e->token.text);
-    if (!field && find_static_field(owner->class_type, e->token.text))
+    Binding *field = find_field(field_owner(owner), e->token.text);
+    if (!field && find_static_field(field_owner(owner), e->token.text))
         fail("static property '%s' must be accessed on its class", e->token.text);
     if (!field)
         fail("class '%s' has no field '%s'", owner->class_type->name.text, e->token.text);

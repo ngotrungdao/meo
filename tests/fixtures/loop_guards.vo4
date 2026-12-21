@@ -1,0 +1,33 @@
+class Animal {}
+class Dog extends Animal { string name() { return "dog"; } }
+class Box { Dog e_pet; }
+string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
+string guard(Animal w_pet) {
+    while (!(w_pet is Dog)) { return "other"; }
+    return read(w_pet);
+}
+int64 count(int64? v_n) {
+    while (v_n == null) { v_n = 3; }
+    int64 v_result = v_n;
+    while (v_n != null && v_n > 0) {
+        int64 v_step = v_n;
+        v_n = v_step - 1;
+    }
+    return v_result;
+}
+void main() {
+    Box s_box = new Box();
+    s_box.e_pet = new Dog();
+    Animal w_item = s_box.e_pet;
+    print(guard(w_item));
+    Animal s_other = new Animal();
+    print(guard(s_other));
+    while (w_item is Dog && read(w_item) == "dog") {
+        print(read(w_item));
+        s_box.e_pet = null;
+        print(read(w_item));
+        w_item = s_other;
+    }
+    print(count(null));
+    print(count(2));
+}

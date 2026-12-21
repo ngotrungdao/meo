@@ -45,25 +45,59 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
     locals->class_type = require_class((Token){.text = "Mapper"});
     Expression read = {.kind = VARIABLE, .token = name};
     Expression test = {.kind = TYPE_TEST, .token = worker->name, .left = &read};
+    Expression negated = {.kind = LOGICAL_NOT, .left = &test};
+    Expression either = {.kind = BINARY, .token = {.text = "||"}, .left = &negated, .right = &negated};
+    FlowState entry = flow_begin_rhs(&either);
+    if (flow_read(locals)->class_type != worker || expression_value_type(&negated) != BOOL)
+        fail("negated short circuit lost its false proof");
+    flow_restore(entry);
+    FlowBranch negative = flow_begin_if(&either);
+    if (flow_read(locals) != locals) fail("negative test promoted a weak binding");
+    flow_begin_else(&negative);
+    if (flow_read(locals)->class_type != worker) fail("else lost the common proof");
+    flow_end_if(negative, FLOW_NEXT, FLOW_NEXT);
     FlowBranch outer = flow_begin_if(&test);
     Binding *view = object_binding(&read);
     if (view == locals || view->id != locals->id || view->class_type != worker ||
         locals->class_type == worker)
         fail("narrowing changed the declaration");
     FlowBranch inner = flow_begin_if(&test);
-    flow_assignment(&read);
-    if (flow_narrowing(view->id))
+    flow_stored(&(Statement){.destination = &read}, 1);
+    if (flow_read(locals) != locals)
         fail("write retained a stale proof");
     flow_begin_else(&inner);
-    if (flow_narrowing(view->id) != worker)
+    if (flow_read(locals) != view)
         fail("write leaked into sibling branch");
-    flow_end_if(inner);
-    if (flow_narrowing(view->id))
+    flow_end_if(inner, FLOW_NEXT, FLOW_NEXT);
+    if (flow_read(locals) != locals)
         fail("conditional write did not invalidate proof");
     flow_begin_else(&outer);
-    flow_end_if(outer);
-    if (flow_narrowing(view->id))
+    flow_end_if(outer, FLOW_NEXT, FLOW_NEXT);
+    if (flow_read(locals) != locals)
         fail("branch-local proof escaped");
+    reset_bindings();
+
+    Token number = {.text = "v_number"};
+    bind_token(&number, NULL_INTEGER);
+    Expression optional = {.kind = VARIABLE, .token = number};
+    Expression nil = {.kind = LITERAL, .token = {.text = "null"}};
+    Expression guard = {.kind = BINARY, .token = {.text = "!="}, .left = &nil, .right = &optional};
+    FlowBranch present = flow_begin_if(&guard);
+    if (expression_value_type(&optional) != INTEGER || locals->type != NULL_INTEGER)
+        fail("nullable read changed storage or missed its proof");
+    flow_begin_else(&present);
+    if (expression_value_type(&optional) != NULL_INTEGER)
+        fail("presence leaked to the absent arm");
+    FlowRoutes result = flow_end_if(present, FLOW_NEXT, FLOW_ROUTE(FLOW_THROW));
+    if (!(result & FLOW_NEXT) || !(result & FLOW_ROUTE(FLOW_THROW)) ||
+        expression_value_type(&optional) != INTEGER)
+        fail("throw path invalidated a continuing proof");
+    FlowBranch rewrite = flow_begin_if(&guard);
+    flow_stored(&(Statement){.destination = &optional}, 1);
+    flow_begin_else(&rewrite);
+    result = flow_end_if(rewrite, FLOW_ROUTE(FLOW_RETURN), FLOW_NEXT);
+    if (result != FLOW_ROUTE(FLOW_RETURN))
+        fail("an impossible null path reopened the block");
     reset_bindings();
 }
 

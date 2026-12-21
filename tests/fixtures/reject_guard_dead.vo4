@@ -1,0 +1,2 @@
+void check() { return; int64 v_bad = "bad"; }
+void main() {}

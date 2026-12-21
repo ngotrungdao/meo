@@ -1,0 +1,9 @@
+class Animal {}
+class Dog extends Animal { string name() { return "dog"; } }
+alias Reader = string Function();
+void check(Animal w_pet) {
+    if (w_pet is Dog) {
+        Reader s_read = () { return w_pet?.name() ?? "missing"; };
+    }
+}
+void main() {}

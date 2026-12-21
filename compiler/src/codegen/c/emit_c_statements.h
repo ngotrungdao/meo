@@ -10,6 +10,7 @@ typedef struct ExceptionContext {
     Binding *outer_locals;
     struct ExceptionContext *previous;
     unsigned atomic_depth;
+    FlowState finally_entry;
 } ExceptionContext;
 
 typedef struct LoopBoundary {
@@ -20,7 +21,8 @@ typedef struct LoopBoundary {
     const char *break_label;
 } LoopBoundary;
 
-int emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary);
+FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary);
+FlowRoutes emit_c_lower_block(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary);
 void emit_c_check_resource_flow(Function *function, Statement *body);
 int emit_c_lower_statements(EmitCContext *ctx, Function *function, Statement *body);
 

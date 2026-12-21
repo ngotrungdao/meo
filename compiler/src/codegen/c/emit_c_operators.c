@@ -55,16 +55,19 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         if (emit_c_lowering_nullable(right)) {
             fprintf(ctx->output, "    %s = %s;\n", present.code, right.present);
             result.present = present.code;
+            result.known_present = left.known_present;
         }
         emit_c_lowering_cleanup_to(ctx, boundary);
         fputs("    }\n", ctx->output);
         return result;
     }
-    if (equal(text, "&&") || equal(text, "||")) {
+    if (short_circuit(e)) {
         Value result = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, BOOL));
         fprintf(ctx->output, "    if (%s%s) {\n", *text == '|' ? "!" : "", result.code);
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+        FlowState saved = flow_begin_rhs(e);
         right = emit_c_lowering_expect(ctx, e->right, BOOL);
+        flow_restore(saved);
         fprintf(ctx->output, "    %s = %s;\n", result.code, right.code);
         emit_c_lowering_cleanup_to(ctx, boundary);
         fputs("    }\n", ctx->output);

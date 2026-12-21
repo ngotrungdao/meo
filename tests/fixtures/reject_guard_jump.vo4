@@ -1,0 +1,2 @@
+int64 value(bool v_flag) { switch (v_flag) { case true: break; return 1; default: return 2; } }
+void main() {}

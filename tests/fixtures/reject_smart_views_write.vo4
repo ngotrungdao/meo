@@ -1,0 +1,9 @@
+interface Label { string label(); }
+interface Score<T : value> { T score(); }
+class Base {}
+void check(Base w_base) {
+    if (w_base is Score<int64>) {
+        if (w_base is Label) { w_base = null; print(w_base?.score()); }
+    }
+}
+void main() { check(null); }

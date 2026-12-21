@@ -1,0 +1,8 @@
+int64 check(int64? v_input, string v_text) {
+    if (v_input == null) { return 0; }
+    string v_copy = "old";
+    try { v_copy = v_text; }
+    catch (OutOfMemoryException v_error) { v_input = null; }
+    return v_input;
+}
+void main() { print(check(8, "new" + " value")); }

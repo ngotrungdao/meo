@@ -1,0 +1,6 @@
+int64 value(bool v_flag, int64? v_n) {
+    if (v_n == null) { return 0; }
+    if (v_flag) { if (v_n > 1) { v_n = null; } else { return 1; } }
+    return v_n;
+}
+void main() {}

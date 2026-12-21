@@ -1,0 +1,45 @@
+T pass<T : value>(T v_input) { return v_input; }
+class Animal {}
+class Dog extends Animal {
+    int64 v_number;
+    int64 waitFor(Task<void> w_job) {
+        await w_job;
+        int64? v_snapshot = pass(this?.v_number);
+        return v_snapshot ?? -1;
+    }
+    int64 nested(Host w_host) {
+        int64 v_result = 0;
+        v_result = clear(w_host) + 1;
+        int64? v_snapshot = pass(this?.v_number);
+        return v_snapshot ?? -3;
+    }
+    int64 replace(Host w_host) {
+        w_host?.e_pet = null;
+        int64? v_snapshot = pass(this?.v_number);
+        return v_snapshot ?? -4;
+    }
+    string name() { return "dog"; }
+}
+class Host { Dog e_pet; }
+int64 clear(Host w_host) { w_host?.e_pet = null; return 0; }
+string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
+void main() {
+    Host s_host = new Host();
+    s_host.e_pet = new Dog();
+    Host w_host = s_host;
+    Animal w_pet = s_host.e_pet;
+    string? v_text = "kept";
+    if (w_pet is Dog && v_text != null) {
+        yield();
+        print(read(w_pet));
+        Task<void> s_job = async { yield(); w_host?.e_pet = null; };
+        print(w_pet?.waitFor(s_job) ?? -2);
+        await s_job;
+        print(read(w_pet));
+        print(pass(v_text) + "!");
+        s_host.e_pet = new Dog();
+        print(s_host.e_pet?.nested(w_host) ?? -2);
+        s_host.e_pet = new Dog();
+        print(s_host.e_pet?.replace(w_host) ?? -2);
+    }
+}

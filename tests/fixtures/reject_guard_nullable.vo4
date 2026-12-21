@@ -1,0 +1,2 @@
+int64 value(bool v_flag, int64? v_n) { if (v_flag) { if (v_n == null) { return 0; } } return v_n; }
+void main() {}

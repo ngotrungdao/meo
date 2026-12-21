@@ -1,0 +1,7 @@
+class Base {}
+class Dog extends Base { int64 age() { return 4; } }
+void check(Base w_pet) {
+    if (!(w_pet is Dog)) { return; }
+    print(w_pet.age());
+}
+void main() {}

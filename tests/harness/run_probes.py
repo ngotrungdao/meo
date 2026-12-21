@@ -47,6 +47,61 @@ COMPILER_GROUPS = (
     ("generic_inference_pairs", "reject_infer_method_partial", "reject_infer_reference_partial",
      "reject_infer_named_conflict", "reject_infer_reference_conflict", "reject_infer_weak_null"),
     ("flow_resource_cleanup", "reject_generic_resource_transitive", "reject_generic_resource_const"),
+    ("smart_views", "reject_smart_views_write",
+     "reject_smart_views_scope",
+     "reject_smart_views_wrong_tuple",
+     "reject_smart_views_unsafe_access",
+     "reject_smart_views_ambiguous"),
+    ("smart_boolean", "reject_boolean_integer",
+     "reject_boolean_nullable",
+     "reject_boolean_postfix",
+     "reject_boolean_or",
+     "reject_boolean_and",
+     "reject_boolean_join",
+     "reject_boolean_escape",
+     "reject_boolean_else"),
+    ("nullable_promotion", "reject_promote_cleared",
+     "reject_promote_branch",
+     "reject_promote_loop",
+     "reject_promote_catch",
+     "reject_promote_fallback",
+     "reject_promote_field"),
+    ("nullable_managed_flow", "reject_promote_weak",
+     "reject_promote_join",
+     "reject_promote_wrong_arm",
+     "reject_promote_nonnullable",
+     "reject_promote_owner"),
+    ("flow_consolidation", "reject_flow_join"),
+    ("suspend_proofs", "reject_stability_receiver", "reject_stability_rebind"),
+    ("capture_proofs", "reject_stability_closure", "reject_stability_task",
+     "reject_stability_isolate", "reject_stability_weak"),
+    ("typed_handlers", "reject_typed_handler_same", "reject_typed_handler_unknown",
+     "reject_typed_handler_oom", "reject_typed_handler_rethrow"),
+    ("cleanup_entries", "reject_typed_handler_interrupt", "reject_typed_handler_restore",
+     "reject_typed_handler_nested", "reject_typed_handler_handler", "reject_typed_handler_secondary"),
+    ("protected_flow", "reject_protected_committed", "reject_protected_partial",
+     "reject_protected_before", "reject_protected_handler", "reject_protected_copy"),
+    ("protected_exits", "reject_protected_cleanup", "reject_protected_nested",
+     "reject_protected_back", "reject_protected_mixed"),
+    ("nested_coverage", "reject_coverage_nullable", "reject_coverage_reset",
+     "reject_coverage_call", "reject_coverage_partial"),
+    ("pattern_flow", "reject_pattern_skip", "reject_pattern_nullable",
+     "reject_pattern_sibling", "reject_pattern_stale"),
+    ("pattern_exits", "reject_pattern_early", "reject_pattern_expression",
+     "reject_pattern_conditional", "reject_pattern_scope"),
+    ("loop_guards", "reject_loop_again", "reject_loop_switch",
+     "reject_loop_cleanup", "reject_loop_exit"),
+    ("loop_exits", "reject_loop_nested", "reject_loop_skip",
+     "reject_loop_scope", "reject_loop_missing"),
+    ("finally_jumps", "reject_loop_cascade"),
+    ("branch_guards", "reject_guard_partial",
+     "reject_guard_jump",
+     "reject_guard_nullable",
+     "reject_guard_nested"),
+    ("branch_exits", "reject_guard_stale",
+     "reject_guard_weak",
+     "reject_guard_dead",
+     "reject_guard_finally"),
     ("smart_casts", "reject_smart_after_assignment", "reject_smart_after_branch",
      "reject_smart_outside_if", "reject_smart_loop_assignment",
      "reject_smart_switch_assignment", "reject_smart_try_assignment"),
@@ -73,6 +128,38 @@ COMPILER_GROUPS = (
     ("generic_message_cleanup", "reject_message_endpoint", "reject_message_weak",
      "reject_message_callable", "reject_message_proof", "reject_message_storage"),
 )
+
+
+def check_flow_depth(compiler, scratch):
+    """Exercise joins and back edges independently of fixture size limits."""
+    with tempfile.TemporaryDirectory(dir=scratch) as root:
+        source = Path(root) / "deep.vo4"
+        command = [compiler, "--emit-c", source, "deep.c"]
+        guard = 'if (v_x == null) { return "empty"; }'
+        body = guard
+        for _ in range(70):
+            body = f"if (v_choose) {{ {body} }} else {{ {guard} }}"
+        source.write_text("T copy<T : value>(T v_input) { return v_input; } "
+                          "string check(string? v_x, bool v_choose) { " + body +
+                          " return copy(v_x); } void main() { print(check(null, false)); }")
+        status, text = run_command(command, root)
+        if status:
+            raise RuntimeError(f"Nested guard inference failed: {text}")
+
+        # Reverse order propagates only one lost proof per loop iteration.
+        for count in (8, 32, 64):
+            lines = ["void main() {"]
+            for i in range(count):
+                lines.append(f"int64? v_x{i} = 1; if (v_x{i} == null) {{ return; }}")
+            lines.append(f"while (true) {{ int64 v_copy = v_x{count - 1};")
+            for i in reversed(range(1, count)):
+                lines.append(f"if (v_x{i - 1} == null) {{ v_x{i} = null; }}")
+            lines.append("v_x0 = null; } }")
+            source.write_text("\n".join(lines))
+            status, text = run_command(command, root)
+            if not status or "expected non-null int64" not in text:
+                raise RuntimeError(f"Loop lost an invalidation at depth {count}: {text}")
+    print("PASS nested guard inference and loop convergence", flush=True)
 
 
 def main():
@@ -105,6 +192,7 @@ def main():
         return exe
 
     try:
+        check_flow_depth(compiler, scratch)
         with tempfile.TemporaryDirectory(prefix="c-library-", dir=scratch) as directory:
             library_scratch = Path(directory)
             probe = library_scratch / "compiler.exe"

@@ -1,0 +1,4 @@
+void check(int64? v_x, bool v_test) {
+    if (null == v_x) { int64 v_bad = v_x; }
+}
+void main() { check(null, false); }

@@ -12,18 +12,22 @@ Class *weak_result_class(Function *function);
 void validate_parameters(Function *function);
 void validate_specializations(void);
 Function *specialize_reference(Expression *expression, Function *method, StructType *callable);
+Type flow_expression_type(Expression *subject);
 Type numeric_default(Expression *input);
 Type inference_hint(Expression *input);
 StructType *infer_struct_constructor(Expression *call, Type expected, int required);
 void bind_parameters(Function *function);
+Type declaration_type(Statement *s, Class **owner);
+void bind_declaration(Statement *s, Type type, Class *owner);
 extern FlowState current_flow;
-typedef struct LambdaScope {
+typedef struct SemanticScope {
     Binding *locals, *declared;
     FlowState flow;
     int this_live;
-} LambdaScope;
-LambdaScope enter_lambda_scope(Function *lambda);
-void leave_lambda_scope(LambdaScope outer);
+} SemanticScope;
+SemanticScope save_scope(void);
+SemanticScope enter_lambda_scope(Function *lambda);
+void restore_scope(SemanticScope outer);
 Binding *lookup_binding(Expression *e);
 Binding *object_binding_expected(Expression *e, Class *expected);
 Function *resolve_call_target(Expression *e, Function *method, Type expected, Class *weak, int required);
