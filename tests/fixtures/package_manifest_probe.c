@@ -1,52 +1,10 @@
 #include "common/package_manifest.h"
+#include "standard_packages.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static void *blocks[4096];
-static int live, calls, fail_at, invalid_free;
-
-static void *tracked_realloc(void *ptr, size_t size) {
-    int index = -1;
-    if (ptr) {
-        for (int i = 0; i < live; i++)
-            if (blocks[i] == ptr) {
-                index = i;
-                break;
-            }
-        if (index < 0) {
-            invalid_free = 1;
-            return NULL;
-        }
-    }
-    if (++calls == fail_at)
-        return NULL;
-    void *result = realloc(ptr, size);
-    if (result) {
-        if (index < 0) {
-            if (live == (int)(sizeof(blocks) / sizeof(*blocks))) {
-                fprintf(stderr, "allocation tracker capacity exceeded\n");
-                exit(1);
-            }
-            index = live++;
-        }
-        blocks[index] = result;
-    }
-    return result;
-}
-
-static void tracked_free(void *ptr) {
-    if (!ptr)
-        return;
-    for (int i = 0; i < live; i++) {
-        if (blocks[i] == ptr) {
-            blocks[i] = blocks[--live];
-            free(ptr);
-            return;
-        }
-    }
-    invalid_free = 1;
-}
+#include "package_allocations.h"
 
 static int allocation_sweep(const char *text, int valid) {
     int total = 0;
@@ -84,7 +42,43 @@ static int accepts(const char *text, int expected) {
     return 1;
 }
 
-int main(void) {
+static int standard_packages(const char *root) {
+    const char *unknown[] = {"", "std", "Console", "std.console", "builtin.net",
+                             "net.extra", "../net", "text", "collections"};
+    for (size_t i = 0; i < sizeof unknown / sizeof *unknown; ++i)
+        if (standard_package_named(unknown[i]) != STD_PACKAGE_COUNT)
+            return 0;
+    for (unsigned i = 0; i < STD_PACKAGE_COUNT; ++i) {
+        const char *name = standard_package_names[i];
+        char path[4096], text[4096];
+        int n = snprintf(path, sizeof path, "%s/%s/vo4.toml", root, name);
+        if (n < 0 || (size_t)n >= sizeof path || standard_package_named(name) != i)
+            return 0;
+        FILE *file = fopen(path, "rb");
+        if (!file) {
+            perror(path);
+            return 0;
+        }
+        size_t length = fread(text, 1, sizeof text, file);
+        int ok = length < sizeof text && !ferror(file);
+        if (fclose(file) || !ok)
+            return 0;
+        text[length] = '\0';
+        Vo4Manifest manifest;
+        if (!vo4_parse_manifest(&manifest, path, text, (int)length))
+            return 0;
+        ok = !strcmp(manifest.name, name) && !strcmp(manifest.kind, "library") &&
+             manifest.stdlib_revision == VO4_STDLIB_REVISION;
+        vo4_free_manifest(&manifest);
+        if (!ok || live || invalid_free || !allocation_sweep(text, 1))
+            return 0;
+        fail_at = 0;
+    }
+    puts("PASS standard package names, library manifests and allocation cleanup");
+    return 1;
+}
+
+int main(int argc, char **argv) {
     const char *valid =
         "[package]\nname = 'shop'\nkind = 'application'\n"
         "version = '0.1.0'\nentry = 'src/shop/main.vo4'\n"
@@ -104,6 +98,10 @@ int main(void) {
         "lib = { git = 'git@example.test:org/lib.git', tag = 'v1' }\n"
     };
     const char *bad[] = {
+        "[package]\nname='bad'\nkind='application'\nstdlib_revision=1\n",
+        "[package]\nname='bad'\nkind='library'\nstdlib_revision='1'\n",
+        "[package]\nname='bad'\nkind='library'\nstdlib_revision=0\n",
+        "[package]\nname='bad'\nkind='library'\nstdlib_revision=-1\n",
         "native = 1\n[package]\nname = 'bad'\nkind = 'application'\n",
         "[package]\nname = 'bad'\nkind = 'application'\n[native]\nheaders = 'api.h'\n",
         "[package]\nname = 'bad'\nkind = 'application'\n[native]\nlibraries = ['']\n",
@@ -145,6 +143,8 @@ int main(void) {
     options.mem_realloc = tracked_realloc;
     options.mem_free = tracked_free;
     toml_set_option(options);
+    if (!standard_packages(argc > 1 ? argv[1] : "stdlib"))
+        return 1;
     const char *allocation_cases[] = {
         "root = [{ a = [1, { b = [2, 3] }] }, { c = 4 }]\n",
         "root = [{ a = [1, { b = [2, 3] }] }, { c = 4 }\n",

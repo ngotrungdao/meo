@@ -256,10 +256,10 @@ const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type
     if (nested_list(list_type))
         return emit_c_format("List<%s %s>", weak_list(list_type) ? "weak" : "embed",
                              emit_c_lowering_reference_type_name(class_type, nested_list_child(list_type)));
-    if (list_type >= LIST_VALUE_BASE)
+    if (value_list(list_type))
         return emit_c_format("List<%s>", type_name(list_element_type(list_type)));
     if (list_type)
-        return emit_c_format("List<%s %s>", list_type == LIST_WEAK ? "weak" : "embed", class_type->name.text);
+        return emit_c_format("List<%s %s>", weak_list(list_type) ? "weak" : "embed", class_type->name.text);
     return class_type->name.text;
 }
 

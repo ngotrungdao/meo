@@ -1,0 +1,4 @@
+[package]
+name = "console"
+kind = "library"
+stdlib_revision = 1

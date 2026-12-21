@@ -217,7 +217,7 @@ def main():
         probe = root / "source-build-probe.exe"
         status, text = run_command(
             [cc, "-std=c99", "-I", repository / "compiler" / "include",
-             "-I", repository / "compiler" / "src" / "driver", "-o", probe,
+             "-I", repository / "compiler" / "src" / "driver", "-I", repository / "third_party" / "tomlc17", "-o", probe,
              repository / "tests" / "fixtures" / "source_build_probe.c",
              repository / "compiler" / "src" / "driver" / "common" / "source_build.c"], root)
         if status:

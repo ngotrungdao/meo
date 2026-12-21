@@ -39,7 +39,7 @@ const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expres
     if (expression->kind == FIELD && binding->static_member) {
         const char *target = emit_c_format("vo_static_collection_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s *%s = %s;\n",
-                binding->list_type < 0 ? "VoValueMap" : "VoEmbeddedList",
+                map_or_set_tag(binding->list_type) ? "VoValueMap" : "VoEmbeddedList",
                 target, emit_c_lowering_field_code(expression, NULL));
         return target;
     }

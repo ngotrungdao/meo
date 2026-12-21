@@ -21,6 +21,8 @@
                     "reject_suspend_file": "may suspend via 'readTextAsync' and is not allowed in finally",
                     "reject_async_file_finally": "readTextAsync is not allowed in finally",
                     "reject_async_file_callable": "readTextAsync must be called directly",
+                    "reject_tcp_read_atomic": "readAsync is not allowed in atomic blocks",
+                    "reject_tcp_write_finally": "writeAsync is not allowed in finally",
                     "reject_tcp_finally": "acceptAsync is not allowed in finally",
                     "reject_tcp_copy": "TcpListener requires a direct net.listen call",
                     "reject_tcp_buffer": "readAsync requires a strong NativeBuffer local",

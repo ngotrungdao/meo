@@ -29,7 +29,7 @@ static const char *static_field_owner(Binding *field) {
 }
 
 static const char *static_field_storage_type(Binding *field) {
-    if (field->type == OBJECT && field->list_type < 0)
+    if (field->type == OBJECT && map_or_set_tag(field->list_type))
         return "VoValueMap *";
     if (field->type == OBJECT && field->list_type)
         return "VoEmbeddedList *";
@@ -126,10 +126,10 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
             fail("this constructor expects no arguments");
         const char *object = emit_c_format("vo_static_object_%u", (unsigned)++ctx->temporary_id);
         fprintf(ctx->output, "    VoOwner vo_static_staged_owner;\n");
-        if (field->list_type < 0) {
+        if (map_or_set_tag(field->list_type)) {
             fprintf(ctx->output, "    VoValueMap *%s = vo_map_new_owner(&vo_static_staged_owner, &vo_map_type_%d);\n",
                     object, -field->list_type);
-        } else if (field->list_type >= LIST_WEAK) {
+        } else if (stored_list(field->list_type)) {
             fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_stored(&vo_static_staged_owner, %s);\n",
                     object, emit_c_lowering_list_storage_arguments(field->list_type));
         } else if (field->list_type) {

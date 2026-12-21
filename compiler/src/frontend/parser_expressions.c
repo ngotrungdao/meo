@@ -189,7 +189,6 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             expression->kind = CALL;
             expression->unsafe_context = p->unsafe_depth != 0;
             expression->token = callee->token;
-            expression->token.qualified = selective_module(p->unit, expression->token.text);
             expression->left = callee;
             parser_arguments(p, expression, depth);
         }
@@ -231,7 +230,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                 int adjacent_type_arguments = p->rest[0] == '<';
                 field->token = parser_symbol(p);
                 Module *module = NULL;
-                if (!field->weak_access && expression->kind == VARIABLE)
+                /* A qualified member cannot start another file-level import lookup. */
+                if (!field->weak_access && expression->kind == VARIABLE && !expression->token.qualified)
                     module = imported_module(expression->token.unit, expression->token.text);
                 if (adjacent_type_arguments && module && parser_starts_generic_type_receiver(p)) {
                     field->kind = VARIABLE;
@@ -260,10 +260,6 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                         module_builtin(builtin);
                     }
                     parser_arguments(p, field, depth);
-                } else if (module && !field->type_arguments && equal(p->token.text, ".")) {
-                    field->kind = VARIABLE;
-                    field->token.qualified = module;
-                    field->left = NULL;
                 } else if (module) {
                     field->kind = VARIABLE;
                     field->token.qualified = module;

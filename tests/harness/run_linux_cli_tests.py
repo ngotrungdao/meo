@@ -38,7 +38,7 @@ def main():
 
         probe = root / "source-build-probe"
         subprocess.run([str(cc), "-std=c99", "-I", str(ROOT / "compiler" / "include"),
-                        "-I", str(ROOT / "compiler" / "src" / "driver"), "-o", str(probe),
+                        "-I", str(ROOT / "compiler" / "src" / "driver"), "-I", str(ROOT / "third_party" / "tomlc17"), "-o", str(probe),
                         str(ROOT / "tests" / "fixtures" / "source_build_probe.c"),
                         str(ROOT / "compiler" / "src" / "driver" / "common" / "source_build.c")],
                        check=True, cwd=root)

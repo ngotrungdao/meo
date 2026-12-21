@@ -4,7 +4,7 @@
 #include "compiler.h"
 #include "compiler_internal.h"
 
-void compiler_reset_modules(Vo4ResolvePackage resolver, void *context);
+void compiler_reset_modules(Vo4ResolvePackage resolver, void *context, int installed_providers);
 SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
                                   Vo4LoadModule load_module, Vo4LoadScopedModule load_scoped,
                                   const void *entry_package, void *context);

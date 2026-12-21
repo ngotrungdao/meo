@@ -19,11 +19,7 @@ static void require_reassignable(Binding *binding) {
    finally blocks succeed. A skipped weak call leaves the staging root closed. */
 static const char *stage_resource_result(EmitCContext *ctx, Expression *call, Function *release) {
     const char *owner = emit_c_format("vo_move_result_%d", ++ctx->temporary_id);
-    const char *callback = emit_c_resource_callback(release);
-    int status = release->parameters->native_release_nonzero;
-    fprintf(ctx->output, "    VoOwner %s;\n"
-            "    (void)vo_native_resource_new_status(&%s, %s, %s);\n",
-            owner, owner, status ? "NULL" : callback, status ? callback : "NULL");
+    emit_c_resource_owner(ctx, release, owner, NULL);
     emit_c_resource_call(ctx, call, emit_c_resource_callee(call), release, owner);
     if (call->weak_access)
         fprintf(ctx->output, "    if (((VoNativeResource *)%s.object)->handle)\n", owner);
@@ -86,7 +82,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         if (resource_borrowed(binding)) fail("cannot replace a weak resource parameter");
         if (s->assign_if_absent && binding->type == OBJECT)
             fail("conditional assignment cannot replace a strong owner");
-        if (binding->type == OBJECT && binding->runtime_type == RT_NATIVE_RESOURCE &&
+        if (resource_owner(binding) &&
             s->value->kind == TRANSFER) {
             Expression *input = s->value->left;
             const char *dst = emit_c_name("vo_owner_", binding->name);
@@ -113,9 +109,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 return;
             }
             Binding *from = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (resource_borrowed(from)) fail("cannot transfer a weak resource parameter");
-            if (!from || from->type != OBJECT || from->runtime_type != RT_NATIVE_RESOURCE)
-                fail("NativeResource reassignment requires transfer of a strong NativeResource local");
+            require_resource_transfer(from, "NativeResource reassignment requires transfer of a strong NativeResource local");
             if (from == binding)
                 fail("cannot transfer a NativeResource to itself");
             if (from->native_resource_release != binding->native_resource_release)
@@ -176,9 +170,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     parent, field_slot, result, provider);
         } else {
             Binding *local = input && input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
-            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
-                fail("NativeResource field assignment requires transfer of a strong local");
+            require_resource_transfer(local, "NativeResource field assignment requires transfer of a strong local");
             if (local->native_resource_release != closer)
                 fail("NativeResource release contracts do not match");
             const char *owner = emit_c_name("vo_owner_", local->name);
@@ -250,10 +242,10 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     held ? target : strong_receiver, slot, object);
             if (held && class_type->constructor)
                 fputs("    } else vo_release_owner();\n", ctx->output);
-        } else if (binding->list_type < 0) {
+        } else if (map_or_set_tag(binding->list_type)) {
             fprintf(ctx->output, "    vo_map_require(vo_map_create_field(%s, &%s, &vo_map_type_%d));\n",
                     held ? target : strong_receiver, slot, -binding->list_type);
-        } else if (binding->list_type >= LIST_WEAK) {
+        } else if (stored_list(binding->list_type)) {
             fprintf(ctx->output, "    vo_require_list(vo_list_create_stored(%s, &%s, %s));\n",
                     held ? target : strong_receiver, slot, emit_c_lowering_list_storage_arguments(binding->list_type));
         } else {

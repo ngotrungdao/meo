@@ -8,6 +8,7 @@ typedef struct {
     const wchar_t *executable, *linker, *sysroot;
 } Vo4WindowsClang;
 
+int vo4_windows_compiler_directory(wchar_t *root, size_t capacity);
 int vo4_windows_clang_toolchain(Vo4WindowsClang *toolchain, wchar_t *executable,
                                 wchar_t *linker, wchar_t *sysroot, size_t capacity);
 /* Free the returned block after CreateProcessW with CREATE_UNICODE_ENVIRONMENT. */

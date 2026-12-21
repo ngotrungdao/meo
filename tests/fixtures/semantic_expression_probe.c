@@ -8,8 +8,24 @@ static int checked;
 
 static void check_reference_traits(const MapType *map) {
     enum { indexed = REF_INDEX_READ | REF_INDEX_WRITE };
+    /* Check both sides of each encoding boundary without looking up
+       synthetic nested IDs in the interning table. */
+    if (map_or_set_tag(LIST_NONE) || list_tag(LIST_NONE) || stored_list(LIST_NONE) ||
+        !map_or_set_tag(map->id) || list_tag(map->id) || stored_list(map->id) ||
+        !list_tag(LIST_EMBED) || nested_list(LIST_EMBED) || stored_list(LIST_EMBED) ||
+        !nested_list(LIST_WEAK - 1) || stored_list(LIST_WEAK - 1) ||
+        !weak_list(LIST_WEAK) || nested_list(LIST_WEAK) ||
+        !nested_list(LIST_VALUE_BASE - 1) || !weak_list(LIST_VALUE_BASE - 1) ||
+        weak_list(LIST_VALUE_BASE) || nested_list(LIST_VALUE_BASE) ||
+        !value_list(LIST_VALUE_BASE) || !stored_list(value_list_type(NULL_INTEGER)) ||
+        list_element_type(value_list_type(NULL_INTEGER)) != NULL_INTEGER)
+        fail("incorrect collection storage boundary");
     int set = intern_map_type((MapType){.key = INTEGER, .value = VOID});
-    int nested = intern_nested_list(map->id);
+    int nested = reference_list_type(EMBEDDED, map->id);
+    if (reference_list_type(WEAK, map->id) != nested + LIST_WEAK ||
+        reference_list_type(WEAK, LIST_NONE) != LIST_WEAK ||
+        reference_list_type(EMBEDDED, LIST_NONE) != LIST_EMBED)
+        fail("incorrect list qualifier encoding");
     Module *process = module_builtin((Token){.text = "process"});
     Module *native = module_builtin((Token){.text = "native"});
     Module *net = module_builtin((Token){.text = "net"});
@@ -43,6 +59,20 @@ static void check_reference_traits(const MapType *map) {
         int tag = cases[i].tag;
         ReferenceTraits traits = reference_traits(tag, cases[i].runtime);
         if (cases[i].runtime) {
+            Binding binding = {.type = OBJECT, .runtime_type = cases[i].runtime};
+            int resource = cases[i].runtime == RT_NATIVE_RESOURCE;
+            if (resource_owner(&binding) != resource || resource_accessible(&binding) != resource ||
+                resource_borrowed(&binding) || weak_source_compatible(&binding, NULL, LIST_NONE))
+                fail("incorrect runtime owner permissions for %s", cases[i].name);
+            binding.type = WEAK;
+            if (resource_accessible(&binding))
+                fail("ordinary weak binding gained resource access");
+            for (int mode = RESOURCE_READ; mode <= RESOURCE_MUT; ++mode) {
+                binding.resource_mode = mode;
+                if (resource_owner(&binding) || resource_borrowed(&binding) != resource ||
+                    resource_accessible(&binding) != resource || weak_source_compatible(&binding, NULL, LIST_NONE))
+                    fail("incorrect runtime borrow permissions for %s", cases[i].name);
+            }
             Module *module = cases[i].module;
             const char *name = cases[i].name;
             if (runtime_type_named(name, module) != cases[i].runtime ||
@@ -53,7 +83,7 @@ static void check_reference_traits(const MapType *map) {
         CollectionShape shape = collection_shape(tag, NULL);
         if (traits.kind != cases[i].kind || traits.capabilities != cases[i].capabilities ||
             (cases[i].name ? !traits.name || !equal(traits.name, cases[i].name) : traits.name != NULL) ||
-            traits.map != (tag < 0 ? map_type(tag) : NULL) || shape.count != cases[i].members)
+            traits.map != (map_or_set_tag(tag) ? map_type(tag) : NULL) || shape.count != cases[i].members)
             fail("incorrect reference classification for tag %d", tag);
     }
     CollectionMember child = collection_shape(nested + LIST_WEAK, NULL).members[0];

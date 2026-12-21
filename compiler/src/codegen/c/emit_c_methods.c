@@ -527,8 +527,8 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
     Binding *receiver = object_binding(e->left);
     if (!receiver->list_type && !receiver->runtime_type)
         return lower_method(ctx, e, receiver);
-    BuiltinMethod method = resolve_builtin_method(e, receiver);
-    if (method.operation == RUNTIME_METHOD)
+    BuiltinMethod method = emit_c_resolve_builtin_method(ctx, e, receiver);
+    if (receiver->runtime_type)
         return emit_c_runtime_method(ctx, e, receiver, method.result);
     return emit_c_lowering_collection_operation(ctx, e, receiver, method);
 }

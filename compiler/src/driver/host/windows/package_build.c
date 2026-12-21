@@ -7,11 +7,17 @@
 #include <stdint.h>
 #include <limits.h>
 #include "../../common/package_build_internal.h"
+#include "../../toolchain/clang_windows.h"
 #include "../../target/target.h"
 #include "driver_internal.h"
 #include "clang_backend.h"
 #include "clang_temp.h"
 #include "wide_format.h"
+
+PackagePath *package_stdlib_path(void) {
+    wchar_t root[32768];
+    return vo4_windows_compiler_directory(root, 32768) ? package_join(root, L"stdlib") : NULL;
+}
 
 static int reserved_output_name(const wchar_t *name) {
     if (!_wcsicmp(name, L"CON") || !_wcsicmp(name, L"PRN") ||
@@ -335,6 +341,7 @@ int vo4_build_package(Vo4BuildNativePackage build_native,
     host.directory = build;
     host.output = output;
     host.native.build = build_native;
+    graph.target = "windows-x86_64";
     compilation.graph = &graph;
     compilation.package = p;
     compilation.paths = &native_paths;

@@ -1,8 +1,9 @@
+#include "common/package_build_internal.h"
 #include "common/source_build.h"
 #include <stdio.h>
 #include <string.h>
 
-static char events[4];
+static char events[5];
 static int event_count, generate_ok, save_ok, link_ok, expect_main, arguments_ok;
 static int module_context, native_context, output_context;
 static const Vo4Source input = {"input.vo4", "void main() {}"};
@@ -23,15 +24,42 @@ static int validate_native(void *context, FILE *generated, FILE *declarations, F
     return 1;
 }
 
-int vo4_generate_native_project_with_options(const Vo4Source *sources, size_t count, FILE *output,
-        int require_main, Vo4LoadModule load, void *context, FILE *declarations, FILE *symbols,
-        Vo4ValidateNative validate, void *validation_context, unsigned disabled_features) {
+static Graph *active;
+
+const void *package_resolve_module(void *context, const void *requester, const char *name) {
+    return NULL;
+}
+
+int package_load_module(void *context, const void *owner, const char *name,
+                        const Vo4Source **files, size_t *count) {
+    return 0;
+}
+
+int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths) {
+    return graph == active && !root && !paths->header_count && !paths->library_count;
+}
+
+void package_free_native_paths(NativePaths *paths) {
+    arguments_ok = arguments_ok && !paths->headers && !paths->libraries;
+}
+
+void package_free_graph(Graph *graph) {
+    arguments_ok = arguments_ok && graph == active;
+    events[event_count++] = 'F';
+}
+
+int compiler_generate_source_build(const Vo4SourceBuild *b, Vo4ResolvePackage resolve,
+                                   Vo4LoadScopedModule load, void *graph) {
+    active = graph;
     events[event_count++] = 'G';
-    arguments_ok = sources == &input && count == 1 && output == stdout &&
-                   require_main == expect_main && load == load_module && context == &module_context &&
-                   declarations == stdout && symbols == stdout && validate == validate_native &&
-                   validation_context == &native_context && disabled_features == VO4_DISABLE_WEAK_SETS;
-    return generate_ok;
+    arguments_ok = active && !active->packages && resolve == package_resolve_module &&
+                   load == package_load_module && b->sources == &input && b->count == 1 &&
+                   b->generated == stdout && !b->emit_only == expect_main &&
+                   b->load_module == load_module && b->module_context == &module_context &&
+                   b->declarations == stdout && b->symbols == stdout && b->validate_native == validate_native &&
+                   b->native_context == &native_context && b->disabled_features == VO4_DISABLE_WEAK_SETS;
+    Vo4SourceBuild out = *b;
+    return out.prepare(&out, out.prepare_context) && generate_ok;
 }
 
 static int save_generated(void *context, FILE *generated) {
@@ -63,11 +91,11 @@ static int check_case(int generates, int saves, int links, int emit_only,
 }
 
 int main(void) {
-    if (!check_case(0, 1, 1, 0, 0, "G") ||
-        !check_case(1, 0, 1, 0, 0, "GS") ||
-        !check_case(1, 1, 0, 0, 0, "GSL") ||
-        !check_case(1, 1, 1, 1, 1, "GS") ||
-        !check_case(1, 1, 1, 0, 1, "GSL")) {
+    if (!check_case(0, 1, 1, 0, 0, "GF") ||
+        !check_case(1, 0, 1, 0, 0, "GFS") ||
+        !check_case(1, 1, 0, 0, 0, "GFSL") ||
+        !check_case(1, 1, 1, 1, 1, "GFS") ||
+        !check_case(1, 1, 1, 0, 1, "GFSL")) {
         fputs("source build coordination probe failed\n", stderr);
         return 1;
     }

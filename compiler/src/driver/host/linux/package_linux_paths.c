@@ -6,6 +6,26 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
+PackagePath *package_stdlib_path(void) {
+#ifdef __APPLE__
+    uint32_t size = 0;
+    _NSGetExecutablePath(NULL, &size);
+    char *path = malloc(size);
+    char *exe = path && !_NSGetExecutablePath(path, &size) ? realpath(path, NULL) : NULL;
+    free(path);
+#else
+    char *exe = realpath("/proc/self/exe", NULL);
+#endif
+    char *leaf = exe ? strrchr(exe, '/') : NULL;
+    if (leaf) leaf[1] = 0;
+    char *result = leaf ? package_join(exe, "stdlib") : NULL;
+    free(exe);
+    return result;
+}
 
 static void *convert_path(const void *source, size_t input_size, size_t output_size,
                           const char *to, const char *from) {

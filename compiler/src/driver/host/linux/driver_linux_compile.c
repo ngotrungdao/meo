@@ -49,8 +49,14 @@ int driver_linux_compile_sources(const char **inputs, size_t count, const char *
                             emit_only, disabled_features, driver_linux_load_module, &project,
                             emit_only ? vo4_validate_linux_native_emit :
                                 (header_count || library_count ? vo4_validate_linux_native_build : vo4_reject_linux_native),
-                            (emit_only || header_count || library_count) ? &native : NULL,
+                            &native,
                             driver_linux_save_source_output, driver_linux_link_source_output, &output};
+    build.target = vo4_adapter_target();
+    build.headers = &native.headers.headers;
+    build.header_count = &native.headers.count;
+    build.libraries = &native.libraries;
+    build.library_count = &native.library_count;
+    build.adapter_validator = emit_only ? vo4_validate_linux_native_emit : vo4_validate_linux_native_build;
     if (driver_run_source_build(&build))
         status = 0;
 cleanup:

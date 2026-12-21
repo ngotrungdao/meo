@@ -8,7 +8,7 @@
 #include <string.h>
 
 static const char *collection_helper(int tag, const char *operation) {
-    return emit_c_format("vo_%s_%s_%d", operation, tag < 0 ? "map" : "list", tag < 0 ? -tag : tag);
+    return emit_c_format("vo_%s_%s_%d", operation, map_or_set_tag(tag) ? "map" : "list", map_or_set_tag(tag) ? -tag : tag);
 }
 
 static const char *collection_copy_name(int tag) {
@@ -73,7 +73,7 @@ static void copy_collection_value(FILE *out, Type type, const char *to, const ch
 
 static void emit_list_copy(FILE *out, int tag) {
     fputs("    VoEmbeddedList *src = (VoEmbeddedList *)source;\n", out);
-    if (tag >= LIST_WEAK)
+    if (stored_list(tag))
         fprintf(out, "    VoEmbeddedList *dst = vo_list_new_stored(&owner, %s);\n",
                 emit_c_lowering_list_storage_arguments(tag));
     else
@@ -164,7 +164,7 @@ static void emit_collection_copy(FILE *out, int tag, CollectionCopy **done) {
     CollectionCopy *copy = allocate(sizeof(*copy));
     *copy = (CollectionCopy){tag, *done};
     *done = copy;
-    MapType *map = tag < 0 ? map_type(tag) : NULL;
+    MapType *map = map_or_set_tag(tag) ? map_type(tag) : NULL;
     if (map && map->key == EMBEDDED)
         emit_collection_copy(out, map->key_collection, done);
     if (map && map->value == EMBEDDED)

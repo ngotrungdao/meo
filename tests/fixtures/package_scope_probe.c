@@ -5,7 +5,16 @@
 static int app, first, second;
 static int missing_import;
 static const Vo4Source entry[] = {
-    {"app\\main.vo4", "module app; import a; import b; void main() { print(a.value() + b.value()); }"}
+    {"app\\main.vo4", "module app; import a; import b; import std; import console; "
+     "import builtin.console as terminal; import builtin.net; import builtin.native; "
+     "import builtin.filesystem; import builtin.process; "
+     "void main() { print(a.value() + b.value() + std.zero() + console.zero()); }"}
+};
+static const Vo4Source local_std[] = {
+    {"std\\main.vo4", "module std; public int64 zero() { return 0; }"}
+};
+static const Vo4Source local_console[] = {
+    {"console\\main.vo4", "module console; public int64 zero() { return 0; }"}
 };
 static const Vo4Source a[] = {
     {"a\\main.vo4", "module a; import helpers; public int64 value() { return helpers.number(); }"}
@@ -26,6 +35,8 @@ static const Vo4Source helpers_b[] = {
 
 static const void *resolve(void *context, const void *requester, const char *name) {
     (void)context;
+    if (requester == &app && (!strcmp(name, "std") || !strcmp(name, "console")))
+        return &app;
     if (requester == &app && !strcmp(name, "a"))
         return &first;
     if (requester == &app && !strcmp(name, "b"))
@@ -40,6 +51,10 @@ static int load(void *context, const void *package, const char *name,
     (void)context;
     if (package == &app && !strcmp(name, "app"))
         *sources = entry;
+    else if (package == &app && !strcmp(name, "std"))
+        *sources = local_std;
+    else if (package == &app && !strcmp(name, "console"))
+        *sources = local_console;
     else if (package == &first && !strcmp(name, "a"))
         *sources = a;
     else if (package == &second && !strcmp(name, "b"))

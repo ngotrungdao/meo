@@ -1,0 +1,8 @@
+module reject_tcp_write_finally;
+import builtin.net as net;
+
+void main() {
+    net.TcpStream s_peer = net.connectAsync("127.0.0.1", 80);
+    NativeBuffer s_bytes = new NativeBuffer(1);
+    try {} finally { s_peer.writeAsync(s_bytes, 0, 1, 5); }
+}

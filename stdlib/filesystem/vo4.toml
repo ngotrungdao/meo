@@ -1,0 +1,4 @@
+[package]
+name = "filesystem"
+kind = "library"
+stdlib_revision = 1

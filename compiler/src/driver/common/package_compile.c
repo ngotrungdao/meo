@@ -17,68 +17,45 @@ static int validate_library_native(void *context, FILE *generated, FILE *declara
     return build->validate_native(build->native_context, generated, declarations, symbols);
 }
 
-int package_generate_build(Graph *graph, Package *package, const Vo4Source *entry, size_t entry_count,
-                           FILE **generated, FILE **declarations, FILE *symbols,
-                           Vo4ValidateNative validate_native, void *native_context,
-                           unsigned disabled_features) {
-    if (!vo4_generate_scoped_native_project_with_options(entry, entry_count, *generated, 1, package,
-            package_resolve_module, package_load_module, graph, *declarations, symbols,
-            validate_native, native_context, disabled_features))
+static int prepare_output(Vo4SourceBuild *out, void *context) {
+    PackageBuild *build = context;
+    if (!package_collect_native_paths(build->graph, build->package, build->paths) ||
+        !build->prepare(build))
         return 0;
-    int result = fclose(*generated);
-    *generated = NULL;
-    if (result) {
-        fputs("cannot finish generated C file\n", stderr);
+    if (!build->generated || !build->declarations || !build->symbols ||
+        (out->emit_only && !build->library_header)) {
+        fputs("cannot prepare package output\n", stderr);
         return 0;
     }
-    result = fclose(*declarations);
-    *declarations = NULL;
-    if (result) {
-        fputs("cannot finish temporary declaration file\n", stderr);
-        return 0;
-    }
+    out->generated = build->generated;
+    out->declarations = build->declarations;
+    out->symbols = build->symbols;
+    out->library_header = build->library_header;
+    out->validate_native = out->emit_only ? validate_library_native : build->validate_native;
+    out->native_context = out->emit_only ? build : build->native_context;
     return 1;
 }
 
+static int finish_stream(FILE **stream, const char *name) {
+    int failed = fclose(*stream);
+    *stream = NULL;
+    if (failed)
+        fprintf(stderr, "cannot finish %s\n", name);
+    return !failed;
+}
+
 int package_run_build(PackageBuild *build) {
-    const Vo4Source *entry = NULL;
-    size_t entry_count = 0;
-    if (!package_entry_sources(build->graph, build->package, &entry, &entry_count) ||
-        !package_collect_native_paths(build->graph, build->package, build->paths) ||
-        !build->prepare(build))
-        return 0;
-    if (!strcmp(build->package->manifest.kind, "library")) {
-        if (!build->library_header) {
-            fputs("cannot prepare library header output\n", stderr);
-            return 0;
-        }
-        if (!vo4_generate_scoped_native_library_with_options(entry, entry_count, build->generated,
-                build->package, package_resolve_module, package_load_module, build->graph,
-                build->declarations, build->symbols, build->library_header,
-                validate_library_native, build, build->disabled_features))
-            return 0;
-        int closed = fclose(build->generated);
-        build->generated = NULL;
-        if (closed) {
-            fputs("cannot finish generated C file\n", stderr);
-            return 0;
-        }
-        closed = fclose(build->declarations);
-        build->declarations = NULL;
-        if (closed) {
-            fputs("cannot finish temporary declaration file\n", stderr);
-            return 0;
-        }
-        closed = fclose(build->library_header);
-        build->library_header = NULL;
-        if (closed) {
-            fputs("cannot finish generated library header\n", stderr);
-            return 0;
-        }
-    } else if (!package_generate_build(build->graph, build->package, entry, entry_count,
-                                       &build->generated, &build->declarations, build->symbols,
-                                       build->validate_native, build->native_context, build->disabled_features)) {
-        return 0;
-    }
-    return build->finish(build);
+    Vo4SourceBuild source = {0};
+    source.entry_package = build->package;
+    source.emit_only = !strcmp(build->package->manifest.kind, "library");
+    source.disabled_features = build->disabled_features;
+    source.installed_providers = 1;
+    source.prepare = prepare_output;
+    source.prepare_context = build;
+    return package_entry_sources(build->graph, build->package, &source.sources, &source.count) &&
+           compiler_generate_source_build(&source, package_resolve_module, package_load_module, build->graph) &&
+           finish_stream(&build->generated, "generated C file") &&
+           finish_stream(&build->declarations, "temporary declaration file") &&
+           (!source.emit_only || finish_stream(&build->library_header, "generated library header")) &&
+           build->finish(build);
 }

@@ -16,7 +16,7 @@ static Value lower_set_combine(EmitCContext *ctx, Expression *e, Binding *bindin
     int destination_type = binding->list_type;
     if (embedded && !emit_c_is_null(destination)) {
         Binding *target = object_binding(destination);
-        MapType *target_type = target->list_type < 0 ? map_type(target->list_type) : NULL;
+        MapType *target_type = map_or_set_tag(target->list_type) ? map_type(target->list_type) : NULL;
         if (!target_type || target_type->key != WEAK || target_type->value != VOID ||
             target_type->key_collection != source_type->key_collection ||
             target_type->key_referent != source_type->key_referent)

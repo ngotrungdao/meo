@@ -484,6 +484,7 @@ int weak_source_compatible(Binding *source, Class *expected, int tag) {
 
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type) {
     Binding *source = object_binding(e);
+    if (resource_borrowed(source)) fail("weak resource parameter cannot escape");
     if (weak_source_compatible(source, expected, list_type))
         return source;
     if (source->list_type == list_type && expected && source->class_type)
@@ -518,7 +519,7 @@ Function *resolve_bound_method(Expression *e, Binding **receiver) {
 Class *reference_class(Token name, int list_type) {
     while (nested_list(list_type))
         list_type = nested_list_child(list_type);
-    if (list_type < 0 || list_type >= LIST_VALUE_BASE)
+    if (map_or_set_tag(list_type) || value_list(list_type))
         return NULL;
     Class *type = require_class(name);
     if (list_type == LIST_EMBED && type->interface_type)

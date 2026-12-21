@@ -317,8 +317,7 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
     int child = LIST_NONE;
     Type member = collection_member(p, &element, &child, depth);
     if (member == WEAK || member == EMBEDDED) {
-        *list_type = child ? intern_nested_list(child) + (member == WEAK ? LIST_WEAK : 0) :
-                             member == WEAK ? LIST_WEAK : LIST_EMBED;
+        *list_type = reference_list_type(member, child);
     } else {
         if (member == VOID)
             fail("list elements cannot have type void");

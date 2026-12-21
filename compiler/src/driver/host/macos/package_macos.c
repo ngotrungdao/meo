@@ -169,6 +169,7 @@ int vo4_build_macos_package(int locked, int update, const char *target, unsigned
     host.backend = backend;
     host.library_backend = library_backend;
     host.library_build = !strcmp(package->manifest.kind, "library");
+    graph.target = "macos-arm64";
     compilation.graph = &graph;
     compilation.package = package;
     compilation.paths = &paths;

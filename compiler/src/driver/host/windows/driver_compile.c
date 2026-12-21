@@ -55,6 +55,11 @@ int driver_compile_sources(const wchar_t **inputs, size_t count, const wchar_t *
                                 emit_only, disabled_features, driver_load_project_module, &project,
                                 driver_validate_native_output, &native, driver_save_source_output,
                                 driver_link_source_output, &output};
+        build.target = "windows-x86_64";
+        build.headers = &native.headers;
+        build.header_count = &native.header_count;
+        build.libraries = &native.libraries;
+        build.library_count = &native.library_count;
         if (driver_run_source_build(&build))
             status = 0;
         if (!vo4_release_native_snapshots(native.snapshots))

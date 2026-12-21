@@ -16,18 +16,21 @@ void parser_headers(Parser *p) {
     p->unit->module = module_named(name);
     while (take(p, "import")) {
         Token import_name = parser_name(p, 0);
-        int builtin = 0;
-        if (equal(import_name.text, "builtin") && take(p, ".")) {
+        int builtin = equal(import_name.text, "builtin") && take(p, ".");
+        int standard = !builtin && equal(import_name.text, "std") && take(p, ".");
+        if (builtin || standard)
             import_name = parser_name(p, 0);
-            builtin = 1;
-        }
         if (!name.text[0])
             fail("import requires a module declaration");
-        if (!builtin && equal(import_name.text, name.text))
+        Module *target = builtin || standard ? module_standard(import_name, builtin) :
+                                               module_import(import_name);
+        if (target == p->unit->module) {
+            locate(import_name);
             fail("module '%s' cannot import itself", name.text);
+        }
         ModuleImport *entry = allocate(sizeof(*entry));
         entry->name = import_name;
-        entry->module = builtin ? module_builtin(import_name) : module_import(import_name);
+        entry->module = target;
         entry->next = p->unit->imports;
         p->unit->imports = entry;
         if (take(p, "{")) {

@@ -8,11 +8,7 @@
 #include "clang_windows.h"
 #include "../host/windows/wide_format.h"
 
-int vo4_windows_clang_toolchain(Vo4WindowsClang *toolchain, wchar_t *executable,
-                                wchar_t *linker, wchar_t *sysroot, size_t capacity) {
-    wchar_t root[32768];
-    if (!toolchain || !executable || !linker || !sysroot || !capacity || capacity > 32768)
-        return 0;
+int vo4_windows_compiler_directory(wchar_t *root, size_t capacity) {
     DWORD length = GetModuleFileNameW(NULL, root, (DWORD)capacity);
     if (!length || length >= capacity)
         return 0;
@@ -20,6 +16,16 @@ int vo4_windows_clang_toolchain(Vo4WindowsClang *toolchain, wchar_t *executable,
     if (!leaf)
         return 0;
     *leaf = 0;
+    return 1;
+}
+
+int vo4_windows_clang_toolchain(Vo4WindowsClang *toolchain, wchar_t *executable,
+                                wchar_t *linker, wchar_t *sysroot, size_t capacity) {
+    wchar_t root[32768];
+    if (!toolchain || !executable || !linker || !sysroot || !capacity || capacity > 32768)
+        return 0;
+    if (!vo4_windows_compiler_directory(root, capacity))
+        return 0;
     if (vo4_wide_format(executable, capacity, L"%ls\\llvm\\bin\\clang.exe", root) < 0 ||
         vo4_wide_format(linker, capacity, L"%ls\\llvm\\bin\\ld.lld.exe", root) < 0 ||
         vo4_wide_format(sysroot, capacity, L"%ls\\mingw", root) < 0)

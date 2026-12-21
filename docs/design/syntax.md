@@ -1312,6 +1312,8 @@ Place imports after the module declaration. Imports are file-local. Files in the
 | `import builtin.filesystem as fs;` | The built-in filesystem declarations qualified by `fs`. |
 | `import builtin.console as console;` | The built-in console declarations qualified by `console`. |
 
+Command-line builds accept `std.*` and the [legacy `builtin.*` spellings](core-packages.md#legacy-imports-in-828) for the same installed standard modules.
+
 A file can combine qualified and selective imports of the same module. Each import binding must have a unique name in the file. A selected name also cannot conflict with a top-level declaration in the importing module. A selective import requires at least one name and allows a trailing comma. Each selected name must identify a public declaration, even if it is unused. For an overloaded function, only its public overloads are callable from another module. Wildcard imports are unsupported.
 
 Top-level functions, classes, structs, and interfaces are module-internal unless declared `public`. A top-level name beginning with `_` stays private to its module and cannot be declared public. An underscore-prefixed class member stays private to its declaring class.
@@ -1705,7 +1707,7 @@ version = "0.1.0" # optional metadata
 geometry = { path = "../geometry" }
 ```
 
-An application defaults to `src/<package-name>/main.vo4` and can override its entry with a `.vo4` file directly inside one of its own `src/<module>/` directories. An override must be relative to the declaring manifest; absolute paths are rejected. A library declares `kind = "library"` and has no application entry. The optional version is metadata only: it is not used for dependency matching or solving in this milestone.
+An application defaults to `src/<package-name>/main.vo4` and can override its entry with a `.vo4` file directly inside one of its own `src/<module>/` directories. An override must be relative to the declaring manifest; absolute paths are rejected. A library declares `kind = "library"` and has no application entry. The optional version is release metadata and does not participate in dependency matching. Installed standard library packages must declare the positive integer `package.stdlib_revision`. Applications omit it. See [compiler compatibility](core-packages.md#compiler-compatibility-in-827).
 
 The reader supports TOML 1.0 syntax and then validates the Vo4 schema. The `[package]` table is required, with required string fields `name` and `kind`; `version` and application `entry` are optional strings. The `[dependencies]` table is optional; each dependency entry requires a `path` string. Equivalent TOML table forms are accepted.
 

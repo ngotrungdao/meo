@@ -77,21 +77,25 @@ static int library_nested_array(Binding *parameter) {
     return (parameter->library_array == 1 || parameter->library_array == 3) &&
            nested_list(parameter->list_type) &&
            !weak_list(parameter->list_type) &&
-           nested_list_child(parameter->list_type) >= LIST_VALUE_BASE &&
+           value_list(nested_list_child(parameter->list_type)) &&
            list_element_type(nested_list_child(parameter->list_type)) == TYPE_INT32;
 }
 
 static int library_has_string_array(void);
 
 static int library_general_list(int tag) {
-    return tag >= LIST_VALUE_BASE && (has_nullable_storage(list_element_type(tag)) ||
+    return value_list(tag) && (has_nullable_storage(list_element_type(tag)) ||
                                       emit_c_managed_struct(list_element_type(tag)));
+}
+
+static int library_collection_adapter(Binding *parameter) {
+    int tag = parameter->list_type;
+    return value_list(tag) ? library_general_list(tag) : !library_nested_array(parameter);
 }
 
 static int library_collection_input(Binding *parameter) {
     return (parameter->library_array == 1 || library_array_copyback(parameter)) &&
-           (parameter->list_type < LIST_VALUE_BASE || library_general_list(parameter->list_type)) &&
-           !library_nested_array(parameter);
+           library_collection_adapter(parameter);
 }
 
 static int library_collection_copyback(Binding *parameter) {
@@ -107,21 +111,20 @@ static int library_has_copyback_plan(Function *function) {
 
 static int library_collection_output(Binding *parameter) {
     return library_array_output(parameter) &&
-           (parameter->list_type < LIST_VALUE_BASE || library_general_list(parameter->list_type)) &&
-           !library_nested_array(parameter);
+           library_collection_adapter(parameter);
 }
 
 static int library_input_child(int tag) {
-    return tag < 0 ? map_type(tag)->value_collection : nested_list_child(tag);
+    return map_or_set_tag(tag) ? map_type(tag)->value_collection : nested_list_child(tag);
 }
 
 static int library_collection_contains(int tag, int (*matches)(Type)) {
     for (; tag; tag = library_input_child(tag)) {
-        if (tag < 0) {
+        if (map_or_set_tag(tag)) {
             MapType *map = map_type(tag);
             if (matches(map->key) || matches(map->value))
                 return 1;
-        } else if (tag >= LIST_VALUE_BASE && matches(list_element_type(tag)))
+        } else if (value_list(tag) && matches(list_element_type(tag)))
             return 1;
     }
     return 0;
@@ -256,7 +259,7 @@ static const char *collection_leaf_name(Type type) {
 }
 
 static const char *collection_shape(int tag) {
-    if (tag < 0) {
+    if (map_or_set_tag(tag)) {
         MapType *map = map_type(tag);
         const char *key = collection_leaf_name(map->key);
         if (map->value == VOID)
@@ -294,7 +297,7 @@ static const char *library_array_release_name_for(Binding *parameter, int header
 
 static int library_array_registry_type(Binding *parameter) {
     if (library_collection_output(parameter))
-        return parameter->list_type < 0 ? parameter->list_type : 0x20000000 + parameter->list_type;
+        return map_or_set_tag(parameter->list_type) ? parameter->list_type : 0x20000000 + parameter->list_type;
     return library_nested_array(parameter) ? TYPE_INT32 + 0x40000000 :
                                              library_array_element(parameter);
 }
@@ -424,12 +427,12 @@ static int library_type_contains_struct(Type type, StructType *wanted) {
 
 static int library_input_contains_struct(int tag, StructType *wanted) {
     for (; tag; tag = library_input_child(tag)) {
-        if (tag < 0) {
+        if (map_or_set_tag(tag)) {
             MapType *map = map_type(tag);
             if (library_type_contains_struct(map->key, wanted) ||
                 library_type_contains_struct(map->value, wanted))
                 return 1;
-        } else if (tag >= LIST_VALUE_BASE &&
+        } else if (value_list(tag) &&
                    library_type_contains_struct(list_element_type(tag), wanted))
             return 1;
     }
@@ -662,11 +665,11 @@ static const char *input_name(Function *function, unsigned index, unsigned depth
 }
 
 static const char *input_item_type(int tag, const char *name, int header) {
-    if (tag < 0 && map_type(tag)->value != VOID)
+    if (map_or_set_tag(tag) && map_type(tag)->value != VOID)
         return emit_c_format("%s_pair", name);
     if (library_input_child(tag))
         return emit_c_format("%s_view", name);
-    return library_array_element_c_type(tag < 0 ? map_type(tag)->key : list_element_type(tag), header);
+    return library_array_element_c_type(map_or_set_tag(tag) ? map_type(tag)->key : list_element_type(tag), header);
 }
 
 static void emit_input_check(FILE *out, Type type, const char *value) {
@@ -760,7 +763,7 @@ static void emit_packed_value(FILE *out, Type type, const char *source, const ch
 /* Run the same walk first to measure, then to populate a single aligned block. */
 static void emit_pack_level(FILE *out, int tag, const char *name, const char *item,
                             const char *next) {
-    MapType *map = tag < 0 ? map_type(tag) : NULL;
+    MapType *map = map_or_set_tag(tag) ? map_type(tag) : NULL;
     int pair = map && map->value != VOID;
     const char *container = map ? "VoValueMap" : "VoEmbeddedList";
     fprintf(out, "static int %s_pack(VoObject *object, unsigned char *base, size_t limit,\n"
@@ -809,7 +812,7 @@ static void emit_nullable_item(FILE *out, Type type, int header) {
 
 static void emit_copyback_level(FILE *out, int tag, const char *name, const char *item,
                                 const char *next) {
-    MapType *map = tag < 0 ? map_type(tag) : NULL;
+    MapType *map = map_or_set_tag(tag) ? map_type(tag) : NULL;
     int pair = map && map->value != VOID;
     const char *slot = pair ? "data[i].value" : "data[i]";
     fprintf(out, "static int %s_ranges(VoCopyPlan *plan, %s *data, size_t count) {\n"
@@ -856,7 +859,7 @@ static void emit_collection_level(FILE *out, Function *function, unsigned index,
     const char *name = output_prefix ? emit_c_format("%s_%u", output_prefix, depth) :
                                       input_name(function, index, depth);
     const char *item = input_item_type(tag, name, header);
-    MapType *map = tag < 0 ? map_type(tag) : NULL;
+    MapType *map = map_or_set_tag(tag) ? map_type(tag) : NULL;
     int pair = map && map->value != VOID;
     int child = library_input_child(tag);
     const char *next = NULL;
@@ -1769,7 +1772,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                 if (library_general_list(tag))
                     fprintf(output, "            vo_list_new_stored(&call_state->array_owner_%u, %s);\n",
                             index, emit_c_lowering_list_storage_arguments(tag));
-                else if (tag < 0)
+                else if (map_or_set_tag(tag))
                     fprintf(output, "            vo_map_new_owner(&call_state->array_owner_%u, &vo_map_type_%d);\n",
                             index, -tag);
                 else
@@ -2007,7 +2010,7 @@ static void emit_library_exports(FILE *output, FILE *header) {
                         "                        else status = vo_library_array_next_token(&entry->token);\n"
                         "                    }\n"
                         "                }\n",
-                        index, index, prefix, index, parameter->list_type < 0 ? "VoValueMap" : "VoEmbeddedList",
+                        index, index, prefix, index, map_or_set_tag(parameter->list_type) ? "VoValueMap" : "VoEmbeddedList",
                         index, library_array_registry_type(parameter), prefix);
                 continue;
             }

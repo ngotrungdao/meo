@@ -1,38 +1,40 @@
 #include "compiler_core_internal.h"
+#include "standard_packages.h"
 #include <limits.h>
 #include <string.h>
 
+const char standard_import_redirect = 0;
 static Module *modules;
 static SourceUnit *units;
 static Vo4ResolvePackage package_resolver;
 static void *package_context;
+static int use_installed_providers;
 static unsigned module_scope_count;
 
 /* Each entry's address is its package identity, distinct from user modules. */
 typedef struct {
-    const char *name;
     unsigned disabled_by;
     void (*install)(Module *, const void *);
 } BuiltinModule;
 
-enum { MOD_FILESYSTEM, MOD_NATIVE, MOD_CONSOLE, MOD_PROCESS, MOD_NET };
-static const BuiltinModule builtins[] = {
-    [MOD_FILESYSTEM] = {"filesystem", VO4_DISABLE_FILESYSTEM, compiler_install_filesystem},
-    [MOD_NATIVE] = {"native", 0, compiler_install_native},
-    [MOD_CONSOLE] = {"console", 0, compiler_install_console},
-    [MOD_PROCESS] = {"process", VO4_DISABLE_PROCESS, compiler_install_process},
-    [MOD_NET] = {"net", 0, compiler_install_net},
+static const BuiltinModule builtins[STD_PACKAGE_COUNT] = {
+    [STD_FILESYSTEM] = {VO4_DISABLE_FILESYSTEM, compiler_install_filesystem},
+    [STD_NATIVE] = {0, compiler_install_native},
+    [STD_CONSOLE] = {0, compiler_install_console},
+    [STD_PROCESS] = {VO4_DISABLE_PROCESS, compiler_install_process},
+    [STD_NET] = {0, compiler_install_net},
 };
 
 static Module *module_in_package(Token name, const void *package) {
     for (Module *module = modules; module; module = module->next)
-        if (module->package == package && equal(module->name, name.text))
+        if ((module->package == package || (package && module->standard_source == package)) &&
+            equal(module->name, name.text))
             return module;
     Module *module = allocate(sizeof(*module));
     module->name = name.text;
     module->first_use = name;
     module->package = package;
-    if (package_resolver) {
+    if (package) {
         if (module_scope_count == UINT_MAX)
             fail("too many package-scoped modules");
         module->scope_id = ++module_scope_count;
@@ -48,8 +50,10 @@ Module *module_named(Token name) {
 
 Module *module_import(Token name) {
     const void *package = name.unit ? name.unit->package : NULL;
-    if (package_resolver) {
+    if (package && package_resolver) {
         package = package_resolver(package_context, package, name.text);
+        if (package == &standard_import_redirect)
+            return module_standard(name, 0);
         if (!package) {
             locate(name);
             fail("could not resolve module '%s'", name.text);
@@ -58,33 +62,51 @@ Module *module_import(Token name) {
     return module_in_package(name, package);
 }
 
-Module *module_builtin(Token name) {
-    const BuiltinModule *package = NULL;
-    for (size_t i = 0; i < sizeof builtins / sizeof *builtins; ++i)
-        if (equal(name.text, builtins[i].name)) {
-            package = &builtins[i];
-            break;
-        }
-    if (!package) {
+static Module *provider_module(Token name, StandardPackage id) {
+    if (id == STD_PACKAGE_COUNT) {
         locate(name);
         fail("unknown built-in module '%s'", name.text);
         return NULL;
     }
+    const BuiltinModule *package = &builtins[id];
     if (vo4_disabled_features & package->disabled_by) {
         locate(name);
         fail("builtin.%s is not supported on this platform", name.text);
     }
-    Module *module = module_in_package(name, package);
-    if (!module->scope_id) {
-        if (module_scope_count == UINT_MAX)
-            fail("too many package-scoped modules");
-        module->scope_id = ++module_scope_count;
+    return module_in_package(name, package);
+}
+
+Module *module_builtin(Token name) {
+    return provider_module(name, standard_package_named(name.text));
+}
+
+/* CLI imports share the installed provider. Embedders with their own
+   resolver retain the compiler-only meaning of legacy imports. */
+Module *module_standard(Token name, int legacy) {
+    locate(name);
+    StandardPackage id = standard_package_named(name.text);
+    if (id == STD_PACKAGE_COUNT && !legacy)
+        fail("unknown standard module 'std.%s'", name.text);
+    Module *module = provider_module(name, id);
+    if (legacy && !use_installed_providers)
+        return module;
+    if (!package_resolver)
+        fail("import 'std.%s' requires a standard package resolver", name.text);
+    char *qualified = allocate(sizeof("std.") + strlen(name.text));
+    strcpy(qualified, "std.");
+    strcat(qualified, name.text);
+    const void *owner = package_resolver(package_context, name.unit->package, qualified);
+    if (!owner || (module->standard_source && module->standard_source != owner))
+        fail("could not resolve standard module '%s'", qualified);
+    if (!module->standard_source) {
+        module->standard_source = owner;
+        module->loaded = 0;
     }
     return module;
 }
 
 int is_builtin_net_module(Module *module) {
-    return module && module->package == &builtins[MOD_NET];
+    return module && module->package == &builtins[STD_NET];
 }
 
 /* A NULL package denotes an unqualified reserved type. A user module
@@ -98,10 +120,10 @@ static const struct {
     [RT_NATIVE_VIEW]     = {"NativeView", NULL, REF_INDEX_READ | REF_INDEX_WRITE},
     [RT_NATIVE_RESOURCE] = {"NativeResource", NULL, REF_RESOURCE_FIELD},
     [RT_NATIVE_CALLBACK] = {"NativeCallback", NULL, 0},
-    [RT_CHILD_PROCESS]   = {"ChildProcess", &builtins[MOD_PROCESS], 0},
-    [RT_UTF8_DECODER]    = {"Utf8Decoder", &builtins[MOD_NATIVE], 0},
-    [RT_TCP_LISTENER]    = {"TcpListener", &builtins[MOD_NET], 0},
-    [RT_TCP_STREAM]      = {"TcpStream", &builtins[MOD_NET], 0},
+    [RT_CHILD_PROCESS]   = {"ChildProcess", &builtins[STD_PROCESS], 0},
+    [RT_UTF8_DECODER]    = {"Utf8Decoder", &builtins[STD_NATIVE], 0},
+    [RT_TCP_LISTENER]    = {"TcpListener", &builtins[STD_NET], 0},
+    [RT_TCP_STREAM]      = {"TcpStream", &builtins[STD_NET], 0},
 };
 
 RuntimeType runtime_type_named(const char *name, Module *module) {
@@ -187,7 +209,7 @@ Module *compiler_parse_source(Vo4Source source, Module *expected, int check_dire
         parser.rest += 3;
     parse_program(&parser);
     locate((Token){END, "", 1, source.path});
-    if (package_resolver && !unit->module->name[0])
+    if (package && !unit->module->name[0])
         fail("package source requires a module declaration");
     if (expected && unit->module != expected)
         fail("expected module '%s', got '%s'", expected->name, unit->module->name);
@@ -196,40 +218,51 @@ Module *compiler_parse_source(Vo4Source source, Module *expected, int check_dire
     return unit->module;
 }
 
+static ModuleImport *pending_import(Module *module) {
+    for (SourceUnit *unit = units; unit; unit = unit->next)
+        if (unit->module == module)
+            for (ModuleImport *edge = unit->imports; edge; edge = edge->next)
+                if (!edge->module->resolved)
+                    return edge;
+    return NULL;
+}
+
 static void check_import_cycles(void) {
     int changed;
+    Module *pending;
     do {
         changed = 0;
+        pending = NULL;
         for (Module *module = modules; module; module = module->next) {
             if (module->resolved)
                 continue;
-            int ready = 1;
-            for (SourceUnit *unit = units; unit && ready; unit = unit->next) {
-                if (unit->module == module)
-                    for (ModuleImport *edge = unit->imports; edge; edge = edge->next)
-                        if (!edge->module->resolved) {
-                            ready = 0;
-                            break;
-                        }
+            if (pending_import(module)) {
+                pending = module;
+                continue;
             }
-            if (ready) {
-                module->resolved = 1;
-                changed = 1;
-            }
+            module->resolved = 1;
+            changed = 1;
         }
     } while (changed);
+    if (!pending)
+        return;
+
+    /* Every remaining module has a pending edge. Walk past any callers
+       outside the cycle before reporting the actual import location. */
     for (Module *module = modules; module; module = module->next)
-        if (!module->resolved) {
-            locate(module->first_use);
-            fail("circular import involving module '%s'", module->name);
-        }
+        if (!module->resolved)
+            pending = pending_import(pending)->module;
+    ModuleImport *edge = pending_import(pending);
+    locate(edge->name);
+    fail("circular import involving module '%s'", edge->module->name);
 }
 
-void compiler_reset_modules(Vo4ResolvePackage resolver, void *context) {
+void compiler_reset_modules(Vo4ResolvePackage resolver, void *context, int installed_providers) {
     modules = NULL;
     units = NULL;
     package_resolver = resolver;
     package_context = context;
+    use_installed_providers = installed_providers;
     module_scope_count = 0;
 }
 
@@ -246,18 +279,22 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
             module = module->next;
         if (!module)
             break;
-        for (size_t i = 0; i < sizeof builtins / sizeof *builtins; ++i) {
+        for (size_t i = 0; i < STD_PACKAGE_COUNT; ++i) {
             if (module->package != &builtins[i])
                 continue;
-            module->loaded = 1;
-            builtins[i].install(module, module->package);
+            if (!module->installed) {
+                builtins[i].install(module, module->package);
+                module->installed = 1;
+            }
+            module->loaded = !module->standard_source;
             break;
         }
         if (module->loaded)
             continue;
         const Vo4Source *files = NULL;
         size_t file_count = 0;
-        int loaded = load_scoped ? load_scoped(context, module->package, module->name, &files, &file_count) :
+        const void *owner = module->standard_source ? module->standard_source : module->package;
+        int loaded = owner && load_scoped ? load_scoped(package_context, owner, module->name, &files, &file_count) :
                      load_module ? load_module(context, module->name, &files, &file_count) : 0;
         if (!loaded || !file_count) {
             locate(module->first_use);
@@ -265,7 +302,7 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
         }
         module->loaded = 1;
         for (size_t i = 0; i < file_count; i++)
-            compiler_parse_source(files[i], module, 1, module->package);
+            compiler_parse_source(files[i], module, 1, owner);
     }
     check_import_cycles();
     return units;

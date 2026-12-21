@@ -122,17 +122,17 @@ static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Bindin
 }
 
 Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod method) {
-    if (binding->list_type < 0)
+    if (map_or_set_tag(binding->list_type))
         return emit_c_lowering_map_operation(ctx, e, binding, NULL, method);
     BuiltinOperation op = method.operation;
     if (op == COLLECTION_COUNT || op == COLLECTION_CAPACITY || op == COLLECTION_EMPTY ||
         op == COLLECTION_CLEAR || op == COLLECTION_RESERVE)
         return lower_common_list_method(ctx, e, binding, method);
-    if (binding->list_type < LIST_VALUE_BASE &&
+    if (!value_list(binding->list_type) &&
         (op == COLLECTION_CONTAINS || op == COLLECTION_INDEX_OF || op == COLLECTION_LAST_INDEX_OF ||
          op == COLLECTION_REMOVE || op == COLLECTION_REMOVE_ALL))
         return lower_list_identity_search(ctx, e, binding, op);
-    if (binding->list_type >= LIST_WEAK)
+    if (stored_list(binding->list_type))
         return emit_c_lowering_stored_list(ctx, e, binding, NULL, method);
     int indexing = op == COLLECTION_INDEX;
     int appending = op == COLLECTION_ADD;

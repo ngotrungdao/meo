@@ -978,6 +978,11 @@ int main(int argc, char **argv) {
                             ios_simulator ? vo4_validate_macos_ios_build : vo4_validate_macos_native_build,
                             &native,
                             save_generated, build_executable, &output};
+    build.target = ios_simulator ? "ios-arm64-simulator" : "macos-arm64";
+    build.headers = &native.headers.headers;
+    build.header_count = &native.headers.count;
+    build.libraries = &native.libraries;
+    build.library_count = &native.library_count;
     if (driver_run_source_build(&build))
         status = 0;
     goto cleanup;

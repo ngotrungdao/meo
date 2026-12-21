@@ -57,6 +57,14 @@ typedef struct {
 } Vo4Target;
 
 const Vo4Target *vo4_current_target(void);
+static inline const char *vo4_adapter_target(void) {
+    const Vo4Target *target = vo4_current_target();
+    if (target->os == VO4_TARGET_WINDOWS)
+        return "windows-x86_64";
+    if (target->os == VO4_TARGET_ANDROID)
+        return target->architecture == VO4_TARGET_ARM64 ? "android-arm64" : "android-x86_64";
+    return target->architecture == VO4_TARGET_ARM64 ? "linux-arm64" : "linux-x86_64";
+}
 const Vo4Target *vo4_windows_clang_target(void);
 int vo4_select_linux_target(const char *name);
 int vo4_write_linux_target_preamble(FILE *output);

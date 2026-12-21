@@ -173,6 +173,19 @@ and omit `--llvm-root`. This local bundle is not a release artifact; review
 LLVM and MinGW runtime licenses and corresponding-source requirements before
 redistribution.
 
+The build installs [standard library packages](docs/design/core-packages.md#distribution-directory-in-822)
+in `stdlib/` beside the compiler. Keep that directory with the toolchain.
+The compiler checks the [standard library revision](docs/design/core-packages.md#compiler-compatibility-in-827)
+when loading installed packages. This also applies to [legacy `builtin.*` imports](docs/design/core-packages.md#legacy-imports-in-828).
+Applications need no version setting. [Local libraries can import standard modules](docs/design/core-packages.md#application-and-library-dependencies-in-829)
+without adding them to the application's manifest or lockfile.
+Edit the repository's `stdlib/` sources because rebuilding replaces the
+generated copy. Package and standalone builds support `import std.console;` and the other
+[standard imports](docs/design/core-packages.md#package-discovery-in-823)
+without new manifest entries. Standalone sources need no manifest or lockfile.
+Installed packages can supply [target-specific native adapters](docs/design/core-packages.md#native-adapters-in-826)
+without requiring extra command-line flags.
+
 The Windows compiler distribution and regression harness use Clang/LLD. The
 Python scripts require Python 3.8 or newer.
 

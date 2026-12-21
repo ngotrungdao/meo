@@ -9,6 +9,8 @@ typedef struct Vo4Source {
 } Vo4Source;
 
 typedef int (*Vo4LoadModule)(void *context, const char *name, const Vo4Source **sources, size_t *count);
+/* Ordinary imports pass a bare module name. Standard imports pass "std.<name>"
+   and require a distinct provider identity. The loader receives the bare name. */
 typedef const void *(*Vo4ResolvePackage)(void *context, const void *requester, const char *module);
 typedef int (*Vo4LoadScopedModule)(void *context, const void *package, const char *module,
                                    const Vo4Source **sources, size_t *count);

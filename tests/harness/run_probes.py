@@ -157,6 +157,7 @@ COMPILER_GROUPS = (
      "reject_generic_weak_owner"),
     ("generic_nested_cleanup", "reject_inferred_nested_conflict", "reject_inferred_ambiguous",
      "reject_inferred_nested_null"),
+    ("modules/process/main", "modules/reject_runtime_alias/main", "modules/reject_decoder_method/main"),
     ("generic_message_cleanup", "reject_message_endpoint", "reject_message_weak",
      "reject_message_callable", "reject_message_proof", "reject_message_storage"),
 )

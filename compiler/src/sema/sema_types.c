@@ -11,17 +11,23 @@ static NestedList *nested_lists;
 
 void reset_nested_lists(void) { nested_lists = NULL; }
 
-int intern_nested_list(int child) {
+static int intern_nested_list(int child) {
     for (NestedList *item = nested_lists; item; item = item->next)
         if (item->child == child)
             return item->tag;
     int tag = nested_lists ? nested_lists->tag + 1 : LIST_EMBED + 1;
-    if (tag >= LIST_WEAK)
+    if (stored_list(tag))
         fail("too many distinct nested list types");
     NestedList *item = allocate(sizeof(*item));
     *item = (NestedList){tag, child, nested_lists};
     nested_lists = item;
     return tag;
+}
+
+int reference_list_type(Type member, int child) {
+    if (!child)
+        return member == WEAK ? LIST_WEAK : LIST_EMBED;
+    return intern_nested_list(child) + (member == WEAK ? LIST_WEAK : 0);
 }
 
 int nested_list_child(int tag) {
@@ -41,7 +47,7 @@ static int same_element(Type kind, int tag, Token left, Token right) {
         return 1;
     while (nested_list(tag))
         tag = nested_list_child(tag);
-    return tag < 0 || tag >= LIST_VALUE_BASE || same_collection_referent(left, right);
+    return map_or_set_tag(tag) || value_list(tag) || same_collection_referent(left, right);
 }
 
 int intern_map_type(MapType spec) {
@@ -78,7 +84,7 @@ ReferenceTraits reference_traits(int tag, RuntimeType runtime) {
         fail("conflicting reference identities");
     if (!tag && !runtime)
         return (ReferenceTraits){0};
-    if (tag < 0) {
+    if (map_or_set_tag(tag)) {
         const MapType *map = map_type(tag);
         if (!map)
             fail("unknown map type");
@@ -87,8 +93,8 @@ ReferenceTraits reference_traits(int tag, RuntimeType runtime) {
         unsigned access = map->value == EMBEDDED ? readable : readable | REF_INDEX_WRITE;
         return (ReferenceTraits){REF_MAP, "Map", access, map};
     }
-    if (tag > 0) {
-        unsigned access = tag < LIST_WEAK ? readable : readable | REF_INDEX_WRITE;
+    if (list_tag(tag)) {
+        unsigned access = stored_list(tag) ? readable | REF_INDEX_WRITE : readable;
         return (ReferenceTraits){REF_LIST, "List", access, NULL};
     }
 
@@ -107,7 +113,7 @@ CollectionShape collection_shape(int tag, Class *leaf) {
     }
     if (traits.kind != REF_LIST)
         return (CollectionShape){0};
-    if (tag >= LIST_VALUE_BASE)
+    if (value_list(tag))
         return (CollectionShape){traits.name, 1, {{list_element_type(tag), 0, NULL}}};
     return (CollectionShape){traits.name, 1, {{weak_list(tag) ? WEAK : EMBEDDED,
                                               nested_list_child(tag), leaf}}};

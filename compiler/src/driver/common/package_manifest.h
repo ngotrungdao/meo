@@ -2,12 +2,14 @@
 #define VO4_PACKAGE_MANIFEST_H
 
 #include "tomlc17.h"
+#include <stdint.h>
 
 typedef struct Vo4Manifest {
     toml_result_t document;
     const char *name;
     const char *kind;
     const char *version;
+    int64_t stdlib_revision; /* Zero means absent. */
     const char *entry;
     toml_datum_t dependencies;
     toml_datum_t native_headers;

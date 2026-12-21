@@ -1,9 +1,7 @@
 # Type classification and the Phase 8.1 audit
 
-**8.1.7 · Operation capabilities.** Inference and C generation now share
-receiver checks and collection method signatures. The 8.1.1 audit records the
-starting point. This step introduces no syntax, public types, storage
-permissions or ABI changes.
+**8.1.12 · Windows verification.** The compiler keeps runtime owner identity
+separate from collection storage. The 8.1.1 audit records the starting point.
 
 Use [type capabilities](type-capabilities.md) for permitted combinations,
 [ownership](ownership.md) for lifetime, [iteration](iteration.md) for protocols,
@@ -29,6 +27,117 @@ Parsing, inference, diagnostics and C generation must agree on the answers.
 The term **runtime-backed** below refers to the eight special owner types
 formerly encoded among list tags. Many other types also require runtime
 support. That implementation detail grants no common operations.
+
+## Compatibility against 2b9180b in 8.1.12
+
+The [owner operation matrix](../../tests/harness/runtime_owner_operations.py)
+checks each of the eight runtime types in isolation. Construction succeeds.
+Only buffers and views support byte indexing. No runtime owner gains list
+methods or implicit iteration. Rejected cases must leave no generated file.
+
+The Windows baseline comparison used the same source inputs for both builds.
+
+- Of 502 runtime fixtures, 498 produced identical C. The remaining four
+  differ only in the private `vo_copy_list_` and `vo_equal_list_` suffixes.
+  Removing eight reserved tags shifted these internal IDs by eight.
+- Both public `exports.h` files matched for the frozen ABI v2 source and
+  the current C export fixture.
+- Of 706 single-source diagnostic cases, 693 matched exactly. Ten retained
+  rejection with more specific diagnostics. Three previously accepted
+  substitutions now reject inferred `Task`, `Isolate` and `Channel` owners
+  under the 8.1.5 rule. The separate multi-file check verifies the failing
+  source location.
+
+### Windows verification results
+
+All 502 runtime cases passed with 11,814 injected allocation failures.
+All 707 rejection checks, 2,451 generic matrix cases, 40 runtime owner
+operation checks and 78 resource flow cases passed. The 12 async cases
+covered 1,484 single and persistent fault positions in this run.
+
+All 81 compiler cleanup groups passed in isolated working directories
+with 80,308 injected failures. An earlier combined run stopped at the
+last allocation in `loop_exits`. All 933 positions passed in isolation
+and in three repeats in the original directory. The initial cause remains
+unconfirmed. The probe now distinguishes file errors, unexpected results
+and live allocations.
+
+Windows AddressSanitizer, native handle accounting, buffer and view
+lifetime, release failures, child process cleanup and frozen C and C++
+clients passed. These results cover the tested paths on Windows only.
+
+## Collection storage in 8.1.11
+
+The eight runtime owner tags left the collection encoding in 8.1.3.
+The [collection predicates](../../compiler/src/compiler_internal.h) now
+keep the remaining sign and range checks out of semantic callers and C
+generation. `map_or_set_tag` selects interned maps and sets. `list_tag`
+selects lists. `stored_list` includes both weak and value slots, while
+`value_list` selects the slots that encode a value type. Zero satisfies
+none of these predicates. Runtime identity remains independent.
+
+The parser uses `reference_list_type` to apply the outer qualifier to a
+class or interned child. The semantic probe checks the first and last
+tags around the weak and value boundaries and round-trips a nullable
+element. These checks require no new runtime allocation or cleanup.
+
+## Construction and destruction in 8.1.10
+
+[Resource construction](../../compiler/src/codegen/c/emit_c_statement_bindings.c)
+registers a closed owner before acquisition. Named locals, staged assignment
+results and pending returns use the same choice of ordinary or status-reporting
+release callback. Moving from a local preserves both callback slots from the
+source. The destination binding receives its release contract after the move.
+
+For constructors that evaluate arguments before registering the owner, the
+compiler emits one shared sequence after successful construction. It detaches
+the new owner, releases the argument temporaries and puts the owner back on
+the surrounding scope's cleanup stack. Constructors that already register
+below the temporaries, including TCP initialization, keep their original order.
+
+[TCP, UTF-8 and process methods](../../compiler/src/codegen/c/emit_c_builtin_receiver.c)
+check the buffer once and evaluate offset then length once each. Each method
+still checks its own arity and handles errors and suspension separately.
+
+## Suspension, atomic blocks and cleanup in 8.1.9
+
+[Method resolution](../../compiler/src/sema/sema_expressions.c) classifies
+a wait by receiver identity and operation. Type probes only read the
+signature. Evaluating a call records its effect for the existing
+[suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c).
+
+| Operation | Where the compiler identifies the wait |
+| --- | --- |
+| `NativeBuffer.runAsync`, `NativeCallback.dispatchAsync` | Runtime method signature |
+| `TcpStream.readAsync`, `TcpStream.writeAsync`, `TcpListener.acceptAsync` | Runtime method signature, including stream initialization and calls without timeouts |
+| `net.connectAsync` | Direct stream initializer after package and argument checks |
+| Both `readTextAsync` overloads | Shared filesystem operation classification, also used to reject callable conversion |
+
+Direct and indirect suspension remains forbidden in atomic blocks, static
+initialization and `finally`. A synchronous native call still needs
+`atomic_safe` in an atomic region. That promise cannot authorize a scheduler
+wait. Child process stream operations keep their synchronous behavior.
+A resource passed to a buffer job must remain a strong local owner.
+
+## Ownership and borrowing in 8.1.8
+
+The [binding checks](../../compiler/src/compiler_internal.h) use both runtime
+identity and the declared resource mode. A checked native pointer still
+belongs to the original binding. Passing a weak parameter to C preserves
+its read-only or mutable access and never creates a second owner.
+
+| Binding | Permitted access | Restrictions |
+| --- | --- | --- |
+| Strong native resource local | Borrow, explicitly transfer, replace or close | Match the release contract and check liveness and aliasing. |
+| Typed resource field | Access through a checked receiver and field slot | Preserve the parent and dependency checks. A dependent field cannot move out. |
+| Read-only resource parameter | Observe or forward read-only access | No mutation, replacement, transfer, close, capture or escape. |
+| Mutable resource parameter | Also pass to compatible mutable operations | The same ownership and escape restrictions apply. |
+| Other runtime-backed types | Use their individual operations | No resource transfer or ordinary weak conversion. Exported buffer arguments keep their existing adapter. |
+
+A native view can observe a buffer or an accessible resource. Resource views
+still require an unsafe extent and lifetime contract. Runtime validation
+checks expiry and write permissions. The ownership flow analysis separately
+tracks closed, moved and conditional states.
 
 ## Operation capabilities in 8.1.7
 

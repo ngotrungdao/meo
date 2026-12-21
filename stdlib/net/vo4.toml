@@ -1,0 +1,4 @@
+[package]
+name = "net"
+kind = "library"
+stdlib_revision = 1

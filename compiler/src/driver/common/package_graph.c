@@ -14,19 +14,67 @@ static int compare_deps(const void *a, const void *b) {
     return strcmp(((const Dependency *)a)->name, ((const Dependency *)b)->name);
 }
 
+static Package *package_load(Graph *g, const PackagePath *path, const PackagePath *stdlib_root);
+
+static int has_module(const Package *p, const char *name) {
+    for (ModuleDir *m = p->modules; m; m = m->next)
+        if (!strcmp(m->name, name))
+            return 1;
+    return 0;
+}
+
+/* Standard providers live in the build graph for cleanup, outside the
+   consumer dependency edges and the application lockfile. */
+static Package *resolve_standard(Graph *g, const char *name) {
+    StandardPackage id = standard_package_named(name);
+    if (id == STD_PACKAGE_COUNT)
+        return NULL;
+    if (g->providers[id])
+        return g->providers[id];
+    PackagePath *path = package_stdlib_path();
+    PackagePath *root = path ? package_canonical(path, 1) : NULL;
+    PackagePath *dir = root ? package_join_utf8(root, name) : NULL;
+    Package *p = dir ? package_load(g, dir, root) : NULL;
+    free(dir);
+    free(root);
+    free(path);
+    if (!p || !package_check_collisions(g))
+        return NULL;
+    if (strcmp(p->manifest.name, name) || !has_module(p, name)) {
+        fprintf(stderr, "%s: expected standard package and entry module '%s'\n", p->manifest_path, name);
+        return NULL;
+    }
+    g->providers[id] = p;
+    return p;
+}
+
 const void *package_resolve_module(void *context, const void *requester, const char *name) {
-    (void)context;
+    if (!strncmp(name, "std.", 4)) {
+        Package *provider = resolve_standard(context, name + 4);
+        Package *from = (Package *)requester;
+        if (!provider || !from || from == provider)
+            return provider;
+        Package *dep;
+        for (size_t i = 0; (dep = package_native_dependency(from, i)); i++)
+            if (dep == provider)
+                return provider;
+        /* Each distinct provider occupies one catalog slot at most. */
+        from->imports[from->import_count++] = provider;
+        return provider;
+    }
     const Package *p = requester;
     for (size_t i = 0; i <= p->dep_count; i++) {
-        Package *owner = i ? p->deps[i - 1] : (Package *)p;
-        for (ModuleDir *m = owner->modules; m; m = m->next)
-            if (!strcmp(m->name, name))
-                return owner;
+        const Package *owner = i ? p->deps[i - 1] : p;
+        if (!has_module(owner, name))
+            continue;
+        if (owner->standard_entry && !strcmp(owner->manifest.name, name))
+            return &standard_import_redirect;
+        return owner;
     }
     return NULL;
 }
 
-Package *package_load(Graph *g, const PackagePath *path) {
+static Package *package_load(Graph *g, const PackagePath *path, const PackagePath *stdlib_root) {
     PackagePath *root = package_canonical(path, 1);
     if (!root) {
         char *display = package_path_to_utf8(path);
@@ -34,8 +82,13 @@ Package *package_load(Graph *g, const PackagePath *path) {
         free(display);
         return NULL;
     }
+    if (stdlib_root && !package_inside(stdlib_root, root)) {
+        free(root);
+        fputs("standard package escapes the installed standard library\n", stderr);
+        return NULL;
+    }
     for (Package *p = g->packages; p; p = p->next) {
-        if (package_path_equal(p->root, root)) {
+        if (p->standard == !!stdlib_root && package_path_equal(p->root, root)) {
             free(root);
             if (p->loading) {
                 fprintf(stderr, "%s: dependency cycle\n", p->manifest_path);
@@ -51,6 +104,7 @@ Package *package_load(Graph *g, const PackagePath *path) {
         return NULL;
     }
     p->root = root;
+    p->standard = !!stdlib_root;
     p->lock_id = SIZE_MAX;
     p->native_index = SIZE_MAX;
     p->loading = 1;
@@ -60,6 +114,18 @@ Package *package_load(Graph *g, const PackagePath *path) {
     PackagePath *src = package_join_utf8(root, "src");
     p->manifest_path = manifest_file ? package_path_to_utf8(manifest_file) : NULL;
     p->src = src ? package_canonical(src, 1) : NULL;
+    if (stdlib_root) {
+        PackagePath *actual = manifest_file ? package_canonical(manifest_file, 0) : NULL;
+        int inside = actual && package_inside(root, actual) && p->src && package_inside(root, p->src);
+        free(actual);
+        if (!inside) {
+            fprintf(stderr, "%s: standard package requires a local manifest and src directory\n",
+                    p->manifest_path ? p->manifest_path : "<package>");
+            free(manifest_file);
+            free(src);
+            return NULL;
+        }
+    }
     int length = 0;
     char *text = manifest_file ? package_read_file(manifest_file, &length) : NULL;
     free(manifest_file);
@@ -77,6 +143,28 @@ Package *package_load(Graph *g, const PackagePath *path) {
     if (!vo4_valid_module_name(p->manifest.name)) {
         fprintf(stderr, "%s: invalid package name '%s'\n", p->manifest_path, p->manifest.name);
         return NULL;
+    }
+    if (stdlib_root && strcmp(p->manifest.kind, "library")) {
+        fprintf(stderr, "%s: standard packages must be source libraries\n", p->manifest_path);
+        return NULL;
+    }
+    if (stdlib_root && p->manifest.stdlib_revision != VO4_STDLIB_REVISION) {
+        if (p->manifest.stdlib_revision)
+            fprintf(stderr, "%s: incompatible standard library revision %lld", p->manifest_path,
+                    (long long)p->manifest.stdlib_revision);
+        else
+            fprintf(stderr, "%s: missing package.stdlib_revision", p->manifest_path);
+        fprintf(stderr, ", compiler requires revision %d. Install the matching stdlib directory.\n",
+                VO4_STDLIB_REVISION);
+        return NULL;
+    }
+    /* A helper or a nested library with the same name is still ordinary. */
+    if (stdlib_root && standard_package_named(p->manifest.name) != STD_PACKAGE_COUNT) {
+        PackagePath *entry = package_join_utf8(stdlib_root, p->manifest.name);
+        if (!entry)
+            return NULL;
+        p->standard_entry = package_path_equal(entry, root);
+        free(entry);
     }
     if (!package_discover_modules(p))
         return NULL;
@@ -115,7 +203,7 @@ Package *package_load(Graph *g, const PackagePath *path) {
                 free(sorted);
                 return NULL;
             }
-            Package *dep = package_load(g, dep_path);
+            Package *dep = package_load(g, dep_path, stdlib_root);
             free(dep_path);
             if (!dep) {
                 free(sorted);
@@ -161,7 +249,7 @@ int package_check_collisions(Graph *g) {
 
 Package *package_prepare_build(Graph *graph, const PackagePath *root, int update,
                                int targeted_update, int locked) {
-    Package *package = package_load(graph, root);
+    Package *package = package_load(graph, root, NULL);
     if (!package)
         return NULL;
     if (!package_check_collisions(graph))
@@ -198,5 +286,6 @@ void package_free_graph(Graph *g) {
         free(p->root);
         free(p);
     }
+    memset(g->providers, 0, sizeof g->providers);
 }
 

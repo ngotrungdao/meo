@@ -72,9 +72,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         Expression *source = s->value->left;
         if (source->kind == VARIABLE) {
             Binding *local = find_local(source->token.text);
-            if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
-            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
-                fail("NativeResource return requires a strong resource local");
+            require_resource_transfer(local, "NativeResource return requires a strong resource local");
             if (local->native_resource_release != release)
                 fail("NativeResource release contracts do not match");
             const char *resource = emit_c_name("vo_v_", local->name);

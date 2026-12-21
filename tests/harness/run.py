@@ -72,11 +72,13 @@ def main():
 
         if not focused:
             python(FIXTURES / "windows_clang_backend_tests.py", "--compiler", compiler)
+            python(HARNESS / "stdlib_distribution.py", "--compiler", compiler)
+            python(FIXTURES / "standard_package_tests.py", "--compiler", compiler, "--cc", cc)
             manifest = scratch / "package-manifest-probe.exe"
             checked([cc, "-std=c99", *includes, "-o", manifest, FIXTURES / "package_manifest_probe.c",
                      ROOT / "compiler" / "src" / "driver" / "common" / "package_manifest.c",
                      ROOT / "third_party" / "tomlc17" / "tomlc17.c"])
-            text = checked([manifest])
+            text = checked([manifest, ROOT / "stdlib"])
             if "PASS package manifest schema" not in text:
                 raise RuntimeError(f"Package manifest probe failed: {text}")
             print("PASS package manifest schema", flush=True)
@@ -106,6 +108,7 @@ def main():
             python(FIXTURES / "native_struct_integer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_pointer_tests.py", "--compiler", compiler, "--cc", cc)
             python(HARNESS / "generic_matrix.py", "--compiler", compiler)
+            python(HARNESS / "runtime_owner_operations.py", "--compiler", compiler)
             python(FIXTURES / "native_type_capability_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_typed_pointer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_resource_flow_tests.py", "--compiler", compiler)

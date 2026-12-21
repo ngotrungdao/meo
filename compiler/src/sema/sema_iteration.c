@@ -250,7 +250,7 @@ void resolve_iteration(Statement *s, unsigned *next_id) {
         }
         if (plan.count > shape.count) fail("key/value for-in requires a map");
         plan.collection = tag;
-        plan.map = tag < 0 ? map_type(tag) : NULL;
+        plan.map = map_or_set_tag(tag) ? map_type(tag) : NULL;
         for (unsigned i = 0; i < plan.count; ++i) {
             locate(i ? s->iteration_value : s->token);
             CollectionMember declared = iteration_declaration(s, i);

@@ -11,7 +11,7 @@ static void install_filesystem_function(Module *module, const char *path, int op
     int remove_directory = operation == BUILTIN_DIRECTORY_REMOVE;
     int rename_path = operation == BUILTIN_PATH_RENAME;
     int read_text_all = operation == BUILTIN_FILE_READ_TEXT_ALL || operation == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
-    int async_read = operation == BUILTIN_FILE_READ_TEXT_ASYNC || operation == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
+    int async_read = file_operation_suspends(operation);
     int read_text = operation == BUILTIN_FILE_READ_TEXT || read_text_all || async_read;
     int write_text = operation == BUILTIN_FILE_WRITE_TEXT;
     int save_text = operation == BUILTIN_FILE_SAVE_TEXT;

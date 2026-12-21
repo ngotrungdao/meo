@@ -18,15 +18,8 @@ struct NativeBorrow {
 };
 
 static Binding *resource_argument(EmitCContext *ctx, Expression *input) {
-    if (input->kind == VARIABLE) {
-        Binding *local = find_local(input->token.text);
-        if (!resource_borrowed(local)) return local;
-        /* Native argument lowering uses the checked target, never the weak slot. */
-        Binding *target = allocate(sizeof(*target));
-        *target = *local;
-        target->type = OBJECT;
-        return target;
-    }
+    if (input->kind == VARIABLE)
+        return find_local(input->token.text);
     if (input->kind != FIELD)
         return NULL;
     if (input->resource_argument) return input->resource_argument;
@@ -151,7 +144,7 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
                 parameter->type != NATIVE_RESOURCE_ARG)
                 continue;
             Binding *local = resource_argument(ctx, input);
-            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
+            if (!resource_accessible(local))
                 continue;
             fprintf(ctx->output, "        if (%s && (const void *)%s == %s->handle) %s = 1;\n",
                     borrow->temporary, borrow->temporary, resource_code(local), alias);
@@ -191,7 +184,7 @@ const char *emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *ar
         if ((!parameter->native_pointer || parameter->native_struct_array) && parameter->type != NATIVE_RESOURCE_ARG)
             continue;
         Binding *local = resource_argument(ctx, input);
-        if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
+        if (!resource_accessible(local))
             continue;
         fprintf(ctx->output,
                 "    if (%s && %s == %s->handle) %s = 1;\n",
@@ -339,7 +332,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
             continue;
         StructType *structure = struct_for_type(parameter->type);
         Binding *binding = resource_argument(ctx, bound[order].input);
-        if (binding && binding->type == OBJECT && binding->runtime_type == RT_NATIVE_RESOURCE) {
+        if (resource_accessible(binding)) {
             if (parameter->type == CHAR4)
                 fprintf(ctx->output, "    (void)vo_native_char4_result(*(uint32_t *)vo_native_resource_borrow(%s));\n",
                         resource_code(binding));
@@ -452,9 +445,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             Expression *owner = input->left;
             Binding *local = resource_argument(ctx, owner);
             if (local) emit_c_require_transferable_field(local);
-            if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
-            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
-                fail("transfer requires a strong NativeResource local");
+            require_resource_transfer(local, "transfer requires a strong NativeResource local");
             if (local->native_resource_pointee != parameter->type ||
                 local->native_resource_const != (parameter->native_pointer == 1))
                 fail("transfer requires identical native pointee type and constness");
@@ -467,7 +458,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         if (parameter->native_owned_out) {
             Binding *local = resource_argument(ctx, input);
             if (resource_borrowed(local)) fail("cannot replace a weak resource parameter");
-            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
+            if (!resource_owner(local))
                 fail("owned output requires a strong NativeResource local");
             if (function == local->native_resource_release)
                 fail("NativeResource release function cannot acquire its owned resource");
@@ -598,7 +589,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 continue;
             }
             Binding *local = resource_argument(ctx, input);
-            if (local && local->type == OBJECT && local->runtime_type == RT_NATIVE_RESOURCE) {
+            if (resource_accessible(local)) {
                 if (function == local->native_resource_release)
                     fail("NativeResource release function cannot borrow its owned resource");
                 if (local->native_resource_pointee != parameter->type)
@@ -715,7 +706,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             continue;
         } else if (parameter->type == NATIVE_RESOURCE_ARG) {
             Binding *resource = resource_argument(ctx, input);
-            if (!resource || resource->type != OBJECT || resource->runtime_type != RT_NATIVE_RESOURCE)
+            if (!resource_accessible(resource))
                 fail("nativeresource argument requires a strong NativeResource local");
             if (resource->native_resource_const)
                 fail("const NativeResource cannot be passed as mutable nativeresource");
@@ -1009,7 +1000,7 @@ void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, 
 const char *emit_c_child_symbol(Class *type, int tag) {
     int child = nested_list_child(tag);
     if (child)
-        return child < 0 ? "vo_value_map" : "vo_embedded_list";
+        return map_or_set_tag(child) ? "vo_value_map" : "vo_embedded_list";
     return emit_c_symbol("vo_class_", type->name);
 }
 
@@ -1018,9 +1009,9 @@ const char *emit_c_stage_child(EmitCContext *ctx, Class *type, int tag, const ch
         return emit_c_lowering_stage_object(ctx, type, owner);
     *owner = emit_c_format("vo_child_owner_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    VoOwner %s;\n", *owner);
-    if (tag < 0)
+    if (map_or_set_tag(tag))
         fprintf(ctx->output, "    vo_map_new_owner(&%s, &vo_map_type_%d);\n", *owner, -tag);
-    else if (tag >= LIST_WEAK)
+    else if (stored_list(tag))
         fprintf(ctx->output, "    vo_list_new_stored(&%s, %s);\n", *owner, emit_c_lowering_list_storage_arguments(tag));
     else
         fprintf(ctx->output, "    vo_list_new_owner(&%s, &%s_type);\n", *owner, emit_c_child_symbol(type, tag));

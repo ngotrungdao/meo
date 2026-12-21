@@ -25,7 +25,9 @@ Step	Milestone
 8.9	V1 compatibility and verification baseline
 
 Phase 8 progress
-Steps 8.1.1 through 8.1.7 are complete. Next is 8.1.8. See docs/design/type-classification.md
+8.1 and 8.2 are complete. Next is 8.3.1. Follow docs/design/core-packages.md
+for standard package names and layout. Keep ordinary std and console modules
+distinct from standard providers. See docs/design/type-classification.md
 for the audit and docs/design/core-library-boundary.md for extraction decisions.
 Use 2b9180b as the pre-extraction compiler baseline for 8.9.1. Preserve single
 ownership, deterministic cleanup, source compatibility and the public C ABI.
@@ -39,24 +41,24 @@ Step	Task	Status
 8.1.5	Unify type compatibility and generic argument validation	Complete
 8.1.6	Separate collection operations from runtime-backed receiver resolution	Complete
 8.1.7	Unify indexing, iteration and method capability checks	Complete
-8.1.8	Integrate ownership, borrowing, transfer and escape restrictions	Open
-8.1.9	Integrate suspension, atomic and cleanup restrictions	Open
-8.1.10	Simplify constructor, method and destruction C generation	Open
-8.1.11	Remove obsolete runtime LIST_* tags and numeric range checks	Open
-8.1.12	Verify compatibility, diagnostics, allocation failures and cleanup	Open
+8.1.8	Integrate ownership, borrowing, transfer and escape restrictions	Complete
+8.1.9	Integrate suspension, atomic and cleanup restrictions	Complete
+8.1.10	Simplify constructor, method and destruction C generation	Complete
+8.1.11	Remove obsolete runtime LIST_* tags and numeric range checks	Complete
+8.1.12	Verify compatibility, diagnostics, allocation failures and cleanup	Complete
 
 8.2 — Establish standard library package infrastructure
 Step	Task	Status
-8.2.1	Define standard library package structure and naming	Open
-8.2.2	Establish a standard library distribution directory	Open
-8.2.3	Integrate standard library discovery into package resolution	Open
-8.2.4	Support standard library imports in standalone source compilation	Open
-8.2.5	Preserve module identity, visibility and access restrictions	Open
-8.2.6	Establish platform-specific native adapter support	Open
-8.2.7	Define standard library and compiler version compatibility	Open
-8.2.8	Map existing builtin.* imports to compatible declarations	Open
-8.2.9	Support standard library dependencies in application and library builds	Open
-8.2.10	Verify package isolation, dependency resolution and compiler cleanup	Open
+8.2.1	Define standard library package structure and naming	Complete
+8.2.2	Establish a standard library distribution directory	Complete
+8.2.3	Integrate standard library discovery into package resolution	Complete
+8.2.4	Support standard library imports in standalone source compilation	Complete
+8.2.5	Preserve module identity, visibility and access restrictions	Complete
+8.2.6	Establish platform-specific native adapter support	Complete
+8.2.7	Define standard library and compiler version compatibility	Complete
+8.2.8	Map existing builtin.* imports to compatible declarations	Complete
+8.2.9	Support standard library dependencies in application and library builds	Complete
+8.2.10	Verify package isolation, dependency resolution and compiler cleanup	Complete
 
 8.3 — Extract console and basic process functions
 Step	Task	Status

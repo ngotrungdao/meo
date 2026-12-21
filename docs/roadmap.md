@@ -1654,7 +1654,7 @@ ownership rules and compatibility checks to each Phase 8 milestone.
 ### Phase 8 — Compiler and standard library separation
 
 The [type classification audit and shared query](design/type-classification.md)
-cover 8.1.1 through 8.1.7. Next is 8.1.8. The [library boundary](design/core-library-boundary.md)
+cover 8.1.1 through 8.1.12. Next is 8.3.1. The [library boundary](design/core-library-boundary.md)
 defines which guarantees stay in the language and runtime.
 
 Use compiler revision `2b9180b` as the 8.9.1 pre-extraction baseline. Compare each
@@ -1683,24 +1683,54 @@ Phase 7's outstanding WSL and macOS checks remain tracked under 7.9.10.9.
 - [x] 8.1.5 Unify type compatibility and generic argument validation
 - [x] 8.1.6 Separate collection operations from runtime-backed receiver resolution
 - [x] 8.1.7 Unify indexing, iteration and method capability checks
-- [ ] 8.1.8 Integrate ownership, borrowing, transfer and escape restrictions
-- [ ] 8.1.9 Integrate suspension, atomic and cleanup restrictions
-- [ ] 8.1.10 Simplify constructor, method and destruction C generation
-- [ ] 8.1.11 Remove obsolete runtime `LIST_*` tags and numeric range checks
-- [ ] 8.1.12 Verify compatibility, diagnostics, allocation failures and cleanup
+- [x] 8.1.8 Integrate ownership, borrowing, transfer and escape restrictions
+- [x] 8.1.9 Integrate suspension, atomic and cleanup restrictions
+- [x] 8.1.10 Simplify constructor, method and destruction C generation
+- [x] 8.1.11 Remove obsolete runtime `LIST_*` tags and numeric range checks
+- [x] 8.1.12 Verify compatibility, diagnostics, allocation failures and cleanup
 
 #### 8.2 — Establish standard library package infrastructure
 
-- [ ] 8.2.1 Define standard library package structure and naming
-- [ ] 8.2.2 Establish a standard library distribution directory
-- [ ] 8.2.3 Integrate standard library discovery into package resolution
-- [ ] 8.2.4 Support standard library imports in standalone source compilation
-- [ ] 8.2.5 Preserve module identity, visibility and access restrictions
-- [ ] 8.2.6 Establish platform-specific native adapter support
-- [ ] 8.2.7 Define standard library and compiler version compatibility
-- [ ] 8.2.8 Map existing `builtin.*` imports to compatible declarations
-- [ ] 8.2.9 Support standard library dependencies in application and library builds
-- [ ] 8.2.10 Verify package isolation, dependency resolution and compiler cleanup
+The [8.2.1 package contract](design/core-packages.md#821-naming-contract)
+uses one library package and one matching public entry module for each of
+the five existing providers. The build ships the
+[distribution directory](design/core-packages.md#distribution-directory-in-822)
+beside the compiler. [Package discovery](design/core-packages.md#package-discovery-in-823)
+supports `std.*` in package builds. Standalone sources still use `builtin.*`.
+
+- [x] 8.2.1 Define standard library package structure and naming
+- [x] 8.2.2 Establish a standard library distribution directory
+- [x] 8.2.3 Integrate standard library discovery into package resolution
+- [x] 8.2.4 Support standard library imports in standalone source compilation
+  - Windows executable and C emission tests cover mixed local and standard
+    imports, private provider dependencies and preservation of previous C
+    output on discovery failure. See [standalone imports](design/core-packages.md#standalone-imports).
+- [x] 8.2.5 Preserve module identity, visibility and access restrictions
+  - [Windows tests](../tests/fixtures/standard_package_tests.py) cover both
+    dependency import orders, shared exceptions, file-local aliases, private
+    declarations, duplicate bindings, self-imports and provider cycles.
+- [x] 8.2.6 Establish platform-specific native adapter support
+  - [Standard adapters](design/core-packages.md#native-adapters-in-826) use
+    the existing native manifest table. Windows tests exercise target path
+    selection, mixed explicit inputs, C emission, executables, library
+    builds, allocation failures and preservation of prior outputs.
+- [x] 8.2.7 Define standard library and compiler version compatibility
+  - [Revision 1](design/core-packages.md#compiler-compatibility-in-827) requires
+    an exact match for each installed library in the resolved dependency graph.
+    Release versions, lockfiles and the exported C ABI remain independent.
+- [x] 8.2.8 Map existing `builtin.*` imports to compatible declarations
+  - Both [import spellings](design/core-packages.md#legacy-imports-in-828)
+    resolve the same installed declarations and native inputs in CLI builds.
+    The public compiler C API retains its existing built-in behavior.
+- [x] 8.2.9 Support standard library dependencies in application and library builds
+  - [Shared providers](design/core-packages.md#application-and-library-dependencies-in-829)
+    follow reachable imports across local libraries. Windows tests cover locked
+    builds, native adapter sharing, an external C consumer and prior outputs.
+- [x] 8.2.10 Verify package isolation, dependency resolution and compiler cleanup
+  - [Windows verification](design/core-packages.md#package-isolation-and-cleanup-verification-in-8210)
+    covered isolated provider lookup, dependency cycles, compiler reuse after
+    errors, allocation failures and stable handle counts. All 502 generated
+    C comparisons and 707 rejection cases passed.
 
 #### 8.3 — Extract console and basic process functions
 

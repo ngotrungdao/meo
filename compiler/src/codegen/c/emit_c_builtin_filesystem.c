@@ -16,10 +16,10 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
     int rename_path = function->builtin_file == BUILTIN_PATH_RENAME;
     int async_all = function->builtin_file == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
     int read_text_all = function->builtin_file == BUILTIN_FILE_READ_TEXT_ALL || async_all;
-    int async_read = function->builtin_file == BUILTIN_FILE_READ_TEXT_ASYNC || async_all;
+    int async_read = file_operation_suspends(function->builtin_file);
     int read_text = function->builtin_file == BUILTIN_FILE_READ_TEXT || read_text_all || async_read;
     if (async_read) {
-        emit_c_note_suspension(ctx, "readTextAsync");
+        emit_c_note_suspension(ctx, function->name.text);
         ctx->async_files = 1;
     }
     int write_text = function->builtin_file == BUILTIN_FILE_WRITE_TEXT;

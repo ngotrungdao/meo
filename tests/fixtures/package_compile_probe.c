@@ -62,39 +62,20 @@ int package_load_module(void *context, const void *owner, const char *name,
     return 0;
 }
 
-int vo4_generate_scoped_native_project_with_options(const Vo4Source *sources, size_t count,
-        FILE *output, int require_main, const void *entry_package, Vo4ResolvePackage resolve_package,
-        Vo4LoadScopedModule load_module, void *context, FILE *declarations, FILE *symbols,
-        Vo4ValidateNative validate, void *validation_context, unsigned disabled_features) {
-    record('G');
-    if (lifecycle && (sources != &entry || count != 1 || require_main != 1 ||
-                      entry_package != expected_package || context != expected_graph ||
-                      validation_context != &native_context || disabled_features != VO4_DISABLE_WEAK_SETS))
+int compiler_generate_source_build(const Vo4SourceBuild *source, Vo4ResolvePackage resolve,
+                                   Vo4LoadScopedModule load, void *context) {
+    Vo4SourceBuild out = *source;
+    if (source->sources != &entry || source->count != 1 || source->emit_only ||
+        source->entry_package != expected_package || context != expected_graph ||
+        resolve != package_resolve_module || load != package_load_module ||
+        source->disabled_features != VO4_DISABLE_WEAK_SETS)
         arguments_ok = 0;
-    (void)sources;
-    (void)count;
-    (void)output;
-    (void)require_main;
-    (void)entry_package;
-    (void)resolve_package;
-    (void)load_module;
-    (void)context;
-    (void)declarations;
-    (void)symbols;
-    (void)validate;
-    (void)validation_context;
-    (void)disabled_features;
+    if (!out.prepare(&out, out.prepare_context))
+        return 0;
+    record('G');
+    if (out.native_context != &native_context || !out.generated || !out.declarations || !out.symbols)
+        arguments_ok = 0;
     return generate_ok;
-}
-
-int vo4_generate_scoped_native_library_with_options(const Vo4Source *sources, size_t count,
-        FILE *output, const void *entry_package, Vo4ResolvePackage resolve_package,
-        Vo4LoadScopedModule load_module, void *context, FILE *declarations, FILE *symbols,
-        FILE *header, Vo4ValidateNative validate, void *validation_context, unsigned disabled_features) {
-    (void)sources; (void)count; (void)output; (void)entry_package; (void)resolve_package;
-    (void)load_module; (void)context; (void)declarations; (void)symbols; (void)header;
-    (void)validate; (void)validation_context; (void)disabled_features;
-    return 0;
 }
 
 static int prepare(PackageBuild *build) {
@@ -144,7 +125,10 @@ static int check_lifecycle(int failure, const char *expected) {
     fail_close = failure == 6 ? 1 : failure == 7 ? 2 : 0;
     memset(events, 0, sizeof(events));
     int result = package_run_build(&build);
-    int ok = result == (failure == 0) && arguments_ok && !strcmp(events, expected);
+    int expected_closes = failure == 6 ? 1 : failure == 0 || failure == 5 || failure == 7 ? 2 : 0;
+    int ok = close_count == expected_closes && (!build.generated == ((failure > 0 && failure <= 3) || expected_closes > 0)) &&
+             (!build.declarations == ((failure > 0 && failure <= 3) || failure == 8 || expected_closes == 2)) &&
+             result == (failure == 0) && arguments_ok && !strcmp(events, expected);
     if (build.generated && fclose(build.generated)) ok = 0;
     if (build.declarations && fclose(build.declarations)) ok = 0;
     if (build.symbols && fclose(build.symbols)) ok = 0;
@@ -157,48 +141,8 @@ static int check_lifecycle(int failure, const char *expected) {
     return ok;
 }
 
-static int check_case(int generates, int fail_at, int expected_result,
-                      int generated_open, int declarations_open, int expected_closes) {
-    FILE *generated = fopen("package-generated.tmp", "w+b");
-    FILE *declarations = fopen("package-declarations.tmp", "w+b");
-    FILE *symbols = fopen("package-symbols.tmp", "w+b");
-    int generated_created = generated != NULL;
-    int declarations_created = declarations != NULL;
-    int symbols_created = symbols != NULL;
-    int ok = 0;
-    if (!generated || !declarations || !symbols)
-        goto cleanup;
-    Graph graph = {0};
-    Package package = {0};
-    generate_ok = generates;
-    fail_close = fail_at;
-    close_count = 0;
-    int result = package_generate_build(&graph, &package, NULL, 0, &generated, &declarations,
-                                        symbols, NULL, NULL, 0);
-    ok = result == expected_result && (generated != NULL) == generated_open &&
-         (declarations != NULL) == declarations_open && close_count == expected_closes;
-cleanup:
-    if (generated && fclose(generated))
-        ok = 0;
-    if (declarations && fclose(declarations))
-        ok = 0;
-    if (symbols && fclose(symbols))
-        ok = 0;
-    if (generated_created && remove("package-generated.tmp"))
-        ok = 0;
-    if (declarations_created && remove("package-declarations.tmp"))
-        ok = 0;
-    if (symbols_created && remove("package-symbols.tmp"))
-        ok = 0;
-    return ok;
-}
-
 int main(void) {
-    if (!check_case(0, 0, 0, 1, 1, 0) ||
-        !check_case(1, 1, 0, 0, 1, 1) ||
-        !check_case(1, 2, 0, 0, 0, 2) ||
-        !check_case(1, 0, 1, 0, 0, 2) ||
-        !check_lifecycle(0, "ENPGF") ||
+    if (!check_lifecycle(0, "ENPGF") ||
         !check_lifecycle(1, "E") || !check_lifecycle(2, "EN") ||
         !check_lifecycle(3, "ENP") || !check_lifecycle(4, "ENPG") ||
         !check_lifecycle(5, "ENPGF") || !check_lifecycle(6, "ENPG") ||

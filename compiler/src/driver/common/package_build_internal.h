@@ -2,14 +2,11 @@
 #define VO4_PACKAGE_BUILD_INTERNAL_H
 
 #include "compiler.h"
+#include "../../standard_packages.h"
 #include "package_build.h"
 #include "package_manifest.h"
 
-#ifdef _WIN32
-typedef wchar_t PackagePath;
-#else
-typedef char PackagePath;
-#endif
+#include "source_build.h"
 
 typedef struct Package Package;
 typedef struct ModuleDir ModuleDir;
@@ -27,18 +24,31 @@ struct Package {
     ModuleDir *modules;
     Package **deps;
     size_t dep_count;
+    /* Borrowed from Graph. These imports never enter ordinary lookup or locks. */
+    Package *imports[STD_PACKAGE_COUNT];
+    size_t import_count;
     size_t lock_id;
     size_t native_index;
-    int loading;
+    int loading, standard, standard_entry;
     Package *next;
 };
 typedef struct {
     Package *packages;
+    const char *target;
+    Package *providers[STD_PACKAGE_COUNT];
 } Graph;
 typedef struct {
     const PackagePath **headers, **libraries;
     size_t header_count, library_count;
 } NativePaths;
+
+/* Keep declared dependency order, then first-use order for standard imports. */
+static inline Package *package_native_dependency(Package *p, size_t index) {
+    if (index < p->dep_count)
+        return p->deps[index];
+    index -= p->dep_count;
+    return index < p->import_count ? p->imports[index] : NULL;
+}
 
 typedef struct PackageBuild PackageBuild;
 struct PackageBuild {
@@ -69,14 +79,10 @@ char *package_read_file(const PackagePath *path, int *length);
 int package_relative_path(const PackagePath *path);
 
 int package_discover_modules(Package *package);
-Package *package_load(Graph *graph, const PackagePath *path);
+PackagePath *package_stdlib_path(void);
 int package_check_collisions(Graph *graph);
 Package *package_prepare_build(Graph *graph, const PackagePath *root, int update,
                                int targeted_update, int locked);
-int package_generate_build(Graph *graph, Package *package, const Vo4Source *entry, size_t entry_count,
-                           FILE **generated, FILE **declarations, FILE *symbols,
-                           Vo4ValidateNative validate_native, void *native_context,
-                           unsigned disabled_features);
 int package_run_build(PackageBuild *build);
 void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);

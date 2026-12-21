@@ -257,11 +257,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     }
     if (function->native_result_release.text) {
         Function *release = emit_c_resource_contract(ctx, function->result_release);
-        const char *callback = emit_c_resource_callback(release);
-        int status = release->parameters->native_release_nonzero;
-        fprintf(ctx->output, "    VoOwner vo_pending_resource_owner;\n"
-                "    (void)vo_native_resource_new_status(&vo_pending_resource_owner, %s, %s);\n",
-                status ? "NULL" : callback, status ? callback : "NULL");
+        emit_c_resource_owner(ctx, release, "vo_pending_resource_owner", NULL);
     }
     if (function->closure_invoke) {
         const char *environment = "vo_closure_environment";

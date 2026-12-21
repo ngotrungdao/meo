@@ -124,73 +124,80 @@ static Type method_hint(Expression *e, Function *method, int exact) {
     return method ? storage_type(method->type, exact) : INVALID;
 }
 
+static BuiltinMethod runtime_result(Type result) {
+    return (BuiltinMethod){RUNTIME_METHOD, result};
+}
+
 /* Resolve names before inference. Argument staging and lifetime checks
    remain specific to the operation. */
-static Type runtime_method_result(Expression *e, Binding *receiver) {
+static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) {
     const char *name = e->token.text;
     switch (receiver->runtime_type) {
     case RT_NATIVE_BUFFER:
-        if (equal(name, "resize")) return VOID;
-        if (equal(name, "count") || equal(name, "writeUtf8") || equal(name, "runAsync")) return INTEGER;
+        if (equal(name, "runAsync")) return (BuiltinMethod){RUNTIME_WAIT, INTEGER};
+        if (equal(name, "resize")) return runtime_result(VOID);
+        if (equal(name, "count") || equal(name, "writeUtf8")) return runtime_result(INTEGER);
         locate(e->token);
         fail("NativeBuffer supports only count(), resize(), writeUtf8(), runAsync() and indexed byte access");
-        return INVALID;
+        return runtime_result(INVALID);
     case RT_NATIVE_VIEW:
-        if (equal(name, "count")) return INTEGER;
+        if (equal(name, "count")) return runtime_result(INTEGER);
         locate(e->token);
         fail("NativeView supports only count() and indexed byte access");
-        return INVALID;
+        return runtime_result(INVALID);
     case RT_UTF8_DECODER:
-        if (equal(name, "decode")) return TEXT;
-        if (equal(name, "finish")) return VOID;
+        if (equal(name, "decode")) return runtime_result(TEXT);
+        if (equal(name, "finish")) return runtime_result(VOID);
         break;
     case RT_NATIVE_RESOURCE:
-        if (equal(name, "isOpen")) return e->weak_access ? NULL_BOOL : BOOL;
-        if (equal(name, "copyUtf8Z")) return e->weak_access ? NULL_TEXT : TEXT;
+        if (equal(name, "isOpen")) return runtime_result(e->weak_access ? NULL_BOOL : BOOL);
+        if (equal(name, "copyUtf8Z")) return runtime_result(e->weak_access ? NULL_TEXT : TEXT);
         if (equal(name, "close")) {
             Function *release = receiver->native_resource_release;
-            return release && release->parameters && release->parameters->native_release_nonzero ?
-                   NULL_INTEGER : VOID;
+            return runtime_result(release && release->parameters && release->parameters->native_release_nonzero ?
+                   NULL_INTEGER : VOID);
         }
         break;
     case RT_NATIVE_CALLBACK:
-        if (equal(name, "close")) return VOID;
-        if (equal(name, "dispatchAsync") || equal(name, "isOpen")) return BOOL;
+        if (equal(name, "close")) return runtime_result(VOID);
+        if (equal(name, "dispatchAsync")) return (BuiltinMethod){RUNTIME_WAIT, BOOL};
+        if (equal(name, "isOpen")) return runtime_result(BOOL);
         break;
     case RT_TCP_LISTENER:
-        if (equal(name, "localPort")) return INTEGER;
-        if (equal(name, "acceptAsync")) return INVALID; /* TcpStream initializer only. */
-        if (equal(name, "close")) return VOID;
+        if (equal(name, "localPort")) return runtime_result(INTEGER);
+        if (equal(name, "acceptAsync")) return (BuiltinMethod){RUNTIME_WAIT, INVALID}; /* TcpStream initializer only. */
+        if (equal(name, "close")) return runtime_result(VOID);
         break;
     case RT_TCP_STREAM:
-        if (equal(name, "readAsync") || equal(name, "writeAsync")) return INTEGER;
-        if (equal(name, "close")) return VOID;
+        if (equal(name, "readAsync") || equal(name, "writeAsync"))
+            return (BuiltinMethod){RUNTIME_WAIT, INTEGER};
+        if (equal(name, "close")) return runtime_result(VOID);
         break;
     case RT_CHILD_PROCESS:
-        if (equal(name, "closeStdin")) return BOOL;
-        if (equal(name, "exitCode")) return NULL_INTEGER;
+        if (equal(name, "closeStdin")) return runtime_result(BOOL);
+        if (equal(name, "exitCode")) return runtime_result(NULL_INTEGER);
         if (equal(name, "wait")) {
             Token ready = receiver->class_name;
             ready.text = "StreamReady";
             StructType *type = find_struct(ready);
-            return type && type->flags_type ? type->type : INVALID;
+            return runtime_result(type && type->flags_type ? type->type : INVALID);
         }
         if (equal(name, "readStdout") || equal(name, "readStderr") || equal(name, "writeStdin"))
-            return INTEGER;
+            return runtime_result(INTEGER);
         break;
     default:
         fail("expected a runtime receiver");
     }
     locate(e->token);
     fail("unknown %s method '%s'", runtime_traits(receiver->runtime_type).name, name);
-    return INVALID;
+    return runtime_result(INVALID);
 }
 
 /* A method's availability and result are independent of how C stages
    its arguments. Keep storage-dependent restrictions here as well. */
 BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, ReferenceTraits traits) {
     if (traits.kind == REF_RUNTIME)
-        return (BuiltinMethod){RUNTIME_METHOD, runtime_method_result(e, receiver)};
+        return runtime_method_signature(e, receiver);
     enum { LIST = 1, MAP = 2, SET = 4, ALL = LIST | MAP | SET };
     static const struct {
         const char *name;

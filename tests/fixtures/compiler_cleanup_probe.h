@@ -1,3 +1,5 @@
+#include <errno.h>
+
 /* Exercise native semantic analysis without invoking an external C compiler. */
 static int probe_native(void *context, FILE *generated, FILE *declarations, FILE *symbols) {
     (void)context;
@@ -6,20 +8,26 @@ static int probe_native(void *context, FILE *generated, FILE *declarations, FILE
 
 static int run_generation(const char *path, int expected, unsigned failure) {
     char source[4096];
+    attempts = 0;
     FILE *input = fopen(path, "rb");
-    if (!input)
+    if (!input) {
+        printf("cannot open %s: %s\n", path, strerror(errno));
         return 0;
+    }
     size_t size = fread(source, 1, sizeof(source), input);
     int readable = size < sizeof(source) && !ferror(input);
     fclose(input);
-    if (!readable)
+    if (!readable) {
+        printf("cannot read fixture or source too large: %s\n", path);
         return 0;
+    }
     source[size] = '\0';
 
     FILE *output = fopen("compiler-output.c", "w+b");
-    if (!output)
+    if (!output) {
+        printf("cannot open compiler-output.c: %s\n", strerror(errno));
         return 0;
-    attempts = 0;
+    }
     fail_at = failure;
     int result;
     if (strstr(path, "flow_resource_cleanup.vo4")) {
@@ -33,6 +41,10 @@ static int run_generation(const char *path, int expected, unsigned failure) {
         result = vo4_generate(path, source, output, 1);
     }
     int closed = fclose(output);
+    if (closed)
+        printf("cannot close compiler-output.c: %s\n", strerror(errno));
+    if (result != expected || live_count)
+        printf("generation result %d, expected %d, live allocations %zu\n", result, expected, live_count);
     return !closed && result == expected && !live_count;
 }
 
@@ -47,7 +59,7 @@ static int probe_compiler(int argc, char **argv) {
             return 92;
     for (unsigned failure = 1; failure <= allocation_count; ++failure) {
         if (!run_generation(argv[1], 0, failure) || attempts != failure) {
-            printf("arena cleanup failed at allocation %u\n", failure);
+            printf("compiler probe failed at allocation %u after %u attempts\n", failure, attempts);
             return 93;
         }
     }

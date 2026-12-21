@@ -32,8 +32,9 @@ struct Module {
     const char *name;
     Token first_use;
     const void *package;
+    const void *standard_source;
     unsigned scope_id;
-    int loaded, resolved;
+    int loaded, resolved, installed;
     Module *next;
 };
 struct SourceUnit {
@@ -187,12 +188,19 @@ typedef enum {
     RT_NATIVE_VIEW, RT_TCP_LISTENER, RT_TCP_STREAM, RT_NATIVE_CALLBACK
 } RuntimeType;
 static inline int tcp_type(RuntimeType type) { return type == RT_TCP_LISTENER || type == RT_TCP_STREAM; }
-static inline int weak_list(int tag) { return tag >= LIST_WEAK && tag < LIST_VALUE_BASE; }
-static inline int nested_list(int tag) { return tag > LIST_EMBED && tag < LIST_VALUE_BASE && tag != LIST_WEAK; }
-int intern_nested_list(int child);
+/* Only the collection encoding uses numeric ranges. RuntimeType is a
+   separate identity and never participates in storage selection. */
+static inline int map_or_set_tag(int tag) { return tag < LIST_NONE; }
+static inline int list_tag(int tag) { return tag > LIST_NONE; }
+static inline int value_list(int tag) { return tag >= LIST_VALUE_BASE; }
+/* Weak references and values use stored slots rather than embedded children. */
+static inline int stored_list(int tag) { return tag >= LIST_WEAK; }
+static inline int weak_list(int tag) { return stored_list(tag) && !value_list(tag); }
+static inline int nested_list(int tag) { return tag > LIST_EMBED && !value_list(tag) && tag != LIST_WEAK; }
+int reference_list_type(Type member, int child);
 int nested_list_child(int tag);
 void reset_nested_lists(void);
-/* Collection tags must stay positive even when nullable types have negative IDs. */
+/* Value list tags must stay positive even when nullable types have negative IDs. */
 static inline int value_list_type(Type type) {
     return LIST_VALUE_BASE + (type < 0 ? -type * 2 + 1 : type * 2);
 }
@@ -351,7 +359,19 @@ typedef struct Binding {
 } Binding;
 
 static inline int resource_borrowed(const Binding *b) {
-    return b && (b->resource_mode == RESOURCE_READ || b->resource_mode == RESOURCE_MUT);
+    return b && b->runtime_type == RT_NATIVE_RESOURCE &&
+           (b->resource_mode == RESOURCE_READ || b->resource_mode == RESOURCE_MUT);
+}
+
+/* Borrowing preserves the original binding, even when native calls use
+   the checked target pointer. Only the owner may replace or move it. */
+static inline int resource_owner(const Binding *b) {
+    return b && b->runtime_type == RT_NATIVE_RESOURCE && b->type == OBJECT &&
+           b->resource_mode == RESOURCE_LOCAL;
+}
+
+static inline int resource_accessible(const Binding *b) {
+    return resource_owner(b) || resource_borrowed(b);
 }
 struct StructType {
     struct Specialization *generic_instance;
@@ -556,6 +576,11 @@ enum { BUILTIN_FILE_NONE, BUILTIN_FILE_READ, BUILTIN_FILE_WRITE,
        BUILTIN_FILE_READ_TEXT, BUILTIN_FILE_READ_TEXT_ALL, BUILTIN_FILE_READ_TEXT_ASYNC,
        BUILTIN_FILE_READ_TEXT_ASYNC_ALL, BUILTIN_FILE_WRITE_TEXT,
        BUILTIN_FILE_SAVE_TEXT };
+
+static inline int file_operation_suspends(int op) {
+    return op == BUILTIN_FILE_READ_TEXT_ASYNC || op == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
+}
+
 enum { BUILTIN_CONSOLE_NONE, BUILTIN_CONSOLE_READ_LINE, BUILTIN_CONSOLE_WRITE, BUILTIN_CONSOLE_WRITE_ERROR };
 enum { BUILTIN_PROCESS_NONE, BUILTIN_PROCESS_ARGUMENT_COUNT, BUILTIN_PROCESS_ARGUMENT_AT, BUILTIN_PROCESS_SET_EXIT_CODE };
 typedef struct GenericSignature {
@@ -597,6 +622,7 @@ int equal(const char *a, const char *b);
 Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
+Module *module_standard(Token name, int legacy);
 int is_builtin_net_module(Module *module);
 RuntimeType runtime_type_named(const char *name, Module *module);
 ReferenceTraits runtime_traits(RuntimeType type);
@@ -725,7 +751,7 @@ typedef enum {
     COLLECTION_RESERVE, COLLECTION_ADD, COLLECTION_INSERT, COLLECTION_REPLACE, COLLECTION_REMOVE_AT,
     COLLECTION_REMOVE, COLLECTION_CONTAINS, COLLECTION_INDEX_OF, COLLECTION_LAST_INDEX_OF,
     COLLECTION_REMOVE_ALL, COLLECTION_PRUNE, COLLECTION_JOIN, COLLECTION_UNION,
-    COLLECTION_INTERSECTION, COLLECTION_DIFFERENCE, RUNTIME_METHOD
+    COLLECTION_INTERSECTION, COLLECTION_DIFFERENCE, RUNTIME_METHOD, RUNTIME_WAIT
 } BuiltinOperation;
 typedef struct {
     BuiltinOperation operation;
@@ -743,6 +769,7 @@ typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContr
 Function *resolve_resource_release(Token name, ResourceContractKind kind, Function *factory);
 void validate_external_call(Expression *call);
 Function *resolve_resource_factory(Statement *s, Function **opener_out);
+void require_resource_transfer(const Binding *source, const char *diagnostic);
 void bind_resource_contract(Binding *binding, Function *release);
 void bind_parameter(Binding *parameter);
 void resolve_parameter(Function *function, Binding *parameter);

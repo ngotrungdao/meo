@@ -169,6 +169,13 @@ void validate_return_ownership(Expression *value) {
     }
 }
 
+void require_resource_transfer(const Binding *source, const char *diagnostic) {
+    if (resource_borrowed(source))
+        fail("cannot transfer a weak resource parameter");
+    if (!resource_owner(source))
+        fail("%s", diagnostic);
+}
+
 Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
     Binding *parameter = bound[order].parameter;
     Expression *input = bound[order].input;
@@ -177,8 +184,7 @@ Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
     if (input->kind == TRANSFER)
         fail("weak resource parameter cannot accept transfer");
     Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-    if (!local || local->runtime_type != RT_NATIVE_RESOURCE ||
-        (local->type != OBJECT && !resource_borrowed(local)))
+    if (!resource_accessible(local))
         fail("resource parameter requires a NativeResource local or weak parameter");
     if (parameter->resource_mode == RESOURCE_MUT && local->native_resource_const)
         fail("cannot mutably borrow a read-only resource");
@@ -385,7 +391,7 @@ static int validate_array_element(Type element, int allow_managed) {
 }
 
 static int validate_export_collection(int tag, int mutable) {
-    if (tag < 0) {
+    if (map_or_set_tag(tag)) {
         MapType *map = map_type(tag);
         if (map->key == WEAK || map->key == EMBEDDED)
             fail("C array map keys and set elements must be hashable values");
@@ -398,7 +404,7 @@ static int validate_export_collection(int tag, int mutable) {
         return key > value ? key : value;
     } else if (nested_list(tag) && !weak_list(tag)) {
         return validate_export_collection(nested_list_child(tag), mutable);
-    } else if (tag >= LIST_VALUE_BASE) {
+    } else if (value_list(tag)) {
         return validate_array_element(list_element_type(tag), !mutable);
     } else {
         fail("C array annotations require a List<T> parameter with a value element type or an embedded collection of supported values");

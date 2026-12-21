@@ -169,7 +169,7 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
                    binding during lowering. Check known owners here too. */
                 Expression *input = bound[i].input;
                 Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-                if (!local || local->runtime_type != RT_NATIVE_RESOURCE || local->native_resource_release)
+                if (!resource_accessible(local) || local->native_resource_release)
                     resource_argument_binding(bound, i);
             } else {
                 discover(bound[i].input, p->type, p->class_type);
@@ -242,9 +242,9 @@ static int builtin_arguments(Expression *e) {
         return 0;
     const char *name = e->token.text;
     for (Expression *a = e->arguments; a; a = a->next) {
-        if (tag > 0 && equal(name, "join"))
+        if (list_tag(tag) && equal(name, "join"))
             discover(a, TEXT, NULL);
-        else if (tag > 0 && a == e->arguments && (equal(name, "insertAt") || equal(name, "replaceAt") ||
+        else if (list_tag(tag) && a == e->arguments && (equal(name, "insertAt") || equal(name, "replaceAt") ||
                  equal(name, "removeAt") || equal(name, "reserve")))
             discover(a, INTEGER, NULL);
         else {
@@ -426,10 +426,8 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     release = resolve_resource_factory(s, &opener);
                 } else if (factory->left->kind == VARIABLE) {
                     Binding *source = find_local(factory->left->token.text);
-                    if (resource_borrowed(source))
-                        fail("cannot transfer a weak resource parameter");
-                    if (source)
-                        release = source->native_resource_release;
+                    require_resource_transfer(source, "NativeResource move requires transfer of a strong NativeResource local");
+                    release = source->native_resource_release;
                 }
             }
             if (s->kind == OWN && (release || (owner && owner->constructor)))

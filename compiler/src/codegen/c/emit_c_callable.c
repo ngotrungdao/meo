@@ -32,8 +32,7 @@ static const char *callable_wrapper_name(StructType *callable, Function *functio
 }
 
 const char *emit_c_register_callable_wrapper(CallableWrapper **wrappers, StructType *callable, Function *function) {
-    if (function->builtin_file == BUILTIN_FILE_READ_TEXT_ASYNC ||
-        function->builtin_file == BUILTIN_FILE_READ_TEXT_ASYNC_ALL)
+    if (file_operation_suspends(function->builtin_file))
         fail("readTextAsync must be called directly");
     if (function->builtin_file && (vo4_disabled_features & VO4_DISABLE_FILESYSTEM_CALLABLES)) {
         locate(function->name);

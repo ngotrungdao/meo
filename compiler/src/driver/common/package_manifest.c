@@ -3,19 +3,19 @@
 #include <stdio.h>
 #include <string.h>
 
-static int known_key(const char *key, int length, const char *const *allowed, int count) {
-    for (int i = 0; i < count; i++)
+static int known_key(const char *key, int length, const char *const *allowed) {
+    for (int i = 0; allowed[i]; i++)
         if (strlen(allowed[i]) == (size_t)length && memcmp(key, allowed[i], (size_t)length) == 0)
             return 1;
     return 0;
 }
 
 static int check_keys(toml_datum_t table, const char *path, const char *section,
-                      const char *const *allowed, int count) {
+                      const char *const *allowed) {
     for (int i = 0; i < table.u.tab.size; i++) {
         const char *key = table.u.tab.key[i];
         int length = table.u.tab.len[i];
-        if (!known_key(key, length, allowed, count)) {
+        if (!known_key(key, length, allowed)) {
             fprintf(stderr, "%s: unknown field in %s: %.*s\n", path, section, length, key);
             return 0;
         }
@@ -112,9 +112,9 @@ static int valid_git_revision(const char *rev) {
 
 int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
                          const char *path, const char *name) {
-    static const char *const keys[] = {"path", "git", "tag", "rev", "subdir"};
+    static const char *const keys[] = {"path", "git", "tag", "rev", "subdir", NULL};
     memset(result, 0, sizeof(*result));
-    if (!check_keys(table, path, name, keys, 5) ||
+    if (!check_keys(table, path, name, keys) ||
         !string_field(table, "path", path, name, 0, 1, &result->path) ||
         !string_field(table, "git", path, name, 0, 1, &result->git) ||
         !string_field(table, "tag", path, name, 0, 1, &result->tag) ||
@@ -147,9 +147,9 @@ int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
 }
 
 int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text, int length) {
-    static const char *const root_keys[] = {"package", "dependencies", "native"};
-    static const char *const package_keys[] = {"name", "kind", "version", "entry"};
-    static const char *const native_keys[] = {"headers", "libraries"};
+    static const char *const root_keys[] = {"package", "dependencies", "native", NULL};
+    static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", NULL};
+    static const char *const native_keys[] = {"headers", "libraries", NULL};
     memset(manifest, 0, sizeof(*manifest));
     manifest->document = toml_parse(text, length);
     if (!manifest->document.ok) {
@@ -157,14 +157,14 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
         return 0;
     }
     toml_datum_t root = manifest->document.toptab;
-    if (!check_keys(root, path, "manifest", root_keys, 3))
+    if (!check_keys(root, path, "manifest", root_keys))
         goto invalid;
     toml_datum_t package = toml_get(root, "package");
     if (package.type != TOML_TABLE) {
         fprintf(stderr, "%s: package must be a table\n", path);
         goto invalid;
     }
-    if (!check_keys(package, path, "package", package_keys, 4) ||
+    if (!check_keys(package, path, "package", package_keys) ||
         !string_field(package, "name", path, "package", 1, 1, &manifest->name) ||
         !string_field(package, "kind", path, "package", 1, 1, &manifest->kind) ||
         !string_field(package, "version", path, "package", 0, 0, &manifest->version) ||
@@ -173,6 +173,14 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
     if (strcmp(manifest->kind, "application") && strcmp(manifest->kind, "library")) {
         fprintf(stderr, "%s: package.kind must be application or library\n", path);
         goto invalid;
+    }
+    toml_datum_t revision = toml_get(package, "stdlib_revision");
+    if (revision.type != TOML_UNKNOWN) {
+        if (strcmp(manifest->kind, "library") || revision.type != TOML_INT64 || revision.u.int64 <= 0) {
+            fprintf(stderr, "%s: package.stdlib_revision requires a positive integer in a library manifest\n", path);
+            goto invalid;
+        }
+        manifest->stdlib_revision = revision.u.int64;
     }
     if (manifest->entry && !strcmp(manifest->kind, "library")) {
         fprintf(stderr, "%s: package.entry is not allowed for libraries\n", path);
@@ -206,7 +214,7 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
         goto invalid;
     }
     if (native.type == TOML_TABLE) {
-        if (!check_keys(native, path, "native", native_keys, 2))
+        if (!check_keys(native, path, "native", native_keys))
             goto invalid;
         manifest->native_headers = toml_get(native, "headers");
         manifest->native_libraries = toml_get(native, "libraries");

@@ -207,6 +207,7 @@ int vo4_build_linux_package(int locked, int update, const char *target, unsigned
     host.native_backend = native_backend;
     host.validate_native = validate_native;
     host.library_build = !strcmp(package->manifest.kind, "library");
+    graph.target = vo4_adapter_target();
     compilation.graph = &graph;
     compilation.package = package;
     compilation.paths = &paths;
