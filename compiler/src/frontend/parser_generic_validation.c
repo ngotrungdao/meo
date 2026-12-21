@@ -72,9 +72,7 @@ void validate_generic_layout(StructType *structure) {
 static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgument *argument) {
     Token name = argument->unresolved_name;
     if (argument->list_type) {
-        if (!parameter->iterable_item)
-            fail("owner type '%s' cannot be used as a generic type argument",
-                 argument->collection_name ? argument->collection_name : "collection");
+        check_generic_reference(use, RT_NONE, argument->class_type, argument->list_type, parameter->iterable_item);
         if (name.text)
             argument->class_type = reference_class(name, argument->list_type);
         return;
@@ -84,6 +82,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
             argument->class_type = require_class(name);
             argument->type = OBJECT;
         }
+        check_generic_reference(use, RT_NONE, argument->class_type, LIST_NONE, parameter->iterable_item);
         if (argument->type != OBJECT || !argument->class_type ||
             (argument->class_type->interface_type && !parameter->iterable_item))
             reject_argument(use, parameter, OBJECT_CONSTRAINT);
@@ -105,6 +104,8 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
         argument->type = value->type;
     }
     Type type = argument->type;
+    if (!generic_value_candidate(type))
+        reject_argument(use, parameter, first);
     StructType *structure = struct_for_type(base_value_type(type));
     if (structure) {
         locate(use);
@@ -213,8 +214,7 @@ void validate_generic_constraints(void) {
         locate(pending->use);
         TypeArgument *source = pending->source, *item = pending->item;
         CollectionMember actual = iterable_item(source->list_type, source->class_type);
-        if ((actual.type == WEAK ? OBJECT : actual.type) != item->type ||
-            actual.referent != item->class_type)
+        if (!argument_matches(item, actual.type == WEAK ? OBJECT : actual.type, actual.referent, LIST_NONE))
             fail("iterable element type does not match source");
     }
     while (pending_constraints) {

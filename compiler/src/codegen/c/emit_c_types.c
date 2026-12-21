@@ -238,29 +238,14 @@ void emit_c_enum_type(FILE *output, StructType *enumeration) {
 
 
 const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type) {
-    if (list_type == LIST_NATIVE_VIEW)
-        return "NativeView";
-    if (list_type == LIST_NATIVE_BUFFER)
-        return "NativeBuffer";
-    if (list_type == LIST_NATIVE_RESOURCE)
-        return "NativeResource";
-    if (list_type == LIST_NATIVE_CALLBACK)
-        return "NativeCallback";
-    if (list_type == LIST_TCP_LISTENER)
-        return "TcpListener";
-    if (list_type == LIST_TCP_STREAM)
-        return "TcpStream";
-    if (list_type == LIST_CHILD_PROCESS)
-        return "ChildProcess";
-    if (list_type == LIST_UTF8_DECODER)
-        return "Utf8Decoder";
-    if (list_type < 0) {
-        MapType *type = map_type(list_type);
+    ReferenceTraits traits = reference_traits(list_type, RT_NONE);
+    if (traits.map) {
+        const MapType *type = traits.map;
         const char *key = type->key == WEAK || type->key == EMBEDDED ?
                           emit_c_format("%s %s", type->key == WEAK ? "weak" : "embed",
                               emit_c_lowering_reference_type_name(type->key_referent, type->key_collection)) :
                           type_name(type->key);
-        if (type->value == VOID)
+        if (traits.kind == REF_SET)
             return emit_c_format("Set<%s>", key);
         const char *value = type->value == WEAK || type->value == EMBEDDED ?
                             emit_c_format("%s %s", type->value == WEAK ? "weak" : "embed",

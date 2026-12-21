@@ -1,0 +1,19 @@
+module runtime_type_names;
+import builtin.native as codec;
+
+class ChildProcess { int64 value() { return 1; } }
+class Utf8Decoder { int64 value() { return 2; } }
+class TcpListener { int64 value() { return 3; } }
+class TcpStream { int64 value() { return 4; } }
+
+void main() {
+    ChildProcess s_child = new ChildProcess();
+    Utf8Decoder s_local = new Utf8Decoder();
+    TcpListener s_listener = new TcpListener();
+    TcpStream s_stream = new TcpStream();
+    print(s_child.value() + s_local.value() + s_listener.value() + s_stream.value());
+    codec.Utf8Decoder s_decoder = new codec.Utf8Decoder();
+    NativeBuffer s_bytes = new NativeBuffer(1);
+    s_bytes[0] = 65;
+    print(s_decoder.decode(s_bytes, 0, 1));
+}

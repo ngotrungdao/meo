@@ -1,0 +1,5 @@
+void inspect<T : object>(T w_item) {}
+void main() {
+    List<int64> s_item = new List<int64>();
+    inspect(s_item);
+}

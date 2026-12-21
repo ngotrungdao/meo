@@ -30,7 +30,7 @@ void parser_function_parameters(Parser *p, Function *function) {
             Parser pattern = *p;
             Parser mode = *p;
             int readonly = take(&mode, "const");
-            int resource = take(&mode, "NativeResource") && equal(mode.token.text, "<");
+            int resource = take_runtime(&mode, RT_NATIVE_RESOURCE) && equal(mode.token.text, "<");
             /* A release function is a fixed contract, never inference evidence. */
             if (p->generic_signature_probe && !resource) {
                 (*parameter)->type_pattern = parser_type_pattern(&pattern, 0);
@@ -59,10 +59,10 @@ void parser_function_parameters(Parser *p, Function *function) {
                 if (!parser_has_prefix(b->name, 'w'))
                     fail("resource parameter requires a w_ name");
                 b->type = WEAK;
-                b->list_type = LIST_NATIVE_RESOURCE;
-            } else if (function->c_export && take(p, "NativeBuffer")) {
+                b->runtime_type = RT_NATIVE_RESOURCE;
+            } else if (function->c_export && take_runtime(p, RT_NATIVE_BUFFER)) {
                 (*parameter)->type = OBJECT;
-                (*parameter)->list_type = LIST_NATIVE_BUFFER;
+                (*parameter)->runtime_type = RT_NATIVE_BUFFER;
                 (*parameter)->name = parser_name(p, 0).text;
                 if (!parser_has_prefix((*parameter)->name, 's'))
                     fail("NativeBuffer export parameter requires an s_ name");
@@ -120,7 +120,7 @@ static Function *parse_function(Parser *p, Class *owner, int constructor, int ab
         function->name = p->token;
         require(p, "constructor");
     } else {
-        if (take(p, "NativeResource")) {
+        if (take_runtime(p, RT_NATIVE_RESOURCE)) {
             if (c_export)
                 fail("NativeResource returns require an internal top-level function or concrete class method");
             function->type = OBJECT;
@@ -245,20 +245,9 @@ void parser_class_body(Parser *p, Class *class_type) {
             } else {
                 if (equal(p->token.text, "Channel"))
                     fail("Channel<T> requires a strong local owner; pass an endpoint instead");
-                field->class_name = parser_object_type(p, &field->list_type);
+                field->class_name = parser_object_type(p, &field->list_type, &field->runtime_type);
                 int optional = take(p, "?");
-                if (field->list_type == LIST_NATIVE_VIEW)
-                    fail("NativeView is currently supported only as a strong local");
-                if (field->list_type == LIST_NATIVE_BUFFER)
-                    fail("NativeBuffer is currently supported only as a strong local");
-                if (field->list_type == LIST_NATIVE_RESOURCE)
-                    fail("NativeResource is currently supported only as a strong local");
-                if (tcp_type(field->list_type) || field->list_type == LIST_NATIVE_CALLBACK)
-                    fail("%s is currently supported only as a strong local", field->class_name.text);
-                if (field->list_type == LIST_CHILD_PROCESS)
-                    fail("ChildProcess is currently supported only as a strong local");
-                if (field->list_type == LIST_UTF8_DECODER)
-                    fail("Utf8Decoder is currently supported only as a strong local");
+                check_runtime_storage(field->runtime_type, 0);
                 field->name = parser_name(p, 0).text;
                 if (!field->list_type && parser_has_prefix(field->name, 'v')) {
                     field->type = intern_struct(field->class_name)->type;
@@ -279,7 +268,7 @@ void parser_class_body(Parser *p, Class *class_type) {
                     field->initializer = parse_expression(p, 1, 0);
                     if (field->initializer->kind != NEW_OBJECT)
                         fail("static strong property '%s' requires a constructor", field->name);
-                    if (!field->list_type && !field->initializer->list_type)
+                    if (!field->list_type && !field->initializer->list_type && !field->initializer->runtime_type)
                         field->initializer->token = contextual_constructor(field->initializer->token, field->class_name);
                 } else if (parser_has_prefix(field->name, 'w')) {
                     field->type = WEAK;

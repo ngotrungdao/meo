@@ -106,16 +106,6 @@ const StringOperation *string_operation(Token method) {
     return NULL;
 }
 
-Type common_list_method(const char *name) {
-    if (equal(name, "count") || equal(name, "capacity"))
-        return INTEGER;
-    if (equal(name, "isEmpty"))
-        return BOOL;
-    if (equal(name, "clear") || equal(name, "reserve"))
-        return VOID;
-    return INVALID;
-}
-
 void require_value_binding(Binding *binding) {
     if (current_struct && !current_struct->enum_type && equal(binding->name, "this"))
         fail("struct 'this' cannot escape; use a field or method on it");
@@ -132,6 +122,121 @@ static Type storage_type(Type type, int exact) {
 static Type method_hint(Expression *e, Function *method, int exact) {
     method = resolve_call_target(e, method, INVALID, NULL, 0);
     return method ? storage_type(method->type, exact) : INVALID;
+}
+
+/* Resolve names before inference. Argument staging and lifetime checks
+   remain specific to the operation. */
+static Type runtime_method_result(Expression *e, Binding *receiver) {
+    const char *name = e->token.text;
+    switch (receiver->runtime_type) {
+    case RT_NATIVE_BUFFER:
+        if (equal(name, "resize")) return VOID;
+        if (equal(name, "count") || equal(name, "writeUtf8") || equal(name, "runAsync")) return INTEGER;
+        locate(e->token);
+        fail("NativeBuffer supports only count(), resize(), writeUtf8(), runAsync() and indexed byte access");
+        return INVALID;
+    case RT_NATIVE_VIEW:
+        if (equal(name, "count")) return INTEGER;
+        locate(e->token);
+        fail("NativeView supports only count() and indexed byte access");
+        return INVALID;
+    case RT_UTF8_DECODER:
+        if (equal(name, "decode")) return TEXT;
+        if (equal(name, "finish")) return VOID;
+        break;
+    case RT_NATIVE_RESOURCE:
+        if (equal(name, "isOpen")) return e->weak_access ? NULL_BOOL : BOOL;
+        if (equal(name, "copyUtf8Z")) return e->weak_access ? NULL_TEXT : TEXT;
+        if (equal(name, "close")) {
+            Function *release = receiver->native_resource_release;
+            return release && release->parameters && release->parameters->native_release_nonzero ?
+                   NULL_INTEGER : VOID;
+        }
+        break;
+    case RT_NATIVE_CALLBACK:
+        if (equal(name, "close")) return VOID;
+        if (equal(name, "dispatchAsync") || equal(name, "isOpen")) return BOOL;
+        break;
+    case RT_TCP_LISTENER:
+        if (equal(name, "localPort")) return INTEGER;
+        if (equal(name, "acceptAsync")) return INVALID; /* TcpStream initializer only. */
+        if (equal(name, "close")) return VOID;
+        break;
+    case RT_TCP_STREAM:
+        if (equal(name, "readAsync") || equal(name, "writeAsync")) return INTEGER;
+        if (equal(name, "close")) return VOID;
+        break;
+    case RT_CHILD_PROCESS:
+        if (equal(name, "closeStdin")) return BOOL;
+        if (equal(name, "exitCode")) return NULL_INTEGER;
+        if (equal(name, "wait")) {
+            Token ready = receiver->class_name;
+            ready.text = "StreamReady";
+            StructType *type = find_struct(ready);
+            return type && type->flags_type ? type->type : INVALID;
+        }
+        if (equal(name, "readStdout") || equal(name, "readStderr") || equal(name, "writeStdin"))
+            return INTEGER;
+        break;
+    default:
+        fail("expected a runtime receiver");
+    }
+    locate(e->token);
+    fail("unknown %s method '%s'", runtime_traits(receiver->runtime_type).name, name);
+    return INVALID;
+}
+
+/* A method's availability and result are independent of how C stages
+   its arguments. Keep storage-dependent restrictions here as well. */
+BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, ReferenceTraits traits) {
+    if (traits.kind == REF_RUNTIME)
+        return (BuiltinMethod){RUNTIME_METHOD, runtime_method_result(e, receiver)};
+    enum { LIST = 1, MAP = 2, SET = 4, ALL = LIST | MAP | SET };
+    static const struct {
+        const char *name;
+        unsigned kinds;
+        BuiltinMethod method;
+    } methods[] = {
+        {"count",         ALL,        {COLLECTION_COUNT, INTEGER}},
+        {"isEmpty",       ALL,        {COLLECTION_EMPTY, BOOL}},
+        {"clear",         ALL,        {COLLECTION_CLEAR, VOID}},
+        {"remove",        ALL,        {COLLECTION_REMOVE, BOOL}},
+        {"contains",      LIST | SET, {COLLECTION_CONTAINS, BOOL}},
+        {"containsKey",   MAP,        {COLLECTION_CONTAINS, BOOL}},
+        {"add",           LIST,       {COLLECTION_ADD, VOID}},
+        {"add",           SET,        {COLLECTION_ADD, BOOL}},
+        {"insert",        MAP,        {COLLECTION_INSERT, VOID}},
+        {"replace",       MAP,        {COLLECTION_REPLACE, VOID}},
+        {"removeExpired", LIST | MAP, {COLLECTION_PRUNE, INTEGER}},
+        {"capacity",      LIST,       {COLLECTION_CAPACITY, INTEGER}},
+        {"reserve",       LIST,       {COLLECTION_RESERVE, VOID}},
+        {"insertAt",      LIST,       {COLLECTION_INSERT, VOID}},
+        {"replaceAt",     LIST,       {COLLECTION_REPLACE, VOID}},
+        {"removeAt",      LIST,       {COLLECTION_REMOVE_AT, VOID}},
+        {"indexOf",       LIST,       {COLLECTION_INDEX_OF, INTEGER}},
+        {"lastIndexOf",   LIST,       {COLLECTION_LAST_INDEX_OF, INTEGER}},
+        {"removeAll",     LIST,       {COLLECTION_REMOVE_ALL, INTEGER}},
+        {"join",          LIST,       {COLLECTION_JOIN, TEXT}},
+        {"union",         SET,        {COLLECTION_UNION, VOID}},
+        {"intersection",  SET,        {COLLECTION_INTERSECTION, VOID}},
+        {"difference",    SET,        {COLLECTION_DIFFERENCE, VOID}},
+    };
+    unsigned kind = traits.kind == REF_LIST ? LIST : traits.kind == REF_MAP ? MAP : SET;
+    for (size_t i = 0; i < sizeof methods / sizeof *methods; ++i) {
+        if (!(methods[i].kinds & kind) || !equal(methods[i].name, e->token.text)) continue;
+        BuiltinMethod method = methods[i].method;
+        if (method.operation == COLLECTION_PRUNE &&
+            !(traits.map ? traits.map->value == WEAK : weak_list(receiver->list_type)))
+            break;
+        if (method.operation == COLLECTION_REPLACE && traits.map && traits.map->value != EMBEDDED)
+            break;
+        if (method.operation == COLLECTION_JOIN && receiver->list_type != value_list_type(TEXT))
+            fail("join requires List<string>");
+        return method;
+    }
+    locate(e->token);
+    fail("unknown %s method '%s'", kind == LIST ? "list" : kind == MAP ? "map" : "set", e->token.text);
+    return (BuiltinMethod){0};
 }
 
 static Type expression_type(Expression *e, int exact) {
@@ -221,66 +326,9 @@ static Type expression_type(Expression *e, int exact) {
         if (structure)
             return method_hint(e, resolve_struct_method(e, structure), exact);
         Binding *receiver = object_binding(e->left);
-        if (receiver->list_type == LIST_NATIVE_VIEW)
-            return equal(e->token.text, "count") ? INTEGER : INVALID;
-        if (receiver->list_type == LIST_NATIVE_BUFFER)
-            return equal(e->token.text, "count") ? INTEGER :
-                   equal(e->token.text, "resize") ? VOID :
-                   equal(e->token.text, "writeUtf8") || equal(e->token.text, "runAsync") ? INTEGER : INVALID;
-        if (receiver->list_type == LIST_UTF8_DECODER)
-            return equal(e->token.text, "decode") ? TEXT : VOID;
-        if (receiver->list_type == LIST_NATIVE_RESOURCE) {
-            return equal(e->token.text, "isOpen") ? (e->weak_access ? NULL_BOOL : BOOL) :
-                   equal(e->token.text, "copyUtf8Z") ? (e->weak_access ? NULL_TEXT : TEXT) :
-                   equal(e->token.text, "close") && receiver->native_resource_release &&
-                   receiver->native_resource_release->parameters &&
-                   receiver->native_resource_release->parameters->native_release_nonzero ? NULL_INTEGER : VOID;
-        }
-        if (receiver->list_type == LIST_NATIVE_CALLBACK) {
-            if (equal(e->token.text, "close")) return VOID;
-            return equal(e->token.text, "dispatchAsync") || equal(e->token.text, "isOpen") ? BOOL : INVALID;
-        }
-        if (tcp_type(receiver->list_type)) {
-            if (equal(e->token.text, "close")) return VOID;
-            if (receiver->list_type == LIST_TCP_LISTENER)
-                return equal(e->token.text, "localPort") ? INTEGER : INVALID;
-            return equal(e->token.text, "readAsync") || equal(e->token.text, "writeAsync") ? INTEGER : INVALID;
-        }
-        if (receiver->list_type == LIST_CHILD_PROCESS) {
-            if (equal(e->token.text, "closeStdin")) return BOOL;
-            if (equal(e->token.text, "exitCode")) return NULL_INTEGER;
-            if (equal(e->token.text, "wait")) {
-                Token name = receiver->class_name;
-                name.text = "StreamReady";
-                StructType *ready = find_struct(name);
-                return ready ? ready->type : INVALID;
-            }
-            return INTEGER;
-        }
-        if (receiver->list_type < 0) {
-            MapType *map = map_type(receiver->list_type);
-            if (map->value == VOID && (equal(e->token.text, "add") || equal(e->token.text, "contains")))
-                return BOOL;
-            if (equal(e->token.text, "containsKey") || equal(e->token.text, "remove") ||
-                equal(e->token.text, "isEmpty"))
-                return BOOL;
-            if (equal(e->token.text, "count") || equal(e->token.text, "removeExpired"))
-                return INTEGER;
-            return VOID;
-        }
-        Type common = receiver->list_type ? common_list_method(e->token.text) : INVALID;
-        if (common)
-            return common;
-        if (weak_list(receiver->list_type) && equal(e->token.text, "removeExpired"))
-            return INTEGER;
-        if (receiver->list_type == value_list_type(TEXT) && equal(e->token.text, "join"))
-            return TEXT;
-        if (receiver->list_type && (equal(e->token.text, "contains") || equal(e->token.text, "remove")))
-            return BOOL;
-        if (receiver->list_type && (equal(e->token.text, "indexOf") || equal(e->token.text, "lastIndexOf") ||
-                                    equal(e->token.text, "removeAll")))
-            return INTEGER;
-        return receiver->list_type ? VOID : method_hint(e, resolve_method(e, receiver), exact);
+        if (receiver->runtime_type || receiver->list_type)
+            return resolve_builtin_method(e, receiver).result;
+        return method_hint(e, resolve_method(e, receiver), exact);
     }
     case VARIABLE:
         local = find_local(e->token.text);

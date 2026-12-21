@@ -9,9 +9,8 @@ static int reserved_name(const char *name) {
         equal(name, "null") || equal(name, "if") || equal(name, "else") ||
         equal(name, "while") || equal(name, "for") || equal(name, "in") ||
         equal(name, "break") || equal(name, "continue") || equal(name, "atomic") ||
-        equal(name, "class") || equal(name, "new") || equal(name, "List") || equal(name, "NativeBuffer") ||
-        equal(name, "NativeResource") || equal(name, "NativeView") || equal(name, "nativeresource") ||
-        equal(name, "nativebuffer") || equal(name, "NativeCallback") ||
+        equal(name, "class") || equal(name, "new") || equal(name, "List") ||
+        runtime_type_named(name, NULL) || equal(name, "nativeresource") || equal(name, "nativebuffer") ||
         equal(name, "c_callback_int64") || equal(name, "c_callback_done") ||
         equal(name, "c_int") || equal(name, "c_size_t") ||
         equal(name, "c_long") || equal(name, "c_unsigned_long") ||

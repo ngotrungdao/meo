@@ -1,10 +1,66 @@
 /* Link only the frontend, core and semantic analysis. The driver calls
    this hook after validating declarations. No output stream is available. */
 #include "compiler.h"
-#include "compiler_internal.h"
+#include "sema/sema_internal.h"
 #include "flow_paths_probe.h"
 
 static int checked;
+
+static void check_reference_traits(const MapType *map) {
+    enum { indexed = REF_INDEX_READ | REF_INDEX_WRITE };
+    int set = intern_map_type((MapType){.key = INTEGER, .value = VOID});
+    int nested = intern_nested_list(map->id);
+    Module *process = module_builtin((Token){.text = "process"});
+    Module *native = module_builtin((Token){.text = "native"});
+    Module *net = module_builtin((Token){.text = "net"});
+    Module user = {.name = "net"};
+    const struct {
+        int tag;
+        ReferenceKind kind;
+        const char *name;
+        unsigned capabilities, members;
+        RuntimeType runtime;
+        Module *module;
+    } cases[] = {
+        {LIST_NONE, REF_UNTAGGED, NULL, 0, 0},
+        {LIST_EMBED, REF_LIST, "List", REF_INDEX_READ | REF_ITERATE, 1},
+        {nested, REF_LIST, "List", REF_INDEX_READ | REF_ITERATE, 1},
+        {LIST_WEAK, REF_LIST, "List", indexed | REF_ITERATE, 1},
+        {nested + LIST_WEAK, REF_LIST, "List", indexed | REF_ITERATE, 1},
+        {value_list_type(NULL_INTEGER), REF_LIST, "List", indexed | REF_ITERATE, 1},
+        {map->id, REF_MAP, "Map", REF_INDEX_READ | REF_ITERATE, 2},
+        {set, REF_SET, "Set", REF_ITERATE, 1},
+        {LIST_NONE, REF_RUNTIME, "NativeBuffer", indexed, 0, RT_NATIVE_BUFFER},
+        {LIST_NONE, REF_RUNTIME, "NativeView", indexed, 0, RT_NATIVE_VIEW},
+        {LIST_NONE, REF_RUNTIME, "NativeResource", REF_RESOURCE_FIELD, 0, RT_NATIVE_RESOURCE},
+        {LIST_NONE, REF_RUNTIME, "NativeCallback", 0, 0, RT_NATIVE_CALLBACK},
+        {LIST_NONE, REF_RUNTIME, "ChildProcess", 0, 0, RT_CHILD_PROCESS, process},
+        {LIST_NONE, REF_RUNTIME, "Utf8Decoder", 0, 0, RT_UTF8_DECODER, native},
+        {LIST_NONE, REF_RUNTIME, "TcpListener", 0, 0, RT_TCP_LISTENER, net},
+        {LIST_NONE, REF_RUNTIME, "TcpStream", 0, 0, RT_TCP_STREAM, net},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        int tag = cases[i].tag;
+        ReferenceTraits traits = reference_traits(tag, cases[i].runtime);
+        if (cases[i].runtime) {
+            Module *module = cases[i].module;
+            const char *name = cases[i].name;
+            if (runtime_type_named(name, module) != cases[i].runtime ||
+                runtime_type_named(name, &user) || runtime_type_named(name, module == net ? native : net) ||
+                (module && runtime_type_named(name, NULL)))
+                fail("incorrect runtime package identity for %s", name);
+        }
+        CollectionShape shape = collection_shape(tag, NULL);
+        if (traits.kind != cases[i].kind || traits.capabilities != cases[i].capabilities ||
+            (cases[i].name ? !traits.name || !equal(traits.name, cases[i].name) : traits.name != NULL) ||
+            traits.map != (tag < 0 ? map_type(tag) : NULL) || shape.count != cases[i].members)
+            fail("incorrect reference classification for tag %d", tag);
+    }
+    CollectionMember child = collection_shape(nested + LIST_WEAK, NULL).members[0];
+    if (child.type != WEAK || child.child != map->id ||
+        collection_shape(value_list_type(NULL_INTEGER), NULL).members[0].type != NULL_INTEGER)
+        fail("classification changed collection qualifiers");
+}
 
 static void check_binding_ids(Function *first, Function *second, Function *refs, Function *task, Class *worker) {
     /* The same generic source produces distinct concrete declarations. */
@@ -135,6 +191,24 @@ void emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *he
         plan->items[1].type != EMBEDDED || !plan->items[1].referent ||
         !equal(plan->items[1].referent->name.text, "Worker"))
         fail("missing or incorrect semantic iteration descriptor");
+    check_reference_traits(plan->map);
+    Function *buffers = functions;
+    while (buffers && !equal(buffers->name.text, "buffers"))
+        buffers = buffers->next;
+    Statement *owner = buffers ? buffers->body : NULL;
+    const RuntimeType identities[] = {RT_NATIVE_BUFFER, RT_NATIVE_VIEW};
+    for (size_t i = 0; i < sizeof identities / sizeof *identities; ++i) {
+        if (!owner || owner->list_type || owner->list_constructor ||
+            owner->runtime_type != identities[i] || owner->runtime_constructor != identities[i])
+            fail("runtime owner or constructor misclassified");
+        Class *referent;
+        Type type = declaration_type(owner, &referent);
+        bind_declaration(owner, type, referent);
+        if (locals->class_type || locals->list_type || locals->runtime_type != identities[i])
+            fail("runtime identity lost during binding");
+        owner = owner->next;
+    }
+    reset_bindings();
     Function *nested = functions;
     while (nested && !equal(nested->name.text, "nested"))
         nested = nested->next;
@@ -196,6 +270,7 @@ int main(void) {
         "void refs(int8 v_n) { Unary<int8> v_f = keep; Unary<int8> s_g = (int8 v_x) { return v_n; }; }\n"
         "void taskCapture(int64 v_input) { Task<void> s_job = async { keep(v_input); }; }\n"
         "void iterate(Map<string, embed Worker> w_map) { for (string v_key, Worker w_item in w_map) {} }\n"
+        "void buffers() { NativeBuffer s_b = new NativeBuffer(4); NativeView s_v = new NativeView(s_b, 0, 4); }\n"
         "int64? absent() { return null; }\n"
         "void main() {\n"
         "    keep(absent());\n"

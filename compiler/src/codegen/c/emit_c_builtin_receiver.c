@@ -45,7 +45,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
     Binding *p = length->next;
     if (p) {
         Binding *owner = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
-        if (!owner || owner->type != OBJECT || owner->list_type != LIST_NATIVE_RESOURCE ||
+        if (!owner || owner->type != OBJECT || owner->runtime_type != RT_NATIVE_RESOURCE ||
             resource_borrowed(owner) || owner->native_resource_contract.text || !timeout->next)
             fail("runAsync requires a strong local NativeResource");
         if (!async_pointer(p) || p->native_pointer != 1 || p->next || owner->native_resource_pointee != p->type)
@@ -92,7 +92,7 @@ static const char *tcp_result(EmitCContext *ctx, Token token, Module *module, co
 
 void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
     Expression *e = s->value;
-    int listener = s->list_type == LIST_TCP_LISTENER;
+    int listener = s->runtime_type == RT_TCP_LISTENER;
     Module *module = token_module(s->class_name);
     const char *owner = emit_c_name("vo_owner_", s->token.text);
     const char *out = emit_c_name("vo_v_", s->token.text);
@@ -121,7 +121,7 @@ void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
         }
     } else if (!listener && e->kind == METHOD && equal(e->token.text, "acceptAsync")) {
         Binding *server = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
-        if (!server || server->type != OBJECT || server->list_type != LIST_TCP_LISTENER)
+        if (!server || server->type != OBJECT || server->runtime_type != RT_TCP_LISTENER)
             fail("acceptAsync requires a strong TcpListener local");
         const char *timeout = tcp_timeout(ctx, e, e->arguments);
         call = emit_c_format("vo_tcp_accept(%s, %s, %s)", out, emit_c_name("vo_v_", server->name), timeout);
@@ -131,9 +131,7 @@ void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
     }
     tcp_result(ctx, e->token, module, call);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    bind_token(&s->token, OBJECT);
-    locals->list_type = s->list_type;
-    locals->class_name = s->class_name;
+    bind_declaration(s, OBJECT, NULL);
 }
 
 static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding) {
@@ -143,7 +141,7 @@ static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding) {
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *method = e->token.text;
     int close = equal(method, "close");
-    int listener = binding->list_type == LIST_TCP_LISTENER;
+    int listener = binding->runtime_type == RT_TCP_LISTENER;
     const char *call = NULL;
     if (listener && equal(method, "acceptAsync"))
         fail("acceptAsync requires a strong TcpStream local initializer");
@@ -155,7 +153,7 @@ static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding) {
         if (!first || !first->next || !first->next->next)
             fail("%s expects a buffer, offset, length and optional timeout", method);
         Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
-        if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+        if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
             fail("%s requires a strong NativeBuffer local", method);
         Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
         Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
@@ -171,8 +169,27 @@ static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding) {
     return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.value", result), INTEGER});
 }
 
-Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding) {
-    if (binding->list_type == LIST_NATIVE_CALLBACK) {
+/* Check the destination before evaluating a possibly effectful RHS. The
+   setter rechecks the backing storage after the RHS has run. */
+Value emit_c_runtime_index(EmitCContext *ctx, Expression *e, Binding *binding, Expression *assignment) {
+    int view = binding->runtime_type == RT_NATIVE_VIEW;
+    const char *object = emit_c_name("vo_v_", binding->name);
+    const char *kind = view ? "view" : "buffer";
+    Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->right, INTEGER));
+    if (!assignment)
+        return emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("vo_native_%s_get(%s, %s)", kind, object, index.code), INTEGER});
+    if (view)
+        fprintf(ctx->output, "    (void)vo_native_view_check(%s, %s, 1);\n", object, index.code);
+    else
+        fprintf(ctx->output, "    vo_native_buffer_check(%s, %s);\n", object, index.code);
+    Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, assignment, INTEGER));
+    fprintf(ctx->output, "    vo_native_%s_set(%s, %s, %s);\n", kind, object, index.code, value.code);
+    return (Value){NULL, VOID};
+}
+
+Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, Type result_type) {
+    if (binding->runtime_type == RT_NATIVE_CALLBACK) {
         const char *method = e->token.text;
         if (e->kind != METHOD || e->weak_access || e->type_arguments ||
             e->left->kind != VARIABLE || binding->type != OBJECT)
@@ -194,20 +211,14 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         current_this_live = 0;
         return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
     }
-    if (tcp_type(binding->list_type))
+    if (tcp_type(binding->runtime_type))
         return tcp_method(ctx, e, binding);
-    if (binding->list_type == LIST_NATIVE_VIEW) {
+    if (binding->runtime_type == RT_NATIVE_VIEW) {
+        if (e->arguments) fail("NativeView supports only count() and indexed byte access");
         const char *view = emit_c_name("vo_v_", binding->name);
-        if (e->kind == METHOD) {
-            if (!equal(e->token.text, "count") || e->arguments)
-                fail("NativeView supports only count() and indexed byte access");
-            return (Value){emit_c_format("(int64_t)%s->length", view), INTEGER};
-        }
-        Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->right, INTEGER));
-        return emit_c_lowering_temporary(ctx, (Value){
-            emit_c_format("vo_native_view_get(%s, %s)", view, index.code), INTEGER});
+        return (Value){emit_c_format("(int64_t)%s->length", view), INTEGER};
     }
-    if (binding->list_type == LIST_UTF8_DECODER) {
+    if (binding->runtime_type == RT_UTF8_DECODER) {
         const char *decoder = emit_c_name("vo_v_", binding->name);
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         const char *result = emit_c_format("vo_utf8_result_%d", ++ctx->temporary_id);
@@ -219,7 +230,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
             if (!first || !first->next || !first->next->next || first->next->next->next)
                 fail("Utf8Decoder.decode expects a buffer, offset, and length");
             Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
-            if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
                 fail("Utf8Decoder.decode requires a strong NativeBuffer local");
             Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
             Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
@@ -234,7 +245,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         if (equal(e->token.text, "finish")) return (Value){"(void)0", VOID};
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
-    if (binding->list_type == LIST_CHILD_PROCESS) {
+    if (binding->runtime_type == RT_CHILD_PROCESS) {
         const char *child = emit_c_name("vo_v_", binding->name);
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         const char *result = emit_c_format("vo_child_result_%d", ++ctx->temporary_id);
@@ -246,11 +257,8 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         } else if (equal(e->token.text, "wait")) {
             if (!first || !first->next || first->next->next)
                 fail("ChildProcess.wait expects readiness flags and a timeout");
-            Token ready_name = binding->class_name;
-            ready_name.text = "StreamReady";
-            StructType *ready = find_struct(ready_name);
-            if (!ready || !ready->flags_type) fail("missing built-in StreamReady type");
-            Value interests = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, ready->type));
+            if (!result_type) fail("missing built-in StreamReady type");
+            Value interests = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, result_type));
             Value timeout = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
             fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_wait(%s, (int)%s, %s);\n",
                     result, child, interests.code, timeout.code);
@@ -259,7 +267,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
             if (!first || !first->next || !first->next->next || first->next->next->next)
                 fail("ChildProcess.%s expects a buffer, offset, and length", e->token.text);
             Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
-            if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
                 fail("ChildProcess.%s requires a strong NativeBuffer local", e->token.text);
             Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
             Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
@@ -282,10 +290,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
                 emit_c_format("(%s){.present = (uint8_t)%s.present, .value = %s.count}",
                        emit_c_type(NULL_INTEGER), result, result), NULL_INTEGER}), NULL);
         else if (equal(e->token.text, "wait")) {
-            Token ready_name = binding->class_name;
-            ready_name.text = "StreamReady";
-            StructType *ready = find_struct(ready_name);
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s)%s.count", emit_c_type(ready->type), result), ready->type});
+            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s)%s.count", emit_c_type(result_type), result), result_type});
         } else if (equal(e->token.text, "readStdout") || equal(e->token.text, "readStderr"))
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s.present ? -1 : %s.count)", result, result), INTEGER});
         else
@@ -294,7 +299,7 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
         current_this_live = 0;
         return value;
     }
-    if (binding->list_type == LIST_NATIVE_RESOURCE) {
+    if (binding->runtime_type == RT_NATIVE_RESOURCE) {
         const char *resource;
         const char *slot = NULL;
         if (resource_borrowed(binding)) {
@@ -366,41 +371,37 @@ Value emit_c_builtin_receiver(EmitCContext *ctx, Expression *e, Binding *binding
             fprintf(ctx->output, "    vo_native_resource_close(%s);\n", resource);
         return (Value){"(void)0", VOID};
     }
-    if (binding->list_type == LIST_NATIVE_BUFFER) {
+    if (binding->runtime_type == RT_NATIVE_BUFFER) {
         const char *buffer = emit_c_name("vo_v_", e->left->token.text);
-        if (e->kind == METHOD) {
-            if (equal(e->token.text, "runAsync"))
-                return emit_buffer_async(ctx, e, binding, buffer);
-            if (equal(e->token.text, "writeUtf8")) {
-                Expression *first = e->arguments;
-                if (!first || !first->next || !first->next->next || first->next->next->next)
-                    fail("NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");
-                const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-                Value text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, TEXT));
-                Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
-                Value destination = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
-                const char *result = emit_c_format("vo_utf8_result_%d", ++ctx->temporary_id);
-                fprintf(ctx->output, "    VoUtf8Result %s = vo_utf8_encode(%s, %s, %s, %s);\n",
-                        result, buffer, text.code, source.code, destination.code);
-                emit_utf8_error(ctx, e->token, result);
-                Value count = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
-                emit_c_lowering_cleanup_to(ctx, boundary);
-                current_this_live = 0;
-                return count;
-            }
-            if (equal(e->token.text, "resize")) {
-                if (!e->arguments || e->arguments->next)
-                    fail("NativeBuffer.resize expects one positional size");
-                Value size = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
-                fprintf(ctx->output, "    vo_native_buffer_resize(%s, %s);\n", buffer, size.code);
-                return (Value){"(void)0", VOID};
-            }
-            if (!equal(e->token.text, "count") || e->arguments)
-                fail("NativeBuffer supports only count(), resize(), and indexed byte access");
-            return (Value){emit_c_format("(int64_t)%s->length", buffer), INTEGER};
+        if (equal(e->token.text, "runAsync"))
+            return emit_buffer_async(ctx, e, binding, buffer);
+        if (equal(e->token.text, "writeUtf8")) {
+            Expression *first = e->arguments;
+            if (!first || !first->next || !first->next->next || first->next->next->next)
+                fail("NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");
+            const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+            Value text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, TEXT));
+            Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
+            Value destination = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
+            const char *result = emit_c_format("vo_utf8_result_%d", ++ctx->temporary_id);
+            fprintf(ctx->output, "    VoUtf8Result %s = vo_utf8_encode(%s, %s, %s, %s);\n",
+                    result, buffer, text.code, source.code, destination.code);
+            emit_utf8_error(ctx, e->token, result);
+            Value count = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
+            emit_c_lowering_cleanup_to(ctx, boundary);
+            current_this_live = 0;
+            return count;
         }
-        Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->right, INTEGER));
-        return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_native_buffer_get(%s, %s)", buffer, index.code), INTEGER});
+        if (equal(e->token.text, "resize")) {
+            if (!e->arguments || e->arguments->next)
+                fail("NativeBuffer.resize expects one positional size");
+            Value size = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
+            fprintf(ctx->output, "    vo_native_buffer_resize(%s, %s);\n", buffer, size.code);
+            return (Value){"(void)0", VOID};
+        }
+        if (!equal(e->token.text, "count") || e->arguments)
+            fail("NativeBuffer supports only count(), resize(), and indexed byte access");
+        return (Value){emit_c_format("(int64_t)%s->length", buffer), INTEGER};
     }
     fail("invalid built-in receiver type");
     return (Value){0};

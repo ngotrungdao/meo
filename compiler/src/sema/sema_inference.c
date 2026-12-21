@@ -96,8 +96,7 @@ static void merge_inferred_type(Type *slot, Type type, Expression *call) {
     if (type == INVALID)
         return;
     locate(call->token);
-    if ((type < INTEGER && !has_nullable_storage(type)) ||
-        (type > NULL_CHAR4 && !struct_for_type(type)))
+    if (!generic_value_candidate(type))
         fail("generic type arguments must be value types");
     if (*slot && *slot != type)
         fail("conflicting inferred types %s and %s for '%s'",
@@ -108,7 +107,7 @@ static void merge_inferred_type(Type *slot, Type type, Expression *call) {
 static void merge_inferred_class(TypeArgument *slot, Class *type, Expression *call) {
     if (!type || type->interface_type)
         fail("weak generic parameter requires a class reference");
-    if (slot->type && (slot->type != OBJECT || slot->class_type != type)) {
+    if (slot->type && !argument_matches(slot, OBJECT, type, LIST_NONE)) {
         locate(call->token);
         fail("conflicting inferred class types %s and %s for '%s'",
              slot->class_type ? slot->class_type->name.text : type_name(slot->type),
@@ -343,7 +342,7 @@ static int infer_callable_input(TypePattern *pattern, Expression *input, Inferen
     }
     Binding *p = actual->parameters;
     for (; p && formal; p = p->next, formal = formal->next) {
-        if (p->type == WEAK && !p->class_type && !p->list_type)
+        if (p->type == WEAK && !p->class_type && !p->list_type && !p->runtime_type)
             p->class_type = require_class(p->class_name);
         if ((formal->type == WEAK) == (p->type == WEAK))
             infer_position(formal->type_pattern, p->type, p->class_type, state->slots, call);
@@ -429,10 +428,11 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
             infer_collection_shape(pattern, source->list_type, source->class_type, arguments, call);
             return;
         }
+        check_generic_reference(input->token, source->runtime_type, source->class_type,
+                                source->list_type, parameter->iterable_item);
         if (parameter->iterable_item) {
             TypeArgument *slot = &arguments[pattern->parameter - 1];
-            if (slot->type && (slot->type != OBJECT || slot->list_type != source->list_type ||
-                               slot->class_type != source->class_type))
+            if (slot->type && !argument_matches(slot, OBJECT, source->class_type, source->list_type))
                 fail("conflicting inferred iterable sources");
             slot->type = OBJECT;
             slot->class_type = source->class_type;
@@ -445,8 +445,6 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
                 merge_inferred_type(&element->type, item.type, call);
             return;
         }
-        if (source->list_type)
-            fail("weak generic parameter requires a class reference");
         Class *view = pattern->parameter ? source->class_type :
                       inference_view(pattern, source, pending_view);
         if (pattern->parameter || view)

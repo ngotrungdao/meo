@@ -151,7 +151,7 @@ const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argumen
                 parameter->type != NATIVE_RESOURCE_ARG)
                 continue;
             Binding *local = resource_argument(ctx, input);
-            if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
                 continue;
             fprintf(ctx->output, "        if (%s && (const void *)%s == %s->handle) %s = 1;\n",
                     borrow->temporary, borrow->temporary, resource_code(local), alias);
@@ -191,7 +191,7 @@ const char *emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *ar
         if ((!parameter->native_pointer || parameter->native_struct_array) && parameter->type != NATIVE_RESOURCE_ARG)
             continue;
         Binding *local = resource_argument(ctx, input);
-        if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+        if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
             continue;
         fprintf(ctx->output,
                 "    if (%s && %s == %s->handle) %s = 1;\n",
@@ -339,7 +339,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
             continue;
         StructType *structure = struct_for_type(parameter->type);
         Binding *binding = resource_argument(ctx, bound[order].input);
-        if (binding && binding->type == OBJECT && binding->list_type == LIST_NATIVE_RESOURCE) {
+        if (binding && binding->type == OBJECT && binding->runtime_type == RT_NATIVE_RESOURCE) {
             if (parameter->type == CHAR4)
                 fprintf(ctx->output, "    (void)vo_native_char4_result(*(uint32_t *)vo_native_resource_borrow(%s));\n",
                         resource_code(binding));
@@ -453,7 +453,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             Binding *local = resource_argument(ctx, owner);
             if (local) emit_c_require_transferable_field(local);
             if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
-            if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
                 fail("transfer requires a strong NativeResource local");
             if (local->native_resource_pointee != parameter->type ||
                 local->native_resource_const != (parameter->native_pointer == 1))
@@ -467,7 +467,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         if (parameter->native_owned_out) {
             Binding *local = resource_argument(ctx, input);
             if (resource_borrowed(local)) fail("cannot replace a weak resource parameter");
-            if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
                 fail("owned output requires a strong NativeResource local");
             if (function == local->native_resource_release)
                 fail("NativeResource release function cannot acquire its owned resource");
@@ -598,7 +598,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 continue;
             }
             Binding *local = resource_argument(ctx, input);
-            if (local && local->type == OBJECT && local->list_type == LIST_NATIVE_RESOURCE) {
+            if (local && local->type == OBJECT && local->runtime_type == RT_NATIVE_RESOURCE) {
                 if (function == local->native_resource_release)
                     fail("NativeResource release function cannot borrow its owned resource");
                 if (local->native_resource_pointee != parameter->type)
@@ -656,7 +656,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         } else if (native_array_element(parameter->type) &&
                    !(native_array_element(parameter->type) == TYPE_UINT8 &&
                      input->kind == VARIABLE && find_local(input->token.text) &&
-                     find_local(input->token.text)->list_type == LIST_NATIVE_BUFFER)) {
+                     find_local(input->token.text)->runtime_type == RT_NATIVE_BUFFER)) {
             Type element = native_array_element(parameter->type);
             Type stored = element >= C_INT && element <= C_UINTMAX_T ?
                           (emit_c_native_field_unsigned(element) ? TYPE_UINT64 : INTEGER) : element;
@@ -701,11 +701,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             Value copy = emit_c_lowering_text_temporary(ctx, emit_c_format("vo_native_cstring(%s)", source.code), NULL);
             values[bound[order].index] = emit_c_format("%s.bytes", copy.code);
             continue;
-        } else if ((parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER) ||
+        } else if ((parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER) ||
                    parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG ||
                    parameter->type == NATIVE_BYTE_ARRAY_ARG || parameter->type == NATIVE_CONST_BYTE_ARRAY_ARG) {
             Binding *buffer = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
                 fail("%s argument requires a strong NativeBuffer local", type_name(parameter->type));
             /* Dereference only at the eventual call, after all argument evaluation:
                a later argument may resize this same buffer. */
@@ -715,7 +715,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             continue;
         } else if (parameter->type == NATIVE_RESOURCE_ARG) {
             Binding *resource = resource_argument(ctx, input);
-            if (!resource || resource->type != OBJECT || resource->list_type != LIST_NATIVE_RESOURCE)
+            if (!resource || resource->type != OBJECT || resource->runtime_type != RT_NATIVE_RESOURCE)
                 fail("nativeresource argument requires a strong NativeResource local");
             if (resource->native_resource_const)
                 fail("const NativeResource cannot be passed as mutable nativeresource");

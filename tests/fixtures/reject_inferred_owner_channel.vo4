@@ -1,0 +1,5 @@
+void inspect<T : object>(T w_item) {}
+void main() {
+    Channel<int64> s_item = new Channel<int64>(1, 16);
+    inspect(s_item);
+}

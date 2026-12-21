@@ -43,6 +43,10 @@ struct Pair<X : value> { X v_data; }
 struct Vector { float64 v_x; }
 struct Mixed { Text v_text; Vector v_vector; }
 struct WithAction { Action v_call; }
+"""
+# Only these arguments need Clang header validation. Keep each unrelated
+# substitution independent of the C toolchain.
+NATIVE_PRELUDE = """
 extern "C" struct Opaque;
 extern "C" struct Record { int64 v_number as "number"; }
 extern "C" struct Address { NativePtr v_ptr as "ptr"; }
@@ -128,7 +132,9 @@ def programs(site):
     decl, use = SITES[site]
     for bound, argument, expected in cases(site):
         body = use.replace("<A>", f"<{argument}>")
-        program = (PRELUDE + decl.replace(": B", ": " + bound)
+        native = argument.rstrip("?") in {"Opaque", "Record", "Address", "Nested"}
+        prelude = PRELUDE + (NATIVE_PRELUDE if native else "")
+        program = (prelude + decl.replace(": B", ": " + bound)
                    + "\nvoid main() { " + body + " }\n")
         if "." in argument:
             program = imports + program
@@ -144,10 +150,11 @@ def check_site(compiler, site):
         root.mkdir()
         source, output, header = root / "main.vo4", root / "main.c", root / "api.h"
         header.write_text(HEADER)
-        command = [compiler, "--emit-c", "--c-header", header, source, output]
         for label, program, expected, diagnostic in programs(site):
             source.write_text(program)
             output.unlink(missing_ok=True)
+            headers = ["--c-header", header] if NATIVE_PRELUDE in program else []
+            command = [compiler, "--emit-c", *headers, source, output]
             result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=15)
             error = result.stderr.strip()
             if diagnostic and diagnostic not in error:

@@ -1,0 +1,5 @@
+void inspect<T : object>(T w_item) {}
+void main() {
+    Task<void> s_item = async {};
+    inspect(s_item);
+}

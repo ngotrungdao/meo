@@ -1,3 +1,4 @@
+#include "emit_c_builtin.h"
 #include "emit_c_assignment.h"
 #include "emit_c_closure.h"
 #include "emit_c_names.h"
@@ -39,32 +40,15 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     if (s->assign_if_absent && destination->kind == INDEX)
         fail("conditional assignment requires a nullable variable or field");
     if (destination->kind == INDEX) {
-        Binding *list = resolve_list_receiver(destination);
-        if (list->list_type == LIST_NATIVE_VIEW) {
-            if (list->native_resource_const)
-                fail("cannot write through a read-only NativeView");
-            const char *view = emit_c_name("vo_v_", list->name);
-            Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, destination->right, INTEGER));
-            fprintf(ctx->output, "    (void)vo_native_view_check(%s, %s, 1);\n", view, index.code);
-            Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, INTEGER));
-            fprintf(ctx->output, "    vo_native_view_set(%s, %s, %s);\n", view, index.code, value.code);
-            return;
-        }
-        if (list->list_type == LIST_NATIVE_BUFFER) {
-            const char *buffer = emit_c_name("vo_v_", destination->left->token.text);
-            Value index = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, destination->right, INTEGER));
-            fprintf(ctx->output, "    vo_native_buffer_check(%s, %s);\n", buffer, index.code);
-            Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, INTEGER));
-            fprintf(ctx->output, "    vo_native_buffer_set(%s, %s, %s);\n", buffer, index.code, value.code);
-            return;
-        }
-        if (list->list_type < 0) {
-            emit_c_lowering_map_operation(ctx, destination, list, s->value);
-            return;
-        }
-        if (list->list_type >= LIST_EMBED && list->list_type < LIST_WEAK)
-            fail("embedded list elements cannot be assigned");
-        emit_c_lowering_stored_list(ctx, destination, list, s->value);
+        Binding *receiver = object_binding(destination->left);
+        ReferenceKind kind = check_builtin_index(destination, receiver, 1);
+        BuiltinMethod index = {COLLECTION_INDEX, VOID};
+        if (kind == REF_RUNTIME)
+            emit_c_runtime_index(ctx, destination, receiver, s->value);
+        else if (kind == REF_MAP)
+            emit_c_lowering_map_operation(ctx, destination, receiver, s->value, index);
+        else
+            emit_c_lowering_stored_list(ctx, destination, receiver, s->value, index);
         return;
     }
     if (destination->kind == FIELD) {
@@ -102,7 +86,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         if (resource_borrowed(binding)) fail("cannot replace a weak resource parameter");
         if (s->assign_if_absent && binding->type == OBJECT)
             fail("conditional assignment cannot replace a strong owner");
-        if (binding->type == OBJECT && binding->list_type == LIST_NATIVE_RESOURCE &&
+        if (binding->type == OBJECT && binding->runtime_type == RT_NATIVE_RESOURCE &&
             s->value->kind == TRANSFER) {
             Expression *input = s->value->left;
             const char *dst = emit_c_name("vo_owner_", binding->name);
@@ -130,7 +114,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             }
             Binding *from = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             if (resource_borrowed(from)) fail("cannot transfer a weak resource parameter");
-            if (!from || from->type != OBJECT || from->list_type != LIST_NATIVE_RESOURCE)
+            if (!from || from->type != OBJECT || from->runtime_type != RT_NATIVE_RESOURCE)
                 fail("NativeResource reassignment requires transfer of a strong NativeResource local");
             if (from == binding)
                 fail("cannot transfer a NativeResource to itself");
@@ -193,7 +177,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         } else {
             Binding *local = input && input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
-            if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
                 fail("NativeResource field assignment requires transfer of a strong local");
             if (local->native_resource_release != closer)
                 fail("NativeResource release contracts do not match");
@@ -228,9 +212,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             current_this_live = 0;
             return;
         }
-        if (!emit_c_is_null(source) && (source->kind != NEW_OBJECT ||
-            source->list_type != binding->list_type ||
-            reference_class(source->token, source->list_type) != binding->class_type))
+        if (!emit_c_is_null(source) && !matches_embedded_constructor(source, binding->class_type, binding->list_type))
             fail("embedded field '%s' requires new %s() or null", binding->name,
                  emit_c_lowering_reference_type_name(class_type, binding->list_type));
         const char *arguments = emit_c_is_null(source) ? "" :

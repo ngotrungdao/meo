@@ -1,0 +1,16 @@
+T identity<T : value>(T v_item) { return v_item; }
+int64 indexOnce() { print("index"); return 0; }
+int64 valueOnce() { print("value"); return 65; }
+
+void main() {
+    NativeBuffer s_bytes = new NativeBuffer(2);
+    NativeView s_view = new NativeView(s_bytes, 1, 1);
+    s_view[indexOnce()] = valueOnce();
+    print(identity(s_bytes[1]));
+    s_bytes[1] = 66;
+    print(identity(s_view[0]));
+    List<int64> s_list = new List<int64>();
+    s_list.add(s_view.count());
+    print(identity(s_list[0]));
+    print(identity(s_bytes.count()));
+}

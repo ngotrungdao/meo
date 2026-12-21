@@ -67,24 +67,13 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
             fail("Channel<T> requires a strong local owner; pass an endpoint instead");
         int isolate = equal(p->token.text, "Isolate");
         int task = isolate || equal(p->token.text, "Task");
-        binding->class_name = parser_object_type(p, &binding->list_type);
-        if (binding->list_type == LIST_NATIVE_RESOURCE && allow_embedded && take(p, "<")) {
+        binding->class_name = parser_object_type(p, &binding->list_type, &binding->runtime_type);
+        if (binding->runtime_type == RT_NATIVE_RESOURCE && allow_embedded && take(p, "<")) {
             binding->native_resource_contract = parser_named_type(p);
             require(p, ">");
         }
         int optional = take(p, "?");
-        if (binding->list_type == LIST_NATIVE_VIEW)
-            fail("NativeView is currently supported only as a strong local");
-        if (binding->list_type == LIST_NATIVE_BUFFER)
-            fail("NativeBuffer is currently supported only as a strong local");
-        if (binding->list_type == LIST_NATIVE_RESOURCE && !binding->native_resource_contract.text)
-            fail("NativeResource is currently supported only as a strong local");
-        if (tcp_type(binding->list_type) || binding->list_type == LIST_NATIVE_CALLBACK)
-            fail("%s is currently supported only as a strong local", binding->class_name.text);
-        if (binding->list_type == LIST_CHILD_PROCESS)
-            fail("ChildProcess is currently supported only as a strong local");
-        if (binding->list_type == LIST_UTF8_DECODER)
-            fail("Utf8Decoder is currently supported only as a strong local");
+        check_runtime_storage(binding->runtime_type, binding->native_resource_contract.text != NULL);
         binding->name = parser_name(p, 0).text;
         if (task && !parser_has_prefix(binding->name, 'w') &&
             !(allow_embedded && parser_has_prefix(binding->name, 'e')))
@@ -126,7 +115,7 @@ static void parse_object_local(Parser *p, Statement *node) {
     int isolate = equal(p->token.text, "Isolate");
     int task = isolate || equal(p->token.text, "Task");
     node->kind = OWN;
-    node->class_name = parser_object_type(p, &node->list_type);
+    node->class_name = parser_object_type(p, &node->list_type, &node->runtime_type);
     int optional = take(p, "?");
     node->token = parser_name(p, 0);
     name = node->token.text;
@@ -136,18 +125,8 @@ static void parse_object_local(Parser *p, Statement *node) {
         fail("channel endpoints require a v_ local");
     if (task && !parser_has_prefix(name, 's') && !parser_has_prefix(name, 'w'))
         fail("%s<T> requires an s_ or w_ local", isolate ? "Isolate" : "Task");
-    if (node->list_type == LIST_NATIVE_VIEW && !parser_has_prefix(name, 's'))
-        fail("NativeView is currently supported only as a strong local");
-    if (node->list_type == LIST_NATIVE_BUFFER && !parser_has_prefix(name, 's'))
-        fail("NativeBuffer is currently supported only as a strong local");
-    if (node->list_type == LIST_NATIVE_RESOURCE && !parser_has_prefix(name, 's'))
-        fail("NativeResource is currently supported only as a strong local");
-    if ((tcp_type(node->list_type) || node->list_type == LIST_NATIVE_CALLBACK) && !parser_has_prefix(name, 's'))
-        fail("%s is currently supported only as a strong local", node->class_name.text);
-    if (node->list_type == LIST_CHILD_PROCESS && !parser_has_prefix(name, 's'))
-        fail("ChildProcess is currently supported only as a strong local");
-    if (node->list_type == LIST_UTF8_DECODER && !parser_has_prefix(name, 's'))
-        fail("Utf8Decoder is currently supported only as a strong local");
+    if (!parser_has_prefix(name, 's'))
+        check_runtime_storage(node->runtime_type, 0);
     if (!node->list_type && parser_has_prefix(name, 'v')) {
         node->kind = DECLARE;
         node->type = intern_struct(node->class_name)->type;
@@ -172,7 +151,7 @@ static void parse_object_local(Parser *p, Statement *node) {
     if (!parser_has_prefix(name, 's'))
         fail("object local '%s' requires s_ or w_", name);
     require(p, "=");
-    if (tcp_type(node->list_type)) {
+    if (tcp_type(node->runtime_type)) {
         node->value = parse_expression(p, 1, 0);
         return;
     }
@@ -193,8 +172,8 @@ static void parse_object_local(Parser *p, Statement *node) {
         fail("Isolate<T> requires an isolate initializer");
     if (equal(p->token.text, "Task"))
         fail("Task<T> requires an async initializer");
-    node->constructor = parser_object_type(p, &node->list_constructor);
-    if (!node->list_type && !node->list_constructor)
+    node->constructor = parser_object_type(p, &node->list_constructor, &node->runtime_constructor);
+    if (!node->list_type && !node->list_constructor && !node->runtime_type && !node->runtime_constructor)
         node->constructor = contextual_constructor(node->constructor, node->class_name);
     require(p, "(");
     node->value = allocate(sizeof(*node->value));
@@ -225,7 +204,7 @@ static void parse_control(Parser *p, Statement *node, int depth) {
 
 static void parse_iteration_binding(Parser *p, Token *name, Type *type, Token *class_name, int *collection) {
     if (parser_starts_collection(p)) {
-        *class_name = parser_object_type(p, collection);
+        *class_name = parser_object_type(p, collection, &(RuntimeType){0});
         *name = parser_name(p, 0);
         if (!parser_has_prefix(name->text, 'w'))
             fail("collection iteration requires a w_ binding");

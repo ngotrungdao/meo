@@ -55,8 +55,7 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
 void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *creation, Expression *value,
                                          const char *receiver, const char *observation,
                                          const char *staged, const char *result) {
-    if (!creation || creation->kind != NEW_OBJECT || creation->list_type != map->key_collection ||
-        reference_class(creation->token, creation->list_type) != map->key_referent)
+    if (!matches_embedded_constructor(creation, map->key_referent, map->key_collection))
         fail("embedded collection key expects new %s(...)",
              emit_c_lowering_reference_type_name(map->key_referent, map->key_collection));
     if (!map->key_collection)

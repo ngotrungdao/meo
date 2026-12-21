@@ -72,24 +72,70 @@ MapType *map_type(int id) {
     return NULL;
 }
 
+ReferenceTraits reference_traits(int tag, RuntimeType runtime) {
+    const unsigned readable = REF_ITERATE | REF_INDEX_READ;
+    if (tag && runtime)
+        fail("conflicting reference identities");
+    if (!tag && !runtime)
+        return (ReferenceTraits){0};
+    if (tag < 0) {
+        const MapType *map = map_type(tag);
+        if (!map)
+            fail("unknown map type");
+        if (map->value == VOID)
+            return (ReferenceTraits){REF_SET, "Set", REF_ITERATE, map};
+        unsigned access = map->value == EMBEDDED ? readable : readable | REF_INDEX_WRITE;
+        return (ReferenceTraits){REF_MAP, "Map", access, map};
+    }
+    if (tag > 0) {
+        unsigned access = tag < LIST_WEAK ? readable : readable | REF_INDEX_WRITE;
+        return (ReferenceTraits){REF_LIST, "List", access, NULL};
+    }
+
+    return runtime_traits(runtime);
+}
+
 /* Decode the interned representation once for all semantic walkers.
    List chains carry a leaf class, while maps store each referent separately. */
 CollectionShape collection_shape(int tag, Class *leaf) {
-    if (tag < 0) {
-        MapType *map = map_type(tag);
-        if (!map)
-            fail("unknown map type");
-        int set = map->value == VOID;
-        return (CollectionShape){set ? "Set" : "Map", set ? 1u : 2u,
+    ReferenceTraits traits = reference_traits(tag, RT_NONE);
+    if (traits.map) {
+        const MapType *map = traits.map;
+        return (CollectionShape){traits.name, traits.kind == REF_SET ? 1u : 2u,
             {{map->key, map->key_collection, map->key_referent},
              {map->value, map->value_collection, map->referent}}};
     }
+    if (traits.kind != REF_LIST)
+        return (CollectionShape){0};
     if (tag >= LIST_VALUE_BASE)
-        return (CollectionShape){"List", 1, {{list_element_type(tag), 0, NULL}}};
-    if (tag == LIST_EMBED || weak_list(tag) || nested_list(tag))
-        return (CollectionShape){"List", 1, {{weak_list(tag) ? WEAK : EMBEDDED,
-                                             nested_list_child(tag), leaf}}};
-    return (CollectionShape){0};
+        return (CollectionShape){traits.name, 1, {{list_element_type(tag), 0, NULL}}};
+    return (CollectionShape){traits.name, 1, {{weak_list(tag) ? WEAK : EMBEDDED,
+                                              nested_list_child(tag), leaf}}};
+}
+
+void reject_owner_argument(Token use, const char *name) {
+    locate(use);
+    fail("owner type '%s' cannot be used as a generic type argument", name);
+}
+
+/* Tasks and channels use synthetic classes. Only the iterable source
+   constraint admits collection shapes, always through a weak parameter. */
+void check_generic_reference(Token use, RuntimeType runtime, Class *leaf, int tag, int iterable) {
+    if (runtime || tag) {
+        if (runtime || !iterable)
+            reject_owner_argument(use, reference_traits(tag, runtime).name);
+        return;
+    }
+    if (leaf && leaf->task_result)
+        reject_owner_argument(use, leaf->isolate ? "Isolate" : "Task");
+    if (leaf && leaf->channel_message)
+        reject_owner_argument(use, "Channel");
+}
+
+/* Layout-dependent checks follow once the structure is defined. */
+int generic_value_candidate(Type type) {
+    Type base = base_value_type(type);
+    return is_primitive_scalar(base) || base == TEXT || struct_for_type(base) != NULL;
 }
 
 int map_key_supported(Type type) {

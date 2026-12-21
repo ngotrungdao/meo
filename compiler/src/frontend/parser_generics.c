@@ -221,7 +221,7 @@ static void skip_balanced(Parser *p, const char *open, const char *close) {
             fail("expected '%s' in generic function", close);
         parser_check_disabled_collection(p);
         /* Generic bodies are parsed after module loading; resources are strong locals. */
-        if (equal(p->token.text, "NativeResource") || equal(p->token.text, "writeUtf8")) {
+        if (runtime_type_named(p->token.text, NULL) == RT_NATIVE_RESOURCE || equal(p->token.text, "writeUtf8")) {
             Token builtin = p->token;
             builtin.text = "native";
             module_builtin(builtin);
@@ -648,8 +648,7 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
 static int same_type_arguments(TypeArgument *left, TypeArgument *right) {
     while (left && right) {
         if (left->type && right->type) {
-            if (left->type != right->type || left->class_type != right->class_type ||
-                left->list_type != right->list_type)
+            if (!argument_matches(left, right->type, right->class_type, right->list_type))
                 return 0;
         } else if (left->unresolved_name.text && right->unresolved_name.text) {
             if (!same_collection_referent(left->unresolved_name, right->unresolved_name))
@@ -657,7 +656,7 @@ static int same_type_arguments(TypeArgument *left, TypeArgument *right) {
         } else {
             TypeArgument *unresolved = left->type ? right : left;
             TypeArgument *resolved = left->type ? left : right;
-            if (!unresolved->unresolved_name.text)
+            if (resolved->list_type || !unresolved->unresolved_name.text)
                 return 0;
             /* Comparing keys must never intern another specialization. */
             StructType *value = struct_for_type(resolved->type);

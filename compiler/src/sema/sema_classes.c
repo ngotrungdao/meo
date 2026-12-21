@@ -39,7 +39,7 @@ int same_function_signature(Function *method, Function *inherited) {
         return 0;
     for (; left && right; left = left->next, right = right->next)
         if (left->type != right->type || left->class_type != right->class_type ||
-            left->list_type != right->list_type ||
+            left->list_type != right->list_type || left->runtime_type != right->runtime_type ||
             left->named_parameter != right->named_parameter ||
             (left->named_parameter && !equal(left->name, right->name)))
             return 0;
@@ -222,7 +222,7 @@ void validate_class_members(Class *class_type) {
                 field->callable_signature = signature;
         }
         if ((field->type == WEAK || field->type == EMBEDDED) &&
-            !field->class_type && !field->callable_signature)
+            !field->runtime_type && !field->class_type && !field->callable_signature)
             field->class_type = reference_class(field->class_name, field->list_type);
         if (field->class_type && field->class_type->interface_type &&
             field->type == EMBEDDED && !field->list_type)
@@ -240,8 +240,8 @@ void validate_class_members(Class *class_type) {
             Class *initial_class;
             if (!initial || initial->kind != NEW_OBJECT)
                 fail("static strong property '%s' requires a constructor", field->name);
-            initial_class = reference_class(initial->token, initial->list_type);
-            if (initial->list_type != field->list_type ||
+            initial_class = initial->runtime_type ? NULL : reference_class(initial->token, initial->list_type);
+            if (initial->runtime_type || initial->list_type != field->list_type ||
                 (field->list_type ? initial_class != field->class_type :
                  !is_subclass(initial_class, field->class_type)))
                 fail("static strong property '%s' requires a matching constructor", field->name);
@@ -252,9 +252,7 @@ void validate_class_members(Class *class_type) {
             !(field->initializer->kind == LITERAL &&
               equal(field->initializer->token.text, "null"))) {
             Binding *source = object_binding_expected(field->initializer, field->class_type);
-            if (source->list_type != field->list_type ||
-                (field->list_type ? source->class_type != field->class_type :
-                 !reference_assignable(source->class_type, field->class_type)))
+            if (!weak_source_compatible(source, field->class_type, field->list_type))
                 fail("static weak property '%s' requires a compatible object reference", field->name);
         }
     }

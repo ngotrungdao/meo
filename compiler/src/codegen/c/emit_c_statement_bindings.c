@@ -127,7 +127,7 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
     Expression *third = second ? second->next : NULL;
     if (!s->value->unsafe_context)
         fail("NativeCallback construction requires an unsafe block");
-    if (s->list_constructor != LIST_NATIVE_CALLBACK || !third || third->next ||
+    if (s->runtime_constructor != RT_NATIVE_CALLBACK || !third || third->next ||
         first->argument_label || second->argument_label || third->argument_label)
         fail("NativeCallback constructor expects start, stop and handler functions");
     Function *start = callback_function(first, 3);
@@ -151,42 +151,39 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
     fprintf(ctx->output, "    VoOwner %s;\n    VoNativeCallback *%s = vo_callback_new(&%s, %s, %s, %s);\n",
             owner, emit_c_name("vo_v_", s->token.text), owner, emit_c_function_name(start),
             emit_c_function_name(stop), emit_c_function_name(handler));
-    bind_token(&s->token, OBJECT);
+    bind_declaration(s, OBJECT, NULL);
     current_this_live = 0;
-    locals->list_type = LIST_NATIVE_CALLBACK;
     locals->native_resource_release = stop;
-    locals->class_name = s->class_name;
 }
 
 void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     const char *name = s->token.text;
-    if (s->list_type == LIST_NATIVE_CALLBACK) {
+    if (s->runtime_type == RT_NATIVE_CALLBACK) {
         emit_callback_local(ctx, s);
         return;
     }
-    if (tcp_type(s->list_type)) {
+    if (tcp_type(s->runtime_type)) {
         emit_c_tcp_local(ctx, s);
         return;
     }
     if (s->value->kind == LAMBDA && s->value->lambda->task_body) {
         Class *type = reference_class(s->class_name, s->list_type);
         emit_c_launch_task(ctx, s->value, type, emit_c_name("vo_v_", name));
-        bind_token(&s->token, OBJECT);
-        locals->class_type = type;
+        bind_declaration(s, OBJECT, type);
         return;
     }
-    if (s->list_type == LIST_NATIVE_VIEW) {
+    if (s->runtime_type == RT_NATIVE_VIEW) {
         Expression *source = s->value->arguments;
         Expression *offset = source ? source->next : NULL;
         Expression *count = offset ? offset->next : NULL;
-        if (s->list_constructor != LIST_NATIVE_VIEW || !source || !offset || !count ||
+        if (s->runtime_constructor != RT_NATIVE_VIEW || !source || !offset || !count ||
             count->next || source->argument_label || offset->argument_label || count->argument_label)
             fail("NativeView constructor expects a strong buffer/resource local, offset, and count");
         Binding *backing = source->kind == VARIABLE ? find_local(source->token.text) : NULL;
         if (!backing || (backing->type != OBJECT && !resource_borrowed(backing)) ||
-            (backing->list_type != LIST_NATIVE_BUFFER && backing->list_type != LIST_NATIVE_RESOURCE))
+            (backing->runtime_type != RT_NATIVE_BUFFER && backing->runtime_type != RT_NATIVE_RESOURCE))
             fail("NativeView requires a strong NativeBuffer or NativeResource local");
-        int resource = backing->list_type == LIST_NATIVE_RESOURCE;
+        int resource = backing->runtime_type == RT_NATIVE_RESOURCE;
         if (resource && !s->value->unsafe_context)
             fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
         Value start = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, offset, INTEGER));
@@ -197,8 +194,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                 owner, emit_c_name("vo_v_", name), owner,
                 resource_borrowed(backing) ? backing->native_resource_code : emit_c_name("vo_v_", backing->name),
                 resource, resource && backing->native_resource_const, start.code, length.code);
-        bind_token(&s->token, OBJECT);
-        locals->list_type = LIST_NATIVE_VIEW;
+        bind_declaration(s, OBJECT, NULL);
         locals->native_resource_const = resource && backing->native_resource_const;
         return;
     }
@@ -211,24 +207,22 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         locals->closure_owner = 1;
         return;
     }
-    if (s->list_type == LIST_UTF8_DECODER) {
-        if (s->list_constructor != LIST_UTF8_DECODER ||
+    if (s->runtime_type == RT_UTF8_DECODER) {
+        if (s->runtime_constructor != RT_UTF8_DECODER ||
             token_module(s->constructor) != token_module(s->class_name) || s->value->arguments)
             fail("Utf8Decoder constructor expects no arguments");
         const char *owner = emit_c_name("vo_owner_", name);
         fprintf(ctx->output, "    VoOwner %s;\n    VoUtf8Decoder *%s = vo_utf8_decoder_new(&%s);\n",
                 owner, emit_c_name("vo_v_", name), owner);
-        bind_token(&s->token, OBJECT);
-        locals->list_type = LIST_UTF8_DECODER;
-        locals->class_name = s->class_name;
+        bind_declaration(s, OBJECT, NULL);
         return;
     }
-    if (s->list_type == LIST_CHILD_PROCESS) {
+    if (s->runtime_type == RT_CHILD_PROCESS) {
         if (vo4_disabled_features & VO4_DISABLE_PROCESS_CHILDREN)
             fail("child processes are not supported by the Linux driver yet");
         Expression *executable = s->value->arguments;
         Expression *arguments = executable ? executable->next : NULL;
-        if (s->list_constructor != LIST_CHILD_PROCESS ||
+        if (s->runtime_constructor != RT_CHILD_PROCESS ||
             token_module(s->constructor) != token_module(s->class_name) ||
             !executable || !arguments || arguments->next ||
             executable->argument_label || arguments->argument_label)
@@ -253,16 +247,14 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", owner);
         emit_c_lowering_cleanup_to(ctx, boundary);
         fprintf(ctx->output, "    vo_track_owner(&%s, (VoObject *)%s);\n", owner, child);
-        bind_token(&s->token, OBJECT);
-        locals->list_type = LIST_CHILD_PROCESS;
-        locals->class_name = s->class_name;
+        bind_declaration(s, OBJECT, NULL);
         current_this_live = 0;
         return;
     }
-    if (s->list_type == LIST_NATIVE_RESOURCE) {
+    if (s->runtime_type == RT_NATIVE_RESOURCE) {
         Expression *factory = s->value->arguments;
         Expression *release = factory ? factory->next : NULL;
-        if (s->list_constructor == LIST_NATIVE_RESOURCE && factory &&
+        if (s->runtime_constructor == RT_NATIVE_RESOURCE && factory &&
             factory->kind == TRANSFER && factory->left->kind == FIELD &&
             !release && !factory->argument_label) {
             const char *parent, *slot;
@@ -280,13 +272,12 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                     "    %s = (VoNativeResource *)%s.object;\n",
                     slot, owner, resource, owner, status ? "NULL" : callback,
                     status ? callback : "NULL", parent, slot, owner, resource, owner);
-            bind_token(&s->token, OBJECT);
-            locals->list_type = LIST_NATIVE_RESOURCE;
+            bind_declaration(s, OBJECT, NULL);
             bind_resource_contract(locals, closer);
             current_this_live = 0;
             return;
         }
-        if (s->list_constructor == LIST_NATIVE_RESOURCE && factory &&
+        if (s->runtime_constructor == RT_NATIVE_RESOURCE && factory &&
             factory->kind == TRANSFER && (factory->left->kind == CALL || factory->left->kind == METHOD) &&
             !release && !factory->argument_label) {
             Expression *call = factory->left;
@@ -303,18 +294,17 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                     owner, resource, owner, status ? "NULL" : callback, status ? callback : "NULL");
             emit_c_resource_call(ctx, call, function, closer, owner);
             fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n", resource, owner);
-            bind_token(&s->token, OBJECT);
-            locals->list_type = LIST_NATIVE_RESOURCE;
+            bind_declaration(s, OBJECT, NULL);
             bind_resource_contract(locals, closer);
             current_this_live = 0;
             return;
         }
-        if (s->list_constructor == LIST_NATIVE_RESOURCE && factory &&
+        if (s->runtime_constructor == RT_NATIVE_RESOURCE && factory &&
             factory->kind == TRANSFER && !release && !factory->argument_label) {
             Binding *source = factory->left->kind == VARIABLE ?
                               find_local(factory->left->token.text) : NULL;
             if (resource_borrowed(source)) fail("cannot transfer a weak resource parameter");
-            if (!source || source->type != OBJECT || source->list_type != LIST_NATIVE_RESOURCE)
+            if (!source || source->type != OBJECT || source->runtime_type != RT_NATIVE_RESOURCE)
                 fail("NativeResource move requires transfer of a strong NativeResource local");
             const char *owner = emit_c_name("vo_owner_", name);
             const char *resource = emit_c_name("vo_v_", name);
@@ -331,8 +321,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                     "    %s = (VoNativeResource *)%s.object;\n",
                     owner, resource, owner, source_resource, source_resource,
                     source_owner, owner, source_resource, source_owner, resource, owner);
-            bind_token(&s->token, OBJECT);
-            locals->list_type = LIST_NATIVE_RESOURCE;
+            bind_declaration(s, OBJECT, NULL);
             bind_resource_contract(locals, source->native_resource_release);
             current_this_live = 0;
             return;
@@ -366,20 +355,20 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             emit_c_validate_native_borrows(ctx, factory->arguments, opener, borrows);
             emit_c_lowering_cleanup_to(ctx, boundary);
         }
-        bind_token(&s->token, OBJECT);
-        locals->list_type = LIST_NATIVE_RESOURCE;
+        bind_declaration(s, OBJECT, NULL);
         bind_resource_contract(locals, closer);
         current_this_live = 0;
         return;
     }
-    Class *class_type = reference_class(s->class_name, s->list_type);
+    Class *class_type = s->runtime_type ? NULL : reference_class(s->class_name, s->list_type);
     const char *type_name;
     const char *owner_name;
-    if (!s->list_type)
+    if (!s->list_type && !s->runtime_type)
         require_concrete(class_type);
-    if (s->list_constructor != s->list_type ||
-        reference_class(s->constructor, s->list_constructor) != class_type)
+    if (s->runtime_constructor != s->runtime_type || s->list_constructor != s->list_type ||
+        (!s->runtime_type && reference_class(s->constructor, s->list_constructor) != class_type))
         fail("constructor must match %s '%s'", s->list_type ? "list type" : "class",
+             s->runtime_type ? reference_traits(0, s->runtime_type).name :
              emit_c_lowering_reference_type_name(class_type, s->list_type));
     type_name = nested_list(s->list_type) || class_type ? emit_c_child_symbol(class_type, s->list_type) : NULL;
     owner_name = emit_c_name("vo_owner_", name);
@@ -393,7 +382,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         Value count = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, capacity, INTEGER));
         Value bytes = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, capacity->next, INTEGER));
         arguments = emit_c_format("%s, %s", count.code, bytes.code);
-    } else if (s->list_type == LIST_NATIVE_BUFFER) {
+    } else if (s->runtime_type == RT_NATIVE_BUFFER) {
         Expression *size = s->value->arguments;
         if (!size || size->next || size->argument_label)
             fail("NativeBuffer constructor expects one positional size");
@@ -403,9 +392,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             s->value->direct_call = class_type->constructor;
         arguments = emit_c_lowering_constructor_arguments(ctx, class_type, s->list_type, s->value->arguments);
     }
-    bind_token(&s->token, OBJECT);
-    locals->class_type = class_type;
-    locals->list_type = s->list_type;
+    bind_declaration(s, OBJECT, class_type);
     if (!s->list_type && class_type) {
         s->resource_class = class_type;
         locals->local_owner = s;
@@ -413,7 +400,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             s->local_class = class_type;
     }
     fprintf(ctx->output, "    VoOwner %s;\n", owner_name);
-    if (s->list_type == LIST_NATIVE_BUFFER)
+    if (s->runtime_type == RT_NATIVE_BUFFER)
         fprintf(ctx->output, "    VoNativeBuffer *%s = vo_native_buffer_new(&%s, %s);\n",
                 emit_c_name("vo_v_", name), owner_name, arguments);
     else if (s->list_type < 0)
@@ -426,11 +413,11 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    %s *%s = %s(&%s, &%s_type);\n",
                 s->list_type ? "VoEmbeddedList" : type_name, emit_c_name("vo_v_", name),
                 s->list_type ? "vo_list_new_owner" : "vo_new_owner", owner_name, type_name);
-    if (!s->list_type)
+    if (!s->list_type && class_type)
         emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("vo_v_", name));
     if (class_type && class_type->channel_message)
         fprintf(ctx->output, "    vo_channel_init(%s, %s);\n", emit_c_name("vo_v_", name), arguments);
-    if (!s->list_type && class_type->constructor) {
+    if (!s->list_type && class_type && class_type->constructor) {
         emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("vo_v_", name), arguments);
         current_this_live = 0;
     }
@@ -445,9 +432,7 @@ void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
     const char *slot = emit_c_name("vo_v_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *initial = emit_c_lowering_acquire_weak(ctx, s->value, class_type, s->list_type);
-    bind_token(&s->token, WEAK);
-    locals->class_type = class_type;
-    locals->list_type = s->list_type;
+    bind_declaration(s, WEAK, class_type);
     fprintf(ctx->output, "    VoWeakControl *%s = %s;\n", slot, initial);
     emit_c_lowering_cleanup_to(ctx, boundary);
     if (s->iterator_source) {

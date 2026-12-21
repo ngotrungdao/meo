@@ -1,0 +1,3 @@
+module reject_runtime_selective;
+import builtin.process { ChildProcess };
+void main() { ChildProcess w_child = null; }

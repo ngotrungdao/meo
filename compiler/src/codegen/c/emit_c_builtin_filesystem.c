@@ -68,7 +68,7 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
     } else {
         Expression *input = arguments[1].input;
         Binding *buffer = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-        if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+        if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
             fail("filesystem %s requires a strong NativeBuffer local", function->name.text);
         Value length = {0};
         if (writing)

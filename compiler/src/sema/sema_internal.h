@@ -19,10 +19,10 @@ StructType *infer_struct_constructor(Expression *call, Type expected, int requir
 void bind_parameters(Function *function);
 void validate_iterator(Class *source);
 void validate_indexed(Class *source);
+BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, ReferenceTraits traits);
 Function *index_accessor(Expression *e, Binding *receiver, int write);
 void resolve_iteration(Statement *s, unsigned *next_id);
 Type declaration_type(Statement *s, Class **owner);
-void bind_declaration(Statement *s, Type type, Class *owner);
 extern FlowState current_flow;
 typedef struct SemanticScope {
     Binding *locals, *declared;

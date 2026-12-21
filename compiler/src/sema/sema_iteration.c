@@ -83,7 +83,7 @@ void validate_indexed(Class *source) {
 /* Resolve against the declared view before choosing the implementation.
    A read-only interface never gains writes from its concrete receiver. */
 Function *index_accessor(Expression *e, Binding *receiver, int write) {
-    if (receiver->list_type) return NULL;
+    if (receiver->list_type || receiver->runtime_type) return NULL;
     locate(e->token);
     Class *contract = collection_contract(receiver->class_type, 1);
     if (!contract) fail("user-defined indexing requires an explicit indexed clause");
@@ -101,9 +101,12 @@ static Type iteration_slot(CollectionMember item) {
 
 /* Discovery and generic constraints share source selection. Keep the
    stored member kind until binding so lowering can distinguish owners. */
-static CollectionShape iteration_shape(int tag, Class *source, Class **contract) {
+static CollectionShape iteration_shape(int tag, RuntimeType runtime, Class *source, Class **contract) {
     *contract = NULL;
-    if (tag) return collection_shape(tag, source);
+    ReferenceTraits traits = reference_traits(tag, runtime);
+    if (traits.capabilities & REF_ITERATE) return collection_shape(tag, source);
+    if (traits.kind != REF_UNTAGGED)
+        fail("%s iteration is not supported", traits.name);
     *contract = collection_contract(source, 0);
     if (!*contract) return (CollectionShape){0};
     Function *current = operation(require_class((*contract)->iterator_name), "current");
@@ -112,7 +115,7 @@ static CollectionShape iteration_shape(int tag, Class *source, Class **contract)
 
 CollectionMember iterable_item(int tag, Class *source) {
     Class *contract;
-    CollectionShape shape = iteration_shape(tag, source, &contract);
+    CollectionShape shape = iteration_shape(tag, RT_NONE, source, &contract);
     if (!shape.count)
         fail("%s", tag ? "expected an iterable collection" : "source does not satisfy iterable constraint");
     CollectionMember item = shape.members[0];
@@ -216,7 +219,7 @@ IterationEffect iteration_effect(Statement *loop) {
             StructType *type = find_struct(source->token);
             return type && type->enum_type ? ITER_ENUM : ITER_CALL;
         }
-        if (!local->list_type) return ITER_CALL;
+        if (!(reference_traits(local->list_type, local->runtime_type).capabilities & REF_ITERATE)) return ITER_CALL;
         if (item_copy_can_fail(loop->type) ||
             (loop->iteration_value.text && item_copy_can_fail(loop->iteration_type)))
             return ITER_COPY;
@@ -240,17 +243,9 @@ void resolve_iteration(Statement *s, unsigned *next_id) {
         Binding *binding = object_binding(source);
         int tag = binding->list_type;
         Class *contract;
-        CollectionShape shape = iteration_shape(tag, binding->class_type, &contract);
+        CollectionShape shape = iteration_shape(tag, binding->runtime_type, binding->class_type, &contract);
         if (!shape.count) {
             if (!tag) fail("for-in requires a list, map, set or enum type, or an explicit iterates clause");
-            if (tag == LIST_NATIVE_VIEW) fail("NativeView iteration is not supported");
-            if (tag == LIST_UTF8_DECODER) fail("Utf8Decoder iteration is not supported");
-            if (tag == LIST_CHILD_PROCESS) fail("ChildProcess iteration is not supported");
-            if (tag == LIST_NATIVE_RESOURCE) fail("NativeResource iteration is not supported");
-            if (tag == LIST_NATIVE_BUFFER) fail("NativeBuffer iteration is not supported");
-            if (tag == LIST_NATIVE_CALLBACK) fail("NativeCallback iteration is not supported");
-            if (tcp_type(tag))
-                fail("%s iteration is not supported", tag == LIST_TCP_LISTENER ? "TcpListener" : "TcpStream");
             fail("for-in requires a list, map, set or enum type");
         }
         if (plan.count > shape.count) fail("key/value for-in requires a map");

@@ -1,0 +1,5 @@
+T identity<T : value>(T v_input) { return v_input; }
+void main() {
+    Map<int64, string> s_items = new Map<int64, string>();
+    identity(s_items.removeExpired());
+}

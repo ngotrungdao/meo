@@ -1,0 +1,9 @@
+module reject_process_inferred;
+import builtin.process as cli;
+
+T identity<T : value>(T v_item) { return v_item; }
+void main() {
+    List<string> s_args = new List<string>();
+    cli.ChildProcess s_child = new cli.ChildProcess("unused", s_args);
+    identity(s_child.count());
+}

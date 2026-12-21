@@ -141,7 +141,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         }
         StructType *native_struct = function->external ? struct_for_type(parameter->type) : NULL;
         const char *type = native_struct ? emit_c_format("struct %s", native_struct->name.text) :
-                           parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER ?
+                           parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER ?
                            "VoNativeBuffer *" : function->external && parameter->type == BOOL ?
                            "_Bool" : emit_c_type(parameter->type);
         fprintf(output, "%s %s%s", type,

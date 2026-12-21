@@ -149,6 +149,8 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if name == "builtin_identity" and sys.platform.startswith("linux"):
+                defines.append("-DPROCESS_ARGUMENT_PROBE")
             if args.async_audit:
                 defines.append("-DVO4_COUNT_ATTEMPTS")
             if name == "oom_library":

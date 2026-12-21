@@ -5,11 +5,23 @@
 
 enum { COALESCE_PRECEDENCE = 1, PREFIX_PRECEDENCE = 11 };
 
+/* Ordinary non-owner bindings cannot store runtime owners. Resource fields
+   also require the exact contract and e_ checks in parser_binding. */
+static inline void check_runtime_storage(RuntimeType runtime, int has_contract) {
+    ReferenceTraits traits = reference_traits(LIST_NONE, runtime);
+    if (traits.kind == REF_RUNTIME && !(has_contract && (traits.capabilities & REF_RESOURCE_FIELD)))
+        fail("%s is currently supported only as a strong local", traits.name);
+}
+
 static inline int take(Parser *p, const char *text) {
     if (!equal(p->token.text, text))
         return 0;
     advance(p);
     return 1;
+}
+
+static inline int take_runtime(Parser *p, RuntimeType expected) {
+    return take(p, runtime_traits(expected).name);
 }
 
 static inline void require(Parser *p, const char *text) {
@@ -23,7 +35,7 @@ Token parser_named_type(Parser *p);
 Type parser_type(Parser *p);
 Type parser_nullable_named_struct(Token name);
 Token contextual_constructor(Token name, Token destination);
-Token parser_object_type(Parser *p, int *list_type);
+Token parser_object_type(Parser *p, int *list_type, RuntimeType *runtime);
 Token parser_weak_result(Parser *p, Class **class_type);
 Token parser_collection_referent(Parser *p);
 TypeArgument *parser_current_type_argument(Parser *p);

@@ -197,12 +197,10 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
 }
 
 Value emit_c_lower_index(EmitCContext *ctx, Expression *e) {
-    if (e->kind == METHOD)
-        require_positional_arguments(e);
-    Binding *binding = resolve_list_receiver(e);
-    if (binding->list_type >= LIST_NATIVE_BUFFER && binding->list_type < LIST_VALUE_BASE)
-        return emit_c_builtin_receiver(ctx, e, binding);
-    return emit_c_lowering_collection_operation(ctx, e, binding);
+    Binding *binding = object_binding(e->left);
+    if (check_builtin_index(e, binding, 0) == REF_RUNTIME)
+        return emit_c_runtime_index(ctx, e, binding, NULL);
+    return emit_c_lowering_collection_operation(ctx, e, binding, (BuiltinMethod){COLLECTION_INDEX, VOID});
 }
 
 static void channel_copy(FILE *out, Type type, const char *dst, const char *src, int id) {
@@ -337,7 +335,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             if (arg)
                 fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
             Binding *buffer = args[0]->kind == VARIABLE ? find_local(args[0]->token.text) : NULL;
-            if (!buffer || buffer->type != OBJECT || buffer->list_type != LIST_NATIVE_BUFFER)
+            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
                 fail("%s requires a strong NativeBuffer local", e->token.text);
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
@@ -527,8 +525,10 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
     if (structure)
         return lower_struct_method(ctx, e, structure);
     Binding *receiver = object_binding(e->left);
-    if (receiver->list_type && e->type_arguments)
-        fail("method '%s' is not generic", e->token.text);
-    return receiver->list_type ? emit_c_lower_index(ctx, e) : lower_method(ctx, e, receiver);
+    if (!receiver->list_type && !receiver->runtime_type)
+        return lower_method(ctx, e, receiver);
+    BuiltinMethod method = resolve_builtin_method(e, receiver);
+    if (method.operation == RUNTIME_METHOD)
+        return emit_c_runtime_method(ctx, e, receiver, method.result);
+    return emit_c_lowering_collection_operation(ctx, e, receiver, method);
 }
-

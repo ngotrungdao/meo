@@ -1,0 +1,17 @@
+class Item {}
+void visit<T : value, S : iterable<T>>(S w_source) {
+    for (T v_item in w_source) { print(v_item); }
+}
+void forward<T : value, S : iterable<T>>(S w_source) { visit<T, S>(w_source); }
+void observe(Task<void> w_job) { print(w_job != null); }
+void inspect<T : object>(T w_item) { print(w_item != null); }
+void main() {
+    Task<void> s_job = async {};
+    observe(s_job);
+    Item s_item = new Item();
+    inspect(s_item);
+    List<string> s_items = new List<string>();
+    s_items.add("ok");
+    forward(s_items);
+    forward<string, List<string>>(s_items);
+}

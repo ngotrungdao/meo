@@ -1,0 +1,5 @@
+void inspect<T : object>(T w_item) {}
+void main() {
+    NativeBuffer s_item = new NativeBuffer(1);
+    inspect(s_item);
+}

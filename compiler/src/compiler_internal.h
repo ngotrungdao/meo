@@ -153,10 +153,12 @@ struct TypeArgument {
     TypeArgument *next;
     struct Class *class_type;
     Token unresolved_name;
-    const char *collection_name;
     int list_type; /* Only a weak iterable source can carry a collection tag. */
 };
-struct Class;
+/* Specialization keys are invariant, including a collection's leaf class. */
+static inline int argument_matches(const TypeArgument *slot, Type type, struct Class *leaf, int tag) {
+    return slot->type == type && slot->class_type == leaf && slot->list_type == tag;
+}
 int generic_type_parts(Type type, struct Class *class_type, Token *name, TypeArgument **arguments);
 struct TypePattern {
     Token name;
@@ -179,12 +181,14 @@ typedef struct CallableParameter {
 } CallableParameter;
 /* Embedded and weak lists share interned child shapes. The outer weak
    qualifier adds LIST_WEAK without changing the child's own qualifiers. */
-enum { LIST_NONE, LIST_EMBED, LIST_WEAK = 1 << 20, LIST_NATIVE_BUFFER = 2 * LIST_WEAK,
-       LIST_NATIVE_RESOURCE, LIST_CHILD_PROCESS, LIST_UTF8_DECODER, LIST_NATIVE_VIEW,
-       LIST_TCP_LISTENER, LIST_TCP_STREAM, LIST_NATIVE_CALLBACK, LIST_VALUE_BASE };
-static inline int tcp_type(int tag) { return tag == LIST_TCP_LISTENER || tag == LIST_TCP_STREAM; }
-static inline int weak_list(int tag) { return tag >= LIST_WEAK && tag < LIST_NATIVE_BUFFER; }
-static inline int nested_list(int tag) { return tag > LIST_EMBED && tag < LIST_NATIVE_BUFFER && tag != LIST_WEAK; }
+enum { LIST_NONE, LIST_EMBED, LIST_WEAK = 1 << 20, LIST_VALUE_BASE = 2 * LIST_WEAK };
+typedef enum {
+    RT_NONE, RT_NATIVE_BUFFER, RT_NATIVE_RESOURCE, RT_CHILD_PROCESS, RT_UTF8_DECODER,
+    RT_NATIVE_VIEW, RT_TCP_LISTENER, RT_TCP_STREAM, RT_NATIVE_CALLBACK
+} RuntimeType;
+static inline int tcp_type(RuntimeType type) { return type == RT_TCP_LISTENER || type == RT_TCP_STREAM; }
+static inline int weak_list(int tag) { return tag >= LIST_WEAK && tag < LIST_VALUE_BASE; }
+static inline int nested_list(int tag) { return tag > LIST_EMBED && tag < LIST_VALUE_BASE && tag != LIST_WEAK; }
 int intern_nested_list(int child);
 int nested_list_child(int tag);
 void reset_nested_lists(void);
@@ -196,7 +200,7 @@ static inline Type list_element_type(int list_type) {
     int encoded = list_type - LIST_VALUE_BASE;
     return encoded % 2 ? -(encoded / 2) : encoded / 2;
 }
-/* Managed type tags are zero for classes, positive for lists, and negative for maps. */
+/* Negative tags identify interned maps and sets. */
 typedef struct MapType {
     int id;
     /* A void value denotes a key-only Set. Map values cannot be void. */
@@ -213,6 +217,18 @@ extern MapType *map_types;
 extern unsigned vo4_disabled_features;
 int intern_map_type(MapType spec);
 MapType *map_type(int id);
+/* Built-in operations on a resolved reference. If both identities are absent, leave
+   user-defined protocol to class lookup. Capabilities never grant ownership
+   or bypass the access, lifetime and effect checks for a particular use. */
+typedef enum { REF_UNTAGGED, REF_LIST, REF_MAP, REF_SET, REF_RUNTIME } ReferenceKind;
+enum { REF_INDEX_READ = 1, REF_INDEX_WRITE = 2, REF_ITERATE = 4, REF_RESOURCE_FIELD = 8 };
+typedef struct {
+    ReferenceKind kind;
+    const char *name;
+    unsigned capabilities;
+    const MapType *map;
+} ReferenceTraits;
+ReferenceTraits reference_traits(int tag, RuntimeType runtime);
 int map_key_supported(Type type);
 typedef enum {
     LITERAL, VARIABLE, CALL, NEGATE, BINARY, FIELD, NEW_OBJECT, INDEX, METHOD, SWITCH_EXPRESSION,
@@ -252,6 +268,7 @@ typedef struct Expression {
     int iterator_check;
     int indexed_write;
     int list_type;
+    RuntimeType runtime_type;
     int unsafe_context;
     struct Function *callable_target;
     struct SuspensionCall *call_result;
@@ -284,6 +301,7 @@ typedef struct Binding {
     StructType *callable_signature;
     struct Expression *initializer;
     int list_type;
+    RuntimeType runtime_type;
     int protected_member;
     int named_parameter;
     int exception_value;
@@ -444,6 +462,7 @@ typedef struct Statement {
     const Iteration *iteration;
     int iterator_source;
     int list_type, list_constructor;
+    RuntimeType runtime_type, runtime_constructor;
     int unsafe_block;
     int atomic_block;
     int exception_frame_storage;
@@ -578,9 +597,9 @@ int equal(const char *a, const char *b);
 Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
-int is_builtin_process_module(Module *module);
 int is_builtin_net_module(Module *module);
-int is_builtin_native_module(Module *module);
+RuntimeType runtime_type_named(const char *name, Module *module);
+ReferenceTraits runtime_traits(RuntimeType type);
 Module *imported_module(SourceUnit *unit, const char *name);
 Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);
@@ -607,6 +626,7 @@ Type nullable_type(Type type);
 Type base_value_type(Type type);
 int has_nullable_storage(Type type);
 Binding *find_local(const char *name);
+void bind_declaration(Statement *s, Type type, Class *owner);
 void bind_token(const Token *declaration, Type type);
 void bind_receiver(Function *function, Type type);
 /* A snapshot is a cheap value. Empty means no facts, not a dead path. */
@@ -687,6 +707,11 @@ void require_struct_field_access(StructType *structure, Binding *field);
 Binding *resolve_field(Expression *e);
 Class *require_class(Token name);
 Class *reference_class(Token name, int list_type);
+int matches_embedded_constructor(Expression *creation, Class *leaf, int tag);
+int weak_source_compatible(Binding *source, Class *expected, int tag);
+void reject_owner_argument(Token use, const char *name);
+void check_generic_reference(Token use, RuntimeType runtime, Class *leaf, int tag, int iterable);
+int generic_value_candidate(Type type);
 int is_subclass(Class *actual, Class *expected);
 int reference_assignable(Class *actual, Class *expected);
 int implements_interface(Class *actual, Class *interface_type);
@@ -695,8 +720,19 @@ CollectionMember iterable_item(int tag, Class *source);
 void require_concrete(Class *class_type);
 Binding *object_binding(Expression *e);
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type);
-Binding *resolve_list_receiver(Expression *e);
-Type common_list_method(const char *name);
+typedef enum {
+    COLLECTION_INDEX, COLLECTION_COUNT, COLLECTION_CAPACITY, COLLECTION_EMPTY, COLLECTION_CLEAR,
+    COLLECTION_RESERVE, COLLECTION_ADD, COLLECTION_INSERT, COLLECTION_REPLACE, COLLECTION_REMOVE_AT,
+    COLLECTION_REMOVE, COLLECTION_CONTAINS, COLLECTION_INDEX_OF, COLLECTION_LAST_INDEX_OF,
+    COLLECTION_REMOVE_ALL, COLLECTION_PRUNE, COLLECTION_JOIN, COLLECTION_UNION,
+    COLLECTION_INTERSECTION, COLLECTION_DIFFERENCE, RUNTIME_METHOD
+} BuiltinOperation;
+typedef struct {
+    BuiltinOperation operation;
+    Type result;
+} BuiltinMethod;
+ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write);
+BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
 Type hint(Expression *e);
 Type primitive_method_result(Expression *call, Type source);
 int callable_may_skip(Expression *call, Binding *binding);

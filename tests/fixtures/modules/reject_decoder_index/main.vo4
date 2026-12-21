@@ -1,0 +1,8 @@
+module reject_decoder_index;
+import builtin.native as codec;
+
+T identity<T : value>(T v_item) { return v_item; }
+void main() {
+    codec.Utf8Decoder s_decoder = new codec.Utf8Decoder();
+    print(s_decoder[0]);
+}

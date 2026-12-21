@@ -52,7 +52,7 @@ static int library_export(Function *function) {
 }
 
 static int library_buffer_parameter(Binding *parameter) {
-    return parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER;
+    return parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER;
 }
 
 static int library_array_parameter(Binding *parameter) {

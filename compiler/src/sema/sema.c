@@ -30,14 +30,12 @@ void validate_selective_imports(SourceUnit *units) {
                 name.qualified = entry->module;
                 Class *class_type = find_class(name);
                 StructType *structure = find_struct(name);
-                int builtin_child = is_builtin_process_module(entry->module) && equal(name.text, "ChildProcess");
-                int builtin_tcp = is_builtin_net_module(entry->module) &&
-                    (equal(name.text, "TcpListener") || equal(name.text, "TcpStream") ||
-                     equal(name.text, "listen") || equal(name.text, "connectAsync"));
-                int builtin_decoder = is_builtin_native_module(entry->module) && equal(name.text, "Utf8Decoder");
-                int found = builtin_tcp || builtin_child || builtin_decoder || class_type || (structure && structure->defined);
-                int exported = (class_type && class_type->exported) ||
-                               (structure && structure->defined && structure->exported) || builtin_tcp || builtin_child || builtin_decoder;
+                int builtin = runtime_type_named(name.text, entry->module) ||
+                              (is_builtin_net_module(entry->module) &&
+                               (equal(name.text, "listen") || equal(name.text, "connectAsync")));
+                int found = builtin || class_type || (structure && structure->defined);
+                int exported = builtin || (class_type && class_type->exported) ||
+                               (structure && structure->defined && structure->exported);
                 for (Function *function = functions; function; function = function->next) {
                     if (token_module(function->name) == entry->module && equal(function->name.text, name.text)) {
                         found = 1;
@@ -110,7 +108,7 @@ void validate_external_call(Expression *call) {
 Function *resolve_resource_factory(Statement *s, Function **opener_out) {
     Expression *factory = s->value->arguments;
     Expression *release = factory ? factory->next : NULL;
-    if (s->list_constructor != LIST_NATIVE_RESOURCE || !factory || !release ||
+    if (s->runtime_constructor != RT_NATIVE_RESOURCE || !factory || !release ||
         release->next || factory->argument_label || release->argument_label)
         fail("NativeResource constructor expects a factory call and release function");
     int closed = is_null_literal(factory);
@@ -157,7 +155,7 @@ void resolve_parameter(Function *function, Binding *parameter) {
         parameter->class_type = reference_class(parameter->class_name, parameter->list_type);
     }
     if (function->generic_origin && (parameter->type == EMBEDDED ||
-        (parameter->type == WEAK && !parameter->class_type && !parameter->list_type)))
+        (parameter->type == WEAK && !parameter->class_type && !parameter->list_type && !parameter->runtime_type)))
         fail("generic parameter '%s' requires a value or weak reference", parameter->name);
 }
 
@@ -179,7 +177,7 @@ Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
     if (input->kind == TRANSFER)
         fail("weak resource parameter cannot accept transfer");
     Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-    if (!local || local->list_type != LIST_NATIVE_RESOURCE ||
+    if (!local || local->runtime_type != RT_NATIVE_RESOURCE ||
         (local->type != OBJECT && !resource_borrowed(local)))
         fail("resource parameter requires a NativeResource local or weak parameter");
     if (parameter->resource_mode == RESOURCE_MUT && local->native_resource_const)
@@ -450,7 +448,7 @@ void validate_functions(int require_main) {
                          parameter->library_struct_pointer == 2 ? "c_inout" : "c_in");
                 if (!is_integer_type(parameter->type) && parameter->type != CHAR4 && parameter->type != FLOAT &&
                     parameter->type != FLOAT32 && parameter->type != BOOL && parameter->type != TEXT &&
-                    !(parameter->type == OBJECT && parameter->list_type == LIST_NATIVE_BUFFER) &&
+                    !(parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER) &&
                     !struct_for_type(parameter->type))
                     fail("C export parameters must be a fixed-width integer, char4, float32, float64, bool, string, NativeBuffer, or an unmanaged Vo4 struct");
             }

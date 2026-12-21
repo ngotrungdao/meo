@@ -273,6 +273,31 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "collection_capabilities",
+        "Output": "second\ntrue\ntrue\nfalse\ntrue\ntrue\n0",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "receiver_dispatch",
+        "Output": "index\nvalue\n65\n66\n1\n2",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "generic_reference_identity",
+        "Output": "true\ntrue\nok\nok",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "runtime_type_names",
+        "Sources": ["modules\\runtime_type_names\\main.vo4"],
+        "Output": "10\nA",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "builtin_identity",
         "Sources": ["modules\\process\\main.vo4"],
         "Output": "-1\ntrue\ntrue\ntrue\nA",

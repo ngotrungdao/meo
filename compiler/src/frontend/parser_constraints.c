@@ -6,8 +6,7 @@ int same_pattern_name(Token left, Token right) {
     if (!left.qualified && !right.qualified &&
         (equal(left.text, "Sender") || equal(left.text, "Receiver") ||
          equal(left.text, "List") || equal(left.text, "Map") ||
-         equal(left.text, "Set") || equal(left.text, "NativeBuffer") ||
-         equal(left.text, "NativeResource") || equal(left.text, "NativeView")))
+         equal(left.text, "Set") || runtime_type_named(left.text, NULL)))
         return equal(left.text, right.text);
     return same_declaration_name(left, right);
 }
@@ -33,9 +32,10 @@ static int same_concrete_pattern(TypeArgument *argument, int nullable, TypePatte
         TypeArgument *slot = &slots[pattern->parameter - 1];
         Type value = pattern->nullable ? base_value_type(argument->type) : argument->type;
         if (slot->type)
-            return slot->type == value && slot->class_type == argument->class_type;
+            return argument_matches(slot, value, argument->class_type, argument->list_type);
         slot->type = value;
         slot->class_type = argument->class_type;
+        slot->list_type = argument->list_type;
         return 1;
     }
     Type type = argument->type;
@@ -47,7 +47,8 @@ static int same_concrete_pattern(TypeArgument *argument, int nullable, TypePatte
         Type other = pattern->owner_argument->type;
         if (pattern->nullable)
             other = nullable_type(other);
-        return type == other && argument->class_type == pattern->owner_argument->class_type;
+        return type == other && argument->class_type == pattern->owner_argument->class_type &&
+               argument->list_type == pattern->owner_argument->list_type;
     }
     if (pattern->nullable != has_nullable_storage(type))
         return 0;

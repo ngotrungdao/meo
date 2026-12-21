@@ -1653,7 +1653,14 @@ ownership rules and compatibility checks to each Phase 8 milestone.
 
 ### Phase 8 — Compiler and standard library separation
 
-These proposed milestones follow the Phase 7 core review.
+The [type classification audit and shared query](design/type-classification.md)
+cover 8.1.1 through 8.1.7. Next is 8.1.8. The [library boundary](design/core-library-boundary.md)
+defines which guarantees stay in the language and runtime.
+
+Use compiler revision `2b9180b` as the 8.9.1 pre-extraction baseline. Compare each
+extraction with the same programs, failure cases and C clients. Remove
+superseded code once parity is established. Use 8.8 for the final audit.
+Phase 7's outstanding WSL and macOS checks remain tracked under 7.9.10.9.
 
 | Step | Milestone |
 |---|---|
@@ -1666,6 +1673,140 @@ These proposed milestones follow the Phase 7 core review.
 | 8.7 | Evaluate collection API extraction |
 | 8.8 | Remove redundant compiler special cases |
 | 8.9 | V1 compatibility and verification baseline |
+
+#### 8.1 — Separate runtime-backed types from collection classifications
+
+- [x] 8.1.1 Audit collection and runtime-backed type classifications and document the design
+- [x] 8.1.2 Define the common type classification and capability model
+- [x] 8.1.3 Separate runtime-backed type identities from collection tags
+- [x] 8.1.4 Unify runtime-backed type recognition in the parser
+- [x] 8.1.5 Unify type compatibility and generic argument validation
+- [x] 8.1.6 Separate collection operations from runtime-backed receiver resolution
+- [x] 8.1.7 Unify indexing, iteration and method capability checks
+- [ ] 8.1.8 Integrate ownership, borrowing, transfer and escape restrictions
+- [ ] 8.1.9 Integrate suspension, atomic and cleanup restrictions
+- [ ] 8.1.10 Simplify constructor, method and destruction C generation
+- [ ] 8.1.11 Remove obsolete runtime `LIST_*` tags and numeric range checks
+- [ ] 8.1.12 Verify compatibility, diagnostics, allocation failures and cleanup
+
+#### 8.2 — Establish standard library package infrastructure
+
+- [ ] 8.2.1 Define standard library package structure and naming
+- [ ] 8.2.2 Establish a standard library distribution directory
+- [ ] 8.2.3 Integrate standard library discovery into package resolution
+- [ ] 8.2.4 Support standard library imports in standalone source compilation
+- [ ] 8.2.5 Preserve module identity, visibility and access restrictions
+- [ ] 8.2.6 Establish platform-specific native adapter support
+- [ ] 8.2.7 Define standard library and compiler version compatibility
+- [ ] 8.2.8 Map existing `builtin.*` imports to compatible declarations
+- [ ] 8.2.9 Support standard library dependencies in application and library builds
+- [ ] 8.2.10 Verify package isolation, dependency resolution and compiler cleanup
+
+#### 8.3 — Extract console and basic process functions
+
+- [ ] 8.3.1 Audit console and basic process behavior
+- [ ] 8.3.2 Define minimal console and process runtime primitives
+- [ ] 8.3.3 Implement console declarations and exceptions in Vo4
+- [ ] 8.3.4 Extract console input and output operations
+- [ ] 8.3.5 Extract process argument and exit-code operations
+- [ ] 8.3.6 Preserve Unicode, EOF, error and flushing behavior
+- [ ] 8.3.7 Preserve function references and callable compatibility
+- [ ] 8.3.8 Move `print()` to `std.console`, migrate callers to explicit imports and remove the compiler special case
+  - [Approved design](design/core-packages.md#printing-after-838) supports
+    `console.print(value)` or `import std.console { print };` with existing calls.
+  - Migrate examples, tests and documentation. Verify formatting, single
+    evaluation, newlines, output failures and cleanup before removing implicit
+    `print`. Keep `write(string)` free of automatic newlines.
+- [ ] 8.3.9 Remove redundant compiler declarations and lowering
+- [ ] 8.3.10 Verify compatibility, allocation failures and cleanup
+
+#### 8.4 — Extract filesystem functionality
+
+- [ ] 8.4.1 Audit filesystem APIs and failure guarantees
+- [ ] 8.4.2 Define minimal filesystem native adapters
+- [ ] 8.4.3 Extract FileError, FileInfo and PathKind
+- [ ] 8.4.4 Extract binary read and write operations
+- [ ] 8.4.5 Extract file creation, truncation and metadata
+- [ ] 8.4.6 Extract text reading, writing and saving
+- [ ] 8.4.7 Extract directory creation and listing
+- [ ] 8.4.8 Extract removal and rename operations
+- [ ] 8.4.9 Extract asynchronous file reading
+- [ ] 8.4.10 Preserve callable, suspension and cleanup semantics
+- [ ] 8.4.11 Remove filesystem-specific compiler logic
+- [ ] 8.4.12 Verify handle accounting, allocation failures and compatibility
+
+#### 8.5 — Extract TCP and asynchronous I/O APIs
+
+- [ ] 8.5.1 Audit TCP, child process and asynchronous runtime dependencies
+- [ ] 8.5.2 Identify missing capabilities in the package-facing async interface
+- [ ] 8.5.3 Define minimal asynchronous readiness and completion adapters
+- [ ] 8.5.4 Extract NetworkError and network declarations
+- [ ] 8.5.5 Implement TCP listener ownership using existing resource mechanisms
+- [ ] 8.5.6 Implement TCP stream ownership using existing resource mechanisms
+- [ ] 8.5.7 Extract asynchronous connect and accept
+- [ ] 8.5.8 Extract asynchronous read and write
+- [ ] 8.5.9 Preserve deadlines, cancellation and backpressure
+- [ ] 8.5.10 Preserve logical close and deferred physical release
+- [ ] 8.5.11 Extract child process and stream management
+- [ ] 8.5.12 Remove redundant TCP and process compiler special cases
+- [ ] 8.5.13 Stress concurrent shutdown, cancellation and resource accounting
+
+#### 8.6 — Extract text and conversion utilities
+
+- [ ] 8.6.1 Audit string and conversion operations
+- [ ] 8.6.2 Define essential string runtime primitives
+- [ ] 8.6.3 Separate string representation from utility operations
+- [ ] 8.6.4 Extract searching, slicing and transformation utilities
+- [ ] 8.6.5 Extract integer parsing and formatting
+- [ ] 8.6.6 Extract floating-point parsing and formatting
+- [ ] 8.6.7 Extract Unicode case conversion and queries
+- [ ] 8.6.8 Extract streaming UTF-8 decoding
+- [ ] 8.6.9 Preserve existing method-call syntax and conversion semantics
+- [ ] 8.6.10 Include optional runtime functionality only when required
+- [ ] 8.6.11 Verify Unicode correctness, allocation failures and temporary cleanup
+
+#### 8.7 — Evaluate collection API extraction
+
+- [ ] 8.7.1 Audit List, Map, Set and fixed-array operations
+- [ ] 8.7.2 Classify ownership-sensitive and ordinary collection operations
+- [ ] 8.7.3 Define essential collection runtime primitives
+- [ ] 8.7.4 Evaluate List utility extraction
+- [ ] 8.7.5 Evaluate Map utility extraction
+- [ ] 8.7.6 Evaluate Set operations and algebra extraction
+- [ ] 8.7.7 Evaluate binary data and endian utility extraction
+- [ ] 8.7.8 Reuse user-defined iteration and indexing where appropriate
+- [ ] 8.7.9 Verify embedded identities, weak expiration and mutation safety
+- [ ] 8.7.10 Measure compiler complexity and runtime performance
+- [ ] 8.7.11 Finalize which collection operations remain intrinsic
+
+#### 8.8 — Remove redundant compiler special cases
+
+- [ ] 8.8.1 Audit remaining compiler-specific library knowledge
+- [ ] 8.8.2 Remove obsolete built-in module declarations
+- [ ] 8.8.3 Remove obsolete parser type recognition
+- [ ] 8.8.4 Remove redundant semantic type checks
+- [ ] 8.8.5 Consolidate callable and method resolution
+- [ ] 8.8.6 Consolidate ownership and suspension checks
+- [ ] 8.8.7 Remove obsolete operation-specific C generation
+- [ ] 8.8.8 Consolidate runtime dependency selection
+- [ ] 8.8.9 Remove unused runtime fragments and internal helpers
+- [ ] 8.8.10 Audit compiler complexity, generated C size and build performance
+- [ ] 8.8.11 Verify behavior and compatibility after consolidation
+
+#### 8.9 — V1 compatibility and verification baseline
+
+- [ ] 8.9.1 Establish the pre-extraction compatibility baseline
+- [ ] 8.9.2 Verify existing source programs and examples
+- [ ] 8.9.3 Verify built-in and standard library import compatibility
+- [ ] 8.9.4 Verify ownership, weak references and escape diagnostics
+- [ ] 8.9.5 Verify generic compatibility and specialization
+- [ ] 8.9.6 Verify exceptions, cancellation and fatal cleanup
+- [ ] 8.9.7 Run allocation-failure injection across extracted APIs
+- [ ] 8.9.8 Verify native handle and asynchronous resource accounting
+- [ ] 8.9.9 Verify C and C++ ABI compatibility
+- [ ] 8.9.10 Run sanitizer and leak detection suites
+- [ ] 8.9.11 Compare compiler performance, executable size and generated C size
+- [ ] 8.9.12 Finalize standard library specifications and migration documentation
 
 #### Moving I/O built-ins into standard library packages
 

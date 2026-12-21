@@ -87,12 +87,38 @@ int is_builtin_net_module(Module *module) {
     return module && module->package == &builtins[MOD_NET];
 }
 
-int is_builtin_process_module(Module *module) {
-    return module && module->package == &builtins[MOD_PROCESS];
+/* A NULL package denotes an unqualified reserved type. A user module
+   with a NULL package is still a qualified name, never a reserved type. */
+static const struct {
+    const char *name;
+    const BuiltinModule *package;
+    unsigned capabilities;
+} runtime_types[] = {
+    [RT_NATIVE_BUFFER]   = {"NativeBuffer", NULL, REF_INDEX_READ | REF_INDEX_WRITE},
+    [RT_NATIVE_VIEW]     = {"NativeView", NULL, REF_INDEX_READ | REF_INDEX_WRITE},
+    [RT_NATIVE_RESOURCE] = {"NativeResource", NULL, REF_RESOURCE_FIELD},
+    [RT_NATIVE_CALLBACK] = {"NativeCallback", NULL, 0},
+    [RT_CHILD_PROCESS]   = {"ChildProcess", &builtins[MOD_PROCESS], 0},
+    [RT_UTF8_DECODER]    = {"Utf8Decoder", &builtins[MOD_NATIVE], 0},
+    [RT_TCP_LISTENER]    = {"TcpListener", &builtins[MOD_NET], 0},
+    [RT_TCP_STREAM]      = {"TcpStream", &builtins[MOD_NET], 0},
+};
+
+RuntimeType runtime_type_named(const char *name, Module *module) {
+    for (unsigned i = 1; i < sizeof runtime_types / sizeof *runtime_types; ++i) {
+        const BuiltinModule *package = runtime_types[i].package;
+        if (module ? !package || module->package != package : package != NULL)
+            continue;
+        if (equal(name, runtime_types[i].name))
+            return (RuntimeType)i;
+    }
+    return RT_NONE;
 }
 
-int is_builtin_native_module(Module *module) {
-    return module && module->package == &builtins[MOD_NATIVE];
+ReferenceTraits runtime_traits(RuntimeType type) {
+    if (!type || (unsigned)type >= sizeof runtime_types / sizeof *runtime_types)
+        fail("unknown runtime owner type");
+    return (ReferenceTraits){REF_RUNTIME, runtime_types[type].name, runtime_types[type].capabilities};
 }
 
 Module *imported_module(SourceUnit *unit, const char *name) {

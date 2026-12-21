@@ -1,0 +1,4 @@
+module reject_runtime_generic;
+import builtin.native as codec;
+void test<T : value>() {}
+void main() { test<codec.Utf8Decoder>(); }

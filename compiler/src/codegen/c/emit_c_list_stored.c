@@ -6,25 +6,24 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *binding, Expression *replacement) {
+Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *binding, Expression *replacement, BuiltinMethod method) {
     Type type = weak_list(binding->list_type) ? WEAK : list_element_type(binding->list_type);
     int reading = e->kind == INDEX && !replacement;
-    int adding = e->kind == METHOD && equal(e->token.text, "add");
-    int inserting = e->kind == METHOD && equal(e->token.text, "insertAt");
-    int replacing = e->kind == METHOD && equal(e->token.text, "replaceAt");
-    int removing = e->kind == METHOD && equal(e->token.text, "removeAt");
-    int pruning = e->kind == METHOD && type == WEAK && equal(e->token.text, "removeExpired");
-    int joining = e->kind == METHOD && equal(e->token.text, "join");
-    int contains = e->kind == METHOD && equal(e->token.text, "contains");
-    int last_index = e->kind == METHOD && equal(e->token.text, "lastIndexOf");
-    int index_of = last_index || (e->kind == METHOD && equal(e->token.text, "indexOf"));
-    int remove_match = e->kind == METHOD && equal(e->token.text, "remove");
-    int remove_all = e->kind == METHOD && equal(e->token.text, "removeAll");
+    BuiltinOperation op = method.operation;
+    int adding = op == COLLECTION_ADD;
+    int inserting = op == COLLECTION_INSERT;
+    int replacing = op == COLLECTION_REPLACE;
+    int removing = op == COLLECTION_REMOVE_AT;
+    int pruning = op == COLLECTION_PRUNE;
+    int joining = op == COLLECTION_JOIN;
+    int contains = op == COLLECTION_CONTAINS;
+    int last_index = op == COLLECTION_LAST_INDEX_OF;
+    int index_of = last_index || op == COLLECTION_INDEX_OF;
+    int remove_match = op == COLLECTION_REMOVE;
+    int remove_all = op == COLLECTION_REMOVE_ALL;
     int searching = contains || index_of || remove_match || remove_all;
     Expression *index = e->kind == INDEX ? e->right : removing || inserting || replacing ? e->arguments : NULL;
     Expression *input = adding ? e->arguments : replacement;
-    if (!reading && !replacement && !adding && !removing && !pruning && !joining && !inserting && !replacing && !searching)
-        fail("unknown list method '%s'", e->token.text);
     if ((adding || removing) && (!e->arguments || e->arguments->next))
         fail("'%s' expects one argument", e->token.text);
     if (pruning && e->arguments)
@@ -39,8 +38,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         input = index->next;
     }
 
-    Type output_type = reading ? type : joining ? TEXT : contains || remove_match ? BOOL :
-                       pruning || index_of || remove_all ? INTEGER : VOID;
+    Type output_type = reading ? type : method.result;
     const char *result = NULL;
     const char *present = NULL;
     if (output_type != VOID) {

@@ -153,7 +153,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             fail("Isolate<T> requires an isolate initializer");
         if (equal(p->token.text, "Task"))
             fail("Task<T> requires an async initializer");
-        expression->token = parser_object_type(p, &expression->list_type);
+        expression->token = parser_object_type(p, &expression->list_type, &expression->runtime_type);
         require(p, "(");
         parser_arguments(p, expression, depth);
     } else if (equal(p->token.text, "async") || equal(p->token.text, "isolate") || parser_starts_lambda(p)) {
@@ -296,9 +296,9 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                 binary->token = argument->class_type->name;
                 advance(p);
             } else {
-                binary->token = parser_object_type(p, &binary->list_type);
+                binary->token = parser_object_type(p, &binary->list_type, &binary->runtime_type);
             }
-            if (binary->list_type)
+            if (binary->list_type || binary->runtime_type)
                 fail("%s target must be a class or interface", cast ? "cast" : "type test");
             binary->token.path = location.path;
             binary->token.line = location.line;

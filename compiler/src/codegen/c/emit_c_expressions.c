@@ -60,8 +60,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
                     fprintf(ctx->output, "    %s.%s = %s;\n", slot, member, weak);
                 } else if (field->type == EMBEDDED) {
                     if (!emit_c_is_null(argument)) {
-                        if (argument->kind != NEW_OBJECT || argument->list_type != field->list_type ||
-                            reference_class(argument->token, argument->list_type) != field->class_type ||
+                        if (!matches_embedded_constructor(argument, field->class_type, field->list_type) ||
                             argument->arguments)
                             fail("embedded struct field '%s' requires a matching new collection or null", field->name);
                         const char *owner;

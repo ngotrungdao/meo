@@ -1,0 +1,5 @@
+T identity<T : value>(T v_input) { return v_input; }
+void main() {
+    Set<int64> s_items = new Set<int64>();
+    identity(s_items.capacity());
+}

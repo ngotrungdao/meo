@@ -1,9 +1,9 @@
-#include <stdio.h>
-#include <string.h>
-
+/* The generated unit selects POSIX declarations before system headers. */
 #define main utf8_fixture_main
 #include "program.c"
 #undef main
+#include <stdio.h>
+#include <string.h>
 
 static void check(const unsigned char *bytes, size_t length) {
     size_t bad = 0;

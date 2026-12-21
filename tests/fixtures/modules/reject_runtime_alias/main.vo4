@@ -1,0 +1,3 @@
+module reject_runtime_alias;
+import builtin.net as sockets;
+void main() { List<weak sockets.TcpStream> s_items = new List<weak sockets.TcpStream>(); }

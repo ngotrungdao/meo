@@ -77,7 +77,7 @@ static void remember(Flow *f, Statement *stmt, Expression *owner, Binding *b) {
    owners whose references have not escaped. Never key by field name alone. */
 static void collect(Flow *f, Statement *s) {
     for (; s; s = s->next) {
-        if (s->kind == OWN && s->list_type == LIST_NATIVE_RESOURCE)
+        if (s->kind == OWN && s->runtime_type == RT_NATIVE_RESOURCE)
             add_place(f, s, NULL);
         if (s->resource_class && !s->owner_exposed)
             fields(f, s, s->resource_class);
@@ -327,7 +327,7 @@ static FlowPath resource_statement(FlowAnalysis *a, FlowPath s, Statement *stmt,
         flow_join(a, errors, s);
         s = expression(a, s, e, errors);
         Expression *arg = e ? e->arguments : NULL;
-        if (stmt->list_type == LIST_NATIVE_VIEW) check(f, s, arg, 0);
+        if (stmt->runtime_type == RT_NATIVE_VIEW) check(f, s, arg, 0);
         for (Place *p = f->places; p && s; p = p->next) {
             if (p->declaration != stmt) continue;
             if (p->field) ((State)s)[p->index] = stmt->local_class ? CLOSED : UNKNOWN;

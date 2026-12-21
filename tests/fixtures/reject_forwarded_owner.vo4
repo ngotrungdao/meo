@@ -1,0 +1,6 @@
+void inspect<T : object>(T w_item) {}
+void forward<T : value, S : iterable<T>>(S w_source) { inspect<S>(w_source); }
+void main() {
+    Set<string> s_items = new Set<string>();
+    forward(s_items);
+}

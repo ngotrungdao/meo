@@ -73,7 +73,7 @@ static int scan_expression(Expression *e, int *live) {
         (e->kind == LAMBDA && !e->lambda->task_body) ||
         (e->kind == CALL && (e->specialization || (e->left && e->left->specialization) ||
                              generic_signature(e->token) || generic_struct_export(e->token) >= 0)) ||
-        (e->kind == NEW_OBJECT && !e->list_type && !e->token.generic_type &&
+        (e->kind == NEW_OBJECT && !e->list_type && !e->runtime_type && !e->token.generic_type &&
          generic_class_export(e->token) >= 0) ||
         ((e->kind == METHOD || e->kind == FIELD) && generic_method_named(e->token.text)))
         return 1;
@@ -169,7 +169,7 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
                    binding during lowering. Check known owners here too. */
                 Expression *input = bound[i].input;
                 Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-                if (!local || local->list_type != LIST_NATIVE_RESOURCE || local->native_resource_release)
+                if (!local || local->runtime_type != RT_NATIVE_RESOURCE || local->native_resource_release)
                     resource_argument_binding(bound, i);
             } else {
                 discover(bound[i].input, p->type, p->class_type);
@@ -337,14 +337,14 @@ static void discover(Expression *e, Type expected, Class *weak) {
         return;
     }
     case NEW_OBJECT:
-        if (weak && !e->list_type && !e->token.generic_type) {
+        if (weak && !e->list_type && !e->runtime_type && !e->token.generic_type) {
             Token name;
             TypeArgument *args;
             if (generic_type_parts(OBJECT, weak, &name, &args) &&
                 same_declaration_name(name, e->token))
                 e->token = inferred_type_use(e->token, args);
         }
-        if (!e->list_type)
+        if (!e->list_type && !e->runtime_type)
             target = require_class(e->token)->constructor;
         break;
     case SWITCH_EXPRESSION: {
@@ -419,7 +419,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             else
                 discover(s->value, type, owner);
             Function *release = NULL;
-            if (s->kind == OWN && s->list_type == LIST_NATIVE_RESOURCE && s->value && s->value->arguments) {
+            if (s->kind == OWN && s->runtime_type == RT_NATIVE_RESOURCE && s->value && s->value->arguments) {
                 Expression *factory = s->value->arguments;
                 if (factory->kind != TRANSFER) {
                     Function *opener;

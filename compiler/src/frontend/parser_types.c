@@ -91,16 +91,18 @@ TypePattern *parser_type_pattern(Parser *p, int object_qualifier) {
     return pattern;
 }
 
-Token parser_named_type(Parser *p) {
-    if (equal(p->token.text, "NativeCallback"))
-        fail("NativeCallback is currently supported only as a strong local");
-    if (equal(p->token.text, "NativeView"))
-        fail("NativeView is currently supported only as a strong local");
+static Token reference_name(Parser *p, RuntimeType *runtime) {
+    Token name = p->token;
+    *runtime = runtime_type_named(name.text, NULL);
+    if (*runtime) {
+        advance(p);
+        return name;
+    }
     TypeArgument *argument = parser_current_type_argument(p);
     if (argument && argument->type == OBJECT)
         fail("object type parameter '%s' requires a weak function parameter or a generic type argument",
              p->token.text);
-    Token name = parser_symbol(p);
+    name = parser_symbol(p);
     if (take(p, ".")) {
         Module *module = imported_module(p->unit, name.text);
         if (!module) {
@@ -111,6 +113,18 @@ Token parser_named_type(Parser *p) {
         name.qualified = module;
     } else {
         name.qualified = selective_module(p->unit, name.text);
+    }
+    if (name.qualified)
+        *runtime = runtime_type_named(name.text, name.qualified);
+    return name;
+}
+
+Token parser_named_type(Parser *p) {
+    RuntimeType runtime;
+    Token name = reference_name(p, &runtime);
+    if (runtime) {
+        locate(name);
+        check_runtime_storage(runtime, 0);
     }
     return name;
 }
@@ -206,24 +220,12 @@ int parser_starts_collection(Parser *p) {
     return equal(p->token.text, "List") || equal(p->token.text, "Map") || equal(p->token.text, "Set");
 }
 
-static int builtin_handle(Token name) {
-    if (is_builtin_net_module(name.qualified)) {
-        if (equal(name.text, "TcpListener")) return LIST_TCP_LISTENER;
-        if (equal(name.text, "TcpStream")) return LIST_TCP_STREAM;
-    }
-    if (equal(name.text, "ChildProcess") && is_builtin_process_module(name.qualified))
-        return LIST_CHILD_PROCESS;
-    if (equal(name.text, "Utf8Decoder") && is_builtin_native_module(name.qualified))
-        return LIST_UTF8_DECODER;
-    return LIST_NONE;
-}
-
-static Token parse_object_type(Parser *p, int *list_type, unsigned depth);
+static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, unsigned depth);
 
 static Type collection_member(Parser *p, Token *name, int *tag, unsigned depth) {
     Type kind = take(p, "weak") ? WEAK : take(p, "embed") ? EMBEDDED : INVALID;
     if (kind) {
-        *name = parser_starts_collection(p) ? parse_object_type(p, tag, depth + 1) :
+        *name = parser_starts_collection(p) ? parse_object_type(p, tag, &(RuntimeType){0}, depth + 1) :
                                              parser_collection_referent(p);
         return kind;
     }
@@ -235,9 +237,10 @@ static Type collection_member(Parser *p, Token *name, int *tag, unsigned depth) 
     return type;
 }
 
-static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
+static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, unsigned depth) {
     if (depth > 256)
         fail("collection type nesting limit exceeded");
+    *runtime = RT_NONE;
     *list_type = LIST_NONE;
     Token declaration = p->token;
     if (equal(p->token.text, "Sender") || equal(p->token.text, "Receiver"))
@@ -284,22 +287,6 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
         *tail = task;
         return task->name;
     }
-    if (take(p, "NativeCallback")) {
-        *list_type = LIST_NATIVE_CALLBACK;
-        return declaration;
-    }
-    if (take(p, "NativeView")) {
-        *list_type = LIST_NATIVE_VIEW;
-        return declaration;
-    }
-    if (take(p, "NativeBuffer")) {
-        *list_type = LIST_NATIVE_BUFFER;
-        return declaration;
-    }
-    if (take(p, "NativeResource")) {
-        *list_type = LIST_NATIVE_RESOURCE;
-        return declaration;
-    }
     if (take(p, "Set") || take(p, "Map")) {
         require(p, "<");
         MapType spec = {.declaration = declaration, .value = VOID};
@@ -320,11 +307,8 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
             advance(p);
             return argument->class_type->name;
         }
-        Token name = parser_named_type(p);
-        *list_type = builtin_handle(name);
-        if (*list_type != LIST_NONE)
-            return name;
-        return parser_generic_suffix(p, name);
+        Token name = reference_name(p, runtime);
+        return *runtime ? name : parser_generic_suffix(p, name);
     }
     require(p, "<");
     Token element = p->token;
@@ -344,8 +328,8 @@ static Token parse_object_type(Parser *p, int *list_type, unsigned depth) {
     return element;
 }
 
-Token parser_object_type(Parser *p, int *list_type) {
-    return parse_object_type(p, list_type, 0);
+Token parser_object_type(Parser *p, int *list_type, RuntimeType *runtime) {
+    return parse_object_type(p, list_type, runtime, 0);
 }
 
 void parser_check_disabled_collection(Parser *p) {
@@ -433,11 +417,6 @@ int parser_starts_generic_type_receiver(Parser *p) {
     return result;
 }
 
-static void reject_owner_argument(Token name) {
-    locate(name);
-    fail("owner type '%s' cannot be used as a generic type argument", name.text);
-}
-
 TypeArgument *parser_type_list(Parser *p, int call) {
     TypeArgument *arguments = NULL;
     TypeArgument **tail = &arguments;
@@ -450,16 +429,12 @@ TypeArgument *parser_type_list(Parser *p, int call) {
         TypeArgument *forwarded = parser_current_type_argument(p);
         if (call && parser_starts_collection(p)) {
             argument->type = OBJECT;
-            argument->unresolved_name = parser_object_type(p, &argument->list_type);
-            argument->collection_name = name.text;
+            argument->unresolved_name = parser_object_type(p, &argument->list_type, &(RuntimeType){0});
         } else if (parser_starts_collection(p) || equal(name.text, "Task") ||
-            equal(name.text, "Isolate") || equal(name.text, "Channel") ||
-            equal(name.text, "NativeResource") || equal(name.text, "NativeBuffer") ||
-            equal(name.text, "NativeCallback") || equal(name.text, "NativeView"))
-            reject_owner_argument(name);
+            equal(name.text, "Isolate") || equal(name.text, "Channel"))
+            reject_owner_argument(name, name.text);
         else if (forwarded && forwarded->type == OBJECT) {
-            if (forwarded->list_type && !call) reject_owner_argument(name);
-            argument->collection_name = forwarded->collection_name;
+            check_generic_reference(name, RT_NONE, forwarded->class_type, forwarded->list_type, call);
             argument->type = OBJECT;
             argument->class_type = forwarded->class_type;
             argument->list_type = forwarded->list_type;
@@ -467,9 +442,9 @@ TypeArgument *parser_type_list(Parser *p, int call) {
         } else if (parser_current_type(p) || equal(name.text, "Sender") || equal(name.text, "Receiver")) {
             argument->type = parser_type(p);
         } else {
-            Token unresolved = parser_named_type(p);
-            if (builtin_handle(unresolved) != LIST_NONE)
-                reject_owner_argument(unresolved);
+            RuntimeType runtime;
+            Token unresolved = reference_name(p, &runtime);
+            check_generic_reference(unresolved, runtime, NULL, LIST_NONE, 0);
             argument->unresolved_name = parser_generic_suffix(p, unresolved);
             if (take(p, "?")) {
                 argument->type = parser_nullable_named_struct(argument->unresolved_name);
@@ -478,12 +453,12 @@ TypeArgument *parser_type_list(Parser *p, int call) {
         }
         if (equal(p->token.text, "?"))
             fail("only value types can be marked nullable");
-        if (argument->type == VOID) {
+        if (argument->type && argument->type != OBJECT && !generic_value_candidate(argument->type)) {
             locate(name);
+            if (is_native_pointer(argument->type))
+                fail("native pointers cannot be used as generic type arguments");
             fail("generic type arguments must be value or object types");
         }
-        if (is_native_pointer(argument->type))
-            fail("native pointers cannot be used as generic type arguments");
         *tail = argument;
         tail = &argument->next;
     } while (take(p, ","));

@@ -1,0 +1,5 @@
+void inspect<T : object>(T w_item) {}
+void main() {
+    Isolate<void> s_item = isolate {};
+    inspect(s_item);
+}

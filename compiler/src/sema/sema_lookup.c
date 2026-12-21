@@ -96,7 +96,7 @@ Type declaration_type(Statement *s, Class **owner) {
         type = find_struct(s->class_name)->type;
     if (!type) {
         type = s->kind == OBSERVE ? WEAK : OBJECT;
-        *owner = reference_class(s->class_name, s->list_type);
+        if (!s->runtime_type) *owner = reference_class(s->class_name, s->list_type);
     }
     return type;
 }
@@ -105,6 +105,8 @@ void bind_declaration(Statement *s, Type type, Class *owner) {
     bind_token(&s->token, type);
     locals->class_type = owner;
     locals->list_type = s->list_type;
+    locals->runtime_type = s->runtime_type;
+    if (s->runtime_type) locals->class_name = s->class_name;
     locals->closure_owner = s->kind == OWN && type != OBJECT;
 }
 
@@ -120,6 +122,7 @@ void bind_parameter(Binding *parameter) {
     bind_local(parameter->id, parameter->name, parameter->type);
     locals->class_type = parameter->class_type;
     locals->list_type = parameter->list_type;
+    locals->runtime_type = parameter->runtime_type;
     locals->exception_value = parameter->exception_value;
     if (parameter->resource_mode) {
         locals->resource_mode = parameter->resource_mode;
@@ -163,6 +166,7 @@ void bind_switch_pattern(SwitchPattern *pattern) {
                 bind_token(&item->name, WEAK);
                 locals->class_type = field->class_type;
                 locals->list_type = field->list_type;
+                locals->runtime_type = field->runtime_type;
             } else {
                 bind_token(&item->name, field->type);
             }
@@ -461,7 +465,7 @@ Binding *lookup_binding(Expression *e) {
 
 Binding *object_binding_expected(Expression *e, Class *expected) {
     Binding *binding = lookup_binding_context(e, expected);
-    if (!binding || (!binding->class_type && !binding->list_type))
+    if (!binding || (!binding->class_type && !binding->list_type && !binding->runtime_type))
         fail("expected a managed object reference");
     return binding;
 }
@@ -470,15 +474,23 @@ Binding *object_binding(Expression *e) {
     return object_binding_expected(e, NULL);
 }
 
+/* Mutable collection storage is invariant. Only ordinary class references
+   can use a subtype, interface or a proven flow view. */
+int weak_source_compatible(Binding *source, Class *expected, int tag) {
+    if (source->runtime_type || source->list_type != tag)
+        return 0;
+    return tag ? source->class_type == expected : binding_assignable(source, expected);
+}
+
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type) {
     Binding *source = object_binding(e);
-    if (source->list_type != list_type)
-        fail("weak reference requires a matching object or embedded-list type");
-    if (list_type ? source->class_type != expected :
-        !binding_assignable(source, expected))
+    if (weak_source_compatible(source, expected, list_type))
+        return source;
+    if (source->list_type == list_type && expected && source->class_type)
         fail("expected weak reference to '%s', got '%s'", expected->name.text,
              source->class_type->name.text);
-    return source;
+    fail("weak reference requires a matching object or embedded-list type");
+    return NULL;
 }
 
 Function *resolve_bound_method(Expression *e, Binding **receiver) {
@@ -506,7 +518,7 @@ Function *resolve_bound_method(Expression *e, Binding **receiver) {
 Class *reference_class(Token name, int list_type) {
     while (nested_list(list_type))
         list_type = nested_list_child(list_type);
-    if (list_type < 0 || list_type >= LIST_NATIVE_BUFFER)
+    if (list_type < 0 || list_type >= LIST_VALUE_BASE)
         return NULL;
     Class *type = require_class(name);
     if (list_type == LIST_EMBED && type->interface_type)
@@ -514,34 +526,53 @@ Class *reference_class(Token name, int list_type) {
     return type;
 }
 
-static Binding *checked_list_receiver(Expression *e, Binding *receiver) {
-    if (!receiver->list_type)
-        fail("list operation requires List<embed T>");
-    if (receiver->list_type == LIST_NATIVE_RESOURCE && e->kind == INDEX)
-        fail("NativeResource does not support indexing");
-    if ((tcp_type(receiver->list_type) || receiver->list_type == LIST_NATIVE_CALLBACK) && e->kind == INDEX)
-        fail("%s does not support indexing", receiver->class_name.text);
-    if (receiver->list_type == LIST_CHILD_PROCESS && e->kind == INDEX)
-        fail("ChildProcess does not support indexing");
-    if (receiver->list_type == LIST_UTF8_DECODER && e->kind == INDEX)
-        fail("Utf8Decoder does not support indexing");
-    if (receiver->list_type < 0 && map_type(receiver->list_type)->value == VOID && e->kind == INDEX)
-        fail("set elements are accessed with contains() or for-in");
+int matches_embedded_constructor(Expression *creation, Class *leaf, int tag) {
+    return creation && creation->kind == NEW_OBJECT && !creation->runtime_type &&
+           creation->list_type == tag && reference_class(creation->token, tag) == leaf;
+}
+
+static void check_receiver_syntax(Expression *e, Binding *receiver, ReferenceTraits traits) {
     if (resource_borrowed(receiver)) {
         if (!e->weak_access) fail("weak resource parameter methods require '?.'");
     } else if (receiver->native_resource_contract.text) {
         if (e->weak_access)
             fail("owning NativeResource field methods use '.'");
     } else if ((receiver->type != OBJECT) != e->weak_access) {
+        const char *name = traits.kind == REF_RUNTIME ? traits.name : "list";
         if (e->kind == INDEX)
-            fail("use %s for this list index", receiver->type == OBJECT ? "'[index]'" : "'?.[index]'");
-        fail("use '%s' for this list method", receiver->type == OBJECT ? "." : "?.");
+            fail("use %s for this %s index", receiver->type == OBJECT ? "'[index]'" : "'?.[index]'", name);
+        fail("use '%s' for this %s method", receiver->type == OBJECT ? "." : "?.", name);
     }
-    return receiver;
 }
 
-Binding *resolve_list_receiver(Expression *e) {
-    return checked_list_receiver(e, object_binding(e->left));
+ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write) {
+    ReferenceTraits traits = reference_traits(receiver->list_type, receiver->runtime_type);
+    if (!(traits.capabilities & (write ? REF_INDEX_WRITE : REF_INDEX_READ))) {
+        if (traits.kind == REF_SET)
+            fail("set elements are accessed with contains() or for-in");
+        if (traits.kind == REF_LIST)
+            fail("embedded list elements cannot be assigned");
+        if (traits.kind == REF_MAP)
+            fail("embedded map elements require insert or replace with a constructor");
+        if (traits.kind == REF_UNTAGGED)
+            fail("user-defined indexing requires an explicit indexed clause");
+        fail("%s does not support indexing", traits.name);
+    }
+    check_receiver_syntax(e, receiver, traits);
+    if (write && receiver->runtime_type == RT_NATIVE_VIEW && receiver->native_resource_const)
+        fail("cannot write through a read-only NativeView");
+    return traits.kind;
+}
+
+BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver) {
+    ReferenceTraits traits = reference_traits(receiver->list_type, receiver->runtime_type);
+    if (traits.kind == REF_UNTAGGED)
+        fail("expected a built-in receiver");
+    if (e->type_arguments)
+        fail("method '%s' is not generic", e->token.text);
+    check_receiver_syntax(e, receiver, traits);
+    require_positional_arguments(e);
+    return builtin_method_signature(e, receiver, traits);
 }
 
 /* Read-only probes and discovery must agree on the declared access.
@@ -551,11 +582,10 @@ IndexAccess resolve_index(Expression *e, int write) {
     Function *method = index_accessor(e, receiver, write);
     if (method)
         return (IndexAccess){.method = method, .item = {method->type, 0, weak_result_class(method)}};
-    checked_list_receiver(e, receiver);
-    CollectionShape shape = collection_shape(receiver->list_type, receiver->class_type);
     CollectionMember integer = {INTEGER, 0, NULL};
-    /* Sets have been rejected. NativeBuffer and NativeView index bytes. */
-    if (!shape.count) return (IndexAccess){NULL, integer, integer, 0};
+    if (check_builtin_index(e, receiver, write) == REF_RUNTIME)
+        return (IndexAccess){NULL, integer, integer, 0};
+    CollectionShape shape = collection_shape(receiver->list_type, receiver->class_type);
     if (shape.count == 2) return (IndexAccess){NULL, shape.members[0], shape.members[1], 1};
     return (IndexAccess){NULL, integer, shape.members[0], 0};
 }

@@ -48,37 +48,31 @@ static Value lower_set_combine(EmitCContext *ctx, Expression *e, Binding *bindin
     return (Value){"(void)0", VOID};
 }
 
-Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *binding, Expression *replacement) {
+Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *binding, Expression *replacement, BuiltinMethod method) {
     MapType *map = map_type(binding->list_type);
-    int indexed = e->kind == INDEX;
-    int set = map->value == VOID;
-    const char *kind = set ? "set" : "map";
-    if (set) {
-        if (equal(e->token.text, "union"))
-            return lower_set_combine(ctx, e, binding, "VO_SET_UNION");
-        if (equal(e->token.text, "intersection"))
-            return lower_set_combine(ctx, e, binding, "VO_SET_INTERSECTION");
-        if (equal(e->token.text, "difference"))
-            return lower_set_combine(ctx, e, binding, "VO_SET_DIFFERENCE");
-    }
-    int adding = set && equal(e->token.text, "add");
+    BuiltinOperation op = method.operation;
+    int indexed = op == COLLECTION_INDEX;
+    const char *kind = map->value == VOID ? "set" : "map";
+    if (op == COLLECTION_UNION)
+        return lower_set_combine(ctx, e, binding, "VO_SET_UNION");
+    if (op == COLLECTION_INTERSECTION)
+        return lower_set_combine(ctx, e, binding, "VO_SET_INTERSECTION");
+    if (op == COLLECTION_DIFFERENCE)
+        return lower_set_combine(ctx, e, binding, "VO_SET_DIFFERENCE");
+    int adding = op == COLLECTION_ADD;
     int reading = indexed && !replacement;
-    int inserting = !set && !indexed && equal(e->token.text, "insert");
+    int inserting = op == COLLECTION_INSERT;
     int embedded = map->value == EMBEDDED;
     int embedded_key_store = map->key == EMBEDDED && (adding || inserting);
-    int replacing = !indexed && embedded && equal(e->token.text, "replace");
+    int replacing = op == COLLECTION_REPLACE;
     int storing = inserting || replacing || replacement;
-    int removing = !indexed && equal(e->token.text, "remove");
-    int checking = !indexed && equal(e->token.text, set ? "contains" : "containsKey");
-    int counting = !indexed && equal(e->token.text, "count");
-    int empty = !indexed && equal(e->token.text, "isEmpty");
-    int clearing = !indexed && equal(e->token.text, "clear");
-    int pruning = !indexed && map->value == WEAK && equal(e->token.text, "removeExpired");
+    int removing = op == COLLECTION_REMOVE;
+    int checking = op == COLLECTION_CONTAINS;
+    int counting = op == COLLECTION_COUNT;
+    int empty = op == COLLECTION_EMPTY;
+    int clearing = op == COLLECTION_CLEAR;
+    int pruning = op == COLLECTION_PRUNE;
     Expression *key = indexed ? e->right : e->arguments;
-    if (!indexed && !storing && !removing && !checking && !counting && !empty && !clearing && !pruning && !adding)
-        fail("unknown %s method '%s'", kind, e->token.text);
-    if (replacement && embedded)
-        fail("embedded map elements require insert or replace with a constructor");
     if (!indexed) {
         unsigned count = 0;
         for (Expression *arg = key; arg; arg = arg->next)
@@ -89,15 +83,13 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     }
     if (embedded && storing) {
         Expression *creation = key->next;
-        if (creation->kind != NEW_OBJECT || creation->list_type != map->value_collection ||
-            reference_class(creation->token, creation->list_type) != map->referent)
+        if (!matches_embedded_constructor(creation, map->referent, map->value_collection))
             fail("embedded map %s expects a key and new %s(...)", e->token.text,
                  emit_c_lowering_reference_type_name(map->referent, map->value_collection));
         if (!map->value_collection)
             require_concrete(map->referent);
     }
-    Type type = reading ? map->value : checking || removing || empty || adding ? BOOL :
-                counting || pruning ? INTEGER : VOID;
+    Type type = reading ? map->value : method.result;
     const char *result = NULL, *present = NULL;
     if (type != VOID) {
         result = emit_c_format("vo_map_result_%d", ++ctx->temporary_id);

@@ -73,7 +73,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         if (source->kind == VARIABLE) {
             Binding *local = find_local(source->token.text);
             if (resource_borrowed(local)) fail("cannot transfer a weak resource parameter");
-            if (!local || local->type != OBJECT || local->list_type != LIST_NATIVE_RESOURCE)
+            if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_RESOURCE)
                 fail("NativeResource return requires a strong resource local");
             if (local->native_resource_release != release)
                 fail("NativeResource release contracts do not match");
