@@ -1,4 +1,4 @@
-class Container { Source e_source; }
+import std.console { print }; class Container { Source e_source; }
 class Source iterates Cursor { int64 v_mode; }
 class Cursor {
     int64 v_mode;

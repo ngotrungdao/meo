@@ -1,4 +1,4 @@
-string first_value(Map<string, string?> w_map) {
+import std.console { print }; string first_value(Map<string, string?> w_map) {
     for (string v_key, string? v_value in w_map) {
         if (v_value == null) { continue; }
         return v_key + "=" + (v_value ?? "");

@@ -1,4 +1,4 @@
-T loop<T : value>(T v_x, int64 v_n) {
+import std.console { print }; T loop<T : value>(T v_x, int64 v_n) {
     if (v_n == 0) { return v_x; }
     return loop<T>(v_x, v_n - 1);
 }

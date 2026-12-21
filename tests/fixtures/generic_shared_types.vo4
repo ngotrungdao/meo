@@ -1,4 +1,4 @@
-struct Cell<T : integer> { T v_data; }
+import std.console { print }; struct Cell<T : integer> { T v_data; }
 interface Reader<T : numeric> { T get(); }
 class Number implements Reader<int64> { int64 get() { return 11; } }
 class Box<T : object> { T w_item; }

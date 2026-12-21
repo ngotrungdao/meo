@@ -1,4 +1,4 @@
-struct Inner { int64 v_first; int64 v_second; }
+import std.console { print }; struct Inner { int64 v_first; int64 v_second; }
 struct Outer { Inner v_inner; }
 void main() {
     Outer v_value = Outer(Inner(1, 2));

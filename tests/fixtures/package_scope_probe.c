@@ -8,7 +8,10 @@ static const Vo4Source entry[] = {
     {"app\\main.vo4", "module app; import a; import b; import std; import console; "
      "import builtin.console as terminal; import builtin.net; import builtin.native; "
      "import builtin.filesystem; import builtin.process; "
-     "void main() { print(a.value() + b.value() + std.zero() + console.zero()); }"}
+     "void main() { process.setExitCode(1); "
+     "try { process.setExitCode(-1); } catch (process.ProcessError v_error) { "
+     "if (process.argumentAt(-1) == null) { process.setExitCode(0); } } "
+     "terminal.print(a.value() + b.value() + std.zero() + console.zero() + process.argumentCount()); }"}
 };
 static const Vo4Source local_std[] = {
     {"std\\main.vo4", "module std; public int64 zero() { return 0; }"}

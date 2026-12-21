@@ -2268,12 +2268,9 @@ On Apple Silicon macOS, a fresh Apple Clang build passed
 `native_struct_tests.py`, `native_struct_value_tests.py`,
 `native_scalar_pointer_tests.py`, `native_struct_char4_tests.py`,
 `native_struct_c_integer_tests.py`, and `native_struct_integer_tests.py`.
-On Darwin only, `native_struct_tests.py` omits the unsupported
-`process.argumentCount()` probe; it still builds and runs the native-struct
-application package and builds the library package, loads its bundle/provider,
-calls the exported value function, and destroys the context. This is a
-test-fixture adaptation only: it does not change or relax production process
-behavior. The fixture uses dylib providers on macOS. The
+The native-struct application package now checks `process.argumentCount()`
+on macOS as well as Windows and Linux. The library test loads the bundle,
+calls its exported value function and destroys the context. The fixture uses dylib providers on macOS. The
 `run_macos_native_headers_tests.py` harness also passed native-header,
 provider, dylib, and registered scalar-pointer checks; it was run without
 optional `--lld` checks. macOS static archive linking remains unsupported.
@@ -2934,7 +2931,9 @@ The linked export-consumer test in the package harness supplies an explicit
 passed with `DYLD_LIBRARY_PATH` and `DYLD_FALLBACK_LIBRARY_PATH` unset. This
 test setup does not guarantee that an arbitrary consumer or deployment has a
 suitable runtime search path.
-Filesystem and process support are not established. Set `VO4_CLANG` to the
+Process argument access and exit status are supported for ordinary and
+scheduled macOS executables. Filesystem and child-process support are not
+established. Set `VO4_CLANG` to the
 backend path, or put `clang` on `PATH`. Build with:
 
 ```sh
@@ -2989,6 +2988,7 @@ int64_t vo4_uikit_probe(void) {
 `main.vo4`:
 
 ```vo4
+import std.console { print };
 extern "C" int64 vo4_uikit_probe();
 
 void main() {

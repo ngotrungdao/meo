@@ -1,4 +1,4 @@
-class Note { int64 v_number; }
+import std.console { print }; class Note { int64 v_number; }
 class Box { List<string> e_words; }
 
 int64 expire(Box w_box) {

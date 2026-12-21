@@ -1,4 +1,4 @@
-struct Box<T : unmanaged> {
+import std.console { print }; struct Box<T : unmanaged> {
     T v_value;
     U identity<U : numeric>(U v_value) { return v_value; }
 }

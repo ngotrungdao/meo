@@ -1,4 +1,4 @@
-int64 stop(int64? v_n) {
+import std.console { print }; int64 stop(int64? v_n) {
     while (true) {
         if (v_n == null) { return -1; }
         try { break; } finally { print("cleanup"); }

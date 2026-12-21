@@ -1,4 +1,4 @@
-class State {
+import std.console { print }; class State {
     static bool v_enabled = false;
     static bool v_first = State.v_enabled && State.v_first;
     static bool v_second = (State.v_enabled == false) || State.v_second;

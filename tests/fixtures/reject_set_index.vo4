@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Set<int64> s_values = new Set<int64>();
     print(s_values[0]);
 }

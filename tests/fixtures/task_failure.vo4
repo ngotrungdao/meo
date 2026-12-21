@@ -1,4 +1,4 @@
-exception Failure {
+import std.console { print }; exception Failure {
     string v_reason;
 }
 

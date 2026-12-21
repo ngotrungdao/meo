@@ -1,4 +1,4 @@
-enum Status { Ready }
+import std.console { print }; enum Status { Ready }
 T copy<T : hashable>(T v_value) { return v_value; }
 void main() {
     Status? v_status = Status.Ready;

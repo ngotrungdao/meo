@@ -1,4 +1,4 @@
-Pair<int64>? identity(Pair<int64>? v_item) { return v_item; }
+import std.console { print }; Pair<int64>? identity(Pair<int64>? v_item) { return v_item; }
 class Holder { Pair<int64>? v_pair; }
 struct Pair<T : unmanaged> { T v_value; }
 void main() {

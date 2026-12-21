@@ -1,4 +1,4 @@
-string keys(Set<string> w_set) {
+import std.console { print }; string keys(Set<string> w_set) {
     string v_keys = "";
     for (string v_key in w_set) {
         v_keys = v_keys + "|" + v_key;

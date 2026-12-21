@@ -1,4 +1,4 @@
-enum Status { Ready, Done }
+import std.console { print }; enum Status { Ready, Done }
 flags Access : uint8 { Read = 1, Write = 2 }
 struct Key { string? v_name; int64? v_number; }
 struct Nested { Key v_key; bool? v_flag; }

@@ -1,4 +1,4 @@
-struct Inner { int64? v_number; }
+import std.console { print }; struct Inner { int64? v_number; }
 struct Outer { Inner v_inner; }
 T copy<T : hashable>(T v_value) { return v_value; }
 void main() {

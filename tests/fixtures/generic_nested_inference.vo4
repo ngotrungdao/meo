@@ -1,4 +1,4 @@
-struct Pair<T : unmanaged> { T v_x; }
+import std.console { print }; struct Pair<T : unmanaged> { T v_x; }
 Pair<T> make<T : unmanaged>() { Pair<T> v_pair; return v_pair; }
 T read<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_x; }
 

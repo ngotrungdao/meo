@@ -1,1 +1,1 @@
-void main() { print(true.toFloat64()); }
+import std.console { print }; void main() { print(true.toFloat64()); }

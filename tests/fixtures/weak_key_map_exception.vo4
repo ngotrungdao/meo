@@ -1,4 +1,4 @@
-class Item {}
+import std.console { print }; class Item {}
 exception Failure { int64 v_code; }
 string fail() { throw Failure(7); }
 void main() {

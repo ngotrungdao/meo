@@ -1,4 +1,4 @@
-alias Unary = int64 Function(int64);
+import std.console { print }; alias Unary = int64 Function(int64);
 alias Reader = int64 Function();
 
 int64 increment(int64 v_value) {

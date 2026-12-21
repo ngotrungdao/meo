@@ -1,4 +1,4 @@
-class Item {}
+import std.console { print }; class Item {}
 weak T view<T : object>(T w_item) { return w_item; }
 void waitFor<T : object>(T w_item) {
     try { yield(); }

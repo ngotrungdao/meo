@@ -1,4 +1,4 @@
-bool? test() { return null; }
+import std.console { print }; bool? test() { return null; }
 int64 choose() {
     while (true) {
         switch (test()) { case true: return 1; case false: return 2; }

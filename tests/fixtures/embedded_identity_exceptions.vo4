@@ -1,4 +1,4 @@
-exception Failure { int64 v_code; }
+import std.console { print }; exception Failure { int64 v_code; }
 class Key {
     string v_name;
     constructor(bool v_fail) {

@@ -1,4 +1,4 @@
-class Table iterates Cursor indexed {
+import std.console { print }; class Table iterates Cursor indexed {
     int64 get(int64 v_key) {
         print(v_key);
         return -v_key;

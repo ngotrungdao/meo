@@ -11,7 +11,7 @@ from test_support import build_windows_coff_archive, build_windows_executable, r
 
 
 FIXTURES = Path(__file__).resolve().parent
-DECL = '''
+DECL = "import std.console { print }; " + '''
 extern "C" struct Handle;
 extern "C" struct Other;
 extern "C" struct Complete { c_int v_value as "value"; }

@@ -1,4 +1,4 @@
-class Base {}
+import std.console { print }; class Base {}
 class Other {}
 bool accept<T : Base>(T w_item) { return w_item == null; }
 void main() {

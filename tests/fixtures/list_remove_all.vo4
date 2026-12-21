@@ -1,4 +1,4 @@
-class Child { string v_label; }
+import std.console { print }; class Child { string v_label; }
 class Item { int64 v_number; Child e_child; }
 class Box { List<weak Item> e_items; }
 

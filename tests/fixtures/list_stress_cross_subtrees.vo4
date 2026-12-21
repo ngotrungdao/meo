@@ -1,4 +1,4 @@
-class Record { string v_label; }
+import std.console { print }; class Record { string v_label; }
 
 class Group {
     List<embed Record> e_records;

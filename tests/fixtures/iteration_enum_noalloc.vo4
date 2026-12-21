@@ -1,4 +1,4 @@
-enum Stage : int8 { First = 5, Skip = 1, Last = 8 }
+import std.console { print }; enum Stage : int8 { First = 5, Skip = 1, Last = 8 }
 void main() {
     for (Stage v_stage in Stage) {
         if (v_stage == Stage.Skip) { continue; }

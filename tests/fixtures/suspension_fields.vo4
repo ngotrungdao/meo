@@ -1,4 +1,4 @@
-alias Action = void Function();
+import std.console { print }; alias Action = void Function();
 class Box { Action v_job; Action v_other; }
 void safe() { print("safe"); }
 void pause() { yield(); }

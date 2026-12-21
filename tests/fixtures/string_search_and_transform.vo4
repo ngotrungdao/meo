@@ -1,4 +1,4 @@
-string build(string v_input) {
+import std.console { print }; string build(string v_input) {
     return v_input.trimPrefix("prefix:").trimSuffix(":end").repeat(3);
 }
 

@@ -1,4 +1,4 @@
-struct Options { bool v_enabled; string v_label; }
+import std.console { print }; struct Options { bool v_enabled; string v_label; }
 enum Mode : uint8 { On, Off }
 bool test(bool v_value) { return v_value; }
 int64 fromPattern(Options v_options) {

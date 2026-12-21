@@ -1,4 +1,4 @@
-struct Point {
+import std.console { print }; struct Point {
     int64 v_x;
     int64 v_y;
 }

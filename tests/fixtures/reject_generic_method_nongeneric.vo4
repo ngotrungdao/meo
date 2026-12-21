@@ -1,4 +1,4 @@
-class Box { int64 get() { return 1; } }
+import std.console { print }; class Box { int64 get() { return 1; } }
 void main() {
     Box s_box = new Box();
     print(s_box.get<int64>());

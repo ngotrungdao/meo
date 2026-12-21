@@ -1,3 +1,4 @@
+import std.console { print };
 float32 tính_diện_tích_hình_chữ_nhật (float32 v_dài, float32 v_rộng){
     return v_dài x v_rộng;
 }

@@ -512,11 +512,7 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
     ProofPath *p = path;
     current_flow = p->state;
     if (dest && s->assign_if_absent && flow_present(dest)) return path;
-    if (s->kind == INVOKE && s->value && s->value->kind == CALL &&
-        !s->value->token.qualified && equal(s->value->token.text, "print")) {
-        for (Expression *arg = s->value->arguments; arg; arg = arg->next)
-            evaluation_errors(a, *p, arg, errors);
-    } else if (dest || s->kind == DECLARE || s->kind == OBSERVE || s->kind == INVOKE) {
+    if (dest || s->kind == DECLARE || s->kind == OBSERVE || s->kind == INVOKE) {
         if (s->value) evaluation_errors(a, *p, s->value, errors);
     } else {
         failure(a, *p, errors, INVALID);

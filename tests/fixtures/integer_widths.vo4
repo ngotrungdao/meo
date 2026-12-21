@@ -1,4 +1,4 @@
-struct Values {
+import std.console { print }; struct Values {
     int8 v_small;
     uint32? v_large;
 }

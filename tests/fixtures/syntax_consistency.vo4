@@ -1,4 +1,4 @@
-struct Record { int64 _v_hidden; int64 v_public; }
+import std.console { print }; struct Record { int64 _v_hidden; int64 v_public; }
 class Trace {
     static int64 v_steps = 0;
     static int64 mark(int64 v_digit) {

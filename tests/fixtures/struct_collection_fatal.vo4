@@ -1,4 +1,4 @@
-struct Bucket {
+import std.console { print }; struct Bucket {
     Map<embed List<string>, embed Set<int32>> e_items;
     Set<embed List<string>> e_rows;
 }

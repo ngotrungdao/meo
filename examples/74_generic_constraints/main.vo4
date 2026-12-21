@@ -1,3 +1,4 @@
+import std.console { print };
 T total<T : numeric>(T v_first, T v_second) {
     return v_first + v_second;
 }

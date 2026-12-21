@@ -1,4 +1,4 @@
-exception Failure { string v_message; }
+import std.console { print }; exception Failure { string v_message; }
 class Note {
     string v_name;
     constructor(string v_name) { this.v_name = v_name; }

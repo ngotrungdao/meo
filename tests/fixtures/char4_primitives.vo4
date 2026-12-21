@@ -1,4 +1,4 @@
-char4 identityCharacter(char4 v_character) { return v_character; }
+import std.console { print }; char4 identityCharacter(char4 v_character) { return v_character; }
 char4? optionalCharacter(char4? v_character) { return v_character; }
 T identity<T : value>(T v_value) { return v_value; }
 

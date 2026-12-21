@@ -22,7 +22,7 @@
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "valid",
-        "Source":  "extern \"C\" void notify(); extern \"C\" float32 f32(float32 v_x); extern \"C\" float64 f64(float64 v_x); extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { notify(); print(f32(1.0)); print(f64(1.0)); print(add(1, 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" void notify(); extern \"C\" float32 f32(float32 v_x); extern \"C\" float64 f64(float64 v_x); extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { notify(); print(f32(1.0)); print(f64(1.0)); print(add(1, 2)); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
@@ -32,12 +32,12 @@
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "outside",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { print(add(1, 2)); }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { print(add(1, 2)); }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "after_block",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe {} print(add(1, 2)); }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe {} print(add(1, 2)); }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
@@ -52,27 +52,27 @@
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "finally_outside",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { try { unsafe { return; } } finally { print(add(1, 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { try { unsafe { return; } } finally { print(add(1, 2)); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "finally_inside",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { try { return; } finally { print(add(1, 2)); } } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { try { return; } finally { print(add(1, 2)); } } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "interpolation",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(`${add(1, 2)}`); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(`${add(1, 2)}`); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "generic_inside",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); T test\u003cT : value\u003e(T v_x) { unsafe { print(add(1, 2)); } return v_x; } void main() { print(test(1)); }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); T test<T : value>(T v_x) { unsafe { print(add(1, 2)); } return v_x; } void main() { print(test(1)); }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "generic_outside",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); T test\u003cT : value\u003e(T v_x) { print(add(1, 2)); return v_x; } void main() { unsafe { print(test(1)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); T test<T : value>(T v_x) { print(add(1, 2)); return v_x; } void main() { unsafe { print(test(1)); } }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
@@ -82,17 +82,17 @@
     {
         "Error":  "expected int64, got string",
         "Name":  "wrong_type",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(\"bad\", 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(\"bad\", 2)); } }"
     },
     {
         "Error":  "expected uint64, got string",
         "Name":  "abi_wrong_type",
-        "Source":  "extern \"C\" c_int native(c_size_t v_n); void main() { unsafe { print(native(\"bad\")); } }"
+        "Source":  "import std.console { print }; extern \"C\" c_int native(c_size_t v_n); void main() { unsafe { print(native(\"bad\")); } }"
     },
     {
         "Error":  "call to external function \u0027native\u0027 requires an unsafe block",
         "Name":  "abi_unsafe",
-        "Source":  "extern \"C\" c_int native(c_size_t v_n); void main() { print(native(1)); }"
+        "Source":  "import std.console { print }; extern \"C\" c_int native(c_size_t v_n); void main() { print(native(1)); }"
     },
     {
         "Error":  "expected an identifier",
@@ -107,22 +107,22 @@
     {
         "Error":  "too few arguments to \u0027add\u0027",
         "Name":  "wrong_count",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1)); } }"
     },
     {
         "Error":  "does not accept named arguments",
         "Name":  "named",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(v_a = 1, v_b = 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(v_a = 1, v_b = 2)); } }"
     },
     {
         "Error":  "must be called directly",
         "Name":  "optional_call",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add?.(1, 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add?.(1, 2)); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "division",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { int64 v_a = 4; unsafe { print(add(v_a: 2, 1)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { int64 v_a = 4; unsafe { print(add(v_a: 2, 1)); } }"
     },
     {
         "Error":  "cannot be used as a callable value",

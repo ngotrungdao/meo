@@ -1,4 +1,4 @@
-class Node { string v_text; Node e_child; }
+import std.console { print }; class Node { string v_text; Node e_child; }
 
 string rename(Node w_node) {
     w_node?.v_text = `new:${7}`;

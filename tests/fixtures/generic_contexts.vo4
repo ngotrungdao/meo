@@ -1,4 +1,4 @@
-struct Cell<T : value> { T v_item; }
+import std.console { print }; struct Cell<T : value> { T v_item; }
 struct Pair<T : value, U : value> {
     T v_first;
     U v_second;

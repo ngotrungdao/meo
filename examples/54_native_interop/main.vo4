@@ -1,3 +1,4 @@
+import std.console { print };
 extern "C" c_size_t sample_length(cstring v_text);
 extern "C" void sample_fill(nativebuffer v_data, c_size_t v_length);
 extern "C" c_size_t sample_sum(const nativebuffer v_data, c_size_t v_length);

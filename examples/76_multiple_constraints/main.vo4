@@ -1,3 +1,4 @@
+import std.console { print };
 interface Describer { string describe(); }
 class Product { int64 number() { return 42; } }
 class Tea extends Product implements Describer {

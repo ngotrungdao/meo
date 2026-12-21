@@ -1,4 +1,4 @@
-enum Color : uint8 {
+import std.console { print }; enum Color : uint8 {
     Red = 1,
     Green = 3,
     Blue

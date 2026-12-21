@@ -12,7 +12,7 @@ from native_resource_tests import (SCALARS, TYPED_DECL, TYPED_HEADER, TYPED_PROV
 from test_support import build_windows_coff_archive, build_windows_executable, run_command
 
 FIXTURES = Path(__file__).resolve().parent
-DECL = TYPED_DECL + STRUCT_DECL + '''
+DECL = "import std.console { print }; " + TYPED_DECL + STRUCT_DECL + '''
 extern "C" c_int out_record(c_owned_out Record v_p, c_int v_mode);
 extern "C" c_int out_const(const c_owned_out Record v_p);
 extern "C" c_int out_pair(c_owned_out Record v_a, c_owned_out Record v_b, c_inout Record v_old, c_int v_mode);

@@ -1,4 +1,4 @@
-alias Transform<T : value> = T Function(T);
+import std.console { print }; alias Transform<T : value> = T Function(T);
 alias Reader = string Function();
 alias Consumer = void Function(string);
 alias PriceReader = int64 Function(weak Product);

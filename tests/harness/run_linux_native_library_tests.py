@@ -25,7 +25,7 @@ def main():
         tmp.mkdir()
         env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
         source, header, output = root / "main.vo4", root / "api.h", root / "main.c"
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
 
@@ -306,7 +306,7 @@ def main():
         run(compiler, "--c-header", header, "--native-lib", constructor, source)
         if run(executable).stdout.strip() != "13":
             raise RuntimeError("Native provider constructor did not run")
-        source.write_text('extern "C" float64 cos(float64 v_x); '
+        source.write_text('import std.console { print }; extern "C" float64 cos(float64 v_x); '
                           'void main() { unsafe { print(cos(0.25)); } }', encoding="utf-8")
         header.write_text("#include <math.h>\n", encoding="utf-8")
         run(compiler, "--c-header", header, "--native-lib", weak_math, source)
@@ -314,7 +314,7 @@ def main():
             raise RuntimeError("C backend substituted a builtin for the supplied provider")
         builtin = make_archive("builtin", "double native_cos(double x) __asm__(\"__builtin_cos\");\n"
                                "double native_cos(double x) { (void)x; return 74.0; }\n")
-        source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
+        source.write_text('import std.console { print }; extern "C" float64 __builtin_cos(float64 v_x); '
                           'void main() { unsafe { print(__builtin_cos(0.25)); } }', encoding="utf-8")
         header.write_text("double __builtin_cos(double);\n", encoding="utf-8")
         run(compiler, "--c-header", header, "--native-lib", builtin, source)
@@ -327,7 +327,7 @@ def main():
                 contains="C header")
         builtin_sin = make_archive("builtin_sin", "double native_sin(double x) __asm__(\"__builtin_sin\");\n"
                                    "double native_sin(double x) { (void)x; return 75.0; }\n")
-        source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
+        source.write_text('import std.console { print }; extern "C" float64 __builtin_cos(float64 v_x); '
                           'extern "C" float64 __builtin_sin(float64 v_x); '
                           'void main() { unsafe { print(__builtin_cos(0.25)); '
                           'print(__builtin_sin(0.5)); } }', encoding="utf-8")
@@ -335,7 +335,7 @@ def main():
         run(compiler, "--c-header", header, "--native-lib", builtin, "--native-lib", builtin_sin, source)
         if [float(value) for value in run(executable).stdout.splitlines()] != [74.0, 75.0]:
             raise RuntimeError("Multiple explicitly named builtins did not use their supplied providers")
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         executable.write_bytes(b"preserved")
@@ -387,7 +387,7 @@ def main():
             contains="could not verify native symbol providers")
         if executable.read_bytes() != b"preserved":
             raise RuntimeError("Provider collision modified an existing executable")
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         hardlink = root / "same.a"
@@ -528,7 +528,7 @@ def main():
                           "int64_t sub(int64_t, int64_t);\n", encoding="utf-8")
         run(*base, "--native-lib", good, "--native-lib", subtract)
         fail("no explicitly supplied native library provides 'sub'", good)
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'extern "C" int64 sub(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); print(sub(1, 2)); } }',
                           encoding="utf-8")
@@ -570,7 +570,7 @@ def main():
             raise RuntimeError("Colliding unnamed dependencies modified the executable")
         shared_builtin = root / "libbuiltin.so"
         run(cc, "-shared", "-Wl,-soname=libbuiltin.so", "-o", shared_builtin, root / "builtin.c")
-        source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
+        source.write_text('import std.console { print }; extern "C" float64 __builtin_cos(float64 v_x); '
                           'void main() { unsafe { print(__builtin_cos(0.25)); } }', encoding="utf-8")
         header.write_text("double __builtin_cos(double);\n", encoding="utf-8")
         run(compiler, "--c-header", header, "--native-lib", shared_builtin, source)

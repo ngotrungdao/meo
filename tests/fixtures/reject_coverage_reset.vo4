@@ -1,4 +1,4 @@
-int64 choose(bool v_flag, int64? v_n) {
+import std.console { print }; int64 choose(bool v_flag, int64? v_n) {
     switch (v_flag) {
         case true:
             bool? v_local = true;

@@ -1,4 +1,4 @@
-class Item {
+import std.console { print }; class Item {
     int64 v_id;
     int64 v_value;
 }

@@ -1,4 +1,4 @@
-interface Numeric { T identity<T : integer>(T v_value); }
+import std.console { print }; interface Numeric { T identity<T : integer>(T v_value); }
 class Example implements Numeric { T identity<T : integer>(T v_value) { return v_value; } }
 void main() {
     Example s_example = new Example();

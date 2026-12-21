@@ -1,4 +1,4 @@
-interface Reader<T : value> { T read(); }
+import std.console { print }; interface Reader<T : value> { T read(); }
 interface Formatter<T : object> { string format(T w_item); }
 interface Mapper<T : value, U : value> { U map(T v_value); }
 interface LateFormatter<T : object> { string format(T w_item); }

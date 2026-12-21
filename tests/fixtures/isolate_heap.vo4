@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Isolate<void> s_worker = isolate {
         string v_data = "0123456789";
         int64 v_count = 0;

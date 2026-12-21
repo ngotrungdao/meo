@@ -1,4 +1,4 @@
-interface Label { string label(); }
+import std.console { print }; interface Label { string label(); }
 interface Score<T : value> { T score(); }
 class Base {}
 void check(Base w_base) {

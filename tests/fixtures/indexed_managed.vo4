@@ -1,4 +1,4 @@
-struct Entry { string v_label; }
+import std.console { print }; struct Entry { string v_label; }
 interface Readable indexed { Entry get(int64 v_key); }
 class Shelf implements Readable iterates Cursor indexed {
     Entry v_entry;

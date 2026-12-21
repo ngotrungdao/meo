@@ -1,3 +1,4 @@
+import std.console { print };
 class Entry {
     int64 v_number;
 

@@ -1,4 +1,4 @@
-module async_library;
+module async_library; import std.console { print };
 import byteops;
 
 extern "C" int64 reject_data(c_inout uint8 v_data, int64 v_length);

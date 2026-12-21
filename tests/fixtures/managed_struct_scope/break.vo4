@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     while (true) {
         {
             Text v_flat = Text(`flat:${1}`);

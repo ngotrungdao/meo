@@ -100,7 +100,7 @@ def main():
         header_object.write_bytes(header_object.read_bytes()[:32])
         run(probe, header_object, cpu, status=1)
 
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         command = [compiler, "--emit-c", "--c-header", header, source, generated]
         for declaration in (
@@ -146,7 +146,7 @@ def main():
             if executable.read_bytes() != previous_binary or source.with_suffix(".c").read_bytes() != previous_generated:
                 raise RuntimeError("Rejected runtime identity requirement changed previous output")
         original_native_source = source.read_text(encoding="utf-8")
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); void main() { print(5); }',
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); void main() { print(5); }',
                           encoding="utf-8")
         run(compiler, "--require-pinned-native-libraries", "--c-header", header,
             "--native-lib", providers[0], source, status=1,
@@ -1234,7 +1234,7 @@ def main():
         if run(executable).stdout != "3\n":
             raise RuntimeError("Versioned deferred dylib failed at runtime")
         original_source = source.read_text(encoding="utf-8")
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { print(5); }', encoding="utf-8")
         run(compiler, "--c-header", header, "--native-lib", providers[0], source)
         if run(executable).stdout != "5\n":
@@ -1247,7 +1247,7 @@ def main():
         multi_header, multi_source = root / "multi.h", root / "multi.vo4"
         multi_header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n"
                                 "int64_t subtract(int64_t, int64_t);\n", encoding="utf-8")
-        multi_source.write_text('extern "C" int64 add(int64 v_a, int64 v_b);\n'
+        multi_source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b);\n'
                                 'extern "C" int64 subtract(int64 v_a, int64 v_b);\n'
                                 'void main() { unsafe { print(add(1, 2)); print(subtract(2, 1)); } }\n',
                                 encoding="utf-8")
@@ -1872,7 +1872,7 @@ def main():
         if generated.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("Validation setup failure replaced generated output")
 
-        source.write_text(DECLARATIONS + """\
+        source.write_text(DECLARATIONS + """import std.console { print }; \
 void main() {
     CPoint v_point = CPoint(40, 100);
     unsafe { point_update(v_point, v_point); print(point_read(v_point)); }

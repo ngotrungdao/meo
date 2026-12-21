@@ -534,8 +534,6 @@ void validate_functions(int require_main) {
             if (function->external && other->external && !same_external_signature(function, other))
                 fail("conflicting external declarations for '%s'", function->name.text);
         }
-        if (equal(function->name.text, "print"))
-            fail("reserved function name '%s'", function->name.text);
         if (!function->generic_instance &&
             find_function_with_arity(function->name, parameter_count(function)) != function)
             fail("duplicate function '%s' with %u parameters", function->name.text,

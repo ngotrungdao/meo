@@ -1,3 +1,4 @@
+import std.console { print };
 // Index zero is always the next item to leave the collection.
 interface Sequence<T : value> iterates Position<T> indexed {
     int64 count();

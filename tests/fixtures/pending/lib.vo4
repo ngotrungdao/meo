@@ -1,4 +1,4 @@
-module pending;
+module pending; import std.console { print };
 string message() {
     try {
         return "heap" + " value";

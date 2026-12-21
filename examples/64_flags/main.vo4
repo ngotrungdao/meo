@@ -1,3 +1,4 @@
+import std.console { print };
 flags Permission {
     Read,
     Write,

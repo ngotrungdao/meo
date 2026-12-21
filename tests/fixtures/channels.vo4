@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Channel<int64> s_jobs = new Channel<int64>(2, 16);
     Sender<int64> v_tx = s_jobs.sender();
     Receiver<int64> v_rx = s_jobs.receiver();

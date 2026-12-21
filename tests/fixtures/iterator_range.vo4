@@ -1,4 +1,4 @@
-class Range iterates RangeCursor {
+import std.console { print }; class Range iterates RangeCursor {
     int64 v_start;
     int64 v_end;
     constructor(int64 v_start, int64 v_end) {

@@ -1,4 +1,4 @@
-enum Color : int8 { Red = 1, Blue = 2 }
+import std.console { print }; enum Color : int8 { Red = 1, Blue = 2 }
 flags Access : uint8 { Read, Write }
 struct Label {
     string v_text;

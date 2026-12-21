@@ -1,4 +1,4 @@
-interface Named { int64 id(); }
+import std.console { print }; interface Named { int64 id(); }
 interface Reader<T : value> { T read(); }
 
 class Animal {}

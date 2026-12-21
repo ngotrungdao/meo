@@ -1,4 +1,4 @@
-struct Address { string v_city; }
+import std.console { print }; struct Address { string v_city; }
 struct Note { string v_text; }
 struct Order { Address? v_address; }
 void main() {

@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Task<void> s_work = async {};
     try {
         print("try");

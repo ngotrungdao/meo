@@ -1,4 +1,4 @@
-extern "C" void vo_probe_socket_open();
+import std.console { print }; extern "C" void vo_probe_socket_open();
 extern "C" void vo_probe_socket_pending();
 extern "C" void vo_probe_socket_busy();
 extern "C" void vo_probe_socket_exchange(int64 v_mode);

@@ -1,4 +1,4 @@
-exception Failure { string v_text; }
+import std.console { print }; exception Failure { string v_text; }
 exception Other {}
 class Item {}
 

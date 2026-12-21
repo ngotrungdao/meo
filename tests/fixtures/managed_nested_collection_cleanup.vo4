@@ -1,4 +1,4 @@
-struct Payload {
+import std.console { print }; struct Payload {
     string v_text;
     string v_note;
 }

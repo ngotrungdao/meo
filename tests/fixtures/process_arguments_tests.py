@@ -76,6 +76,14 @@ def main():
                     raise RuntimeError(f"{label} {failure} was not cleaned up: {status} {output!r} {error!r}")
             raise RuntimeError(f"{label} exceeded its limit")
 
+        build_source(data["programs"]["scheduled"])
+        scheduled = root / "scheduled.exe"
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", scheduled, generated],
+                "Scheduled process test build failed")
+        check(scheduled, ["two words", "café😀"], "café😀\ntwo words\n", status=2)
+        check(scheduled, [], "absent\nmissing\n")
+        print("PASS scheduled process arguments and exit status", flush=True)
+
         build_source(data["programs"]["arguments"])
         program = root / "program.exe"
         require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", program, generated], "Process test build failed")
@@ -125,6 +133,8 @@ def main():
                                           r"VO4 string allocation failed",
                                           r"live allocation at exit|allocation accounting mismatch",
                                           "Process allocation failure")
+        # Native probes below require the child runtime, omitted for argument-only programs.
+        build_source(data["programs"]["import"])
         command = build_probe("command-line-probe", "process_commandline_probe.c")
         check(command, output="PASS Windows child argument quoting and cleanup\n")
         status, output, error = run(command, ["allocation"])

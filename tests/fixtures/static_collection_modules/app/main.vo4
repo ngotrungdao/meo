@@ -1,4 +1,4 @@
-module app;
+module app; import std.console { print };
 import storage as lib;
 import storage { Registry };
 

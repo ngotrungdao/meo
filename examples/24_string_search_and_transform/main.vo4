@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     string v_text = "Bình, Bình";
     print(v_text.indexOf("ì"));

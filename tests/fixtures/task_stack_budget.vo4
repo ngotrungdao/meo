@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Task<string> s_completed = async { return "retained" + " result"; };
     await s_completed;
     Task<void> s_peer = async {

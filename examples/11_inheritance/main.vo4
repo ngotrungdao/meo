@@ -1,3 +1,4 @@
+import std.console { print };
 class ĐộngVật {
     string _v_tên;
 

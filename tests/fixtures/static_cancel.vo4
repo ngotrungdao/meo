@@ -1,4 +1,4 @@
-class Owner { Task<void> e_child; }
+import std.console { print }; class Owner { Task<void> e_child; }
 class State {
     static Owner w_owner;
     static Node s_root = new Node();

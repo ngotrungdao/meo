@@ -1,4 +1,4 @@
-class Key {}
+import std.console { print }; class Key {}
 class Value {}
 void main() {
     Map<embed Key, weak Value> s_map = new Map<embed Key, weak Value>();

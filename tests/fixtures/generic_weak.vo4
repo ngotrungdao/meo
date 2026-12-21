@@ -1,4 +1,4 @@
-class Note { int64 v_value; }
+import std.console { print }; class Note { int64 v_value; }
 class Child extends Note {}
 class Other { int64 v_value; }
 class Box { Note e_note; }

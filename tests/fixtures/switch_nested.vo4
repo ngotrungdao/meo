@@ -1,4 +1,4 @@
-struct Label {
+import std.console { print }; struct Label {
     string v_text;
     int64 v_number;
 }

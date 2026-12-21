@@ -1,4 +1,4 @@
-struct Wide { uint64 v_number; uint64? v_optional; }
+import std.console { print }; struct Wide { uint64 v_number; uint64? v_optional; }
 uint64 identity(uint64 v_value) { return v_value; }
 T twice<T : integer>(T v_value) { return v_value + v_value; }
 

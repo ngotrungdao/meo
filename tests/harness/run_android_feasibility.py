@@ -41,7 +41,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vo4-android-feasibility-") as directory:
         root = Path(directory)
         source, header, provider = root / "main.vo4", root / "api.h", root / "provider.c"
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(19, 23)); } }\n', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         provider.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n",
@@ -86,7 +86,7 @@ def main():
         app.mkdir()
         source = app / "main.vo4"
         source.write_text("""\
-module app; import builtin.process as p;
+module app; import std.console { print }; import builtin.process as p;
 void main() {
     List<string> s_args = new List<string>();
     try {
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
                 ROOT / "tests" / "fixtures" / "linux_process_probe.c", "-lm")
             run(clang, target, "-std=c99", launcher, "-o", root / arch / "high_fd")
         source.write_text("""\
-module app; import builtin.process as p;
+module app; import std.console { print }; import builtin.process as p;
 void main() {
     List<string> s_args = new List<string>();
     s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");

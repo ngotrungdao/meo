@@ -1,4 +1,4 @@
-extern "C" int64 vo4_pico_elapsed_us(int64 v_delay_ms);
+import std.console { print }; extern "C" int64 vo4_pico_elapsed_us(int64 v_delay_ms);
 
 void main() {
     int64 v_elapsed;

@@ -1,4 +1,4 @@
-class Source iterates Cursor { int64 v_after; }
+import std.console { print }; class Source iterates Cursor { int64 v_after; }
 class Cursor {
     string v_text;
     constructor(Source w_source) { this.v_text = "owned" + "!"; }

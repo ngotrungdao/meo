@@ -1,4 +1,4 @@
-interface Describer { string describe(); }
+import std.console { print }; interface Describer { string describe(); }
 class Note {
     int64 v_number;
     constructor(int64 v_number) { this.v_number = v_number; }

@@ -25,7 +25,7 @@ Step	Milestone
 8.9	V1 compatibility and verification baseline
 
 Phase 8 progress
-8.1 and 8.2 are complete. Next is 8.3.1. Follow docs/design/core-packages.md
+8.1 through 8.3.10 are complete. Next is 8.4.1. Follow docs/design/core-packages.md
 for standard package names and layout. Keep ordinary std and console modules
 distinct from standard providers. See docs/design/type-classification.md
 for the audit and docs/design/core-library-boundary.md for extraction decisions.
@@ -62,16 +62,17 @@ Step	Task	Status
 
 8.3 — Extract console and basic process functions
 Step	Task	Status
-8.3.1	Audit console and basic process behavior	Open
-8.3.2	Define minimal console and process runtime primitives	Open
-8.3.3	Implement console declarations and exceptions in Vo4	Open
-8.3.4	Extract console input and output operations	Open
-8.3.5	Extract process argument and exit-code operations	Open
-8.3.6	Preserve Unicode, EOF, error and flushing behavior	Open
-8.3.7	Preserve function references and callable compatibility	Open
-8.3.8	Move print() to std.console, migrate callers to explicit imports and remove the compiler special case	Open
-8.3.9	Remove redundant compiler declarations and lowering	Open
-8.3.10	Verify compatibility, allocation failures and cleanup	Open
+8.3.1	Audit console and basic process behavior	Complete
+8.3.2	Define minimal console and process runtime primitives	Complete
+8.3.3	Implement console declarations and exceptions in Vo4	Complete
+8.3.4	Extract console input and output operations	Complete
+8.3.5	Extract process argument and exit-code operations	Complete
+8.3.6	Preserve Unicode, EOF, error and flushing behavior	Complete
+8.3.7	Preserve function references and callable compatibility	Complete
+8.3.7.1	Share Linux and macOS process argument access	Complete
+8.3.8	Move print() to std.console, migrate callers to explicit imports and remove the compiler special case	Complete
+8.3.9	Remove redundant compiler declarations and lowering	Complete
+8.3.10	Verify compatibility, allocation failures and cleanup	Complete
 
 8.4 — Extract filesystem functionality
 Step	Task	Status

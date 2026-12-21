@@ -1,0 +1,23 @@
+module process;
+
+public exception ProcessError {
+    string v_operation;
+    int64 v_code;
+}
+
+int64 _argumentCount();
+string? _argumentAt(int64 v_index);
+void _setExitCode(uint32 v_code);
+
+public int64 argumentCount() {
+    return _argumentCount();
+}
+
+public string? argumentAt(int64 v_index) {
+    return _argumentAt(v_index);
+}
+
+public void setExitCode(int64 v_code) {
+    uint32 v_status = v_code.tryToUInt32() ?? throw ProcessError("exitCode", 0);
+    _setExitCode(v_status);
+}

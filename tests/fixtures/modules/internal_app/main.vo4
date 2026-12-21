@@ -1,4 +1,4 @@
-module internal_app;
+module internal_app; import std.console { print };
 import geometry;
 
 void main() { print(geometry.internal_number()); }

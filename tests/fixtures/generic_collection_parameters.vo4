@@ -1,4 +1,4 @@
-class Item { int64 v_number; constructor(int64 v_number) { this.v_number = v_number; } }
+import std.console { print }; class Item { int64 v_number; constructor(int64 v_number) { this.v_number = v_number; } }
 class Other { constructor() {} }
 class Box<T : object> { constructor() {} }
 exception Problem { int64 v_code; }

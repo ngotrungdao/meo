@@ -1,4 +1,4 @@
-exception Interrupted {}
+import std.console { print }; exception Interrupted {}
 struct Message { string v_text; }
 
 Message message(bool v_fail) {

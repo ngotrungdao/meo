@@ -1,4 +1,4 @@
-struct Index {
+import std.console { print }; struct Index {
     Map<string, int32> e_map;
     Set<string> e_tags;
     Set<string> w_source;

@@ -1,4 +1,4 @@
-// A failed check faults before main can return to the LED wrapper.
+import std.console { print }; // A failed check faults before main can return to the LED wrapper.
 // The helper reads a live weak reference; it does not observe expiration
 // of its local strong object after function return.
 class Hộp {

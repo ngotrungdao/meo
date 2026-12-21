@@ -13,7 +13,7 @@ from test_support import build_windows_coff_archive, build_windows_executable, f
 
 
 FIXTURES = Path(__file__).resolve().parent
-DECLARATIONS = """\
+DECLARATIONS = "import std.console { print }; " + """\
 extern "C" c_int native_int(c_int v_value);
 extern "C" c_int native_int_overflow();
 extern "C" NativePtr native_resource_open();
@@ -318,7 +318,7 @@ def check_c_enum_interop(compiler, cc, ar):
                 run([cc, "-std=c99", "-c", "-o", obj, provider], "C enum provider compilation")
                 run([ar, "rcs", native_library, obj], "C enum provider archive")
 
-            program = (f'extern "C" {alias} native_mode({alias} v_value);\n'
+            program = (f'import std.console {{ print }}; extern "C" {alias} native_mode({alias} v_value);\n'
                        f'enum Mode : int64 {{ Low = {low}, High = {high} }}\n'
                        'void main() { unsafe {\n'
                        '    print(Mode.fromInt64(native_mode(Mode.Low.toInt64()).toInt64()) == Mode.High);\n'
@@ -1061,13 +1061,13 @@ void main() {
                     raise RuntimeError(f"Incompatible exact C alias {alias} signature was accepted: {text}")
         header.write_text(HEADER + scalar_header, encoding="utf-8")
         for program, error in (
-            ('extern "C" bool scalar_bool(bool v_x); void main() { print(scalar_bool(true)); }',
+            ('import std.console { print }; extern "C" bool scalar_bool(bool v_x); void main() { print(scalar_bool(true)); }',
              "requires an unsafe block"),
-            ('extern "C" uint64 scalar_uint64(uint64 v_x); void main() { uint64? v_x = null; unsafe { print(scalar_uint64(v_x)); } }',
+            ('import std.console { print }; extern "C" uint64 scalar_uint64(uint64 v_x); void main() { uint64? v_x = null; unsafe { print(scalar_uint64(v_x)); } }',
              "expected non-null uint64"),
-            ('extern "C" c_size_t native_size(c_size_t v_x); void main() { uint64? v_x = null; unsafe { print(native_size(v_x)); } }',
+            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t v_x); void main() { uint64? v_x = null; unsafe { print(native_size(v_x)); } }',
              "expected non-null uint64"),
-            ('extern "C" bool scalar_bool(bool v_x); void main() { bool? v_x = null; unsafe { print(scalar_bool(v_x)); } }',
+            ('import std.console { print }; extern "C" bool scalar_bool(bool v_x); void main() { bool? v_x = null; unsafe { print(scalar_bool(v_x)); } }',
              "expected non-null bool"),
             ('extern "C" char4? scalar_char4(); void main() {}', "external char4 types cannot be nullable"),
             ('extern "C" void scalar_char4(char4? v_x); void main() {}', "external char4 types cannot be nullable"),
@@ -1115,30 +1115,30 @@ void main() {
                 raise RuntimeError(f"Size ABI narrowing did not fail before native call: {text}")
 
         for program, header_text, message in (
-            ('extern "C" c_int native_int(c_int v_value); void main() { unsafe { print(native_int(1)); } }',
+            ('import std.console { print }; extern "C" c_int native_int(c_int v_value); void main() { unsafe { print(native_int(1)); } }',
              "#include <stdint.h>\nint64_t native_int(int);\n", "Integer ABI header mismatch was not rejected"),
-            ('extern "C" c_size_t native_size(c_size_t v_value); void main() { unsafe { print(native_size(1)); } }',
+            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t v_value); void main() { unsafe { print(native_size(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nint64_t native_size(size_t);\n",
              "Size ABI header mismatch was not rejected"),
-            ('extern "C" c_size_t native_size(c_size_t v_value); void main() { unsafe { print(native_size(1)); } }',
+            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t v_value); void main() { unsafe { print(native_size(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nsize_t native_size(int64_t);\n",
              "Size ABI parameter mismatch was not rejected"),
-            ('extern "C" c_long native_long(c_long v_value); void main() { unsafe { print(native_long(1)); } }',
+            ('import std.console { print }; extern "C" c_long native_long(c_long v_value); void main() { unsafe { print(native_long(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nlong long native_long(long);\n",
              "C long result mismatch was not rejected"),
-            ('extern "C" c_long native_long(c_long v_value); void main() { unsafe { print(native_long(1)); } }',
+            ('import std.console { print }; extern "C" c_long native_long(c_long v_value); void main() { unsafe { print(native_long(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nlong native_long(long long);\n",
              "C long parameter mismatch was not rejected"),
-            ('extern "C" c_unsigned_long native_ulong(c_unsigned_long v_value); void main() { unsafe { print(native_ulong(1)); } }',
+            ('import std.console { print }; extern "C" c_unsigned_long native_ulong(c_unsigned_long v_value); void main() { unsafe { print(native_ulong(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nunsigned int native_ulong(unsigned long);\n",
              "C unsigned long mismatch was not rejected"),
-            ('extern "C" c_ptrdiff_t native_ptrdiff(c_ptrdiff_t v_value); void main() { unsafe { print(native_ptrdiff(1)); } }',
+            ('import std.console { print }; extern "C" c_ptrdiff_t native_ptrdiff(c_ptrdiff_t v_value); void main() { unsafe { print(native_ptrdiff(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nint native_ptrdiff(ptrdiff_t);\n",
              "ptrdiff_t result mismatch was not rejected"),
-            ('extern "C" c_intptr_t native_intptr(c_intptr_t v_value); void main() { unsafe { print(native_intptr(1)); } }',
+            ('import std.console { print }; extern "C" c_intptr_t native_intptr(c_intptr_t v_value); void main() { unsafe { print(native_intptr(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nintptr_t native_intptr(int);\n",
              "intptr_t parameter mismatch was not rejected"),
-            ('extern "C" c_uintptr_t native_uintptr(c_uintptr_t v_value); void main() { unsafe { print(native_uintptr(1)); } }',
+            ('import std.console { print }; extern "C" c_uintptr_t native_uintptr(c_uintptr_t v_value); void main() { unsafe { print(native_uintptr(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nuintptr_t native_uintptr(unsigned int);\n",
              "uintptr_t parameter mismatch was not rejected"),
         ):

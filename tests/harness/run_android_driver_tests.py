@@ -36,7 +36,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vo4-android-driver-") as directory:
         root = Path(directory)
         source, header, provider = root / "main.vo4", root / "api.h", root / "provider.c"
-        source.write_text("void main() { print(42); }\n", encoding="utf-8")
+        source.write_text("import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         provider.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a + b; }\n",
                             encoding="utf-8")
@@ -65,7 +65,7 @@ def main():
             app.mkdir(parents=True)
             (package / "vo4.toml").write_text('[package]\nname = "demo"\nkind = "application"\n',
                                               encoding="utf-8")
-            (app / "main.vo4").write_text('module demo; void main() { print(42); }\n', encoding="utf-8")
+            (app / "main.vo4").write_text('module demo; import std.console { print }; void main() { print(42); }\n', encoding="utf-8")
             run([compiler, "build", "--target", target], package, environment)
             check_image(package / "build" / "demo")
             shutil.copy2(package / "build" / "demo", output / "package-simple")
@@ -147,7 +147,7 @@ def main():
                 shutil.copyfile(library_output, output_dir / "libexports.so")
                 run([clang, ndk_target, "-std=c99", "-I", native_bundle, native_consumer,
                      library_output, "-o", output_dir / "consumer"], root)
-            source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+            source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                               'void main() { unsafe { print(add(19, 23)); } }\n', encoding="utf-8")
             for kind, library in (("static", archive), ("shared", shared)):
                 run([compiler, "--target", target, "--c-header", header, "--native-lib", library, source],
@@ -172,7 +172,7 @@ def main():
                 run([compiler, "build", "--target", target], package, environment)
                 check_image(package / "build" / "demo")
                 shutil.copy2(package / "build" / "demo", output / f"package-{kind}")
-            source.write_text("void main() { print(42); }\n", encoding="utf-8")
+            source.write_text("import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
             products[arch] = output
             print(f"PASS Android {arch} source, package, static and shared provider builds", flush=True)
 
@@ -205,7 +205,7 @@ def main():
             raise RuntimeError("Android target accepted a non-Android ELF interpreter")
         if executable.read_bytes() != previous:
             raise RuntimeError("Rejected Android backends replaced an existing executable")
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(19, 23)); } }\n', encoding="utf-8")
         linux_object, linux_archive = root / "linux-provider.o", root / "linux-provider.a"
         run([gcc, "-c", provider, "-o", linux_object], root)

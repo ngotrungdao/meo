@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     print("ĐÀ NẴNG".toLower());
     print("Bình".toUpper());

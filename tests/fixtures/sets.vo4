@@ -1,4 +1,4 @@
-struct Key { int64 v_number; bool v_flag; }
+import std.console { print }; struct Key { int64 v_number; bool v_flag; }
 class Box { Set<string> e_names; }
 
 void main() {

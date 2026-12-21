@@ -1,3 +1,4 @@
+import std.console { print };
 class Range iterates RangeCursor {
     int64 _v_start;
     int64 _v_end;

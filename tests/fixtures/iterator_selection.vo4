@@ -1,4 +1,4 @@
-class Item {}
+import std.console { print }; class Item {}
 class Holder { Item e_item; }
 class Source iterates Cursor {
     List<weak Item> e_items;

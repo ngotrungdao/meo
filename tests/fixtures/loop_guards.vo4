@@ -1,4 +1,4 @@
-class Animal {}
+import std.console { print }; class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
 class Box { Dog e_pet; }
 string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }

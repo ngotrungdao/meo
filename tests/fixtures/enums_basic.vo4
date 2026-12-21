@@ -1,4 +1,4 @@
-enum Status : uint8 {
+import std.console { print }; enum Status : uint8 {
     Ready = 5,
     Busy = 7,
     Done

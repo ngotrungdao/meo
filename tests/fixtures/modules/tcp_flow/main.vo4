@@ -1,4 +1,4 @@
-module tcp_flow;
+module tcp_flow; import std.console { print };
 import builtin.net { TcpListener, TcpStream, listen, connectAsync };
 
 void main() {

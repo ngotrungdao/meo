@@ -1,4 +1,4 @@
-exception RootFailure {}
+import std.console { print }; exception RootFailure {}
 void main() {
     Isolate<void> s_worker = isolate {
         Task<void> s_child = async {

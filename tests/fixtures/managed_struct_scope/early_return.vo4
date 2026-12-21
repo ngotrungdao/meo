@@ -1,4 +1,4 @@
-int64 return_early(bool v_leave) {
+import std.console { print }; int64 return_early(bool v_leave) {
     if (v_leave) {
         Text v_flat = Text(`flat:${1}`);
         Nested v_nested = Nested(Text(`inner:${2}`), `note:${3}`);

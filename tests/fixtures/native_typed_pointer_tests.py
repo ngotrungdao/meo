@@ -24,7 +24,7 @@ SCALARS = [
     ("uint32", "uint32_t"), ("uint64", "uint64_t"), ("float32", "float"),
     ("float64", "double"), ("bool", "_Bool"), ("char4", "uint32_t"),
 ] + [(vo, c) for vo, c, *_ in ALIASES]
-DECL = '''
+DECL = "import std.console { print }; " + '''
 extern "C" struct Item { c_int v_number as "number"; }
 extern "C" c_ptr c_int values();
 extern "C" const c_ptr c_int readonly();

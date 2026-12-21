@@ -1,4 +1,4 @@
-struct Pair {
+import std.console { print }; struct Pair {
     Point v_left;
     Point v_right;
 }

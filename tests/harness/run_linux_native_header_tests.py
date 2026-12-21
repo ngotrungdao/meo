@@ -26,7 +26,7 @@ def main():
         nested.mkdir()
         header, other = nested / "api.h", nested / "extra.h"
         source, output = root / "program.vo4", root / "program.c"
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         env = dict(os.environ, VO4_CLANG=str(clang), TMPDIR=str(tmp))
 
@@ -94,7 +94,7 @@ def main():
         header.write_text("#include <stdint.h>\n#include <stddef.h>\n"
                           "int64_t inspect(const void *, size_t, const char *, int);\n", encoding="utf-8")
         run(*command)
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         header.write_text('#include "extra.h"\nint64_t add(int64_t, int64_t);', encoding="utf-8")
         output.write_text("preserved", encoding="utf-8")

@@ -4,7 +4,7 @@
 static int package;
 static const Vo4Source source = {
     "pilot/main.vo4",
-    "module pilot; "
+    "module pilot; import builtin.console { print }; "
     "extern \"C\" struct Leaf { char4 v_ch as \"ch\"; } "
     "extern \"C\" struct Item { char4 v_ch as \"ch\"; c_int v_mode as \"mode\"; Leaf v_leaf as \"leaf\"; } "
     "extern \"C\" struct Other { char4 v_ch as \"ch\"; } "

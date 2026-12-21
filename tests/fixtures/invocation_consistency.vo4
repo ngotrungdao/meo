@@ -1,4 +1,4 @@
-alias Unary = int64 Function(int64);
+import std.console { print }; alias Unary = int64 Function(int64);
 int64 adjust(int64 v_input) { return v_input + 1; }
 int64 adjust(int64 v_input, {int64 v_n}) { return v_input + v_n; }
 int64 argument() { print("argument"); return 5; }

@@ -1,3 +1,4 @@
+import std.console { print };
 class ConChó {
     int64 v_tuổi;
     bool v_đã_tiêm_phòng;

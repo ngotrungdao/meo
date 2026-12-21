@@ -1,4 +1,4 @@
-extern "C" int64 vo_probe_stack_charge();
+import std.console { print }; extern "C" int64 vo_probe_stack_charge();
 
 int64 charge() {
     unsafe { return vo_probe_stack_charge(); }

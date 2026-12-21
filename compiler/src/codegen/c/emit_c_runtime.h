@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 void emit_c_runtime_prefix(FILE *output);
-void emit_c_runtime_after_types(FILE *output);
+int emit_c_uses_process(void);
+void emit_c_runtime_after_types(FILE *output, int process_children);
 
 #endif

@@ -79,13 +79,13 @@ Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
     return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", operation->runtime, arguments), operation->result});
 }
 
-typedef struct PrintPart {
+typedef struct TemplatePart {
     const char *start, *end;
     Value value;
-    struct PrintPart *next;
-} PrintPart;
+    struct TemplatePart *next;
+} TemplatePart;
 
-static PrintPart **append_text(PrintPart **tail, const char *start, const char *end) {
+static TemplatePart **append_text(TemplatePart **tail, const char *start, const char *end) {
     if (start == end)
         return tail;
     *tail = allocate(sizeof(**tail));
@@ -94,7 +94,7 @@ static PrintPart **append_text(PrintPart **tail, const char *start, const char *
     return &(*tail)->next;
 }
 
-static PrintPart **prepare_print(EmitCContext *ctx, PrintPart **tail, Expression *e, int depth) {
+static TemplatePart **prepare_template(EmitCContext *ctx, TemplatePart **tail, Expression *e, int depth) {
     const char *text = e->token.text;
     if (depth > 256)
         fail("interpolation nesting limit exceeded");
@@ -109,7 +109,7 @@ static PrintPart **prepare_print(EmitCContext *ctx, PrintPart **tail, Expression
                 cursor += 2;
             } else if (cursor[0] == '$' && cursor[1] == '{') {
                 tail = append_text(tail, start, cursor);
-                tail = prepare_print(ctx, tail, embedded, depth + 1);
+                tail = prepare_template(ctx, tail, embedded, depth + 1);
                 start = cursor = embedded->interpolation_end;
                 embedded = embedded->next;
             } else {
@@ -132,10 +132,10 @@ static PrintPart **prepare_print(EmitCContext *ctx, PrintPart **tail, Expression
 }
 
 Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
-    PrintPart *parts = NULL;
+    TemplatePart *parts = NULL;
     Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
-    prepare_print(ctx, &parts, e, 0);
-    for (PrintPart *part = parts; part; part = part->next) {
+    prepare_template(ctx, &parts, e, 0);
+    for (TemplatePart *part = parts; part; part = part->next) {
         Value value = part->value;
         if (part->start) {
             fprintf(ctx->output, "    vo_string_append(&%s, vo_string_literal(%s));\n",
@@ -164,31 +164,3 @@ Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
     }
     return result;
 }
-
-void emit_c_lowering_print_expression(EmitCContext *ctx, Expression *e) {
-    PrintPart *parts = NULL;
-    prepare_print(ctx, &parts, e, 0);
-    for (PrintPart *part = parts; part; part = part->next) {
-        Value value = part->value;
-        if (part->start) {
-            fprintf(ctx->output, "    vo_write(%s);\n", emit_c_quoted_text(part->start, part->end));
-            continue;
-        }
-        if (value.present)
-            fprintf(ctx->output, "    if (!%s) vo_write(\"null\"); else {\n", value.present);
-        switch (value.type) {
-        case TEXT: fprintf(ctx->output, "    vo_write_text(%s);\n", value.code); break;
-        case CHAR4: fprintf(ctx->output, "    vo_print_char4(%s);\n", value.code); break;
-        case INTEGER: case TYPE_INT8: case TYPE_INT16: case TYPE_INT32: case TYPE_UINT8: case TYPE_UINT16: case TYPE_UINT32:
-            fprintf(ctx->output, "    vo_print_int(%s);\n", value.code); break;
-        case TYPE_UINT64: fprintf(ctx->output, "    vo_print_uint(%s);\n", value.code); break;
-        case FLOAT: fprintf(ctx->output, "    vo_print_float(%s);\n", value.code); break;
-        case FLOAT32: fprintf(ctx->output, "    vo_print_float32(%s);\n", value.code); break;
-        case BOOL: fprintf(ctx->output, "    vo_write((%s) ? \"true\" : \"false\");\n", value.code); break;
-        default: fail("cannot print %s", type_name(value.type));
-        }
-        if (value.present)
-            fputs("    }\n", ctx->output);
-    }
-}
-

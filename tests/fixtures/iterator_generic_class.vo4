@@ -1,4 +1,4 @@
-interface Sequence<T : value> iterates Cursor<T> {
+import std.console { print }; interface Sequence<T : value> iterates Cursor<T> {
     T read();
 }
 class Box<T : value> implements Sequence<T> {

@@ -1,4 +1,4 @@
-int64 check(int64? v_a, int64? v_b, int64? v_c) {
+import std.console { print }; int64 check(int64? v_a, int64? v_b, int64? v_c) {
     if (v_a == null || v_b == null || v_c == null) { return 0; }
     while (true) {
         int64 v_read = v_c;

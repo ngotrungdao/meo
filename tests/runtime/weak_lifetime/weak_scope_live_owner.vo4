@@ -1,4 +1,4 @@
-class Note { int64 v_value; }
+import std.console { print }; class Note { int64 v_value; }
 
 void main() {
     Note s_note = new Note();

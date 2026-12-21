@@ -1,4 +1,4 @@
-exception Failure { string v_message; }
+import std.console { print }; exception Failure { string v_message; }
 interface Reader { string read(); }
 class Item implements Reader { string read() { return `item:${7}`; } }
 void fail<T : Reader>(T w_item, string v_label) {

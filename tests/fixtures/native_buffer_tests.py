@@ -69,18 +69,18 @@ def main():
         text = require([probe], "Buffer allocation probe failed")
         if text != data["expected"]:
             raise RuntimeError(f"Buffer allocation probe failed: {text}")
-        for failure in range(1, 33):
+        for failure in range(1, 129):
             status, text = run_command([probe, failure], root)
             if status == 0 and text == data["expected"]:
                 break
             if status != 1 or not re.search(
-                r"^VO4 (object allocation|native buffer allocation|exception storage) failed$", text, re.MULTILINE
+                r"^VO4 (object allocation|native buffer allocation|exception storage|string allocation) failed$", text, re.MULTILINE
             ):
                 raise RuntimeError(f"Buffer allocation failure {failure} was not cleaned up: {text}")
         else:
             raise RuntimeError("Buffer allocation failure sweep exceeded its limit")
 
-        source.write_text("int64 const() { return 5; } void main() { print(const()); }", encoding="utf-8")
+        source.write_text("import std.console { print }; int64 const() { return 5; } void main() { print(const()); }", encoding="utf-8")
         require([compiler, source], "Contextual const identifier failed to compile")
         text = require([exe], "Contextual const identifier failed")
         if text != "5":
@@ -94,7 +94,7 @@ def main():
                 raise RuntimeError(f"Expected buffer rejection '{case['Error']}': {text}")
 
         for index, fault in enumerate(data["faults"], 1):
-            source.write_text(f"void main() {{ {fault['Code']} }}", encoding="utf-8")
+            source.write_text(f"import std.console {{ print }}; void main() {{ {fault['Code']} }}", encoding="utf-8")
             require([compiler, "--emit-c", source, output], "Buffer fault fixture failed to compile")
             fault_probe = root / f"fault-{index}.exe"
             if os.name == "nt":
@@ -107,7 +107,7 @@ def main():
             if status != 1 or fault["Error"] not in text:
                 raise RuntimeError(f"Expected buffer runtime failure '{fault['Error']}': {text}")
         source.write_text(
-            "int64 sideEffect() { print(99); return 1; } void main() { NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[1] = sideEffect(); }",
+            "import std.console { print }; int64 sideEffect() { print(99); return 1; } void main() { NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[1] = sideEffect(); }",
             encoding="utf-8"
         )
         require([compiler, source], "Buffer evaluation fixture failed to compile")
@@ -146,7 +146,7 @@ def main():
             "{ return !p && q != 0; }\n",
             encoding="utf-8")
         build_provider()
-        declarations = (
+        declarations = "import std.console { print }; " + (
             'extern "C" int64 bytes(c_inout uint8[] v_a, c_in uint8[] v_b, '
             'nativebuffer v_c, int64 v_n);\n'
             'extern "C" int64 empty(c_inout uint8[] v_a, c_in uint8[] v_b, int64 v_n);\n'
@@ -182,12 +182,12 @@ def main():
                         FIXTURES / "allocation_probe.c", archive])
         if require([probe], "Typed buffer allocation probe failed") != expected:
             raise RuntimeError("Typed buffer returned unexpected output")
-        for typed_failure in range(1, 33):
+        for typed_failure in range(1, 129):
             status, text = run_command([probe, typed_failure], root)
             if status == 0 and text == expected:
                 break
             if status != 1 or not re.search(
-                r"^VO4 (object allocation|native buffer allocation|exception storage) failed$", text, re.MULTILINE
+                r"^VO4 (object allocation|native buffer allocation|exception storage|string allocation) failed$", text, re.MULTILINE
             ):
                 raise RuntimeError(f"Typed buffer allocation failure {typed_failure} was not cleaned up: {text}")
         else:
@@ -202,7 +202,7 @@ def main():
         empty_types = (("uint8", "uint8", "bytes", "7"), ("int32", "int32", "ints", "-8"),
                        ("bool", "bool", "bools", "true"), ("c_int", "int64", "alias", "9"),
                        ("EmptyItem", "EmptyItem", "structs", "EmptyItem(42)"))
-        empty_decl = 'extern "C" struct EmptyItem { int32 v_value as "value"; }\n' + "".join(
+        empty_decl = 'import std.console { print }; extern "C" struct EmptyItem { int32 v_value as "value"; }\n' + "".join(
             f'extern "C" c_int empty_{name}(c_inout {native}[]? v_a, '
             f'c_in {native}[] v_b, c_in {native}[]? v_absent);\n'
             for native, _, name, _ in empty_types)
@@ -323,7 +323,7 @@ def main():
             "{ return n == 0 && a && a == b; }\n",
             encoding="utf-8")
         build_provider()
-        declarations = (
+        declarations = "import std.console { print }; " + (
             'extern "C" int64 ints(c_inout int32[] v_a, c_in int32[] v_b, int64 v_n);\n'
             'extern "C" int64 empty_ints(c_in int32[] v_a, c_inout int32[] v_b, int64 v_n);\n'
         )
@@ -366,12 +366,12 @@ def main():
                         FIXTURES / "allocation_probe.c", archive])
         if require([probe], "Int32 array allocation probe failed") != expected:
             raise RuntimeError("Int32 array allocation probe returned unexpected output")
-        for array_failure in range(1, 65):
+        for array_failure in range(1, 257):
             status, text = run_command([probe, array_failure], root)
             if status == 0 and text == expected:
                 break
             if status != 1 or not re.search(
-                r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|exception storage) failed$",
+                r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|exception storage|string allocation) failed$",
                 text, re.MULTILINE
             ):
                 raise RuntimeError(f"Int32 array allocation failure {array_failure} was not cleaned up: {text}")
@@ -456,7 +456,7 @@ def main():
             f"return b[0] == {low} && b[1] == {high}; }}\n"
             f"int null_{vo}({c} *a, const {c} *b) {{ return !a ? (b ? 2 : 1) : 0; }}\n"
             for vo, c, low, high in types), encoding="utf-8")
-        declarations = "".join(
+        declarations = "import std.console { print }; " + "".join(
             f'extern "C" c_int array_{vo}(c_inout {vo}[]? v_a, c_in {vo}[] v_b, int64 v_n);\n'
             f'extern "C" c_int null_{vo}(c_inout {vo}[]? v_a, c_in {vo}[]? v_b);\n'
             for vo, _, _, _ in types)
@@ -510,12 +510,12 @@ def main():
                         FIXTURES / "allocation_probe.c", archive])
         if require([probe], "Scalar array allocation probe failed") != expected:
             raise RuntimeError("Scalar array allocation probe returned unexpected output")
-        for scalar_failure in range(1, 97):
+        for scalar_failure in range(1, 512):
             status, text = run_command([probe, scalar_failure], root)
             if status == 0 and text == expected:
                 break
             if status != 1 or not re.search(
-                r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|exception storage) failed$",
+                r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|exception storage|string allocation) failed$",
                 text, re.MULTILINE
             ):
                 raise RuntimeError(f"Scalar array allocation failure {scalar_failure} was not cleaned up: {text}")
@@ -565,7 +565,7 @@ def main():
             "a[0] = 8; b[0] = 0x110000; return &handle; }\n"
             "void release_factory(void *p) { if (p) puts(\"released\"); }\n", encoding="utf-8")
         build_provider()
-        declarations = "".join(
+        declarations = "import std.console { print }; " + "".join(
             f'extern "C" c_int staged_{vo}(c_inout {vo}[]? v_a, c_in {vo}[] v_b, int64 v_n); '
             f'extern "C" c_int null_staged_{vo}(c_inout {vo}[]? v_a, c_in {vo}[]? v_b); '
             f'extern "C" {vo} lo_{vo}(); extern "C" {vo} hi_{vo}();\n'
@@ -611,12 +611,12 @@ def main():
                         FIXTURES / "allocation_probe.c", archive])
         if require([probe], "Staged array allocation probe failed") != expected:
             raise RuntimeError("Staged array allocation probe returned unexpected output")
-        for staged_failure in range(1, 200):
+        for staged_failure in range(1, 512):
             status, text = run_command([probe, staged_failure], root)
             if status == 0 and text == expected:
                 break
             if status != 1 or not re.search(
-                r"^VO4 (object allocation|embedded list allocation|native array allocation|weak handle acquisition|exception storage) failed$",
+                r"^VO4 (object allocation|embedded list allocation|native array allocation|weak handle acquisition|exception storage|string allocation) failed$",
                 text, re.MULTILINE
             ):
                 raise RuntimeError(f"Staged array allocation failure {staged_failure} was not cleaned up: {text}")

@@ -1,4 +1,4 @@
-struct Payload { int64 v_id; }
+import std.console { print }; struct Payload { int64 v_id; }
 struct Hidden { Payload _v_payload; }
 void main() {
     Hidden v_value;

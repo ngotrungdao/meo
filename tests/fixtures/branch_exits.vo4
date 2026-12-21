@@ -1,4 +1,4 @@
-exception Failure {}
+import std.console { print }; exception Failure {}
 int64 always() { if (true) { return 7; } }
 int64 checked(int64? v_n) {
     if (v_n == null) {

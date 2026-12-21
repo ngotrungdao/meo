@@ -1,4 +1,4 @@
-void descend(int64 v_depth) {
+import std.console { print }; void descend(int64 v_depth) {
     if (v_depth > 0) {
         descend(v_depth - 1);
     }

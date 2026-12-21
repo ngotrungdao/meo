@@ -1,4 +1,4 @@
-struct Pair<T : unmanaged> { T v_value; }
+import std.console { print }; struct Pair<T : unmanaged> { T v_value; }
 struct Label { string v_text; }
 bool empty<T : unmanaged>(Pair<T>? v_pair) { return v_pair == null; }
 T? optional<T : value>(T v_item) { return v_item; }

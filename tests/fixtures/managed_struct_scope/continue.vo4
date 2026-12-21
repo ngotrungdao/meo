@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     int64 v_step;
     while (v_step < 2) {
         v_step = v_step + 1;

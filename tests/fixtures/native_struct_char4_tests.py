@@ -13,7 +13,7 @@ import tempfile
 from test_support import build_windows_coff_archive
 
 
-DECL = '''\
+DECL = "import std.console { print }; " + '''\
 extern "C" struct Letters { char4 v_first as "first"; char4 v_second as "second"; }
 extern "C" struct LetterBox { Letters v_letters as "letters"; cstring v_text as "text"; NativePtr v_pointer as "pointer"; }
 extern "C" struct WideBox { c_uintmax_t v_wide as "wide"; }

@@ -1,4 +1,4 @@
-class Slot { string? v_label; }
+import std.console { print }; class Slot { string? v_label; }
 string supply(Slot w_slot) {
     Task<void> s_writer = async { w_slot?.v_label = `first:${1}`; };
     await s_writer;

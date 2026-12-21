@@ -1,5 +1,7 @@
 # Syntax Design Decisions
 
+Code fragments that call `print` assume `import std.console { print };` at the top of the file.
+
 This document records the syntax decisions confirmed so far for the language.
 
 ## Identifier rules
@@ -345,6 +347,7 @@ Parenthesize an integer literal before calling a method, for example `(42).toFlo
 The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(w_pet is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. See the [operator table](#operators) for grouping.
 
 ```vo4
+import std.console { print };
 void main() {
     int64 v_số_bánh_kẹo = 50;
     int64 v_lượng_người = 33;
@@ -416,6 +419,7 @@ An `e_` field holds one child object owned by its containing object. Use `_e_` f
 Use `?.` to access a child or copy the field into a `w_` variable to observe it. The containing object retains ownership. A failed replacement allocation leaves the previous child in the slot until the normal error cleanup runs.
 
 ```vo4
+import std.console { print };
 class Nút {
     int64 v_giá_trị;
     Nút e_con;
@@ -705,6 +709,7 @@ Case operations are locale-independent and do not normalize text. Use `==` for e
 A slice requires `0 <= start <= end <= s.codePointCount()`. Equal bounds return an empty string, including at the end of the source. Invalid bounds raise a runtime error. Unicode scalar offsets can separate a combining mark from its base character.
 
 ```vo4
+import std.console { print };
 string lời_chào(string v_tên) {
     return `Xin chào, ${v_tên}!`;
 }
@@ -724,6 +729,7 @@ Call a method on a strong owner with `.`, or on a weak reference or embedded chi
 A call through `?.` skips argument evaluation if the receiver is absent. The receiver is checked again after argument evaluation. If the call is skipped, a value-returning method yields null. Use `??` to supply a non-null fallback.
 
 ```vo4
+import std.console { print };
 class ConChó {
     int64 _v_tuổi;
 
@@ -861,6 +867,7 @@ may differ if the implementation accepts every type each interface permits.
 See [shared interface dispatch and weak lifetime](../../tests/fixtures/inheritance_contracts.vo4).
 
 ```vo4
+import std.console { print };
 interface CóÂmThanh {
     string âm_thanh();
 }
@@ -914,6 +921,7 @@ print((w_animal as? Dog)?.name() ?? "not a dog");
 A smart cast lets code use a weak local or parameter as the tested type inside a direct `if` true branch, without a separate cast:
 
 ```vo4
+import std.console { print };
 class Animal {}
 class Dog extends Animal {
     string name() { return "Rex"; }
@@ -1167,6 +1175,7 @@ and [revalidation after suspension](../../tests/fixtures/nullable_revalidate.vo4
 Nullable fields, parameters, and return values use value semantics. A present value can be assigned to its nullable counterpart. Assign `null` to clear it. Equality distinguishes absence from `0`, `false`, and `""`. Use `??` to provide a fallback when an expression might yield null.
 
 ```vo4
+import std.console { print };
 string? tìm_tên(bool v_tìm_thấy) {
     if (v_tìm_thấy) {
         return "Mực";
@@ -1189,6 +1198,7 @@ A weak access such as `w_chó?.v_tên` can still yield null when the receiver is
 Declare inline value types with `struct`. Struct bindings and fields use `v_`. A declaration without an initializer applies the type defaults to every field, including nested fields. For a struct without a custom constructor, use `TypeName(...)` to provide one value per field in declaration order.
 
 ```vo4
+import std.console { print };
 struct Điểm {
     int64 v_x;
     int64? v_y;
@@ -1211,6 +1221,7 @@ Ordinary non-generic structs can also observe objects and collections through `w
 ### String fields and copying
 
 ```vo4
+import std.console { print };
 struct Note {
     string v_title;
 }
@@ -1226,6 +1237,7 @@ void main() {
 A struct copy prepares all managed fields, including fields in nested structs, before committing a replacement. On allocation failure, runtime cleanup releases the partial copy without first overwriting the destination. Successful assignment releases the old destination and installs the prepared value. Parameters and returns preserve value semantics. Structs with only unmanaged fields keep their allocation-free copy behavior.
 
 ```vo4
+import std.console { print };
 struct Report {
     List<string> e_names;
     List<string> w_source;
@@ -1270,6 +1282,7 @@ Top-level functions may share a name when they have different numbers of paramet
 Put named parameters in braces after any positional parameters. All named parameters are required. The `required` keyword is optional. After the positional arguments, supply each named argument once in the form `name = expression`. The named arguments may appear in any order.
 
 ```vo4
+import std.console { print };
 int64 ghép(int64 v_gốc, {required int64 v_trái, int64 v_phải}) {
     return 100 x v_gốc + 10 x v_trái + v_phải;
 }
@@ -1302,7 +1315,7 @@ alive. See the [invocation example](../../tests/fixtures/invocation_consistency.
 
 A named module begins with `module name;`. Its source directory must have the same name. The compiler uses the parent of the entry module directory as the project root. Given an entry file, it loads the `.vo4` files in that directory and in the folders of modules they import. Each file in a named module declares the same module name. Files without a module declaration can still be listed together as one unnamed compilation unit.
 
-Place imports after the module declaration. Imports are file-local. Files in the same module can use each other's top-level declarations without an import. Circular imports are compile-time errors.
+Place imports after the module declaration. Unnamed files can begin with explicit `std.*` imports. Other imports require a named module. Imports are file-local. Files in the same module can use each other's top-level declarations without an import. Circular imports are compile-time errors.
 
 | Syntax | Available in the importing file |
 | --- | --- |
@@ -1320,11 +1333,12 @@ Top-level functions, classes, structs, and interfaces are module-internal unless
 
 ### Built-in console input
 
-`builtin.console` provides synchronous, potentially blocking line input:
+`std.console` and its compatibility spelling `builtin.console` provide synchronous, potentially blocking line input.
 
 ```vo4
 module app;
-import builtin.console as console;
+import std.console { print };
+import std.console;
 
 void main() {
     console.write("Enter a line: ");
@@ -1339,7 +1353,7 @@ void main() {
 
 `readLine()` removes the line ending (`\n` or `\r\n`). A blank line returns an empty string, while `null` means EOF occurred before any bytes of the next line. If EOF follows an unterminated final line, that partial line is returned; the next call returns `null`. Input is UTF-8. Invalid UTF-8 and I/O failures throw the catchable `console.ConsoleError`, which has `string v_operation`, `int64 v_code`, and `int64 v_offset` fields. Encoding errors have operation `encoding`, code `0`, and the byte offset of the invalid sequence; I/O errors have operation `read` and offset `-1`. Out-of-memory remains a fatal runtime failure with cleanup.
 
-On a Windows console, Ctrl+Z followed by Enter signals EOF; subsequent reads also return `null`. If text precedes Ctrl+Z on that line, the text is returned first. In redirected input, byte `0x1A` is ordinary input.
+On a Windows console, an unmatched high surrogate immediately before CRLF raises an encoding error and consumes both line-ending characters. Ctrl+Z followed by Enter signals EOF and subsequent reads also return `null`. If text precedes Ctrl+Z on that line, the text is returned first. In redirected input, byte `0x1A` is ordinary input.
 
 `write(string)` writes to standard output without appending a newline and flushes before returning, so a prompt is visible before a subsequent `readLine()`. It throws `console.ConsoleError` with operation `write` and offset `-1` for output or flush errors; encoding errors use the same contract as input. I/O error codes come from the host C runtime or, for Windows console calls, the Windows API. Output may already be partially written when an error is reported. Redirected output follows the host C runtime's text-stream newline translation.
 
@@ -1349,7 +1363,7 @@ For a complete interactive example including integer parsing, invalid-input retr
 
 ### Built-in process arguments
 
-On Windows and experimental Linux, `import builtin.process as process;` provides:
+On Windows, Linux and macOS, import `std.process` or use the compatible `builtin.process` spelling.
 
 | Function | Result |
 | --- | --- |
@@ -1357,7 +1371,7 @@ On Windows and experimental Linux, `import builtin.process as process;` provides
 | `process.argumentAt(index)` | Argument at the zero-based `int64` index as `string?`, or `null` if the index is negative or out of range. |
 | `process.setExitCode(code)` | Set the exit status to return when `main` finishes. |
 
-Empty arguments are empty strings, not `null`. Windows uses `CommandLineToArgvW` rules; Linux receives the OS argument vector. Quoting and shell expansion happen before the program reads arguments. Each retrieved argument is copied to an independent UTF-8 string. A malformed UTF-16 argument on Windows or invalid UTF-8 argument on Linux throws `process.ProcessError` with operation `encoding` and the OS error code (`EILSEQ` on Linux). Other Windows failures use operation `arguments` and the Windows error code. The count does not decode argument contents. Out-of-memory remains a fatal runtime failure with cleanup. Other backends report `ProcessError` with operation `unsupported` and code `0`.
+Empty arguments are empty strings, not `null`. Windows uses `CommandLineToArgvW` rules; Linux and macOS borrow the host argument vector for the lifetime of the executable. Quoting and shell expansion happen before the program reads arguments. Each retrieved argument is copied to an independent UTF-8 string. A malformed UTF-16 argument on Windows or invalid UTF-8 argument on Linux or macOS throws `process.ProcessError` with operation `encoding` and the OS error code (`EILSEQ` on Linux and macOS). Other Windows failures use operation `arguments` and the Windows error code. The count does not decode argument contents. Out-of-memory remains a fatal runtime failure with cleanup. Other backends report `ProcessError` with operation `unsupported` and code `0`.
 
 The exit code defaults to zero. `setExitCode` accepts an `int64` in the Windows unsigned 32-bit range `0`–`4294967295`; invalid values throw `ProcessError` with operation `exitCode` and code `0`, without changing the prior status. It does not terminate execution: normal returns, scope cleanup, and `finally` blocks still run, and the last valid value set before `main` returns wins. Uncaught exceptions and fatal runtime failures retain their failure status instead. Windows exposes all 32 bits; other operating systems may expose only the low 8 bits, so use `0`–`255` for portable scripts.
 
@@ -1408,6 +1422,7 @@ byte to the accepted stream:
 
 ```vo4
 module example;
+import std.console { print };
 import builtin.net as net;
 
 void main() {
@@ -1472,6 +1487,7 @@ The Windows x64 compiler and experimental Linux driver provide synchronous, pote
 
 ```vo4
 module app;
+import std.console { print };
 import builtin.filesystem as fs;
 
 void main() {
@@ -1498,6 +1514,7 @@ Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry na
 
 ```vo4
 module app;
+import std.console { print };
 import builtin.filesystem as fs;
 
 void main() {
@@ -1536,6 +1553,7 @@ ASCII is a subset of UTF-8, so the text APIs can read and write ASCII files:
 
 ```vo4
 module app;
+import std.console { print };
 import builtin.filesystem as fs;
 
 void main() {
@@ -1558,6 +1576,7 @@ Use `NativeBuffer` for arbitrary bytes, including values that are not valid UTF-
 
 ```vo4
 module app;
+import std.console { print };
 import builtin.filesystem as fs;
 
 void main() {
@@ -1632,6 +1651,7 @@ The operation retries short writes until all bytes are written; a successful wri
 
 ```vo4
 module app;
+import std.console { print };
 import builtin.filesystem as fs;
 
 void main() {
@@ -2233,6 +2253,7 @@ and the [stock library example](../../examples/95_stock_library/README.md).
 
 ```vo4
 module app;
+import std.console { print };
 import geometry as geo;
 import geometry { rectangle_area };
 
@@ -2299,6 +2320,7 @@ contracts remain unsupported or future work.
 An external declaration names a precompiled C function, and each call requires an explicit unsafe block:
 
 ```vo4
+import std.console { print };
 extern "C" int64 add(int64 v_a, int64 v_b);
 
 void main() {
@@ -2424,6 +2446,7 @@ given a header declaring `enum NativeMode { N_LOW = -3, N_HIGH = 7 };` and
 `enum NativeMode native_mode(enum NativeMode);`, a compatible target can use:
 
 ```vo4
+import std.console { print };
 extern "C" c_int native_mode(c_int v_value);
 enum Mode : int64 { Low = -3, High = 7 }
 
@@ -2685,6 +2708,7 @@ Imported functions may declare `c_borrow T` for C `T *` or
 the table above, including all 17 C integer aliases. For example:
 
 ```vo4
+import std.console { print };
 // C header: const int *find_count(void);
 extern "C" const c_borrow c_int find_count();
 void main() {
@@ -3170,6 +3194,7 @@ this parameter form.
 A strong local can own an opaque pointer returned by a native factory.
 
 ```vo4
+import std.console { print };
 extern "C" NativePtr native_open(cstring v_name);
 extern "C" void native_close(NativePtr v_handle);
 extern "C" c_int native_use(nativeresource v_handle);
@@ -3386,6 +3411,7 @@ For APIs that transfer an output only under a raw-result condition, use one of
 `const` when the pointee is const:
 
 ```vo4
+import std.console { print };
 extern "C" c_int text_open(c_owned_out_if_nonzero c_char v_out);
 extern "C" void text_release(c_inout c_char v_text);
 void main() {
@@ -3581,6 +3607,7 @@ For example, `native_capacity` must return the actual readable extent of the ret
 
 ```vo4
 module app;
+import std.console { print };
 import builtin.native as native;
 
 extern "C" NativePtr native_result();
@@ -3635,6 +3662,7 @@ release function; automatic conversion of an owned `char *` result to a Vo4
 string is not supported.
 
 ```vo4
+import std.console { print };
 import builtin.native as native;
 extern "C" cstring native_text();
 
@@ -3659,6 +3687,7 @@ into Vo4. Each `dispatchAsync()` consumes **one** notification on the owning
 task. There is no background Vo4 handler.
 
 ```vo4
+import std.console { print };
 extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
 extern "C" void unsubscribe(NativePtr v_handle);
 
@@ -3724,6 +3753,7 @@ This is an unsafe promise by the declaration author. Calls still require
 an `unsafe` block, and the usual C header and signature checks apply.
 
 ```vo4
+import std.console { print };
 extern "C" int64 native_read(nativebuffer v_data, int64 v_length);
 extern "C" int64 native_write(const nativebuffer v_data, int64 v_length);
 void main() {
@@ -3797,6 +3827,7 @@ described in the FFI design.
 Enums use fixed-width backing storage. The backing type is optional and defaults to `int32`; members may have explicit integer values, and automatic values continue from the preceding member.
 
 ```vo4
+import std.console { print };
 enum Status : uint8 {
     Ready = 5,
     Busy,
@@ -3940,6 +3971,7 @@ Closures may be nested. Values referenced only by an inner closure are carried t
 Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. Callable arguments are evaluated before the availability check, as with other callable values. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](../../examples/52_callbacks/main.vo4).
 
 ```vo4
+import std.console { print };
 T identity<T : value>(T v_input) {
     T v_copy = v_input;
     return v_copy;
@@ -3977,6 +4009,7 @@ void main() {
 Classes and structs, including generic classes and structs, can declare generic methods with the same constraints, explicit arguments, inference, and specialization rules as generic functions. Class methods may also be `static`:
 
 ```vo4
+import std.console { print };
 class Report {
     string line<T : value>(string v_label, T v_value) {
         return `${v_label}: ${v_value}`;
@@ -3995,6 +4028,7 @@ On a generic type, the owner type arguments are fixed by the receiver and the me
 ### Generic interfaces
 
 ```vo4
+import std.console { print };
 interface Reader<T : value> { T read(); }
 class Counter implements Reader<int64> {
     int64 read() { return 42; }
@@ -4027,6 +4061,7 @@ For example, given a class that implements both `Tag<int64, string>` and `Tag<st
 ### Weak parameters constrained by object
 
 ```vo4
+import std.console { print };
 class Note {}
 
 bool expired<T : object>(T w_item) {
@@ -4061,6 +4096,7 @@ the list owner. A channel endpoint is a non-owning token. See the
 ## Generic callable references
 
 ```vo4
+import std.console { print };
 alias Transform<T : value> = T Function(T);
 T echo<T : value>(T v_input) { return v_input; }
 class Worker {
@@ -4095,6 +4131,7 @@ needs independent evidence for any unresolved result type.
 ## Generic classes with embedded and weak fields
 
 ```vo4
+import std.console { print };
 class Note {
     int64 v_value;
     constructor(int64 v_value) { this.v_value = v_value; }
@@ -4139,6 +4176,7 @@ class Observer<T : object> {
 ## Generic structs
 
 ```vo4
+import std.console { print };
 struct Pair<T : unmanaged> {
     T v_left;
     T v_right;

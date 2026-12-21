@@ -76,7 +76,7 @@ def main():
 
         app_manifest = manifest("app", "application", [("lib", "../lib")])
         lib_manifest = manifest("lib")
-        app_source = "module app; import lib; void main() { print(lib.value()); }"
+        app_source = "module app; import std.console { print }; import lib; void main() { print(lib.value()); }"
         write("app/vo4.toml", app_manifest)
         write("app/src/app/main.vo4", app_source)
         write("lib/vo4.toml", lib_manifest)
@@ -131,7 +131,7 @@ def main():
         write("lib/src/lib/main.vo4", "module lib; import common; public int64 value() { return common.value(); }")
         run("app", "build")
         output(exe, "42\n")
-        write("app/src/app/main.vo4", "module app; import common; void main() { print(common.value()); }")
+        write("app/src/app/main.vo4", "module app; import std.console { print }; import common; void main() { print(common.value()); }")
         run("app", "build", status=1, contains="could not resolve module 'common'")
         write("app/src/app/main.vo4", app_source)
         write("lib/vo4.toml", lib_manifest)
@@ -177,14 +177,14 @@ def main():
         outside.mkdir()
         (outside / "external.vo4").write_text("module escape; public int64 value() { return 1; }", encoding="utf-8")
         (root / "app" / "src" / "escape").symlink_to(outside, target_is_directory=True)
-        write("app/src/app/main.vo4", "module app; import escape; void main() { print(escape.value()); }")
+        write("app/src/app/main.vo4", "module app; import std.console { print }; import escape; void main() { print(escape.value()); }")
         run("app", "build", status=1, contains="escapes src")
         (root / "app" / "src" / "escape").unlink()
         write("app/src/app/main.vo4", app_source)
         write("app/vo4.toml", manifest("app", "application", extra="entry = '../lib/src/lib/main.vo4'\n"))
         run("app", "build", status=1, contains="entry must be")
         write("app/vo4.toml", manifest("app", "application", extra="entry = 'src/./alternate/start.vo4'\n"))
-        write("app/src/alternate/start.vo4", "module alternate; void main() { print(7); }")
+        write("app/src/alternate/start.vo4", "module alternate; import std.console { print }; void main() { print(7); }")
         run("app", "build")
         output(exe, "7\n")
         write("app/vo4.toml", manifest("app", "application", extra="[native]\nheaders = ['api.h']\n"))
@@ -210,7 +210,7 @@ def main():
                                    "libraries = ['common.a']\n")
         write("nativeapp/vo4.toml", native_app)
         write("nativeapp/src/nativeapp/main.vo4",
-              'module nativeapp; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module nativeapp; import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
               'void main() { unsafe { print(add(1, 2)); } }')
         for package, text in (("left", left_manifest), ("right", right_manifest),
                               ("nativecommon", common_manifest)):
@@ -311,7 +311,7 @@ def main():
         native_failure("could not verify native symbol providers")
         write("nativeapp/vo4.toml", native_app)
         write("nativeapp/src/nativeapp/main.vo4",
-              'module nativeapp; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module nativeapp; import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
               'void main() { unsafe { print(add(1, 2)); } }')
         write("nativecommon/api mèo.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
         write("nativecommon/vo4.toml", manifest("common",
@@ -322,7 +322,7 @@ def main():
             raise RuntimeError("Successful package native build left temporary files")
         unicode = "mèo"
         write("unicode/vo4.toml", manifest(unicode, "application"))
-        write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; void main() {{ print(9); }}")
+        write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; import std.console {{ print }}; void main() {{ print(9); }}")
         run("unicode", "build")
         output(root / "unicode" / "build" / unicode, "9\n")
         unicode_parent = "paths-\U0001f30d"

@@ -1,4 +1,5 @@
 module nativeapp;
+import std.console { print };
 import native_math;
 
 void main() {

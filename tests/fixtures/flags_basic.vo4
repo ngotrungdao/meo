@@ -1,4 +1,4 @@
-flags Access : uint8 {
+import std.console { print }; flags Access : uint8 {
     Read,
     Write,
     Execute = 8,

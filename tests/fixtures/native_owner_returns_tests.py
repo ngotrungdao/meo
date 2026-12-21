@@ -124,7 +124,7 @@ _Bool take_with_read(uint8_t *a, const uint8_t *b, _Bool yes) {
 void refill_pair(uint8_t **a, uint8_t **b) { *a = acquire(); *b = acquire(); }
 void alias_outputs(uint8_t **a, uint8_t **b) { *a = acquire(); *b = *a; }
 """
-DECL = '''extern "C" c_owned uint8 acquire();
+DECL = "import std.console { print }; " + '''extern "C" c_owned uint8 acquire();
 extern "C" void release(c_inout uint8 v_p);
 extern "C" c_int read_byte(c_in uint8 v_p);
 extern "C" void refill(c_owned_out uint8 v_p);

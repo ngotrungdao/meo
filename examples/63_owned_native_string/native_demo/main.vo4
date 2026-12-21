@@ -1,4 +1,5 @@
 module native_demo;
+import std.console { print };
 import builtin.native as native;
 
 extern "C" NativePtr native_message();

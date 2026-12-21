@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     try {
         try { throw OutOfMemoryException(); }
         catch (OutOfMemoryException v_error) { throw v_error; }

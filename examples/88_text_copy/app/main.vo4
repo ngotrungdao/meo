@@ -1,5 +1,5 @@
 module app;
-import builtin.console as console;
+import std.console as console;
 import builtin.filesystem as fs;
 import builtin.process as process;
 
@@ -15,7 +15,7 @@ void main() {
         string v_destination = process.argumentAt(1) ?? "";
         string v_text = fs.readText(v_source);
         fs.saveText(v_destination, v_text);
-        print("Text copied.");
+        console.write("Text copied.\n");
     } catch (fs.FileError v_error) {
         process.setExitCode(1);
         console.writeError(`File error: ${v_error.v_operation} (code ${v_error.v_code})\n`);

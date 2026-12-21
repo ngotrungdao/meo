@@ -1,4 +1,4 @@
-exception Failure {
+import std.console { print }; exception Failure {
     int64 v_code;
 }
 

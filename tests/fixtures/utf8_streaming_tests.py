@@ -59,7 +59,7 @@ def main():
         print(text)
 
         build("""\
-module app; import builtin.native as native;
+module app; import std.console { print }; import builtin.native as native;
 void main() {
     native.Utf8Decoder s_decoder = new native.Utf8Decoder();
     NativeBuffer s_buffer = new NativeBuffer(3);
@@ -88,7 +88,7 @@ void main() {
         print(f"PASS streaming UTF-8 conversion and cleanup ({failure - 1} allocation failures)")
 
         expect("""\
-module app; import builtin.native as native;
+module app; import std.console { print }; import builtin.native as native;
 void main() {
     native.Utf8Decoder s_decoder = new native.Utf8Decoder();
     NativeBuffer s_buffer = new NativeBuffer(3);
@@ -106,7 +106,7 @@ void main() {
         print("PASS streaming UTF-8 bounded memory")
 
         expect("""\
-module app;
+module app; import std.console { print };
 class Item {}
 class Helper<T : object> {
     static int64 encode<U : value>(U v_value) {

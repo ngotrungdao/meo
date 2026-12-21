@@ -37,9 +37,86 @@ def main():
                         repo / "third_party/tomlc17/tomlc17.c"], check=True)
         with junction(tools / "llvm", installed.parent / "llvm"), \
              junction(tools / "mingw", installed.parent / "mingw"):
+            provider_contracts(root, compiler, library)
             compatibility(root, compiler, library)
             adapters(root, compiler, library, probe)
             check(root, compiler, library)
+
+
+def provider_contracts(root, compiler, library):
+    app = root / "contracts/app"
+    app.mkdir(parents=True)
+    source = app / "main.vo4"
+    source.write_text("module app; import std.console as io; import builtin.console as old; "
+                      "import std.process as cli; import builtin.process as legacy; "
+                      'void main() { try { io.write("ok"); } catch (old.ConsoleError v_error) {} }')
+    target = root / "contracts.c"
+
+    def compile_api(error=None):
+        result = subprocess.run([compiler, "--emit-c", source, target], cwd=root,
+                                capture_output=True, text=True, timeout=60)
+        if error:
+            assert result.returncode == 1 and error in result.stderr, result.stderr
+        else:
+            assert result.returncode == 0, result.stderr
+
+    compile_api()
+    original = target.read_bytes()
+    cases = {
+        "console": (
+            (b"int64 v_offset", b"string v_offset", "invalid std.console.ConsoleError layout"),
+            (b"public exception", b"exception", "expected public exception std.console.ConsoleError"),
+            (b"string? _readLine", b"string _readLine", "invalid std.console._readLine signature"),
+            (b"bool v_error", b"int64 v_error", "invalid std.console._write signature"),
+            (b"void _write(string v_text, bool v_error);", b"", "missing std.console runtime declaration"),
+        ),
+        "process": (
+            (b"int64 v_code;", b"string v_code;", "invalid std.process.ProcessError layout"),
+            (b"public exception", b"exception", "expected public exception std.process.ProcessError"),
+            (b"int64 _argumentCount", b"string _argumentCount", "invalid std.process._argumentCount signature"),
+            (b"_argumentAt(int64 v_index)", b"_argumentAt({int64 v_index})", "invalid std.process._argumentAt signature"),
+            (b"_setExitCode(uint32", b"_setExitCode(int64", "invalid std.process._setExitCode signature"),
+            (b"int64 _argumentCount();", b"", "missing std.process runtime declaration"),
+        ),
+    }
+    for name, changes in cases.items():
+        api = library / name / "src" / name / "api.vo4"
+        saved = api.read_bytes()
+        try:
+            for before, after, error in changes:
+                assert before in saved
+                api.write_bytes(saved.replace(before, after))
+                compile_api(error)
+                assert target.read_bytes() == original
+        finally:
+            api.write_bytes(saved)
+
+    # Both import spellings must execute the installed Vo4 bodies.
+    console = library / "console/src/console/api.vo4"
+    process = library / "process/src/process/api.vo4"
+    writer, arguments = console.read_bytes(), process.read_bytes()
+    try:
+        # Exercise private references inside the provider as well as public calls.
+        console.write_bytes(writer.replace(
+            b"_write(v_text, false);",
+            b"WriteStream v_send = _write; v_send(v_text, true);"
+        ) + b"\nalias WriteStream = void Function(string, bool);\n")
+        process.write_bytes(arguments.replace(
+            b"return _argumentCount();",
+            b"CountArgs v_count = _argumentCount; return 13 + (v_count() ?? -1);"
+        ) + b"\nalias CountArgs = int64 Function();\n")
+        source.write_text('module app; import std.console as io; import builtin.console as old; '
+                          'import std.process as cli; import builtin.process as legacy; '
+                          'void main() { io.write("a"); old.write("b"); '
+                          'cli.setExitCode(cli.argumentCount() + legacy.argumentCount()); }')
+        subprocess.run([compiler, source], cwd=root, check=True, timeout=90)
+        result = subprocess.run([app / "main.exe"], capture_output=True, timeout=30)
+        assert (result.returncode, result.stdout, result.stderr) == (26, b"", b"ab"), result
+    finally:
+        console.write_bytes(writer)
+        process.write_bytes(arguments)
+    compile_api()
+    print("PASS console and process provider signatures, exception layout and output preservation")
 
 
 def compatibility(root, compiler, library):
@@ -56,7 +133,7 @@ def compatibility(root, compiler, library):
         for prefix in ("builtin", "std"):
             imports = "".join(f"import {prefix}.{name} as api{i}; " for i, name in enumerate(modules))
             values = " + ".join(f"api{i}.providerValue()" for i in range(len(modules)))
-            source.write_text(f"module app; {imports}void main() {{ print({values}); }}")
+            source.write_text(f"module app; import std.console {{ print }}; {imports}void main() {{ print({values}); }}")
             subprocess.run([compiler, source], cwd=root, timeout=90, check=True)
             assert subprocess.check_output([app / "main.exe"], text=True).strip() == "15"
             generated = (app / "main.c").read_bytes()
@@ -101,7 +178,7 @@ def shared_dependencies(root, compiler, library, archive):
     package("second", "import builtin.process { answer }; public int64 value() { return answer(); }")
     imports = "import first; import second; "
     deps = ("first", "second")
-    app = package("demo", imports + "void main() { print(first.value() + second.value()); }",
+    app = package("demo", imports + "import std.console { print }; void main() { print(first.value() + second.value()); }",
                   deps, "application")
     lib = package("bridge", imports + 'export "C" int64 total() { return first.value() + second.value(); }', deps)
     locks = {}
@@ -167,7 +244,7 @@ def adapters(root, compiler, library, probe):
         raise RuntimeError(result.stdout + result.stderr[-600:])
     print(result.stdout.strip())
     compatible = manifest.read_text()
-    manifest.write_text(compatible.replace("stdlib_revision = 1", "stdlib_revision = 2"))
+    manifest.write_text(compatible.replace("stdlib_revision = 4", "stdlib_revision = 3"))
     mismatch = subprocess.run([probe, "mismatch"], cwd=compiler.parent, capture_output=True, text=True)
     assert mismatch.returncode == 0 and "incompatible standard library revision" in mismatch.stderr
     print(mismatch.stdout.strip())
@@ -177,7 +254,7 @@ def adapters(root, compiler, library, probe):
     app = work / "src/app"
     app.mkdir(parents=True)
     source = app / "main.vo4"
-    source.write_text("module app; import builtin.process as p; import builtin.process { answer }; "
+    source.write_text("module app; import std.console { print }; import builtin.process as p; import builtin.process { answer }; "
                       "void main() { print(answer() + p.answer()); }")
     output = work / "result.c"
     subprocess.run([compiler, "--emit-c", source, output], cwd=root, check=True, timeout=90)
@@ -188,7 +265,7 @@ def adapters(root, compiler, library, probe):
     (work / "local.h").write_text("#include <stdint.h>\nint64_t local_answer(void);\n")
     (work / "local.c").write_text('#include "local.h"\nint64_t local_answer(void) { return 1; }')
     build_windows_coff_archive(compiler, work / "local.c", work / "local.a", root)
-    source.write_text('module app; import std.process as p; extern "C" int64 local_answer(); '
+    source.write_text('module app; import std.console { print }; import std.process as p; extern "C" int64 local_answer(); '
                       'void main() { unsafe { print(p.answer() + local_answer()); } }')
     subprocess.run([compiler, "--c-header", work / "local.h", "--native-lib", work / "local.a",
                     source], cwd=root, check=True, timeout=90)
@@ -236,7 +313,7 @@ def standalone(root, compiler, error=None):
         (work / name).mkdir()
         (work / name / "local.vo4").write_text(
             f"module {name}; public int64 value() {{ return 3; }}")
-    source.write_text("""module app;
+    source.write_text("""module app; import std.console { print };
 import console;
 import std.console as io;
 import std.console { number };
@@ -268,16 +345,16 @@ def dependency_identity(root, compiler, library):
     app = root / "dependency" / "app"
     app.mkdir(parents=True)
     source = app / "main.vo4"
-    source.write_text("module app; import std.process; void main() { print(process.answer()); }")
+    source.write_text("module app; import std.console { print }; import std.process; void main() { print(process.answer()); }")
     with manifest.open("a") as stream:
         stream.write("\n[dependencies]\nconsole = { path = '../console' }\n")
     dependency = library / "console/vo4.toml"
     saved = dependency.read_bytes()
     try:
-        dependency.write_text('[package]\nname="console"\nkind="library"\nstdlib_revision=2\n')
+        dependency.write_text('[package]\nname="console"\nkind="library"\nstdlib_revision=5\n')
         result = subprocess.run([compiler, "--emit-c", source, root / "unexpected.c"],
                                 cwd=root, capture_output=True, text=True, timeout=60)
-        assert result.returncode == 1 and "incompatible standard library revision 2" in result.stderr
+        assert result.returncode == 1 and "incompatible standard library revision 5" in result.stderr
         assert not (root / "unexpected.c").exists()
     finally:
         dependency.write_bytes(saved)
@@ -330,9 +407,9 @@ def check(root, compiler, library):
     sibling = src / "app/reader.vo4"
     sibling.write_text("""module app;
 import builtin.filesystem as old;
-void readMissing() { print(old.readText("missing-835.txt")); }
+void readMissing() { string v_text = old.readText("missing-835.txt"); }
 """)
-    source.write_text("""module app;
+    source.write_text("""module app; import std.console { print };
 import std;
 import console;
 import std.console as terminal;
@@ -364,21 +441,26 @@ void main() {
     late.mkdir()
     (late / "late.vo4").write_text("module late; import std.console as io; "
                                    "public int64 answer() { return io.number(); }")
-    source.write_text("module app; import late; import builtin.console as old; "
+    source.write_text("module app; import std.console { print }; import late; import builtin.console as old; "
                       "void main() { print(late.answer()); }")
     exe = build()
     assert subprocess.check_output([exe], cwd=root, text=True).strip() == "39"
     original = exe.read_bytes()
     for imports, body, error in [
-        ("import std.console as io;", "print(io.hidden());", "private to module 'console'"),
+        ("import std.process as cli;", "cli._argumentCount();", "private to module 'process'"),
+        ("import builtin.process { _argumentAt };", "", "private to module 'process'"),
+        ("import std.process { _setExitCode };", "", "private to module 'process'"),
+        ("import std.console as io;", "io._readLine();", "private to module 'console'"),
+        ("import builtin.console { _write };", "", "private to module 'console'"),
+        ("import std.console as io;", "io.hidden();", "private to module 'console'"),
         ("import std.console { hidden };", "", "private to module 'console'"),
         ("import std.console { value };", "", "has no declaration 'value'"),
         ("import std.console; import builtin.console;", "", "duplicate import binding 'console'"),
         ("import std.console { number }; import builtin.console as number;", "",
          "duplicate import binding 'number'"),
-        ("import std.console as io; import std.process as cli;", "print(io.cli.argumentCount());",
+        ("import std.console as io; import std.process as cli;", "io.cli.argumentCount();",
          "expected a managed object reference"),
-        ("import std.console as io;", 'print(old.readText("file"));', "expected a managed object reference"),
+        ("import std.console as io;", 'string v_data = old.readText("file");', "expected a managed object reference"),
     ]:
         source.write_text(f"module app; {imports} void main() {{ {body} }}")
         build(error=error)
@@ -404,7 +486,7 @@ void main() {
     base = '[package]\nname="console"\nkind="library"\n'
     for field, error in [
         ("", "missing package.stdlib_revision"),
-        ("stdlib_revision=2", "incompatible standard library revision 2, compiler requires revision 1"),
+        ("stdlib_revision=3", "incompatible standard library revision 3, compiler requires revision 4"),
         ("stdlib_revision=0", "positive integer"),
         ('stdlib_revision="1"', "positive integer"),
     ]:
@@ -419,7 +501,7 @@ void main() {
     original = exe.read_bytes()
     source.write_text("module app; import std.console; void main() {}")
     print("PASS standard revision checks, metadata independence, lazy discovery and locked output")
-    valid = base + "stdlib_revision=1\n"
+    valid = base + "stdlib_revision=4\n"
     manifest.write_text(valid + '[dependencies]\napp={path="../../../project"}\n')
     build("--locked", error="standard package escapes the installed standard library")
     manifest.write_text(valid + '[dependencies]\nprocess={path="../process"}\n')
@@ -446,7 +528,7 @@ void main() {
     source.write_text("module app; import builtin.console; void main() {}")
     standalone(root, compiler, "could not resolve standard module")
     build(error="could not resolve standard module 'std.console'")
-    source.write_text("module app; import std.process; void main() { print(process.argumentCount()); }")
+    source.write_text("module app; import std.process; void main() { int64 v_count = process.argumentCount(); }")
     build()
     print("PASS installed package discovery, aliases, local names, lockfile and failed builds")
 

@@ -1,4 +1,4 @@
-interface Reader<T : value> { T read(); }
+import std.console { print }; interface Reader<T : value> { T read(); }
 class Note implements Reader<int64> {
     int64 v_number;
     int64 read() { return this?.v_number ?? -1; }

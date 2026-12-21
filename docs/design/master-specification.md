@@ -1,5 +1,7 @@
 # Programming Language Design — V1 (corrected master specification)
 
+Code fragments that call `print` assume `import std.console { print };` at the top of the file.
+
 **Design baseline** — 2026-12-08, consolidated in 7.9.1.
 Section 0 records the foundational decisions. The [V1 guide](v1-specification.md)
 maps each topic to approved rules, implemented spelling, evidence and remaining
@@ -53,6 +55,7 @@ the slot responsible for releasing a handle. It cannot move an ordinary
 managed object, promote a weak reference or reparent an embedded child.
 
 ```vo4
+import std.console { print };
 class Person {
     int64 v_age;
     Person w_friend;

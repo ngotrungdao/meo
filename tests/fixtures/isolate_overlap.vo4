@@ -1,4 +1,4 @@
-extern "C" void vo_probe_arrive(int64 v_marker);
+import std.console { print }; extern "C" void vo_probe_arrive(int64 v_marker);
 extern "C" int64 vo_probe_marker();
 
 int64 work(int64 v_marker) {

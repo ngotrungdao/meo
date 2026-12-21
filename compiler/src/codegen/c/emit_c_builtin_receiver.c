@@ -258,6 +258,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
     if (binding->runtime_type == RT_CHILD_PROCESS) {
+        ctx->process_children = 1;
         const char *child = emit_c_name("vo_v_", binding->name);
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         const char *result = emit_c_format("vo_child_result_%d", ++ctx->temporary_id);
@@ -289,7 +290,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         } else {
             fail("unknown ChildProcess method '%s'", e->token.text);
         }
-        emit_c_builtin_process_error(ctx, e->token, token_module(binding->class_name), result);
+        emit_c_builtin_process_error(ctx->output, e->token, token_module(binding->class_name), result);
         Value value;
         if (equal(e->token.text, "closeStdin"))
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s.count != 0)", result), BOOL});

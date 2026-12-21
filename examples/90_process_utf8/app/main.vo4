@@ -1,4 +1,5 @@
 module app;
+import std.console { print };
 import builtin.console as console;
 import builtin.native as native;
 import builtin.process as process;

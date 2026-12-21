@@ -1,4 +1,4 @@
-class School { string v_name; }
+import std.console { print }; class School { string v_name; }
 struct Student {
     string v_name;
     List<string> e_scores;

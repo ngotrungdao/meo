@@ -1,4 +1,4 @@
-string inputOnce() {
+import std.console { print }; string inputOnce() {
     print("input evaluated");
     return "42";
 }

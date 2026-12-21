@@ -1,4 +1,4 @@
-class Item {
+import std.console { print }; class Item {
     constructor(int64 v_number) { print(v_number); }
 }
 

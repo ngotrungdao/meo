@@ -1,4 +1,5 @@
 #include "compiler_core_internal.h"
+#include "embedded_basic.h"
 
 static void install_filesystem_function(Module *module, const char *path, int operation) {
     int writing = operation == BUILTIN_FILE_WRITE;
@@ -90,28 +91,9 @@ void compiler_install_native(Module *module, const void *package) {
 }
 
 void compiler_install_console(Module *module, const void *package) {
-    static const Vo4Source source = {
-        "<builtin.console>",
-        "module console; public exception ConsoleError {"
-        " string v_operation; int64 v_code; int64 v_offset; }"
-    };
-    compiler_parse_source(source, module, 0, package);
-    for (int operation = BUILTIN_CONSOLE_READ_LINE; operation <= BUILTIN_CONSOLE_WRITE_ERROR; ++operation) {
-        Function *function = allocate(sizeof(*function));
-        int writing = operation != BUILTIN_CONSOLE_READ_LINE;
-        function->name = (Token){NAME, operation == BUILTIN_CONSOLE_WRITE_ERROR ? "writeError" :
-                                      writing ? "write" : "readLine", 1, source.path, NULL, module};
-        function->type = writing ? VOID : NULL_TEXT;
-        function->exported = 1;
-        function->builtin_console = operation;
-        if (writing) {
-            function->parameters = allocate(sizeof(*function->parameters));
-            function->parameters->name = "v_text";
-            function->parameters->type = TEXT;
-        }
-        function->next = functions;
-        functions = function;
-    }
+    /* Only compiler-only embedders lack the installed Vo4 declarations. */
+    if (!module->standard_source)
+        compiler_parse_source(embedded_console, module, 0, package);
 }
 
 void compiler_install_net(Module *module, const void *package) {
@@ -123,27 +105,11 @@ void compiler_install_net(Module *module, const void *package) {
 }
 
 void compiler_install_process(Module *module, const void *package) {
-    static const Vo4Source source = {
-        "<builtin.process>",
-        "module process; public exception ProcessError {"
-        " string v_operation; int64 v_code; }"
-        " public flags StreamReady { Stdout = 1, Stderr = 2, Stdin = 4, Exit = 8 }"
+    static const Vo4Source child = {
+        "<builtin.process.child>",
+        "module process; public flags StreamReady { Stdout = 1, Stderr = 2, Stdin = 4, Exit = 8 }"
     };
-    compiler_parse_source(source, module, 0, package);
-    for (int operation = BUILTIN_PROCESS_ARGUMENT_COUNT; operation <= BUILTIN_PROCESS_SET_EXIT_CODE; ++operation) {
-        Function *function = allocate(sizeof(*function));
-        int indexed = operation == BUILTIN_PROCESS_ARGUMENT_AT;
-        int setting = operation == BUILTIN_PROCESS_SET_EXIT_CODE;
-        function->name = (Token){NAME, setting ? "setExitCode" : indexed ? "argumentAt" : "argumentCount", 1, source.path, NULL, module};
-        function->type = setting ? VOID : indexed ? NULL_TEXT : INTEGER;
-        function->exported = 1;
-        function->builtin_process = operation;
-        if (indexed || setting) {
-            function->parameters = allocate(sizeof(*function->parameters));
-            function->parameters->name = setting ? "v_code" : "v_index";
-            function->parameters->type = INTEGER;
-        }
-        function->next = functions;
-        functions = function;
-    }
+    compiler_parse_source(child, module, 0, package);
+    if (!module->standard_source)
+        compiler_parse_source(embedded_process, module, 0, package);
 }

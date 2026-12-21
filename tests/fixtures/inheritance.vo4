@@ -1,4 +1,4 @@
-class Leaf extends Middle {
+import std.console { print }; class Leaf extends Middle {
     string v_suffix;
 
     constructor() {

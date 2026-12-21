@@ -1,4 +1,4 @@
-int64 side() { print("unexpected"); return 2; }
+import std.console { print }; int64 side() { print("unexpected"); return 2; }
 void main() {
     print(switch (0) { case 0 => 1, case side() => 2, default => 3 });
 }

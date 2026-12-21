@@ -1,4 +1,4 @@
-exception Failed { string v_stage; }
+import std.console { print }; exception Failed { string v_stage; }
 class Leaf {
     string v_name;
     constructor(string v_name) { this.v_name = v_name; }

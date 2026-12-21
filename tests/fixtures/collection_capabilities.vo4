@@ -1,4 +1,4 @@
-T identity<T : value>(T v_input) { return v_input; }
+import std.console { print }; T identity<T : value>(T v_input) { return v_input; }
 void main() {
     List<string> s_list = new List<string>();
     s_list.add("first");

@@ -1,4 +1,4 @@
-class Base {}
+import std.console { print }; class Base {}
 class Left extends Base { int64 onlyLeft() { return 7; } }
 class Right extends Base {}
 void check(Base w_item, Base w_other, bool v_change) {

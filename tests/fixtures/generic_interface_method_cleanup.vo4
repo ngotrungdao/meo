@@ -1,4 +1,4 @@
-interface Copier { T copy<T : value>(T v_input); }
+import std.console { print }; interface Copier { T copy<T : value>(T v_input); }
 class Example implements Copier {
     T copy<T : value>(T v_input) { return v_input; }
 }

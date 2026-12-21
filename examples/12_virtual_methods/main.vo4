@@ -1,3 +1,4 @@
+import std.console { print };
 class ĐộngVật {
     protected string v_tên;
 

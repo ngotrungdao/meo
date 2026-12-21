@@ -1,4 +1,4 @@
-struct Options { bool? v_enabled; }
+import std.console { print }; struct Options { bool? v_enabled; }
 int64 choose(Options v_options) {
     switch (v_options) {
         case Options(v_flag):

@@ -119,7 +119,7 @@ def main():
         execute(package / "build" / "app.exe", data["expected"])
         output, probe = build(data["selections"])
         execute(probe, "1\nopen")
-        output, probe = build('module app; import builtin.filesystem; void main() { NativeBuffer s_buffer = new NativeBuffer(1); print(filesystem.readAt("data.txt", s_buffer, 0)); }')
+        output, probe = build('module app; import std.console { print }; import builtin.filesystem; void main() { NativeBuffer s_buffer = new NativeBuffer(1); print(filesystem.readAt("data.txt", s_buffer, 0)); }')
         execute(probe, "1")
         for case in data["rejections"]:
             source.write_text(

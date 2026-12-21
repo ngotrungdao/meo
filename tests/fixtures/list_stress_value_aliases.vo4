@@ -1,4 +1,4 @@
-class Catalog {
+import std.console { print }; class Catalog {
     List<string> e_names;
     int64 v_calls;
 }

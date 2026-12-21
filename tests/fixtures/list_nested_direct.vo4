@@ -1,4 +1,4 @@
-exception NestedFailure { int64 v_code; }
+import std.console { print }; exception NestedFailure { int64 v_code; }
 class Tree { List<embed List<embed List<int32>>> e_rows; }
 
 void append(List<embed List<int32>> w_rows) {

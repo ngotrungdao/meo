@@ -1,4 +1,4 @@
-module async_mixed;
+module async_mixed; import std.console { print };
 import builtin.net as net;
 import builtin.filesystem { FileError, readTextAsync };
 

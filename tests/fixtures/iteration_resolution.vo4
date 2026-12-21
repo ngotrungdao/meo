@@ -1,4 +1,4 @@
-class Item { string v_name; }
+import std.console { print }; class Item { string v_name; }
 T copy<T : value>(T v_input) { return v_input; }
 void values<T : value>(List<T> w_list) {
     for (T v_item in w_list) { print(copy(v_item)); }

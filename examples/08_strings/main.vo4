@@ -1,3 +1,4 @@
+import std.console { print };
 string lời_chào(string v_tên) {
     return `Xin chào, ${v_tên}!`;
 }

@@ -1,4 +1,4 @@
-module reject_decoder_index;
+module reject_decoder_index; import std.console { print };
 import builtin.native as codec;
 
 T identity<T : value>(T v_item) { return v_item; }

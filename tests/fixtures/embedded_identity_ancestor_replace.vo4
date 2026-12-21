@@ -1,4 +1,4 @@
-class Item {}
+import std.console { print }; class Item {}
 class Key { Holder e_holder; }
 class Holder { Map<embed Item, embed Item> e_items; }
 

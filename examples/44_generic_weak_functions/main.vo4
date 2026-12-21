@@ -1,3 +1,4 @@
+import std.console { print };
 class Note { int64 v_value; }
 
 int64 read_or_default<T : object>(T w_note) {

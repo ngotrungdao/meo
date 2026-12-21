@@ -1,4 +1,4 @@
-class Record { int64 v_id; }
+import std.console { print }; class Record { int64 v_id; }
 
 void main() {
     List<weak Record> s_recent = new List<weak Record>();

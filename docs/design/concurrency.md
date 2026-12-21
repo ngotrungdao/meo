@@ -1,5 +1,7 @@
 # Concurrency
 
+Code fragments that call `print` assume `import std.console { print };` at the top of the file.
+
 **Status:** executable programs support cooperative tasks within each isolate
 and parallel isolates on a bounded pool of pinned workers. Typed channels
 connect tasks and isolates. Atomic blocks suppress task switches within one isolate.
@@ -27,6 +29,7 @@ and current tests for implementation status.
 ### Using tasks
 
 ```vo4
+import std.console { print };
 void main() {
     int64 v_base = 20;
     Task<int64> s_work = async {
@@ -115,6 +118,7 @@ This program is accepted. The first call to `run` can yield. The second
 receives a copy of `finish` made before the reassignment.
 
 ```vo4
+import std.console { print };
 alias Action = void Function();
 void finish() { print("done"); }
 void pause() { yield(); }
@@ -164,6 +168,7 @@ about native blocking, reentry or failure handling.
 ### Using isolates
 
 ```vo4
+import std.console { print };
 void main() {
     int64 v_base = 21;
     Isolate<int64> s_worker = isolate {
@@ -218,6 +223,7 @@ and [backend cancellation](async-runtime.md#cancellation-and-shutdown-785).
 ### Using channels
 
 ```vo4
+import std.console { print };
 void main() {
     Channel<string> s_jobs = new Channel<string>(0, 1024);
     Sender<string> v_tx = s_jobs.sender();
@@ -309,6 +315,7 @@ of C `clock()` time produces a warning. There is no time limit.
 Native functions require an explicit unsafe promise on each declaration.
 
 ```vo4
+import std.console { print };
 extern "C" atomic_safe int64 atomic_increment(int64 v_value);
 void main() {
     atomic {

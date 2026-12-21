@@ -1,4 +1,4 @@
-interface Reader { int64 read(); }
+import std.console { print }; interface Reader { int64 read(); }
 interface Named { string name(); }
 interface Handler<T : object> { int64 handle(T w_value); }
 class Base { virtual int64 number() { return 3; } }

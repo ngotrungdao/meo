@@ -1,4 +1,4 @@
-interface Named { string name(); }
+import std.console { print }; interface Named { string name(); }
 interface Speaker { string speak(string v_suffix); }
 interface Tag { string name(); }
 

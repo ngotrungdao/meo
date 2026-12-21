@@ -1,4 +1,4 @@
-class Base {}
+import std.console { print }; class Base {}
 class Item extends Base {}
 interface Holder<T : Base> {}
 class Test implements Holder<Item> {}

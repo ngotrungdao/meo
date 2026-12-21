@@ -1,4 +1,4 @@
-class Note { string v_text; }
+import std.console { print }; class Note { string v_text; }
 
 string clear_note(Note w_note) {
     w_note?.v_text = "";

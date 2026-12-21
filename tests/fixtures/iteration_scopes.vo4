@@ -1,4 +1,4 @@
-exception Stop {}
+import std.console { print }; exception Stop {}
 class Item { int64 v_number; }
 class Host { Item e_item; }
 enum Stage { Skip, Read }

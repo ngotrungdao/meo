@@ -230,6 +230,8 @@ The checked `c_size_t`/C `size_t` mapping uses Vo4 `uint64` values and preserves
 Generic callable aliases use concrete specializations:
 
 ```vo4
+import std.console { print };
+
 alias Transform<T : value> = T Function(T);
 
 class Labels {
@@ -1654,7 +1656,7 @@ ownership rules and compatibility checks to each Phase 8 milestone.
 ### Phase 8 — Compiler and standard library separation
 
 The [type classification audit and shared query](design/type-classification.md)
-cover 8.1.1 through 8.1.12. Next is 8.3.1. The [library boundary](design/core-library-boundary.md)
+cover 8.1.1 through 8.1.12. Next is 8.4.1. The [library boundary](design/core-library-boundary.md)
 defines which guarantees stay in the language and runtime.
 
 Use compiler revision `2b9180b` as the 8.9.1 pre-extraction baseline. Compare each
@@ -1734,21 +1736,25 @@ supports `std.*` in package builds. Standalone sources still use `builtin.*`.
 
 #### 8.3 — Extract console and basic process functions
 
-- [ ] 8.3.1 Audit console and basic process behavior
-- [ ] 8.3.2 Define minimal console and process runtime primitives
-- [ ] 8.3.3 Implement console declarations and exceptions in Vo4
-- [ ] 8.3.4 Extract console input and output operations
-- [ ] 8.3.5 Extract process argument and exit-code operations
-- [ ] 8.3.6 Preserve Unicode, EOF, error and flushing behavior
-- [ ] 8.3.7 Preserve function references and callable compatibility
-- [ ] 8.3.8 Move `print()` to `std.console`, migrate callers to explicit imports and remove the compiler special case
+- [x] 8.3.1 Audit console and basic process behavior ([contracts and extraction decisions](design/console-process-audit.md))
+- [x] 8.3.2 Define minimal console and process runtime primitives ([private contracts](design/console-process-audit.md#832-private-runtime-primitives))
+- [x] 8.3.3 Implement console declarations and exceptions in Vo4 ([provider contract](design/core-packages.md#console-declarations-in-833))
+- [x] 8.3.4 Extract console input and output operations ([Vo4 wrappers and private operations](design/core-packages.md#console-operations-in-834))
+- [x] 8.3.5 Extract process argument and exit-code operations ([Vo4 process functions](design/core-packages.md#process-arguments-and-exit-status-in-835))
+- [x] 8.3.6 Preserve Unicode, EOF, error and flushing behavior ([Windows compatibility checks](design/core-packages.md#console-compatibility-in-836))
+- [x] 8.3.7 Preserve function references and callable compatibility ([signatures and ownership](design/core-packages.md#function-references-in-837))
+- [x] 8.3.7.1 Share [Linux and macOS process argument access](design/core-packages.md#macos-process-arguments-in-8371) across ordinary and scheduled programs
+- [x] 8.3.8 Move `print()` to `std.console`, migrate callers to explicit imports and remove the compiler special case
   - [Approved design](design/core-packages.md#printing-after-838) supports
     `console.print(value)` or `import std.console { print };` with existing calls.
-  - Migrate examples, tests and documentation. Verify formatting, single
-    evaluation, newlines, output failures and cleanup before removing implicit
-    `print`. Keep `write(string)` free of automatic newlines.
-- [ ] 8.3.9 Remove redundant compiler declarations and lowering
-- [ ] 8.3.10 Verify compatibility, allocation failures and cleanup
+  - The [formatting fixture](../tests/fixtures/console_print.vo4) checks
+    evaluation order, scalar and nullable values, and line endings. Each line
+    flushes stdout. Output errors raise `ConsoleError`. Formatting temporaries
+    participate in the allocation-failure sweep.
+- [x] 8.3.9 Remove redundant compiler declarations and lowering
+  - [Compiler integration](design/core-packages.md#compiler-integration-in-839) shares provider sources and call cleanup with the standard compilation path.
+- [x] 8.3.10 Verify compatibility, allocation failures and cleanup
+  - [Windows verification](design/console-process-audit.md#windows-verification) includes single and persistent allocation failures, error traces, package isolation and child handle cleanup.
 
 #### 8.4 — Extract filesystem functionality
 

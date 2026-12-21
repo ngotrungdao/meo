@@ -1,4 +1,4 @@
-struct Box<T : unmanaged> {
+import std.console { print }; struct Box<T : unmanaged> {
     T v_value;
     int64 read<U : object>(U w_value) { return 1; }
 }

@@ -1,4 +1,4 @@
-class Note { int64 v_id; }
+import std.console { print }; class Note { int64 v_id; }
 class Observer { Note w_note; }
 
 int64 save_first(Map<string, weak Note> w_notes, Observer w_saved) {

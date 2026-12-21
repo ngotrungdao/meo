@@ -1,4 +1,4 @@
-struct Details { int64 v_count; }
+import std.console { print }; struct Details { int64 v_count; }
 class Item {
     string v_text;
     Details v_details;

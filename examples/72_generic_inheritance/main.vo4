@@ -1,3 +1,4 @@
+import std.console { print };
 class Product {
     string v_name;
     constructor(string v_name) { this.v_name = v_name; }

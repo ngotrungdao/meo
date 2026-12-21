@@ -10,7 +10,7 @@ import tempfile
 from test_support import build_windows_executable
 
 
-DECLARATIONS = """\
+DECLARATIONS = "import std.console { print }; " + """\
 extern "C" struct Pointers {
     NativePtr v_mutable as "mutable_value";
     NativeConstPtr v_readonly as "readonly_value";

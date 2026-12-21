@@ -1,4 +1,4 @@
-class Item { string v_text; }
+import std.console { print }; class Item { string v_text; }
 class Box<T : object> {
     T e_item;
     constructor() { this.e_item = new T(); }

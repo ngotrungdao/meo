@@ -25,6 +25,32 @@ def allocation_sites(probe, root):
     return range(1, int(match[1]) + 1)
 
 
+def sweep_io_allocations(exe, data, expected, message, status=0, stderr=b"", *, arguments=(), env=None):
+    """Count the successful path and fail each position once and continuously."""
+    def run(index, mode):
+        return subprocess.run([str(exe), str(index), mode, *arguments], cwd=exe.parent, env=env,
+                              input=data, capture_output=True, timeout=30)
+
+    # Keep argc stable. Some fixtures echo the probe index to stderr.
+    baseline = run("count", "single")
+    report = re.fullmatch(re.escape(stderr.replace(b"{index}", b"count")) +
+                          rb"allocation attempts (\d+)\r?\n", baseline.stderr)
+    if (baseline.returncode != status or baseline.stdout != expected or
+            not report or not int(report[1])):
+        raise RuntimeError(f"{message} invalid allocation baseline: {baseline!r}")
+    count = int(report[1])
+    for mode in ("single", "repeat"):
+        for index in range(1, count + 1):
+            result = run(index, mode)
+            prefix = stderr.replace(b"{index}", str(index).encode())
+            error = re.fullmatch(rb"(.*)VO4 (?:string allocation|exception storage|object allocation|"
+                                 rb"native buffer allocation) failed\r?\n", result.stderr)
+            if (result.returncode != 1 or not expected.startswith(result.stdout) or
+                    not error or not prefix.startswith(error[1])):
+                raise RuntimeError(f"{message} {mode} failure {index}/{count}: {result!r}")
+    print(f"PASS {message} ({count} single and {count} persistent failures)", flush=True)
+
+
 def find_archiver(compiler):
     compiler = Path(compiler).resolve()
     bundled = compiler.with_name("llvm-ar.exe")

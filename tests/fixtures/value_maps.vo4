@@ -1,4 +1,4 @@
-struct Point { int64 v_x; bool v_mark; }
+import std.console { print }; struct Point { int64 v_x; bool v_mark; }
 class Box { Map<string, string?> e_names; }
 
 string clear_map(Box w_box) {

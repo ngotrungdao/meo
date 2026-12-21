@@ -1,4 +1,4 @@
-exception Missing { int64 v_id; }
+import std.console { print }; exception Missing { int64 v_id; }
 int64 pause() { yield(); return 4; }
 void main() {
     int64? v_input;

@@ -1,4 +1,4 @@
-string unwind(int64 v_depth, {string? v_text}) {
+import std.console { print }; string unwind(int64 v_depth, {string? v_text}) {
     string v_current = `${v_text ?? "start"}:${v_depth}`;
     if (v_depth == 0) {
         int64 v_zero;

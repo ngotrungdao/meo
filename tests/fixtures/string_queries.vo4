@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     string v_text = "Bình";
     print(v_text.contains("ì"));
     print(v_text.startsWith("B"));

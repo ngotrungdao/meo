@@ -155,7 +155,7 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
     if (!handler || handler->external || handler->generic_template || handler->closure_invoke ||
         handler->owner || handler->struct_owner || handler->type != VOID ||
         handler->parameters->type != INTEGER || handler->parameters->named_parameter ||
-        handler->builtin_console || handler->builtin_file || handler->builtin_process)
+        handler->basic_primitive || handler->builtin_file)
         fail("NativeCallback requires a named non-generic Vo4 handler with signature void (int64)");
     start->external_called = stop->external_called = 1;
     emit_c_note_native(ctx, start);
@@ -312,6 +312,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         return;
     }
     if (s->runtime_type == RT_CHILD_PROCESS) {
+        ctx->process_children = 1;
         if (vo4_disabled_features & VO4_DISABLE_PROCESS_CHILDREN)
             fail("child processes are not supported by the Linux driver yet");
         Expression *executable = s->value->arguments;
@@ -337,7 +338,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             list_code = emit_c_format("(VoEmbeddedList *)vo_weak_target(%s)", list_code);
         fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_start(%s, %s, %s);\n",
                 result, child, command.code, list_code);
-        emit_c_builtin_process_error(ctx, s->token, token_module(s->class_name), result);
+        emit_c_builtin_process_error(ctx->output, s->token, token_module(s->class_name), result);
         finish_owner(ctx, boundary, owner, child);
         bind_declaration(s, OBJECT, NULL);
         current_this_live = 0;

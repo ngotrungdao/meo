@@ -1,4 +1,4 @@
-module process;
+module process; import std.console { print };
 import builtin.process as cli;
 import builtin.process { StreamReady };
 import builtin.console as console;

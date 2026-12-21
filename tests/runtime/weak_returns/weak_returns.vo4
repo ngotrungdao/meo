@@ -1,4 +1,4 @@
-alias Selector<T : object> = weak T Function(weak T);
+import std.console { print }; alias Selector<T : object> = weak T Function(weak T);
 alias BoxReader<T : object> = weak Box<T> Function();
 alias Reader = weak Item Function();
 exception Failure { int64 v_code; }

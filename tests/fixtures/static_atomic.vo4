@@ -1,4 +1,4 @@
-class State {
+import std.console { print }; class State {
     static int64 v_other = 41;
     static int64 v_value = initialize();
     static string v_failed = failOnce();

@@ -1,4 +1,4 @@
-class Owner { Task<string> e_child; }
+import std.console { print }; class Owner { Task<string> e_child; }
 
 void main() {
     Owner s_parent = new Owner();

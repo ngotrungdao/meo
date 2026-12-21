@@ -1,4 +1,4 @@
-exception Failure {}
+import std.console { print }; exception Failure {}
 
 class Registry {
     static Node s_root = new Node();

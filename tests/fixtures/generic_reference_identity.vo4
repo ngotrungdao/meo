@@ -1,4 +1,4 @@
-class Item {}
+import std.console { print }; class Item {}
 void visit<T : value, S : iterable<T>>(S w_source) {
     for (T v_item in w_source) { print(v_item); }
 }

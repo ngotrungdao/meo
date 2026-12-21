@@ -1,4 +1,4 @@
-interface Access<T : value> indexed {
+import std.console { print }; interface Access<T : value> indexed {
     T get(string v_key);
     void set(string v_key, T v_value);
 }

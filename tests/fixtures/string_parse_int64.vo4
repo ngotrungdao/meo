@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     print(("0".tryParseInt64() ?? 1) == 0);
     print(("-0".tryParseInt64() ?? 1) == 0);
     print(("+00042".tryParseInt64() ?? 0) == 42);

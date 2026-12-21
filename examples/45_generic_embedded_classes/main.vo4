@@ -1,3 +1,4 @@
+import std.console { print };
 class Note {
     int64 v_value;
     constructor(int64 v_value) { this.v_value = v_value; }

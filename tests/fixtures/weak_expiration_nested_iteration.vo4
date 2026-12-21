@@ -1,4 +1,4 @@
-class Item { int64 v_number; }
+import std.console { print }; class Item { int64 v_number; }
 class Holder { Item e_first; Item e_second; Item e_third; }
 
 void main() {

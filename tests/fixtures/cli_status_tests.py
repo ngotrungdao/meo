@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, sweep_io_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -66,26 +66,19 @@ def main():
             expect(program, ["0", mode], 6, "", "exitCode:0", f"Invalid exit status {mode} was not rejected")
         expect(program, ["0", "finally"], 9, "", "finally", "Exit status did not respect finally")
         status, stdout, stderr = run(program, ["0", "fatal"])
-        if status != 1 or "Problem" not in stderr:
+        if status != 1 or stdout or "uncaught exception 'Problem'" not in stderr:
             raise RuntimeError(f"Unhandled exception did not override the chosen status: {status} {stdout} {stderr}")
         probe = root / "allocation.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "allocation_probe.c"], "CLI allocation probe build failed")
-        for mode, expected_status, expected_stdout, expected_stderr in (
-            ("7", 7, "stdout", "stderr"), ("invalid", 6, "", "exitCode:0"), ("finally", 9, "", "finally"),
+        # Replaying the uncaught exit with accounting must preserve its exact trace.
+        expect(probe, ["0", "single", "fatal"], 1, "", stderr, "Unhandled exception cleanup failed")
+        for mode, status, stdout, stderr in (
+            ("7", 7, b"stdout", b"stderr"), ("invalid", 6, b"", b"exitCode:0"),
+            ("overflow", 6, b"", b"exitCode:0"), ("finally", 9, b"", b"finally"),
         ):
-            for failure in range(1, 33):
-                status, stdout, stderr = run(probe, [failure, mode])
-                if (status, stdout, stderr) == (expected_status, expected_stdout, expected_stderr):
-                    break
-                if (status != 1 or not re.search(
-                    r"VO4 (string allocation|object allocation|native buffer allocation|exception storage) failed", stderr
-                ) or re.search(r"live allocation at exit|allocation accounting mismatch", stderr)):
-                    raise RuntimeError(f"CLI allocation failure {failure} ({mode}) was not cleaned up: {status} {stdout} {stderr}")
-            else:
-                raise RuntimeError(f"CLI allocation failure sweep failed ({mode})")
-            if failure == 1:
-                raise RuntimeError(f"CLI allocation failure sweep did not exercise failures ({mode})")
+            sweep_io_allocations(probe, b"", stdout, f"CLI status {mode}", status, stderr,
+                                 arguments=[mode], env=env)
 
         shutil.copyfile(EXAMPLES / "80_cli_status" / "app" / "main.vo4", source)
         require([compiler, source], "CLI example build failed")

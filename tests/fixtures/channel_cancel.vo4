@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Channel<int64> s_ready = new Channel<int64>(0, 8);
     Sender<int64> v_signal = s_ready.sender();
     Receiver<int64> v_wait = s_ready.receiver();

@@ -1,4 +1,4 @@
-int64 unwrap(int64? v_number) {
+import std.console { print }; int64 unwrap(int64? v_number) {
     return v_number!;
 }
 void main() { print(unwrap(7)); }

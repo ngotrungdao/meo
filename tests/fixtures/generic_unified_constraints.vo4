@@ -1,4 +1,4 @@
-interface Payload<P : hashable & message> {}
+import std.console { print }; interface Payload<P : hashable & message> {}
 class TextPayload implements Payload<string?> {}
 interface Reader {
     int64 read<T : Payload<U?>, U : value>(T w_item, U v_data);

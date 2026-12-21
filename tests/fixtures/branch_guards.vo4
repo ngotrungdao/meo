@@ -1,4 +1,4 @@
-exception Missing { string v_message; }
+import std.console { print }; exception Missing { string v_message; }
 interface Named { string name(); }
 class Animal {}
 class Dog extends Animal implements Named { string name() { return "dog"; } }

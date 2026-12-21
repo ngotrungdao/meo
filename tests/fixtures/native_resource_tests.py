@@ -297,7 +297,7 @@ def main():
                 raise RuntimeError(f"C compiler resource fixture failed: {text}")
 
         def build(program, name, message):
-            source.write_text(program, encoding="utf-8")
+            source.write_text("import std.console { print }; " + program, encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status:
                 raise RuntimeError(f"{message}: {text}")
@@ -540,7 +540,7 @@ void main() { unsafe {
             ("void close_record(struct Record *);", "void close_record(struct Other *);"),
             ("const struct Record *open_const_record(int);", "struct Record *open_const_record(int);"),
         ):
-            source.write_text(struct_program, encoding="utf-8")
+            source.write_text("import std.console { print }; " + struct_program, encoding="utf-8")
             header.write_text((data["header"] + TYPED_HEADER + STRUCT_HEADER).replace(original, replacement), encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or "C header signature validation failed" not in text:
@@ -695,12 +695,12 @@ void main() { char4 v_ch = 'a'; unsafe {
             ("const char *open_const(int);", "char *open_const(int);"),
             ("void close_const(const char *);", "void close_const(char *);"),
         ):
-            source.write_text(TYPED_PROGRAM, encoding="utf-8")
+            source.write_text("import std.console { print }; " + TYPED_PROGRAM, encoding="utf-8")
             header.write_text((data["header"] + TYPED_HEADER).replace(original, replacement), encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or "C header signature validation failed" not in text:
                 raise RuntimeError(f"Typed header mismatch was not rejected ({original}): {text}")
-        source.write_text(data["program"], encoding="utf-8")
+        source.write_text("import std.console { print }; " + data["program"], encoding="utf-8")
         header.write_text(data["header"].replace("int64_t native_use(void *);", "int64_t native_use(const void *);"),
                           encoding="utf-8")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)

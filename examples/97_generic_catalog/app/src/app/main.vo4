@@ -1,4 +1,5 @@
 module app;
+import std.console { print };
 import catalog;
 
 class Book { string v_title; }

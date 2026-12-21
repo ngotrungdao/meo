@@ -1,4 +1,4 @@
-module generic_named_bound_app;
+module generic_named_bound_app; import std.console { print };
 import generic_named_bound_lib as lib;
 string read<T : lib.Reader>(T w_item) { return w_item?.read() ?? "expired"; }
 class Holder<T : lib.Base> {

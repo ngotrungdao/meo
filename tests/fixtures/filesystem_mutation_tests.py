@@ -114,7 +114,7 @@ def main():
         package_app.mkdir(parents=True)
         (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package_app / "main.vo4").write_text("""\
-module app; import builtin.filesystem { createFile, truncateFile, FileError };
+module app; import std.console { print }; import builtin.filesystem { createFile, truncateFile, FileError };
 void main() {
     try { createFile("created.bin"); truncateFile("created.bin", 2); print("ok"); }
     catch (FileError v_error) { print(v_error.v_operation); }

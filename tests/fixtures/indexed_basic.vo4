@@ -1,4 +1,4 @@
-class Slot indexed {
+import std.console { print }; class Slot indexed {
     string v_value;
     string get(int64 v_key) { return this?.v_value ?? "missing"; }
     void set(int64 v_key, string v_input) { this?.v_value = v_input; }

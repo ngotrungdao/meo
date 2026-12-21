@@ -1,4 +1,4 @@
-class Note {}
+import std.console { print }; class Note {}
 abstract class Base<T : object> { abstract int64 read(); }
 class Child<T : object> extends Base<T> { override int64 read() { return 7; } }
 void main() {

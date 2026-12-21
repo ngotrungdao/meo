@@ -1,4 +1,4 @@
-alias Read = int64 Function();
+import std.console { print }; alias Read = int64 Function();
 class Counter {
     int64 v_value;
     constructor({int64 v_initial}) { this.v_value = v_initial; }

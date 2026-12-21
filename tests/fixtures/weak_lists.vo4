@@ -1,4 +1,4 @@
-class Item { int64 v_number; }
+import std.console { print }; class Item { int64 v_number; }
 
 int64 prune(List<weak Item> w_items) {
     return w_items?.removeExpired() ?? -1;

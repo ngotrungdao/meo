@@ -1,3 +1,4 @@
+import std.console { print };
 alias Transform<T : value> = T Function(T);
 
 int64 increment(int64 v_value) {

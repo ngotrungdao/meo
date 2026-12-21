@@ -1,4 +1,4 @@
-module tcp;
+module tcp; import std.console { print };
 import builtin.net as net;
 
 void exchange(string v_address) {

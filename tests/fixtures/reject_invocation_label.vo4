@@ -1,4 +1,4 @@
-alias Unary = int64 Function(int64);
+import std.console { print }; alias Unary = int64 Function(int64);
 int64 identity(int64 v_input) { return v_input; }
 void main() {
     Unary v_fn = identity;

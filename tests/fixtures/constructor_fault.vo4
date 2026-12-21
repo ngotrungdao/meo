@@ -1,4 +1,4 @@
-class Leaf { string v_text; }
+import std.console { print }; class Leaf { string v_text; }
 class House { Dog e_dog; }
 class Dog {
     Leaf e_leaf;

@@ -1,4 +1,4 @@
-interface Named { int64 number(); }
+import std.console { print }; interface Named { int64 number(); }
 class Item implements Named { int64 v_number; int64 number() { return this?.v_number ?? 0; } }
 class Holder { Item e_first; Item e_second; Item e_third; Map<weak Item, string?> e_map; }
 struct Value { string v_text; int64 v_number; }

@@ -1,4 +1,4 @@
-interface Left { string read({int64 v_id}); }
+import std.console { print }; interface Left { string read({int64 v_id}); }
 interface Right { string read({int64 v_id}); }
 abstract class Base implements Left {}
 abstract class Both extends Base implements Right {}

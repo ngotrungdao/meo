@@ -1,4 +1,4 @@
-int64 size<T : message>(Map<string, embed List<Sender<T>>> w_map) { return w_map?.count() ?? 0; }
+import std.console { print }; int64 size<T : message>(Map<string, embed List<Sender<T>>> w_map) { return w_map?.count() ?? 0; }
 void main() {
     Map<string, embed List<Sender<int64>>> s_map = new Map<string, embed List<Sender<int64>>>();
     print(size(s_map));

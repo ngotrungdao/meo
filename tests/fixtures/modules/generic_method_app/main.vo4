@@ -1,4 +1,4 @@
-module generic_method_app;
+module generic_method_app; import std.console { print };
 import generic_method_lib as lib;
 
 void main() {

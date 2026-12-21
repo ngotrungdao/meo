@@ -2,9 +2,8 @@
 
 **Package and standalone builds support standard imports.** You can
 use `std.console`, `std.process`, `std.filesystem`, `std.net` and `std.native`.
-Existing `builtin.*` imports remain supported. The
-[8.3.8 console decision](#printing-after-838) is awaiting implementation.
-For now, keep using the existing unqualified `print` function.
+Existing `builtin.*` imports remain supported. [Printing](#printing-after-838)
+requires an explicit import from `std.console`.
 
 ## What an application author does
 
@@ -23,8 +22,7 @@ access is needed for a standard import on a supported target.
 
 ### Standalone imports
 
-Save this as `app/main.vo4` so the directory matches the module name. A standalone file needs no `vo4.toml`. The existing
-rule requiring a module declaration for imports still applies.
+Save this as `app/main.vo4` so the directory matches the module name. A standalone file needs no `vo4.toml`. An unnamed source can import `std.*` directly. Project and legacy imports still require a module declaration.
 
 ```vo4
 module app;
@@ -44,10 +42,145 @@ local module directories. Imports inside an installed provider stay in its
 package scope. The driver releases the package graph after generation,
 including on failure, before saving output or linking.
 
+### Console declarations in 8.3.3
+
+[api.vo4](../../stdlib/console/src/console/api.vo4) declares the public
+`ConsoleError` exception and the three synchronous functions `readLine`,
+`write` and `writeError`. Both CLI import spellings resolve to this source.
+Read returns `string?` and transfers present text to the caller. Each
+writer accepts one positional string for the duration of the call.
+The [private runtime operations](console-process-audit.md#832-private-runtime-primitives)
+still implement I/O. No new owner, native export or unsafe call is needed.
+
+### Console operations in 8.3.4
+
+The public functions now have ordinary Vo4 bodies. Their callers and
+function references use normal function lowering. Only two private
+declarations in the resolved console provider may omit their bodies.
+
+| Private operation | Contract |
+| --- | --- |
+| `string? _readLine()` | Transfer present text to the caller. Return null at EOF. |
+| `void _write(string v_text, bool v_error)` | Borrow text during the host write. Vo4 selects stdout with false and stderr with true. |
+
+The compiler validates these private signatures and the exact `ConsoleError`
+layout. The host runtime handles terminal conversion, redirected streams,
+flushing and OS errors. The binding raises `ConsoleError` at the primitive
+call in the Vo4 wrapper. Traces can therefore include the provider frame.
+Normal string value semantics can copy dynamic writer arguments. These
+temporaries have scoped cleanup on return and failure. The read wrapper
+moves its nullable result without retaining the line.
+
+Revision 3 introduced these private operations. Compiler-only
+legacy imports parse equivalent embedded Vo4 bodies. Neither import spelling
+makes the private operations accessible outside the provider.
+
+Use `import std.console;` or the compatibility spelling `import builtin.console;`.
+The shipped source can no longer be compiled as an ordinary application
+path dependency because ordinary functions require bodies. Local modules
+named `console` retain ordinary lookup and may implement their own functions.
+
+### Process arguments and exit status in 8.3.5
+
+[The process provider](../../stdlib/process/src/process/api.vo4) owns
+`ProcessError`, `argumentCount()`, `argumentAt(int64)` and `setExitCode(int64)`.
+Import `std.process` or the compatible `builtin.process`. Both spellings share
+one exception identity, including errors raised by child operations.
+`ChildProcess` and `StreamReady` remain compiler supplied. As with console,
+a copied provider cannot acquire private bindings as an ordinary dependency.
+
+| Private operation | Contract |
+| --- | --- |
+| `int64 _argumentCount()` | Count arguments after the program name. |
+| `string? _argumentAt(int64 v_index)` | Return null outside the argument range. Transfer present text, including an empty argument, to the caller. |
+| `void _setExitCode(uint32 v_code)` | Store an already checked status in the active runtime. No allocation or termination. |
+
+Vo4 checks `v_code.tryToUInt32() ?? throw ProcessError("exitCode", 0)`
+before calling the setter. Failure preserves the last valid status. A
+finally block can still replace it. Host argument decoding and final status
+propagation stay in the runtime. No argument cache or new strong root is
+needed. Direct calls and references both execute the public Vo4 bodies.
+
+Revision 4 requires these declarations and the checked setter. The
+[shared signature table](../../compiler/src/compiler_modules.c) binds
+the five private console and process operations by provider identity
+and verifies the exception layouts before lowering. The compiler-only
+legacy path includes equivalent Vo4 functions for embedders.
+
+### Console compatibility in 8.3.6
+
+The [console tests](../../tests/fixtures/console_input_tests.py) exercise
+the public Vo4 functions through redirected streams and a Windows
+pseudo-console. A [scripted probe](../../tests/fixtures/console_boundary_probe.c)
+also supplies malformed UTF-16, short writes and failed flushes that real
+terminals can normalize or make difficult to reproduce.
+
+- Read a blank line as a present empty string. Return an unterminated
+  final line once and then null. Redirected input preserves embedded NUL,
+  Ctrl+Z and a final bare CR. Windows terminal Ctrl+Z latches EOF.
+- Report invalid text with operation `encoding`, code zero and a UTF-8
+  byte offset. An unmatched high surrogate immediately before CRLF
+  consumes the entire terminator so the next read starts on the next line.
+- A failed Windows terminal read without a host code uses `ERROR_READ_FAULT`.
+  A successful write reporting zero progress uses `ERROR_WRITE_FAULT`.
+  Retry short writes. Flush redirected output before returning and make
+  prompts visible before reading. Failure can leave a partial write.
+- Track the line buffer during growth. Transfer it on success and unwind
+  to the same owner boundary on success, EOF and error. The Windows input
+  path uses the shared char4 encoder after validating surrogate pairs.
+
+The process tests retain independent checks for malformed Windows arguments,
+Unicode and quoting. This step leaves the public API and library revision
+unchanged.
+
+### Function references in 8.3.7
+
+Qualified and selective imports through either `std.*` or `builtin.*` bind
+the same public functions. Use the exact declared signature when storing,
+passing or returning a reference.
+
+| Function | Alias signature |
+| --- | --- |
+| `console.readLine` | `string? Function()` |
+| `console.write`, `console.writeError` | `void Function(string)` |
+| `process.argumentCount` | `int64 Function()` |
+| `process.argumentAt` | `string? Function(int64)` |
+| `process.setExitCode` | `void Function(int64)` |
+
+These references have no captured environment. Copying a `v_` handle or
+reassigning the original introduces no strong root. Normal callable rules
+apply. Arguments are positional. A call through a handle that may be empty
+or expired can yield null, so a stored count reference still has signature
+`int64 Function()` even though a caller can use `v_count() ?? 0`. A
+nullable result uses its own presence flag. An empty line remains distinct
+from EOF. The five private runtime operations stay module-private.
+
+The [reference fixture](../../tests/fixtures/standard_callables.vo4) covers
+generic aliases, fields, copies, returned functions, exceptions and finally.
+The [console suite](../../tests/fixtures/console_input_tests.py) checks
+signature and access diagnostics, allocation failure cleanup and uncaught
+errors. With default trace settings the provider frame identifies the
+operation and the next frame identifies the application call site.
+
+### macOS process arguments in 8.3.7.1
+
+Linux and macOS executables borrow the host argument vector in the active
+runtime at entry, before starting the scheduler when tasks are enabled.
+The program name is excluded. Lookup validates only the requested argument
+and copies nonempty UTF-8 text into an independently owned result. Invalid
+bytes raise `ProcessError` with operation `encoding` and code `EILSEQ`.
+No argument list, task-global copy or cleanup of host memory is needed.
+
+[Shared CLI tests](../../tests/harness/posix_process_arguments.py) exercise
+the same behavior on both systems. Windows retains its UTF-16 backend.
+The iOS application launcher keeps its no-argument entry point. This change
+does not add macOS child-process support or change the standard library revision.
+
 ### Printing after 8.3.8
 
-**Approved design (Option C).** Move `print` into `std.console` and remove
-the compiler's special handling of unqualified calls. Choose one of these
+The [8.3.1 audit](console-process-audit.md) records current formatting, flushing and error behavior.
+
+`print` is an ordinary public generic function in `std.console`. Choose one of these
 forms in each source file that uses the standard function.
 
 ```vo4
@@ -74,23 +207,39 @@ void main() {
 
 `print(value)` formats one supported value and appends a newline.
 `write(string)` writes the supplied text without adding a newline.
-Preserve existing formatting for strings, interpolation, numbers, booleans,
-characters and supported nullable values, including `null`. Keep
-`writeError` and `readLine` for error output and input.
+The signature is `public void print<T : value>(T? v_value)`. The argument
+is evaluated once. Interpolation formats text, integers, floats, booleans,
+characters and nullable values. A missing value prints `null`. For a bare
+null literal, supply a type as in `print<string>(null)`. The literal alone
+does not determine `T`. As with other functions, a named argument uses
+`v_value = ...`.
 
-**Migration.** The current compiler still provides implicit `print`.
-Removing it is a source compatibility change. Add a module declaration
-to files that lack one, then add the selective import or qualify the calls.
-Where a local name conflicts, use `import std.console as io;` and
-`io.print(value)`. After migration, an unqualified `print` follows ordinary
-name lookup. If unresolved, the diagnostic should suggest the import.
-No application TOML edit is needed.
+The console writes the complete line through the same primitive as `write`.
+This flushes stdout on each call and reports output failures through
+`ConsoleError`. Formatting uses a temporary string with ordinary scope
+cleanup, so it can fail on allocation. Fatal runtime reporting remains
+independent of the console package.
 
-Before retiring the special case, migrate examples, tests and documentation.
-Verify single evaluation, formatting, newline behavior and temporary cleanup
-on success and failure. Share the console output path where possible.
-Explicitly test and document any change to flushing or catchable output
-errors because the current output paths differ.
+**Migration.** Import `print` in every file that uses it. A local function
+can now use the name `print`. To call both, use `import std.console as io;`
+and `io.print(value)` for standard output. No application TOML edit is needed.
+
+### Compiler integration in 8.3.9
+
+The [console](../../stdlib/console/src/console/api.vo4) and
+[process](../../stdlib/process/src/process/api.vo4) sources define the public
+API for both the installed library and legacy compiler-only imports. After
+editing either file, run `python scripts/embed_basic.py` to refresh the
+[embedded copy](../../compiler/src/embedded_basic.h). The distribution test
+checks that both sources match. The checked-in copy lets C embedders build
+without Python or an installed standard library.
+
+Direct calls to private operations use ordinary argument evaluation, temporary
+cleanup and returned-string ownership. Direct calls and callable wrappers
+share the [runtime mapping and error conversion](../../compiler/src/codegen/c/emit_c_builtin.c).
+The compiler still validates private signatures and exception layouts by
+provider identity. Child-process support, including `StreamReady`, stays
+separate from argument access and exit status.
 
 ### Application package
 
@@ -264,11 +413,9 @@ directory is left alone and the build reports a conflict. If publishing
 the compiler fails, the build restores the previous library directory.
 A compiler built in the repository root uses the source tree directly.
 
-The package skeletons declare no functions, types, static owners or native
-resources. The compiler still installs each built-in provider exactly once.
-No consumer manifest changes are needed. The
-[distribution test](../../tests/harness/stdlib_distribution.py) also
-checks that ordinary explicit dependencies retain their existing behavior.
+The compiler loads each standard provider once. The
+[distribution test](../../tests/harness/stdlib_distribution.py) checks
+publication, rollback and isolation from ordinary dependencies.
 
 ### Package discovery in 8.2.3
 
@@ -297,7 +444,7 @@ the minimum manifest is
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 1
+stdlib_revision = 4
 ```
 
 Library manifests omit `package.entry`. Keep helper modules in their own
@@ -359,8 +506,8 @@ distribution for reproducibility.
 ### Compiler compatibility in 8.2.7
 
 The compiler and installed standard library share a positive integer
-revision. The initial revision is **1**. Every installed provider and
-its library dependencies must declare `stdlib_revision = 1` under
+revision. The current revision is **4**. Every installed provider and
+its library dependencies must declare `stdlib_revision = 4` under
 `[package]`. The compiler checks for an exact match when it loads each
 manifest, before reading that package's sources or preparing native inputs.
 A missing, malformed, older or newer revision fails the import. Restore the
@@ -451,7 +598,7 @@ live blocks and invalid frees, and compares Windows process handle counts
 before and after each sweep. The probe also compiles valid input again
 after a rejected selection and after a native validation callback fails.
 
-The Windows run covered 768 allocation points for compatible packages and
+The 8.3.5 Windows run covered 1,210 allocation points for compatible packages and
 152 for a revision mismatch. The probe discovers those counts at runtime.
 Validation and publication callbacks are test doubles in this probe.
 Separate integration tests link and run an application and an external

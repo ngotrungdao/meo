@@ -1,4 +1,4 @@
-class Nút {
+import std.console { print }; class Nút {
     int64 v_giá_trị;
     Nút w_kế;
 }

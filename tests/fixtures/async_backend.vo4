@@ -1,4 +1,4 @@
-extern "C" void vo_probe_backend_register();
+import std.console { print }; extern "C" void vo_probe_backend_register();
 extern "C" void vo_probe_backend_cases();
 extern "C" void vo_probe_backend_park();
 

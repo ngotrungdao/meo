@@ -1,4 +1,4 @@
-exception Failure {}
+import std.console { print }; exception Failure {}
 int64 joined(int64? v_n, bool v_fail) {
     try {
         if (v_fail) { throw Failure(); }

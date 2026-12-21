@@ -1,4 +1,4 @@
-class Note { int64 v_value; }
+import std.console { print }; class Note { int64 v_value; }
 class Formatter {
     T identity<T : value>(T v_value) {
         return v_value;

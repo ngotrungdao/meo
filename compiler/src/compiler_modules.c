@@ -105,6 +105,73 @@ Module *module_standard(Token name, int legacy) {
     return module;
 }
 
+/* Only resolved standard providers can declare these bodyless functions. */
+static const struct {
+    StandardPackage provider;
+    const char *name;
+    Type result, inputs[2];
+} primitives[] = {
+    [BUILTIN_CONSOLE_READ_LINE]       = {STD_CONSOLE, "_readLine", NULL_TEXT},
+    [BUILTIN_CONSOLE_WRITE]           = {STD_CONSOLE, "_write", VOID, {TEXT, BOOL}},
+    [BUILTIN_PROCESS_ARGUMENT_COUNT]  = {STD_PROCESS, "_argumentCount", INTEGER},
+    [BUILTIN_PROCESS_ARGUMENT_AT]     = {STD_PROCESS, "_argumentAt", NULL_TEXT, {INTEGER}},
+    [BUILTIN_PROCESS_SET_EXIT_CODE]   = {STD_PROCESS, "_setExitCode", VOID, {TYPE_UINT32}},
+};
+
+int is_console_primitive(int op) {
+    return op != BASIC_NONE && primitives[op].provider == STD_CONSOLE;
+}
+
+int basic_primitive_named(Token name) {
+    Module *module = token_module(name);
+    if (module && module->package)
+        for (unsigned i = 1; i < sizeof primitives / sizeof *primitives; ++i)
+            if (module->package == &builtins[primitives[i].provider] && equal(name.text, primitives[i].name))
+                return (int)i;
+    return BASIC_NONE;
+}
+
+static void validate_basic_provider(Module *module, StandardPackage provider) {
+    /* Generated throws initialize the exception fields positionally. */
+    const char *error_name = provider == STD_CONSOLE ? "ConsoleError" : "ProcessError";
+    StructType *error = find_struct((Token){NAME, error_name, 0, NULL, NULL, module});
+    locate(error && error->defined ? error->name : module->first_use);
+    if (!error || !error->exception_type || !error->exported)
+        fail("expected public exception std.%s.%s", module->name, error_name);
+    Binding *field = error->fields;
+    const char *names[] = {"v_operation", "v_code", "v_offset"};
+    unsigned count = provider == STD_CONSOLE ? 3 : 2;
+    for (unsigned i = 0; i < count; ++i) {
+        if (!field || !equal(field->name, names[i]) || field->type != (i ? INTEGER : TEXT))
+            fail("invalid std.%s.%s layout", module->name, error_name);
+        field = field->next;
+    }
+    if (field) fail("invalid std.%s.%s layout", module->name, error_name);
+
+    int seen[sizeof primitives / sizeof *primitives] = {0};
+    for (Function *fn = functions; fn; fn = fn->next) {
+        int op = fn->basic_primitive;
+        if (!op || token_module(fn->name) != module) continue;
+        locate(fn->name);
+        Binding *arg = fn->parameters;
+        int valid = !seen[op] && !fn->exported && fn->type == primitives[op].result;
+        for (unsigned i = 0; i < 2 && primitives[op].inputs[i]; ++i) {
+            if (!arg || arg->named_parameter || arg->type != primitives[op].inputs[i]) {
+                valid = 0;
+                break;
+            }
+            arg = arg->next;
+        }
+        if (!valid || arg) fail("invalid std.%s.%s signature", module->name, fn->name.text);
+        seen[op] = 1;
+    }
+    for (unsigned i = 1; i < sizeof primitives / sizeof *primitives; ++i)
+        if (primitives[i].provider == provider && !seen[i]) {
+            locate(module->first_use);
+            fail("missing std.%s runtime declaration '%s'", module->name, primitives[i].name);
+        }
+}
+
 int is_builtin_net_module(Module *module) {
     return module && module->package == &builtins[STD_NET];
 }
@@ -305,5 +372,10 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
             compiler_parse_source(files[i], module, 1, owner);
     }
     check_import_cycles();
+    for (Module *module = modules; module; module = module->next)
+        if (module->package == &builtins[STD_CONSOLE])
+            validate_basic_provider(module, STD_CONSOLE);
+        else if (module->package == &builtins[STD_PROCESS])
+            validate_basic_provider(module, STD_PROCESS);
     return units;
 }

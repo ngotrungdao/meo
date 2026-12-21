@@ -1,4 +1,4 @@
-class Item { string v_label; }
+import std.console { print }; class Item { string v_label; }
 class Items<T : object> iterates Cursor<T> { T e_item; }
 class Derived<T : object> extends Items<T> {}
 class Cursor<T : object> {

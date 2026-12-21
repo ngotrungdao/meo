@@ -1,4 +1,4 @@
-exception Secondary { string v_text; }
+import std.console { print }; exception Secondary { string v_text; }
 class Item {
     string v_text;
     constructor() {

@@ -1,4 +1,4 @@
-struct Record {
+import std.console { print }; struct Record {
     int64 _v_hidden;
     int64 v_visible;
     constructor(int64 v_initial) {

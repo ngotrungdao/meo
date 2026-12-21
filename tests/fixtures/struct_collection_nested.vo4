@@ -1,4 +1,4 @@
-struct Group {
+import std.console { print }; struct Group {
     Map<string, embed List<embed Set<string>>> e_groups;
     List<weak Set<string>> e_views;
     Map<weak Set<string>, weak Set<string>> e_links;

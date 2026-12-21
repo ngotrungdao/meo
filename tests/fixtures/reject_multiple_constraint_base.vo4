@@ -1,4 +1,4 @@
-interface Reader { int64 read(); }
+import std.console { print }; interface Reader { int64 read(); }
 class Base {}
 class Other implements Reader { int64 read() { return 1; } }
 bool accept<T : Reader & Base>(T w_item) { return w_item == null; }

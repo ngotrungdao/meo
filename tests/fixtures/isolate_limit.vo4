@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     try {
         Isolate<void> s_child = isolate {
             while (true) { yield(); }

@@ -1,4 +1,4 @@
-int64 check(int64? v_input, string v_text) {
+import std.console { print }; int64 check(int64? v_input, string v_text) {
     if (v_input == null) { return 0; }
     string v_copy = "old";
     try { v_copy = v_text; }

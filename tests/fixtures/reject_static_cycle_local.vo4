@@ -1,4 +1,4 @@
-class State { static int64 v_a = load(); }
+import std.console { print }; class State { static int64 v_a = load(); }
 int64 load() {
     Node s_node = new Node();
     return 1;

@@ -1,4 +1,4 @@
-class Note {}
+import std.console { print }; class Note {}
 
 bool expired<T : object>(T w_item) { return w_item == null; }
 

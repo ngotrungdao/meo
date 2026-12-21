@@ -1,4 +1,4 @@
-alias Reader<T : value> = T Function();
+import std.console { print }; alias Reader<T : value> = T Function();
 exception Done {}
 
 string fallback() { return "fallback"; }

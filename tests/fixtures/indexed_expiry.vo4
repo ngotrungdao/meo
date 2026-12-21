@@ -1,4 +1,4 @@
-exception Stop {}
+import std.console { print }; exception Stop {}
 class Slot indexed {
     string v_text;
     string get(string v_key) { return this?.v_text ?? ""; }

@@ -1,4 +1,4 @@
-int64 identityInt(int64 v_value) { return v_value; }
+import std.console { print }; int64 identityInt(int64 v_value) { return v_value; }
 float64 identityFloat(float64 v_value) { return v_value; }
 T identity<T : value>(T v_value) { return v_value; }
 float64 convertInteger<T : integer>(T v_value) { return v_value.toFloat64(); }

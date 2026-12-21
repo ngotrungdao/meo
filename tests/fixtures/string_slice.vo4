@@ -1,4 +1,4 @@
-string middle() {
+import std.console { print }; string middle() {
     string v_source = "a" + "é中😀" + "z";
     return v_source.slice(1, 4);
 }

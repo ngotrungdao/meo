@@ -1,4 +1,4 @@
-exception End {}
+import std.console { print }; exception End {}
 class Source iterates Cursor {}
 class Cursor {
     constructor(Source w_source) {}

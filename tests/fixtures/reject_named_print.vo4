@@ -1,1 +1,1 @@
-void main() { print(v_input = 1); }
+import std.console { print }; void main() { print(v_input = 1); }

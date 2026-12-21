@@ -1,4 +1,4 @@
-alias Convert<T : value, U : value> = U Function(T);
+import std.console { print }; alias Convert<T : value, U : value> = U Function(T);
 struct Pair<T : value, U : value> { T v_a; U v_b; }
 class Item {}
 class Ops {

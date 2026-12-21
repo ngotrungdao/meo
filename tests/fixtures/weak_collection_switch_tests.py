@@ -55,7 +55,7 @@ def main():
         expect("direct", ["--emit-c", "--no-weak-sets", "--no-weak-map-keys", "maps.vo4", "out.c"], False, map_error)
 
         write_fixture(Path("project") / "app" / "main.vo4",
-                      "module app; import lib; void main() { print(lib.value()); }")
+                      "module app; import std.console { print }; import lib; void main() { print(lib.value()); }")
         write_fixture(Path("project") / "lib" / "main.vo4",
                       "module lib; class Item {} class Unused<T : object> { Set<weak Item> e_items; } public int64 value() { return 1; }")
         app_source = Path("app") / "main.vo4"
@@ -65,7 +65,7 @@ def main():
         write_fixture(Path("app") / "vo4.toml",
                       "[package]\nname = 'app'\nkind = 'application'\n[dependencies]\nlib = { path = '../lib' }\n")
         write_fixture(Path("app") / "src" / "app" / "main.vo4",
-                      "module app; import lib; void main() { print(lib.value()); }")
+                      "module app; import std.console { print }; import lib; void main() { print(lib.value()); }")
         write_fixture(Path("lib") / "vo4.toml", "[package]\nname = 'lib'\nkind = 'library'\n")
         write_fixture(Path("lib") / "src" / "lib" / "main.vo4",
                       "module lib; class Item {} class Unused<T : object> { Map<weak Item, int64> e_items; } public int64 value() { return 1; }")

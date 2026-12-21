@@ -1,3 +1,4 @@
+import std.console { print };
 extern "C" NativePtr sensor_open();
 extern "C" void sensor_close(NativePtr v_sensor);
 extern "C" c_size_t sensor_read(nativeresource v_sensor, nativebuffer v_data, c_size_t v_capacity);

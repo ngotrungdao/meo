@@ -1,4 +1,4 @@
-struct Minimum {
+import std.console { print }; struct Minimum {
     int64 v_value;
 }
 

@@ -2365,7 +2365,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (body_size < 0 || fflush(bodies) || ferror(bodies))
         fail("could not write temporary C output");
     ctx->output = destination;
-    int tasks = 0, isolates = 0, channels = 0, process_args = 0;
+    int tasks = 0, isolates = 0, channels = 0, process_args = emit_c_uses_process();
     for (Class *type = classes; type; type = type->next) {
         if (type->task_result) tasks = 1;
         if (type->isolate) isolates = 1;
@@ -2392,8 +2392,6 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     }
     if (isolates)
         fputs("#define VO4_ISOLATES 1\n", destination);
-    for (Function *fn = functions; fn; fn = fn->next)
-        if (fn->builtin_process) process_args = 1;
     if (tasks) {
         if (library_header)
             fail("tasks require an executable scheduler");
@@ -2421,7 +2419,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     fprintf(ctx->output, "typedef struct { uint8_t present; uint32_t value; } %s;\n\n",
             emit_c_type(NULL_CHAR4));
     fputc('\n', ctx->output);
-    emit_c_runtime_after_types(ctx->output);
+    emit_c_runtime_after_types(ctx->output, ctx->process_children);
     if (tasks)
         fputs(vo4_task_runtime, ctx->output);
     if (channels)
@@ -2458,7 +2456,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         fputs(vo4_channel_runtime, ctx->output);
     fputs(tasks ? "#define VO4_ENTRY vo_task_main\n" : "#define VO4_ENTRY main\n", ctx->output);
     for (Function *function = functions; function; function = function->next) {
-        if (function->builtin_file || function->builtin_console || function->builtin_process || function->abstract_method)
+        if (function->builtin_file || function->basic_primitive || function->abstract_method)
             continue;
         emit_c_signature(ctx->output, function);
         fputs(";\n", ctx->output);
@@ -2542,17 +2540,15 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         body_size -= (long)size;
     }
     if (tasks) {
+        fputs("static void vo_main_body(VoObject *env, void *out) { *(int *)out = vo_task_main(); }\n", destination);
         if (process_args)
-            fputs("#ifdef __linux__\n"
-                  "static int vo_task_argc; static char **vo_task_argv;\n"
-                  "static void vo_main_body(VoObject *env, void *out) {\n"
-                  "    *(int *)out = vo_task_main(vo_task_argc, vo_task_argv);\n}\n"
+            fputs("#ifdef VO4_PROCESS_ARGV\n"
                   "int main(int argc, char **argv) {\n"
-                  "    vo_task_argc = argc; vo_task_argv = argv;\n"
-                  "    return vo_task_schedule(vo_main_body);\n}\n#else\n", destination);
-        fputs("static void vo_main_body(VoObject *env, void *out) { *(int *)out = vo_task_main(); }\n"
-              "int main(void) { return vo_task_schedule(vo_main_body); }\n", destination);
-        if (process_args) fputs("#endif\n", destination);
+                  "    vo_process_init(argc, argv);\n"
+                  "#else\nint main(void) {\n#endif\n", destination);
+        else
+            fputs("int main(void) {\n", destination);
+        fputs("    return vo_task_schedule(vo_main_body);\n}\n", destination);
     }
     emit_ios_application_callbacks(ctx->output);
     emit_library_exports(ctx->output, library_header);

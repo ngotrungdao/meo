@@ -1,4 +1,4 @@
-extern "C" int64 vo4_apple_probe_add(int64 v_left, c_int v_right);
+import std.console { print }; extern "C" int64 vo4_apple_probe_add(int64 v_left, c_int v_right);
 
 void main() {
     unsafe {

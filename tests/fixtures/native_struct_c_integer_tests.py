@@ -44,7 +44,7 @@ def main():
                  f"--ld-path={compiler.parent / 'llvm' / 'bin' / 'ld.lld.exe'}",
                  "-rtlib=libgcc", "-static"]
 
-    declarations = ("extern \"C\" struct CIntegers {\n" +
+    declarations = "import std.console { print }; " + ("extern \"C\" struct CIntegers {\n" +
                     "".join(f'    {vo} v_{vo} as "{vo}_field";\n'
                             for vo, *_ in ALIASES) + "}\n"
                     'extern "C" c_int verify(c_in CIntegers v_value, bool v_high);\n'

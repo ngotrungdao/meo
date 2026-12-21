@@ -1,4 +1,4 @@
-exception Stop {}
+import std.console { print }; exception Stop {}
 class Source iterates Cursor { int64 v_mode; }
 class Cursor {
     string v_label;

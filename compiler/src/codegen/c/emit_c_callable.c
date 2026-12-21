@@ -1,5 +1,6 @@
 #include "compiler.h"
 #include "emit_c_callable.h"
+#include "emit_c_builtin.h"
 #include "emit_c_lowering.h"
 #include "emit_c_values.h"
 #include "emit_c_literals.h"
@@ -84,7 +85,9 @@ void emit_c_callable_wrappers(FILE *output, CallableWrapper *wrappers) {
                     case BUILTIN_PATH_RENAME: expression = "vo_path_rename(vo_callable_arg_0, vo_callable_arg_1)"; break;
                     case BUILTIN_FILE_WRITE_TEXT: expression = "vo_file_write_text(vo_callable_arg_0, vo_callable_arg_1)"; break;
                     case BUILTIN_FILE_SAVE_TEXT: expression = "vo_file_save_text(vo_callable_arg_0, vo_callable_arg_1)"; break;
-                    default: fail("filesystem '%s' cannot be used as a callable", function->name.text);
+                    default:
+                        fail("filesystem '%s' cannot be used as a callable", function->name.text);
+                        continue;
                 }
                 fprintf(output, "    VoFileResult result = %s;\n", expression);
             }
@@ -103,49 +106,12 @@ void emit_c_callable_wrappers(FILE *output, CallableWrapper *wrappers) {
                 fputs("    return;\n}\n\n", output);
             continue;
         }
-        if (function->builtin_console) {
-            int writing = function->builtin_console != BUILTIN_CONSOLE_READ_LINE;
-            Token name = {NAME, "ConsoleError", 0, NULL, NULL, token_module(function->name)};
-            StructType *error = find_struct(name);
-            if (!error || !error->exception_type)
-                fail("missing built-in ConsoleError type");
-            if (writing)
-                fprintf(output, "    VoConsoleResult result = vo_console_write(vo_callable_arg_0, %d);\n",
-                        function->builtin_console == BUILTIN_CONSOLE_WRITE_ERROR);
-            else
-                fputs("    VoConsoleResult result = vo_console_read_line();\n", output);
-            fprintf(output, "    if (result.operation) %s((%s){vo_string_literal(result.operation), "
-                            "result.code, result.offset}, %s, %d);\n",
-                    emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
-                    emit_c_quoted_source_path(function->name.path), function->name.line);
-            if (writing)
-                fputs("    return;\n}\n\n", output);
-            else
-                fprintf(output, "    return (%s){.present = (uint8_t)!result.eof, .value = result.text};\n}\n\n",
-                        emit_c_type(NULL_TEXT));
-            continue;
-        }
-        if (function->builtin_process) {
-            int indexed = function->builtin_process == BUILTIN_PROCESS_ARGUMENT_AT;
-            int setting = function->builtin_process == BUILTIN_PROCESS_SET_EXIT_CODE;
-            Token name = {NAME, "ProcessError", 0, NULL, NULL, token_module(function->name)};
-            StructType *error = find_struct(name);
-            if (!error || !error->exception_type)
-                fail("missing built-in ProcessError type");
-            fprintf(output, "    VoProcessResult result = %s;\n",
-                    setting ? "vo_process_set_exit_code(vo_callable_arg_0)" :
-                    indexed ? "vo_process_argument(vo_callable_arg_0)" : "vo_process_count()");
-            fprintf(output, "    if (result.operation) %s((%s){vo_string_literal(result.operation), "
-                            "result.code}, %s, %d);\n",
-                    emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
-                    emit_c_quoted_source_path(function->name.path), function->name.line);
-            if (setting)
-                fputs("    return;\n}\n\n", output);
-            else if (indexed)
-                fprintf(output, "    return (%s){.present = (uint8_t)result.present, .value = result.text};\n}\n\n",
-                        emit_c_type(NULL_TEXT));
-            else
-                fputs("    return result.count;\n}\n\n", output);
+        if (function->basic_primitive) {
+            const char *arguments = "";
+            for (unsigned i = 0; i < index; ++i)
+                arguments = emit_c_format("%s%svo_callable_arg_%u", arguments, i ? ", " : "", i);
+            const char *value = emit_c_basic_primitive(output, function, function->name, "result", arguments);
+            fprintf(output, "    %s%s;\n}\n\n", function->type == VOID ? "" : "return ", value);
             continue;
         }
         fputs("    ", output);
@@ -199,38 +165,35 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
     if (nullable_result && !nullable_type(base_value_type(result_type)))
         fail("weak callable result type '%s' cannot be represented as nullable",
              type_name(result_type));
-    const char *invoke = emit_c_format("%s.invoke(%s.target%s%s)", target.code,
-                                target.code, *arguments ? ", " : "", arguments);
-    if (result_type == VOID) {
-        if (may_skip)
-            fprintf(ctx->output, "    if (%s.invoke && (!%s.target || vo_weak_target(%s.target))) %s;\n",
-                    target.code, target.code, target.code, invoke);
-        else
-            fprintf(ctx->output, "    %s;\n", invoke);
-        emit_c_lowering_cleanup_to(ctx, boundary);
-        current_this_live = 0;
-        return (Value){"(void)0", VOID};
-    }
+    /* A skipped nullable call already has zeroed (absent) storage. Only
+       a plain value needs a separate presence bit. Test the target once,
+       before invocation and before releasing argument temporaries. */
+    const char *storage = NULL;
+    if (result_type == WEAK)
+        storage = weak_result.code;
+    else if (result_type != VOID)
+        storage = emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("(%s){0}", emit_c_type(result_type)), result_type
+        }).code;
 
-    const char *storage = result_type == WEAK ? weak_result.code :
-                          emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s){0}", emit_c_type(result_type)),
-                                            result_type}).code;
-    const char *present = emit_c_lowering_temporary(ctx, (Value){"0", BOOL}).code;
+    const char *present = NULL;
     if (may_skip) {
-        fprintf(ctx->output, "    if (%s.invoke && (!%s.target || vo_weak_target(%s.target))) {\n"
-                        "        %s = %s;\n        %s = 1;\n    }\n",
-                target.code, target.code, target.code, storage, invoke, present);
+        const char *live = emit_c_format("%s.invoke && (!%s.target || vo_weak_target(%s.target))",
+                                         target.code, target.code, target.code);
+        if (nullable_result && !has_nullable_storage(result_type)) {
+            present = emit_c_lowering_temporary(ctx, (Value){live, BOOL}).code;
+            live = present;
+        }
+        fprintf(ctx->output, "    if (%s) ", live);
     } else {
-        fprintf(ctx->output, "    %s = %s;\n    %s = 1;\n", storage, invoke, present);
+        fputs("    ", ctx->output);
     }
+    if (storage) fprintf(ctx->output, "%s = ", storage);
+    fprintf(ctx->output, "%s.invoke(%s.target%s%s);\n", target.code, target.code,
+            *arguments ? ", " : "", arguments);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    if (result_type == WEAK) {
-        current_this_live = 0;
-        return weak_result;
-    }
-    Value result = emit_c_lowering_owned_result(ctx, (Value){storage, result_type},
-                                nullable_result ? present : NULL);
     current_this_live = 0;
-    return result;
+    if (result_type == VOID) return (Value){"(void)0", VOID};
+    if (result_type == WEAK) return weak_result;
+    return emit_c_lowering_owned_result(ctx, (Value){storage, result_type}, present);
 }
-

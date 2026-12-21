@@ -1,4 +1,4 @@
-interface Named { string name(); }
+import std.console { print }; interface Named { string name(); }
 interface Reader<T : object> { int64 read(T w_item); }
 class Note {
     string v_name;

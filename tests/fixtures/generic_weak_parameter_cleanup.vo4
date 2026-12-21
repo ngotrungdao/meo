@@ -1,4 +1,4 @@
-class Note {}
+import std.console { print }; class Note {}
 class Box<T : object> { T w_item; }
 weak Note project<T : value>(Note w_note, T v_input) { return w_note; }
 bool empty<T : object>(Box<T> w_box) { return w_box?.w_item == null; }

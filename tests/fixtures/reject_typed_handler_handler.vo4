@@ -1,4 +1,4 @@
-exception Missing {}
+import std.console { print }; exception Missing {}
 exception Other {}
 void indirect() { throw Missing(); }
 int64 check(int64? v_n) {

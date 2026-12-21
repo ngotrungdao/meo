@@ -1,4 +1,4 @@
-struct Counter {
+import std.console { print }; struct Counter {
     int64 v_count;
     T update<T : value>(T v_input) {
         this.v_count = 1;

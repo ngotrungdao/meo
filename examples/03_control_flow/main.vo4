@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     int64 v_số_bánh_kẹo = 50;
     int64 v_lượng_người = 33;

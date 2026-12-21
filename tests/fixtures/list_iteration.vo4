@@ -1,4 +1,4 @@
-class Item { int64 v_value; }
+import std.console { print }; class Item { int64 v_value; }
 class Group { List<embed Item> e_items; }
 
 int64 first(Group w_group) {

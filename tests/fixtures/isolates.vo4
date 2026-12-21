@@ -1,4 +1,4 @@
-class State {
+import std.console { print }; class State {
     static int64 v_value = 7;
     static string v_label = "fresh";
 }

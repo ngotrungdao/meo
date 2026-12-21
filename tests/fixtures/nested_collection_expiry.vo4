@@ -1,4 +1,4 @@
-exception Cancel { int32 v_code; }
+import std.console { print }; exception Cancel { int32 v_code; }
 
 void main() {
     Map<weak List<int32>, embed Set<string>> s_lookup =

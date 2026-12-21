@@ -1,4 +1,4 @@
-class Key { int64 v_number; }
+import std.console { print }; class Key { int64 v_number; }
 class Value { int64 v_number; }
 class Item { int64 v_number; }
 class Holder { Key e_first; Key e_second; Key e_third; Value e_one; Value e_two; Item e_self; }

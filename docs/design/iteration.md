@@ -1,5 +1,7 @@
 # Iteration and collection extensibility
 
+Code fragments that call `print` assume `import std.console { print };` at the top of the file.
+
 Phase 7.7.2 resolves the built-in forms before C generation. Phase 7.7.3 shares binding and cleanup across those forms. Phase 7.7.4 adds explicit user-defined traversal. Phase 7.7.5 lets generic functions infer the item type from an iterable source. Phase 7.7.6 guards active sources and invalidates stale selections. Phase 7.7.7 integrates iteration with control flow and suspension checks. Phase 7.7.8 adds opt-in indexing. See the [collection examples](#collection-examples) and [final audit](#final-consolidation-audit). Follow the [7.7 checklist](../roadmap.md#phase-77--user-defined-iteration-and-collection-extensibility).
 
 ## Implementation audit

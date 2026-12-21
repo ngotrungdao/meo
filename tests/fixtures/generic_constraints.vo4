@@ -1,4 +1,4 @@
-enum Status { Ready, Done }
+import std.console { print }; enum Status { Ready, Done }
 struct Point { int64 v_x; bool v_valid; }
 struct Location { Point v_point; }
 

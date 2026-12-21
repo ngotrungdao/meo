@@ -1,4 +1,4 @@
-extern "C" NativePtr vo_block_open(c_int v_index);
+import std.console { print }; extern "C" NativePtr vo_block_open(c_int v_index);
 extern "C" c_int vo_block_release(c_release_if_nonzero NativePtr v_handle);
 extern "C" void vo_block_before_failure();
 extern "C" void vo_block_before_allocation();

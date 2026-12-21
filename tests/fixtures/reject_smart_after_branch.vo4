@@ -1,4 +1,4 @@
-class Animal {}
+import std.console { print }; class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
 class Cat extends Animal {}
 void check(bool v_change) {

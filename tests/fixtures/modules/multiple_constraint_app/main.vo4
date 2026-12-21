@@ -1,4 +1,4 @@
-module multiple_constraint_app;
+module multiple_constraint_app; import std.console { print };
 import generic_named_bound_lib as lib;
 string describe<T : lib.Base & lib.Reader>(T w_item) {
     return w_item?.read() ?? "expired";

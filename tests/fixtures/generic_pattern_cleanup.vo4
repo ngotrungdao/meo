@@ -1,4 +1,4 @@
-struct Pair<X : unmanaged, Y : unmanaged> {
+import std.console { print }; struct Pair<X : unmanaged, Y : unmanaged> {
     X v_first;
     Y v_second;
 }

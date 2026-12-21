@@ -1,3 +1,3 @@
-extern "C" atomic_safe int64 atomic_increment(int64 v_value);
+import std.console { print }; extern "C" atomic_safe int64 atomic_increment(int64 v_value);
 void increment() { unsafe { print(atomic_increment(41)); } }
 void main() { atomic { increment(); } }

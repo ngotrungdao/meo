@@ -54,7 +54,7 @@ def main():
             (test / "existing.txt").write_text("keep", encoding="utf-8")
 
         probe = build(r"""
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     try { fs.rename("test\\source.txt", "test\\existing.txt"); }
     catch (fs.FileError v_exists) { print(v_exists.v_operation); }
@@ -89,7 +89,7 @@ void main() {
             raise RuntimeError(f"Removal allocation sweep exceeded its limit: {text}")
 
         probe = build(r"""
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     try { fs.removeFile("test\\source.txt"); }
     catch (fs.FileError v_remove) { print(v_remove.v_operation); print(v_remove.v_code); }
@@ -111,7 +111,7 @@ void main() {
                 raise RuntimeError(f"Removal fault {fault} failed: {text}")
 
         probe = build("""\
-module app; import builtin.filesystem { createFile, rename, removeFile, info };
+module app; import std.console { print }; import builtin.filesystem { createFile, rename, removeFile, info };
 void main() {
     createFile("caf\u00e9.txt");
     rename("caf\u00e9.txt", "moved.txt");

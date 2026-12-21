@@ -1,4 +1,4 @@
-struct Key { uint64 v_key; int8? v_tag; }
+import std.console { print }; struct Key { uint64 v_key; int8? v_tag; }
 bool seen<T : integer & hashable>(T v_key) {
     Set<T> s_values = new Set<T>();
     s_values.add(v_key);

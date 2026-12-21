@@ -1,4 +1,4 @@
-class Note { string v_label; }
+import std.console { print }; class Note { string v_label; }
 class Special extends Note {}
 class Box { Note e_note; Map<string, weak Note> e_lookup; }
 

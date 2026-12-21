@@ -1,4 +1,4 @@
-module import_styles;
+module import_styles; import std.console { print };
 import geometry as geo;
 import geometry { Point, Counter, rectangle, scale, };
 

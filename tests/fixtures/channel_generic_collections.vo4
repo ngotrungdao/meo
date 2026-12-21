@@ -1,4 +1,4 @@
-struct Batch<T : hashable> { Map<string, embed List<embed Set<T>>> e_groups; }
+import std.console { print }; struct Batch<T : hashable> { Map<string, embed List<embed Set<T>>> e_groups; }
 int64 count<T : hashable>(Map<string, embed List<embed Set<T>>> w_groups) {
     return w_groups?.count() ?? -1;
 }

@@ -1,2 +1,2 @@
-class Dog {}
+import std.console { print }; class Dog {}
 void main() { print(1 is Dog); }

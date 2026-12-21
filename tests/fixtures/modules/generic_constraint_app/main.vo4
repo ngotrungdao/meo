@@ -1,4 +1,4 @@
-module generic_constraint_app;
+module generic_constraint_app; import std.console { print };
 import generic_constraint_lib as lib;
 void main() {
     lib.Helper s_helper = new lib.Helper();

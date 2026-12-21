@@ -141,7 +141,7 @@ def main():
                 raise RuntimeError(f"{message}: {text}")
         a.write_text('module a; extern "C" int64 native(int64 v_x);', encoding="utf-8")
         for program, message in (
-            ('module app; import a; void main() { unsafe { print(a.native(1)); } }',
+            ('module app; import std.console { print }; import a; void main() { unsafe { print(a.native(1)); } }',
              "Cross-module external call was not rejected"),
             ('module app; import a { native }; void main() {}', "External function import was not rejected"),
         ):

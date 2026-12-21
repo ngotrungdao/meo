@@ -1,1 +1,1 @@
-void main() { print('a' < 'b'); }
+import std.console { print }; void main() { print('a' < 'b'); }

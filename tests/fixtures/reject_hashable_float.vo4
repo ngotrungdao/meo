@@ -1,2 +1,2 @@
-T copy<T : hashable>(T v_value) { return v_value; }
+import std.console { print }; T copy<T : hashable>(T v_value) { return v_value; }
 void main() { print(copy(1.5)); }

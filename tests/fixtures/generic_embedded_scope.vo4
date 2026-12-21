@@ -1,4 +1,4 @@
-class Note {}
+import std.console { print }; class Note {}
 class Owner<T : object> {
     T e_note;
     constructor() { this.e_note = new T(); }

@@ -109,14 +109,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                      "async requires a strong or embedded Task<T> owner");
             if (s->value->kind != CALL)
                 fail("expected an assignment or function call");
-            if (!s->value->token.qualified && equal(s->value->token.text, "print")) {
-                require_positional_arguments(s->value);
-                Expression *argument = s->value->arguments;
-                if (!argument || argument->next)
-                    fail("print requires one argument");
-                emit_c_lowering_print_expression(ctx, argument);
-                fputs("    vo_write(\"\\n\");\n", ctx->output);
-            } else {
+            {
                 Value value = emit_c_lowering_lower(ctx, s->value, INVALID);
                 fprintf(ctx->output, "    %s;\n", value.code);
             }

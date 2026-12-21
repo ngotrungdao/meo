@@ -1,3 +1,4 @@
+import std.console { print };
 interface CóTên {
     string tên();
 }

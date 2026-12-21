@@ -25,7 +25,14 @@ void emit_c_runtime_prefix(FILE *output) {
     fputs(vo4_unicode_case_runtime, output);
 }
 
-void emit_c_runtime_after_types(FILE *output) {
+int emit_c_uses_process(void) {
+    for (Function *function = functions; function; function = function->next)
+        if (function->basic_primitive && !is_console_primitive(function->basic_primitive))
+            return 1;
+    return 0;
+}
+
+void emit_c_runtime_after_types(FILE *output, int process_children) {
     fputs("#ifdef VO4_RUNTIME_VALIDATE\n"
           "static void vo_visit_collection_values(VoObject *, VoWeakReferenceVisitor);\n"
           "#endif\n", output);
@@ -37,17 +44,17 @@ void emit_c_runtime_after_types(FILE *output) {
             break;
         }
     for (Function *function = functions; function; function = function->next)
-        if (function->builtin_console) {
+        if (is_console_primitive(function->basic_primitive)) {
             fputs(vo4_console_runtime, output);
             break;
         }
-    for (Function *function = functions; function; function = function->next)
-        if (function->builtin_process) {
-            fputs(vo4_process_runtime, output);
-            fputs(vo4_process_stream_runtime, output);
-            fputs(vo4_process_linux_runtime, output);
-            break;
-        }
+    if (emit_c_uses_process() || process_children)
+        fputs(vo4_process_runtime, output);
+    if (process_children) {
+        fputs(vo4_process_child_runtime, output);
+        fputs(vo4_process_stream_runtime, output);
+        fputs(vo4_process_linux_runtime, output);
+    }
     if (map_types)
         fputs(vo4_map_runtime, output);
 }

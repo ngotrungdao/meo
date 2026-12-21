@@ -1,4 +1,4 @@
-struct Entry { string v_label; }
+import std.console { print }; struct Entry { string v_label; }
 class Source iterates Cursor {}
 class Cursor {
     bool v_sent;

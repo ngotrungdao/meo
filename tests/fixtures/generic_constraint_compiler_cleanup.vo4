@@ -1,4 +1,4 @@
-T copy<T : unmanaged>(T v_value) { return v_value; }
+import std.console { print }; T copy<T : unmanaged>(T v_value) { return v_value; }
 T sum<T : numeric>(T v_first, T v_second) { return v_first + v_second; }
 T twice<T : integer>(T v_value) { return v_value + v_value; }
 void main() {

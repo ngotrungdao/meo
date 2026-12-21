@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     print("127".parseInt8().toInt64() == 127);
     print("-129".tryParseInt8() == null);
     print("32767".parseInt16().toInt64() == 32767);

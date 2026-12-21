@@ -1,4 +1,4 @@
-exception Failure {}
+import std.console { print }; exception Failure {}
 class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
 T copy<T : value>(T v_item) { return v_item; }

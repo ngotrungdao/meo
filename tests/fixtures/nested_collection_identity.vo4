@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Map<embed Set<string>, embed Map<string, int32>> s_index =
         new Map<embed Set<string>, embed Map<string, int32>>();
     s_index.insert(new Set<string>(), new Map<string, int32>());

@@ -14,7 +14,7 @@ struct ReadOnly { const void *ptr; };
 struct Words { const char *ptr; };
 struct Nested { struct Address address; };
 """
-DECL = """
+DECL = "import std.console { print }; " + """
 extern "C" struct Plain { int64 v_number as "number"; }
 extern "C" struct Address { NativePtr v_ptr as "ptr"; }
 extern "C" struct ReadOnly { NativeConstPtr v_ptr as "ptr"; }

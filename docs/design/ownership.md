@@ -1,5 +1,7 @@
 # Ownership and lifetime
 
+Code fragments that call `print` assume `import std.console { print };` at the top of the file.
+
 **Scope:** strong roots, weak references, embedded objects, construction,
 destruction, and cleanup. The corrected design includes class static strong
 roots as an approved exception; older historical descriptions may not.
@@ -96,6 +98,7 @@ and released handles at exit, including injected allocation failures.
 ### 3.1 Ownership examples and illegal cases
 
 ```vo4
+import std.console { print };
 class Person { int64 v_age; }
 
 void main() {

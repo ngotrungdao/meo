@@ -1,4 +1,4 @@
-class Box {
+import std.console { print }; class Box {
     T first<T : value>(T v_first, T v_second) { return v_first; }
 }
 void main() {

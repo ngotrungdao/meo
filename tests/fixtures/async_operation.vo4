@@ -1,4 +1,4 @@
-extern "C" void vo_probe_scheduler();
+import std.console { print }; extern "C" void vo_probe_scheduler();
 extern "C" void vo_probe_io_cases();
 extern "C" void vo_probe_io_retiring_child();
 extern "C" void vo_probe_io_backend();

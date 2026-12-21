@@ -1,4 +1,4 @@
-exception Failure { string v_text; }
+import std.console { print }; exception Failure { string v_text; }
 alias Reader = int64 Function();
 struct Value<T : value> { T v_item; }
 class Child { string v_text; }

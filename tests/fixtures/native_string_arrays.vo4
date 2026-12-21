@@ -1,4 +1,4 @@
-extern "C" bool inspect_strings(c_in cstring[] v_words, c_in string[] v_views,
+import std.console { print }; extern "C" bool inspect_strings(c_in cstring[] v_words, c_in string[] v_views,
                                c_in string[][] v_rows, c_in string[][][] v_tree,
                                c_in cstring[] v_empty, c_in string[] v_present,
                                c_in cstring[]? v_absent, c_in string[][]? v_missing,

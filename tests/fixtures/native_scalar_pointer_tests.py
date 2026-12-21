@@ -19,7 +19,7 @@ WIDTHS = WIDTHS[:-1]
 LOW = ("INT8_MIN", "INT16_MIN", "INT32_MIN", "INT64_MIN", "0", "0", "0", "0")
 HIGH = ("INT8_MAX", "INT16_MAX", "INT32_MAX", "INT64_MAX",
         "UINT8_MAX", "UINT16_MAX", "UINT32_MAX", "UINT64_MAX")
-DECL = "".join(
+DECL = "import std.console { print }; " + "".join(
     f'extern "C" c_int f_{vo}(c_inout {vo} v_a, c_in {vo} v_b, c_inout {vo} v_c);\n'
     for vo, _, _, _ in WIDTHS)
 DECL += '''\

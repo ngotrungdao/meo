@@ -1,4 +1,4 @@
-void cancelOne() {
+import std.console { print }; void cancelOne() {
     {
         Task<void> s_child = async {
             try {

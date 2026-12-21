@@ -1,4 +1,4 @@
-exception Failure {}
+import std.console { print }; exception Failure {}
 exception Other {}
 int64 stable(int64? v_n) {
     if (v_n == null) { return 0; }

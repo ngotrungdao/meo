@@ -1,4 +1,4 @@
-struct Coordinates { int64 v_latitude; }
+import std.console { print }; struct Coordinates { int64 v_latitude; }
 struct Address { string v_city; Coordinates? v_coordinates; }
 struct Note { string v_text; }
 struct Order { int64 v_id; Address? v_address; Note? v_note; }

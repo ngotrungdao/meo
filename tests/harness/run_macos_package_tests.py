@@ -78,7 +78,7 @@ def main():
         app_manifest = ("[package]\nname = 'app'\nkind = 'application'\n"
                         "[dependencies]\nlib = { path = '../lib' }\n")
         lib_manifest = "[package]\nname = 'lib'\nkind = 'library'\n"
-        app_source = "module app; import lib; void main() { print(lib.value()); }"
+        app_source = "module app; import std.console { print }; import lib; void main() { print(lib.value()); }"
         lib_source = "module lib; public int64 value() { return 42; }"
         write("app/vo4.toml", app_manifest)
         write("app/src/app/main.vo4", app_source)
@@ -411,7 +411,7 @@ def main():
               'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
               'public int64 value() { unsafe { return add(1, 2); } }')
         source = root / "direct.vo4"
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         direct = subprocess.run([str(probe_compiler), "--c-header", str(project / "lib" / "api.h"),
                                  "--native-lib", str(provider), str(source)],

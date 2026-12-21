@@ -1,4 +1,4 @@
-struct Label { string v_text; }
+import std.console { print }; struct Label { string v_text; }
 struct Container { Label? v_item; }
 class Shared {
     static Map<Label?, Label?> s_map = new Map<Label?, Label?>();

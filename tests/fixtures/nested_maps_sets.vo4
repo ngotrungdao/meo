@@ -1,4 +1,4 @@
-class Catalog {
+import std.console { print }; class Catalog {
     static Map<string, embed Map<int32, embed Set<string>>> s_groups =
         new Map<string, embed Map<int32, embed Set<string>>>();
 }

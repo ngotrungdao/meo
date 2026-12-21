@@ -1,4 +1,4 @@
 module unqualified_app;
 import geometry;
 
-void main() { print(scale(10)); }
+void main() { int64 v_result = scale(10); }

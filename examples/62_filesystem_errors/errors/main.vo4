@@ -1,4 +1,5 @@
 module errors;
+import std.console { print };
 import builtin.filesystem as fs;
 
 void main() {

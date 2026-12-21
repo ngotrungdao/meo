@@ -1,4 +1,4 @@
-module generic_collection_app;
+module generic_collection_app; import std.console { print };
 import generic_collection_lib as lib;
 
 void main() {

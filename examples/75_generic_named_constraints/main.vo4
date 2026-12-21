@@ -1,3 +1,4 @@
+import std.console { print };
 interface Describer { string describe(); }
 
 class Product implements Describer {

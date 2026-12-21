@@ -1,4 +1,4 @@
-T identity<T : value>(T v_item) { return v_item; }
+import std.console { print }; T identity<T : value>(T v_item) { return v_item; }
 int64 indexOnce() { print("index"); return 0; }
 int64 valueOnce() { print("value"); return 65; }
 

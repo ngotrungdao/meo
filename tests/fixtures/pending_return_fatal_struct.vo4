@@ -1,4 +1,4 @@
-struct Message { string v_text; }
+import std.console { print }; struct Message { string v_text; }
 
 Message message() {
     try {

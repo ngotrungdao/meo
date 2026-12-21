@@ -1,4 +1,4 @@
-"""Check the installed standard package layout without enabling std imports."""
+"""Check standard distribution and isolation from ordinary dependencies."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -9,6 +9,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from build import publish_compiler, stage_stdlib
+from embed_basic import HEADER, render
 
 
 def snapshot(directory):
@@ -87,8 +88,22 @@ def check_packages(root, compiler):
         manifest += f'{name} = {{ path = "../stdlib/{name}" }}\n'
         program += f"import {name};\n"
     (root / "app" / "vo4.toml").write_text(manifest)
-    (source / "main.vo4").write_text(program + 'void main() { print(42); }\n')
+    (source / "main.vo4").write_text(program + 'import std.console { print }; void main() { print(42); }\n')
     before = snapshot(packages)
+    # A copied package cannot acquire private runtime bindings by name.
+    for name, body in (("console", "public int64 readLine() { return 40; }"),
+                       ("process", "public int64 argumentCount() { return 2; }")):
+        local = root / name
+        (local / "src" / name).mkdir(parents=True)
+        (local / "vo4.toml").write_bytes((packages / name / "vo4.toml").read_bytes())
+        (local / "src" / name / "main.vo4").write_text(f"module {name}; {body}")
+        manifest = manifest.replace(f"../stdlib/{name}", f"../{name}")
+    for name in ("console", "process"):
+        (root / "app/vo4.toml").write_text(manifest.replace(f"../{name}", f"../stdlib/{name}"))
+        result = subprocess.run([compiler, "build"], cwd=root / "app", capture_output=True, text=True)
+        assert result.returncode == 1 and "api.vo4" in result.stderr and "expected '{'" in result.stderr, result.stderr
+    (root / "app/vo4.toml").write_text(manifest)
+    (source / "main.vo4").write_text(program + "import std.console { print }; void main() { print(console.readLine() + process.argumentCount()); }")
     result = subprocess.run([compiler, "build"], cwd=root / "app", capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(result.stderr)
@@ -101,6 +116,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler", type=Path, required=True)
     compiler = parser.parse_args().compiler.resolve()
+    assert HEADER.read_text(encoding="utf-8") == render(), "Run python scripts/embed_basic.py"
     with tempfile.TemporaryDirectory(prefix="vo4 distribution ") as tmp:
         root = Path(tmp)
         check_publish(root)

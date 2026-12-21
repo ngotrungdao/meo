@@ -1,4 +1,4 @@
-class Registry {
+import std.console { print }; class Registry {
     static bool v_reenter = false;
     static int64 v_marker = Registry.s_root.v_value;
     static Node s_root = new Node();

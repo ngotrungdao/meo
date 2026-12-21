@@ -1,4 +1,4 @@
-module generic_inheritance_app;
+module generic_inheritance_app; import std.console { print };
 import generic_inheritance_lib as lib;
 import generic_inheritance_lib { Box, Note };
 class Custom extends Box<Note> {

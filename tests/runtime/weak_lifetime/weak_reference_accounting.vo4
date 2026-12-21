@@ -1,4 +1,4 @@
-class Target {
+import std.console { print }; class Target {
     int64 v_id;
 }
 

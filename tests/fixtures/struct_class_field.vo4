@@ -1,4 +1,4 @@
-class Holder {
+import std.console { print }; class Holder {
     Point v_point;
 
     Point point() {

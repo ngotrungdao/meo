@@ -1,3 +1,4 @@
+import std.console { print };
 class Inventory {
     static List<string> s_products = new List<string>();
     static Map<string, int64> s_prices = new Map<string, int64>();

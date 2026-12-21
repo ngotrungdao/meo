@@ -1,4 +1,4 @@
-class Session {}
+import std.console { print }; class Session {}
 
 struct Summary {
     List<embed Set<string>> e_groups;

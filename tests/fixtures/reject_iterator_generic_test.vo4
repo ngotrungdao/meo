@@ -1,4 +1,4 @@
-class Item {}
+import std.console { print }; class Item {}
 void inspect<T : object, S : iterable<T>>(S w_source, T w_item) {
     print(w_item is S);
 }

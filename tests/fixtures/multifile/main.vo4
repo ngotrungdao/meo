@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     print(total(4));
     print(total(4, 5));
     int64 v_dividend = 12;

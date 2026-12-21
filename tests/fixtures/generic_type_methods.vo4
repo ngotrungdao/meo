@@ -1,4 +1,4 @@
-class Note { int64 v_value; }
+import std.console { print }; class Note { int64 v_value; }
 class Other { int64 v_value; }
 class Factory<T : object> {
     static U echo<U : value>(U v_value) { return v_value; }

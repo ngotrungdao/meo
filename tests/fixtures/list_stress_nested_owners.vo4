@@ -1,4 +1,4 @@
-class Leaf {
+import std.console { print }; class Leaf {
     string v_label;
     constructor(string v_label) { this.v_label = v_label + ":leaf"; }
 }

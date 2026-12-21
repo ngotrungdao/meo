@@ -437,6 +437,15 @@ static void check_collection_cleanup_checkpoint(size_t count, size_t size) {
 #include "collection_replacement_probe.h"
 #endif
 
+static void configure_allocation_probe(int argc, char **argv) {
+    if (argc > 1)
+        fail_at = (unsigned)strtoul(argv[1], NULL, 10);
+    fail_continuously = argc > 2 && !strcmp(argv[2], "repeat");
+#ifdef VO4_COUNT_ATTEMPTS
+    report_attempts = argc > 1 && !strcmp(argv[1], "count");
+#endif
+}
+
 #ifndef VO4_ALLOCATION_PROBE_ENTRY
 #define VO4_ALLOCATION_PROBE_ENTRY main
 #endif
@@ -445,12 +454,7 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
     if (setvbuf(stdout, NULL, _IONBF, 0))
         return 101;
 #endif
-    if (argc > 1)
-        fail_at = (unsigned)strtoul(argv[1], NULL, 10);
-    fail_continuously = argc > 2 && !strcmp(argv[2], "repeat");
-#ifdef VO4_COUNT_ATTEMPTS
-    report_attempts = argc > 1 && !strcmp(argv[1], "count");
-#endif
+    configure_allocation_probe(argc, argv);
     if (atexit(check_cleanup))
         return 99;
 #ifdef EMBEDDED_PROBE
@@ -470,7 +474,7 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
 #elif defined(MANAGED_STRUCT_PROBE)
     return probe_managed_struct_copy();
 #else
-#if defined(PROCESS_ARGUMENT_PROBE) && defined(__linux__)
+#if defined(PROCESS_ARGUMENT_PROBE) && defined(VO4_PROCESS_ARGV)
     int status = sample_main(argc, argv);
 #else
     int status = sample_main();

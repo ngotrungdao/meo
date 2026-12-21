@@ -1,3 +1,4 @@
+#include "emit_c_runtime.h"
 #include "emit_c_dispatch.h"
 #include "emit_c_lowering.h"
 #include "emit_c_callable.h"
@@ -14,9 +15,8 @@ int emit_c_is_entry(Function *function) {
 }
 
 const char *emit_c_entry_return(void) {
-    for (Function *function = functions; function; function = function->next)
-        if (function->builtin_process)
-            return "    return vo_process_return_status();\n";
+    if (emit_c_uses_process())
+        return "    return vo_process_return_status();\n";
     return "    return 0;\n";
 }
 
@@ -57,12 +57,11 @@ void emit_c_inout_copyback(FILE *output, Function *function) {
 
 static void named_signature(FILE *output, Function *function, const char *name, int inout) {
     if (emit_c_is_entry(function)) {
-        for (Function *candidate = functions; candidate; candidate = candidate->next)
-            if (candidate->builtin_process) {
-                fputs("#ifdef __linux__\nint VO4_ENTRY(int vo_argc, char **vo_argv)\n"
-                      "#else\nint VO4_ENTRY(void)\n#endif\n", output);
-                return;
-            }
+        if (emit_c_uses_process()) {
+            fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\nint VO4_ENTRY(int vo_argc, char **vo_argv)\n"
+                  "#else\nint VO4_ENTRY(void)\n#endif\n", output);
+            return;
+        }
         fputs("int VO4_ENTRY(void)", output);
         return;
     }

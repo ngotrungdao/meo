@@ -1,4 +1,4 @@
-class Node {
+import std.console { print }; class Node {
     int64 v_value;
     Node w_peer;
 }

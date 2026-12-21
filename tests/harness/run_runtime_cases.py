@@ -149,7 +149,7 @@ def main():
                 print(text, flush=True)
 
             defines = []
-            if name == "builtin_identity" and sys.platform.startswith("linux"):
+            if name == "builtin_identity" and (sys.platform.startswith("linux") or sys.platform == "darwin"):
                 defines.append("-DPROCESS_ARGUMENT_PROBE")
             if args.async_audit:
                 defines.append("-DVO4_COUNT_ATTEMPTS")

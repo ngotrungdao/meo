@@ -1,3 +1,4 @@
+import std.console { print };
 struct Delivery {
     string v_product;
     int64 v_quantity;

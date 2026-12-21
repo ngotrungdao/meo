@@ -132,8 +132,8 @@ def main():
 
         app_manifest = manifest("app", "application")
         lib_manifest = manifest("lib")
-        app_source = "module app; import lib; void main() { print(lib.value()); }"
-        graph_source = "module app; import a; import b; void main() { print(a.value() + b.value()); }"
+        app_source = "module app; import std.console { print }; import lib; void main() { print(lib.value()); }"
+        graph_source = "module app; import std.console { print }; import a; import b; void main() { print(a.value() + b.value()); }"
         app_file = "app/src/app/main.vo4"
         write("app/vo4.toml", manifest("app", "application", [("lib", "../lib")]))
         write(app_file, app_source)
@@ -175,13 +175,13 @@ def main():
         if lock_path.exists():
             lock_path.unlink()
         write("app/vo4.toml", app_manifest + "entry = 'src/alternate/start.vo4'\n")
-        write("app/src/alternate/start.vo4", "module alternate; void main() { print(7); }")
+        write("app/src/alternate/start.vo4", "module alternate; import std.console { print }; void main() { print(7); }")
         build_output("app", exe, "7")
         write("app/src/alternate/aa.vo4", "module alternate; #")
         write("app/src/alternate/start.vo4", "module alternate; @")
         failure(command("app", "build"), "aa.vo4")
         (root / "app" / "src" / "alternate" / "aa.vo4").unlink()
-        write("app/src/alternate/start.vo4", "void main() { print(7); }")
+        write("app/src/alternate/start.vo4", "import std.console { print }; void main() { print(7); }")
         failure(command("app", "build"), "package source requires a module declaration")
         write("app/vo4.toml", manifest("app", "application", [("lib", r"C:\absolute")]))
         failure(command("app", "build"), "must have a relative path")
@@ -208,7 +208,7 @@ def main():
         write("first/src/helpers/main.vo4", "module helpers; public int64 number() { return 40; }")
         write("second/src/helpers/main.vo4", "module helpers; public int64 number() { return 2; }")
         build_output("app", exe, "42")
-        write(app_file, "module app; import helpers; void main() { print(helpers.number()); }")
+        write(app_file, "module app; import std.console { print }; import helpers; void main() { print(helpers.number()); }")
         failure(command("app", "build"), "could not resolve module 'helpers'")
         write("common/vo4.toml", manifest("common"))
         write("common/src/helpers/main.vo4", "module helpers; public int64 number() { return 21; }")
@@ -229,11 +229,11 @@ def main():
         write(app_file, graph_source)
         write("outside/hidden.vo4", "module escape; public int64 value() { return 1; }")
         with junction(root / "app" / "src" / "escape", root / "outside"):
-            write(app_file, "module app; import escape; void main() { print(escape.value()); }")
+            write(app_file, "module app; import std.console { print }; import escape; void main() { print(escape.value()); }")
             failure(command("app", "build"), "escapes src")
         unicode = "m\u00e8o"
         write("unicode/vo4.toml", manifest(unicode, "application"))
-        write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; void main() {{ print(9); }}")
+        write(f"unicode/src/{unicode}/main.vo4", f"module {unicode}; import std.console {{ print }}; void main() {{ print(9); }}")
         build_output("unicode", root / "unicode" / "build" / (unicode + ".exe"), "9")
         unicode_parent = "paths-\U0001f30d"
         unicode_app = f"{unicode_parent}/app"
@@ -293,7 +293,7 @@ def main():
         for package, text in (("nativeapp", native_app), ("nativea", native_a),
                               ("nativeb", native_b), ("nativecommon", native_common)):
             write(package + "/vo4.toml", text)
-        write("nativeapp/src/nativeapp/main.vo4", "module nativeapp; import a; import b; void main() { print(a.value() + b.value()); }")
+        write("nativeapp/src/nativeapp/main.vo4", "module nativeapp; import std.console { print }; import a; import b; void main() { print(a.value() + b.value()); }")
         for name in ("a", "b"):
             write(f"native{name}/src/{name}/main.vo4",
                   f'module {name}; extern "C" int64 native_{name}(); public int64 value() {{ unsafe {{ return native_{name}(); }} }}')

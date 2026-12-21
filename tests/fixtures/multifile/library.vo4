@@ -1,4 +1,4 @@
-int64 total(int64 v_n) { return v_n; }
+import std.console { print }; int64 total(int64 v_n) { return v_n; }
 int64 total(int64 v_a, int64 v_b) { return v_a + v_b; }
 
 int64 tick(int64 v_n) {

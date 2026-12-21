@@ -1,4 +1,4 @@
-string? message() { return `value:${42}`; }
+import std.console { print }; string? message() { return `value:${42}`; }
 
 void consume(string? v_value, int64 v_number) {
     print(v_value ?? "missing");

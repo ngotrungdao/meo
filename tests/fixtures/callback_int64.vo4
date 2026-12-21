@@ -1,4 +1,4 @@
-extern "C" NativePtr test_subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+import std.console { print }; extern "C" NativePtr test_subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
 extern "C" NativePtr test_reject(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
 extern "C" NativePtr test_idle(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
 extern "C" void test_unsubscribe(NativePtr v_handle);

@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     int64 v_items = 42;
     float64 v_asFloat = v_items.toFloat64();

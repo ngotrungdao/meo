@@ -11,7 +11,7 @@ from test_support import build_windows_executable, run_command
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent
-DECL = '''
+DECL = "import std.console { print }; " + '''
 extern "C" struct Combo { char4 v_ch as "ch"; c_int v_mode as "mode"; }
 extern "C" c_owned Combo combo_open(c_int v_mode);
 extern "C" void combo_close(c_inout Combo v_p);

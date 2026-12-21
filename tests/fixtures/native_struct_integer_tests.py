@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     fields = "".join(f'    {vo} v_{vo} as "{vo}_field";\n' for vo, _, _, _ in WIDTHS)
-    declarations = ('extern "C" struct Numbers {\n' + fields + '}\n'
+    declarations = "import std.console { print }; " + ('extern "C" struct Numbers {\n' + fields + '}\n'
                     'extern "C" c_int check(c_in Numbers v_value, bool v_high);\n'
                     'extern "C" c_int mutate(c_inout Numbers v_value, c_in Numbers v_alias);\n')
     members = "".join(f"    {c} {vo}_field;\n" for vo, c, _, _ in WIDTHS)

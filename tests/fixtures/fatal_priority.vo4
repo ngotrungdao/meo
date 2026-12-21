@@ -1,4 +1,4 @@
-exception Primary { string v_message; }
+import std.console { print }; exception Primary { string v_message; }
 void main() {
     try {
         try {

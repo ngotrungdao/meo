@@ -1,4 +1,4 @@
-class Item { int64 v_number; }
+import std.console { print }; class Item { int64 v_number; }
 class Store {
     static List<embed List<embed Item>> s_owned = new List<embed List<embed Item>>();
 }

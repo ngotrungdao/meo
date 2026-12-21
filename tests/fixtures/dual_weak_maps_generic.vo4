@@ -1,4 +1,4 @@
-class Number {}
+import std.console { print }; class Number {}
 class Text {}
 class Box<T : object> {}
 class Cache<K : object, V : object> { Map<weak K, weak V> e_map; }

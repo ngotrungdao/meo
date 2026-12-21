@@ -10,6 +10,7 @@ typedef struct EmitCContext {
     int async_files;
     int async_library;
     int tcp;
+    int process_children;
     int callbacks;
     Function *current_function;
     Statement *current_statement;

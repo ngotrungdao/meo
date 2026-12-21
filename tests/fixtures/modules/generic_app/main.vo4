@@ -1,4 +1,4 @@
-module generic_app;
+module generic_app; import std.console { print };
 import generic_library as lib;
 import generic_library { copy_value, Pair };
 

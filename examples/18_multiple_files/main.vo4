@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     print(tổng(4));
     print(tổng(4, 5));

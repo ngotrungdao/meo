@@ -65,7 +65,7 @@ def main():
         build_clang = args.host_clang.resolve() if args.host_clang else backend
         run(sys.executable, ROOT / "scripts" / "build.py", "--clang", build_clang, "--output", compiler)
         source, header = root / "program.vo4", root / "api.h"
-        source.write_text('extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
                           'void main() { unsafe { print(add(1, 2)); } }\n', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         provider = root / "provider.c"
@@ -166,7 +166,7 @@ def main():
                            'double native_cos(double x) { (void)x; return 74.0; }\n', encoding="utf-8")
         run(cc, "-c", builtin, "-o", root / "builtin.o")
         run("ar", "rcs", root / "builtin.a", root / "builtin.o")
-        source.write_text('extern "C" float64 __builtin_cos(float64 v_x); '
+        source.write_text('import std.console { print }; extern "C" float64 __builtin_cos(float64 v_x); '
                           'void main() { unsafe { print(__builtin_cos(0.25)); } }\n', encoding="utf-8")
         header.write_text("double __builtin_cos(double);\n", encoding="utf-8")
         run(*command, root / "builtin.a", source, clean=True)
@@ -174,7 +174,7 @@ def main():
             raise RuntimeError("ARM64 builtin wrapper did not use the supplied provider")
 
         plain = root / "plain.vo4"
-        plain.write_text("void main() { print(42); }\n", encoding="utf-8")
+        plain.write_text("import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         run(*compiler_guest, compiler, *target, plain, clean=True)
         if run(*guest, root / "plain").stdout.strip() != "42":
             raise RuntimeError("ARM64 source build returned the wrong result")
@@ -204,14 +204,14 @@ def main():
         (package / "src" / "app").mkdir(parents=True)
         (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package / "src" / "app" / "main.vo4").write_text(
-            "module app; void main() { print(42); }\n", encoding="utf-8")
+            "module app; import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         run(*compiler_guest, compiler, "build", *target, cwd=package, clean=True)
         if run(*guest, package / "build" / "app").stdout.strip() != "42":
             raise RuntimeError("ARM64 package build returned the wrong result")
         (package / "api.h").write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n",
                                        encoding="utf-8")
         (package / "src" / "app" / "main.vo4").write_text(
-            'module app; extern "C" int64 add(int64 v_a, int64 v_b); '
+            'module app; import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
             'void main() { unsafe { print(add(1, 2)); } }\n', encoding="utf-8")
         for library in (archive, shared):
             shutil.copyfile(library, package / library.name)

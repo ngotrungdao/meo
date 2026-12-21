@@ -1,4 +1,4 @@
-struct Counter {
+import std.console { print }; struct Counter {
     int64 v_count;
     int64 next() {
         this.v_count = this.v_count + 1;

@@ -1,4 +1,4 @@
-flags Bits : uint8 { A, B, C }
+import std.console { print }; flags Bits : uint8 { A, B, C }
 class Base {}
 class Item extends Base { int64 v_number; }
 int64 read({int64 v_number}) { return v_number; }

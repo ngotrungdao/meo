@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     int64 v_id = 1;
     switch ("item 1") { case `item ${v_id}`: print(true); }
 }

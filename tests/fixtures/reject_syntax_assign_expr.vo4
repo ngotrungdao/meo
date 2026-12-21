@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     int64 v_n = 0;
     print((v_n = 2));
 }

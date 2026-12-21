@@ -1,4 +1,4 @@
-alias Reader = string Function();
+import std.console { print }; alias Reader = string Function();
 alias Unary = int64 Function(int64);
 alias Transform<T : value> = T Function(T);
 struct Label { string v_text; }

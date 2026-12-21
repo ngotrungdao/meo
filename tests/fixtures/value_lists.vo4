@@ -1,4 +1,4 @@
-struct Point { int64 v_x; }
+import std.console { print }; struct Point { int64 v_x; }
 class Store { List<string> e_names; }
 
 int64 reset(Store w_store) {

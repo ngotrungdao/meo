@@ -1,4 +1,4 @@
-struct Point { int64 v_x; }
+import std.console { print }; struct Point { int64 v_x; }
 struct Label { string v_text; }
 void main() {
     Point? v_point;

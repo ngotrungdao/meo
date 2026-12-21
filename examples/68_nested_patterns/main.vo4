@@ -1,3 +1,4 @@
+import std.console { print };
 struct Address {
     string v_city;
     string v_street;

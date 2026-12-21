@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     int32 v_value = -2147483648;
     print(v_value : -1);
 }

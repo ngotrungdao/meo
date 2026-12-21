@@ -1,3 +1,4 @@
+import std.console { print };
 class ConChó {
     string _v_tên;
     int64 _v_tuổi;

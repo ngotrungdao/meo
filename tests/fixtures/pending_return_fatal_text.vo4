@@ -1,4 +1,4 @@
-string message() {
+import std.console { print }; string message() {
     try {
         return "hello" + " world";
     } finally {

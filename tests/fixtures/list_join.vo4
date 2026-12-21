@@ -1,4 +1,4 @@
-class Box { List<string> e_words; }
+import std.console { print }; class Box { List<string> e_words; }
 
 string replace_list(Box w_box) {
     w_box?.e_words = new List<string>();

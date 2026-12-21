@@ -1,4 +1,4 @@
 void main() {
     unsafe { int64 v_hidden = 42; }
-    print(v_hidden);
+    int64 v_result = v_hidden;
 }

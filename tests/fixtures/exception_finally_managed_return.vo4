@@ -1,4 +1,4 @@
-string get_message() {
+import std.console { print }; string get_message() {
     try {
         return "returned";
     } finally {

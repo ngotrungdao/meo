@@ -512,7 +512,7 @@ void validate_generic_struct_names(void) {
     for (GenericStruct *generic = generic_structs; generic; generic = generic->next) {
         Token name = generic->name;
         if (find_class(name) || parser_find_generic_class(name) || find_function(name) ||
-            find_generic(name) || equal(name.text, "print")) {
+            find_generic(name)) {
             locate(name);
             fail("generic struct '%s' conflicts with another declaration", name.text);
         }
@@ -560,7 +560,7 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     generic->name = parser_name(p, 0);
     if (!owner && !structure)
         require_visible(generic->name, exported);
-    if (!owner && !structure && (equal(generic->name.text, "main") || equal(generic->name.text, "print")))
+    if (!owner && !structure && equal(generic->name.text, "main"))
         fail("reserved generic function name '%s'", generic->name.text);
     if (!owner && !structure && find_generic(generic->name))
         fail("duplicate generic function '%s'", generic->name.text);

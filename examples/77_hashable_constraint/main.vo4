@@ -1,3 +1,4 @@
+import std.console { print };
 bool contains_key<T : hashable>(T v_key) {
     Set<T> s_keys = new Set<T>();
     s_keys.add(v_key);

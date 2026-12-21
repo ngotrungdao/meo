@@ -1,4 +1,4 @@
-class Item { Item e_child; }
+import std.console { print }; class Item { Item e_child; }
 class Box {
     Map<int64, embed Item> e_owned;
     Map<weak Item, string> e_index;

@@ -1,4 +1,4 @@
-class Dog {}
+import std.console { print }; class Dog {}
 void main() {
     Dog w_dog;
     print((w_dog is Dog) == false);

@@ -1,4 +1,4 @@
-module reject_async_library_closed;
+module reject_async_library_closed; import std.console { print };
 extern "C" c_owned uint8 acquire();
 extern "C" void release(c_inout uint8 v_p);
 extern "C" int64 adapter(c_inout uint8 v_data, int64 v_size, c_in uint8 v_token);

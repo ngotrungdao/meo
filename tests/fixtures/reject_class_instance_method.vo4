@@ -1,4 +1,4 @@
-class Counter {
+import std.console { print }; class Counter {
     int64 value() {
         return 1;
     }

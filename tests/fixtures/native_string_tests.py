@@ -147,7 +147,7 @@ def main():
         shutil.copyfile(archive, package_lib / "api.a")
         shutil.copyfile(user_native / "main.vo4", package_native / "main.vo4")
         (package_app / "main.vo4").write_text("""\
-module app; import builtin.native { NativeStringError }; import native as user;
+module app; import std.console { print }; import builtin.native { NativeStringError }; import native as user;
 extern "C" NativePtr native_get(int64 v_mode);
 extern "C" void native_release(NativePtr v_pointer);
 void main() {

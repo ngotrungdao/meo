@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Sender<int64> v_tx;
     try {
         print(1);

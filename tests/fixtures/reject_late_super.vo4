@@ -1,4 +1,4 @@
-class Base { constructor() {} }
+import std.console { print }; class Base { constructor() {} }
 class Derived extends Base {
     constructor() {
         print("before");

@@ -1,4 +1,4 @@
-alias Action = void Function();
+import std.console { print }; alias Action = void Function();
 alias Runner = void Function(Action);
 
 void safe() { print("safe"); }

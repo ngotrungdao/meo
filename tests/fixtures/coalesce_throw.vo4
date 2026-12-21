@@ -1,4 +1,4 @@
-exception Missing { string v_reason; }
+import std.console { print }; exception Missing { string v_reason; }
 struct Label { string v_text; }
 class User {
     string v_name;

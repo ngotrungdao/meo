@@ -1,4 +1,4 @@
-interface Named { string name(); }
+import std.console { print }; interface Named { string name(); }
 class Animal {}
 class Dog extends Animal implements Named {
     string name() { return "dog"; }

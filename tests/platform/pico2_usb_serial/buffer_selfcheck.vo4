@@ -1,4 +1,4 @@
-extern "C" int64 vo4_pico_mutate_buffer(nativebuffer v_data, int64 v_length);
+import std.console { print }; extern "C" int64 vo4_pico_mutate_buffer(nativebuffer v_data, int64 v_length);
 extern "C" int64 vo4_pico_before_resize(nativebuffer v_data, int64 v_length);
 extern "C" int64 vo4_pico_buffer_iterations();
 extern "C" int64 vo4_pico_buffer_checkpoint();

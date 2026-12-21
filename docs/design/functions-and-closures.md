@@ -1,5 +1,7 @@
 # Functions and control flow
 
+Code fragments that call `print` assume `import std.console { print };` at the top of the file.
+
 **Scope:** declarations, parameters, calls, closures, switches, exceptions,
 and scope cleanup.
 

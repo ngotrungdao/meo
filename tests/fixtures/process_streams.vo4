@@ -1,4 +1,4 @@
-module app;
+module app; import std.console { print };
 import builtin.process as process;
 
 exception Problem { int64 v_code; }

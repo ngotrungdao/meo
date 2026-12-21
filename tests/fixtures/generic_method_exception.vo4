@@ -1,4 +1,4 @@
-exception Failure { string v_message; }
+import std.console { print }; exception Failure { string v_message; }
 
 class Worker {
     T fail<T : value>(T v_value) {

@@ -1,4 +1,4 @@
-exception Missing {}
+import std.console { print }; exception Missing {}
 void main() {
     int64 v_input = 1;
     print(v_input ?? throw Missing());

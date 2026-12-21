@@ -13,7 +13,7 @@ from test_support import (allocation_sites, build_windows_coff_archive, build_wi
                           find_archiver, run_command)
 
 FIXTURES = Path(__file__).resolve().parent
-DECL = '''
+DECL = "import std.console { print }; " + '''
 extern "C" NativePtr open_handle(c_int v_status);
 extern "C" c_int close_handle(c_release_if_nonzero NativePtr v_handle);
 extern "C" c_owned c_int open_typed(c_int v_status);

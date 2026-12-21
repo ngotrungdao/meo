@@ -20,7 +20,7 @@ void parser_headers(Parser *p) {
         int standard = !builtin && equal(import_name.text, "std") && take(p, ".");
         if (builtin || standard)
             import_name = parser_name(p, 0);
-        if (!name.text[0])
+        if (!name.text[0] && !standard)
             fail("import requires a module declaration");
         Module *target = builtin || standard ? module_standard(import_name, builtin) :
                                                module_import(import_name);

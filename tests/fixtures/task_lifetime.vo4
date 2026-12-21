@@ -1,4 +1,4 @@
-class Owner {
+import std.console { print }; class Owner {
     Task<string> e_child;
 }
 

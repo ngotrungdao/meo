@@ -100,7 +100,7 @@ def main():
         package_app.mkdir(parents=True)
         (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package_app / "main.vo4").write_text("""\
-module app; import builtin.filesystem { writeAt, FileError };
+module app; import std.console { print }; import builtin.filesystem { writeAt, FileError };
 void main() {
     NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[0] = 88;
     try { print(writeAt("write.bin", s_buffer, 1, 0)); }

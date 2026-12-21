@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     Set<string> s_names = new Set<string>();
     print(s_names.add("Bình"));

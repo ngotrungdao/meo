@@ -1,4 +1,4 @@
-T keep<T : value>(T v_x) { return v_x; }
+import std.console { print }; T keep<T : value>(T v_x) { return v_x; }
 T number<T : integer>(T v_x) { return v_x; }
 int64? absent() { return null; }
 class Counter {

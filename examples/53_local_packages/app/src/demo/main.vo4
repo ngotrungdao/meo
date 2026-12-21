@@ -1,4 +1,5 @@
 module demo;
+import std.console { print };
 import mathlib;
 
 void main() {

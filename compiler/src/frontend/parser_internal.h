@@ -62,6 +62,7 @@ Statement *parser_block(Parser *p, int depth);
 SwitchArm *parser_switch_arms(Parser *p, int expression, int depth);
 void parser_function_parameters(Parser *p, Function *function);
 Function *parser_function(Parser *p, Class *owner, int constructor, int abstract_method);
+Function *parser_top_level_function(Parser *p);
 Function *parser_c_export_function(Parser *p);
 int parser_starts_method(Parser *p);
 void parser_class_body(Parser *p, Class *class_type);

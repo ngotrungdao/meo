@@ -13,7 +13,7 @@ from test_support import (build_windows_coff_archive, build_windows_executable,
                           find_archiver, run_command as support_run_command)
 
 FIXTURES = Path(__file__).resolve().parent
-DECL = '''
+DECL = "import std.console { print }; " + '''
 extern "C" c_owned uint8 acquire();
 extern "C" const c_owned uint8 acquire_const();
 extern "C" void release(c_inout uint8 v_p);

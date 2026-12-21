@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     {
         Text v_flat = Text(`flat:${1}`);
         Nested v_nested = Nested(Text(`inner:${2}`), `note:${3}`);

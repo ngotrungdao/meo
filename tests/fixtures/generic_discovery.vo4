@@ -1,4 +1,4 @@
-interface Mapper { T map<T : value>(T v_input); }
+import std.console { print }; interface Mapper { T map<T : value>(T v_input); }
 class Worker implements Mapper {
     T map<T : value>(T v_input) { return relay(v_input); }
 }

@@ -1,4 +1,4 @@
-extern "C" int64 vo_probe_callback_receive();
+import std.console { print }; extern "C" int64 vo_probe_callback_receive();
 extern "C" void vo_probe_callback_send();
 extern "C" void vo_probe_callback_park(int64 v_mode);
 extern "C" void vo_probe_callback_failed(int64 v_mode);

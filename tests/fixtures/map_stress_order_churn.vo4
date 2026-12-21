@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Map<int64, int64> s_entries = new Map<int64, int64>();
     int64 v_item = 0;
     while (v_item < 12) {

@@ -13,7 +13,7 @@ import tempfile
 from test_support import build_windows_coff_archive
 
 
-DECL = """\
+DECL = "import std.console { print }; " + """\
 extern "C" struct CLeaf {
     c_int v_number as "number"; bool v_enabled as "enabled";
     char4 v_scalar as "scalar"; NativePtr v_pointer as "pointer";

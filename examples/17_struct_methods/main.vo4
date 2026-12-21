@@ -1,3 +1,4 @@
+import std.console { print };
 struct Điểm {
     int64 _v_x;
 

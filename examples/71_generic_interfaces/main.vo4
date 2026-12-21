@@ -1,3 +1,4 @@
+import std.console { print };
 interface Formatter<T : value> {
     string format(T v_value);
 }

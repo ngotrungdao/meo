@@ -1,4 +1,4 @@
-int64 check(int64? v_n, bool v_flag) {
+import std.console { print }; int64 check(int64? v_n, bool v_flag) {
     if (v_n == null) { return 0; }
     while (true) { try { break; } finally { v_n = null; } } return v_n;
 }

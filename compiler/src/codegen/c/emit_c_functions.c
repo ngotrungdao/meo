@@ -1,3 +1,4 @@
+#include "emit_c_runtime.h"
 #include "emit_c_functions.h"
 #include "emit_c_literals.h"
 #include <string.h>
@@ -205,11 +206,9 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     if (emit_c_is_entry(function)) {
         fputs("#ifndef VO4_TASKS\n    if (!vo_configure_traces(vo_active_runtime)) return EXIT_FAILURE;\n#endif\n",
               ctx->output);
-        for (Function *candidate = functions; candidate; candidate = candidate->next)
-            if (candidate->builtin_process) {
-                fputs("#ifdef __linux__\n    vo_process_init(vo_argc, vo_argv);\n#endif\n", ctx->output);
-                break;
-            }
+        if (emit_c_uses_process()) {
+            fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\n    vo_process_init(vo_argc, vo_argv);\n#endif\n", ctx->output);
+        }
         fputs("    if (atexit(vo_cleanup_statics) != 0) {\n"
               "        fputs(\"VO4 could not register static cleanup\\n\", stderr);\n"
               "        vo_cleanup_and_exit();\n"
@@ -412,7 +411,7 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
         if (!*next_class) {
             Function *function = *next_function;
             locate(function->name);
-            if (!function->external && !function->builtin_file && !function->builtin_console && !function->builtin_process &&
+            if (!function->external && !function->builtin_file && !function->basic_primitive &&
                 !function->abstract_method)
                 lower_function(ctx, function);
             next_function = &function->next;

@@ -1,4 +1,4 @@
-T pass<T : value>(T v_input) { return v_input; }
+import std.console { print }; T pass<T : value>(T v_input) { return v_input; }
 int64 pause() { yield(); return 1; }
 class Reader {
     int64 v_number;

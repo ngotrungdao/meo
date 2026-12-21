@@ -13,7 +13,7 @@ from test_support import build_windows_coff_archive
 from native_struct_c_integer_tests import ALIASES
 
 
-DECL = '''
+DECL = "import std.console { print }; " + '''
 extern "C" struct Mixed {
     int32 v_integer as "integer"; float64 v_real as "real";
     char4 v_letter as "letter"; char4 v_second as "second"; c_long v_long as "native_long";

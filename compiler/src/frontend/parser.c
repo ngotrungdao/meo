@@ -137,7 +137,7 @@ void parse_program(Parser *p) {
             parser_generic(p, exported, NULL, NULL, 0, 0);
             continue;
         }
-        *tail = parser_function(p, NULL, 0, 0);
+        *tail = parser_top_level_function(p);
         (*tail)->exported = exported;
         require_visible((*tail)->name, exported);
         tail = &(*tail)->next;

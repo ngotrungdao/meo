@@ -1,4 +1,4 @@
-interface Reader { int64 read(); }
+import std.console { print }; interface Reader { int64 read(); }
 interface Named { string name(); }
 class Item implements Reader { int64 read() { return 1; } }
 bool accept<T : Reader & Named>(T w_item) { return w_item == null; }

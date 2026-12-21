@@ -1,4 +1,4 @@
-alias Transform<T : value> = T Function(T);
+import std.console { print }; alias Transform<T : value> = T Function(T);
 alias Combine<T : value, U : value> = U Function(T, U);
 alias Reader<T : object> = int64 Function(weak T);
 alias Consumer<T : value> = void Function(T);

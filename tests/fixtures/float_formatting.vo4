@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     float32 v_single = "1e-45".parseFloat32();
     print(v_single.toString());
     print(`${v_single}`);

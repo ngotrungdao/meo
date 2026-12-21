@@ -1,0 +1,26 @@
+module console;
+
+public exception ConsoleError {
+    string v_operation;
+    int64 v_code;
+    int64 v_offset;
+}
+
+string? _readLine();
+void _write(string v_text, bool v_error);
+
+public string? readLine() {
+    return _readLine();
+}
+
+public void write(string v_text) {
+    _write(v_text, false);
+}
+
+public void writeError(string v_text) {
+    _write(v_text, true);
+}
+
+public void print<T : value>(T? v_value) {
+    _write(`${v_value}\n`, false);
+}

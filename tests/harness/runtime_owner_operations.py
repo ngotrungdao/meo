@@ -60,7 +60,7 @@ void unsubscribe(void *);
                             else f"unknown {name} method")
             for i, (operation, error) in enumerate([
                 ("", None),
-                ("print(s_item[0]);", index_error),
+                ("int64 v_indexed = s_item[0];", index_error),
                 ("s_item[0] = 1;", index_error),
                 ("s_item.add(1);", method_error),
                 ("for (int64 v_item in s_item) {}", f"{name} iteration is not supported"),

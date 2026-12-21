@@ -1,4 +1,4 @@
-class Note { int64 v_marker; }
+import std.console { print }; class Note { int64 v_marker; }
 class Observer { Note w_note; }
 
 void check_branch(bool v_then) {

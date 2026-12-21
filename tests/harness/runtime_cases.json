@@ -1,4 +1,12 @@
 [
+    {"Name": "local_print", "Output": "42", "Status": 0, "RuntimeValidation": true},
+    {
+        "Name": "console_print",
+        "Output": "1\n2:3\n3\n0.100000001\n0.10000000000000001\n18446744073709551615\n\u00e9\ntrue\nnull\n42\nnull\n\ndone",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
     {
         "Name": "concurrency_contracts",
         "Workers": 1,

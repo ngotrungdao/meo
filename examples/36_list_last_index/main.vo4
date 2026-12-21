@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     List<string> s_names = new List<string>();
     s_names.add("Bình");

@@ -1,4 +1,4 @@
-class Note { int64 v_id; }
+import std.console { print }; class Note { int64 v_id; }
 class Box { List<string> e_words; }
 
 string replace_words(Box w_box) {

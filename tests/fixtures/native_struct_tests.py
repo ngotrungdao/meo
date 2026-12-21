@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 
-DECLARATIONS = """\
+DECLARATIONS = "import std.console { print }; " + """\
 extern "C" struct CPoint {
     c_int v_x as "x";
     int64 v_y as "y";
@@ -198,11 +198,9 @@ void main() {
                 f"[package]\nname = '{name}'\nkind = '{kind}'\n"
                 f"[native]\nheaders = ['api.h']\nlibraries = ['{native_library.name}']\n", encoding="utf-8")
             if kind == "application":
-                program = "module app;\n" + source.read_text(encoding="utf-8")
-                if sys.platform != "darwin":
-                    program = ("module app; import builtin.process as process;\n" +
-                               source.read_text(encoding="utf-8").replace(
-                                   "void main() {", "void main() { print(process.argumentCount());", 1))
+                program = ("module app; import builtin.process as process;\n" +
+                           source.read_text(encoding="utf-8").replace(
+                               "void main() {", "void main() { print(process.argumentCount());", 1))
             else:
                 program = ("module lib; " + DECLARATIONS +
                            'export "C" int64 value() { CPoint v_point = CPoint(40, 0); '
@@ -211,7 +209,7 @@ void main() {
             run(compiler, "build", cwd=package)
             if kind == "application":
                 app = package / "build" / ("app.exe" if os.name == "nt" else "app")
-                package_expected = expected if sys.platform == "darwin" else "0\n" + expected
+                package_expected = "0\n" + expected
                 if run(app).strip() != package_expected:
                     raise RuntimeError("native struct application package produced the wrong result")
             else:

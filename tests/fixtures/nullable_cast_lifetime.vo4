@@ -1,4 +1,4 @@
-class Base {}
+import std.console { print }; class Base {}
 class Item extends Base {
     string v_name;
     string name() { return this?.v_name ?? "missing"; }

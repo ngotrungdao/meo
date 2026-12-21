@@ -1,4 +1,4 @@
-module runtime_type_names;
+module runtime_type_names; import std.console { print };
 import builtin.native as codec;
 
 class ChildProcess { int64 value() { return 1; } }

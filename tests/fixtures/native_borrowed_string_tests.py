@@ -35,7 +35,7 @@ void mutate(void) { memcpy(storage, "changed", 8); }
 const void *identity_const(const void *p) { return p; }
 void mutate_ptr(void *p) { (void)p; }
 """
-DECLARATIONS = ('extern "C" cstring get_text(int64 v_mode); extern "C" void mutate(); '
+DECLARATIONS = ("import std.console { print }; " 'extern "C" cstring get_text(int64 v_mode); extern "C" void mutate(); '
                 'extern "C" NativeConstPtr identity_const(NativeConstPtr v_p); '
                 'extern "C" void mutate_ptr(NativePtr v_p); ')
 PROGRAM = r"""

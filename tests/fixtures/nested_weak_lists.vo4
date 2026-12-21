@@ -1,4 +1,4 @@
-class Registry {
+import std.console { print }; class Registry {
     static List<weak Map<string, embed Set<int32>>> s_views =
         new List<weak Map<string, embed Set<int32>>>();
     List<weak List<string>> e_rows;

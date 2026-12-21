@@ -1,4 +1,4 @@
-class Note { string v_name; }
+import std.console { print }; class Note { string v_name; }
 struct Cell<T : value> {
     T v_item;
     constructor(T v_item) { this.v_item = v_item; }

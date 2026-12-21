@@ -1,4 +1,4 @@
-interface Label { string label(); }
+import std.console { print }; interface Label { string label(); }
 interface Score<T : value> { T score(); }
 class Base { int64 v_id; int64 id() { return 9; } }
 class Item<T : value> extends Base implements Label, Score<T> {

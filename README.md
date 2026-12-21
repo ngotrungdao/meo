@@ -569,6 +569,7 @@ ASCII files work with the UTF-8 text functions:
 
 ```vo4
 module app;
+import std.console { print };
 import builtin.filesystem as fs;
 
 void main() {

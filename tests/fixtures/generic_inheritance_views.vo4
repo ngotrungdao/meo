@@ -1,4 +1,4 @@
-interface Tag<K : value, V : value> {
+import std.console { print }; interface Tag<K : value, V : value> {
     U echo<U : integer>(U v_x);
 }
 class Root<K : value> implements Tag<K, string> {

@@ -1,4 +1,4 @@
-class Box { Node e_node; }
+import std.console { print }; class Box { Node e_node; }
 
 void clear(Box w_box) {
     w_box?.e_node = null;

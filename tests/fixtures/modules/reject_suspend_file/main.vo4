@@ -1,4 +1,4 @@
-module reject_suspend_file;
+module reject_suspend_file; import std.console { print };
 import builtin.filesystem { readTextAsync };
 
 void read() { print(readTextAsync("data")); }

@@ -1,4 +1,4 @@
-exception Failure {}
+import std.console { print }; exception Failure {}
 
 void main() {
     int64 v_count = 1;

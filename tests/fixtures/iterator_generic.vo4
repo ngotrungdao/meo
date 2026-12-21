@@ -1,4 +1,4 @@
-void show<T : value, S : iterable<T>>(S w_source) {
+import std.console { print }; void show<T : value, S : iterable<T>>(S w_source) {
     for (T v_item in w_source) { print(v_item); }
 }
 void main() {

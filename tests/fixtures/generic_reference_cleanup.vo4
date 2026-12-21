@@ -1,4 +1,4 @@
-alias Transform<T : value> = T Function(T);
+import std.console { print }; alias Transform<T : value> = T Function(T);
 T copy<T : value>(T v_input) { return v_input; }
 class Worker { T echo<T : value>(T v_input) { return v_input; } }
 int64 check<T : value>(Transform<T> v_fn) { return 1; }

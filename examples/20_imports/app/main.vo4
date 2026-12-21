@@ -1,4 +1,5 @@
 module app;
+import std.console { print };
 import geometry as geo;
 import geometry { Point, Rectangle, rectangle_area };
 

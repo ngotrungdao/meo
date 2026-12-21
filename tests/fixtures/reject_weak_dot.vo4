@@ -1,4 +1,4 @@
-class Nút { int64 v_giá_trị; }
+import std.console { print }; class Nút { int64 v_giá_trị; }
 
 void main() {
     Nút w_nút;

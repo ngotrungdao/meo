@@ -84,8 +84,7 @@ void validate_structs(void) {
         if (structure->external_use.text)
             require_visible(structure->external_use, structure->exported);
         if (find_class(structure->name) || generic_class_export(structure->name) >= 0 ||
-            find_function(structure->name) ||
-            equal(structure->name.text, "print"))
+            find_function(structure->name))
             fail("struct '%s' conflicts with another declaration", structure->name.text);
         if (structure->callable_type) {
             Type result = base_value_type(structure->callable_result);

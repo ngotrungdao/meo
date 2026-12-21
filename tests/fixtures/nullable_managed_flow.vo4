@@ -1,4 +1,4 @@
-exception Stop { string v_reason; }
+import std.console { print }; exception Stop { string v_reason; }
 class Note {}
 struct Entry<T : value> { T v_data; Note w_note; }
 struct Record { Entry<string> v_left; Entry<string> v_right; }

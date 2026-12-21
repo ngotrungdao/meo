@@ -1,4 +1,4 @@
-interface Reader { int64 read(); }
+import std.console { print }; interface Reader { int64 read(); }
 class Item implements Reader { int64 read() { return 4; } }
 int64 read<T : Reader>(T w_item) { return w_item?.read() ?? -1; }
 void main() {

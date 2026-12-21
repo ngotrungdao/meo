@@ -1,3 +1,4 @@
+import std.console { print };
 extern "C" c_size_t text_copy(cstring v_text, nativebuffer v_data, c_size_t v_capacity);
 extern "C" c_size_t bytes_sum(const nativebuffer v_data, c_size_t v_length);
 

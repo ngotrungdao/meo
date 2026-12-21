@@ -1,4 +1,4 @@
-class Box {}
+import std.console { print }; class Box {}
 void main() {
     Box s_box = new Box();
     Box w_box = s_box;

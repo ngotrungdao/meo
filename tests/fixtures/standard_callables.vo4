@@ -1,0 +1,51 @@
+module app;
+import std.console as io;
+import builtin.console { readLine, writeError, ConsoleError };
+import builtin.process as cli;
+import std.process { argumentCount, argumentAt, setExitCode, ProcessError };
+
+alias Read = string? Function();
+alias Sink<T : value> = void Function(T);
+alias Count = int64 Function();
+alias Lookup = string? Function(int64);
+
+struct Input {
+    Read v_line;
+    Lookup v_at;
+}
+
+Sink<string> output() {
+    return io.write;
+}
+
+void copyLine(Read v_read, Sink<string> v_send) {
+    v_send(v_read() ?? "EOF");
+}
+
+void main() {
+    Input v_input = Input(readLine, argumentAt);
+    Read v_read = v_input.v_line;
+    Lookup v_lookup = v_input.v_at;
+    Count v_count = argumentCount;
+    Sink<int64> v_status = setExitCode;
+    Sink<string> v_out = output();
+    Sink<string> v_copy = v_out;
+    v_out = writeError;
+    try {
+        copyLine(v_read, v_copy);
+    } catch (ConsoleError v_error) {
+        v_copy(v_error.v_operation);
+    }
+    v_copy("|");
+    copyLine(io.readLine, v_copy);
+    v_out(v_lookup(0) ?? "absent");
+    v_status(7);
+    try {
+        v_status(4294967296);
+    } catch (ProcessError v_statusError) {
+        v_out(v_statusError.v_operation);
+    } finally {
+        Sink<int64> v_final = cli.setExitCode;
+        v_final(v_count() ?? 99);
+    }
+}

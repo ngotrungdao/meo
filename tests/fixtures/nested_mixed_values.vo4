@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     Map<int32, embed List<weak Set<string>>> s_groups =
         new Map<int32, embed List<weak Set<string>>>();
     s_groups.insert(1, new List<weak Set<string>>());

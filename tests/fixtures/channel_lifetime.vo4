@@ -1,4 +1,4 @@
-// Observe failed setup before testing a suspended child.
+import std.console { print }; // Observe failed setup before testing a suspended child.
 class Setup { static bool v_failed = false; }
 
 void main() {

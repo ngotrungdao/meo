@@ -1,4 +1,4 @@
-class Key {
+import std.console { print }; class Key {
     int64 v_id;
     constructor(int64 v_id) { this.v_id = v_id; }
 }

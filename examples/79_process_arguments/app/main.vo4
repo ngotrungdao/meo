@@ -1,4 +1,5 @@
 module app;
+import std.console { print };
 import builtin.process as process;
 
 void main() {

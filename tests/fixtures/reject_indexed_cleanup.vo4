@@ -1,2 +1,2 @@
-class Obj indexed { int64 get(int64 v_key) { return v_key; } void set(int64 v_key, int64 v_value) { yield(); } }
+import std.console { print }; class Obj indexed { int64 get(int64 v_key) { return v_key; } void set(int64 v_key, int64 v_value) { yield(); } }
 void main() { Obj s_obj = new Obj(); try { print(0); } finally { s_obj[1] = 2; } }

@@ -1,4 +1,4 @@
-struct Hidden { int64 _v_secret; }
+import std.console { print }; struct Hidden { int64 _v_secret; }
 void main() {
     Hidden v_value;
     switch (v_value) {

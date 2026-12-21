@@ -1,4 +1,4 @@
-class House { Dog e_dog; }
+import std.console { print }; class House { Dog e_dog; }
 class Village { House e_house; }
 
 class Dog {

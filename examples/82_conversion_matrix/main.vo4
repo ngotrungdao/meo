@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     int64 v_integer = "42".parseInt64();
     float32 v_single = v_integer.toFloat32();

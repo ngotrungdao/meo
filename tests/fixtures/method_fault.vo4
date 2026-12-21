@@ -1,4 +1,4 @@
-class Node {
+import std.console { print }; class Node {
     string v_label;
 
     int64 divide(string v_label, int64 v_denominator) {

@@ -1,4 +1,4 @@
-interface Numeric {
+import std.console { print }; interface Numeric {
     T identity<T : integer>(T v_value);
 }
 

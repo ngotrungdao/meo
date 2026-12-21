@@ -1,4 +1,4 @@
-extern "C" c_owned uint8 make_step();
+import std.console { print }; extern "C" c_owned uint8 make_step();
 extern "C" void drop_step(c_inout uint8 v_step);
 extern "C" int64 add_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_step);
 

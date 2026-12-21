@@ -10,7 +10,7 @@ import tempfile
 from test_support import build_windows_executable
 
 
-DECL = '''\
+DECL = "import std.console { print }; " + '''\
 extern "C" struct Words { cstring v_text as "text"; }
 extern "C" cstring text_pointer();
 extern "C" c_int accepts_text(cstring v_text);

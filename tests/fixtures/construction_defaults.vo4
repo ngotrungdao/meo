@@ -1,4 +1,4 @@
-enum Status : uint8 { Ready = 5, Done }
+import std.console { print }; enum Status : uint8 { Ready = 5, Done }
 class Base { Status v_status; }
 class Item extends Base {}
 class Box { Item e_item; }

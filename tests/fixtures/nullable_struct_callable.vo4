@@ -1,4 +1,4 @@
-struct Label { string v_text; }
+import std.console { print }; struct Label { string v_text; }
 alias Transform = Label? Function(Label?);
 Label? echo(Label? v_value) { return v_value; }
 void main() {

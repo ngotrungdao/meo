@@ -1,4 +1,4 @@
-exception Failure {}
+import std.console { print }; exception Failure {}
 int64 fetch() { throw Failure(); }
 int64 check(int64? v_n, bool v_flag) {
     if (v_n == null) { return 0; }

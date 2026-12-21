@@ -1,3 +1,4 @@
+import std.console { print };
 extern "C" NativePtr handle_open(c_int v_value);
 extern "C" void handle_close(NativePtr v_handle);
 extern "C" c_int handle_value(nativeresource v_handle);

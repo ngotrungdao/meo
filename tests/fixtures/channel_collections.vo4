@@ -1,4 +1,4 @@
-struct Batch {
+import std.console { print }; struct Batch {
     string v_name;
     Map<string, embed List<embed Set<string>>> e_groups;
 }

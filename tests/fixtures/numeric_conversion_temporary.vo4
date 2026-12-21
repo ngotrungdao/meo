@@ -1,4 +1,4 @@
-int64 number() {
+import std.console { print }; int64 number() {
     print("number");
     string v_text = `value:${42}`;
     if (v_text == "value:42") { return 42; }

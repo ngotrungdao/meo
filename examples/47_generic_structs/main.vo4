@@ -1,3 +1,4 @@
+import std.console { print };
 struct Pair<T : unmanaged> {
     T v_left;
     T v_right;

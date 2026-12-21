@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 
+from posix_process_arguments import check_process_arguments
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,7 +32,7 @@ def main():
         app.mkdir(parents=True)
         helper.mkdir()
         source, generated, executable = app / "main.vo4", app / "main.c", app / "main"
-        source.write_text("module app; import helper; void main() { print(helper.value()); }", encoding="utf-8")
+        source.write_text("module app; import std.console { print }; import helper; void main() { print(helper.value()); }", encoding="utf-8")
         (helper / "main.vo4").write_text("module helper; public int64 value() { return 42; }", encoding="utf-8")
 
         def run(*command, status=0, contains=None, environment=env):
@@ -98,6 +100,7 @@ def main():
         run(compiler, "--native-lib", "missing", source, status=1, contains="require at least one --c-header")
         if list(app.glob("*.vo4-*")):
             raise RuntimeError("temporary compiler output was not removed")
+        check_process_arguments(compiler, cc, env)
         runtime_c = root / "program.c"
         run(compiler, "--emit-c", ROOT / "tests" / "fixtures" / "struct_class_field.vo4", runtime_c)
         probe = root / "runtime-probe"

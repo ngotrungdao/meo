@@ -22,7 +22,7 @@ def main():
         temporary.mkdir()
         source = work / "program.vo4"
         executable = work / "program.exe"
-        source.write_text("void main() { print(42); }\n", encoding="utf-8")
+        source.write_text("import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         hostile = root / "hostile"
         hostile.mkdir()
         (hostile / "stdint.h").write_text("#error hostile compiler include path\n", encoding="utf-8")
@@ -50,7 +50,7 @@ def main():
         (package / "vo4.toml").write_text(
             "[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package_source / "main.vo4").write_text(
-            "module app; void main() { print(42); }\n", encoding="utf-8")
+            "module app; import std.console { print }; void main() { print(42); }\n", encoding="utf-8")
         package_executable = package / "build" / "app.exe"
         status, text = run_command([compiler, "build"], package, env)
         if status:

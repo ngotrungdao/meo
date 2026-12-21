@@ -1,4 +1,4 @@
-class Base { protected int64 v_secret; }
+import std.console { print }; class Base { protected int64 v_secret; }
 class Derived extends Base {}
 void main() {
     Derived s_object = new Derived();

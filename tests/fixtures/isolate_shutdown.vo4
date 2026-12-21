@@ -1,4 +1,4 @@
-extern "C" void vo_probe_block();
+import std.console { print }; extern "C" void vo_probe_block();
 extern "C" void vo_probe_started();
 
 void main() {

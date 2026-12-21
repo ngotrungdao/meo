@@ -1,4 +1,4 @@
-struct Record { int64 v_number; }
+import std.console { print }; struct Record { int64 v_number; }
 class Dog {}
 void main() {
     Dog s_dog = new Dog();

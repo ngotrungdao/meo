@@ -112,7 +112,7 @@ void parser_function_body(Parser *p, Function *function, int abstract_method) {
         function->body = parser_block(p, 0);
 }
 
-static Function *parse_function(Parser *p, Class *owner, int constructor, int abstract_method, int c_export) {
+static Function *function_header(Parser *p, Class *owner, int constructor, int c_export) {
     Function *function = allocate(sizeof(*function));
     function->c_export = c_export;
     if (constructor) {
@@ -136,16 +136,31 @@ static Function *parse_function(Parser *p, Class *owner, int constructor, int ab
         function->name = parser_name(p, 0);
     }
     function->owner = owner;
-    parser_function_body(p, function, abstract_method);
     return function;
 }
 
 Function *parser_function(Parser *p, Class *owner, int constructor, int abstract_method) {
-    return parse_function(p, owner, constructor, abstract_method, 0);
+    Function *function = function_header(p, owner, constructor, 0);
+    parser_function_body(p, function, abstract_method);
+    return function;
+}
+
+Function *parser_top_level_function(Parser *p) {
+    Function *function = function_header(p, NULL, 0, 0);
+    function->basic_primitive = basic_primitive_named(function->name);
+    if (function->basic_primitive) {
+        parser_function_parameters(p, function);
+        require(p, ";");
+    } else {
+        parser_function_body(p, function, 0);
+    }
+    return function;
 }
 
 Function *parser_c_export_function(Parser *p) {
-    return parse_function(p, NULL, 0, 0, 1);
+    Function *function = function_header(p, NULL, 0, 1);
+    parser_function_body(p, function, 0);
+    return function;
 }
 
 int parser_starts_method(Parser *p) {

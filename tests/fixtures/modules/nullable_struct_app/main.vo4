@@ -1,4 +1,4 @@
-module nullable_struct_app;
+module nullable_struct_app; import std.console { print };
 import nullable_struct_lib as lib;
 
 class Shared {

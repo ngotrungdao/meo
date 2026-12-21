@@ -22,15 +22,15 @@ CASES = (
     ("flags F { all } void main() {}", "conflicts with a built-in member"),
     ("flags F { A } flags G { A } void main() { F v_x = F.A | G.A; }", "expected F, got G"),
     ("flags F { A } void main() { F v_x = F.A | 1; }", "expected F, got int64"),
-    ("void main() { print(1 | 2); }", "requires flags operands"),
-    ("void main() { print(~1); }", "requires flags operands"),
+    ("import std.console { print }; void main() { print(1 | 2); }", "requires flags operands"),
+    ("import std.console { print }; void main() { print(~1); }", "requires flags operands"),
     ("flags F { A } void main() { F v_x = F.A + F.A; }", "arithmetic requires numeric operands"),
     ("flags F { A } void main() { F v_x = 1; }", "expected F, got int64"),
-    ("flags F { A } void main() { print(F.A.has()); }", "expects one positional flags argument"),
-    ("flags F { A } flags G { A } void main() { print(F.A.has(G.A)); }", "expected F, got G"),
-    ("flags F { A } void main() { F? v_x; print(~v_x); }", "expected non-null F"),
-    ("flags F { A } void main() { print(F.A.name()); }", "flags values do not support name()"),
-    ("flags F { A, B } void main() { F v_x = F.A; switch (v_x) { case F.A: print(1); case F.B: print(2); } }",
+    ("import std.console { print }; flags F { A } void main() { print(F.A.has()); }", "expects one positional flags argument"),
+    ("import std.console { print }; flags F { A } flags G { A } void main() { print(F.A.has(G.A)); }", "expected F, got G"),
+    ("import std.console { print }; flags F { A } void main() { F? v_x; print(~v_x); }", "expected non-null F"),
+    ("import std.console { print }; flags F { A } void main() { print(F.A.name()); }", "flags values do not support name()"),
+    ("import std.console { print }; flags F { A, B } void main() { F v_x = F.A; switch (v_x) { case F.A: print(1); case F.B: print(2); } }",
      "flags switch requires a default arm"),
 )
 
@@ -51,7 +51,7 @@ def main():
                 raise RuntimeError(f"Expected flags rejection '{error}': {text}")
 
         source.write_text(
-            "flags F : uint64 { High = 9223372036854775808 } void main() { print(F.High.toInt64()); }",
+            "import std.console { print }; flags F : uint64 { High = 9223372036854775808 } void main() { print(F.High.toInt64()); }",
             encoding="utf-8"
         )
         status, text = run_command([compiler, source], root)
@@ -70,7 +70,7 @@ def main():
             "module permissions; public flags Access { Read, Write }", encoding="utf-8"
         )
         (app / "main.vo4").write_text(
-            "module app; import permissions { Access }; void main() { Access v_x = Access.Read | Access.Write; print(v_x == Access.all); }",
+            "module app; import std.console { print }; import permissions { Access }; void main() { Access v_x = Access.Read | Access.Write; print(v_x == Access.all); }",
             encoding="utf-8"
         )
         status, text = run_command([compiler, app / "main.vo4"], root)

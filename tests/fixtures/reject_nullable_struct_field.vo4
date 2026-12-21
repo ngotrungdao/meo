@@ -1,4 +1,4 @@
-struct Counter { int64 v_number; }
+import std.console { print }; struct Counter { int64 v_number; }
 void main() {
     Counter? v_counter;
     print(v_counter.v_number);

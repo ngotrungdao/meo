@@ -1,4 +1,4 @@
-module private_app;
+module private_app; import std.console { print };
 import geometry;
 
 void main() { print(geometry._multiply(6, 7)); }

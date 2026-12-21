@@ -1,4 +1,4 @@
-string message(int64 v_number) {
+import std.console { print }; string message(int64 v_number) {
     return `value:${v_number}`;
 }
 

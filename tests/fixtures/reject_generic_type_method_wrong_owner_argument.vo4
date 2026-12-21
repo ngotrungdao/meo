@@ -1,4 +1,4 @@
-class Note {}
+import std.console { print }; class Note {}
 class Other {}
 class Box<T : object> {
     U method<U : value>(T w_item, U v_value) { return v_value; }

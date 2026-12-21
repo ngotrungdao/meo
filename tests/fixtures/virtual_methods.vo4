@@ -1,4 +1,4 @@
-class Leaf extends Dog {}
+import std.console { print }; class Leaf extends Dog {}
 class Holder { Leaf e_leaf; }
 
 class Animal {

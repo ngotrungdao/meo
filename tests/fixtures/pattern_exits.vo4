@@ -1,4 +1,4 @@
-struct Pair { string v_name; int64 v_number; }
+import std.console { print }; struct Pair { string v_name; int64 v_number; }
 T copy<T : value>(T v_value) { return v_value; }
 int64 choose(bool v_flag, int64? v_n) {
     switch (v_flag) {

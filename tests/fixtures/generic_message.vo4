@@ -1,4 +1,4 @@
-struct Pair<T : numeric> { T v_x; }
+import std.console { print }; struct Pair<T : numeric> { T v_x; }
 struct Counter<T : integer> { T v_n; }
 interface Read<T : numeric> { T read(); }
 interface Slot<T : unmanaged> { T get(); }

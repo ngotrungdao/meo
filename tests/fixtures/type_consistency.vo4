@@ -1,4 +1,4 @@
-alias Reader<T : value> = T Function();
+import std.console { print }; alias Reader<T : value> = T Function();
 interface Source<T : value> { T read(); }
 class ByteSource implements Source<uint8> {
     uint8 read() { return 42; }

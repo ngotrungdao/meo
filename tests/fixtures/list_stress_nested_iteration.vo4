@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     List<string> s_labels = new List<string>();
     s_labels.add("original:" + "one");
     s_labels.add("original:" + "two");

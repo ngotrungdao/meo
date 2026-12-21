@@ -1,3 +1,4 @@
+import std.console { print };
 void main() {
     Map<string, int64> s_scores = new Map<string, int64>();
     s_scores.insert("Bình", 7);

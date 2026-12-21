@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     float32 v_min32 = 1.401298464324817e-45;
     float64 v_min64 = 4.9406564584124654e-324;
     float32 v_normal32 = 1.1754943508222875e-38;

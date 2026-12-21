@@ -1,4 +1,4 @@
-exception Missing {}
+import std.console { print }; exception Missing {}
 exception Ready { string v_text; }
 class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }

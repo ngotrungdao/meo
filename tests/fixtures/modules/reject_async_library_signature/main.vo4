@@ -1,4 +1,4 @@
-module reject_async_library_signature;
+module reject_async_library_signature; import std.console { print };
 extern "C" int64 adapter(c_in uint8 v_data, int64 v_size);
 void work() {
     NativeBuffer s_data = new NativeBuffer(1);

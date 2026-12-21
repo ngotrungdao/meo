@@ -12,7 +12,7 @@ from test_support import build_windows_coff_archive, build_windows_executable, r
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent
-DECL = '''
+DECL = "import std.console { print }; " + '''
 extern "C" struct Leaf { char4 v_ch as "ch"; }
 extern "C" struct Item { char4 v_ch as "ch"; c_int v_mode as "mode"; Leaf v_leaf as "leaf"; }
 extern "C" struct Other { char4 v_ch as "ch"; }

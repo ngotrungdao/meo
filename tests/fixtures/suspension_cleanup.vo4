@@ -1,4 +1,4 @@
-alias Action = void Function();
+import std.console { print }; alias Action = void Function();
 exception Failure {}
 void launch() {
     Task<void> s_child = async { yield(); print("unexpected"); };

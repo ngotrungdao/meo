@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     string v_name = "worker" + " input";
     Isolate<string> s_work = isolate {
         v_name = v_name + " copied";

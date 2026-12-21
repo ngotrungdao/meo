@@ -1,4 +1,4 @@
-struct Record {
+import std.console { print }; struct Record {
     string v_key;
     string v_value;
 }

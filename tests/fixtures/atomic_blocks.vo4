@@ -1,4 +1,4 @@
-exception Failure { int64 v_code; }
+import std.console { print }; exception Failure { int64 v_code; }
 class Owner { Task<void> e_child; }
 
 void work() {

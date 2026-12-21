@@ -528,8 +528,7 @@ typedef struct Function {
     int atomic_safe;
     int c_export;
     int builtin_file;
-    int builtin_console;
-    int builtin_process;
+    int basic_primitive;
     int generic_template;
     Type external_result;
     /* 1: borrowed mutable scalar pointer result; 2: borrowed const pointer. */
@@ -581,8 +580,9 @@ static inline int file_operation_suspends(int op) {
     return op == BUILTIN_FILE_READ_TEXT_ASYNC || op == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
 }
 
-enum { BUILTIN_CONSOLE_NONE, BUILTIN_CONSOLE_READ_LINE, BUILTIN_CONSOLE_WRITE, BUILTIN_CONSOLE_WRITE_ERROR };
-enum { BUILTIN_PROCESS_NONE, BUILTIN_PROCESS_ARGUMENT_COUNT, BUILTIN_PROCESS_ARGUMENT_AT, BUILTIN_PROCESS_SET_EXIT_CODE };
+enum { BASIC_NONE, BUILTIN_CONSOLE_READ_LINE, BUILTIN_CONSOLE_WRITE,
+       BUILTIN_PROCESS_ARGUMENT_COUNT, BUILTIN_PROCESS_ARGUMENT_AT, BUILTIN_PROCESS_SET_EXIT_CODE };
+int is_console_primitive(int op);
 typedef struct GenericSignature {
     Function function;
     unsigned type_count, result_parameter;
@@ -623,6 +623,7 @@ Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
 Module *module_standard(Token name, int legacy);
+int basic_primitive_named(Token name);
 int is_builtin_net_module(Module *module);
 RuntimeType runtime_type_named(const char *name, Module *module);
 ReferenceTraits runtime_traits(RuntimeType type);

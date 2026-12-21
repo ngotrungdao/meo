@@ -1,4 +1,4 @@
-flags Bits : uint8 { A, B }
+import std.console { print }; flags Bits : uint8 { A, B }
 void main() {
     print(Bits.A | Bits.B == Bits.B);
 }

@@ -1,4 +1,4 @@
-class Note {}
+import std.console { print }; class Note {}
 struct Pair<T : value> { T v_data; Note w_note; }
 class Holder<T : value, U : object> { T v_data; U w_item; }
 void main() {

@@ -1,4 +1,4 @@
-struct Key { string v_text; }
+import std.console { print }; struct Key { string v_text; }
 bool seen<T : hashable>(T v_key) {
     Set<T> s_items = new Set<T>();
     return s_items.add(v_key);

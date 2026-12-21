@@ -1,4 +1,4 @@
-interface Read<T : value> { T read(); }
+import std.console { print }; interface Read<T : value> { T read(); }
 class Item implements Read<int64> { int64 read() { return 42; } }
 class Child extends Item {}
 class Root { static Child s_item = new Child(); }

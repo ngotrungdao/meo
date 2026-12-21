@@ -1,4 +1,4 @@
-class Item { string v_name; }
+import std.console { print }; class Item { string v_name; }
 class Holder { Item e_item; }
 class View<T : object> indexed {
     T w_item;

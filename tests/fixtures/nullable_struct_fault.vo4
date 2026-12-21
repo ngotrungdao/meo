@@ -1,4 +1,4 @@
-struct Label { string v_text; }
+import std.console { print }; struct Label { string v_text; }
 struct Container { Label? v_label; }
 alias Reader = int64 Function();
 class Shared {

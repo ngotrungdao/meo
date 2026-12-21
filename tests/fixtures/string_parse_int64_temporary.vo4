@@ -1,4 +1,4 @@
-T? identity<T : value>(T? v_value) { return v_value; }
+import std.console { print }; T? identity<T : value>(T? v_value) { return v_value; }
 
 void main() {
     string v_text = "  " + "123";

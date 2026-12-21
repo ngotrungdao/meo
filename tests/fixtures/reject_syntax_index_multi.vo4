@@ -1,4 +1,4 @@
-void main() {
+import std.console { print }; void main() {
     List<int64> s_list = new List<int64>();
     print(s_list[0, 1]);
 }

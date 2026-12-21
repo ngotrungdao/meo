@@ -1,4 +1,4 @@
-alias Reader = int64 Function();
+import std.console { print }; alias Reader = int64 Function();
 struct Holder { Reader v_read; }
 struct Snapshot { string v_text; Holder? v_holder; }
 int64 answer() { return 42; }

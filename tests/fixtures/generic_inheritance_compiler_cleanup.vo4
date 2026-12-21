@@ -1,4 +1,4 @@
-class Note {}
+import std.console { print }; class Note {}
 class Box<T : object> { virtual int64 read() { return 7; } }
 class Child<T : object> extends Box<T> {
     override int64 read() { return 9; }

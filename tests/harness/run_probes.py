@@ -172,7 +172,7 @@ def check_flow_depth(compiler, scratch):
         body = guard
         for _ in range(70):
             body = f"if (v_choose) {{ {body} }} else {{ {guard} }}"
-        source.write_text("T copy<T : value>(T v_input) { return v_input; } "
+        source.write_text("import std.console { print }; T copy<T : value>(T v_input) { return v_input; } "
                           "string check(string? v_x, bool v_choose) { " + body +
                           " return copy(v_x); } void main() { print(check(null, false)); }")
         status, text = run_command(command, root)

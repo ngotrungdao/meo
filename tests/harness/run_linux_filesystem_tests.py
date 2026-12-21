@@ -66,7 +66,7 @@ def main():
         run([compiler, source])
         run([source.with_suffix("")], "hello\nhello\n2\nsaved\nopen")
         build("""\
-module app; import builtin.filesystem { readText, FileError };
+module app; import std.console { print }; import builtin.filesystem { readText, FileError };
 alias Read = string Function(string);
 void main() {
     Read v_read = readText;
@@ -107,7 +107,7 @@ void main() {
         run([direct], "")
 
         build("""\
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     fs.createFile("binary.dat");
     NativeBuffer s_bytes = new NativeBuffer(3);
@@ -133,7 +133,7 @@ void main() {
             raise RuntimeError("Binary write or truncation produced incorrect bytes")
 
         build("""\
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     try { print(fs.readText("large.txt").byteLength()); }
     catch (fs.FileError v_error) {
@@ -162,7 +162,7 @@ void main() {
         failure_count = failure - 1
 
         build("""\
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     try { fs.writeText("written.txt", "abc"); print("ok"); }
     catch (fs.FileError v_error) {
@@ -188,7 +188,7 @@ void main() {
         os.mkfifo(root / "fifo")
         (root / "dangling").symlink_to(root / "does-not-exist")
         build("""\
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(1);
     try { fs.readAt("fifo", s_bytes, 0); }
@@ -258,7 +258,7 @@ void main() {
         fd = os.open(os.fsencode(invalid_dir) + b"/\xff", os.O_CREAT | os.O_WRONLY, 0o600)
         os.close(fd)
         build("""\
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     List<string> s_names = new List<string>(); s_names.add("old");
     try { fs.listDirectory("invalid-names", s_names, 10, 100); }
@@ -269,7 +269,7 @@ void main() {
         run([probe], "encoding\n1\ntrue")
 
         build("""\
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     fs.createDirectory("moves");
     fs.writeText("moves/source", "source");
@@ -298,7 +298,7 @@ void main() {
             race_source = root / f"race-project-{label}" / "app" / "main.vo4"
             race_source.parent.mkdir(parents=True)
             race_source.write_text(
-                'module app; import builtin.filesystem as fs; void main() { '
+                'module app; import std.console { print }; import builtin.filesystem as fs; void main() { '
                 f'try {{ fs.rename("race-{label}", "race-result"); print("won"); }} '
                 'catch (fs.FileError v_error) { print("lost"); } }', encoding="utf-8")
             run([compiler, race_source])
@@ -338,7 +338,7 @@ void main() {
             raise RuntimeError(f"Concurrent no-replace renames produced incorrect results: {results}")
 
         build("""\
-module app; import builtin.filesystem as fs;
+module app; import std.console { print }; import builtin.filesystem as fs;
 void main() {
     fs.writeText("atomic-source", "keep");
     try { fs.rename("atomic-source", "atomic-destination"); }

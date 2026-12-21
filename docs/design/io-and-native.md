@@ -1,8 +1,8 @@
 # I/O and native interoperability
 
 **Scope:** console, filesystem, process arguments and child streams, and
-native C interoperability. Filesystem and process argument support also have
-experimental Linux backends, as do child streams. Linux x86-64 supports native
+native C interoperability. Linux and macOS executables share process argument access.
+Filesystem and child streams also have experimental Linux backends. Linux x86-64 supports native
 header and native provider validation and executable linking. Desktop
 executables support [bounded asynchronous UTF-8 reads](syntax.md#asynchronous-text-reads)
 and [TCP clients and servers](syntax.md#built-in-tcp).

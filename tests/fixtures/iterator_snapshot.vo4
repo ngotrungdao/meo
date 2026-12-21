@@ -1,4 +1,4 @@
-interface Words iterates WordCursor { string label(); }
+import std.console { print }; interface Words iterates WordCursor { string label(); }
 class Names implements Words {
     string label() { return "word"; }
 }

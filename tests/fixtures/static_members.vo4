@@ -1,4 +1,4 @@
-class Registry {
+import std.console { print }; class Registry {
     static int64 v_reads = 0;
     static int64 v_created = 0;
     static string v_label = "root";

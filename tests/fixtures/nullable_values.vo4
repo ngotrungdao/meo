@@ -1,4 +1,4 @@
-interface Labeled { string? label(); }
+import std.console { print }; interface Labeled { string? label(); }
 class Entry implements Labeled {
     string? v_name;
     int64? v_score;

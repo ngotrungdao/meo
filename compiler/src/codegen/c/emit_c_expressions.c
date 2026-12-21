@@ -351,10 +351,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         }
         if (function->native_result_release.text)
             fail("NativeResource result requires an explicit transfer");
-        if (function->builtin_console)
-            return emit_c_builtin_console(ctx, e, function);
-        if (function->builtin_process)
-            return emit_c_builtin_process(ctx, e, function);
+        if (function->basic_primitive && e->weak_access)
+            fail("%s %s must be called directly", is_console_primitive(function->basic_primitive) ?
+                 "console" : "process", function->name.text);
         if (function->builtin_file)
             return emit_c_builtin_file(ctx, e, function);
         if (function->external) {
@@ -367,8 +366,11 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows);
-        const char *call = emit_c_commit_native_transfer(ctx, e->arguments, function,
-            emit_c_format("%s(%s)", emit_c_function_name(function), arguments));
+        const char *call = function->basic_primitive ?
+            emit_c_basic_primitive(ctx->output, function, e->token,
+                                   emit_c_format("vo_result_%d", ++ctx->temporary_id), arguments) :
+            emit_c_commit_native_transfer(ctx, e->arguments, function,
+                emit_c_format("%s(%s)", emit_c_function_name(function), arguments));
         int owned_outputs = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
             owned_outputs |= parameter->native_owned_out;

@@ -1,4 +1,4 @@
-module weak_return_app;
+module weak_return_app; import std.console { print };
 import weak_return_lib as lib;
 
 weak lib.Item select(lib.Item w_item) { return lib.select(w_item); }

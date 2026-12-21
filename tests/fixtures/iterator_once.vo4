@@ -1,4 +1,4 @@
-alias Action = void Function();
+import std.console { print }; alias Action = void Function();
 class Holder { List<int64> e_values; }
 void safe() { print("once"); }
 void pause() { yield(); }

@@ -1,4 +1,4 @@
-struct Record {
+import std.console { print }; struct Record {
     string v_label;
 
     string label<T : value>(T v_unused) {

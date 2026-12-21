@@ -1,4 +1,4 @@
-alias Action = void Function();
+import std.console { print }; alias Action = void Function();
 void pause() { yield(); }
 void mark() { print("atomic"); }
 void invoke({Action v_run, Action v_unused}) { v_run(); }

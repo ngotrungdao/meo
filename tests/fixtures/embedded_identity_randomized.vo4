@@ -1,4 +1,4 @@
-class Item {
+import std.console { print }; class Item {
     int64 v_id;
     Item w_peer;
     constructor(int64 v_id) { this.v_id = v_id; }

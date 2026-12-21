@@ -1,3 +1,4 @@
+import std.console { print };
 string? tìm_tên(bool v_tìm_thấy) {
     if (v_tìm_thấy) {
         return `Mực`;

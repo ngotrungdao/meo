@@ -1,4 +1,4 @@
-string convert(string v_text) {
+import std.console { print }; string convert(string v_text) {
     return v_text.toUpper().toLower();
 }
 
