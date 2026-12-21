@@ -35,6 +35,18 @@ typedef struct {
 static VoSocketSlot vo_socket_slots[2];
 static VoThread vo_socket_thread;
 static int vo_socket_started;
+static void vo_socket_cancel(void *context, uint64_t id);
+static void vo_socket_drain(void *context) {
+    (void)context;
+    vo_probe_socket_shutdown();
+}
+static VoIoBackend vo_socket_backend = {
+    .name = "loopback", .mode = VO_IO_COMPLETION, .limit = VO4_IO_REQUESTS,
+    .cancel = vo_socket_cancel, .drain = vo_socket_drain
+};
+static void vo_socket_install(void) {
+    vo_io_install(&vo_socket_backend);
+}
 enum { VO_SOCKET_CAPACITY = 65536 };
 
 static size_t vo_socket_request(VoSocketSlot *slot) {
@@ -85,7 +97,7 @@ static void vo_socket_complete(VoSocketSlot *slot, int failed) {
     slot->data = NULL;
     vo_signal();
     vo_unlock();
-    vo_io_finish(id, received, failed);
+    vo_io_complete(&vo_socket_backend, id, received, failed);
 }
 
 #ifdef _WIN32
@@ -207,9 +219,8 @@ failed:
     return 0;
 }
 
-static void vo_socket_cancel(void *value) {
-    uint64_t id = *(uint64_t *)value;
-    vo_io_cancel(value);
+static void vo_socket_cancel(void *context, uint64_t id) {
+    (void)context;
     vo_lock();
     for (int i = 0; i < 2; ++i) {
         VoSocketSlot *slot = &vo_socket_slots[i];
@@ -233,13 +244,10 @@ static VoSocketStatus vo_socket_submit(const void *source, size_t length, size_t
     if (!length || !slice || length > VO_SOCKET_CAPACITY) return VO_SOCKET_ERROR;
     VoSocketSlot *slot = &vo_socket_slots[source != NULL];
     unsigned char *data;
-    *id = vo_io_begin(length, &data);
-    if (!*id) {
-        vo_co_checkpoint();
-        vo_out_of_memory("VO4 operation allocation failed\n");
-    }
-    vo_track_value(guard, id, vo_socket_cancel, NULL);
-    if (source) memcpy(data, source, length);
+    *id = vo_io_start(&vo_socket_backend, length, &data);
+    if (!*id) return VO_SOCKET_BUSY;
+    vo_track_value(guard, id, vo_io_cancel, NULL);
+    if (source && !vo_io_copy(data, length, source, length)) abort();
     vo_lock();
     int busy = slot->id != 0;
     if (!busy) {
@@ -258,19 +266,9 @@ static VoSocketStatus vo_socket_submit(const void *source, size_t length, size_t
         slot->data = NULL;
     }
     vo_unlock();
-    vo_io_finish(*id, 0, 1);
-    vo_release_owner();
+    vo_io_abandon(*id);
+    vo_disarm_owner(guard);
     return busy ? VO_SOCKET_BUSY : VO_SOCKET_ERROR;
-}
-
-static VoIoResult vo_socket_receive(uint64_t id, VoWeakControl *target, uint64_t epoch,
-                                    size_t offset, size_t length, size_t *written) {
-    vo_io_wait_ready(id, UINT64_MAX);
-    VoNativeBuffer *buffer = (VoNativeBuffer *)vo_weak_target(target);
-    if (!buffer || buffer->view_epoch != epoch || epoch == UINT64_MAX ||
-        offset > buffer->length || length > buffer->length - offset)
-        return VO_IO_GONE;
-    return vo_io_receive(id, buffer->bytes + offset, length, written);
 }
 
 static void vo_socket_join(void) {

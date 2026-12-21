@@ -1,0 +1,2 @@
+void inspect<T : value, S : iterable<T>>(S w_source) {}
+void main() { List<int64> s_list = new List<int64>(); inspect<string, List<int64>>(s_list); }

@@ -139,27 +139,31 @@ void vo_probe_socket_exchange(int64_t mode) {
     uint64_t id;
     VoOwner guard, weak, owner;
     if (vo_socket_submit(NULL, 8, 2, &id, &guard) != VO_SOCKET_SUBMITTED) abort();
-    VoWeakControl *volatile target = NULL;
-    vo_track_weak(&weak, &target);
     VoNativeBuffer *buffer = vo_native_buffer_new(&owner, 10);
-    target = vo_weak_from_owner(&buffer->header);
-    uint64_t epoch = buffer->view_epoch;
+    VoIoDestination dst;
+    if (vo_io_capture(&dst, &weak, buffer, SIZE_MAX, 1) ||
+        vo_io_capture(&dst, &weak, buffer, 1, SIZE_MAX) ||
+        !vo_io_capture(&dst, &weak, buffer, 1, 8)) abort();
     if (mode == 1) {
         vo_native_buffer_resize(buffer, 4);
         vo_native_buffer_resize(buffer, 10);
     }
-    if (mode == 2) vo_release_owner();
+    if (mode == 2 || mode == 4) {
+        vo_disarm_owner_any(&owner);
+        vo_destroy_subtree(&buffer->header);
+        buffer = mode == 4 ? vo_native_buffer_new(&owner, 10) : NULL;
+    }
     probe_write();
     if (mode == 3) {
         vo_io_wait_ready(id, UINT64_MAX);
-        vo_socket_cancel(&id);
+        vo_io_cancel(&id);
     }
     size_t written = 99;
-    VoIoResult result = vo_socket_receive(id, target, epoch, 1, 8, &written);
+    VoIoResult result = vo_io_await_buffer(id, UINT64_MAX, &dst, &written);
     if (!mode) {
         if (result != VO_IO_COMMITTED || written != 8 || buffer->bytes[0] || buffer->bytes[9] ||
             memcmp(buffer->bytes + 1, "snapshot", 8)) abort();
-        vo_socket_cancel(&id);
+        vo_io_cancel(&id);
         if (memcmp(buffer->bytes + 1, "snapshot", 8)) abort();
     } else if (result != VO_IO_GONE || written != 99 || (mode != 2 && buffer->bytes[1])) {
         abort();

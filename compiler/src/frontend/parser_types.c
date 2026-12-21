@@ -100,14 +100,14 @@ Token parser_named_type(Parser *p) {
     if (argument && argument->type == OBJECT)
         fail("object type parameter '%s' requires a weak function parameter or a generic type argument",
              p->token.text);
-    Token name = parser_name(p, 0);
+    Token name = parser_symbol(p);
     if (take(p, ".")) {
         Module *module = imported_module(p->unit, name.text);
         if (!module) {
             locate(name);
             fail("module '%s' is not imported in this file", name.text);
         }
-        name = parser_name(p, 0);
+        name = parser_symbol(p);
         name.qualified = module;
     } else {
         name.qualified = selective_module(p->unit, name.text);
@@ -381,6 +381,7 @@ int parser_skip_type_list(Parser *p) {
         fail("generic type nesting limit exceeded");
     int valid;
     do {
+        if (!take(p, "weak")) take(p, "embed");
         valid = parser_skip_type(p);
     } while (valid && take(p, ","));
     valid = valid && take(p, ">");
@@ -437,7 +438,7 @@ static void reject_owner_argument(Token name) {
     fail("owner type '%s' cannot be used as a generic type argument", name.text);
 }
 
-TypeArgument *parser_type_list(Parser *p) {
+TypeArgument *parser_type_list(Parser *p, int call) {
     TypeArgument *arguments = NULL;
     TypeArgument **tail = &arguments;
     require(p, "<");
@@ -446,15 +447,22 @@ TypeArgument *parser_type_list(Parser *p) {
     do {
         Token name = p->token;
         TypeArgument *argument = allocate(sizeof(*argument));
-        if (parser_starts_collection(p) || equal(name.text, "Task") ||
+        TypeArgument *forwarded = parser_current_type_argument(p);
+        if (call && parser_starts_collection(p)) {
+            argument->type = OBJECT;
+            argument->unresolved_name = parser_object_type(p, &argument->list_type);
+            argument->collection_name = name.text;
+        } else if (parser_starts_collection(p) || equal(name.text, "Task") ||
             equal(name.text, "Isolate") || equal(name.text, "Channel") ||
             equal(name.text, "NativeResource") || equal(name.text, "NativeBuffer") ||
             equal(name.text, "NativeCallback") || equal(name.text, "NativeView"))
             reject_owner_argument(name);
-        TypeArgument *forwarded = parser_current_type_argument(p);
-        if (forwarded && forwarded->type == OBJECT) {
+        else if (forwarded && forwarded->type == OBJECT) {
+            if (forwarded->list_type && !call) reject_owner_argument(name);
+            argument->collection_name = forwarded->collection_name;
             argument->type = OBJECT;
             argument->class_type = forwarded->class_type;
+            argument->list_type = forwarded->list_type;
             advance(p);
         } else if (parser_current_type(p) || equal(name.text, "Sender") || equal(name.text, "Receiver")) {
             argument->type = parser_type(p);

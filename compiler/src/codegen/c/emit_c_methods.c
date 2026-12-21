@@ -157,7 +157,20 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     if (e->weak_access)
         fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
     const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
-    const char *arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, held.code);
+    const char *arguments, *value_scope = NULL;
+    if (e->indexed_write && e->weak_access) {
+        /* As for built-in indexing, a dead receiver skips the RHS. Keep
+           the key rooted until the value and dispatch have completed. */
+        CallArgument *bound = bind_call_arguments(e->arguments, method, 2);
+        emit_c_note_call(ctx, method, bound, e);
+        Value key = emit_c_value_argument(ctx, bound[0].parameter, bound[0].input);
+        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
+        value_scope = emit_c_lowering_cleanup_mark(ctx);
+        Value input = emit_c_value_argument(ctx, bound[1].parameter, bound[1].input);
+        arguments = emit_c_format("%s, %s, %s", held.code, key.code, input.code);
+    } else {
+        arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, held.code);
+    }
     if (e->weak_access)
         fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
     if (present)
@@ -171,6 +184,10 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
             arguments);
     if (e->weak_access)
         fputs("    }\n", ctx->output);
+    if (value_scope) {
+        emit_c_lowering_cleanup_to(ctx, value_scope);
+        fputs("    }\n", ctx->output);
+    }
     emit_c_lowering_cleanup_to(ctx, argument_scope);
     if (e->weak_access)
         fputs("    }\n", ctx->output);
@@ -180,6 +197,8 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
 }
 
 Value emit_c_lower_index(EmitCContext *ctx, Expression *e) {
+    if (e->kind == METHOD)
+        require_positional_arguments(e);
     Binding *binding = resolve_list_receiver(e);
     if (binding->list_type >= LIST_NATIVE_BUFFER && binding->list_type < LIST_VALUE_BASE)
         return emit_c_builtin_receiver(ctx, e, binding);
@@ -362,19 +381,15 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             fail("method '%s' is not generic", e->token.text);
         return emit_c_lower_string_method(ctx, e);
     }
-    if ((is_integer_type(receiver_type) || receiver_type == CHAR4 || receiver_type == FLOAT || receiver_type == FLOAT32 ||
-         receiver_type == BOOL || receiver_type == INVALID) &&
-        (equal(e->token.text, "toFloat64") || equal(e->token.text, "toFloat32") ||
-         equal(e->token.text, "tryToFloat32") || integer_conversion_target(e->token.text) ||
-         equal(e->token.text, "toString"))) {
+    Type conversion = primitive_method_result(e, receiver_type);
+    if (conversion) {
         if (e->type_arguments)
             fail("method '%s' is not generic", e->token.text);
         if (e->weak_access || e->arguments)
             fail("numeric conversion '%s' uses '.' and takes no arguments", e->token.text);
-        if (equal(e->token.text, "toString")) {
+        if (conversion == TEXT) {
             Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_lower(ctx, e->left, INVALID));
-            if (emit_c_lowering_nullable(receiver) || (!is_integer_type(receiver.type) && receiver.type != CHAR4 &&
-                                       receiver.type != FLOAT && receiver.type != FLOAT32 && receiver.type != BOOL))
+            if (emit_c_lowering_nullable(receiver) || !is_primitive_scalar(receiver.type))
                 fail("toString requires a non-null numeric, bool, or char4 value");
             Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
             if (receiver.type == CHAR4)
@@ -391,14 +406,13 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
                         receiver.code, receiver.type == FLOAT32 ? 9 : 17);
             return result;
         }
-        Type target = integer_conversion_target(e->token.text);
-        if (target) {
-            Type source = receiver_type;
-            if (source == INVALID)
-                source = has_fractional_literal(e->left) ? FLOAT : INTEGER;
-            if (!is_integer_type(source) && source != CHAR4 && source != FLOAT && source != FLOAT32)
-                fail("integer conversion requires a numeric value");
-            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
+        Type target = base_value_type(conversion);
+        int optional = has_nullable_storage(conversion);
+        Type source = receiver_type;
+        if (source == INVALID)
+            source = has_fractional_literal(e->left) ? FLOAT : INTEGER;
+        Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
+        if (!is_float_type(target)) {
             const char *present = emit_c_format("vo_conversion_present_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    uint8_t %s = 1;\n", present);
             if (target == CHAR4) {
@@ -408,7 +422,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
                     emit_c_format("vo_char4_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
                     emit_c_format("vo_char4_try_from_float64((double)%s, &%s)", receiver.code, present);
                 Value result = emit_c_lowering_temporary(ctx, (Value){code, CHAR4});
-                if (!strncmp(e->token.text, "tryTo", 5))
+                if (optional)
                     result.present = present;
                 else
                     emit_c_conversion_failure(ctx, e, present);
@@ -419,7 +433,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
                     (is_integer_type(source) || source == CHAR4) ? emit_c_format("vo_u64_try_from_int64((int64_t)%s, &%s)", receiver.code, present) :
                     emit_c_format("vo_float64_try_uint64(%s, &%s)", receiver.code, present);
                 Value result = emit_c_lowering_temporary(ctx, (Value){code, target});
-                if (!strncmp(e->token.text, "tryTo", 5))
+                if (optional)
                     result.present = present;
                 else
                     emit_c_conversion_failure(ctx, e, present);
@@ -437,42 +451,29 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
                 target == INTEGER ? "INT64_MIN" : emit_c_format("INT64_C(%lld)", (long long)emit_c_integer_min(target)),
                 target == INTEGER ? "INT64_MAX" : emit_c_format("INT64_C(%lld)", (long long)emit_c_integer_max(target)),
                 present), target});
-            if (!strncmp(e->token.text, "tryTo", 5))
+            if (optional)
                 result.present = present;
             else
                 emit_c_conversion_failure(ctx, e, present);
             return result;
         }
-        if (equal(e->token.text, "toFloat64")) {
-            Type source = receiver_type == FLOAT32 ? FLOAT32 :
-                          is_integer_type(receiver_type) || receiver_type == CHAR4 ? receiver_type : INTEGER;
-            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
-            return emit_c_lowering_temporary(ctx, (Value){is_integer_type(source) || source == CHAR4 ?
-                emit_c_format(source == TYPE_UINT64 ? "vo_uint64_to_float64(%s)" : "vo_int64_to_float64((int64_t)%s)", receiver.code) :
-                emit_c_format("(double)%s", receiver.code), FLOAT});
+        if (target == FLOAT) {
+            const char *code = source == TYPE_UINT64 ? "vo_uint64_to_float64(%s)" :
+                               is_float_type(source) ? "(double)%s" : "vo_int64_to_float64((int64_t)%s)";
+            return emit_c_lowering_temporary(ctx, (Value){emit_c_format(code, receiver.code), FLOAT});
         }
-        if ((equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32")) &&
-            (is_integer_type(receiver_type) || receiver_type == CHAR4 ||
-             (receiver_type == INVALID && !has_fractional_literal(e->left)))) {
-            Type source = is_integer_type(receiver_type) || receiver_type == CHAR4 ? receiver_type : INTEGER;
-            Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
-            Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(source == TYPE_UINT64 ? "vo_uint64_to_float32(%s)" : "vo_int64_to_float32((int64_t)%s)", receiver.code), FLOAT32});
-            if (equal(e->token.text, "tryToFloat32"))
-                result.present = "1";
+        if (!is_float_type(source)) {
+            const char *code = source == TYPE_UINT64 ? "vo_uint64_to_float32(%s)" : "vo_int64_to_float32((int64_t)%s)";
+            Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(code, receiver.code), FLOAT32});
+            if (optional) result.present = "1";
             return result;
         }
-        int to_float = equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32");
-        Type source = !to_float && receiver_type == FLOAT32 ? FLOAT32 : FLOAT;
-        Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, source));
         const char *present = emit_c_format("vo_conversion_present_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
-        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s, &%s)",
-            to_float ? "vo_float64_try_float32" : "vo_float64_try_int64",
-            receiver.code, present), to_float ? FLOAT32 : INTEGER});
-        if (equal(e->token.text, "tryToFloat32") || equal(e->token.text, "tryToInt64"))
-            result.present = present;
-        else
-            emit_c_conversion_failure(ctx, e, present);
+        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format(
+            "vo_float64_try_float32(%s, &%s)", receiver.code, present), FLOAT32});
+        if (optional) result.present = present;
+        else emit_c_conversion_failure(ctx, e, present);
         return result;
     }
     StructType *structure = struct_for_type(receiver_type);

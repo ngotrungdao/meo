@@ -390,13 +390,15 @@ static int builtin_method(Expression *e, Type *error, int *static_enum) {
         if (!strncmp(name, "parse", 5)) *error = builtin_failure("ConversionError");
         return 1;
     }
-    if (!is_integer_type(type) && type != CHAR4 && type != FLOAT && type != FLOAT32 && type != BOOL)
-        return 0;
-    if ((integer_conversion_target(name) && strncmp(name, "tryTo", 5)) ||
-        equal(name, "toFloat32"))
+    Type result = primitive_method_result(e, type);
+    if (!result) return 0;
+    if (!has_nullable_storage(result) && result != TEXT && result != FLOAT &&
+        !(result == FLOAT32 && type != FLOAT))
         *error = builtin_failure("ConversionError");
     return 1;
 }
+
+static void throw_errors(FlowAnalysis *a, ProofPath p, Expression *e, FlowPath *errors);
 
 static void evaluation_errors(FlowAnalysis *a, ProofPath path, Expression *e, FlowPath *errors) {
     if (simple_read(e)) {
@@ -441,6 +443,9 @@ static void evaluation_errors(FlowAnalysis *a, ProofPath path, Expression *e, Fl
         allocation_failure(a, path, errors);
         if (!e->cast_nullable)
             failure(a, path, errors, builtin_failure("InvalidCastException"));
+    } else if (e->coalesce_throw_line) {
+        evaluation_errors(a, path, e->left, errors);
+        throw_errors(a, path, e->right, errors);
     } else if (e->kind == BINARY) {
         evaluation_errors(a, path, e->left, errors);
         evaluation_errors(a, path, e->right, errors);
@@ -459,7 +464,10 @@ static void raise_proofs(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath 
             failure(a, p, errors, f->type);
         return;
     }
-    Expression *e = s->value;
+    throw_errors(a, p, s->value, errors);
+}
+
+static void throw_errors(FlowAnalysis *a, ProofPath p, Expression *e, FlowPath *errors) {
     current_flow = p.state;
     Type type = flow_expression_type(e);
     StructType *exception = struct_for_type(type);
@@ -488,6 +496,12 @@ static FlowTest test_proofs(FlowAnalysis *a, FlowPath path, Expression *e, FlowP
 static FlowPath expression_proofs(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
     evaluation_errors(a, *(ProofPath *)path, e, errors);
     return path;
+}
+
+static void iteration_failure(FlowAnalysis *a, FlowPath entry, FlowPath *errors, IterationEffect effect) {
+    ProofPath path = *(ProofPath *)entry;
+    if (effect == ITER_CALL) failure(a, path, errors, INVALID);
+    else allocation_failure(a, path, errors);
 }
 
 static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath *errors) {
@@ -732,7 +746,7 @@ FlowPlan flow_plan_control(Statement *stmt) {
         .context = &context, .protect = protected_proofs, .raise = raise_proofs,
         .width = sizeof(header), .merge = merge_proofs, .condition = test_proofs,
         .expression = expression_proofs, .statement = statement_proofs,
-        .arm = arm_proofs, .scope = proof_scope
+        .arm = arm_proofs, .scope = proof_scope, .iteration_failure = iteration_failure
     };
     FlowExits exits = {0};
     ProofPath *after;

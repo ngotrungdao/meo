@@ -1,0 +1,62 @@
+exception Missing { string v_reason; }
+struct Label { string v_text; }
+class User {
+    string v_name;
+    string name() { return this?.v_name ?? "unknown"; }
+    string greet(string? v_prefix) {
+        string v_checked = v_prefix ?? throw Missing("prefix");
+        return v_checked + this?.v_name;
+    }
+}
+class Holder { User e_user; }
+
+T requireValue<T : value>(T? v_input) {
+    return v_input ?? throw Missing("missing");
+}
+T copy<T : value>(T v_input) { return v_input; }
+string reason(int64 v_id) {
+    print("payload");
+    return `expired ${v_id}`;
+}
+weak User lookup(User w_user) {
+    print("lookup");
+    return w_user;
+}
+string requireName(User w_user) {
+    return lookup(w_user)?.name() ?? throw Missing(reason(7));
+}
+void main() {
+    int64? v_zero = 0;
+    bool? v_false = false;
+    string? v_blank = "";
+    print(copy(v_zero ?? throw Missing("zero")));
+    print(v_false ?? throw Missing("false"));
+    print((v_blank ?? throw Missing("blank")) == "");
+    int64? v_none;
+    print(v_none ?? v_zero ?? throw Missing("both"));
+    Label v_label;
+    v_label.v_text = "kept" + " value";
+    Label? v_saved = v_label;
+    Label v_copy = requireValue(v_saved);
+    v_saved = null;
+    print(v_copy.v_text);
+    Holder s_holder = new Holder();
+    s_holder.e_user = new User();
+    s_holder.e_user?.v_name = "Ada";
+    User w_user = s_holder.e_user;
+    print(w_user?.greet("hello ") ?? "gone");
+    string v_result = requireName(w_user);
+    print(v_result);
+    s_holder.e_user = null;
+    try {
+        v_result = "prefix" + requireName(w_user);
+    } catch (Missing v_error) {
+        print(v_error.v_reason);
+    } finally {
+        print(v_result);
+    }
+    try {
+        Label v_bad = requireValue(v_saved);
+        print(v_bad.v_text);
+    } catch (Missing v_empty) { print(v_empty.v_reason); }
+}

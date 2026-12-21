@@ -19,8 +19,6 @@ Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *functio
     int async_read = function->builtin_file == BUILTIN_FILE_READ_TEXT_ASYNC || async_all;
     int read_text = function->builtin_file == BUILTIN_FILE_READ_TEXT || read_text_all || async_read;
     if (async_read) {
-        if (ctx->finally_depth)
-            fail("readTextAsync is not allowed in finally");
         emit_c_note_suspension(ctx, "readTextAsync");
         ctx->async_files = 1;
     }

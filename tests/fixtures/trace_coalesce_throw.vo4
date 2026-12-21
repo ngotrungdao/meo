@@ -1,0 +1,8 @@
+exception Missing { string v_message; }
+string requireText(string? v_input) {
+    return v_input ??
+        throw Missing("no" + " value");
+}
+void main() {
+    print(requireText(null));
+}

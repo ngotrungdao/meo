@@ -1,0 +1,41 @@
+class Source iterates Cursor {
+    List<weak Item> e_items;
+    Map<string, weak Item> e_by_key;
+    Source w_alias;
+    List<int64> e_list;
+    Map<string, int64> e_map;
+}
+class Cursor {
+    int64 v_next;
+    constructor(Source w_source) {}
+    bool moveNext() {
+        this?.v_next = this?.v_next + 1;
+        return this?.v_next <= 2;
+    }
+    int64 current() { return this?.v_next; }
+}
+class Item {}
+class Holder { Item e_item; }
+void main() {
+    Holder s_holder = new Holder();
+    Source s_source = new Source();
+    s_source.e_items = new List<weak Item>();
+    s_source.e_by_key = new Map<string, weak Item>();
+    s_holder.e_item = new Item();
+    s_source.e_items?.add(s_holder.e_item);
+    for (int64 v_outer in s_source) {
+        for (int64 v_inner in s_source) {
+            print(v_inner);
+            s_holder.e_item = null;
+        }
+        for (int64 v_new in s_source) { print(v_new); }
+    }
+    s_holder.e_item = new Item();
+    s_source.e_by_key?.insert("item", s_holder.e_item);
+    for (int64 v_step in s_source) {
+        print(v_step);
+        s_holder.e_item = null;
+    }
+    print(s_source.e_items?.count() ?? -1);
+    print(s_source.e_by_key?.count() ?? -1);
+}

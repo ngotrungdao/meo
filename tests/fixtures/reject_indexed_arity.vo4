@@ -1,0 +1,2 @@
+class Obj indexed { int64 get() { return 0; } }
+void main() { Obj s_obj = new Obj();  }

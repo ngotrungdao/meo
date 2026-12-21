@@ -1,5 +1,54 @@
 [
     {
+        "Name": "concurrency_contracts",
+        "Workers": 1,
+        "Output": "atomic\ntrue\nsnapshot value\n7\n42\nlocal copy\ntrue\nunchanged",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "cleanup_nested_routes",
+        "Output": "1\ntrue\nafter switch\n2\ntrue\ntrue\ninner\n3\ntrue\nouter\noriginal payload",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "oom_mandatory_cleanup",
+        "Output": "true\ntrue\ncaught\ndone",
+        "Status": 0,
+        "AllocationFault": [4, "repeat"],
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "closure_visibility",
+        "Output": "12\n13\n5",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "inheritance_contracts",
+        "Output": "child:1\nchild:2\nchild:3\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "construction_partial",
+        "Output": "argument\nbase\nderived\ntrue\nbase:0\nderived:0\ntrue\ntrue\nderived:3",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "construction_defaults",
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
         "Name": "finally_jumps",
         "Output": "normal\ntrue\ntrue\ninner\n2\ninner\nlast\n3\ninner\nouter\nsaved\n7\nnested\n42",
         "Status": 0,
@@ -214,6 +263,31 @@
         "SweepFaults": true
     },
     {
+        "Name": "async_library",
+        "Sources": ["modules\\async_library\\main.vo4"],
+        "Workers": 1,
+        "Output": "42\n43\n-6\n-4\n-2\n41\n1\n42\n7\n-2\ncancelled",
+        "AllocationLimit": 128,
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "builtin_identity",
+        "Sources": ["modules\\process\\main.vo4"],
+        "Output": "-1\ntrue\ntrue\ntrue\nA",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "async_mixed",
+        "Sources": ["modules\\async_mixed\\main.vo4"],
+        "Workers": 1,
+        "Output": "busy\nhello\n42\n1",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "async_file_pool",
         "Sources": ["modules\\async_file_pool\\main.vo4"],
         "Workers": 1,
@@ -222,10 +296,19 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "async_backend",
+        "Workers": 1,
+        "Output": "backend complete",
+        "AllocationLimit": 96,
+        "Status": 0,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "async_operation",
         "Workers": 1,
         "Output": "owner cleanup\nnative cleanup",
-        "AllocationLimit": 96,
+        "AllocationLimit": 128,
         "Status": 0,
         "SweepFaults": true,
         "RuntimeValidation": true
@@ -869,6 +952,292 @@
         "AllocationLimit":  128
     },
     {
+        "Name": "iteration_enum_noalloc",
+        "Output": "5\n8",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "NoAllocations": true
+    },
+    {
+        "Name": "example_iterator_range",
+        "Sources": [
+            "98_iterator_range/main.vo4"
+        ],
+        "FixtureRoot": "examples",
+        "Output": "1\n2\n3\n4\n6",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 256
+    },
+    {
+        "Name": "example_stack_queue",
+        "Sources": [
+            "99_stack_queue/main.vo4"
+        ],
+        "FixtureRoot": "examples",
+        "Output": "second\nfirst\nfirst\nempty\nsecond\nfirst\n10\n20\n10\n20\n20\n30\n-1",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 256
+    },
+    {
+        "Name": "example_object_collections",
+        "Sources": [
+            "100_object_collections/main.vo4"
+        ],
+        "FixtureRoot": "examples",
+        "Output": "draft\nfinal\ndraft\ntrue\nfinal\n0",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 256
+    },
+    {
+        "Name": "iteration_identity",
+        "Output": "1\n1\n12\n0",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 256
+    },
+    {
+        "Name": "static_owner_write",
+        "Output": "init\ninput\ninit\nnew text\n42\ntrue\ntrue\ninit\npublic",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "indexed_managed",
+        "Output": "owned copy\nnew item",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "indexed_basic",
+        "Output": "initial\nreceiver\nkey\nvalue\nreceiver\nkey\nvalue\nnone",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "indexed_generic",
+        "Output": "test\nchanged\n42",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "indexed_weak",
+        "Output": "entry\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "indexed_expiry",
+        "Output": "expired\nexpired\nexpired\nabsent\nsafe!\nsafe!",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_once",
+        "Output": "once\n1\n2",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 192
+    },
+    {
+        "Name": "iterator_control",
+        "Output": "step\nitem!\nstep\nitem!\nstep\nend\ndone\nstep\nitem!\nstep\nend\ncaught\nstep\nitem!\nstep\nend\ncaught\nstep\nstep\nend\nitem\nstep\nstep\nend\ndone",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 192
+    },
+    {
+        "Name": "iterator_cancel",
+        "Output": "released\n0\nreleased\n0\nreleased\n0\nstep!\nreleased\n0",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 192
+    },
+    {
+        "Name": "iterator_resume",
+        "Output": "0\n0\n0",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 192
+    },
+    {
+        "Name": "iterator_fatal",
+        "Output": "VO4 integer arithmetic error\ncurrent\nouter",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "Unordered": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_simultaneous",
+        "Output": "3\n3\ntrue\n1",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_scope",
+        "Output": "true\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_selection",
+        "Output": "true",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_mutate_ctor",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_lifetime",
+        "Output": "3\n1\n6",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_invalidation",
+        "Output": "1\n1\n2\n1\n0\n0",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_mutate_field",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_mutate_weak",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_mutate_replace",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_mutate_list",
+        "Output": "VO4 cannot structurally modify a list during iteration",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_mutate_map",
+        "Output": "VO4 cannot structurally modify a map during iteration",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_generic",
+        "Output": "word\nword\nkey\nkey\nset",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_generic_class",
+        "Output": "true\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_generic_weak",
+        "Output": "true\nfalse\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_range",
+        "Output": "1\n2\n3\n4",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_snapshot",
+        "Output": "once\nnull\nword!\nword!\nword!",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_weak",
+        "Output": "true\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_unwind",
+        "Output": "owned!\n1\n2\n3",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_expiry",
+        "Output": "true\nadvance\ntrue\nadvance\ncurrent\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_managed",
+        "Output": "owned copy",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_handler",
+        "Output": "42",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "iteration_scopes",
+        "Output": "true\ntrue\nowned:value\n1",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Output":  "word\nword\n42\ncount\n3\ncount\n3\ntrue\nentry\ntrue\nentry\ntrue",
+        "Status":  0,
+        "Name":  "iteration_resolution",
+        "RuntimeValidation":  true,
+        "AllocationLimit":  128
+    },
+    {
         "Output":  "7\n0\ncleanup\n8\ncleanup\n-1\nsaved7\ndog\nother",
         "Status":  0,
         "Name":  "protected_flow",
@@ -961,6 +1330,89 @@
         "Status":  0,
         "Name":  "callable_values",
         "RuntimeValidation":  true
+    },
+    {
+        "Name": "ownership_interactions",
+        "Workers": 1,
+        "Output": "42\n-1\ncancelled",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true,
+        "AllocationLimit": 128
+    },
+    {
+        "Name": "indexed_iteration_switch",
+        "Output": "source\n1\nitem 1\n2\nitem 2\n3\nitem 3\nabsent",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "named_equals",
+        "Output": "10\n12\n9\n5",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "invocation_consistency",
+        "Output": "5\n7\n5\ntrue\ntrue\nef\n4\n2\n8\n8\n8\n-1\n-2\nargument\n-3",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "coalesce_throw",
+        "Output": "0\nfalse\ntrue\n0\nkept value\nhello Ada\nlookup\nAda\nlookup\npayload\nexpired 7\nAda\nmissing",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "trace_coalesce_throw",
+        "Output": "VO4 uncaught exception 'Missing' at {source}:4\n  at requireText ({source}:4)\n  at main ({source}:7)",
+        "Status": 1,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "nullable_cast_lifetime",
+        "Output": "kept value\nskip\nskip\nkept value\ntrue\nexpired\nabsent\ntrue\ntrue\ncaught",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "Workers": 1
+    },
+    {
+        "Name": "assignment_initialization",
+        "Output": "1\n2\n3\n4\ntrue\ncaught\nfirst write\ntrue\ntrue\ntrue\ntrue\ntrue\nabcd\nabcd\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "evaluation_order",
+        "Output": "12\n123\n132\n123\n9\n45\n7\ntrue\n12345\nitem1item2\nitem3:item4\n1234\nfalse\ntrue\n6\n1356\n5\n7\n123417\n2\n1211\n1256",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "operator_precedence",
+        "Output": "12\n19\n4\n11\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\n1\n7",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "Workers": 1
+    },
+    {
+        "Name": "switch_visibility",
+        "Output": "41\n42",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "syntax_consistency",
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "type_consistency",
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true
     },
     {
         "Name": "closure_owner_scope",

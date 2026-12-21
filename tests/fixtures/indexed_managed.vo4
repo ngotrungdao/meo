@@ -1,0 +1,30 @@
+struct Entry { string v_label; }
+interface Readable indexed { Entry get(int64 v_key); }
+class Shelf implements Readable iterates Cursor indexed {
+    Entry v_entry;
+    Entry get(int64 v_key) { return this?.v_entry ?? Entry("empty"); }
+    void set(int64 v_key, Entry v_input) { this?.v_entry = v_input; }
+}
+class Cursor {
+    Shelf w_source;
+    bool v_sent;
+    constructor(Shelf w_source) { this.w_source = w_source; }
+    bool moveNext() {
+        if (this?.v_sent) { return false; }
+        this?.v_sent = true;
+        return true;
+    }
+    Entry current() { return this?.w_source?.[0] ?? Entry("absent"); }
+}
+void main() {
+    Shelf s_shelf = new Shelf();
+    Readable w_view = s_shelf;
+    atomic {
+        s_shelf[0] = Entry("owned" + " copy");
+        s_shelf[0] = s_shelf[0];
+    }
+    Entry v_copy = w_view?.[0] ?? Entry("absent");
+    s_shelf[0] = Entry("new" + " item");
+    print(v_copy.v_label);
+    for (Entry v_item in s_shelf) { print(v_item.v_label); }
+}

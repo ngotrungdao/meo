@@ -1,0 +1,24 @@
+interface Left { string read({int64 v_id}); }
+interface Right { string read({int64 v_id}); }
+abstract class Base implements Left {}
+abstract class Both extends Base implements Right {}
+class Parent extends Both {
+    virtual string read({int64 v_id}) { return `parent:${v_id}`; }
+}
+class Child extends Parent {
+    override string read({int64 v_id}) { return `child:${v_id}`; }
+}
+class Holder { Child e_child; }
+
+void main() {
+    Holder s_holder = new Holder();
+    s_holder.e_child = new Child();
+    Parent w_parent = s_holder.e_child;
+    Left w_left = s_holder.e_child;
+    Right w_right = s_holder.e_child;
+    print(w_parent?.read(v_id = 1));
+    print(w_left?.read(v_id = 2));
+    print(w_right?.read(v_id = 3));
+    s_holder.e_child = null;
+    print(w_parent == null && w_left == null && w_right == null);
+}

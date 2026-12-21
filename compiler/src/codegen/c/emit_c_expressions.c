@@ -38,6 +38,8 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
     if (structure->native_opaque)
         fail("opaque C struct '%s' cannot be constructed", structure->name.text);
     Expression *argument = e->arguments;
+    if (!structure->constructor)
+        require_positional_arguments(e);
     if (structure->constructor || structure->managed) {
         const char *slot = emit_c_format("vo_constructed_value_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(structure->type), slot,
@@ -161,8 +163,6 @@ static Value lower_type_test(EmitCContext *ctx, Expression *e) {
 }
 
 static Value lower_await(EmitCContext *ctx, Expression *e) {
-    if (ctx->finally_depth)
-        fail("await is not allowed in finally");
     emit_c_note_suspension(ctx, "await");
     Binding *binding = object_binding(e->left);
     if (!binding->class_type || !binding->class_type->task_result || binding->list_type)
@@ -361,14 +361,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (function->external) {
             if (function->external_owned_result)
                 fail("owned C pointer result requires a NativeResource constructor");
+            validate_external_call(e);
             function->external_called = 1;
-            if (!e->unsafe_context)
-                fail("call to external function '%s' requires an unsafe block", text);
-            if (e->weak_access)
-                fail("external function '%s' must be called directly", text);
-            for (Expression *argument = e->arguments; argument; argument = argument->next)
-                if (argument->argument_label && !find_local(argument->argument_label))
-                    fail("external function '%s' does not accept named arguments", text);
         }
         Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);

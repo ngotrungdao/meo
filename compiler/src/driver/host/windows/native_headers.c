@@ -458,6 +458,39 @@ cleanup:
     return ok;
 }
 
+/* A scanner can briefly hold a just-compiled scratch file open. Only
+   retry sharing violations on our staging files, never on user headers. */
+static int retry_staging_file(DWORD error, unsigned attempt) {
+    if (error != ERROR_SHARING_VIOLATION || attempt >= 6)
+        return 0;
+    Sleep(5u << attempt);
+    return 1;
+}
+
+static FILE *open_source(const wchar_t *path) {
+    for (unsigned attempt = 0;; ++attempt) {
+        FILE *file = _wfopen(path, L"wb");
+        if (file || !retry_staging_file(_doserrno, attempt))
+            return file;
+    }
+}
+
+static int remove_validation_file(const wchar_t *path) {
+    if (!path || !*path)
+        return 1;
+    for (unsigned attempt = 0;; ++attempt) {
+        if (DeleteFileW(path))
+            return 1;
+        DWORD error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND)
+            return 1;
+        if (!retry_staging_file(error, attempt)) {
+            fprintf(stderr, "could not remove C header validation file (Windows error %lu)\n", error);
+            return 0;
+        }
+    }
+}
+
 static int close_source(FILE *file) {
     int ok = !ferror(file);
     if (fclose(file))
@@ -530,7 +563,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
             goto cleanup;
         }
     }
-    file = _wfopen(source, L"wb");
+    file = open_source(source);
     if (!file)
         goto io_error;
     fputs("#include <stdint.h>\n#include <stddef.h>\n", file);
@@ -560,7 +593,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
         ok = 1;
         goto cleanup;
     }
-    file = _wfopen(source, L"wb");
+    file = open_source(source);
     if (!file)
         goto io_error;
     if (!write_headers(file, headers, header_count))
@@ -585,7 +618,7 @@ static int validate_native_headers(FILE *declarations, FILE *symbol_file, FILE *
     }
     /* An old-style f() is C-compatible with some prototypes but is not fixed-arity. */
     for (NativeSymbol *symbol = symbols; symbol; symbol = symbol->next) {
-        file = _wfopen(source, L"wb");
+        file = open_source(source);
         if (!file)
             goto io_error;
         if (!write_headers(file, headers, header_count))
@@ -624,13 +657,9 @@ cleanup:
         ok = 0;
     }
     const wchar_t *temporary[] = {source, object, scratch, depfile};
-    for (size_t i = 0; i < sizeof(temporary) / sizeof(*temporary); ++i) {
-        if (temporary[i] && *temporary[i] && !DeleteFileW(temporary[i]) &&
-            GetLastError() != ERROR_FILE_NOT_FOUND) {
-            fprintf(stderr, "could not remove C header validation file (Windows error %lu)\n", GetLastError());
+    for (size_t i = 0; i < sizeof(temporary) / sizeof(*temporary); ++i)
+        if (!remove_validation_file(temporary[i]))
             ok = 0;
-        }
-    }
     if (!vo4_clang_stage_release(stage))
         ok = 0;
     if (ok && guard_result) {

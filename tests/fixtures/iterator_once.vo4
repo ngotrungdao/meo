@@ -1,0 +1,21 @@
+alias Action = void Function();
+class Holder { List<int64> e_values; }
+void safe() { print("once"); }
+void pause() { yield(); }
+weak Holder source(Holder w_holder, Action v_action) {
+    v_action();
+    return w_holder;
+}
+void main() {
+    Holder s_holder = new Holder();
+    s_holder.e_values = new List<int64>();
+    s_holder.e_values?.add(1);
+    s_holder.e_values?.add(2);
+    Action v_job = safe;
+    atomic {
+        for (int64 v_item in source(s_holder, v_job)?.e_values) {
+            print(v_item);
+            v_job = pause;
+        }
+    }
+}

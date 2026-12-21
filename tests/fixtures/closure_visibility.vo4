@@ -1,0 +1,43 @@
+alias Reader = int64 Function();
+enum State : uint8 {
+    Ready = 5, Done
+    int64 read() {
+        Reader s_read = () { return this.toInt64(); };
+        return s_read();
+    }
+}
+class Base {
+    protected int64 value() { return 2; }
+}
+class Counter extends Base {
+    static int64 _v_offset = 3;
+    int64 _v_count;
+    constructor() { this._v_count = 7; }
+    int64 _read() { return this?._v_count ?? 0; }
+    int64 read() {
+        Counter w_self = this;
+        Reader s_outer = () {
+            Reader s_inner = () {
+                return (w_self?._read() ?? 0) + (w_self?.value() ?? 0) + Counter._v_offset;
+            };
+            return s_inner();
+        };
+        return s_outer();
+    }
+}
+struct Record {
+    int64 _v_id;
+    int64 read(Record v_other) {
+        int64 v_snapshot = this._v_id;
+        Reader s_read = () { return v_snapshot + v_other._v_id; };
+        return s_read();
+    }
+}
+void main() {
+    Counter s_counter = new Counter();
+    print(s_counter.read());
+    Record v_data = Record(9);
+    print(v_data.read(Record(4)));
+    State v_state = State.Ready;
+    print(v_state.read());
+}

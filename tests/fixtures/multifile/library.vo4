@@ -18,7 +18,7 @@ bool even(int64 v_n) {
 class Counter {
     int64 recurse({required int64 v_n}) {
         if (v_n == 0) { return 0; }
-        return v_n + (this?.recurse(v_n: v_n - 1) ?? 0);
+        return v_n + (this?.recurse(v_n = v_n - 1) ?? 0);
     }
 }
 

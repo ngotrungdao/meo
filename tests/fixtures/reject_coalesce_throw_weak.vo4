@@ -1,0 +1,6 @@
+class Item {}
+exception Missing {}
+void main() {
+    Item w_item;
+    print(w_item ?? throw Missing());
+}

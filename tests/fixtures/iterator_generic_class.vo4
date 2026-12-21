@@ -1,0 +1,33 @@
+interface Sequence<T : value> iterates Cursor<T> {
+    T read();
+}
+class Box<T : value> implements Sequence<T> {
+    T v_item;
+    T read() { return this?.v_item; }
+}
+class Child<T : value> extends Box<T> {}
+class Cursor<T : value> {
+    Sequence<T> w_source;
+    bool v_done;
+    constructor(Sequence<T> w_source) { this.w_source = w_source; }
+    bool moveNext() {
+        if (this?.v_done) { return false; }
+        this?.v_done = true;
+        return true;
+    }
+    T current() { return this?.w_source?.read(); }
+}
+void show<S : iterable<T>, T : value>(S w_source) {
+    for (T v_item in w_source) { print(v_item != null); }
+}
+void readAll<T : value>(Sequence<T> w_source) { show(w_source); }
+void main() {
+    Child<string?> s_child = new Child<string?>();
+    s_child.v_item = "child";
+    show(s_child);
+    show<Child<string?>, string?>(s_child);
+    readAll(s_child);
+    Box<int64?> s_number = new Box<int64?>();
+    s_number.v_item = 42;
+    show(s_number);
+}

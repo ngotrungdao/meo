@@ -1,0 +1,8 @@
+alias Reader = int64 Function();
+class Base { protected int64 read() { return 1; } }
+void main() {
+    Base s_base = new Base();
+    Base w_base = s_base;
+    Reader s_read = () { return w_base?.read() ?? 0; };
+    print(s_read());
+}

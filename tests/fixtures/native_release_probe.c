@@ -65,6 +65,7 @@ static void check_socket_retirement(void) {
     vo_init_condition();
 #endif
     vo_isolate = &owner;
+    vo_io_install_builtins();
     check_native_retirement();
     for (int i = 0; i < 1024; ++i) {
         int pair[2];
@@ -81,6 +82,7 @@ static void check_socket_retirement(void) {
         assert(vo_tcp_close(socket).operation && socket->fd == pair[0]);
         vo_isolate = &owner;
         assert(!vo_tcp_watch(&watch, &guard, socket, VO_TCP_READ));
+        assert(vo_io_finish(watch.id, 0, 0) == VO_IO_STALE);
         if (i % 2) assert(write(pair[1], "a", 1) == 1);
         assert(!vo_tcp_close(socket).operation);
         assert(!vo_tcp_close(socket).operation);
@@ -90,10 +92,11 @@ static void check_socket_retirement(void) {
         assert(!watch.socket && vo_tcp_live == 1 && fcntl(pair[0], F_GETFD) >= 0);
         vo_release_owner();
         assert(!vo_tcp_live && fcntl(pair[0], F_GETFD) == -1 && errno == EBADF);
-        assert(vo_io_finish(watch.id, 0, 0) == VO_IO_STALE);
+        assert(vo_io_complete(&vo_tcp_backend, watch.id, 0, 0) == VO_IO_STALE);
         assert(!close(pair[1]));
     }
-    vo_tcp_join();
+    vo_io_stop_backends();
+    vo_io_drain_backends();
     assert(!vo_io_pending && !vo_io_heap.bytes);
     vo_isolate = NULL;
 #ifndef __APPLE__

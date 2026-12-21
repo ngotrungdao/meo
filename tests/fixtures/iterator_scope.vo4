@@ -1,0 +1,28 @@
+exception Stop {}
+class Source iterates Cursor { bool v_fail; }
+class Cursor {
+    string v_text;
+    constructor(Source w_source) {
+        this.v_text = "cursor" + "!";
+        if (w_source?.v_fail == true) { throw Stop(); }
+    }
+    bool moveNext() { return true; }
+    weak Cursor current() { return this; }
+}
+void main() {
+    Source s_source = new Source();
+    s_source.v_fail = true;
+    try {
+        for (Cursor w_skip in s_source) { break; }
+    } catch (Stop v_stop) {
+        s_source.v_fail = false;
+    }
+    Cursor w_saved;
+    for (Cursor w_cursor in s_source) {
+        w_saved = w_cursor;
+        print(w_saved != null);
+        break;
+    }
+    print(w_saved == null);
+    s_source.v_fail = true;
+}

@@ -1,0 +1,33 @@
+exception Stop {}
+class Source iterates Cursor { int64 v_mode; }
+class Cursor {
+    string v_label;
+    int64 v_mode;
+    constructor(Source w_source) {
+        this.v_label = "owned" + "!";
+        this.v_mode = w_source?.v_mode ?? 0;
+        if (this.v_mode == 1) { throw Stop(); }
+    }
+    bool moveNext() {
+        if (this?.v_mode == 2) { throw Stop(); }
+        return true;
+    }
+    string current() {
+        if (this?.v_mode == 3) { throw Stop(); }
+        return this?.v_label;
+    }
+}
+string first(Source w_source) {
+    for (string v_item in w_source) { return v_item; }
+    return "none";
+}
+void main() {
+    Source s_source = new Source();
+    int64 v_n = 0;
+    while (v_n < 4) {
+        s_source.v_mode = v_n;
+        try { print(first(s_source)); }
+        catch (Stop v_stop) { print(v_n); }
+        v_n = v_n + 1;
+    }
+}

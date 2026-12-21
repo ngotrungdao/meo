@@ -25,9 +25,40 @@ SOURCE_ROOTS = {
 }
 ALLOCATION_FAILURE = re.compile(
     r"^VO4 ((embedded )?object allocation|embedded list allocation|map allocation|"
-    r"set allocation|weak handle acquisition|string allocation|task allocation|exception storage) failed$",
+    r"set allocation|weak handle acquisition|string allocation|task allocation|"
+    r"native buffer allocation|exception storage) failed$",
     re.MULTILINE | re.IGNORECASE,
 )
+
+
+ASYNC_CASES = {
+    "async_operation", "async_backend", "async_socket", "async_file", "async_file_pool",
+    "async_library", "async_mixed", "tcp", "tcp_async", "tcp_flow", "callback_int64", "retained_callback",
+}
+
+
+def audit_allocations(name, run_probe, expected):
+    # A recovered failure may produce normal output. Count the unperturbed
+    # trace first so it cannot terminate either sweep prematurely.
+    status, text = run_probe("count")
+    match = re.search(r"(?m)^allocation attempts (\d+)$", text)
+    if status or not match or (text[:match.start()] + text[match.end():]).strip("\n") != expected:
+        raise RuntimeError(f"Could not measure {name} ({status}): {text}")
+    count = int(match[1])
+    if not count:
+        raise RuntimeError(f"No allocations observed for {name}")
+    for mode in ("single", "repeat"):
+        for index in range(1, count + 1):
+            status, text = run_probe(index, mode)
+            if status == 0 and text == expected:
+                continue
+            if (status in (0, 1) and re.search(
+                    r"VO4 .*(?:allocation failed|acquisition failed|startup failed|storage failed|"
+                    r"OutOfMemoryException|IsolateException|TaskResultCopyException)|^OutOfMemoryException$", text, re.MULTILINE)
+                    and not re.search(r"Sanitizer|runtime error:|leak|accounting mismatch", text)):
+                continue
+            raise RuntimeError(f"{name} {mode} fault {index}/{count} ({status}): {text}")
+    print(f"PASS {name}, {count} single and {count} persistent fault positions", flush=True)
 
 
 def main():
@@ -39,7 +70,14 @@ def main():
     parser.add_argument("--sysroot", type=Path, help="MinGW sysroot for the Windows Clang backend")
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--test-case", nargs="+")
+    parser.add_argument("--async-audit", action="store_true",
+                        help="Run counted single and persistent allocation sweeps for asynchronous fixtures")
     args = parser.parse_args()
+    if args.async_audit:
+        if not args.test_case:
+            args.test_case = sorted(ASYNC_CASES)
+        elif not {name.casefold() for name in args.test_case} <= ASYNC_CASES:
+            parser.error("--async-audit requires asynchronous test cases")
     backend_env = None
     if args.clang and sys.platform == "win32":
         if not args.sysroot:
@@ -87,8 +125,10 @@ def main():
             root = SOURCE_ROOTS[case["FixtureRoot"]] if "FixtureRoot" in case else FIXTURES
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
-            headers = (["--c-header", sources[0].with_suffix(".h")]
-                       if name in ("async_operation", "async_socket", "retained_callback", "callback_int64",
+            headers = (["--c-header", FIXTURES / "callback_int64.h"] if name == "async_mixed" else
+                       ["--c-header", FIXTURES / "modules/async_library/main.h"] if name == "ownership_interactions" else
+                       ["--c-header", sources[0].with_suffix(".h")]
+                       if name in ("async_library", "async_operation", "async_backend", "async_socket", "retained_callback", "callback_int64",
                                    "atomic_native",
                                    "async_file_pool", "isolate_overlap", "isolate_shutdown",
                                    "task_stack_growth") else [])
@@ -99,9 +139,11 @@ def main():
                 print(text, flush=True)
 
             defines = []
+            if args.async_audit:
+                defines.append("-DVO4_COUNT_ATTEMPTS")
             if name == "oom_library":
                 defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_OOM_LIBRARY"])
-            if name == "oom_await_limit":
+            if name in ("oom_await_limit", "oom_mandatory_cleanup"):
                 defines.append("-DVO4_CHECK_LAST_ALLOCATION")
             if name == "oom_explicit":
                 defines.append("-DVO4_CHECK_NO_ALLOCATIONS")
@@ -110,13 +152,15 @@ def main():
             if name == "retained_callback":
                 defines.append("-DVO4_CALLBACK_PROBE")
                 shutil.copy(FIXTURES / "retained_callback_probe.h", scratch)
-            if name in ("tcp", "tcp_async", "tcp_flow"):
+            if name in ("tcp", "tcp_async", "tcp_flow", "async_mixed"):
                 defines.append("-DVO4_TCP_PROBE")
             if name == "async_socket":
                 defines.append("-DVO4_SOCKET_PROBE")
                 shutil.copy(ROOT / "compiler" / "runtime" / "socket_pilot.h", scratch)
                 shutil.copy(FIXTURES / "async_socket_probe.h", scratch)
-            if name in ("async_file", "async_file_pool"):
+            if name == "async_mixed":
+                defines.append("-DVO4_IO_REQUESTS=2")
+            if name in ("async_file", "async_file_pool", "async_mixed"):
                 (scratch / "async-input.txt").write_bytes(b"hello")
                 (scratch / "async-large.txt").write_bytes(b"a" * 4095 + b"\xf0\x9f\x98\x80" + b"z" * 4096)
                 (scratch / "async-empty.txt").write_bytes(b"")
@@ -124,9 +168,12 @@ def main():
             if name == "async_file_pool":
                 defines.extend(["-DVO4_FILE_POOL_PROBE", "-DVO4_FILE_WORKERS=1",
                                 "-DVO4_FILE_REQUESTS=2", "-DVO4_FILE_BYTES=8192"])
-            if name == "async_operation":
-                defines.append("-DASYNC_OPERATION_PROBE")
-                shutil.copy(FIXTURES / "async_operation_probe.h", scratch)
+            if name == "async_backend":
+                defines.extend(["-DVO4_SHUTDOWN_WARNING_MS=150", "-DVO4_IO_LIMIT_PROBE",
+                                "-DVO4_IO_REQUESTS=2", "-DVO4_IO_BYTES=4", "-DVO4_IO_WORKERS=1"])
+            if name in ("async_operation", "async_backend"):
+                defines.append(f"-D{name.upper()}_PROBE")
+                shutil.copy(FIXTURES / f"{name}_probe.h", scratch)
             if name == "task_stack_growth":
                 defines.append("-DSTACK_GROWTH_PROBE")
             if "Workers" in case:
@@ -162,8 +209,12 @@ def main():
             probe = scratch / f"probe-{name}.exe"
             probes.append(probe)
             extra = ["-lws2_32"] if (name == "async_socket" or "-DVO4_TCP_PROBE" in defines) and sys.platform == "win32" else []
-            if name in ("callback_int64", "atomic_native"):
-                extra.append(FIXTURES / (name + "_provider.c"))
+            if name in ("callback_int64", "async_mixed"):
+                extra.append(FIXTURES / "callback_int64_provider.c")
+            if name in ("async_library", "ownership_interactions"):
+                extra.append(FIXTURES / "async_library_provider.c")
+            if name == "atomic_native":
+                extra.append(FIXTURES / "atomic_native_provider.c")
             status, text = run_command([backend, *backend_flags, *defines, "-o", probe, "probe.c", *libraries, *extra],
                                        scratch, backend_env)
             if status:
@@ -196,6 +247,26 @@ def main():
                 matches = text == expected
             if status != case["Status"] or not matches:
                 raise RuntimeError(f"Unexpected status or output for {probe} ({status}): {text}")
+
+            if name == "async_operation":
+                for move in ("local", "field"):
+                    probe_env["VO4_PROBE_BUSY_MOVE"] = move
+                    rejected, message = run_probe()
+                    del probe_env["VO4_PROBE_BUSY_MOVE"]
+                    if rejected != 1 or message != "VO4 native resource has pending operations":
+                        raise RuntimeError(f"Unexpected busy {move} move ({rejected}): {message}")
+
+            if name == "async_backend":
+                probe_env["VO4_PROBE_DELAY_ACK"] = "1"
+                delayed, output = run_probe()
+                del probe_env["VO4_PROBE_DELAY_ACK"]
+                lines = output.splitlines()
+                warning = r"VO4 readiness backend #2 operation #\d+ age (\d+) ms: awaiting acknowledgement"
+                ages = [int(m[1]) for line in lines if (m := re.fullmatch(warning, line))]
+                if (delayed or len(ages) != 1 or ages[0] < 150 or len(lines) != 4 or expected not in lines or
+                        "VO4 still waiting for asynchronous backend shutdown" not in lines or
+                        "VO4 outstanding asynchronous operations: 1" not in lines):
+                    raise RuntimeError(f"Unexpected delayed acknowledgement ({delayed}): {output}")
 
             if name == "oom_await_limit":
                 source = sources[0].as_posix()
@@ -253,6 +324,9 @@ def main():
                             raise RuntimeError(f"Unexpected {key}={invalid} result ({status}): {text}")
                     probe_env.pop(key)
 
+            if args.async_audit:
+                audit_allocations(name, run_probe, expected)
+                continue
             if case.get("SweepFaults", case["Status"] == 0 and "Workers" not in case and "AllocationFault" not in case):
                 limit = case.get("AllocationLimit", 64)
                 copy_failure_seen = False
@@ -310,11 +384,26 @@ def main():
                                 r"exception storage) failed$", text, re.MULTILINE):
                             continue
                         raise RuntimeError(f"Unexpected file fault {failure} ({status}): {text}")
-                    if name == "async_operation":
+                    if name in ("async_library", "ownership_interactions"):
+                        if status == 0 and text == expected.replace("cancelled", "OutOfMemoryException\ncancelled"):
+                            continue
+                        if status == 0 and text == expected:
+                            break
+                        if status == 1 and re.search(
+                                r"^VO4 (?:(?:(?:embedded )?object|operation|worker pool|buffer|native buffer|task|string) allocation|"
+                                r"weak handle acquisition|exception storage) failed$", text, re.MULTILINE):
+                            continue
+                        raise RuntimeError(f"Unexpected library fault {failure} ({status}): {text}")
+                    if name in ("async_operation", "async_backend"):
                         if status == 0 and text == expected:
                             break
                         # A failed admission inside s_clock propagates at its await.
                         source = re.escape(sources[0].as_posix())
+                        if name == "async_operation" and status == 1 and re.fullmatch(
+                                r"VO4 (?:(?:object|task|operation) allocation|weak handle acquisition) failed"
+                                rf"(?:\n  awaited by [^\n]+ \({source}:\d+\))?"
+                                rf"\n  awaited by checkScheduler \({source}:\d+\)", text):
+                            continue
                         if status == 1 and re.fullmatch(
                                 r"VO4 operation allocation failed\n"
                                 rf"VO4 uncaught exception 'IsolateException' at {source}:(\d+)\n"

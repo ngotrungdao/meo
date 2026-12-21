@@ -726,7 +726,7 @@ void main() { unsafe {
         ):
             exe = build('bool keep({required bool v_taken}) { return v_taken; } '
                         'void main() { unsafe {' + OWNER.replace("MODE", str(mode)) + '''
-                print(keep(v_taken: queue_take(transfer s_item)));
+                print(keep(v_taken = queue_take(transfer s_item)));
                 print(s_item.isOpen()); s_item.close(); s_item.close();
             } }''', 1)
             sweep(exe, expected, events)
@@ -849,8 +849,8 @@ void main() { unsafe {
             (OWNER + "transfer s_item;", "only supported for a native transfer parameter"),
             (OWNER + "bool v_bad = transfer s_item;", "only supported for a native transfer parameter"),
             ("List<int64> s_values = new List<int64>(); queue_take(transfer s_values);", "strong NativeResource"),
-            (OWNER + "queue_take(v_p: transfer s_item);", "does not accept named arguments"),
-            (OWNER + "inspect(v_p: transfer s_item);", "does not accept named arguments"),
+            (OWNER + "queue_take(v_p = transfer s_item);", "does not accept named arguments"),
+            (OWNER + "inspect(v_p = transfer s_item);", "does not accept named arguments"),
             (OWNER + "late(transfer s_item, inspect(s_item) == 0);", None),
             (OWNER + 'mixed("hello", transfer s_item, v_ch, s_item, s_values, 0);',
              "transfer owner cannot also be passed"),
@@ -864,10 +864,10 @@ bool generic_named<T : unmanaged>({required T v_item}) { return true; }
 '''
         for operation, error in (
             ("ordinary(transfer s_item);", "only supported for a native transfer parameter"),
-            ("ordinary_named(v_item: transfer s_item);", "only supported for a native transfer parameter"),
+            ("ordinary_named(v_item = transfer s_item);", "only supported for a native transfer parameter"),
             ("print(transfer s_item);", "only supported for a native transfer parameter"),
             ("generic<int64>(transfer s_item);", "only supported for a native transfer parameter"),
-            ("generic_named<int64>(v_item: transfer s_item);", "only supported for a native transfer parameter"),
+            ("generic_named<int64>(v_item = transfer s_item);", "only supported for a native transfer parameter"),
         ):
             emit(DECL + helpers + "void main() { unsafe {" +
                  OWNER.replace("MODE", "0") + operation + "} }", error)

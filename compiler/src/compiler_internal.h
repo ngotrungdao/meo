@@ -139,11 +139,22 @@ static inline int is_native_pointer(Type type) {
 static inline int is_integer_type(Type type) {
     return type >= INTEGER && type <= TYPE_UINT64;
 }
+static inline int is_float_type(Type type) {
+    return type == FLOAT || type == FLOAT32;
+}
+static inline int is_numeric_type(Type type) {
+    return is_integer_type(type) || is_float_type(type);
+}
+static inline int is_primitive_scalar(Type type) {
+    return is_numeric_type(type) || type == CHAR4 || type == BOOL;
+}
 struct TypeArgument {
     Type type;
     TypeArgument *next;
     struct Class *class_type;
     Token unresolved_name;
+    const char *collection_name;
+    int list_type; /* Only a weak iterable source can carry a collection tag. */
 };
 struct Class;
 int generic_type_parts(Type type, struct Class *class_type, Token *name, TypeArgument **arguments);
@@ -230,7 +241,6 @@ typedef struct Expression {
     Token token;
     struct Expression *left, *right, *arguments, *next;
     const char *argument_label;
-    struct Expression *named_value;
     const char *interpolation_end;
     SwitchArm *switch_arms;
     TypeArgument *type_arguments;
@@ -238,6 +248,9 @@ typedef struct Expression {
     struct Function *lambda;
     int weak_access;
     int cast_nullable;
+    int coalesce_throw_line; /* Zero for an ordinary fallback. */
+    int iterator_check;
+    int indexed_write;
     int list_type;
     int unsafe_context;
     struct Function *callable_target;
@@ -315,7 +328,7 @@ typedef struct Binding {
     const char *native_resource_parent, *native_resource_slot;
     Type native_field_type;
     const char *native_field_name;
-    unsigned type_parameter;
+    unsigned type_parameter, iterable_item;
     TypePattern *type_pattern;
 } Binding;
 
@@ -373,7 +386,8 @@ typedef struct InterfaceLink {
 } InterfaceLink;
 typedef struct Class {
     Token name;
-    Token base_name;
+    Token base_name, iterator_name;
+    int indexed;
     struct Class *base;
     int ordered;
     int abstract_class, interface_type;
@@ -400,6 +414,22 @@ typedef struct CatchClause {
     struct Statement *body;
     struct CatchClause *next;
 } CatchClause;
+typedef struct {
+    Type type;
+    int child;
+    Class *referent;
+} CollectionMember;
+
+/* Selected before lowering. Only type metadata survives discovery.
+   Weak and embedded storage both produce weak loop bindings. */
+typedef struct {
+    StructType *enumeration;
+    MapType *map; /* Includes sets. */
+    int collection;
+    unsigned count;
+    CollectionMember items[2];
+} Iteration;
+
 typedef struct Statement {
     StatementKind kind;
     Token token;
@@ -411,6 +441,8 @@ typedef struct Statement {
     Token iteration_value, iteration_class;
     int iteration_collection;
     Type iteration_type;
+    const Iteration *iteration;
+    int iterator_source;
     int list_type, list_constructor;
     int unsafe_block;
     int atomic_block;
@@ -447,6 +479,9 @@ typedef struct Function {
     int task_body;
     int isolate_body;
     Class *closure_type;
+    /* Access follows the enclosing declaration, independent of the generated receiver. */
+    Class *lexical_class;
+    StructType *lexical_struct;
     StructType *closure_signature;
     Binding *captures;
     int exported;
@@ -464,6 +499,7 @@ typedef struct Function {
     int external_owned_result;
     int external_erased_result;
     int native_release_thunk;
+    int native_async_thunk;
     int external_called;
     struct Specialization *generic_instance;
     struct Function *generic_origin;
@@ -531,6 +567,8 @@ extern Binding *locals;
 extern Class *current_class;
 extern int current_this_live;
 extern StructType *current_struct;
+Class *access_class(void);
+StructType *access_struct(void);
 extern Module *entry_module;
 
 void fail(const char *format, ...);
@@ -645,6 +683,7 @@ Function *resolve_static_method(Expression *e, Class *owner);
 Function *resolve_struct_method(Expression *e, StructType *structure);
 Function *resolve_enum_static_method(Expression *e, StructType *enumeration);
 Class *find_class(Token name);
+void require_struct_field_access(StructType *structure, Binding *field);
 Binding *resolve_field(Expression *e);
 Class *require_class(Token name);
 Class *reference_class(Token name, int list_type);
@@ -652,18 +691,21 @@ int is_subclass(Class *actual, Class *expected);
 int reference_assignable(Class *actual, Class *expected);
 int implements_interface(Class *actual, Class *interface_type);
 void validate_generic_constraints(void);
+CollectionMember iterable_item(int tag, Class *source);
 void require_concrete(Class *class_type);
 Binding *object_binding(Expression *e);
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type);
 Binding *resolve_list_receiver(Expression *e);
 Type common_list_method(const char *name);
 Type hint(Expression *e);
-Type integer_conversion_target(const char *name);
+Type primitive_method_result(Expression *call, Type source);
+int callable_may_skip(Expression *call, Binding *binding);
 const StringOperation *string_operation(Token method);
 int has_fractional_literal(Expression *e);
 typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
 
 Function *resolve_resource_release(Token name, ResourceContractKind kind, Function *factory);
+void validate_external_call(Expression *call);
 Function *resolve_resource_factory(Statement *s, Function **opener_out);
 void bind_resource_contract(Binding *binding, Function *release);
 void bind_parameter(Binding *parameter);
@@ -695,13 +737,13 @@ typedef struct {
 
 Binding *resource_argument_binding(CallArgument *bound, unsigned order);
 
+void require_positional_arguments(Expression *call);
 CallArgument *bind_call_arguments(Expression *argument, Function *function, unsigned count);
 static inline int is_null_literal(Expression *e) {
     return e->kind == LITERAL && equal(e->token.text, "null");
 }
 
 void require_value_binding(Binding *binding);
-Expression *named_argument_value(Expression *expression);
 Type expression_value_type(Expression *e);
 Function *resolve_callable_reference(Expression *expression, StructType *callable, Binding **receiver);
 void analyze_closure(Function *lambda, StructType *callable);

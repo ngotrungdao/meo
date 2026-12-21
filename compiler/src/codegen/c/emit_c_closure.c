@@ -17,6 +17,8 @@ Class *emit_c_prepare_closure(Expression *expression, StructType *callable) {
     }
     analyze_closure(lambda, callable);
     lambda->closure_invoke = 1;
+    lambda->lexical_class = access_class();
+    lambda->lexical_struct = access_struct();
     lambda->static_method = 1;
     lambda->name.text = emit_c_format("%s_invoke", lambda->name.text);
 
@@ -53,9 +55,10 @@ static const char *lower_environment(EmitCContext *ctx, Expression *expression, 
     for (Binding *capture = expression->lambda->captures; capture; capture = capture->next) {
         const char *field = emit_c_format("%s->%s", environment,
                                    emit_c_name("vo_field_", capture->name));
-        const char *source = capture->exception_value ?
-                             emit_c_format("(*%s)", emit_c_name("vo_v_", capture->name)) :
-                             emit_c_name("vo_v_", capture->name);
+        const char *source = current_struct && current_struct->enum_type && equal(capture->name, "this") ?
+                             emit_c_lowering_struct_this_code(ctx) : emit_c_name("vo_v_", capture->name);
+        if (capture->exception_value)
+            source = emit_c_format("(*%s)", source);
         if (capture->type == WEAK) {
             fprintf(ctx->output, "    %s = vo_weak_copy(%s);\n", field, source);
         } else {

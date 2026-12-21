@@ -96,6 +96,7 @@ def main():
             print("PASS generic type patterns", flush=True)
             python(FIXTURES / "package_build_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "library_package_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "native_scratch_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "weak_collection_switch_tests.py", "--compiler", compiler)
             switch = scratch / "weak-collection-switch-probe.exe"
             checked([cc, "-std=c99", *includes, "-o", switch, FIXTURES / "weak_collection_switch_probe.c", *units])

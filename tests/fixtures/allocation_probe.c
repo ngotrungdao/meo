@@ -238,7 +238,7 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
 #ifdef VO4_SOCKET_PROBE
 static void vo_probe_socket_shutdown(void);
 #endif
-#if defined(ASYNC_OPERATION_PROBE) || defined(VO4_SOCKET_PROBE) || defined(VO4_CALLBACK_PROBE)
+#if defined(ASYNC_OPERATION_PROBE) || defined(ASYNC_BACKEND_PROBE) || defined(VO4_SOCKET_PROBE) || defined(VO4_CALLBACK_PROBE)
 #define VO4_ASYNC_OPERATIONS 1
 #endif
 #ifdef VO4_FILE_POOL_PROBE
@@ -292,6 +292,11 @@ static void vo_file_probe_before_read(void) {
     vo_unlock();
 }
 void vo_probe_file_started(void) {
+    /* After yield a failed child may never reach the worker barrier. */
+    ledger_lock();
+    int failed = fail_at && attempts >= fail_at;
+    ledger_unlock();
+    if (failed) vo_out_of_memory("VO4 operation allocation failed\n");
     vo_lock();
     while (file_started < (file_released ? 5 : 1)) vo_wait();
     vo_unlock();
@@ -302,6 +307,9 @@ void vo_probe_file_release(void) {
     vo_signal();
     vo_unlock();
 }
+#endif
+#ifdef ASYNC_BACKEND_PROBE
+#include "async_backend_probe.h"
 #endif
 #ifdef ASYNC_OPERATION_PROBE
 #include "async_operation_probe.h"
@@ -473,8 +481,13 @@ int VO4_ALLOCATION_PROBE_ENTRY(int argc, char **argv) {
 #ifdef VO4_CALLBACK_PROBE
     vo_probe_callback_join(status);
 #endif
+#ifdef ASYNC_BACKEND_PROBE
+    if (vo_io_backends || vo_io_pending || vo_io_heap.bytes || vo_io_waits) abort();
+    if (!status && (backend_drained != 3 || backend_stopped != 3 || late_ack != 1)) abort();
+#endif
 #ifdef ASYNC_OPERATION_PROBE
     io_check_empty();
+    if (getenv("VO4_PROBE_BUSY_MOVE") && (io_released[0] != 1 || io_released[1] != 1)) abort();
     if (!status) {
         if (!io_drained || io_released[2] != 1 || io_released[4] != 1)
             abort();

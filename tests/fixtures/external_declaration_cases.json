@@ -1,5 +1,25 @@
 [
     {
+        "Name": "async_unsafe_scope",
+        "Source": "extern \"C\" void notify(); void main() { unsafe { Task<void> s_task = async { notify(); }; await s_task; } }",
+        "Error": "call to external function 'notify' requires an unsafe block"
+    },
+    {
+        "Name": "isolate_unsafe_scope",
+        "Source": "extern \"C\" void notify(); void main() { unsafe { Isolate<void> s_worker = isolate { notify(); }; await s_worker; } }",
+        "Error": "call to external function 'notify' requires an unsafe block"
+    },
+    {
+        "Name": "factory_unsafe_scope",
+        "Source": "extern \"C\" NativePtr acquire(int64 v_n); extern \"C\" void release(NativePtr v_p); void main() { NativeResource s_owner = new NativeResource(acquire(1), release); }",
+        "Error": "call to external function 'acquire' requires an unsafe block"
+    },
+    {
+        "Name": "factory_named",
+        "Source": "extern \"C\" NativePtr acquire(int64 v_n); extern \"C\" void release(NativePtr v_p); void main() { unsafe { NativeResource s_owner = new NativeResource(acquire(v_n = 1), release); } }",
+        "Error": "external function 'acquire' does not accept named arguments"
+    },
+    {
         "Error":  "external functions require at least one --c-header",
         "Name":  "valid",
         "Source":  "extern \"C\" void notify(); extern \"C\" float32 f32(float32 v_x); extern \"C\" float64 f64(float64 v_x); extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { notify(); print(f32(1.0)); print(f64(1.0)); print(add(1, 2)); } }"
@@ -92,7 +112,7 @@
     {
         "Error":  "does not accept named arguments",
         "Name":  "named",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(v_a: 1, v_b: 2)); } }"
+        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(v_a = 1, v_b = 2)); } }"
     },
     {
         "Error":  "must be called directly",

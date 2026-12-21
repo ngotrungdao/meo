@@ -1,0 +1,18 @@
+interface Left iterates First {}
+interface Right iterates Second {}
+class Both implements Left, Right {}
+class First {
+    constructor(Left w_source) {}
+    bool moveNext() { return false; }
+    int64 current() { return 0; }
+}
+class Second {
+    constructor(Right w_source) {}
+    bool moveNext() { return false; }
+    int64 current() { return 0; }
+}
+void inspect<T : value, S : iterable<T>>(S w_source) {}
+void main() {
+    Both s_source = new Both();
+    inspect(s_source);
+}

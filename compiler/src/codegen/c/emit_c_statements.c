@@ -68,7 +68,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
             nested = emit_c_lower_try(ctx, function, s, loop_boundary);
             break;
         case THROW:
-            emit_c_statement_throw(ctx, s);
+            emit_c_throw(ctx, s->value, s->token.path, s->token.line);
             break;
         case RETHROW:
             emit_c_statement_rethrow(ctx);
@@ -94,11 +94,9 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                 !s->value->token.qualified && !find_function(s->value->token) && !find_local("yield")) {
                 if (s->value->arguments)
                     fail("yield expects no arguments");
-                if (ctx->finally_depth)
-                    fail("yield is not allowed in finally");
                 emit_c_note_suspension(ctx, "yield");
                 current_this_live = 0;
-                fputs("#ifdef VO4_TASKS\n    vo_task_pause(0);\n#endif\n", ctx->output);
+                fputs("#ifdef VO4_TASKS\n    vo_task_yield();\n#endif\n", ctx->output);
                 break;
             }
             if (s->value->kind == METHOD || s->value->kind == AWAIT) {
@@ -112,6 +110,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
             if (s->value->kind != CALL)
                 fail("expected an assignment or function call");
             if (!s->value->token.qualified && equal(s->value->token.text, "print")) {
+                require_positional_arguments(s->value);
                 Expression *argument = s->value->arguments;
                 if (!argument || argument->next)
                     fail("print requires one argument");

@@ -52,7 +52,6 @@ static void collect_closure_expression_declarations(Expression *expression,
     collect_closure_expression_declarations(expression->left, names);
     collect_closure_expression_declarations(expression->right, names);
     collect_closure_expression_declarations(expression->arguments, names);
-    collect_closure_expression_declarations(expression->named_value, names);
     collect_closure_expression_declarations(expression->next, names);
     for (SwitchArm *arm = expression->switch_arms; arm; arm = arm->next) {
         collect_closure_pattern_declarations(arm->pattern, names);
@@ -124,7 +123,6 @@ static void collect_closure_references(Expression *expression, ClosureName **nam
         collect_closure_references(expression->left, names);
         collect_closure_references(expression->right, names);
         collect_closure_references(expression->arguments, names);
-        collect_closure_references(expression->named_value, names);
     }
     collect_closure_references(expression->next, names);
     for (SwitchArm *arm = expression->switch_arms; arm; arm = arm->next) {
@@ -183,6 +181,7 @@ static Binding *closure_captures(Function *lambda) {
         if (local->type == EMBEDDED)
             fail("closure cannot capture embedded object '%s'; capture a weak reference",
                  local->name);
+        require_value_binding(local);
         if (is_native_pointer(local->type))
             fail("closure cannot capture native pointer '%s'", local->name);
         if (lambda->task_body && local->exception_value)

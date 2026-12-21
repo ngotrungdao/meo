@@ -1,0 +1,2 @@
+struct Point { int64 v_x; }
+void main() { Point v_point = Point(v_x = 2); }

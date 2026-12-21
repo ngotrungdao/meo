@@ -47,7 +47,7 @@ static void expression(InitNode *from, Expression *e) {
         return;
     expression(from, e->right);
     for (Expression *arg = e->arguments; arg; arg = arg->next)
-        expression(from, arg->named_value ? arg->named_value : arg);
+        expression(from, arg);
     if (e->direct_call)
         dependency(from, node(NULL, e->direct_call), e->token);
 }

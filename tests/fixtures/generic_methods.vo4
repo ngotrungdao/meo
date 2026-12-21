@@ -68,7 +68,7 @@ void main() {
     print(Formatter.echo("static"));
     string v_empty = s_formatter.defaultValue();
     print(v_empty == "");
-    print(s_formatter.first("named", v_other: 5));
+    print(s_formatter.first("named", v_other = 5));
     print(s_formatter.same(s_formatter.defaultValue(), "inferred") == "");
     string? v_missing = s_formatter.optional<string>(null);
     print(v_missing == null);

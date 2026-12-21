@@ -3,11 +3,11 @@ void main() {
     print(total(4, 5));
     int64 v_dividend = 12;
     print(total(v_dividend:3));
-    print(combine(1, v_right: tick(3), v_left: tick(2)));
+    print(combine(1, v_right = tick(3), v_left = tick(2)));
     print(even(6));
     print(odd(6));
     Counter s_counter = new Counter();
-    print(s_counter.recurse(v_n: 4));
+    print(s_counter.recurse(v_n = 4));
     Total v_total;
     v_total.count(4);
     print(v_total.v_value);

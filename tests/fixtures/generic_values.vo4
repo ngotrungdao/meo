@@ -40,9 +40,9 @@ void main() {
 
     string v_text = create_text(123);
     string v_result = first<string, string>(recurse<string>(v_text, 3),
-                                            v_unused: create_text(456));
+                                            v_unused = create_text(456));
     print(v_result == "managed text:123");
-    print(first<string, int64>(v_result, v_unused: identity<int64>(12) : 3 + 2) == v_text);
+    print(first<string, int64>(v_result, v_unused = identity<int64>(12) : 3 + 2) == v_text);
     print(render<string>(v_result) == "copied:managed text:123");
     print(identity<string?>(v_text) == "managed text:123");
     print(identity<string?>(null) == null);

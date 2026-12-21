@@ -1,0 +1,31 @@
+class Item { string v_label; }
+class Items<T : object> iterates Cursor<T> { T e_item; }
+class Derived<T : object> extends Items<T> {}
+class Cursor<T : object> {
+    Items<T> w_source;
+    bool v_done;
+    constructor(Items<T> w_source) { this.w_source = w_source; }
+    bool moveNext() {
+        if (this?.v_done) { return false; }
+        this?.v_done = true;
+        return true;
+    }
+    weak T current() { return this?.w_source?.e_item; }
+}
+void visit<T : object, S : iterable<T>>(S w_source) {
+    for (T w_item in w_source) { print(w_item != null); }
+}
+void main() {
+    Items<Item> s_items = new Items<Item>();
+    s_items.e_item = new Item();
+    visit(s_items);
+    Derived<Item> s_empty = new Derived<Item>();
+    visit(s_empty);
+    List<weak Item> s_weak = new List<weak Item>();
+    s_weak.add(s_items.e_item);
+    visit(s_weak);
+    visit<Item, List<weak Item>>(s_weak);
+    List<embed Item> s_owned = new List<embed Item>();
+    s_owned.add(new Item());
+    visit(s_owned);
+}

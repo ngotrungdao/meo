@@ -12,6 +12,17 @@ const char *emit_c_lowering_struct_this_code(EmitCContext *ctx) {
     return emit_c_direct_struct_receiver(ctx->current_function) ? "(*vo_struct_receiver)" : "vo_struct_receiver";
 }
 
+const char *emit_c_lowering_strong_field_receiver(EmitCContext *ctx, Expression *base) {
+    if (base->kind == VARIABLE)
+        return emit_c_name("vo_v_", base->token.text);
+    /* Resolve the static owner once before evaluating the RHS. Its root
+       keeps the object alive through both the mutation check and store. */
+    const char *target = emit_c_format("vo_static_receiver_%d", ++ctx->temporary_id);
+    Value parent = emit_c_lowering_lower(ctx, base, OBJECT);
+    fprintf(ctx->output, "    VoObject *%s = (VoObject *)%s;\n", target, parent.code);
+    return target;
+}
+
 const char *emit_c_lowering_field_code(Expression *e, const char *receiver) {
     Binding *field = resolve_field(e);
     if (field->static_member) {
@@ -143,6 +154,16 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
     return value;
 }
 
+/* First access can run a throwing initializer. Resolve the stable slot
+   before the RHS and reuse it for both checks of a conditional write. */
+const char *emit_c_static_place(EmitCContext *ctx, Expression *e, Binding *field) {
+    const char *address = emit_c_format("vo_static_slot_%d", ++ctx->temporary_id);
+    e->static_access = field;
+    fprintf(ctx->output, "    %s *%s = %s();\n", emit_c_type(field->type), address,
+            emit_c_static_field_getter(field));
+    return emit_c_format("(*%s)", address);
+}
+
 const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *e, int receiver) {
     if (emit_c_lowering_is_struct_this(e)) {
         if (!emit_c_direct_struct_receiver(ctx->current_function))
@@ -164,8 +185,11 @@ const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *e, int r
         return emit_c_name("vo_v_", e->token.text);
     if (e->kind != FIELD || e->weak_access)
         fail("struct field assignment requires a mutable local or a field reached without '?.'");
-    if (resolve_field(e)->declaring_class)
-        return emit_c_lowering_field_code(e, emit_c_name("vo_v_", e->left->token.text));
-    return emit_c_format("(%s).%s", emit_c_lowering_struct_place(ctx, e->left, 1), emit_c_field_name(resolve_field(e)));
+    Binding *field = resolve_field(e);
+    if (field->static_member)
+        return emit_c_static_place(ctx, e, field);
+    if (field->declaring_class)
+        return emit_c_lowering_field_code(e, emit_c_lowering_strong_field_receiver(ctx, e->left));
+    return emit_c_format("(%s).%s", emit_c_lowering_struct_place(ctx, e->left, 1), emit_c_field_name(field));
 }
 

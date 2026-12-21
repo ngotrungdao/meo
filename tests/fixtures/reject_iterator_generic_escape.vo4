@@ -1,0 +1,2 @@
+weak S inspect<T : value, S : iterable<T>>(S w_source) { return w_source; }
+void main() {}

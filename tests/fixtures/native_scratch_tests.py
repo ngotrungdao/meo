@@ -1,13 +1,12 @@
-"""Build the scratch library and exercise its public ABI with a low fd limit."""
+"""Check scratch stream cleanup across successful and exceptional C exports."""
 import argparse
 from pathlib import Path
-import resource
 import shutil
 import subprocess
 import sys
 import tempfile
 
-from test_support import find_archiver
+from test_support import build_windows_coff_archive, build_windows_executable, find_archiver
 
 
 def main():
@@ -23,7 +22,9 @@ def main():
         for name in ("vo4.toml", "stream.c", "stream.h", "consumer.c"):
             shutil.copy2(example / name, root)
         shutil.copytree(example / "src", root / "src")
-        if sys.platform == "darwin":
+        if sys.platform == "win32":
+            build_windows_coff_archive(args.compiler, root / "stream.c", root / "stream.native", root)
+        elif sys.platform == "darwin":
             subprocess.run([cc, "-dynamiclib", "-install_name", root / "stream.native",
                             "stream.c", "-o", "stream.native"], cwd=root, check=True)
         else:
@@ -31,6 +32,16 @@ def main():
             subprocess.run([find_archiver(cc), "rcs", "stream.native", "stream.o"], cwd=root, check=True)
         output = subprocess.check_output([args.compiler.resolve(), "build"], cwd=root, text=True)
         bundle = Path(output.splitlines()[-1])
+        if sys.platform == "win32":
+            library = bundle / "scratch.dll"
+            shutil.copy2(library, root)
+            consumer = root / "consumer.exe"
+            build_windows_executable(args.compiler, consumer,
+                                     [Path(__file__).resolve().with_name("scratch_handles.c"), library],
+                                     root, include_dirs=[root, bundle])
+            subprocess.run([consumer], cwd=root, check=True)
+            return
+        import resource
         mac = sys.platform == "darwin"
         flags = ["-fsanitize=leak"] if args.leaks and not mac else []
         subprocess.run([cc, *flags, "consumer.c", "-I", bundle, "-L", bundle,

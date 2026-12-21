@@ -70,9 +70,8 @@ def main():
                     if require_failures and failure == 1:
                         raise RuntimeError(f"{message} did not exercise an allocation failure")
                     return
-                if (result.returncode != 1 or b"VO4 string allocation failed" not in result.stderr or
-                        b"live allocation at exit" in result.stderr or
-                        b"allocation accounting mismatch" in result.stderr):
+                if result.returncode != 1 or result.stderr.strip() not in (
+                        b"VO4 string allocation failed", b"VO4 exception storage failed"):
                     raise RuntimeError(f"{message} {failure} was not cleaned up: {result.stdout!r} {result.stderr!r}")
             raise RuntimeError(f"{message} exceeded its limit")
 

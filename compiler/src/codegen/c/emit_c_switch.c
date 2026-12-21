@@ -3,6 +3,9 @@
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
+#include "emit_c_literals.h"
+#include <stdlib.h>
+#include <string.h>
 
 typedef struct SwitchSubject {
     Value value;
@@ -15,6 +18,8 @@ typedef struct SwitchSubject {
 typedef struct SwitchPlan {
     SwitchArm *arm;
     const char *condition;
+    const char *constant_key;
+    EnumMember *member;
     StructType *struct_type;
 } SwitchPlan;
 
@@ -47,8 +52,32 @@ static int struct_pattern_covers(SwitchPattern *prior, SwitchPattern *current,
     return 1;
 }
 
-static int switch_constant_same(StructType *enumeration, SwitchPattern *left,
-                                SwitchPattern *right, StructType *structure) {
+/* Match the subject's precision without rounding large integers through double.
+   Only a literal may appear here. Evaluating a call while preparing all arms
+   would run it even when an earlier pattern matches. */
+static const char *literal_key(Expression *e, Type type) {
+    int negative = e->kind == NEGATE && equal(e->token.text, "-");
+    if (negative) e = e->left;
+    if (e->kind != LITERAL || e->arguments || (negative && e->token.kind != NUMBER)) {
+        locate(e->token);
+        fail("switch case requires a literal or enum member");
+    }
+    const char *text = e->token.text;
+    if (e->token.kind == STRING || e->token.kind == TEMPLATE)
+        return emit_c_quoted_text(text + 1, text + strlen(text) - 1);
+    if (e->token.kind == CHARACTER)
+        return emit_c_character_literal(text);
+    if (e->token.kind != NUMBER) return text;
+    if (is_float_type(type)) {
+        double value = type == FLOAT32 ? (double)strtof(text, NULL) : strtod(text, NULL);
+        return emit_c_format("%.17g", negative && value != 0 ? -value : value);
+    }
+    while (*text == '0' && text[1]) ++text;
+    return negative && !equal(text, "0") ? emit_c_format("-%s", text) : text;
+}
+
+static int pattern_covers(SwitchPlan *prior, SwitchPlan *current, StructType *structure) {
+    SwitchPattern *left = prior->arm->pattern, *right = current->arm->pattern;
     if (left->kind != right->kind)
         return 0;
     if (left->kind == SWITCH_NULL)
@@ -61,15 +90,9 @@ static int switch_constant_same(StructType *enumeration, SwitchPattern *left,
         StructType *b = find_struct(right->type_name);
         return a && a == b && struct_pattern_covers(left, right, structure);
     }
-    if (left->kind != SWITCH_CONSTANT)
-        return 0;
-    EnumMember *a = enum_pattern_member(enumeration, left);
-    EnumMember *b = enum_pattern_member(enumeration, right);
-    if (a || b)
-        return a && b && a->value == b->value;
-    return left->constant->kind == right->constant->kind &&
-           left->constant->token.kind == right->constant->token.kind &&
-           equal(left->constant->token.text, right->constant->token.text);
+    if (prior->member)
+        return prior->member->value == current->member->value;
+    return left->kind == SWITCH_CONSTANT && equal(prior->constant_key, current->constant_key);
 }
 
 static void validate_struct_pattern(SwitchPattern *pattern, StructType *structure) {
@@ -80,9 +103,12 @@ static void validate_struct_pattern(SwitchPattern *pattern, StructType *structur
     Binding *field = structure->fields;
     SwitchBinding *binding = pattern->bindings;
     for (; field && binding; field = field->next, binding = binding->next) {
+        if (!binding->nested && equal(binding->name.text, "_"))
+            continue;
+        require_struct_field_access(structure, field);
         if (binding->nested)
             validate_struct_pattern(binding->nested, struct_for_type(base_value_type(field->type)));
-        else if (!equal(binding->name.text, "_")) {
+        else {
             int reference = field->type == WEAK || field->type == EMBEDDED;
             if (binding->name.text[0] != (reference ? 'w' : 'v'))
                 fail("struct pattern binding '%s' requires a %c_ name or '_'",
@@ -98,11 +124,13 @@ static void validate_struct_pattern(SwitchPattern *pattern, StructType *structur
     }
 }
 
-static void emit_c_validate_switch_patterns(SwitchArm *arms, SwitchSubject subject,
+static void emit_c_validate_switch_patterns(SwitchPlan *plans, SwitchArm *arms, SwitchSubject subject,
                                      StructType *enumeration, StructType *structure,
                                      int expression_switch) {
     int has_default = 0, has_null = 0, has_true = 0, has_false = 0;
-    for (SwitchArm *arm = arms; arm; arm = arm->next) {
+    SwitchPlan *plan = plans;
+    for (SwitchArm *arm = arms; arm; arm = arm->next, ++plan) {
+        plan->arm = arm;
         SwitchPattern *pattern = arm->pattern;
         if (has_default)
             fail("switch default arm must be last");
@@ -139,49 +167,38 @@ static void emit_c_validate_switch_patterns(SwitchArm *arms, SwitchSubject subje
                     fail("enum switch patterns must name members of '%s'", enumeration->name.text);
                 }
                 require_visible(pattern->constant->left->token, enumeration->exported);
-            } else if (pattern->constant->kind == LITERAL) {
+                plan->member = member;
+            } else {
+                plan->constant_key = literal_key(pattern->constant, subject.value.type);
                 if (equal(pattern->constant->token.text, "true"))
                     has_true = 1;
                 else if (equal(pattern->constant->token.text, "false"))
                     has_false = 1;
             }
         }
-        for (SwitchArm *prior = arms; prior != arm; prior = prior->next)
-            if (switch_constant_same(enumeration, prior->pattern, pattern, structure))
+        for (SwitchPlan *prior = plans; prior != plan; ++prior)
+            if (pattern_covers(prior, plan, structure))
                 fail("duplicate switch pattern");
     }
 
-    if (enumeration && enumeration->flags_type && !has_default)
-        fail("flags switch requires a default arm");
-    if (expression_switch && !has_default) {
-        if (enumeration) {
-            for (EnumMember *member = enumeration->enum_members; member; member = member->next) {
-                int found = 0;
-                for (SwitchArm *arm = arms; arm; arm = arm->next)
-                    if (enum_pattern_member(enumeration, arm->pattern) == member)
-                        found = 1;
-                if (!found)
-                    fail("non-exhaustive switch expression for enum '%s'", enumeration->name.text);
-            }
-            if (subject.value.present && !has_null)
-                fail("nullable enum switch expression must include 'case null'");
-        } else if (!subject.is_object && subject.value.type == BOOL) {
-            if (!has_true || !has_false || (subject.value.present && !has_null))
-                fail("non-exhaustive bool switch expression");
-        } else {
-            fail("switch expression requires a default arm");
-        }
-    } else if (!expression_switch && !has_default && enumeration) {
+    if (has_default) return;
+    if (enumeration) {
+        if (enumeration->flags_type)
+            fail("flags switch requires a default arm");
+        const char *form = expression_switch ? "expression" : "statement";
         for (EnumMember *member = enumeration->enum_members; member; member = member->next) {
-            int found = 0;
-            for (SwitchArm *arm = arms; arm; arm = arm->next)
-                if (enum_pattern_member(enumeration, arm->pattern) == member)
-                    found = 1;
-            if (!found)
-                fail("non-exhaustive switch statement for enum '%s'", enumeration->name.text);
+            SwitchPlan *item = plans;
+            while (item->arm && item->member != member) ++item;
+            if (!item->arm)
+                fail("non-exhaustive switch %s for enum '%s'", form, enumeration->name.text);
         }
         if (subject.value.present && !has_null)
-            fail("nullable enum switch statement must include 'case null'");
+            fail("nullable enum switch %s must include 'case null'", form);
+    } else if (expression_switch) {
+        if (subject.is_object || subject.value.type != BOOL)
+            fail("switch expression requires a default arm");
+        if (!has_true || !has_false || (subject.value.present && !has_null))
+            fail("non-exhaustive bool switch expression");
     }
 }
 
@@ -236,15 +253,13 @@ static SwitchPlan *prepare_switch(EmitCContext *ctx, SwitchArm *arms, SwitchSubj
     StructType *record = subject.is_object ? NULL : struct_for_type(subject.value.type);
     StructType *enumeration = record && record->enum_type ? record : NULL;
     StructType *structure = enumeration ? NULL : record;
-    emit_c_validate_switch_patterns(arms, subject, enumeration, structure, expression_switch);
     size_t count = 0;
     for (SwitchArm *arm = arms; arm; arm = arm->next)
         count++;
     SwitchPlan *plans = allocate((count + 1) * sizeof(*plans));
-    size_t index = 0;
-    for (SwitchArm *arm = arms; arm; arm = arm->next, index++) {
-        SwitchPattern *pattern = arm->pattern;
-        plans[index].arm = arm;
+    emit_c_validate_switch_patterns(plans, arms, subject, enumeration, structure, expression_switch);
+    for (size_t index = 0; index < count; ++index) {
+        SwitchPattern *pattern = plans[index].arm->pattern;
         if (pattern->kind == SWITCH_DEFAULT)
             continue;
         if (pattern->kind == SWITCH_NULL) {

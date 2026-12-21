@@ -1,0 +1,3 @@
+class Item { int64 v_num; }
+class Registry { static Item _s_root = new Item(); }
+void main() { Registry._s_root.v_num = 5; }

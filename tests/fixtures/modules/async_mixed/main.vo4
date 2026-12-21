@@ -1,0 +1,37 @@
+module async_mixed;
+import builtin.net as net;
+import builtin.filesystem { FileError, readTextAsync };
+
+extern "C" NativePtr test_idle(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+extern "C" void test_unsubscribe(NativePtr v_handle);
+extern "C" void test_fire_if_registered();
+extern "C" int64 test_stops();
+
+void onValue(int64 v_value) { print(v_value); }
+
+void main() {
+    Task<void> s_callback = async {
+        unsafe {
+            NativeCallback s_events = new NativeCallback(test_idle, test_unsubscribe, onValue);
+            s_events.dispatchAsync();
+        }
+    };
+    yield();
+    {
+        Task<void> s_accept = async {
+            net.TcpListener s_server = net.listen("127.0.0.1", 0);
+            net.TcpStream s_peer = s_server.acceptAsync();
+            print("unexpected connection");
+        };
+        yield();
+        // One prepaid callback wait and one TCP watch occupy both slots.
+        try { print(readTextAsync("async-input.txt")); }
+        catch (FileError v_error) { print(v_error.v_operation); }
+    }
+    yield();
+    // The cancelled watch must release its slot without closing the callback.
+    print(readTextAsync("async-input.txt"));
+    unsafe { test_fire_if_registered(); }
+    await s_callback;
+    unsafe { print(test_stops()); }
+}

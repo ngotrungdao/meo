@@ -1,4 +1,5 @@
 #include "emit_c_operators.h"
+#include "emit_c_exceptions.h"
 #include "emit_c_names.h"
 #include "emit_c_strings.h"
 #include "emit_c_types.h"
@@ -33,6 +34,19 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         left = emit_c_lowering_lower(ctx, e->left, expected);
         if (!left.present)
             fail("'?" "?' requires a nullable value on the left");
+        if (e->coalesce_throw_line) {
+            /* Only the present path continues. Keep effects of the left
+               operand, but not those of the terminating exception path. */
+            int live = current_this_live;
+            fprintf(ctx->output, "    if (!(%s)) {\n    vo_source_line = %d;\n",
+                    left.present, e->coalesce_throw_line);
+            emit_c_throw(ctx, e->right, e->token.path, e->coalesce_throw_line);
+            current_this_live = live;
+            fputs("    }\n", ctx->output);
+            /* The original temporary and its cleanup remain in the enclosing scope. */
+            left.present = NULL;
+            return left;
+        }
         Value result;
         if (emit_c_managed_struct(left.type))
             result = emit_c_lowering_owned_result(ctx, emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(left, left.type, 1), left.type}), NULL);
@@ -40,7 +54,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
             result = left.type == TEXT ? emit_c_lowering_text_temporary(ctx, emit_c_lowering_take_text(left), NULL) :
                      emit_c_lowering_temporary(ctx, (Value){left.code, left.type});
         Value present = emit_c_lowering_temporary(ctx, (Value){left.present, BOOL});
-        fprintf(ctx->output, "    if (!%s) {\n", left.present);
+        fprintf(ctx->output, "    if (!%s) {\n", present.code);
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         Type optional = nullable_type(left.type);
         right = emit_c_lowering_expect(ctx, e->right, optional ? optional : left.type);
@@ -80,6 +94,9 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
             const char *present = value.present;
             if (value.type == WEAK || value.type == EMBEDDED)
                 present = emit_c_format("(%s != NULL)", emit_c_lowering_target_code(value));
+            if (e->iterator_check)
+                present = emit_c_format("(%s && !%s.source_invalid)", present,
+                                        emit_c_name("vo_iteration_", e->left->token.text));
             if (is_native_pointer(value.type))
                 present = emit_c_format("(%s != NULL)", value.code);
             if (!present)
@@ -155,7 +172,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         }
     }
     left = emit_c_lowering_lower(ctx, e->left, expected);
-    if (emit_c_lowering_nullable(left) || (!is_integer_type(left.type) && left.type != FLOAT && left.type != FLOAT32))
+    if (emit_c_lowering_nullable(left) || !is_numeric_type(left.type))
         fail("arithmetic requires numeric operands");
     if (e->kind == NEGATE) {
         const char *code = emit_c_format(is_integer_type(left.type) ? "vo_sub(0, %s)" : "(-%s)", left.code);

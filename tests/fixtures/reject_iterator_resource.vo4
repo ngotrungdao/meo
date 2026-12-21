@@ -1,0 +1,9 @@
+extern "C" void drop(c_inout uint8 v_p);
+class Source iterates Cursor {}
+class Cursor {
+    NativeResource<drop> e_handle;
+    constructor(Source w_source) {}
+    bool moveNext() { return false; }
+    NativeResource<drop> current() { return transfer this?.e_handle; }
+}
+void main() {}

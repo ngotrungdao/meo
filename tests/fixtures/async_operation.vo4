@@ -1,3 +1,4 @@
+extern "C" void vo_probe_scheduler();
 extern "C" void vo_probe_io_cases();
 extern "C" void vo_probe_io_retiring_child();
 extern "C" void vo_probe_io_backend();
@@ -17,6 +18,23 @@ void checkScheduler() {
         yield();
     }
     yield();
+    {
+        Task<void> s_cancelReady = async {
+            unsafe { vo_probe_io_wait(); }
+            print("unexpected delivery");
+        };
+        yield();
+        unsafe { vo_probe_io_complete(); }
+    }
+    yield();
+    Task<void> s_nested = async {
+        Task<void> s_inner = async {
+            unsafe { vo_probe_scheduler(); }
+        };
+        await s_inner;
+    };
+    yield();
+    await s_nested;
     Task<void> s_read = async {
         unsafe { vo_probe_io_wait(); }
     };
@@ -31,7 +49,7 @@ void main() {
     unsafe { vo_probe_io_cases(); }
     checkScheduler();
     Isolate<void> s_clock = isolate {
-        unsafe { vo_probe_io_delay(5); vo_probe_io_retiring_child(); }
+        unsafe { vo_probe_scheduler(); vo_probe_io_delay(5); vo_probe_io_retiring_child(); }
     };
     await s_clock;
     Isolate<void> s_backend = isolate {

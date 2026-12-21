@@ -1,0 +1,47 @@
+extern "C" c_owned uint8 make_step();
+extern "C" void drop_step(c_inout uint8 v_step);
+extern "C" int64 add_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_step);
+
+class Item { int64 v_number; }
+class Holder { Item e_item; }
+alias Read = int64 Function();
+
+class Batch<T : value> {
+    T v_label;
+    NativeResource<drop_step> e_step;
+    constructor(T v_label) {
+        this.v_label = v_label;
+        unsafe {
+            NativeResource s_step = new NativeResource(make_step(), drop_step);
+            this.e_step = transfer s_step;
+        }
+    }
+}
+
+void main() {
+    Holder s_holder = new Holder();
+    s_holder.e_item = new Item();
+    s_holder.e_item?.v_number = 42;
+    Item w_item = s_holder.e_item;
+    Read s_read = () { return w_item?.v_number ?? -1; };
+    print(s_read());
+    Holder w_holder = s_holder;
+    Task<void> s_replace = async { w_holder?.e_item = new Item(); };
+    await s_replace;
+    print(s_read());
+
+    Task<void> s_cancel = async {
+        try {
+            Batch<string> s_batch = new Batch<string>("working");
+            NativeBuffer s_data = new NativeBuffer(1);
+            s_data[0] = 99;
+            unsafe {
+                NativeResource s_token = new NativeResource(make_step(), drop_step);
+                print(s_data.runAsync(add_step, s_token, -1));
+            }
+        } catch (OutOfMemoryException v_error) {
+            print("OutOfMemoryException");
+        } finally { print("cancelled"); }
+    };
+    yield();
+}

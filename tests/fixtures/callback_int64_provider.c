@@ -57,6 +57,12 @@ static void *fire(void *unused) {
     return 0;
 }
 
+/* Failed subscription leaves no source. The mixed fixture awaits the
+   owning task to surface that failure instead of posting to a null slot. */
+void test_fire_if_registered(void) {
+    if (source.context) test_fire();
+}
+
 void test_fire(void) {
     if (!source.context) abort();
 #ifdef _WIN32

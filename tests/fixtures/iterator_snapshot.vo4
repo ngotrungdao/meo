@@ -1,0 +1,32 @@
+interface Words iterates WordCursor { string label(); }
+class Names implements Words {
+    string label() { return "word"; }
+}
+class WordCursor {
+    int64 v_index;
+    string v_label;
+    constructor(Words w_source) { this.v_label = w_source?.label() ?? "lost"; }
+    bool moveNext() {
+        this?.v_index = this?.v_index + 1;
+        return this?.v_index <= 2;
+    }
+    string? current() {
+        if (this?.v_index == 1) { return null; }
+        return this?.v_label + "!";
+    }
+}
+weak Words once(Words w_names) { print("once"); return w_names; }
+void main() {
+    Names s_names = new Names();
+    Words w_words = s_names;
+    for (string? v_outer in once(w_words)) {
+        print(v_outer ?? "null");
+        for (string? v_inner in s_names) {
+            if (v_inner == null) { continue; }
+            print(v_inner);
+            break;
+        }
+    }
+    Words w_missing;
+    for (string? v_skip in w_missing) { print("wrong"); }
+}

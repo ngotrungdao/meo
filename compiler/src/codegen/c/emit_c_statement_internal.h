@@ -15,7 +15,6 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *statement);
 void emit_c_statement_observe(EmitCContext *ctx, Statement *statement);
 void emit_c_statement_declare(EmitCContext *ctx, Statement *statement);
 void emit_c_statement_loop_jump(EmitCContext *ctx, Statement *statement, LoopBoundary *loop_boundary);
-void emit_c_statement_throw(EmitCContext *ctx, Statement *statement);
 void emit_c_statement_rethrow(EmitCContext *ctx);
 void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *statement, int is_main);
 

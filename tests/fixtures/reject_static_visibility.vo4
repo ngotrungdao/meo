@@ -1,0 +1,2 @@
+class Registry { protected static int64 _v_count = 1; }
+void main() {}

@@ -194,9 +194,26 @@ the original exception object does not cross threads. Unobserved failures
 produce a bounded diagnostic. Bare launches and ownership transfers are
 not supported.
 
-Workers do not migrate live stacks. Blocking native code can delay other
-isolates on that worker and shutdown. Do not rely on a particular worker
-count for progress. See [worker limits and shutdown](../implementation/runtime.md#pinned-isolate-workers).
+### Native blocking and shutdown
+
+Workers do not migrate live stacks. A synchronous native call can stall
+every isolate on its worker. Cancellation takes effect when control returns
+to a runtime checkpoint. Neither `unsafe` nor `atomic_safe` makes a call
+interruptible. Do not depend on another isolate running on a different worker.
+
+An asynchronous deadline limits how long the caller waits. A completion
+published before the scheduler checks expiry takes priority. After a
+timeout or cancellation, the runtime retains storage still accessible to
+the backend until it acknowledges final access. A late result is discarded.
+
+The build setting `VO4_SHUTDOWN_WARNING_MS` defaults to 5000 milliseconds.
+The scheduler can report a delay while it waits for isolates or backends.
+It continues waiting so that it can release resources safely and join
+workers. A native call that never returns or a backend that never
+acknowledges cancellation can prevent shutdown indefinitely. A blocked
+scheduler may also be unable to issue the warning. See
+[worker limits and shutdown](../implementation/runtime.md#pinned-isolate-workers)
+and [backend cancellation](async-runtime.md#cancellation-and-shutdown-785).
 
 ### Using channels
 
@@ -315,7 +332,7 @@ no protection against synchronous reentry.
 - Lower function results using existing C value lowering and string cleanup. For a task or isolate, the runtime prepares one owner-bound completion result before publishing it. Each await receives its own value copy. Isolates use the existing message snapshot copy rules for the completion payload. A failed or cancelled preparation frees partial storage. A failed or cancelled await frees its temporary copy. A copy failure affects only that waiter. After commitment the delivered value belongs to the awaiting scope. Owner destruction releases the retained result after any active runtime access ends. Charge result storage and copies to the existing runtime budgets.
 - Capture primitive/value/string copies, dedicated message snapshots and endpoint tokens; no ordinary class/weak/strong/embed refs, tasks/closures/isolate refs. Prepare before start; failure cleanup. No mutable state inheritance.
 - Configurable isolate count, per-isolate and process memory, parallelism limits. Initializing/terminating count until reclaimed, thread-safe reservation, creation fails rather than waits, runtime allocations count.
-- Main return shuts down: no new tasks/isolates/channels, terminate remaining, unwind tasks, reclaim safely, join workers. Configurable timeout, diagnostic then emergency process termination if needed; no forced thread kill. The selected fatal-cleanup direction is to keep waiting for a blocked native call or user cleanup still running even after this timeout, rather than terminate solely because the timeout expired. Other shutdown cases and more severe integrity failures remain separate.
+- When main returns, the runtime stops accepting new tasks, isolates and channels, requests termination, unwinds tasks, drains asynchronous work and joins workers. The [shutdown warning](#native-blocking-and-shutdown) does not force termination.
 - Dedicated message types: primitives/string/eligible structs copied, nested embedded message data/collections recursively validated; no ordinary classes, weak refs, tasks, closures, native handles or endpoint messages. Sender snapshot before suspension; receiver writes into existing destination, independent lifetimes, reclaim buffer. No callbacks during snapshot.
 - Channels single logical owner, bounded message count and bytes, zero-capacity rendezvous, no unbounded buffers. Endpoint tokens ID/generation/permissions, copyable, nonowning, send/receive-only, explicitly distributed at isolate creation, no global named channels, no endpoint transfer in messages. Thread-safe registry and internal operation protection; expired tokens do not retain storage.
 - Full send/empty receive suspend current task; trySend/tryReceive nonblocking. Graceful close stops sends and drains queue, wakes waiters, closed-empty status, idempotent/no reopen. Destruction invalidates endpoints, discards queue, wakes waiters, reclaims after active ops; registry removal exactly once.

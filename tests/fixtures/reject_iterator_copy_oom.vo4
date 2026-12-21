@@ -1,0 +1,14 @@
+class Item {}
+int64 inspect(List<embed Item> w_items, int64? v_number) {
+    if (v_number == null) { return 0; }
+    try {
+        for (Item w_item in w_items) {
+            v_number = null;
+            continue;
+        }
+    } catch (OutOfMemoryException v_error) {
+        return v_number;
+    }
+    return 1;
+}
+void main() {}

@@ -33,7 +33,7 @@ void parser_headers(Parser *p) {
         if (take(p, "{")) {
             ImportSelection **tail = &entry->selections;
             for (;;) {
-                Token selection = parser_name(p, 0);
+                Token selection = parser_symbol(p);
                 check_import_binding(p->unit, selection);
                 *tail = allocate(sizeof(**tail));
                 (*tail)->name = selection;

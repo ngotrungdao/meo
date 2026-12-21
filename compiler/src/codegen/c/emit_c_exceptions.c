@@ -5,6 +5,19 @@
 
 #include <string.h>
 
+/* Leave the failure branch open for the pending exception or transfer.
+   The guard must include every owner registered before entering finally. */
+static void emit_guarded_finally(EmitCContext *ctx, Statement *body, unsigned id) {
+    const char *frame = emit_c_format("vo_finally_frame_%u", id);
+    fprintf(ctx->output, "    VoExceptionFrame %s;\n"
+                         "    vo_exception_frame_push(&%s, vo_owners);\n"
+                         "    if (setjmp(%s.target) == 0) {\n", frame, frame, frame);
+    emit_c_lower_block(ctx, ctx->current_function, body, NULL);
+    fprintf(ctx->output, "    vo_exception_frame_pop(&%s);\n"
+                         "    } else {\n"
+                         "        vo_exception_frame_pop(&%s);\n", frame, frame);
+}
+
 static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, int preserve_exception,
                                 const char *return_slot, Type return_type) {
     if (!context->finally_body)
@@ -27,27 +40,17 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
         unsigned id = (unsigned)++ctx->temporary_id;
         const char *saved = emit_c_format("vo_pending_exception_%u", id);
         const char *owner = emit_c_format("vo_pending_exception_owner_%u", id);
-        const char *frame = emit_c_format("vo_finally_frame_%u", id);
-        const char *boundary = emit_c_format("vo_finally_boundary_%u", id);
         fprintf(ctx->output, "#ifdef VO4_TASKS\n    VoAwaitTrace %s_awaits = vo_await_trace;\n#endif\n", saved);
         fprintf(ctx->output, "    VoExceptionRecord *%s = vo_pending_exception;\n"
                         "    vo_pending_exception = NULL;\n"
                         "    VoOwner %s;\n"
-                        "    vo_exception_track(&%s, &%s);\n"
-                        "    VoOwner *%s = &%s;\n"
-                        "    VoExceptionFrame %s;\n"
-                        "    vo_exception_frame_push(&%s, %s);\n"
-                        "    if (setjmp(%s.target) == 0) {\n",
-                saved, owner, owner, saved, boundary, owner, frame, frame, boundary, frame);
-        emit_c_lower_block(ctx, ctx->current_function, context->finally_body, NULL);
-        fprintf(ctx->output, "    vo_exception_frame_pop(&%s);\n"
-                        "    } else {\n"
-                        "        vo_exception_frame_pop(&%s);\n"
-                        "        vo_exception_finally_failure(&%s);\n"
+                        "    vo_exception_track(&%s, &%s);\n", saved, owner, owner, saved);
+        emit_guarded_finally(ctx, context->finally_body, id);
+        fprintf(ctx->output, "        vo_exception_finally_failure(&%s);\n"
                         "    }\n"
                         "    vo_exception_untrack(&%s);\n"
                         "    vo_pending_exception = %s;\n",
-                frame, frame, saved, owner, saved);
+                saved, owner, saved);
         fprintf(ctx->output, "#ifdef VO4_TASKS\n    vo_await_trace = %s_awaits;\n#endif\n", saved);
     } else if (return_slot && return_type != OBJECT) {
         /* Fatal exits can drain owners without jumping to an exception frame.
@@ -57,19 +60,7 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
         fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", guard);
     } else if (return_slot) {
         /* Native transfers already have a function-scope owner. */
-        unsigned id = (unsigned)++ctx->temporary_id;
-        const char *frame = emit_c_format("vo_finally_frame_%u", id);
-        const char *boundary = emit_c_format("vo_finally_boundary_%u", id);
-        fprintf(ctx->output, "    VoOwner *%s = vo_owners;\n"
-                        "    VoExceptionFrame %s;\n"
-                        "    vo_exception_frame_push(&%s, %s);\n"
-                        "    if (setjmp(%s.target) == 0) {\n",
-                boundary, frame, frame, boundary, frame);
-        emit_c_lower_block(ctx, ctx->current_function, context->finally_body, NULL);
-        fprintf(ctx->output, "    vo_exception_frame_pop(&%s);\n"
-                        "    } else {\n"
-                        "        vo_exception_frame_pop(&%s);\n",
-                frame, frame);
+        emit_guarded_finally(ctx, context->finally_body, (unsigned)++ctx->temporary_id);
         fprintf(ctx->output, "        vo_native_resource_release(%s.object);\n", return_slot);
         fputs("        vo_exception_forward();\n        abort();\n    }\n", ctx->output);
     } else {
@@ -184,8 +175,10 @@ FlowRoutes emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *st
         flow_pop_locals(catch_outer);
         if (caught & FLOW_NEXT) {
             fprintf(ctx->output, "    vo_exception_frame_pop(&%s);\n", catch_frame);
-            emit_c_lowering_cleanup_to(ctx, catch_boundary);
-            emit_finally_inline(ctx, &catch_context, 0, NULL, VOID);
+            if (catch_context.finally_body)
+                emit_finally_inline(ctx, &catch_context, 0, NULL, VOID);
+            else
+                emit_c_lowering_cleanup_to(ctx, catch_boundary);
         }
         fputs("    } else {\n", ctx->output);
         fprintf(ctx->output, "        vo_exception_frame_pop(&%s);\n", catch_frame);

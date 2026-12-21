@@ -1,0 +1,46 @@
+exception Stop {}
+class Source iterates Cursor { int64 v_mode; }
+class Cursor {
+    int64 v_mode;
+    int64 v_step;
+    constructor(Source w_source) { this.v_mode = w_source?.v_mode ?? 0; }
+    bool moveNext() {
+        this?.v_step = this?.v_step + 1;
+        if (this?.v_mode == 1 && this?.v_step == 3) { throw Stop(); }
+        return this?.v_step <= 3;
+    }
+    string? current() {
+        if (this?.v_step == 1) { return null; }
+        if (this?.v_mode == 2 && this?.v_step == 3) { throw Stop(); }
+        return "it" + "em";
+    }
+}
+T keep<T : value>(T v_item) { return v_item; }
+string read(Source w_source, int64 v_mode) {
+    try {
+        for (string? v_item in w_source) {
+            try {
+                if (v_item == null) { continue; }
+                if (v_mode == 3) { return keep(v_item); }
+                if (v_mode == 4) { break; }
+                print(keep(v_item) + "!");
+            } finally { print("step"); }
+        }
+    } catch (Stop v_stop) {
+        w_source?.v_mode = 0;
+        return "caught";
+    } finally {
+        w_source?.v_mode = 0;
+        print("end");
+    }
+    return "done";
+}
+void main() {
+    Source s_source = new Source();
+    int64 v_mode = 0;
+    while (v_mode <= 4) {
+        s_source.v_mode = v_mode;
+        print(read(s_source, v_mode));
+        v_mode = v_mode + 1;
+    }
+}

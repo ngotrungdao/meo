@@ -1,0 +1,36 @@
+class Container { Sequence e_source; }
+class Sequence iterates Cursor {
+    Container w_parent;
+    int64 v_mode;
+}
+class Cursor {
+    Container w_parent;
+    int64 v_mode;
+    constructor(Sequence w_source) {
+        this.w_parent = w_source?.w_parent;
+        this.v_mode = w_source?.v_mode ?? 0;
+        if (this.v_mode == 1) { this.w_parent?.e_source = null; }
+    }
+    bool moveNext() {
+        print("advance");
+        if (this?.v_mode == 2) { this?.w_parent?.e_source = null; }
+        return true;
+    }
+    string current() {
+        print("current");
+        this?.w_parent?.e_source = null;
+        return "discard" + " me";
+    }
+}
+void main() {
+    Container s_parent = new Container();
+    int64 v_i = 1;
+    while (v_i <= 3) {
+        s_parent.e_source = new Sequence();
+        s_parent.e_source?.w_parent = s_parent;
+        s_parent.e_source?.v_mode = v_i;
+        for (string v_item in s_parent.e_source) { print("unexpected"); break; }
+        print(s_parent.e_source == null);
+        v_i = v_i + 1;
+    }
+}

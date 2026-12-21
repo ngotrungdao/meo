@@ -1,0 +1,7 @@
+class Key {}
+class Entry {}
+void visit<T : object, S : iterable<T>>(S w_source) {}
+void main() {
+    Map<weak Key, weak Entry> s_map = new Map<weak Key, weak Entry>();
+    visit<Entry, Map<weak Key, weak Entry>>(s_map);
+}

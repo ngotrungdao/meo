@@ -1,0 +1,9 @@
+interface First indexed { int64 get(int64 v_key); }
+interface Second indexed { int64 get(int64 v_key); }
+class Both implements First, Second {
+    int64 get(int64 v_key) { return v_key; }
+}
+void main() {
+    Both s_both = new Both();
+    print(s_both[0]);
+}

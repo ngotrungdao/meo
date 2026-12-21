@@ -72,7 +72,7 @@ int generic_method_named(const char *name) {
 int parser_starts_generic(Parser *p);
 Function *parser_generic(Parser *p, int exported, Class *owner, StructType *structure,
                                int static_method, int protected_member);
-static TypeParameter *parse_type_parameters(Parser *p, Constraint required);
+static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int iterable);
 
 void reset_generics(void) {
     generics = NULL;
@@ -99,7 +99,7 @@ Token parser_collection_referent(Parser *p) {
         Token name = parser_named_type(p);
         return parser_generic_suffix(p, name);
     }
-    if (argument->type != OBJECT || !argument->class_type)
+    if (argument->type != OBJECT || argument->list_type || !argument->class_type)
         fail("collection object type must be a class");
     Token name = argument->unresolved_name.text ? argument->unresolved_name : argument->class_type->name;
     if (!argument->unresolved_name.text && argument->class_type->generic_instance) {
@@ -124,7 +124,7 @@ static Token register_generic_type(Token name, TypeArgument *arguments) {
 Token parser_generic_suffix(Parser *p, Token name) {
     if (!equal(p->token.text, "<"))
         return name;
-    TypeArgument *arguments = parser_type_list(p);
+    TypeArgument *arguments = parser_type_list(p, 0);
     if (p->generic_signature_probe) {
         /* A signature pattern does not instantiate a type using dummy arguments. */
         name.generic_type = allocate(sizeof(*name.generic_type));
@@ -134,7 +134,7 @@ Token parser_generic_suffix(Parser *p, Token name) {
 }
 
 void parser_type_arguments(Parser *p, Expression *call) {
-    call->type_arguments = parser_type_list(p);
+    call->type_arguments = parser_type_list(p, 1);
     if (!p->generic_signature_probe) {
         PendingCall *pending = allocate(sizeof(*pending));
         pending->call = call;
@@ -157,7 +157,7 @@ void parser_callable_alias(Parser *p, int exported) {
         generic->name = name;
         generic->exported = exported;
         generic->callable = 1;
-        generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT);
+        generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
         require(p, "=");
         generic->body = *p;
         generic->next = generic_structs;
@@ -234,7 +234,7 @@ static void skip_balanced(Parser *p, const char *open, const char *close) {
     }
 }
 
-static TypeParameter *parse_type_parameters(Parser *p, Constraint required) {
+static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int iterable) {
     require(p, "<");
     TypeParameter *parameters = NULL;
     TypeParameter **tail = &parameters;
@@ -253,7 +253,18 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required) {
         do {
             TypeConstraint *constraint = allocate(sizeof(*constraint));
             constraint->bound = *p;
-            constraint->constraint = take_builtin_constraint(p);
+            if (iterable && take(p, "iterable")) {
+                if ((*tail)->constraints)
+                    fail("iterable must be the only source constraint");
+                require(p, "<");
+                (*tail)->item_name = parser_name(p, 0);
+                require(p, ">");
+                if (equal(p->token.text, "&"))
+                    fail("iterable must be the only source constraint");
+                constraint->constraint = OBJECT_CONSTRAINT;
+            } else {
+                constraint->constraint = take_builtin_constraint(p);
+            }
             if (!constraint->constraint) {
                 if (!parser_skip_type(p))
                     fail("expected a class or interface constraint");
@@ -280,6 +291,17 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required) {
         tail = &(*tail)->next;
     } while (take(p, ","));
     require(p, ">");
+    for (TypeParameter *source = parameters; source; source = source->next) {
+        if (!source->item_name.text) continue;
+        unsigned index = 0;
+        for (TypeParameter *item = parameters; item; item = item->next) {
+            ++index;
+            if (!item->item_name.text && equal(item->name.text, source->item_name.text))
+                source->iterable_item = index;
+        }
+        if (!source->iterable_item)
+            fail("iterable requires a separate element type parameter");
+    }
     parser_register_bounds(parameters, p->type_parameters);
     return parameters;
 }
@@ -310,7 +332,7 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
     generic->exported = exported;
     generic->interface_type = interface_type;
     generic->abstract_class = abstract_class;
-    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT);
+    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
     generic->body = *p;
     generic->next = generic_classes;
     generic_classes = generic;
@@ -322,6 +344,9 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
                 fail("expected an interface type");
         } while (take(p, ","));
     }
+    if (take(p, "iterates") && !parser_skip_type(p))
+        fail("expected an iterator class");
+    take(p, "indexed");
     skip_balanced(p, "{", "}");
 }
 
@@ -368,7 +393,7 @@ static void scan_generic_struct_body(Parser *p, GenericStruct *generic) {
             take(p, "weak");
             parser_skip_type(p);
             parser_name(p, 0);
-            TypeParameter *parameters = parse_type_parameters(p, ANY_CONSTRAINT);
+            TypeParameter *parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
             for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next)
                 for (TypeParameter *enclosing = outer; enclosing; enclosing = enclosing->next)
                     if (equal(parameter->name.text, enclosing->name.text)) {
@@ -470,7 +495,7 @@ void parser_struct(Parser *p, int exported) {
         GenericStruct *generic = allocate(sizeof(*generic));
         generic->name = name;
         generic->exported = exported;
-        generic->parameters = parse_type_parameters(p, VALUE_CONSTRAINT);
+        generic->parameters = parse_type_parameters(p, VALUE_CONSTRAINT, 0);
         generic->body = *p;
         generic->next = generic_structs;
         generic_structs = generic;
@@ -542,7 +567,7 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     generic->exported = exported;
     generic->next = generics;
     generics = generic;
-    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT);
+    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, !owner && !structure);
     for (TypeParameter *parameter = generic->parameters; parameter; parameter = parameter->next) {
         for (TypeParameter *outer = generic->outer_parameters; outer; outer = outer->next)
             if (equal(parameter->name.text, outer->name.text)) {
@@ -593,6 +618,19 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     p->generic_signature_probe = 1;
     p->generic_inference_count = generic->signature.type_count;
     parser_function_parameters(p, &signature->function);
+    unsigned index = 0;
+    for (TypeParameter *source = generic->parameters; source; source = source->next) {
+        ++index;
+        if (!source->iterable_item) continue;
+        int used = 0;
+        for (Binding *b = signature->function.parameters; b; b = b->next) {
+            if (b->type_parameter != index || b->type != WEAK) continue;
+            b->iterable_item = source->iterable_item;
+            used = 1;
+        }
+        if (!used || signature->result_parameter == index)
+            fail("iterable source requires a weak parameter and cannot be the result");
+    }
     if (signature->function.abstract_method)
         require(p, ";");
     else if (structure)
@@ -610,7 +648,8 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
 static int same_type_arguments(TypeArgument *left, TypeArgument *right) {
     while (left && right) {
         if (left->type && right->type) {
-            if (left->type != right->type || left->class_type != right->class_type)
+            if (left->type != right->type || left->class_type != right->class_type ||
+                left->list_type != right->list_type)
                 return 0;
         } else if (left->unresolved_name.text && right->unresolved_name.text) {
             if (!same_collection_referent(left->unresolved_name, right->unresolved_name))

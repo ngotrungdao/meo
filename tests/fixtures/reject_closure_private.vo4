@@ -1,0 +1,10 @@
+alias Reader = int64 Function();
+class Base { int64 _v_secret; }
+class Child extends Base {
+    int64 read() {
+        Child w_self = this;
+        Reader s_read = () { return w_self?._v_secret ?? 0; };
+        return s_read();
+    }
+}
+void main() {}

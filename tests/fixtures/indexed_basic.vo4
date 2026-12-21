@@ -1,0 +1,18 @@
+class Slot indexed {
+    string v_value;
+    string get(int64 v_key) { return this?.v_value ?? "missing"; }
+    void set(int64 v_key, string v_input) { this?.v_value = v_input; }
+}
+weak Slot receiver(Slot w_slot) { print("receiver"); return w_slot; }
+int64 key() { print("key"); return 1; }
+string value() { print("value"); return "val" + "ue"; }
+void main() {
+    Slot s_slot = new Slot();
+    s_slot[1] = "initial";
+    print(s_slot[1]);
+    receiver(s_slot)?.[key()] = value();
+    print(receiver(s_slot)?.[key()] ?? "none");
+    Slot w_empty;
+    w_empty?.[key()] = value();
+    print(w_empty?.[key()] ?? "none");
+}

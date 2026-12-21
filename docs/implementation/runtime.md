@@ -175,15 +175,16 @@ or a failed copy. Shutdown checks the registry and heap balances after joins.
 
 ### Async operation lifetime pilot
 
-The simulated backend and asynchronous file reads share the
-[operation runtime](../../compiler/runtime/async_operation_runtime.h).
+The simulated backend, file reads, TCP watches and callback waits share
+the [operation runtime](../../compiler/runtime/async_operation_runtime.h).
+The [7.8.2 lifecycle](../design/async-runtime.md#unified-operation-lifecycle-782)
+separates contiguous transfer bounds from adapter storage and charges.
 An operation and its native storage are charged to a process-lifetime
 ledger and the process heap. The registry holds no pointer
 to a managed destination or task stack. A parked operation temporarily
 records its owning isolate for notification under the pool lock. The owner must
-install a cleanup guard before suspension. The backend must report one
-terminal result, including on submission failure, **after** its last buffer
-access. Later notifications may carry only the never-reused ID.
+install a cleanup guard before suspension. A rejected submission must retain no access. For accepted work, the
+backend must report one terminal result **after** its last buffer access. Later notifications may carry only the never-reused ID.
 
 The pool lock serializes these decisions:
 
@@ -193,8 +194,9 @@ The pool lock serializes these decisions:
 - Cancelling a pending operation gives up delivery, not native access.
   The terminal notification then removes and frees the operation. If the
   result was already ready, cancellation removes and frees it instead.
-- Only the owner can commit a ready result. It removes the entry, checks
-  both buffer lengths and copies without suspension. Failed results leave
+- Only the owner can claim a ready result with the matching storage type.
+  A flat receive checks both lengths and copies without suspension.
+  A file claim protects chunk disposal before constructing the string. Failed results leave
   the destination and written count unchanged. Later cancellation or
   duplicate completion cannot repeat the copy or free.
 
@@ -212,15 +214,96 @@ records on suspended stacks. Registration, completion and removal share
 the pool lock. Cancellation unlinks the wait and clears its notification
 target before the task unwinds. No allocation is required to park or wake.
 
-Each scheduler turn checks the earliest deadline, even with runnable
-peers. Idle schedulers wait on the pool condition until notified or until
+Each scheduler turn queues every due isolate, even with runnable peers.
+Equal deadlines retain registration order. Each stack record points back
+to its incoming link so cancellation can remove it without scanning other
+waiters. The runtime clamps long platform sleeps and rechecks the original
+monotonic deadline after each wake. Idle schedulers wait on the pool condition until notified or until
 the next deadline, also respecting the main shutdown warning. Windows uses
 `GetTickCount64` and relative waits, Linux uses a `CLOCK_MONOTONIC` condition
 variable, and macOS uses monotonic time and relative pthread waits.
-After a wake the scheduler rechecks the deadline. When it collects a wait,
-an already published completion wins; otherwise an expired wait cancels
+When the scheduler collects a wait,
+an already published completion wins. Otherwise an expired wait cancels
 delivery without freeing a buffer still in native use. This is a cooperative
 deadline, not a guarantee that native work stops at a particular instant.
+
+### Registered asynchronous backends
+
+The [private interface](../design/async-runtime.md#private-backend-interface-783)
+supports readiness, completion and bounded blocking work. The scheduler
+installs [built-in descriptors](../design/async-runtime.md#existing-backends-788)
+at startup. Only the matching provider can publish a result. The descriptor
+selects custom storage and disposal, local acknowledgement and any prepaid
+wait. The operation itself carries the provider identity and its charge. Registration
+lasts through scheduler shutdown. A single queue implementation handles
+file workers and registered blocking providers. Both remove pending work
+under the scheduler lock and run blocking calls outside it. Queues and
+limits remain independent. Adapter hooks are private to the generated
+runtime. Existing C imports and public library headers are unchanged.
+
+The [package interface](../design/async-runtime.md#package-operations-789)
+uses one shared blocking pool for all package adapters. Its two lazy worker
+slots respect `VO4_IO_WORKERS`. One request reserves the buffer length once
+and reuses its snapshot for output. The compiler emits a typed forwarding
+function per adapter. The job holds only that function, native bytes, length,
+result and optional native token alongside the common operation record.
+Publication acknowledges final native access. Only the waiting isolate can
+claim the result and resolve the weak destination.
+
+File and package work share the [scoped wait](../design/async-runtime.md#final-consolidation-and-verification-7810).
+For the counted audit, copy `tests/fixtures/allocation_probe.c` to an empty
+scratch directory as `probe.c`. Run `python3 tests/harness/run_runtime_cases.py`
+with `--compiler ./vo4c --cc /usr/bin/clang --scratch scratch --async-audit`,
+adjusting paths for the local toolchain. Use `--test-case async_file_pool`
+to restrict the audit to one fixture.
+
+### Asynchronous operation limits
+
+These are positive integer preprocessor definitions when compiling generated
+C. They apply only to executables with asynchronous operations.
+
+| Definition | Default | Scope |
+| --- | ---: | --- |
+| `VO4_IO_REQUESTS` | 1024 | Outstanding request slots across the process |
+| `VO4_IO_BYTES` | 67108864 (64 MiB) | Shared native staging and queue storage in bytes |
+| `VO4_IO_WORKERS` | 8 | Worker ceiling per blocking pool, including the file pool |
+
+Each pool uses the smaller of its configured size and the worker ceiling.
+An adapter can impose a lower pending limit. The scheduler worker count
+and native threads managed independently by a provider are separate.
+
+A request occupies a slot until disposal, even when its result is unread
+or cancelled. A retained callback reserves one slot and its fixed queue
+until final acknowledgement. Its sole dispatch waiter reuses that slot.
+TCP stages bytes on the owner and charges a slot when it registers a watch.
+File paths and chunk allocations count against both shared and file limits.
+Operation headers, allocator metadata, task stacks and final managed results
+remain governed by their existing heap or stack limits.
+
+Saturation returns immediately. A file request reports `busy`. TCP reports
+`busy` for staging or `watch` for watch exhaustion with `ENOBUFS` or
+`WSAENOBUFS`. Callback registration leaves a closed owner without invoking
+the provider. The queue's full and closed return codes are unchanged.
+The [failure contract](../design/async-runtime.md#operation-limits-and-failure-semantics-787)
+explains how to recover capacity and preserve native errors.
+
+### Cancellation and shutdown diagnostics
+
+The [cancellation rules](../design/async-runtime.md#cancellation-and-shutdown-785)
+apply to task loss, timeout and shutdown. The first dynamically registered backend
+ensures a scheduler worker exists, starting one within the worker limit
+if necessary. Registration fails if that worker cannot start. Worker zero
+monitors the entry thread during provider shutdown. It runs no user code
+during this phase.
+
+After `VO4_SHUTDOWN_WARNING_MS`, shutdown reports the outstanding count
+and snapshots up to eight operations, newest first. Each row includes
+the backend kind, registration number (zero for internal operations),
+operation ID, age in milliseconds and delivery or acknowledgement state.
+The snapshot uses fixed stack space under the lock. Printing happens after
+unlock and excludes addresses, paths and payloads. The display limit
+does not constrain admission or release. A provider that never acknowledges
+can keep shutdown waiting indefinitely.
 
 ### Bounded file workers
 
@@ -287,8 +370,12 @@ operation. Shutdown signals and joins the reactor before tearing down the
 operation registry. Runtime validation checks the live socket count.
 
 Outgoing snapshots and read staging are charged to the owning heap and
-released on all exits. Reads stage at most 64 KiB per call, recheck the
-strong local buffer's resize epoch and bounds, then copy without suspending.
+released on all exits. Reads stage at most 64 KiB per call. TCP and the
+socket pilot share the [destination checks](../design/async-runtime.md#buffers-and-resource-transfers-786).
+A scoped weak control block identifies the strong local buffer across
+suspension. On return the owner checks liveness, epoch and range before
+copying the received prefix. The weak guard unwinds even if allocating
+the staging buffer fails.
 See [public TCP syntax](../design/syntax.md#built-in-tcp).
 
 ### Retained callback pilot

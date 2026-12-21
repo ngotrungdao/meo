@@ -1,0 +1,41 @@
+alias Action = void Function();
+void pause() { yield(); }
+void mark() { print("atomic"); }
+void invoke({Action v_run, Action v_unused}) { v_run(); }
+
+class State { static int64 v_number = 7; }
+
+void main() {
+    atomic { invoke(v_unused = pause, v_run = mark); }
+    State.v_number = 42;
+    Receiver<string> v_old;
+    {
+        Channel<string> s_queue = new Channel<string>(1, 128);
+        Sender<string> v_send = s_queue.sender();
+        v_old = s_queue.receiver();
+        string v_text = "snapshot" + " value";
+        Isolate<int64> s_worker = isolate {
+            v_send.send(v_text);
+            return State.v_number;
+        };
+        v_text = "changed";
+        int64 v_worker = await s_worker;
+        string v_received = "empty";
+        print(v_old.tryReceive(v_received) == ChannelStatus.Received);
+        print(v_received);
+        print(v_worker);
+        print(State.v_number);
+        {
+            Task<void> s_waiting = async {
+                string v_next = "local" + " copy";
+                try { v_old.receive(v_next); print("unexpected"); }
+                finally { print(v_next); }
+            };
+            yield();
+        }
+        yield();
+    }
+    string v_after = "unchanged";
+    print(v_old.tryReceive(v_after) == ChannelStatus.Expired);
+    print(v_after);
+}

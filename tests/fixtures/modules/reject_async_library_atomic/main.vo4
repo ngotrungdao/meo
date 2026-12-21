@@ -1,0 +1,7 @@
+module reject_async_library_atomic;
+extern "C" int64 adapter(c_inout uint8 v_data, int64 v_size);
+void work() {
+    NativeBuffer s_data = new NativeBuffer(1);
+    unsafe { print(s_data.runAsync(adapter, -1)); }
+}
+void main() { atomic { work(); } }

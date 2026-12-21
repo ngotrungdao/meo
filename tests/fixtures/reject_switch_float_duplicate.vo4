@@ -1,0 +1,4 @@
+void main() {
+    float32 v_input = 1.0;
+    switch (v_input) { case 1.0: break; case 1.00000001: break; }
+}

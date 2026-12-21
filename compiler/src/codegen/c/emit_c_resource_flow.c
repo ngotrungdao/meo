@@ -294,12 +294,16 @@ static FlowPath expression(FlowAnalysis *a, FlowPath s, Expression *e, FlowPath 
         return s;
     }
     if (e->kind == BINARY && equal(e->token.text, "??")) {
-        flow_join(a, &s, expression(a, flow_copy(a, s), e->right, errors));
+        FlowPath fallback = expression(a, flow_copy(a, s), e->right, errors);
+        flow_join(a, e->coalesce_throw_line ? errors : &s, fallback);
         return s;
     }
     s = expression(a, s, e->right, errors);
     for (Expression *arg = e->arguments; arg; arg = arg->next)
         s = expression(a, s, arg, errors);
+    if (e->kind == METHOD)
+        for (Expression *arg = e->arguments; arg; arg = arg->next)
+            if (arg->resource_parameter) check(f, s, arg, 0);
     if (e->kind == METHOD && place(f, e->left)) {
         if (equal(e->token.text, "close")) set(f, s, e->left, CLOSED);
         else if (equal(e->token.text, "copyUtf8Z")) {

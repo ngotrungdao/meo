@@ -46,20 +46,21 @@ int same_function_signature(Function *method, Function *inherited) {
     return !left && !right;
 }
 
+static void validate_field_name(Class *base, Binding *field, const char *kind) {
+    const char *name = field->name;
+    if (field->protected_member && name[0] == '_')
+        fail("protected %s '%s' cannot use the private prefix", kind, name);
+    if (find_field(base, name) || find_static_field(base, name) || find_method(base, name))
+        fail("%s '%s' conflicts with an inherited member", kind, name);
+}
+
 void validate_inheritance(Class *class_type) {
     Class *base = class_type->base;
     locate(class_type->name);
-    for (Binding *field = class_type->fields; field; field = field->next) {
-        if (field->protected_member && field->name[0] == '_')
-            fail("protected field '%s' cannot use the private prefix", field->name);
-        if (find_field(base, field->name) || find_method(base, field->name))
-            fail("field '%s' conflicts with an inherited member", field->name);
-    }
-    for (Binding *field = class_type->static_fields; field; field = field->next) {
-        if (find_field(base, field->name) || find_static_field(base, field->name) ||
-            find_method(base, field->name))
-            fail("static property '%s' conflicts with an inherited member", field->name);
-    }
+    for (Binding *field = class_type->fields; field; field = field->next)
+        validate_field_name(base, field, "field");
+    for (Binding *field = class_type->static_fields; field; field = field->next)
+        validate_field_name(base, field, "static property");
     for (Function *method = class_type->methods; method; method = method->next) {
         Function *inherited = find_method(base, method->name.text);
         locate(method->name);
@@ -103,7 +104,31 @@ void validate_inheritance(Class *class_type) {
     }
 }
 
+static int matching_interface_signature(Function *method, Function *required) {
+    if (method->generic_template != required->generic_template)
+        return 0;
+    return required->generic_template ? generic_method_signature_matches(method, required) :
+                                        same_function_signature(method, required);
+}
+
+/* Without an implementation, compare each new requirement with the remaining
+   interfaces and inherited ones. A future method may accept broader constraints. */
+static void validate_deferred_method(Class *owner, InterfaceLink *link, Function *required) {
+    const char *name = required->name.text;
+    for (Class *type = owner; type; type = type->base) {
+        InterfaceLink *other = type == owner ? link->next : type->interfaces;
+        for (; other; other = other->next) {
+            Function *peer = find_own_method(other->type, name);
+            if (peer && !matching_interface_signature(peer, required))
+                fail("interfaces '%s' and '%s' require incompatible signatures for '%s'",
+                     link->type->name.text, other->type->name.text, name);
+        }
+    }
+}
+
 void validate_contracts(Class *class_type) {
+    if (class_type->iterator_name.text) validate_iterator(class_type);
+    if (class_type->indexed) validate_indexed(class_type);
     if (class_type->interface_type)
         return;
     locate(class_type->name);
@@ -117,12 +142,11 @@ void validate_contracts(Class *class_type) {
         for (InterfaceLink *link = ancestor->interfaces; link; link = link->next) {
             for (Function *required = link->type->methods; required; required = required->next) {
                 Function *implementation = find_method(class_type, required->name.text);
+                if (!implementation && class_type->abstract_class && ancestor == class_type)
+                    validate_deferred_method(class_type, link, required);
                 if (implementation) {
                     if (implementation->static_method || implementation->protected_member ||
-                        implementation->generic_template != required->generic_template ||
-                        (required->generic_template ?
-                         !generic_method_signature_matches(implementation, required) :
-                         !same_function_signature(implementation, required)))
+                        !matching_interface_signature(implementation, required))
                         fail("method '%s' must be public and match interface '%s'", required->name.text,
                              link->type->name.text);
                     if (required->generic_template) {
@@ -149,6 +173,8 @@ void validate_class_members(Class *class_type) {
     locate(class_type->name);
     if (find_class(class_type->name) != class_type)
         fail("duplicate class '%s'", class_type->name.text);
+    /* Resolve a parameterized cursor before ordering and validating classes. */
+    if (class_type->iterator_name.text) require_class(class_type->iterator_name);
     if (class_type->base_name.text) {
         class_type->base = require_class(class_type->base_name);
         if (class_type->base->interface_type)

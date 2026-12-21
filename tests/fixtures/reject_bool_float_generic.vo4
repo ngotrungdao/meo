@@ -1,0 +1,5 @@
+T keep<T : value>(T v_value) { return v_value; }
+void main() {
+    bool v_flag = true;
+    print(keep(v_flag.tryToFloat32()));
+}

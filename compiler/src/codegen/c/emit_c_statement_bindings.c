@@ -430,10 +430,10 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("vo_v_", name));
     if (class_type && class_type->channel_message)
         fprintf(ctx->output, "    vo_channel_init(%s, %s);\n", emit_c_name("vo_v_", name), arguments);
-    if (!s->list_type && class_type->constructor)
+    if (!s->list_type && class_type->constructor) {
         emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("vo_v_", name), arguments);
-    if (!s->list_type && class_type->constructor)
         current_this_live = 0;
+    }
     fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", owner_name);
     emit_c_lowering_cleanup_to(ctx, boundary);
     fprintf(ctx->output, "    vo_track_owner(&%s, (VoObject *)%s);\n", owner_name, emit_c_name("vo_v_", name));
@@ -450,7 +450,12 @@ void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
     locals->list_type = s->list_type;
     fprintf(ctx->output, "    VoWeakControl *%s = %s;\n", slot, initial);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    emit_c_lowering_track_weak(ctx, slot);
+    if (s->iterator_source) {
+        const char *entry = emit_c_name("vo_iteration_", name);
+        fprintf(ctx->output, "    VoOwner %s;\n    vo_begin_source_iteration(&%s, &%s);\n", entry, entry, slot);
+    } else {
+        emit_c_lowering_track_weak(ctx, slot);
+    }
 }
 
 void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {

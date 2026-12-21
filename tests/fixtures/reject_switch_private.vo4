@@ -1,0 +1,7 @@
+struct Hidden { int64 _v_secret; }
+void main() {
+    Hidden v_value;
+    switch (v_value) {
+        case Hidden(v_read): print(v_read);
+    }
+}

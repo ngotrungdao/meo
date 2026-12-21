@@ -1,0 +1,4 @@
+void main() {
+    List<int64> s_items = new List<int64>();
+    s_items.add(v_item = 1);
+}

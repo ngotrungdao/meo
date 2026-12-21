@@ -1,0 +1,1 @@
+void main() { Map<string, int64> s_map = new Map<string, int64>(); for (int64 v_key, int64 v_item in s_map) {} }

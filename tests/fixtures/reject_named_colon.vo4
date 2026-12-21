@@ -1,0 +1,5 @@
+int64 score({int64 v_n}) { return v_n; }
+void main() {
+    int64 v_n = 8;
+    print(score(v_n: 2));
+}

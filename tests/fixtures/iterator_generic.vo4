@@ -1,0 +1,16 @@
+void show<T : value, S : iterable<T>>(S w_source) {
+    for (T v_item in w_source) { print(v_item); }
+}
+void main() {
+    List<string> s_words = new List<string>();
+    s_words.add("word");
+    show(s_words);
+    show<string, List<string>>(s_words);
+    Map<string, int64> s_counts = new Map<string, int64>();
+    s_counts.insert("key", 3);
+    show(s_counts);
+    show<string, Map<string, int64>>(s_counts);
+    Set<string> s_set = new Set<string>();
+    s_set.add("set");
+    show(s_set);
+}

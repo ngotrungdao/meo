@@ -1,0 +1,29 @@
+exception Stop {}
+class Slot indexed {
+    string v_text;
+    string get(string v_key) { return this?.v_text ?? ""; }
+    void set(string v_key, string v_text) { this?.v_text = v_text; }
+}
+class Holder { Slot e_slot; }
+string expire(Holder w_owner) {
+    w_owner?.e_slot = null;
+    print("expired");
+    return "gone" + "!";
+}
+string unexpected() { print("unexpected"); return "wrong"; }
+string stop() { throw Stop(); }
+void main() {
+    Holder s_owner = new Holder();
+    s_owner.e_slot = new Slot();
+    s_owner.e_slot?.[expire(s_owner)] = unexpected();
+    s_owner.e_slot = new Slot();
+    s_owner.e_slot?.["x" + "!"] = expire(s_owner);
+    s_owner.e_slot = new Slot();
+    print(s_owner.e_slot?.[expire(s_owner)] ?? "absent");
+    s_owner.e_slot = new Slot();
+    s_owner.e_slot?.["x"] = "safe" + "!";
+    try { s_owner.e_slot?.["x" + "!"] = stop(); }
+    catch (Stop v_stop) { print(s_owner.e_slot?.["x"]); }
+    try { s_owner.e_slot?.[stop()] = unexpected(); }
+    catch (Stop v_keyStop) { print(s_owner.e_slot?.["x"]); }
+}

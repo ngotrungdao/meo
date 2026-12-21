@@ -1,0 +1,25 @@
+interface Access<T : value> indexed {
+    T get(string v_key);
+    void set(string v_key, T v_value);
+}
+class Box<T : value> implements Access<T> {
+    T v_item;
+    T get(string v_key) { return this?.v_item; }
+    void set(string v_key, T v_value) { this?.v_item = v_value; }
+}
+class Child<T : value> extends Box<T> {}
+T keep<T : value>(T v_input) { return v_input; }
+void update<T : value>(Access<T> w_items, T v_input) {
+    w_items?.[keep("key")] = keep(v_input);
+}
+void main() {
+    Child<string?> s_box = new Child<string?>();
+    s_box["name"] = "test";
+    print(keep(s_box["name"]) ?? "missing");
+    Access<string?> w_box = s_box;
+    update<string?>(w_box, "changed");
+    print(w_box?.["name"] ?? "missing");
+    Box<int64?> s_numbers = new Box<int64?>();
+    s_numbers["number"] = 42;
+    print(s_numbers["number"] ?? -1);
+}

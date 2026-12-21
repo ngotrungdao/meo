@@ -1,7 +1,8 @@
 # Documentation index
 
-Start here to find a language rule, implementation detail, or historical
-decision. The topic pages contain the relevant sections of the corrected V1
+Start with the [V1 specification guide and source audit](design/v1-specification.md)
+for rule precedence, current behavior and open review items. The topic pages
+contain the relevant sections of the corrected V1
 specification, followed by or alongside links to syntax, code, and tests.
 
 ## Find a topic
@@ -19,6 +20,7 @@ specification, followed by or alongside links to syntax, code, and tests.
 | Runtime, cleanup, and validation | [Runtime](implementation/runtime.md) |
 | Supported and planned platforms | [Platform support](implementation/platform-support.md) |
 | Planned features and open issues | [Roadmap](roadmap.md) |
+| Design limits and possible improvements | [Design boundaries and possible improvements](design/improvements.md) |
 
 ## How to interpret the documents
 

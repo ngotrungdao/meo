@@ -1,0 +1,25 @@
+class Item {}
+class Holder { Item e_item; }
+class Source iterates Cursor {
+    List<weak Item> e_items;
+    Holder w_holder;
+}
+class Cursor {
+    Holder w_holder;
+    constructor(Source w_source) { this.w_holder = w_source?.w_holder; }
+    bool moveNext() { return true; }
+    string current() {
+        this?.w_holder?.e_item = null;
+        return "discard" + "!";
+    }
+}
+void main() {
+    Holder s_parent = new Holder();
+    s_parent.e_item = new Item();
+    Source s_source = new Source();
+    s_source.w_holder = s_parent;
+    s_source.e_items = new List<weak Item>();
+    s_source.e_items?.add(s_parent.e_item);
+    for (string v_item in s_source) { print(v_item); break; }
+    print(s_parent.e_item == null);
+}

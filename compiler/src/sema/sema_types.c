@@ -92,14 +92,6 @@ CollectionShape collection_shape(int tag, Class *leaf) {
     return (CollectionShape){0};
 }
 
-/* resolve_list_receiver has already excluded sets and non-indexable handles. */
-CollectionMember indexed_member(Binding *receiver) {
-    CollectionShape shape = collection_shape(receiver->list_type, receiver->class_type);
-    if (!shape.count)
-        return (CollectionMember){INTEGER, 0, NULL}; /* NativeBuffer and NativeView */
-    return shape.members[shape.count - 1];
-}
-
 int map_key_supported(Type type) {
     if (has_nullable_storage(type))
         return map_key_supported(base_value_type(type));

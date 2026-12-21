@@ -8,6 +8,7 @@ typedef struct EmitCContext {
     FILE *output;
     int temporary_id;
     int async_files;
+    int async_library;
     int tcp;
     int callbacks;
     Function *current_function;
@@ -46,6 +47,7 @@ Value emit_c_lowering_weak_result_temporary(EmitCContext *ctx);
 const char *emit_c_lowering_storage_code(Value value, Type type, int transfer);
 Value emit_c_lowering_read_storage(EmitCContext *ctx, Type type, const char *code);
 const char *emit_c_lowering_target_code(Value value);
+const char *emit_c_lowering_strong_field_receiver(EmitCContext *ctx, Expression *base);
 const char *emit_c_lowering_field_code(Expression *expression, const char *receiver);
 const char *emit_c_lowering_callable_field_code(Expression *expression, const char *receiver);
 const char *emit_c_lowering_list_storage_arguments(int list_type);
@@ -67,6 +69,7 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
                                           const char *call);
 const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argument, Function *function,
                                    NativeBorrow *borrows, const char *raw_result);
+Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *input);
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows);
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,
@@ -74,6 +77,7 @@ void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Fun
 void emit_c_validate_native_struct(EmitCContext *ctx, StructType *structure, const char *value);
 const char *emit_c_guard_native_factory_result(EmitCContext *ctx, Expression *argument, Function *function,
                                         const char *result);
+const char *emit_c_static_place(EmitCContext *ctx, Expression *e, Binding *field);
 const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *expression, int receiver);
 void emit_c_lowering_class_field_defaults(EmitCContext *ctx, Class *class_type, const char *object);
 const char *emit_c_lowering_strong_collection_receiver(EmitCContext *ctx, Expression *expression,

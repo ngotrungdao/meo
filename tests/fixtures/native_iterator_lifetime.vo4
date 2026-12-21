@@ -1,0 +1,39 @@
+extern "C" c_owned uint8 numbered(c_int v_tag);
+extern "C" c_int order();
+exception Stop {}
+class Sequence iterates Cursor { bool v_fail; }
+class Cursor {
+    NativeResource<release> e_handle;
+    bool v_done;
+    constructor(Sequence w_source) { unsafe {
+        NativeResource s_local = new NativeResource(numbered(7), release);
+        this.e_handle = transfer s_local;
+        if (w_source?.v_fail == true) { throw Stop(); }
+    } }
+    bool moveNext() {
+        if (this?.v_done) { return false; }
+        this?.v_done = true;
+        return true;
+    }
+    int64 current() { return 1; }
+}
+void first(Sequence w_source) {
+    for (int64 v_first in w_source) { return; }
+}
+void main() { unsafe {
+    Sequence s_source = new Sequence();
+    s_source.v_fail = true;
+    try {
+        first(s_source);
+    } catch (Stop v_stop) {
+        print(order());
+        s_source.v_fail = false;
+    }
+    first(s_source);
+    print(order());
+    for (int64 v_outer in s_source) {
+        for (int64 v_inner in s_source) { break; }
+        print(order());
+    }
+    print(order());
+} }

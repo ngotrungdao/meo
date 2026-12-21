@@ -1,0 +1,51 @@
+class Base {}
+class Item extends Base {
+    string v_name;
+    string name() { return this?.v_name ?? "missing"; }
+}
+class Holder { Item e_item; }
+
+T copy<T : value>(T v_input) { return v_input; }
+
+exception Missing {}
+string requiredName(string? v_name) {
+    if (v_name == null) { throw Missing(); }
+    return v_name;
+}
+
+void check(Base w_view, Holder w_owner, bool? v_flag) {
+    if (null == v_flag || !v_flag || !(w_view is Item)) {
+        print("skip");
+        return;
+    }
+    Item w_checked = w_view as Item;
+    string? v_snapshot = w_view?.name();
+    if (v_snapshot == null) { return; }
+    Task<void> s_clear = async { w_owner?.e_item = null; };
+    await s_clear;
+    // The promoted value survives independently. Neither typed view owns the item.
+    string v_copy = copy(v_snapshot);
+    print(v_copy);
+    print(w_checked == null);
+    print(w_view?.name() ?? "expired");
+    try { print(requiredName(w_view?.name())); }
+    catch (Missing v_missing) { print("absent"); }
+    print(!(w_view is Item));
+    print((w_view as? Item) == null);
+    try {
+        Item w_again = w_view as Item;
+        print("unexpected");
+    } catch (InvalidCastException v_error) {
+        print("caught");
+    }
+}
+
+void main() {
+    Holder s_owner = new Holder();
+    s_owner.e_item = new Item();
+    s_owner.e_item?.v_name = "kept" + " value";
+    print(requiredName(s_owner.e_item?.v_name));
+    check(s_owner.e_item, s_owner, null);
+    check(s_owner.e_item, s_owner, false);
+    check(s_owner.e_item, s_owner, true);
+}

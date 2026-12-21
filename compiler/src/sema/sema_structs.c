@@ -252,8 +252,7 @@ static int expression_mutates(StructType *owner, Expression *e) {
     for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next)
         if (expression_mutates(owner, arm->result) || body_mutates(owner, arm->body))
             return 1;
-    return expression_mutates(owner, e->left) || expression_mutates(owner, e->right) ||
-           expression_mutates(owner, e->named_value);
+    return expression_mutates(owner, e->left) || expression_mutates(owner, e->right);
 }
 
 static int body_mutates(StructType *owner, Statement *s) {

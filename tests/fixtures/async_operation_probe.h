@@ -14,7 +14,7 @@ static uint64_t io_start(unsigned char **buffer) {
 }
 
 static void io_check_empty(void) {
-    if (vo_io_pending || vo_io_heap.bytes || vo_io_waits)
+    if (vo_io_pending || vo_io_heap.bytes || vo_io_waits || vo_io_requests || vo_io_buffer_bytes)
         abort();
 }
 
@@ -57,8 +57,10 @@ static void io_lifetime_cases(void) {
     uint64_t epoch = resource->view_epoch;
     vo_native_resource_close(resource);
     vo_native_resource_close(resource);
+    uint64_t closed;
     if (resource->handle || epoch == resource->view_epoch || io_released[0] ||
-        vo_native_resource_begin_io(resource, 1, &none, &handle) || handle || none) abort();
+        vo_native_resource_admit(resource, 1, &none, &handle, &closed) != VO_IO_CLOSED ||
+        closed || handle || none) abort();
     vo_native_resource_acquire(resource, &io_handles[1]);
     vo_release_owner();
     if (io_released[0] || !io_released[1]) abort();
@@ -78,7 +80,93 @@ static void io_lifetime_cases(void) {
     io_check_empty();
 }
 
+/* A separate result shape exercises ownership independent of file I/O. */
+typedef struct {
+    VoIoOperation io;
+    int result;
+} ProbeJob;
+
+static unsigned io_disposals;
+
+static void io_dispose(VoIoOperation *op) {
+    if (op->capacity || !op->id) abort();
+    ++io_disposals;
+}
+
+static void io_storage_cases(void) {
+    static VoIoBackend storage = {
+        .name = "probe", .mode = VO_IO_BLOCKING, .limit = 1,
+        .header = sizeof(ProbeJob), .dispose = io_dispose
+    };
+    vo_lock();
+    vo_io_install(&storage);
+    vo_unlock();
+    VoIoOperation *op;
+    if (vo_io_admit(&storage, SIZE_MAX, NULL, &op) != VO_IO_INVALID || op) abort();
+    for (int i = 0; i < 6; ++i) {
+        if (vo_io_admit(&storage, 8, NULL, &op) != VO_IO_ACCEPTED) io_admission_failure();
+        uint64_t id = op->id;
+        if (vo_io_finish(id, 0, 0) != VO_IO_STALE) abort();
+        unsigned before = io_disposals;
+        if (i == 0) {
+            vo_io_abandon(id); /* Rejected before the backend took access. */
+        } else if (i == 1) {
+            vo_lock();
+            vo_io_enqueue_locked(&storage.pool, op);
+            vo_unlock();
+            vo_io_cancel(&id);
+        } else if (i == 2) {
+            vo_io_cancel(&id);
+            if (io_disposals != before || vo_io_complete(&storage, id, 0, 0) != VO_IO_DISCARDED) abort();
+        } else {
+            if (vo_io_complete(&storage, id, i == 5, 0) != VO_IO_EARLY) abort();
+            unsigned char out = 9;
+            size_t written = 5;
+            if (vo_io_receive(id, &out, 1, &written) != VO_IO_GONE || out != 9 || written != 5)
+                abort();
+            if (i == 3) {
+                vo_io_cancel(&id);
+            } else {
+                VoIoOperation *claimed;
+                VoIoResult result = vo_io_claim(id, &storage, &claimed);
+                if (claimed != op || result != (i == 5 ? VO_IO_INVALID : VO_IO_COMMITTED)) abort();
+                vo_io_cancel(&id);
+                if (io_disposals != before) abort();
+                vo_io_free(claimed);
+            }
+        }
+        vo_io_abandon(id);
+        if (io_disposals != before + 1 || vo_io_complete(&storage, id, 0, 1) != VO_IO_STALE) abort();
+        io_check_empty();
+    }
+}
+
+/* Exercise the production transfer gates with an unread native result.
+   The scope guard discards it on fatal unwind before either wrapper dies. */
+static void io_busy_move(const char *mode) {
+    VoOwner dst, src, guard;
+    io_owner = vo_isolate;
+    VoNativeResource *to = vo_native_resource_new(&dst, io_release_handle);
+    VoNativeResource *from = vo_native_resource_new(&src, io_release_handle);
+    vo_native_resource_acquire(to, &io_handles[1]);
+    vo_native_resource_acquire(from, &io_handles[0]);
+    unsigned char *bytes;
+    void *handle;
+    uint64_t id = vo_native_resource_begin_io(from, 1, &bytes, &handle);
+    if (!id || vo_io_finish(id, 1, 0) != VO_IO_EARLY) abort();
+    vo_track_value(&guard, &id, vo_io_cancel, NULL);
+    if (!strcmp(mode, "local")) vo_native_resource_move_local(&src, &dst);
+    else {
+        VoObject *slot = NULL;
+        vo_native_resource_local_to_field(&src, dst.object, &slot, NULL);
+    }
+    abort();
+}
+
 void vo_probe_io_cases(void) {
+    const char *move = getenv("VO4_PROBE_BUSY_MOVE");
+    if (move) io_busy_move(move);
+    io_storage_cases();
     io_lifetime_cases();
     unsigned char *buffer;
     unsigned char out[4] = {0};
@@ -92,6 +180,19 @@ void vo_probe_io_cases(void) {
         abort();
     vo_io_cancel(&first);
     io_check_empty();
+
+    /* A short result updates only its prefix. Invalid outputs commit nothing. */
+    for (int i = 0; i < 3; ++i) {
+        uint64_t partial = io_start(&buffer);
+        memcpy(buffer, "abcd", 4);
+        if (vo_io_finish(partial, 2, 0) != VO_IO_EARLY ||
+            vo_io_receive(partial, i == 1 ? NULL : out, sizeof(out), i == 2 ? NULL : &written)
+                != (i ? VO_IO_INVALID : VO_IO_COMMITTED) ||
+            written != (i ? 4 : 2) || memcmp(out, i ? "test" : "abst", 4)) abort();
+        memcpy(out, "test", 4);
+        written = 4;
+        io_check_empty();
+    }
 
     uint64_t id = io_start(&buffer);
     if (vo_io_finish(first, 0, 0) != VO_IO_STALE ||
@@ -114,7 +215,7 @@ void vo_probe_io_cases(void) {
     for (int i = 0; i < 3; ++i) {
         id = io_start(&buffer);
         if (vo_io_finish(id, i == 1 ? 5 : 4, i == 0) != VO_IO_EARLY ||
-            vo_io_receive(id, out, i == 2 ? 3 : 4, &written) != VO_IO_FAILED ||
+            vo_io_receive(id, out, i == 2 ? 3 : 4, &written) != (i ? VO_IO_INVALID : VO_IO_FAILED) ||
             written != 4 || memcmp(out, "test", 4))
             abort();
         io_check_empty();
@@ -287,6 +388,39 @@ void vo_probe_io_timeout(void) {
 
 static VO4_RUNTIME_THREAD_LOCAL uint64_t local_request;
 static VO4_RUNTIME_THREAD_LOCAL unsigned char *local_buffer;
+
+static VO4_RUNTIME_THREAD_LOCAL uint64_t publish_on_park;
+
+static void vo_probe_before_park(uint64_t id) {
+    if (!id || publish_on_park != id) return;
+    publish_on_park = 0;
+    if (vo_io_finish(id, 1, 0) != VO_IO_NOTIFY) abort();
+}
+
+void vo_probe_scheduler(void) {
+    VoTask *task = vo_current;
+    VoIsolate *job = vo_isolate;
+    uint64_t *worker = &publish_on_park;
+    if (vo_deadline_after(UINT64_MAX) != UINT64_MAX - 1) abort();
+    for (int early = 0; early < 2; ++early) {
+        unsigned char *buffer, out = 0;
+        size_t written = 0;
+        uint64_t id = io_start(&buffer);
+        VoOwner guard;
+        vo_track_value(&guard, &id, vo_io_cancel, NULL);
+        buffer[0] = 42;
+        if (early) {
+            if (vo_io_finish(id, 1, 0) != VO_IO_EARLY) abort();
+        } else {
+            publish_on_park = id;
+        }
+        if (vo_io_await(id, vo_deadline_after(0), &out, 1, &written) != VO_IO_COMMITTED ||
+            out != 42 || written != 1 || vo_current != task || vo_isolate != job ||
+            worker != &publish_on_park || publish_on_park || task->io_wait) abort();
+        vo_release_owner();
+        io_check_empty();
+    }
+}
 
 void vo_probe_io_wait(void) {
     unsigned char out = 0;

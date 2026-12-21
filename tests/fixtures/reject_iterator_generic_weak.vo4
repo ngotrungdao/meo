@@ -1,0 +1,3 @@
+class Item {}
+void inspect<T : value, S : iterable<T>>(S w_source) {}
+void main() { List<embed Item> s_items = new List<embed Item>(); inspect(s_items); }

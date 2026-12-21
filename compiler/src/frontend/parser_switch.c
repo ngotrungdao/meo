@@ -64,7 +64,7 @@ static SwitchPattern *parse_switch_pattern_depth(Parser *p, unsigned depth) {
         }
     } else {
         pattern->kind = SWITCH_CONSTANT;
-        pattern->constant = parse_expression(p, 11, 0);
+        pattern->constant = parse_expression(p, PREFIX_PRECEDENCE, 0);
     }
     return pattern;
 }

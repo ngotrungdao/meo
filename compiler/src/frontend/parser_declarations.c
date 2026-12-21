@@ -167,6 +167,14 @@ static int starts_enum_method(Parser *p) {
     return parser_starts_method(p);
 }
 
+static void parse_collection_clauses(Parser *p, Class *source) {
+    if (take(p, "iterates")) {
+        Token name = parser_named_type(p);
+        source->iterator_name = parser_generic_suffix(p, name);
+    }
+    source->indexed = take(p, "indexed");
+}
+
 void parser_class_body(Parser *p, Class *class_type) {
     Binding **tail = &class_type->fields;
     Binding **static_tail = &class_type->static_fields;
@@ -186,6 +194,7 @@ void parser_class_body(Parser *p, Class *class_type) {
             tail_interface = &(*tail_interface)->next;
         } while (take(p, ","));
     }
+    parse_collection_clauses(p, class_type);
     require(p, "{");
     while (!take(p, "}")) {
         int protected_member = take(p, "protected");
@@ -317,6 +326,7 @@ void parser_class_body(Parser *p, Class *class_type) {
 void parser_interface_body(Parser *p, Class *interface_type) {
     Function **method = &interface_type->methods;
     interface_type->interface_type = 1;
+    parse_collection_clauses(p, interface_type);
     require(p, "{");
     while (!take(p, "}")) {
         if (parser_starts_generic(p))
@@ -384,8 +394,7 @@ void parser_exception(Parser *p, int exported) {
             locate(name);
             fail("exception field '%s' must be a primitive, string, or enum value", field->name);
         }
-        if (!parser_has_prefix(field->name, 'v') &&
-            !(field->name[0] == '_' && field->name[1] == 'v' && field->name[2] == '_')) {
+        if (!parser_has_prefix(field->name, 'v')) {
             locate(name);
             fail("exception field '%s' requires a v_ or _v_ name", field->name);
         }

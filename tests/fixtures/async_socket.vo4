@@ -29,6 +29,7 @@ void main() {
         vo_probe_socket_exchange(1);
         vo_probe_socket_exchange(2);
         vo_probe_socket_exchange(3);
+        vo_probe_socket_exchange(4);
     }
     Isolate<void> s_peer = isolate {
         unsafe { vo_probe_socket_exchange(0); }

@@ -1,0 +1,2 @@
+class Foo { void f() {} void f(bool v_n) {} }
+void main() {}

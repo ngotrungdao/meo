@@ -1,0 +1,8 @@
+class Item {}
+void read<T : object>(List<weak T> w_list) {
+    for (T v_item in w_list) {}
+}
+void main() {
+    List<weak Item> s_items = new List<weak Item>();
+    read(s_items);
+}

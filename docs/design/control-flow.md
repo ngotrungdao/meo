@@ -292,6 +292,9 @@ A `while` condition uses the stable header. The true outcome supplies
 body facts and the false outcome joins reachable breaks. A `for` source
 uses the original entry state once. Exhaustion includes an empty source.
 Iteration bindings exist only in the body and follow ordinary scope cleanup.
+[Iteration effects](iteration.md#control-flow-and-effects) distinguish
+one-time source evaluation from per-step item acquisition. A failed copy
+after `continue` reaches a handler with the merged loop facts.
 A return or uncaught throw contributes to neither header nor normal exit.
 See [condition tests](../../tests/fixtures/loop_guards.vo4),
 [exit tests](../../tests/fixtures/loop_exits.vo4) and

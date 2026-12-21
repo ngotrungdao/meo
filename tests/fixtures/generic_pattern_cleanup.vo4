@@ -12,6 +12,6 @@ class Worker {
 void main() {
     Worker s_worker = new Worker();
     Pair<int64, bool> v_pair = Pair<int64, bool>(1, true);
-    Pair<int64, bool> v_result = s_worker.copy<int64, bool>(v_pair, v_other: 2);
+    Pair<int64, bool> v_result = s_worker.copy<int64, bool>(v_pair, v_other = 2);
     print(v_result.v_first == 1);
 }

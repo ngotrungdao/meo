@@ -15,6 +15,11 @@ typedef struct {
     SwitchPattern *pattern;
     CatchClause *handler;
 } FlowScope;
+/* A built-in source is observed once. Item copies can fail on each
+   successful advance. Before expansion a custom cursor can also throw. */
+typedef enum { ITER_ENUM, ITER_PLAIN, ITER_COPY, ITER_CALL } IterationEffect;
+IterationEffect iteration_effect(Statement *loop);
+
 typedef struct FlowAnalysis FlowAnalysis;
 struct FlowAnalysis {
     void *context;
@@ -25,6 +30,7 @@ struct FlowAnalysis {
     FlowPath (*expression)(FlowAnalysis *, FlowPath, Expression *, FlowPath *errors);
     FlowPath (*statement)(FlowAnalysis *, FlowPath, Statement *, FlowPath *errors);
     struct FlowScratch *scratch;
+    void (*iteration_failure)(FlowAnalysis *, FlowPath, FlowPath *, IterationEffect);
     void (*protect)(FlowAnalysis *, FlowPath, Statement *, FlowExits *, FlowPath *);
     void (*raise)(FlowAnalysis *, FlowPath, Statement *, FlowPath *);
     void (*scope)(FlowAnalysis *, FlowPath, Statement *, FlowExits *, FlowScope);

@@ -24,7 +24,7 @@ void main() {
     print(Methods.readPair(v_pair));
     Outer<Pair<int64>> v_outer = create();
     v_outer.v_inner = v_pair;
-    print(nested(v_outer: v_outer));
+    print(nested(v_outer = v_outer));
     Child s_child = new Child();
     print(use(s_child));
     Read<int64> w_reader = s_child;

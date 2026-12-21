@@ -1,0 +1,2 @@
+class Obj indexed { int64 get(int64 v_key) { return v_key; } }
+void main() { Obj s_obj = new Obj(); print(s_obj["x"]); }

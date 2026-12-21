@@ -4,35 +4,24 @@
 
 static unsigned lambda_count;
 
-/* Remove the leading label and its colon from the positional parse.
-   Division has the highest binary precedence and is left associative. */
-Expression *named_argument_value(Expression *expression) {
-    if (equal(expression->token.text, ":") && expression->left->kind == VARIABLE)
-        return expression->right;
-    Expression *value = allocate(sizeof(*value));
-    *value = *expression;
-    value->left = named_argument_value(expression->left);
-    return value;
-}
-
 void parser_arguments(Parser *p, Expression *call, int depth) {
     Expression **tail = &call->arguments;
     if (!take(p, ")")) {
         for (;;) {
-            Parser named = *p;
             const char *label = NULL;
-            if (named.token.kind == NAME) {
-                const char *name = named.token.text;
-                advance(&named);
-                if (equal(named.token.text, ":"))
-                    label = name;
-                locate(p->token);
+            if (p->token.kind == NAME) {
+                Parser next = *p;
+                advance(&next);
+                if (equal(next.token.text, "=")) {
+                    label = p->token.text;
+                    *p = next;
+                    advance(p);
+                } else {
+                    locate(p->token);
+                }
             }
             *tail = parse_expression(p, 1, depth + 1);
-            if (label) {
-                (*tail)->argument_label = label;
-                (*tail)->named_value = named_argument_value(*tail);
-            }
+            (*tail)->argument_label = label;
             tail = &(*tail)->next;
             if (take(p, ")"))
                 break;
@@ -72,7 +61,7 @@ static void parse_interpolations(Parser *p, Expression *expression) {
 
 static int precedence(const char *operator) {
     if (equal(operator, "??"))
-        return 1;
+        return COALESCE_PRECEDENCE;
     if (equal(operator, "||"))
         return 2;
     if (equal(operator, "&&"))
@@ -145,13 +134,13 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     expression->token = p->token;
     if (take(p, "await")) {
         expression->kind = AWAIT;
-        expression->left = parse_expression(p, 11, depth + 1);
+        expression->left = parse_expression(p, PREFIX_PRECEDENCE, depth + 1);
     } else if (take(p, "transfer")) {
         expression->kind = TRANSFER;
-        expression->left = parse_expression(p, 11, depth + 1);
+        expression->left = parse_expression(p, PREFIX_PRECEDENCE, depth + 1);
     } else if (take(p, "-") || take(p, "~") || take(p, "!")) {
         expression->kind = equal(expression->token.text, "!") ? LOGICAL_NOT : NEGATE;
-        expression->left = parse_expression(p, 11, depth + 1);
+        expression->left = parse_expression(p, PREFIX_PRECEDENCE, depth + 1);
     } else if (take(p, "switch")) {
         expression->kind = SWITCH_EXPRESSION;
         require(p, "(");
@@ -184,7 +173,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     } else {
         int adjacent_type_arguments = p->rest[0] == '<';
         if (!take(p, "this")) {
-            expression->token = parser_name(p, 0);
+            expression->token = parser_symbol(p);
             expression->token.qualified = selective_module(p->unit, expression->token.text);
         }
         expression->kind = VARIABLE;
@@ -193,7 +182,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         else if (adjacent_type_arguments && parser_starts_type_arguments(p))
             parser_type_arguments(p, expression);
         else if (adjacent_type_arguments && parser_starts_bound_method_type_arguments(p))
-            expression->type_arguments = parser_type_list(p);
+            expression->type_arguments = parser_type_list(p, 0);
         if (take(p, "(")) {
             Expression *callee = expression;
             expression = allocate(sizeof(*expression));
@@ -240,7 +229,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                 if (!field->weak_access)
                     require(p, ".");
                 int adjacent_type_arguments = p->rest[0] == '<';
-                field->token = parser_name(p, 0);
+                field->token = parser_symbol(p);
                 Module *module = NULL;
                 if (!field->weak_access && expression->kind == VARIABLE)
                     module = imported_module(expression->token.unit, expression->token.text);
@@ -257,7 +246,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                     if (module && parser_starts_type_arguments(p))
                         parser_type_arguments(p, field);
                     else
-                        field->type_arguments = parser_type_list(p);
+                        field->type_arguments = parser_type_list(p, 0);
                 }
                 if (take(p, "(")) {
                     field->kind = module ? CALL : METHOD;
@@ -283,13 +272,12 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             }
             expression = field;
         }
-        if (precedence(p->token.text) < minimum)
+        int level = precedence(p->token.text);
+        if (level < minimum)
             break;
         if (operators++ == 256)
             fail("expression chain limit exceeded");
-        Expression *binary;
-        int level = precedence(p->token.text);
-        binary = allocate(sizeof(*binary));
+        Expression *binary = allocate(sizeof(*binary));
         binary->left = expression;
         int cast = equal(p->token.text, "as");
         int type_test = equal(p->token.text, "is");
@@ -301,18 +289,34 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             if (cast)
                 binary->cast_nullable = take(p, "?");
             TypeArgument *argument = parser_current_type_argument(p);
-            if (argument && argument->type == OBJECT && argument->class_type) {
+            /* A collection's class_type describes its leaf, never the source. */
+            if (argument && argument->list_type) {
+                binary->list_type = argument->list_type;
+            } else if (argument && argument->type == OBJECT && argument->class_type) {
                 binary->token = argument->class_type->name;
                 advance(p);
             } else {
                 binary->token = parser_object_type(p, &binary->list_type);
-                if (binary->list_type)
-                    fail("%s target must be a class or interface", cast ? "cast" : "type test");
             }
+            if (binary->list_type)
+                fail("%s target must be a class or interface", cast ? "cast" : "type test");
             binary->token.path = location.path;
             binary->token.line = location.line;
         } else {
-            binary->right = parse_expression(p, level + !equal(binary->token.text, "??"), depth + 1);
+            /* Only ?? admits another operator at the same level on its right. */
+            int right_minimum = level == COALESCE_PRECEDENCE ? level : level + 1;
+            if (level == COALESCE_PRECEDENCE && equal(p->token.text, "throw")) {
+                /* Keep throw() and bare references to a function named throw valid. */
+                Parser next = *p;
+                advance(&next);
+                if ((next.token.kind == NAME && !precedence(next.token.text)) ||
+                    next.token.kind == NUMBER || next.token.kind == STRING ||
+                    next.token.kind == CHARACTER || next.token.kind == TEMPLATE) {
+                    binary->coalesce_throw_line = p->token.line;
+                    *p = next;
+                }
+            }
+            binary->right = parse_expression(p, right_minimum, depth + 1);
         }
         expression = binary;
     }

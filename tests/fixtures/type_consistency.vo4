@@ -1,0 +1,31 @@
+alias Reader<T : value> = T Function();
+interface Source<T : value> { T read(); }
+class ByteSource implements Source<uint8> {
+    uint8 read() { return 42; }
+}
+T keep<T : value>(T v_value) { return v_value; }
+int64? missing() { return null; }
+uint8 answer() { return 42; }
+void main() {
+    int64 v_large = 256;
+    uint8? v_missing = keep(v_large.tryToUInt8());
+    print(v_missing == keep<uint8?>(null));
+    float64 v_fraction = 42.75;
+    uint8 v_byte = keep(v_fraction.toUInt8());
+    print(v_byte == keep<uint8>(42));
+    print(keep(v_byte.tryToFloat32()) == v_byte.toFloat32());
+    print(keep(v_fraction.tryToFloat32()) == v_fraction.toFloat32());
+    print(keep(v_byte.toFloat64()) == 42.0);
+    print(keep(true.toString()) == "true");
+    Reader<int64?> v_empty = missing;
+    print(keep(v_empty()) == null);
+    Reader<uint8> v_read = answer;
+    print(keep(v_read()) == v_byte);
+    Source<uint8> w_source;
+    {
+        ByteSource s_source = new ByteSource();
+        w_source = s_source;
+        print(keep(w_source?.read()) == v_byte);
+    }
+    print(keep(w_source?.read()) == null);
+}

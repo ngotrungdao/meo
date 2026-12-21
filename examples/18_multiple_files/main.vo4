@@ -1,6 +1,6 @@
 void main() {
     print(tổng(4));
     print(tổng(4, 5));
-    print(mô_tả(v_y: 20, v_x: 10));
+    print(mô_tả(v_y = 20, v_x = 10));
     print(giai_thừa(5));
 }

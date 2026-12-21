@@ -1,0 +1,13 @@
+module reject_async_library_moved;
+extern "C" c_owned uint8 acquire();
+extern "C" void release(c_inout uint8 v_p);
+extern "C" int64 adapter(c_inout uint8 v_data, int64 v_size, c_in uint8 v_token);
+void main() {
+    NativeBuffer s_data = new NativeBuffer(1);
+    unsafe {
+        NativeResource s_owner = new NativeResource(acquire(), release);
+        NativeResource s_next = new NativeResource(acquire(), release);
+        s_next = transfer s_owner;
+        print(s_data.runAsync(adapter, s_owner, -1));
+    }
+}

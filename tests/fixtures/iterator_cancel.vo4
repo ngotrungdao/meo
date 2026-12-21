@@ -1,0 +1,47 @@
+class Source iterates Cursor { int64 v_mode; }
+class Cursor {
+    int64 v_mode;
+    string v_text;
+    constructor(Source w_source) {
+        this.v_text = "held" + "!";
+        this.v_mode = w_source?.v_mode ?? 0;
+        if (this.v_mode == 1) { yield(); }
+    }
+    bool moveNext() {
+        if (this?.v_mode == 2) { yield(); }
+        return true;
+    }
+    string current() {
+        if (this?.v_mode == 3) { yield(); }
+        return "step" + "!";
+    }
+}
+void run(Source w_source) {
+    try {
+        for (string v_item in w_source) {
+            try { yield(); print("unexpected"); }
+            finally { print(v_item); }
+            break;
+        }
+    } catch { print("caught"); }
+    finally {
+        w_source?.v_mode = 0;
+        print("released");
+    }
+}
+void main() {
+    Source s_source = new Source();
+    Source w_source = s_source;
+    int64 v_mode = 1;
+    while (v_mode <= 4) {
+        s_source.v_mode = v_mode;
+        {
+            Task<void> s_task = async { run(w_source); };
+            yield();
+        }
+        // Cancellation unwinds when the scheduler regains control.
+        yield();
+        print(s_source.v_mode);
+        v_mode = v_mode + 1;
+    }
+}

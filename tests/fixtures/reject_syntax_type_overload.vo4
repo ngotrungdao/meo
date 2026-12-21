@@ -1,0 +1,3 @@
+void f(int64 v_n) {}
+void f(bool v_n) {}
+void main() {}

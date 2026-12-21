@@ -7,7 +7,22 @@ static SourceUnit *units;
 static Vo4ResolvePackage package_resolver;
 static void *package_context;
 static unsigned module_scope_count;
-static char filesystem_package, native_package, console_package, process_package, net_package;
+
+/* Each entry's address is its package identity, distinct from user modules. */
+typedef struct {
+    const char *name;
+    unsigned disabled_by;
+    void (*install)(Module *, const void *);
+} BuiltinModule;
+
+enum { MOD_FILESYSTEM, MOD_NATIVE, MOD_CONSOLE, MOD_PROCESS, MOD_NET };
+static const BuiltinModule builtins[] = {
+    [MOD_FILESYSTEM] = {"filesystem", VO4_DISABLE_FILESYSTEM, compiler_install_filesystem},
+    [MOD_NATIVE] = {"native", 0, compiler_install_native},
+    [MOD_CONSOLE] = {"console", 0, compiler_install_console},
+    [MOD_PROCESS] = {"process", VO4_DISABLE_PROCESS, compiler_install_process},
+    [MOD_NET] = {"net", 0, compiler_install_net},
+};
 
 static Module *module_in_package(Token name, const void *package) {
     for (Module *module = modules; module; module = module->next)
@@ -44,26 +59,20 @@ Module *module_import(Token name) {
 }
 
 Module *module_builtin(Token name) {
-    const void *package;
-    if ((equal(name.text, "filesystem") && (vo4_disabled_features & VO4_DISABLE_FILESYSTEM)) ||
-        (equal(name.text, "process") && (vo4_disabled_features & VO4_DISABLE_PROCESS))) {
-        locate(name);
-        fail("builtin.%s is not supported on this platform", name.text);
-    }
-    if (equal(name.text, "filesystem"))
-        package = &filesystem_package;
-    else if (equal(name.text, "native"))
-        package = &native_package;
-    else if (equal(name.text, "console"))
-        package = &console_package;
-    else if (equal(name.text, "process"))
-        package = &process_package;
-    else if (equal(name.text, "net"))
-        package = &net_package;
-    else {
+    const BuiltinModule *package = NULL;
+    for (size_t i = 0; i < sizeof builtins / sizeof *builtins; ++i)
+        if (equal(name.text, builtins[i].name)) {
+            package = &builtins[i];
+            break;
+        }
+    if (!package) {
         locate(name);
         fail("unknown built-in module '%s'", name.text);
         return NULL;
+    }
+    if (vo4_disabled_features & package->disabled_by) {
+        locate(name);
+        fail("builtin.%s is not supported on this platform", name.text);
     }
     Module *module = module_in_package(name, package);
     if (!module->scope_id) {
@@ -75,15 +84,15 @@ Module *module_builtin(Token name) {
 }
 
 int is_builtin_net_module(Module *module) {
-    return module && module->package == &net_package;
+    return module && module->package == &builtins[MOD_NET];
 }
 
 int is_builtin_process_module(Module *module) {
-    return module && module->package == &process_package;
+    return module && module->package == &builtins[MOD_PROCESS];
 }
 
 int is_builtin_native_module(Module *module) {
-    return module && module->package == &native_package;
+    return module && module->package == &builtins[MOD_NATIVE];
 }
 
 Module *imported_module(SourceUnit *unit, const char *name) {
@@ -211,31 +220,15 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
             module = module->next;
         if (!module)
             break;
-        if (module->package == &filesystem_package) {
+        for (size_t i = 0; i < sizeof builtins / sizeof *builtins; ++i) {
+            if (module->package != &builtins[i])
+                continue;
             module->loaded = 1;
-            compiler_install_filesystem(module, &filesystem_package);
-            continue;
+            builtins[i].install(module, module->package);
+            break;
         }
-        if (module->package == &native_package) {
-            module->loaded = 1;
-            compiler_install_native(module, &native_package);
+        if (module->loaded)
             continue;
-        }
-        if (module->package == &console_package) {
-            module->loaded = 1;
-            compiler_install_console(module, &console_package);
-            continue;
-        }
-        if (module->package == &net_package) {
-            module->loaded = 1;
-            compiler_install_net(module, &net_package);
-            continue;
-        }
-        if (module->package == &process_package) {
-            module->loaded = 1;
-            compiler_install_process(module, &process_package);
-            continue;
-        }
         const Vo4Source *files = NULL;
         size_t file_count = 0;
         int loaded = load_scoped ? load_scoped(context, module->package, module->name, &files, &file_count) :

@@ -1,0 +1,2 @@
+void inspect<T : value, S : iterable<T>>(S w_source, S w_other) {}
+void main() { List<int64> s_list = new List<int64>(); Set<int64> s_other = new Set<int64>(); inspect(s_list, s_other); }

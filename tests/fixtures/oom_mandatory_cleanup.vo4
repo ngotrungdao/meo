@@ -1,0 +1,21 @@
+class Leaf {}
+class Root { Leaf e_leaf; }
+
+void main() {
+    Leaf w_observer;
+    try {
+        try {
+            Root s_root = new Root();
+            s_root.e_leaf = new Leaf();
+            w_observer = s_root.e_leaf;
+            print(w_observer != null);
+            Leaf s_failed = new Leaf();
+        } finally {
+            print(w_observer == null);
+        }
+    } catch (OutOfMemoryException v_error) {
+        print("caught");
+    } finally {
+        print("done");
+    }
+}

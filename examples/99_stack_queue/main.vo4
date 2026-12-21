@@ -1,0 +1,91 @@
+// Index zero is always the next item to leave the collection.
+interface Sequence<T : value> iterates Position<T> indexed {
+    int64 count();
+    T? get(int64 v_index);
+}
+class Position<T : value> {
+    Sequence<T> _w_source;
+    int64 _v_index;
+    int64 _v_limit;
+    constructor(Sequence<T> w_source) {
+        this._w_source = w_source;
+        this._v_index = -1;
+        this._v_limit = w_source?.count() ?? 0;
+    }
+    bool moveNext() {
+        if (this?._v_index + 1 >= this?._v_limit) { return false; }
+        this?._v_index = this?._v_index + 1;
+        return true;
+    }
+    T? current() { return this?._w_source?.[this?._v_index ?? 0]; }
+}
+
+class Stack<T : value> implements Sequence<T> {
+    List<T> _e_items;
+    constructor() { this._e_items = new List<T>(); }
+    int64 count() { return this?._e_items?.count() ?? 0; }
+    void push(T v_item) { this?._e_items?.add(v_item); }
+    T? get(int64 v_index) {
+        int64 v_size = this?.count() ?? 0;
+        if (v_index < 0 || v_index >= v_size) { return null; }
+        return this?._e_items?.[v_size - 1 - v_index];
+    }
+    T? pop() {
+        int64 v_size = this?.count() ?? 0;
+        if (v_size == 0) { return null; }
+        T? v_item = this?._e_items?.[v_size - 1];
+        this?._e_items?.removeAt(v_size - 1);
+        return v_item;
+    }
+}
+
+class Queue<T : value> implements Sequence<T> {
+    List<T> _e_items;
+    constructor() { this._e_items = new List<T>(); }
+    int64 count() { return this?._e_items?.count() ?? 0; }
+    void enqueue(T v_item) { this?._e_items?.add(v_item); }
+    T? get(int64 v_index) {
+        if (v_index < 0 || v_index >= (this?.count() ?? 0)) { return null; }
+        return this?._e_items?.[v_index];
+    }
+    T? dequeue() {
+        if (this?.count() == 0) { return null; }
+        T? v_item = this?._e_items?.[0];
+        this?._e_items?.removeAt(0);
+        return v_item;
+    }
+}
+
+// The destination must be distinct from the source.
+void copyTo<S : iterable<T>, T : value>(S w_source, List<T> w_output) {
+    for (T v_item in w_source) { w_output?.add(v_item); }
+}
+
+void main() {
+    Stack<string> s_history = new Stack<string>();
+    s_history.push("first");
+    s_history.push("sec" + "ond");
+    List<string?> s_snapshot = new List<string?>();
+    copyTo(s_history, s_snapshot);
+    print(s_history.pop() ?? "empty");
+    print(s_history[0] ?? "empty");
+    print(s_history.pop() ?? "empty");
+    print(s_history.pop() ?? "empty");
+    List<string?> s_copy = new List<string?>();
+    copyTo(s_snapshot, s_copy);
+    s_snapshot.clear();
+    for (string? v_word in s_copy) { print(v_word ?? "missing"); }
+
+    Queue<int64> s_jobs = new Queue<int64>();
+    s_jobs.enqueue(10);
+    s_jobs.enqueue(20);
+    List<int64?> s_pending = new List<int64?>();
+    copyTo(s_jobs, s_pending);
+    for (int64? v_job in s_pending) { print(v_job ?? -1); }
+    print(s_jobs.dequeue() ?? -1);
+    s_jobs.enqueue(30);
+    print(s_jobs[0] ?? -1);
+    print(s_jobs.dequeue() ?? -1);
+    print(s_jobs.dequeue() ?? -1);
+    print(s_jobs.dequeue() ?? -1);
+}

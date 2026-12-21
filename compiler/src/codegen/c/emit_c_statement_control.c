@@ -4,12 +4,6 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-static void emit_iteration_value(EmitCContext *ctx, const char *slot, Type type, const char *source) {
-    Value copy = emit_c_lowering_read_storage(ctx, type, source);
-    fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(type), slot, emit_c_lowering_storage_code(copy, type, 1));
-    emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, type);
-}
-
 FlowRoutes emit_c_statement_if(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     Value condition = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, s->value, BOOL));
@@ -43,80 +37,84 @@ FlowRoutes emit_c_statement_while(EmitCContext *ctx, Function *function, Stateme
     return flow_finish_control(plan);
 }
 
-FlowRoutes emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
-    const char *name = s->token.text;
-    FlowPlan plan = flow_plan_control(s);
-    StructType *enum_iteration = s->value->kind == VARIABLE &&
-        !find_local(s->value->token.text) ? find_struct(s->value->token) : NULL;
-    if (enum_iteration && enum_iteration->enum_type) {
-        if (s->iteration_value.text || s->type != enum_iteration->type)
-            fail("enum iteration requires one value binding of the same enum type");
-        require_visible(s->value->token, enum_iteration->exported);
-        const char *scope = emit_c_lowering_cleanup_mark(ctx);
-        const char *index = emit_c_format("vo_enum_index_%d", ++ctx->temporary_id);
-        const char *members = emit_c_symbol("vo_enum_members_", enum_iteration->name);
-        const char *slot = emit_c_name("vo_v_", name);
-        Binding *before_element = locals;
-        fputs("    {\n", ctx->output);
-        fprintf(ctx->output, "    for (size_t %s = 0; %s < %s_count; ++%s) {\n",
-                index, index, members, index);
-        fprintf(ctx->output, "    %s %s = %s[%s].value;\n",
-                emit_c_type(enum_iteration->type), slot, members, index);
-        bind_iteration(s);
-        flow_enter_region(plan.body);
-        LoopBoundary loop = {scope, ctx->active_exception_context, loop_boundary, 1, NULL};
-        emit_c_lower_block(ctx, function, s->body, &loop);
-        flow_pop_locals(before_element);
-        fputs("    }\n", ctx->output);
-        emit_c_lowering_cleanup_to(ctx, scope);
-        fputs("    }\n", ctx->output);
-        return flow_finish_control(plan);
-    }
-    Binding *source = object_binding(s->value);
-    if (source->list_type == LIST_NATIVE_VIEW)
-        fail("NativeView iteration is not supported");
-    if (source->list_type == LIST_UTF8_DECODER)
-        fail("Utf8Decoder iteration is not supported");
-    if (tcp_type(source->list_type) || source->list_type == LIST_NATIVE_CALLBACK)
-        fail("%s iteration is not supported", source->class_name.text);
-    if (source->list_type == LIST_CHILD_PROCESS)
-        fail("ChildProcess iteration is not supported");
-    if (source->list_type == LIST_NATIVE_RESOURCE)
-        fail("NativeResource iteration is not supported");
-    if (source->list_type == LIST_NATIVE_BUFFER)
-        fail("NativeBuffer iteration is not supported");
-    MapType *map = source->list_type < 0 ? map_type(source->list_type) : NULL;
-    int paired = s->iteration_value.text != NULL;
-    if (paired && (!map || map->value == VOID))
-        fail("key/value for-in requires a map");
-    if (paired) {
-        if (map->value == WEAK || map->value == EMBEDDED ?
-            s->iteration_type || s->iteration_collection != map->value_collection ||
-            reference_class(s->iteration_class, s->iteration_collection) != map->referent :
-            s->iteration_type != map->value)
-            fail("for-in value binding must match the map value type");
-    }
-    if ((map ? map->key_collection : nested_list_child(source->list_type)) != s->list_type)
-        fail("%s", map ? "for-in binding must match the map key type" :
-             "for-in binding must match the list element type");
-    Class *element = s->type ? NULL : reference_class(s->class_name, s->list_type);
-    if (map ? (map->key == WEAK || map->key == EMBEDDED ?
-               s->type || element != map->key_referent : s->type != map->key) :
-        s->type ? source->list_type != value_list_type(s->type) :
-        (source->list_type != LIST_WEAK && source->list_type != LIST_EMBED && !s->list_type) ||
-        source->class_type != element)
-        fail("%s", map ? "for-in binding must match the map key type" :
-             "for-in binding must match the list element type");
+/* The collection registration survives continue. Each item is tracked
+   before the next copy can fail. Enum metadata needs no registration. */
+typedef struct {
+    const char *outer;
+    const char *step;
+} IterationScope;
 
+static void emit_iteration_item(EmitCContext *ctx, Token name, Type type, const char *source) {
+    const char *slot = emit_c_name("vo_v_", name.text);
+    if (type == WEAK || type == EMBEDDED) {
+        fprintf(ctx->output, "    VoWeakControl *%s = %s;\n", slot, source);
+        emit_c_lowering_track_weak(ctx, slot);
+        return;
+    }
+    Value copy = emit_c_lowering_read_storage(ctx, type, source);
+    fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(type), slot, emit_c_lowering_storage_code(copy, type, 1));
+    emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, type);
+}
+
+static void emit_list_item(EmitCContext *ctx, Statement *s, const char *list, const char *index) {
+    Type type = s->iteration->items[0].type;
+    const char *source;
+    if (type == WEAK)
+        source = emit_c_format("vo_weak_copy(vo_list_read_weak(%s, %s))", list, index);
+    else if (type == EMBEDDED)
+        source = emit_c_format("vo_weak_from_owner(%s->items[%s])", list, index);
+    else
+        source = emit_c_format("*(%s *)vo_list_stored_at(%s, %s)", emit_c_type(type), list, index);
+    emit_iteration_item(ctx, s->token, type, source);
+}
+
+/* Sets and key-only loops read just the first member of the ordered entry. */
+static void emit_map_items(EmitCContext *ctx, Statement *s, const char *list, const char *index) {
+    const Iteration *iteration = s->iteration;
+    const char *entry = emit_c_format("vo_iter_entry_%d", ++ctx->temporary_id);
+    const char *entry_type = emit_c_map_entry_type(iteration->map);
+    fprintf(ctx->output, "    %s *%s = (%s *)vo_map_ordered(%s)[%s];\n",
+            entry_type, entry, entry_type, list, index);
+    for (unsigned i = 0; i < iteration->count; ++i) {
+        Token name = i ? s->iteration_value : s->token;
+        locate(name);
+        Type type = iteration->items[i].type;
+        const char *source;
+        if (type == WEAK)
+            source = i ? emit_c_format("%s->value ? vo_weak_copy(%s->value->block) : NULL", entry, entry)
+                       : emit_c_format("vo_weak_copy(%s->key)", entry);
+        else if (type == EMBEDDED)
+            source = emit_c_format("vo_weak_from_owner(%s->header.%s)", entry, i ? "owned" : "owned_key");
+        else
+            source = emit_c_format("%s->%s", entry, i ? "value" : "key");
+        emit_iteration_item(ctx, name, type, source);
+    }
+}
+
+static IterationScope begin_enum_iteration(EmitCContext *ctx, Statement *s) {
+    StructType *type = s->iteration->enumeration;
+    const char *scope = emit_c_lowering_cleanup_mark(ctx);
+    const char *index = emit_c_format("vo_enum_index_%d", ++ctx->temporary_id);
+    const char *members = emit_c_symbol("vo_enum_members_", type->name);
+    fputs("    {\n", ctx->output);
+    fprintf(ctx->output, "    for (size_t %s = 0; %s < %s_count; ++%s) {\n",
+            index, index, members, index);
+    emit_iteration_item(ctx, s->token, type->type, emit_c_format("%s[%s].value", members, index));
+    return (IterationScope){scope, scope};
+}
+
+static IterationScope begin_collection_iteration(EmitCContext *ctx, Statement *s) {
+    const Iteration *iteration = s->iteration;
+    MapType *map = iteration->map;
     const char *handle = emit_c_format("vo_iter_list_%d", ++ctx->temporary_id);
     const char *entry = emit_c_format("vo_iter_cleanup_%d", ++ctx->temporary_id);
     const char *list = emit_c_format("vo_iter_target_%d", ++ctx->temporary_id);
     const char *index = emit_c_format("vo_iter_index_%d", ++ctx->temporary_id);
     const char *next_index = emit_c_format("vo_iter_next_%d", ++ctx->temporary_id);
-    const char *slot = emit_c_name("vo_v_", name);
     fputs("    {\n", ctx->output);
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
-    const char *initial = emit_c_lowering_acquire_weak(ctx, s->value, map ? NULL : element, source->list_type);
+    Class *element = map ? NULL : iteration->items[0].referent;
+    const char *initial = emit_c_lowering_acquire_weak(ctx, s->value, element, iteration->collection);
     fprintf(ctx->output, "    VoWeakControl *%s = %s;\n", handle, initial);
     emit_c_lowering_cleanup_to(ctx, scope);
     fprintf(ctx->output, "    size_t %s = 0;\n    VoOwner %s;\n    %s(&%s, &%s, &%s);\n",
@@ -127,54 +125,28 @@ FlowRoutes emit_c_statement_for(EmitCContext *ctx, Function *function, Statement
     fprintf(ctx->output, "    %s *%s = (%s *)vo_weak_target(%s);\n", collection, list, collection, handle);
     fprintf(ctx->output, "    if (!%s || %s >= %s->count) break;\n", list, next_index, list);
     fprintf(ctx->output, "    size_t %s = %s++;\n", index, next_index);
-    Binding *before_element = locals;
-    const char *map_entry = NULL;
-    if (map) {
-        map_entry = emit_c_format("vo_iter_entry_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    %s *%s = (%s *)vo_map_ordered(%s)[%s];\n",
-                emit_c_map_entry_type(map), map_entry, emit_c_map_entry_type(map), list, index);
-    }
-    if (s->type) {
-        const char *item = map ? emit_c_format("%s->key", map_entry) :
-                                 emit_c_format("*(%s *)vo_list_stored_at(%s, %s)", emit_c_type(s->type), list, index);
-        emit_iteration_value(ctx, slot, s->type, item);
-    } else {
-        if (map && map->key == WEAK)
-            fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s->key);\n", slot, map_entry);
-        else if (map && map->key == EMBEDDED)
-            fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->header.owned_key);\n",
-                    slot, map_entry);
-        else if (weak_list(source->list_type))
-            fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(vo_list_read_weak(%s, %s));\n",
-                    slot, list, index);
-        else
-            fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->items[%s]);\n", slot, list, index);
-        emit_c_lowering_track_weak(ctx, slot);
-    }
+    if (map)
+        emit_map_items(ctx, s, list, index);
+    else
+        emit_list_item(ctx, s, list, index);
+    return (IterationScope){scope, iteration_scope};
+}
+
+FlowRoutes emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
+    FlowPlan plan = flow_plan_control(s);
+    if (!s->iteration) fail("internal error: unresolved for-in source");
+    Binding *outer = locals;
+    IterationScope scope = s->iteration->enumeration ? begin_enum_iteration(ctx, s)
+                                                    : begin_collection_iteration(ctx, s);
     bind_iteration(s);
-    if (paired) {
-        const char *value_slot = emit_c_name("vo_v_", s->iteration_value.text);
-        locate(s->iteration_value);
-        if (map->value == WEAK || map->value == EMBEDDED) {
-            if (map->value == WEAK)
-                fprintf(ctx->output, "    VoWeakControl *%s = %s->value ? vo_weak_copy(%s->value->block) : NULL;\n",
-                        value_slot, map_entry, map_entry);
-            else
-                fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_from_owner(%s->header.owned);\n",
-                        value_slot, map_entry);
-            emit_c_lowering_track_weak(ctx, value_slot);
-        } else {
-            emit_iteration_value(ctx, value_slot, map->value, emit_c_format("%s->value", map_entry));
-        }
-    }
     flow_enter_region(plan.body);
-    LoopBoundary loop = {iteration_scope, ctx->active_exception_context, loop_boundary, 1, NULL};
+    LoopBoundary loop = {scope.step, ctx->active_exception_context, loop_boundary, 1, NULL};
     emit_c_lower_block(ctx, function, s->body, &loop);
-    flow_pop_locals(before_element);
-    emit_c_lowering_cleanup_to(ctx, iteration_scope);
+    flow_pop_locals(outer);
+    if (!s->iteration->enumeration)
+        emit_c_lowering_cleanup_to(ctx, scope.step);
     fputs("    }\n", ctx->output);
-    emit_c_lowering_cleanup_to(ctx, scope);
+    emit_c_lowering_cleanup_to(ctx, scope.outer);
     fputs("    }\n", ctx->output);
     return flow_finish_control(plan);
 }
-

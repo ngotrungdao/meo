@@ -4,7 +4,7 @@ import geometry;
 int64 scale(int64 v_input) { return v_input + 1; }
 
 void main() {
-    print(geometry.rectangle(6, v_height: 7));
+    print(geometry.rectangle(6, v_height = 7));
     print(scale(10));
     print(geometry.scale(10));
     geometry.Point v_point = geometry.Point(9);

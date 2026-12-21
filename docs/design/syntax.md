@@ -45,7 +45,11 @@ _e_con_chó  embed private
 
 The prefix remains part of the identifier. The compiler uses it to determine ownership and visibility.
 
-The standalone prefixes `s_`, `w_`, and `e_` are reserved and are not valid complete identifiers.
+Vo4 declarations reserve the standalone prefixes `s_`, `w_`, and `e_`. External C symbols retain their native spelling.
+
+Struct patterns follow the same visibility rules as direct field access.
+Outside the declaring struct, use `_` to skip a private field. Binding the
+field or matching a nested pattern against it requires access to that field.
 
 ## Variable declarations
 
@@ -54,6 +58,25 @@ The confirmed declaration form is:
 ```vo4
 int64 v_đôi_mắt = 23;
 ```
+
+### Assignment and initialization
+
+An omitted initializer gives a value its type default. For example, an
+`int64` starts at zero, a `bool` at false, and a `string` at the empty
+string. Nullable values and weak references start absent. Struct fields
+use their own type defaults. Strong owners require fresh construction
+and keep their binding for its lifetime.
+
+Resolve the destination before evaluating the right side. A first write
+to a static property, including a field inside a static struct, runs its
+initializer first. If initialization throws, the right side does not run.
+If the right side throws, the assignment does not commit. Side effects
+that already occurred remain visible.
+
+For `??=`, check the destination again before storing. If the right side
+populated the same slot, keep that value and release the unused result.
+The [assignment regression](../../tests/fixtures/assignment_initialization.vo4)
+covers these rules, including self-assignment and weak expiration.
 
 ## Property and parameter prefixes
 
@@ -92,7 +115,7 @@ int64 trả_tiền_thối() {
 
 ## Operators
 
-The currently confirmed operators are:
+The arithmetic operators are:
 
 ```text
 +  -  x  :  %
@@ -104,7 +127,49 @@ The currently confirmed operators are:
 
 `%` means modulo.
 
-Operator precedence and associativity follow the established rules used by C, C++, Java, and C#.
+Operators are listed from tightest to loosest binding. Parentheses override
+the default grouping. Each row has one precedence level.
+
+| Operators | Grouping |
+|---|---|
+| Member access `.`, weak access `?.`, calls `()`, indexing `[]` | Left to right |
+| Prefix `-`, `!`, `~`, `await`, `transfer` | Right to left |
+| `x`, `:`, `%` | Left to right |
+| `+`, `-` | Left to right |
+| `<`, `<=`, `>`, `>=`, `is`, `as`, `as?` | Left to right |
+| `==`, `!=` | Left to right |
+| `&` | Left to right |
+| `^` | Left to right |
+| `\|` | Left to right |
+| `&&` | Left to right |
+| `\|\|` | Left to right |
+| `??` | Right to left |
+
+For example, `24 : 3 x 2` groups as `(24 : 3) x 2`, while
+`v_a ?? v_b ?? v_c` groups as `v_a ?? (v_b ?? v_c)`. The left side
+of `??` is still evaluated first. In a named argument such as
+`v_number = 30 : 5`, the label is `v_number` and the expression divides 30 by 5.
+Assignment and initialization are statements and do not participate in this table.
+
+### Evaluation order
+
+Grouping determines which operands belong to an operator. Evaluation proceeds
+left to right, once per reached expression. For example, in `a() + b() x c()`
+the calls run in the order `a`, `b`, `c`. The multiplication uses the last two
+results before the addition. Interpolation evaluates substitutions in source order.
+
+- Evaluate the receiver before the arguments, and an indexed assignment's
+  receiver and index before its right side. A weak receiver that is already
+  absent skips the dependent work. If evaluation can invalidate the receiver,
+  check it again before use without repeating the receiver expression.
+- Evaluate arguments in written order, including named arguments. If an
+  argument throws, skip later arguments and the call, and clean up earlier
+  temporaries during unwinding.
+- Evaluate the right operand of `&&` only after true, `||` only after false,
+  and `??` only after an absent value. A present target skips the right side
+  of `??=`.
+- Evaluate a switch subject or iteration source once. Only the selected
+  switch arm runs.
 
 ## String interpolation
 
@@ -277,7 +342,7 @@ Parenthesize an integer literal before calling a method, for example `(42).toFlo
 
 `break;` exits the nearest enclosing loop or switch. `continue;` advances the nearest enclosing loop. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.
 
-The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(w_pet is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. From tightest to loosest, binary operators group as multiplication/division/modulo, addition/subtraction, ordering and object type tests/casts, equality, `&&`, and `||`.
+The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(w_pet is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. See the [operator table](#operators) for grouping.
 
 ```vo4
 void main() {
@@ -477,6 +542,44 @@ Each reference iteration creates a scoped weak binding. If its target dies durin
 
 Explicitly appending or removing elements in an actively iterated list raises a runtime error, including when a method or another weak reference attempts the change. Updating an object's fields and replacing a value or a live weak entry at an existing index are allowed. Nested loops may read the same list. Structural changes can resume once every loop over that list has exited.
 
+## User-defined iteration
+
+Declare `class Range iterates RangeCursor` to enable a single typed
+binding in `for (int64 v_number in s_numbers)`. Each loop constructs
+a fresh `RangeCursor` with `constructor(Range w_range)`. Its
+`bool moveNext()` selects the next item and `int64 current()` reads it.
+An interface can also declare `iterates`. See the
+[complete range](../../examples/98_iterator_range/main.vo4) and
+[iterator protocol](iteration.md#user-defined-iterator-protocol). The [collection examples](iteration.md#collection-examples) combine traversal with indexed access and generic copying.
+
+Keep the position in the cursor. During traversal, assigning a source
+field or structurally modifying its owned collections raises a runtime
+error, even through an alias. If automatic weak removal changes the
+underlying collection, a custom loop stops before publishing another
+item. See [active sources](iteration.md#active-sources-in-776).
+
+### Generic traversal
+
+A generic function can infer the element type from a weak iterable source.
+
+```vo4
+void show<T : value, S : iterable<T>>(S w_source) {
+    for (T v_item in w_source) { print(v_item); }
+}
+```
+
+For a list of strings, both `show(s_words)` and
+`show<string, List<string>>(s_words)` use the same list traversal.
+See [generic iteration](iteration.md#generic-iteration) for map keys,
+weak object items and user-defined collections.
+
+## User-defined indexing
+
+Declare `indexed` on a class or interface to support `s_source[key]`
+through `get(key)`. A matching `void set(key, value)` enables assignment.
+Use `w_source?.[key]` for weak receivers. See the [indexing contract](iteration.md#user-defined-indexing)
+for examples, evaluation order and ownership rules.
+
 ## Maps
 
 `Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe it. Supported value key types are all signed and unsigned fixed-width integers (`int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, and `uint64`), `char4`, `bool`, `string`, enums, flags, structs made recursively from eligible key fields (including nullable fields), and their nullable forms. Floating-point types and structs containing them are not supported as value keys. Value maps support nullable values and structs.
@@ -669,7 +772,22 @@ void main() {
 
 Declare one base class with `extends`. Public and protected fields and methods are inherited. An underscore-prefixed member stays private to the class that declared it. Reusing an inherited member name requires a valid method override.
 
+Instance fields and static properties share the same name checks. Neither can
+hide a field, static property or method declared anywhere in the base chain.
+
 A derived constructor may place `super(...);` first. Its arguments can use constructor parameters. The base constructor completes before the derived constructor body runs. If the base accepts zero arguments, the compiler supplies an omitted `super();`. A derived class can also use default construction when its base can be constructed without arguments.
+
+Every instance starts with its [field defaults](../../tests/fixtures/construction_defaults.vo4),
+including inherited defaults, even when no constructor is declared. For
+example, an enum field starts at its first member in a local object, an
+embedded child and an embedded list element alike.
+
+During [embedded replacement](../../tests/fixtures/construction_partial.vo4),
+the new child has a temporary owner until construction succeeds. If a base
+or derived constructor throws, cleanup releases the unfinished object and
+its attached children. A failed replacement leaves the previous child in
+place unless user code changed it or destroyed its owner. A successful
+replacement expires weak references to the previous child and its descendants.
 
 ```vo4
 class ĐộngVật {
@@ -734,6 +852,13 @@ Use `abstract class` for a class that supplies shared state or behavior without 
 Generic classes may also be abstract, for example `abstract class Box<T : object>`. Each specialization follows the same construction, override, weak-reference, and cleanup rules. The abstract methods themselves must not have type parameters.
 
 An `interface` lists public method signatures without bodies. A class declares interfaces with `implements` after its optional `extends` clause. Separate multiple interfaces with commas. A concrete class must supply a matching public implementation, which may be inherited. An ordinary method can implement an interface signature. Use `override` when replacing a virtual or abstract class method.
+
+An abstract class may leave an interface method for a descendant to implement.
+If several interfaces require the same method name, one method must satisfy
+them all. Incompatible signatures, including different named parameter labels,
+are rejected when the abstract class combines the interfaces. Generic bounds
+may differ if the implementation accepts every type each interface permits.
+See [shared interface dispatch and weak lifetime](../../tests/fixtures/inheritance_contracts.vo4).
 
 ```vo4
 interface CóÂmThanh {
@@ -976,6 +1101,50 @@ fields, static properties and indexed elements require a fresh observation.
 Copy the value to a local before testing it. Weak objects still require
 `?.`. A presence proof cannot change a C pointer parameter's storage rules.
 
+To require a value, use a guard that exits on absence. For example, with
+`exception Missing {}` declared, the remaining path can return the payload.
+
+```vo4
+string requiredName(string? v_name) {
+    if (v_name == null) { throw Missing(); }
+    return v_name;
+}
+```
+
+Prefix `!` negates a non-null Boolean. Postfix `!` is unsupported.
+A successful `is` test narrows the weak reference's type
+without extending its lifetime. The [cast lifetime test](../../tests/fixtures/nullable_cast_lifetime.vo4)
+shows how a copied string survives suspension while the weak target expires.
+
+### Throwing on absence
+
+Use `?? throw` when an absent value should raise an exception.
+
+```vo4
+exception MissingName { string v_reason; }
+
+string requireName(string? v_name) {
+    return v_name ?? throw MissingName("Name is required");
+}
+```
+
+The left operand is evaluated once. A present value produces its non-null
+payload, including `false`, zero or an empty string. Only the absent path
+evaluates the exception and its arguments. The same type checks, suspension
+restrictions, cleanup, `catch` and `finally` rules apply as for a throw statement.
+The result does not change the declared type of the original variable.
+
+This form uses ordinary right-associative `??` grouping.
+`v_first ?? v_second ?? throw MissingName("missing")` throws only when
+both values are absent. The `throw` form is limited to a coalescing fallback.
+
+For a weak receiver, extract a nullable value first. For example,
+`w_user?.name() ?? throw MissingName("user expired")` returns a string.
+A raw weak reference cannot be unwrapped into an owner. See the
+[lifetime and cleanup example](../../tests/fixtures/coalesce_throw.vo4).
+
+### Conditional assignment
+
 Use `??=` on a nullable variable or field to evaluate a fallback only when
 the current value is absent. A guaranteed non-null fallback establishes
 presence for a nullable local or parameter in the current block.
@@ -1098,7 +1267,7 @@ Functions and methods can call themselves or one another, including across the l
 
 Top-level functions may share a name when they have different numbers of parameters. Calls select the overload by the total number of arguments. Declarations with the same name and parameter count are rejected.
 
-Put named parameters in braces after any positional parameters. Named parameters are required in this milestone. The `required` keyword is optional. Callers supply the declared names followed by `:`, in any order, after positional arguments.
+Put named parameters in braces after any positional parameters. All named parameters are required. The `required` keyword is optional. After the positional arguments, supply each named argument once in the form `name = expression`. The named arguments may appear in any order.
 
 ```vo4
 int64 ghép(int64 v_gốc, {required int64 v_trái, int64 v_phải}) {
@@ -1106,11 +1275,28 @@ int64 ghép(int64 v_gốc, {required int64 v_trái, int64 v_phải}) {
 }
 
 void main() {
-    print(ghép(1, v_phải: 3, v_trái: 2));
+    print(ghép(1, v_phải = 3, v_trái = 2));
 }
 ```
 
-Arguments are evaluated from left to right as written at the call site, then passed to the matching parameter slots. If a division expression starts with a name that is also a named parameter of the selected function, enclose the positional division in parentheses to make its meaning explicit.
+Arguments are evaluated from left to right as written at the call site,
+then passed to the matching parameter slots. A label does not read or
+assign a local with the same name. In `pick(v_n : 3, v_keep = v_n == 12, v_n = v_n : 2)`,
+an input of 12 supplies the positional value 4, Boolean true and named
+value 6. The local remains 12. See the [runnable example](../../tests/fixtures/named_equals.vo4).
+
+**Migration from earlier versions.** Replace the colon after each argument
+label with `=`. Leave divisions alone. The compiler always parses `v_n:2`
+as division, regardless of spacing or parameter names. Old calls can still
+compile as positional division when a local and a positional overload match.
+Callable signatures and external C functions accept positional arguments only.
+
+An absent receiver skips the arguments of a direct weak method call such
+as `w_calc?.apply(argument())`. If the receiver expires during argument
+evaluation, dispatch is skipped. A stored method reference is a callable
+value. Calling `v_bound(argument())` evaluates the argument before checking
+whether the bound receiver is still live. Neither form keeps the object
+alive. See the [invocation example](../../tests/fixtures/invocation_consistency.vo4).
 
 ## Directory modules and imports
 
@@ -1273,8 +1459,9 @@ a prefix; retrying the whole message can duplicate bytes.
 Catch `net.NetworkError` for invalid input, timeout, resource limits and OS
 failures. `string v_operation` identifies the step (`address`, `port`,
 `range`, `timeout`, `startup`, `socket`, `bind`, `listen`, `localPort`,
-`connect`, `accept`, `watch`, `read`, `write` or `close`). `int64 v_code`
-is platform-specific. Out-of-memory remains fatal with cleanup. See the
+`connect`, `accept`, `watch`, `busy`, `read`, `write` or `close`). `int64 v_code`
+is platform-specific. Exhausting [shared capacity](../implementation/runtime.md#asynchronous-operation-limits)
+reports `busy` for staging bytes or `watch` for a watch slot. Out-of-memory remains fatal with cleanup. See the
 [runtime limits and cancellation rules](../implementation/runtime.md#public-tcp).
 
 ### Built-in filesystem
@@ -1334,8 +1521,9 @@ and contain strict UTF-8. An exact fit succeeds; a larger file reports
 `encoding`. No partial text is returned. Catch `FileError` as for `readText`.
 The operation `busy` means the [file pool](../implementation/runtime.md#bounded-file-workers)
 cannot admit the request or grow its buffer within the shared byte budget.
-The default budget is 16 MiB across all outstanding reads, including paths
-and chunk headers. A large explicit limit does not consume that budget
+The default file budget is 16 MiB across all outstanding reads, including paths
+and chunk headers. The [process limits](../implementation/runtime.md#asynchronous-operation-limits)
+also apply. A large explicit limit does not consume that budget
 unless data is read. The call does not wait for capacity or return partial text.
 `worker` means native thread creation failed. Cancellation discards the
 result but cannot forcibly interrupt an active OS call.
@@ -2852,6 +3040,12 @@ s_decoder.finish();
 
 Malformed input, including overlong sequences, surrogates and out-of-range scalars, throws `native.NativeStringError` with reason `utf8`. Its byte offset is relative to the pending bytes followed by the current slice; a bad continuation may be identified rather than its lead byte. For an incomplete sequence at `finish`, the offset is zero. Invalid ranges throw the same exception with reason `range` and offset `-1`. On either error, decoder state is unchanged and no partial result is returned. Allocation failure is fatal with normal owner cleanup.
 
+Inside `unsafe`, `s_buffer.runAsync(adapter, v_ms)` or
+`s_buffer.runAsync(adapter, s_owner, v_ms)` runs a native adapter on a
+bounded worker pool. It returns an `int64` prefix count or a negative status.
+The compiler treats the call as a suspension point. See the
+[adapter signature and status table](async-runtime.md#package-operations-789).
+
 `s_buffer.writeUtf8(v_text, v_sourceByteOffset, v_bufferOffset)` copies as many UTF-8 bytes from the string as fit and returns the byte count. Both offsets may equal their respective lengths, yielding zero progress; out-of-range offsets throw `NativeStringError` with reason `range` and offset `-1`, without modifying the buffer. Offsets and counts are bytes, not characters: a copy may split a multibyte scalar, so preserve the byte order when sending successive chunks.
 
 ### Native resource ownership
@@ -3498,6 +3692,7 @@ The external-only types `c_callback_int64` and `c_callback_done` describe
 the adapter and acknowledgment, not general-purpose C function pointers.
 Use a native shim for other provider signatures.
 
+- If shared request or queue capacity is exhausted, construction leaves a closed callback and skips the native start call.
 - Start may post immediately. Return a non-null native handle for success.
   A null result means failure: all calls must have returned, no pointers
   may be retained, and neither stop nor `done` will run. The owner is closed.
@@ -3684,6 +3879,13 @@ int64 checked(int64? v_n) {
 In a `case is Dog w_dog` arm, a direct weak subject also has the Dog
 view. Both references can expire. Assigning the subject removes its
 proof. Repeated field reads and function calls receive no such refinement.
+Value patterns accept literals (including negative numbers), enum
+members and `null`. Calls, variable reads and strings with substitutions
+cannot serve as case labels. Numeric labels that represent the same
+value at the subject's precision are duplicates. For example, `-1` and
+`-2` are distinct, while `0` and `-0` match the same value.
+See the [indexed iterator and switch example](../../tests/fixtures/indexed_iteration_switch.vo4).
+
 A switch on `bool?` needs a null arm or a default in addition to both
 Boolean cases to cover every value. A statement may leave a path unmatched.
 These rules apply at every nesting depth. For example, a nested switch
@@ -3692,12 +3894,25 @@ on a `bool` bound by an outer struct pattern covers all values with
 
 Object pattern bindings use `w_` and remain weak. Struct fields bind in declaration order: value fields produce independent `v_` copies, and weak or embedded fields produce `w_` observations of the matched snapshot. `_` can ignore a struct field. Nested struct patterns must match the corresponding field's underlying struct type and bind all its fields. A nested pattern on a nullable struct field matches only when that field is present; if it is null, matching continues with the next arm. Subjects are evaluated once, arms never fall through, and `break` exits the nearest switch or loop while `continue` targets the nearest loop. Enum switches without `default` must cover every member, plus `null` for nullable enums. Switch expressions require all enum members, both bool values, or a `default`. Collection/rest and custom-extractor patterns are deferred.
 
+## Unsupported syntax
+
+| Unsupported form | Supported alternative |
+|---|---|
+| Multiplication with `*`, division with `/` | Use `x` and `:` respectively. |
+| Arithmetic compound assignment, postfix increment, chained assignments and assignments inside expressions | Write separate statements such as `v_n = v_n + 1;`. Nullable destinations also support `??=`. |
+| Ternary `?:` | Use an `if` statement or an exhaustive switch expression. |
+| C-style `for` and `do`/`while` | Use `for ... in` for iteration or `while` for a condition. |
+| Default or variadic parameters and overloads distinguished only by type | Supply all arguments. Top-level functions may overload by arity. |
+| Method or constructor overloading | Give methods distinct names and declare at most one constructor per class. |
+| Multiple keys in one index operation | Pass one key per index operation. |
+| Switch guards and collection patterns | Test conditions or inspect collection elements in ordinary control flow. |
+
+Bit shifts such as `<<` are also unsupported. See the [operator table](#operators)
+for the complete set of expression operators.
+
 ## Still to specify
 
 - The complete keyword list is deferred. For now, `x` is reserved as the multiplication operator.
-- Variable reassignment and compound assignment operators.
-- Default arguments, overloads distinguished by parameter type, and method or constructor overloading.
-- C-style `for`, `do`/`while`, and iteration over non-list collections.
 - Remaining package manifest details, discovery and collision diagnostics, host-filesystem validation, build diagnostics and version-range semantics. Remote registries, remote dependency solving and publishing are deferred from the initial local-only milestone.
 - Exact comment nesting and documentation rules.
 - Layout queries.

@@ -1,0 +1,19 @@
+alias Read = int64 Function();
+class Counter {
+    int64 v_value;
+    constructor({int64 v_initial}) { this.v_value = v_initial; }
+    int64 add({int64 v_delta}) { return this?.v_value + v_delta; }
+}
+int64 pick(int64 v_first, {int64 v_n, bool v_keep}) {
+    if (v_keep) { return v_first + v_n; }
+    return v_first;
+}
+void main() {
+    int64 v_n = 12;
+    print(pick(v_n:3, v_keep = v_n == 12, v_n = v_n : 2));
+    print(v_n);
+    Counter s_counter = new Counter(v_initial=5);
+    print(s_counter.add(v_delta = pick(1, v_n=3, v_keep=true)));
+    Read s_read = () { return pick(2, v_keep = true, v_n = 3); };
+    print(s_read());
+}

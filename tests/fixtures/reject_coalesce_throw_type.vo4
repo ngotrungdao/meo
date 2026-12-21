@@ -1,0 +1,4 @@
+void main() {
+    int64? v_input;
+    print(v_input ?? throw 42);
+}

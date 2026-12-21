@@ -1,0 +1,2 @@
+void f(int64 ...v_args) {}
+void main() {}

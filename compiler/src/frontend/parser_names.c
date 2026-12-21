@@ -43,6 +43,10 @@ static int reserved_name(const char *name) {
         equal(name, "c_owned_out_if_eq") || equal(name, "c_owned_out_if_ne");
 }
 
+static int bare_owner_prefix(const char *name) {
+    return equal(name, "s_") || equal(name, "w_") || equal(name, "e_");
+}
+
 int vo4_valid_module_name(const char *name) {
     const unsigned char *p = (const unsigned char *)name;
     if (!*p || !valid_utf8(p) || !(*p == '_' || isalpha(*p) || *p >= 128))
@@ -50,21 +54,29 @@ int vo4_valid_module_name(const char *name) {
     for (p++; *p; p++)
         if (!(*p == '_' || isalpha(*p) || isdigit(*p) || *p >= 128))
             return 0;
-    return !reserved_name(name);
+    return !reserved_name(name) && !bare_owner_prefix(name);
 }
 
-Token parser_name(Parser *p, int primitive) {
+/* References can resolve to native symbols, which retain their C spelling. */
+Token parser_symbol(Parser *p) {
     Token token = p->token;
     const char *name = token.text;
     if (token.kind != NAME || reserved_name(name))
         fail("expected an identifier, got '%s'", name);
-    if (primitive) {
-        if (*name == '_')
-            name++;
-        if (strncmp(name, "v_", 2) || !name[2])
-            fail("value name '%s' requires v_ or _v_", token.text);
-    }
     advance(p);
+    return token;
+}
+
+Token parser_name(Parser *p, int primitive) {
+    Token token = parser_symbol(p);
+    if (bare_owner_prefix(token.text)) {
+        locate(token);
+        fail("ownership prefix '%s' requires a name", token.text);
+    }
+    if (primitive && !parser_has_prefix(token.text, 'v')) {
+        locate(token);
+        fail("value name '%s' requires v_ or _v_", token.text);
+    }
     return token;
 }
 

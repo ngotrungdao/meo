@@ -16,6 +16,7 @@
 #include "async_operation_runtime.h"
 #include "retained_callback_runtime.h"
 #include "async_file_runtime.h"
+#include "async_library_runtime.h"
 #include "tcp_runtime.h"
 #include "channel_runtime.h"
 #include <string.h>
@@ -2373,11 +2374,13 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         tasks = isolates = 1;
         fputs("#define VO4_CHANNELS 1\n", destination);
     }
-    if (ctx->async_files || ctx->tcp || ctx->callbacks) {
+    if (ctx->async_library || ctx->async_files || ctx->tcp || ctx->callbacks) {
         tasks = isolates = 1;
         fputs("#define VO4_ASYNC_OPERATIONS 1\n", destination);
         if (ctx->callbacks)
             fputs("#define VO4_RETAINED_CALLBACKS 1\n", destination);
+        if (ctx->async_library)
+            fputs("#define VO4_ASYNC_LIBRARY 1\n", destination);
         if (ctx->async_files)
             fputs("#define VO4_ASYNC_FILES 1\n", destination);
         if (ctx->tcp)
@@ -2444,6 +2447,8 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             fputs(vo4_tcp_runtime, ctx->output);
         if (ctx->async_files)
             fputs(vo4_async_file_runtime, ctx->output);
+        if (ctx->async_library)
+            fputs(vo4_async_library_runtime, ctx->output);
         fputs(vo4_isolate_scheduler, ctx->output);
     }
     if (channels)
@@ -2456,6 +2461,11 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         fputs(";\n", ctx->output);
     }
     for (Function *function = functions; function; function = function->next) {
+        if (function->native_async_thunk)
+            fprintf(ctx->output, "static int64_t vo_async_thunk_%d(void *handle, uint8_t *data, int64_t length) "
+                    "{ (void)handle; return %s(data, length%s); }\n",
+                    function->native_async_thunk, emit_c_function_name(function),
+                    function->parameters->next->next ? ", handle" : "");
         if (!function->native_release_thunk)
             continue;
         Binding *parameter = function->parameters;

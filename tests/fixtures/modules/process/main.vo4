@@ -1,0 +1,20 @@
+module process;
+import builtin.process as cli;
+import builtin.process { StreamReady };
+import builtin.console as console;
+import builtin.filesystem as fs;
+import builtin.net as net;
+import builtin.native as native;
+
+int64 argumentCount() { return -1; }
+
+void main() {
+    print(argumentCount());
+    print(cli.argumentCount() >= 0);
+    print(cli.StreamReady.Stdout == StreamReady.Stdout);
+    print(fs.PathKind.File != fs.PathKind.Directory);
+    native.Utf8Decoder s_decoder = new native.Utf8Decoder();
+    NativeBuffer s_bytes = new NativeBuffer(1);
+    s_bytes[0] = 65;
+    print(s_decoder.decode(s_bytes, 0, 1));
+}

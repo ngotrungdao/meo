@@ -29,13 +29,12 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         fail("'%s' expects one argument", e->token.text);
     if (pruning && e->arguments)
         fail("removeExpired expects no arguments");
-    if (joining && (!e->arguments || e->arguments->next || e->arguments->argument_label))
+    if (joining && (!e->arguments || e->arguments->next))
         fail("join expects one positional string separator");
-    if (searching && (!e->arguments || e->arguments->next || e->arguments->argument_label))
+    if (searching && (!e->arguments || e->arguments->next))
         fail("%s expects one positional search value", e->token.text);
     if (inserting || replacing) {
-        if (!index || !index->next || index->next->next ||
-            index->argument_label || index->next->argument_label)
+        if (!index || !index->next || index->next->next)
             fail("%s expects an index and a value as positional arguments", e->token.text);
         input = index->next;
     }

@@ -1,0 +1,156 @@
+# V1 specification guide and source audit
+
+**Review through 7.9.9.** Use this page to locate the rule, its implementation and
+the evidence for it. The [7.9 checklist](../roadmap.md#phase-79--core-language-specification-review)
+tracks review work. The initial baseline follows 7.8.10. Later checks are recorded below.
+The remaining reviews cover interactions and exits that a source sample
+cannot establish.
+
+## Which rule governs?
+
+1. Start with the [foundational decisions](master-specification.md#0-the-foundational-decisions--read-these-first)
+   and explicit subsequent design approvals. A later exception applies only
+   to its approved scope. Record unresolved conflicts for review.
+2. Use the topic specifications below for semantics, the
+   [capability tables](type-capabilities.md) for allowed combinations and
+   [syntax decisions](syntax.md) for spelling. An illustrative example
+   cannot authorize an additional owner, keyword or conversion.
+3. Use the compiler, runtime and tests to establish current behavior.
+   A disagreement with an approved rule is a finding. Record the smallest
+   reproducer, expected outcome, observed outcome and responsible review
+   before changing either the rule or the implementation.
+4. Use the [roadmap](../roadmap.md) for scheduling and the
+   [improvement register](improvements.md) for options. The
+   [decision history](../history/decisions.md) supplies provenance.
+   An unapproved proposal has no effect on current programs.
+
+## Specification inventory
+
+| Question | Primary documents |
+| --- | --- |
+| What owns an allocation and when does it die? | [Master decisions](master-specification.md), [ownership and destruction](ownership.md) |
+| Which bindings, conversions and substitutions are legal? | [Values](types.md), [type capabilities](type-capabilities.md), [syntax](syntax.md) |
+| What can be stored or traversed? | [Collections](collections.md), [iteration](iteration.md) |
+| What does a branch, call or failure guarantee? | [Flow](control-flow.md), [functions, closures and exceptions](functions-and-closures.md) |
+| Who can access a declaration? | [Classes and modules](classes-and-modules.md), [visibility prefixes](syntax.md#ownership-and-visibility-prefixes) |
+| What may suspend or cross an isolate? | [Concurrency](concurrency.md), [asynchronous operations](async-runtime.md) |
+| What crosses the native boundary? | [Static state and native I/O](io-and-native.md), [resource transfers](syntax.md#explicit-resource-transfers) |
+| Which APIs can move to packages? | [Core language and standard library boundary](core-library-boundary.md) |
+| How is the language implemented and tested? | [Compiler](../implementation/compiler.md), [runtime](../implementation/runtime.md), [platform support](../implementation/platform-support.md), [macOS linker audit](../implementation/macos-lld-trace-audit.md) |
+
+## Status and conflict register
+
+| Status | Interpretation and examples |
+| --- | --- |
+| Implemented and verified | The specific claim has a passing check. Examples include rejection of strong instance fields, permanent closure bindings and catchable dynamic initialization failures. |
+| Implemented with limits | The supported subset is explicit. A timed-out package adapter can keep native storage until it returns. A callable with unproven effects can be rejected in cleanup. |
+| Approved but unfinished | Final cross-feature verification and the V1 compliance decision remain open through 7.9.10. Use the [ABI baseline](io-and-native.md#abi-v2-compatibility-baseline) for compatibility checks. |
+| Proposed | Phase 8 extraction candidates and the candidate coordinated fatal cleanup design require separate decisions. |
+| Deferred | Remote Git dependencies, asynchronous iteration and effect-constrained callable signatures are outside the verified subset. |
+| Superseded | Earlier TCC selection and the blanket ban on static roots have explicit replacements. Historical binding examples using `strong Person owner` are illustrative. Use `Person s_owner`. |
+
+The following distinctions settle recurring documentation conflicts.
+
+- **Ownership.** A managed root stays in its declaring scope or isolate.
+  A native transfer changes the release obligation for a handle. The source
+  closes. It confers no right to adopt a managed child. A C export's
+  `NativeBuffer` input is copied into a temporary adapter owner.
+- **Visibility.** An underscore marks a private class member, including
+  a static property. The older blanket private-field default conflicts
+  with member lookup. Module exports are checked independently.
+- **Initialization.** A statically proven unconditional cycle is rejected.
+  Runtime reentry throws `CircularInitializationException`. The original
+  escaping failure reaches the first caller. Subsequent reads throw
+  `InitializationException`. First initialization in cleanup remains fatal.
+- **Failure handling.** Follow [implemented fatal unwinding](functions-and-closures.md#fatal-unwinding).
+  The adjacent candidate section describes alternatives. Catchable OOM
+  recovery already uses reserved records.
+  Trace sizes are configurable runtime defaults.
+- **Core boundary.** Runtime classification tags do not grant collection
+  operations. File and network APIs remain available pending Phase 8.
+  Their presence in compiler code alone does not settle permanent V1 scope.
+
+## V1 feature compliance matrix
+
+Paths below are relative to [compiler](../../compiler/) and
+[tests/fixtures](../../tests/fixtures/). Fixture names omit `.vo4`.
+Each row records a concrete check or boundary. The last column assigns
+the remaining work. An example is evidence only for the path it exercises.
+
+| Design rule | Source observation | Example evidence | Review |
+| --- | --- | --- | --- |
+| Generate C for the Clang toolchain | `src/compiler.c` discovers and seals specializations before `emit_program`. `src/driver/host/linux/driver_linux_backend.c` builds the Clang command. | Revised master and ownership examples | 7.9.10 |
+| Local root is permanent and scope-bound | `parser_binding` in `src/frontend/parser_statements.c` restricts object fields and parameters. `require_reassignable` in `src/codegen/c/emit_c_assignment.c` checks object and closure owners. | `strong_scope_cleanup`, `reject_owner_reassignment`, `reject_strong_field`, `reject_strong_parameter` | 7.9.2 |
+| Static root is fresh and isolate-local | `src/sema/sema_classes.c` checks constructor compatibility. `src/codegen/c/emit_c_statics.c` registers successful roots and emits separate cycle and failed-state throws. | `static_owner_write`, `reject_static_strong_reassignment`, `static_initializer_cycle`, `static_initializer_failure` | 7.9.2, 7.9.5 |
+| Children belong to their parent | `runtime/embedded_runtime.h` links children. `vo_destroy_subtree` in `runtime/object_runtime.h` invalidates before reclamation. | `reject_embedded_transfer`, `reject_embedded_add_existing`, `iterator_lifetime` | 7.9.2 |
+| Weak observations cannot prolong life | `vo_weak_acquire` retains metadata. `emit_c_assignment.c` resolves a held target again after potentially invalidating evaluation. | `nullable_revalidate`, `reject_cast_owner_escape` | 7.9.2, 7.9.4 |
+| Captures cannot acquire an owner | `src/sema/sema_callable.c` rejects strong and embedded captures, weak resource parameters and native pointers. `emit_c_statement_bindings.c` marks owned environments. | `closure_owner_scope`, `reject_closure_rebind_inner`, `reject_generic_capture_owner` | 7.9.2, 7.9.5 |
+| Substitution preserves ownership | `src/sema/sema_specialization.c` visits concrete bodies. `parser_binding` checks specialized object parameters and fields. | `generic_ownership_effects`, `generic_ownership_cancel`, `reject_generic_weak_owner` | 7.9.3 |
+| Flow and iteration grant no new owner | `src/sema/sema_flow.c` separates alternative paths. `src/sema/sema_iteration.c` requires a weak source parameter and value or weak cursor result. | `flow_consolidation`, `iterator_lifetime` | 7.9.3, 7.9.4 |
+| Private fields stay inside their declaring type | `check_member_access` in `src/sema/sema_lookup.c` compares the declaring class. Struct lookup checks the current struct. | `reject_inherited_private`, `reject_static_private_write` | 7.9.5 |
+| Cleanup follows ownership on failure | `vo_cleanup_to`, `vo_release_owner` and `vo_co_unwind` in `runtime/object_runtime.h` manage scope exit and unwinding. | `fatal_unwind`, `oom_recovery`, `static_initializer_failure` | 7.9.6 |
+| Atomic and cleanup paths cannot suspend | `src/codegen/c/emit_c_suspension.c` checks direct operations and reaching call targets. `atomic_safe` is a native promise. | `atomic_blocks`, `suspension_cleanup`, `modules/reject_async_library_finally/main` | 7.9.7 |
+| No shared mutable managed heap | `sema_callable.c` restricts isolate capture. `src/frontend/parser_types.c` excludes native pointers from message types. `runtime/task_runtime.h` unlinks waits on cancellation. | `reject_message_weak`, `channel_generic_collections`, `generic_ownership_cancel` | 7.9.7 |
+| Exactly one release obligation | `src/codegen/c/emit_c_resource_flow.c` checks known closed or moved state. `vo_native_resource_consumed` detaches the handle and can defer release. | `native_resource_wrapper`, `modules/reject_async_library_moved/main` | 7.9.2, 7.9.8 |
+| Asynchronous cancellation cannot free active storage | `vo_io_run_scoped` in `runtime/async_operation_runtime.h` guards the ID until claim. `runtime/async_library_runtime.h` snapshots data and resolves the destination before copyback. | `modules/async_library/main`, `async_operation_probe.h` | 7.9.7, 7.9.8 |
+| Export adapters do not transfer managed roots | `src/frontend/parser_declarations.c` has an export-only buffer branch. `src/codegen/c/emit_c.c` creates the call-state buffer owner. | `c_exports`, `reject_strong_parameter` | 7.9.8 |
+| Runtime support does not imply iterability | `src/compiler_internal.h` groups I/O and collection tags. `sema_iteration.c` explicitly excludes native buffers, resources and TCP. `src/compiler_builtins.c` installs filesystem operations. | `iterator_lifetime`, `modules/async_mixed/main` | 7.9.9, 8.1 |
+
+## Verification at 7.9.1
+
+On Linux WSL and macOS the five revised examples compiled through generated
+C and ran with runtime validation. The two declaration-only fragments used
+an added entry point. The checks observed `34` after the weak update and
+`true` after the temporary owner left scope.
+
+The [rejection suite](../../tests/harness/run_rejection_tests.py) covered
+634 diagnostics. The [runtime harness](../../tests/harness/run_runtime_cases.py)
+passed 35 task, channel, isolate and atomic regressions and the following
+15 focused cases. These groups can overlap.
+
+```text
+strong_scope_cleanup  static_owner_write  closure_owner_scope
+static_initializer_cycle  static_initializer_failure  nullable_revalidate
+generic_ownership_effects  generic_ownership_cancel  iterator_lifetime
+flow_consolidation  suspension_cleanup  atomic_blocks
+fatal_unwind  oom_recovery  async_library
+```
+
+The matrix also lists source examples outside this run. No fresh sanitizer
+or full native ABI sweep was performed for this documentation review.
+
+## Ownership and type review (7.9.2 and 7.9.3)
+
+The [ownership review](ownership.md#ownership-verification-792) found a
+validation gap for disconnected cycles in internal ownership links.
+The regression constructs the links directly. The
+[type review](type-capabilities.md#expression-compatibility-793) unified
+conversion classification and callable result handling. The generic
+compatibility matrix covers functions, classes, structs, methods, aliases,
+interfaces, implications and nested substitutions.
+
+On Linux WSL and macOS the generic matrix accepted 788 cases and
+rejected 1,663. The diagnostic suite passed 637 cases. The runtime checks
+included 100 type, lifetime and cleanup cases and 35 task, channel, isolate and
+atomic regressions. A 21-case subset passed AddressSanitizer,
+UndefinedBehaviorSanitizer and separate leak checks. The Linux sanitizer
+has limited support for stack switching. Its standard context-switch
+warning was excluded from expected program output. C interoperability
+and native handle checks passed. These results cover the tested programs.
+
+## Final verification priorities
+
+1. **Access and expressions** Compare direct and generic access to the same
+   field, method and iterator. Check module-qualified names, private and
+   protected overrides, evaluation order and diagnostics.
+2. **Cleanup and concurrency** Exercise nested failures, cleanup budget exhaustion,
+   first static access during cleanup and late native completion together.
+   Verify the public C signatures and the lifetimes of adapter copies.
+3. **7.9.10** Repeat the matrix across the [library boundary](core-library-boundary.md)
+   with compile, rejection, runtime, fault, sanitizer and handle accounting
+   evidence. Keep unresolved findings visible when deciding V1 readiness.
+
+The inspected paths support the original single-owner model. This review
+does not prove all paths leak-free. In particular, a native provider can
+violate its contract or indefinitely postpone retirement. Scope exit revokes
+delivery even when physical native release must wait.

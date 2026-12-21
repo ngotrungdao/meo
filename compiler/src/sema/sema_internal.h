@@ -17,6 +17,10 @@ Type numeric_default(Expression *input);
 Type inference_hint(Expression *input);
 StructType *infer_struct_constructor(Expression *call, Type expected, int required);
 void bind_parameters(Function *function);
+void validate_iterator(Class *source);
+void validate_indexed(Class *source);
+Function *index_accessor(Expression *e, Binding *receiver, int write);
+void resolve_iteration(Statement *s, unsigned *next_id);
 Type declaration_type(Statement *s, Class **owner);
 void bind_declaration(Statement *s, Type type, Class *owner);
 extern FlowState current_flow;
@@ -38,19 +42,19 @@ void validate_inheritance(Class *class_type);
 void validate_contracts(Class *class_type);
 void validate_class_members(Class *class_type);
 typedef struct {
-    Type type;
-    int child;
-    Class *referent;
-} CollectionMember;
-
-typedef struct {
     const char *name;
     unsigned count;
     CollectionMember members[2];
 } CollectionShape;
 
 CollectionShape collection_shape(int tag, Class *leaf);
-CollectionMember indexed_member(Binding *receiver);
+typedef struct {
+    Function *method;
+    CollectionMember key, item;
+    int map;
+} IndexAccess;
+
+IndexAccess resolve_index(Expression *e, int write);
 void validate_structs(void);
 void infer_struct_mutation(void);
 

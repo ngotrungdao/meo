@@ -1,0 +1,40 @@
+class Key {}
+class Entry {}
+class Owner { Key e_key; Entry e_entry; }
+
+int64 live<T : object, S : iterable<T>>(S w_source) {
+    int64 v_count = 0;
+    for (T w_item in w_source) {
+        if (w_item != null) { v_count = v_count + 1; }
+    }
+    return v_count;
+}
+
+void main() {
+    Owner s_owner = new Owner();
+    Map<weak Key, weak Entry> s_map = new Map<weak Key, weak Entry>();
+    Set<embed Key> s_set = new Set<embed Key>();
+    s_set.add(new Key());
+    print(live(s_set));
+    print(live<Key, Set<embed Key>>(s_set));
+    int64 v_seen = 0;
+    int64 v_round = 0;
+    while (v_round < 4) {
+        s_owner.e_key = new Key();
+        s_owner.e_entry = new Entry();
+        s_map[s_owner.e_key] = s_owner.e_entry;
+        v_seen = v_seen + live(s_map);
+        v_seen = v_seen + live<Key, Map<weak Key, weak Entry>>(s_map);
+        for (Key w_key, Entry w_entry in s_map) {
+            for (Key w_nested in s_map) {
+                if (v_round < 2) { s_owner.e_key = null; }
+                else { s_owner.e_entry = null; }
+                if (w_key == null || w_entry == null) { v_seen = v_seen + 1; }
+            }
+        }
+        v_seen = v_seen + live(s_map);
+        v_round = v_round + 1;
+    }
+    print(v_seen);
+    print(s_map.count());
+}

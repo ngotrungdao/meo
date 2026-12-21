@@ -1,0 +1,35 @@
+class Source iterates Cursor {
+    int64 v_size;
+    Source w_alias;
+    List<int64> e_list;
+    Map<string, int64> e_map;
+}
+class Cursor {
+    int64 v_next;
+    constructor(Source w_source) {}
+    bool moveNext() {
+        this?.v_next = this?.v_next + 1;
+        return this?.v_next <= 2;
+    }
+    int64 current() { return this?.v_next; }
+}
+class Holder { Source e_source; }
+void main() {
+    Holder s_holder = new Holder();
+    s_holder.e_source = new Source();
+    int64 v_seen = 0;
+    for (int64 v_outer in s_holder.e_source) {
+        for (int64 v_inner in s_holder.e_source) {
+            v_seen = v_seen + 1;
+            if (v_outer == 2) {
+                s_holder.e_source = new Source();
+                break;
+            }
+        }
+    }
+    print(v_seen);
+    s_holder.e_source?.v_size = 5;
+    for (int64 v_fresh in s_holder.e_source) { print(v_fresh); break; }
+    s_holder.e_source?.v_size = 6;
+    print(s_holder.e_source?.v_size ?? 0);
+}

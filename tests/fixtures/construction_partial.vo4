@@ -1,0 +1,43 @@
+exception Failed { string v_stage; }
+class Leaf {
+    string v_name;
+    constructor(string v_name) { this.v_name = v_name; }
+}
+class Base {
+    Leaf e_first;
+    constructor(int64 v_stage) {
+        this.e_first = new Leaf(`base:${v_stage}`);
+        if (v_stage == 1) { throw Failed("base"); }
+    }
+}
+class Item extends Base {
+    Leaf e_second;
+    constructor(int64 v_stage) {
+        super(v_stage);
+        this.e_second = new Leaf(`derived:${v_stage}`);
+        if (v_stage == 2) { throw Failed("derived"); }
+    }
+}
+class Box { Item e_item; }
+
+int64 argument() { throw Failed("argument"); }
+
+void main() {
+    Box s_box = new Box();
+    s_box.e_item = new Item(0);
+    Item w_old = s_box.e_item;
+    Leaf w_child = w_old?.e_first;
+    try { s_box.e_item = new Item(argument()); }
+    catch (Failed v_error) { print(v_error.v_stage); }
+    try { s_box.e_item = new Item(1); }
+    catch (Failed v_base) { print(v_base.v_stage); }
+    try { s_box.e_item = new Item(2); }
+    catch (Failed v_derived) { print(v_derived.v_stage); }
+    print(w_old != null);
+    print(w_child?.v_name);
+    print(s_box.e_item?.e_second?.v_name);
+    s_box.e_item = new Item(3);
+    print(w_old == null);
+    print(w_child == null);
+    print(s_box.e_item?.e_second?.v_name);
+}

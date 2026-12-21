@@ -1,0 +1,21 @@
+enum Status : uint8 { Ready = 5, Done }
+class Base { Status v_status; }
+class Item extends Base {}
+class Box { Item e_item; }
+
+void main() {
+    Item s_local = new Item();
+    print(s_local.v_status == Status.Ready);
+    Box s_box = new Box();
+    s_box.e_item = new Item();
+    print(s_box.e_item?.v_status == Status.Ready);
+    List<embed Item> s_items = new List<embed Item>();
+    s_items.add(new Item());
+    print(s_items[0]?.v_status == Status.Ready);
+    s_items.insertAt(0, new Item());
+    print(s_items[0]?.v_status == Status.Ready);
+    Item w_old = s_items[0];
+    s_items.replaceAt(0, new Item());
+    print(w_old == null);
+    print(s_items[0]?.v_status == Status.Ready);
+}

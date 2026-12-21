@@ -1,0 +1,38 @@
+exception Stop {}
+class Item { int64 v_number; }
+class Host { Item e_item; }
+enum Stage { Skip, Read }
+void main() {
+    Host s_host = new Host();
+    s_host.e_item = new Item();
+    List<weak Item> s_items = new List<weak Item>();
+    s_items.add(s_host.e_item);
+    Set<string> s_keys = new Set<string>();
+    s_keys.add("owned:" + "key");
+    Map<string, string?> s_pairs = new Map<string, string?>();
+    s_pairs.insert("missing", null);
+    s_pairs.insert("owned:" + "key", "owned:" + "value");
+    try {
+        for (string v_name in s_keys) {
+            for (string v_key, string? v_value in s_pairs) {
+                if (v_value == null) { continue; }
+                for (Item w_item in s_items) {
+                    for (Stage v_stage in Stage) {
+                        if (v_stage == Stage.Skip) { continue; }
+                        s_host.e_item = null;
+                        print(w_item == null);
+                        print(v_key == v_name);
+                        print(v_value ?? "missing");
+                        throw Stop();
+                    }
+                }
+            }
+        }
+    } catch (Stop v_stop) {
+        s_pairs.clear();
+        s_keys.clear();
+        s_host.e_item = new Item();
+        s_items.add(s_host.e_item);
+        print(s_items.count());
+    }
+}

@@ -51,8 +51,8 @@ void main() {
     string v_text = `dynamic:${17}`;
     string v_copy_text = recurse(v_text, 3);
     print(v_copy_text == identity<string>(v_text));
-    print(first(v_copy_text, v_other: identity(true)) == v_text);
-    print(render(first(v_copy_text, v_other: 3)) == "value:dynamic:17");
+    print(first(v_copy_text, v_other = identity(true)) == v_text);
+    print(render(first(v_copy_text, v_other = 3)) == "value:dynamic:17");
     print(count_one(v_text) == 1);
     print(identity(v_text).contains("dynamic"));
 

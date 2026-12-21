@@ -100,6 +100,34 @@ Outstanding backend access may defer physical release and delay shutdown.
 See [explicit transfers](syntax.md#explicit-resource-transfers) and
 [outstanding operations](ownership.md#outstanding-asynchronous-operations).
 
+## Expression compatibility (7.9.3)
+
+Assignment, comparison and generic eligibility are separate questions.
+Use the [conversion rules](syntax.md#numeric-conversions) for exact ranges.
+
+| Input | Assignment and conversion | Equality and inference |
+| --- | --- | --- |
+| Fixed-width integers | Literals can take a contextual type. Use explicit methods between widths. | Matching types compare by value. Integer satisfies numeric. |
+| Floating point | Widen `float32` to `float64` or explicitly narrow the other way. Same-width float conversion methods are undefined. | IEEE comparison. Floating-point values do not satisfy hashable. |
+| `bool`, `char4` | Both support `toString()`. Only `char4` has numeric scalar conversions. | Both support equality. Neither satisfies numeric or integer. |
+| Nullable value | A present value fits matching optional storage. A read needs proof of presence or explicit handling before use as a non-null value. | Compare presence first. Infer the full optional type until refined. |
+| Weak object | Preserve class or interface compatibility. No promotion to an owner. | Null tests observe liveness. A weak result can expire before use. |
+| Callable | Preserve the exact signature. Only the local closure owner guarantees direct availability. | A potentially skipped value call has one nullable layer. Weak results retain weak semantics. |
+| Constructed generic type | Check all constraints and invariant arguments. | A legal upcast of a single reference does not imply generic covariance. |
+
+[Primitive method resolution](../../compiler/src/sema/sema_expressions.c)
+supplies the exact result for inference, exception flow and lowering.
+A `tryTo` result remains nullable even when that particular conversion
+always succeeds. A contextual hint can use its underlying type. The same
+callable availability rule governs inference and code generation.
+[Regression cases](../../tests/fixtures/type_consistency.vo4) compare
+explicit and inferred calls, nullable equality, callable results and weak
+interface expiration. The [generic matrix](../../tests/harness/generic_matrix.py)
+checks type arguments independently of expression conversion.
+
+Runtime-backed collection tags still require separate classification in
+8.1. Native ABI types retain their own representation and lifetime checks.
+
 ## Parameters and results
 
 | Category | Ordinary Vo4 parameter | Ordinary Vo4 result |
@@ -152,6 +180,11 @@ It follows channel snapshot eligibility.
 | Complete pointer-free C record | Yes | Yes | No | No | All fields | No | No |
 | Record containing a native pointer by value | No | No | No | No | No | No | No |
 | Exception or void | No | No | No | No | No | No | No |
+
+[Generic iteration](iteration.md#generic-iteration) has a separate
+source constraint. A weak `S : iterable<T>` parameter can observe a list,
+map, set, iterable class or iterable interface. The table still governs
+the element `T`. Embedded object items yield weak slots.
 
 **Payload** applies only where nullable storage exists. For `T : integer`,
 the formal parameter `T?` can hold an absent integer with `T = int64`.
@@ -299,7 +332,7 @@ checks closure expiry, partial construction, replacement and static storage
 per specialization. The [native checks](../../tests/fixtures/native_type_capability_tests.py)
 apply the same pointer restrictions to generic classes and structs.
 
-Declaring `T : object` on a struct, admitting interface arguments, generic
+Declaring `T : object` on a struct, admitting interface arguments to ordinary object bounds, generic
 virtual class methods and generic resource ownership transfers remain separate design
 decisions. No inferred type may bypass the explicit argument checks.
 
@@ -603,7 +636,8 @@ as an ordinary declaration and where the language requires different checks.
 | Calls and results | `resolve_call_target` in `sema_inference.c` handles expected value and weak result types for functions and methods. Explicit specialization wins, then an ordinary free function of matching arity, then inference. | Method lookup first needs receiver visibility and dispatch. Local callable values have a declared signature. A type hint may defer an incomplete inference, but discovery must resolve it. |
 | Function and method references | `resolve_callable_reference` in `sema_callable.c` checks the target against its callable signature for discovery and C emission. | A bound method needs a fresh receiver binding in the current scope. Only the function can be cached. C wrappers implement the calling convention. |
 | Weak storage and assignment | `reference_assignable` in `sema_lookup.c` checks subclass and interface compatibility for bounds, narrowing, static fields and weak sources. | Writable collection references require identical storage and referents. Allowing subtype substitution could let a caller insert an incompatible element. |
-| Collection reads and writes | `indexed_member` projects the element or map value from `collection_shape` for expression typing, binding lookup and assignment discovery. | A missing map key may make a read nullable. Writes use the declared member and retain its weak referent. Sets have no index. Native buffers and views index bytes. |
+| [User-defined indexing](iteration.md#user-defined-indexing) | Resolve the declared getter and optional setter as ordinary methods with concrete parameter types. | Values copy and object access stays weak. No implicit ownership transfer. |
+| Built-in collection reads and writes | `resolve_index` projects the element or map value from `collection_shape` for expression typing, binding lookup and assignment discovery. | A missing map key may make a read nullable. Writes use the declared member and retain its weak referent. Sets have no index. Native buffers and views index bytes. |
 | Class layout | `append_ordered_classes` orders both initial and discovered classes after their bases and rejects cycles. | Initial contracts run in the program validation pass. Late instances must validate their contracts as they join the ordered list. |
 | Ownership, transfer, capture and communication | Specialized bodies use the ordinary binding, message, resource and cleanup paths in the map above. | A permitted type argument does not grant ownership or permission to cross an isolate. Transfer staging, release on exceptional exits and suspension checks still use live scope and call information during lowering. |
 

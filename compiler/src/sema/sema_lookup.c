@@ -7,6 +7,17 @@ int current_this_live;
 StructType *current_struct;
 static Binding *declared;
 
+/* Generated closures have their own receiver, but inherit lexical access. */
+Class *access_class(void) {
+    return current_class && current_class->generated_closure ?
+        current_class->methods->lexical_class : current_class;
+}
+
+StructType *access_struct(void) {
+    return current_class && current_class->generated_closure ?
+        current_class->methods->lexical_struct : current_struct;
+}
+
 Function *find_struct_method(StructType *structure, const char *name) {
     for (Function *method = structure->methods; method; method = method->next)
         if (equal(method->name.text, name))
@@ -24,7 +35,7 @@ Function *resolve_struct_method(Expression *e, StructType *structure) {
         fail("struct '%s' has no method '%s'", structure->name.text, e->token.text);
     if (e->type_arguments && !method->generic_template)
         fail("method '%s' is not generic", e->token.text);
-    if (method->name.text[0] == '_' && current_struct != structure)
+    if (method->name.text[0] == '_' && access_struct() != structure)
         fail("method '%s' is private", method->name.text);
     return method;
 }
@@ -34,7 +45,7 @@ Function *resolve_enum_static_method(Expression *e, StructType *enumeration) {
         return NULL;
     for (Function *method = enumeration->methods; method; method = method->next) {
         if (method->static_method && equal(method->name.text, e->token.text)) {
-            if (method->name.text[0] == '_' && current_struct != enumeration)
+            if (method->name.text[0] == '_' && access_struct() != enumeration)
                 fail("method '%s' is private", method->name.text);
             return method;
         }
@@ -95,20 +106,6 @@ void bind_declaration(Statement *s, Type type, Class *owner) {
     locals->class_type = owner;
     locals->list_type = s->list_type;
     locals->closure_owner = s->kind == OWN && type != OBJECT;
-}
-
-static void bind_item(Token *name, Type type, Token class_name, int collection) {
-    bind_token(name, type ? type : WEAK);
-    if (!type) {
-        locals->list_type = collection;
-        locals->class_type = reference_class(class_name, collection);
-    }
-}
-
-void bind_iteration(Statement *s) {
-    bind_item(&s->token, s->type, s->class_name, s->list_type);
-    if (s->iteration_value.text)
-        bind_item(&s->iteration_value, s->iteration_type, s->iteration_class, s->iteration_collection);
 }
 
 void bind_catch(CatchClause *c) {
@@ -277,9 +274,9 @@ Binding *find_static_field(Class *owner, const char *name) {
 }
 
 static void check_member_access(Class *owner, const char *name, const char *kind, int protected_member) {
-    if (name[0] == '_' && current_class != owner)
+    if (name[0] == '_' && access_class() != owner)
         fail("%s '%s' is private", kind, name);
-    if (protected_member && !is_subclass(current_class, owner))
+    if (protected_member && !is_subclass(access_class(), owner))
         fail("%s '%s' is protected", kind, name);
 }
 
@@ -297,6 +294,17 @@ static Function *receiver_method(Binding *receiver, const char *name) {
     return method;
 }
 
+static Function *check_method_access(Expression *e, Function *method, int static_call) {
+    if (e->type_arguments && !method->generic_template)
+        fail("method '%s' is not generic", e->token.text);
+    if (method->static_method && !static_call)
+        fail("static method '%s' must be called on its class", method->name.text);
+    if (!method->static_method && static_call)
+        fail("instance method '%s' requires an object receiver", method->name.text);
+    check_member_access(method->owner, method->name.text, "method", method->protected_member);
+    return method;
+}
+
 Function *resolve_method(Expression *e, Binding *receiver) {
     Function *method;
     if (receiver->type == OBJECT && equal(receiver->name, "this"))
@@ -306,12 +314,7 @@ Function *resolve_method(Expression *e, Binding *receiver) {
     method = receiver_method(receiver, e->token.text);
     if (!method)
         fail("class '%s' has no method '%s'", receiver->class_type->name.text, e->token.text);
-    if (e->type_arguments && !method->generic_template)
-        fail("method '%s' is not generic", e->token.text);
-    if (method->static_method)
-        fail("static method '%s' must be called on its class", method->name.text);
-    check_member_access(method->owner, method->name.text, "method", method->protected_member);
-    return method;
+    return check_method_access(e, method, 0);
 }
 
 Function *resolve_static_method(Expression *e, Class *owner) {
@@ -319,12 +322,7 @@ Function *resolve_static_method(Expression *e, Class *owner) {
     Function *method = find_method(owner, e->token.text);
     if (!method)
         fail("class '%s' has no static method '%s'", owner->name.text, e->token.text);
-    if (e->type_arguments && !method->generic_template)
-        fail("method '%s' is not generic", e->token.text);
-    if (!method->static_method)
-        fail("instance method '%s' requires an object receiver", method->name.text);
-    check_member_access(method->owner, method->name.text, "method", method->protected_member);
-    return method;
+    return check_method_access(e, method, 1);
 }
 
 Class *find_class(Token name) {
@@ -446,7 +444,7 @@ static Binding *lookup_binding_context(Expression *e, Class *expected) {
     } else if (e->kind == FIELD)
         binding = resolve_field(e);
     else if (e->kind == INDEX) {
-        CollectionMember item = indexed_member(resolve_list_receiver(e));
+        CollectionMember item = resolve_index(e, 0).item;
         if (item.type != WEAK && item.type != EMBEDDED)
             return NULL;
         binding = allocate(sizeof(*binding));
@@ -516,8 +514,7 @@ Class *reference_class(Token name, int list_type) {
     return type;
 }
 
-Binding *resolve_list_receiver(Expression *e) {
-    Binding *receiver = object_binding(e->left);
+static Binding *checked_list_receiver(Expression *e, Binding *receiver) {
     if (!receiver->list_type)
         fail("list operation requires List<embed T>");
     if (receiver->list_type == LIST_NATIVE_RESOURCE && e->kind == INDEX)
@@ -543,6 +540,31 @@ Binding *resolve_list_receiver(Expression *e) {
     return receiver;
 }
 
+Binding *resolve_list_receiver(Expression *e) {
+    return checked_list_receiver(e, object_binding(e->left));
+}
+
+/* Read-only probes and discovery must agree on the declared access.
+   Only discovery rewrites a custom access to its method call. */
+IndexAccess resolve_index(Expression *e, int write) {
+    Binding *receiver = object_binding(e->left);
+    Function *method = index_accessor(e, receiver, write);
+    if (method)
+        return (IndexAccess){.method = method, .item = {method->type, 0, weak_result_class(method)}};
+    checked_list_receiver(e, receiver);
+    CollectionShape shape = collection_shape(receiver->list_type, receiver->class_type);
+    CollectionMember integer = {INTEGER, 0, NULL};
+    /* Sets have been rejected. NativeBuffer and NativeView index bytes. */
+    if (!shape.count) return (IndexAccess){NULL, integer, integer, 0};
+    if (shape.count == 2) return (IndexAccess){NULL, shape.members[0], shape.members[1], 1};
+    return (IndexAccess){NULL, integer, shape.members[0], 0};
+}
+
+void require_struct_field_access(StructType *structure, Binding *field) {
+    if (field->name[0] == '_' && access_struct() != structure)
+        fail("field '%s' is private", field->name);
+}
+
 Binding *resolve_field(Expression *e) {
     if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
         Class *class_type = find_class(e->left->token);
@@ -564,8 +586,7 @@ Binding *resolve_field(Expression *e) {
             fail("struct fields use '.'");
         for (Binding *field = structure->fields; field; field = field->next) {
             if (equal(field->name, e->token.text)) {
-                if (field->name[0] == '_' && current_struct != structure)
-                    fail("field '%s' is private", field->name);
+                require_struct_field_access(structure, field);
                 return field;
             }
         }

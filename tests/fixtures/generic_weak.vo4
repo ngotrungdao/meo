@@ -49,6 +49,6 @@ void main() {
     }
     print(read(w_expired) == -1);
     print(forward(w_expired) == -1);
-    print(absent(null, _w_other: w_expired));
+    print(absent(null, _w_other = w_expired));
     print(describe(w_expired, "expired") == "expired:-1");
 }

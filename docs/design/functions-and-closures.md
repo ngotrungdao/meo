@@ -27,13 +27,29 @@ and scope cleanup.
 
 ## 7. Functions, closures and control flow
 
+### Member access inside closures
+
+A closure uses the access rules of the declaration that contains it, including
+when nested inside another closure. A class method can use its own private
+members and inherited protected members inside a closure. Calling the closure
+from elsewhere grants no additional access to the caller.
+
+The usual ownership rules still apply. Class references captured through
+`w_` remain weak. A struct method must copy the needed fields into local
+values before capturing them because struct `this` cannot escape. A closure
+can read private fields on another captured value of the declaring struct.
+Enum receivers are copied by value. See the
+[closure visibility example](../../tests/fixtures/closure_visibility.vo4).
+
+### Callable ownership
+
 A strong callable local such as `Reader s_read = () { return v_text; };`
 keeps its original environment until scope exit. Reassignment is rejected
 for every callable signature, including generic specializations. To change
 targets, assign a callable copy to a `v_` or `w_` local. Copies of a closure
 observe its environment weakly and expire when its owner leaves scope.
 
-- Functions and methods accept value parameters by value (`v_`) and managed object parameters as weak references (`w_`). The existing owner retains ownership, including when an embedded child is passed. Copy elision is allowed. Strong, embedded, ref, out, and inout parameters are prohibited. Parameters are mutable locals by default and may be readonly. Named and required named parameters and compile-time constant defaults are supported. Arguments are evaluated left to right, with cleanup on every exit path.
+- Functions and methods accept value parameters by value (`v_`) and managed object parameters as weak references (`w_`). The existing owner retains ownership, including when an embedded child is passed. Copy elision is allowed. Strong, embedded, ref, out, and inout parameters are prohibited. Parameters are mutable locals by default and may be readonly. Declare [named parameters](syntax.md#function-overloads-and-named-parameters) in braces and supply each with `name = expression` after the positional arguments. All named parameters are required. Arguments are evaluated left to right, with cleanup on every exit path.
 - Overload by parameter type/count, not return/name alone. Exact beats implicit, non-generic preferred otherwise equal, fewer defaults otherwise equal, ambiguity error; static types, no lossy or ownership bypass. Complex ranking pending.
 - Callable signatures use aliases such as `alias Unary = int64 Function(int64);`; a named function reference and a lambda such as `(int64 v_value) { return v_value + v_delta; }` have that callable type. Calls use `callback(args)`, and weak/nullable callbacks use `callback?.(args)`. A call that may be skipped because the callback is weak/expired produces a nullable result; invoking a live strong local closure produces its declared result type.
 - Capturing lambdas are compiler-generated callable objects. Capture primitives and value types by copy (a snapshot at closure creation) and weak references as weak references; strong owners and embedded objects cannot be captured, and locals cannot be captured by reference. Nested closures capture values through each enclosing closure as needed, and take their own snapshots when created. A capturing closure is owned by a function-local strong callable (`Callback s_callback = lambda`) or created directly in an embedded callable field (`this?.e_callback.create(lambda)`); it cannot be transferred or returned. Captured weak fields use normal validation. Invocation keeps its execution frame independent if the closure destroys itself.
@@ -215,9 +231,9 @@ cleanup and applicable `finally` paths instead of calling the current
 `vo_cleanup_and_exit` directly. This includes constructors, indirect and
 virtual calls, statics and generated built-ins, not just explicit `throw`
 or object allocation. Ordinary exceptions could initially keep their current
-mechanism, subject to the migration issue below. The planned catchable OOM
-and emergency record remain separate: this proposal addresses an outcome
-that is already fatal, not every allocation failure.
+mechanism, subject to the migration issue below. Catchable out-of-memory exceptions and the emergency
+reserve are already implemented. This proposal concerns failures that
+have entered fatal unwinding.
 
 **Task ownership.** A production scheduler would retain an allocation-free
 way to enumerate its tasks and their saved execution/owner state. The existing
@@ -526,9 +542,13 @@ same scope before a primary is selected, the selected direction is to keep
 the first recorded failure primary and report the others. Recording order can
 vary between runs. A more severe failure may still require broader escalation.
 
-Mandatory runtime destruction should remain non-interruptible and require no
-new allocation. This does not mean arbitrary user `finally` code must be
-allocation-free: allocations can fail, and native calls can fail or block.
+Mandatory runtime destruction must run without interruption or allocation.
+The [allocation failure regression](../../tests/fixtures/oom_mandatory_cleanup.vo4)
+checks that a live weak observer expires before the inner finalizer runs
+and that no further allocation is attempted after the injected failure.
+The [nested control-flow regression](../../tests/fixtures/cleanup_nested_routes.vo4)
+checks scope exit, finalizer order and the original payload after rethrow.
+User-written `finally` code can allocate, and native calls can fail or block.
 Each registered cleanup or native release reached is *attempted* once under
 its existing contract, not that the operating system or native code
 guarantees success. An infinite loop, stuck native call, corrupted runtime or

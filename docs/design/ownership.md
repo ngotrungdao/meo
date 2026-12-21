@@ -61,27 +61,63 @@ uses the closure owner flag as well as object type. This matters because
 the strong closure is live. Rebinding it to a shorter-lived environment
 would invalidate that assumption. Copies remain assignable and may expire.
 
+### Ownership verification (7.9.2)
+
+Acyclic ownership is a global property. The original validation checked a
+child's membership in its parent's list. A pair of allocations could each
+be the other's only child and pass that test. The
+[internal probe](../../tests/fixtures/native_view_runtime_probe.c) constructs
+that invalid state directly in C. No source-level way to construct it was
+found. A second case omits a child from its parent's list.
+
+With `VO4_RUNTIME_VALIDATE`, the [validator](../../compiler/runtime/embedded_runtime.h)
+checks live child pointers, sibling order and back-links, then walks each
+parentless allocation's tree without recursion or allocation. The total must
+equal the live registry count. A separate check rejects a strong cleanup
+record pointing at a child or a second strong registration for the same
+allocation across active, suspended and static owners. A parentless
+allocation may be held by a managed value or temporary. Reachability alone
+cannot prove every root has a matching cleanup action. The allocation
+ledger and native handle accounting check final release independently.
+
+The [unlink operation](../../compiler/runtime/object_runtime.h) clears
+parent and sibling links in one place. Reordering a dependent resource,
+replacing a native field, clearing a collection and retiring expired weak
+entries use the same operation. It preserves the detached node's children.
+
+The [combined lifetime case](../../tests/fixtures/ownership_interactions.vo4)
+checks a closure observing a child replaced during suspension. A second
+task owns a generic object with an embedded resource while a separate
+resource is used by a worker. Cancellation must run cleanup and let the
+worker finish before releasing its handle. The
+[provider](../../tests/fixtures/async_library_provider.c) checks acquired
+and released handles at exit, including injected allocation failures.
+
 ### 3.1 Ownership examples and illegal cases
 
-```dart
+```vo4
+class Person { int64 v_age; }
+
 void main() {
-    strong Person owner = new Person();
-    weak Person observer = owner;
+    Person s_owner = new Person();
+    Person w_observer = s_owner;
     {
-        strong Person temporary = new Person();
-        observer = temporary;
-    } // temporary destroyed; observer now behaves as null.
-    observer?.age = 10; // skipped.
+        Person s_temporary = new Person();
+        w_observer = s_temporary;
+    }
+    print(w_observer == null);
+    w_observer?.v_age = 10;
 }
 ```
 
-```dart
+```vo4
+class Button {}
 class Window {
-    embed List<embed Button> buttons;
-    weak Button selected;
-    string title;
-    int64 width;
-    // strong Button bad; // ERROR: strong class property.
+    List<embed Button> e_buttons;
+    Button w_selected;
+    string v_title;
+    int64 v_width;
+    // Button s_bad;  // Rejected strong instance field.
 }
 ```
 
@@ -95,20 +131,22 @@ function scope: strong Window
     |       +-- embedded Button B
     +-- embedded other child
 
-Window.selected --weak--> Button A
+Window.w_selected --weak--> Button A
 Button A --weak--> Window (allowed; not an ownership cycle)
 ```
 
-Creating a new object directly in an embedded slot or embedded collection is supported. Exact create/access/destroy API spelling is provisional. The following operations are **not** supported: adopting an already-owned object into a parent, returning strong or embedded ownership, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable. A weak observation can be returned.
+Creating a new object directly in an embedded slot or embedded collection is supported. See [embedded fields](syntax.md#embedded-class-fields) for current syntax. The following operations are **not** supported: adopting an already-owned object into a parent, returning strong or embedded ownership, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable. A weak observation can be returned.
 
-```dart
-void fill(weak Person destination) {
-    destination?.age = 30;
+```vo4
+class Person { int64 v_age; }
+
+void fill(Person w_destination) {
+    w_destination?.v_age = 30;
 }
 
 void main() {
-    strong Person result = new Person();
-    fill(result); // caller keeps ownership; parameter is weak.
+    Person s_result = new Person();
+    fill(s_result); // caller keeps ownership; parameter is weak.
 }
 ```
 
@@ -176,8 +214,11 @@ that never signals completion can therefore delay shutdown indefinitely.
 Deferred failures follow mandatory cleanup reporting.
 
 The private native path excludes dependent handles and providers with live
-dependents. Outstanding work prevents native consumption and the creation
-of new dependencies. External C calls remain synchronous.
+dependents. Outstanding work prevents native consumption, moving the
+source into a local, field or return slot, and creation of new dependencies.
+Validate the source before releasing an existing destination. A completed
+but unread result still counts until disposal. Closing and reopening a slot
+retains the separate generation rules above. External C calls remain synchronous.
 
 #### Release and failure priority
 

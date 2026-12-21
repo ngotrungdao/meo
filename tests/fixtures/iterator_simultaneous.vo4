@@ -1,0 +1,35 @@
+class Source iterates Cursor { int64 v_after; }
+class Cursor {
+    int64 v_step;
+    constructor(Source w_source) {}
+    bool moveNext() {
+        this?.v_step = this?.v_step + 1;
+        return this?.v_step <= 2;
+    }
+    int64 current() { return this?.v_step; }
+}
+class Progress { int64 v_active; bool v_overlap; }
+int64 sum(Source w_source, Progress w_progress) {
+    int64 v_total = 0;
+    for (int64 v_item in w_source) {
+        w_progress?.v_active = (w_progress?.v_active ?? 0) + 1;
+        if (w_progress?.v_active == 2) { w_progress?.v_overlap = true; }
+        yield();
+        w_progress?.v_active = (w_progress?.v_active ?? 0) - 1;
+        v_total = v_total + v_item;
+    }
+    return v_total;
+}
+void main() {
+    Source s_source = new Source();
+    Progress s_progress = new Progress();
+    Source w_source = s_source;
+    Progress w_progress = s_progress;
+    Task<int64> s_first = async { return sum(w_source, w_progress); };
+    Task<int64> s_second = async { return sum(w_source, w_progress); };
+    print(await s_first);
+    print(await s_second);
+    print(s_progress.v_overlap);
+    s_source.v_after = 1;
+    print(s_source.v_after);
+}

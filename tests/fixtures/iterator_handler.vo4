@@ -1,0 +1,21 @@
+exception End {}
+class Source iterates Cursor {}
+class Cursor {
+    constructor(Source w_source) {}
+    bool moveNext() { throw End(); }
+    int64 current() { return 0; }
+}
+T copy<T : value>(T v_input) { return v_input; }
+int64 test(Source w_source, int64? v_number) {
+    try {
+        if (v_number == null) { return 0; }
+        for (int64 v_item in w_source) { print(v_item); }
+    } catch (End v_end) {
+        return copy(v_number);
+    }
+    return -1;
+}
+void main() {
+    Source s_source = new Source();
+    print(test(s_source, 42));
+}

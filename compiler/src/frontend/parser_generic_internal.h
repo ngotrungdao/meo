@@ -26,7 +26,8 @@ struct TypeParameter {
     Token name;
     TypeParameter *next;
     TypeConstraint *constraints;
-    unsigned capabilities;
+    unsigned capabilities, iterable_item;
+    Token item_name;
 };
 
 unsigned implied_constraints(unsigned constraints);

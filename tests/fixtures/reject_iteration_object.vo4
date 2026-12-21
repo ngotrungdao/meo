@@ -1,0 +1,1 @@
+class Box {} void main() { Box s_box = new Box(); for (Box w_item in s_box) {} }

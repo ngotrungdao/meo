@@ -1,0 +1,69 @@
+class Card {
+    string _v_title;
+    constructor(string v_title) { this._v_title = v_title; }
+    string title() { return this?._v_title; }
+}
+
+// Both views expose weak observations, regardless of who owns the cards.
+interface Cards iterates CardCursor indexed {
+    int64 count();
+    weak Card get(int64 v_index);
+}
+class CardCursor {
+    Cards _w_source;
+    int64 _v_index;
+    constructor(Cards w_source) {
+        this._w_source = w_source;
+        this._v_index = -1;
+    }
+    bool moveNext() {
+        int64 v_next = this?._v_index + 1;
+        if (v_next >= (this?._w_source?.count() ?? 0)) { return false; }
+        this?._v_index = v_next;
+        return true;
+    }
+    weak Card current() { return this?._w_source?.[this?._v_index ?? 0]; }
+}
+
+class Bookmarks implements Cards {
+    List<weak Card> _e_links;
+    constructor() { this._e_links = new List<weak Card>(); }
+    void add(Card w_card) {
+        if (w_card != null) { this?._e_links?.add(w_card); }
+    }
+    int64 count() { return this?._e_links?.count() ?? 0; }
+    weak Card get(int64 v_index) { return this?._e_links?.[v_index]; }
+}
+
+class Board implements Cards {
+    List<embed Card> _e_cards;
+    constructor() { this._e_cards = new List<embed Card>(); }
+    void add(string v_title) { this?._e_cards?.add(new Card(v_title)); }
+    void remove(int64 v_index) { this?._e_cards?.removeAt(v_index); }
+    int64 count() { return this?._e_cards?.count() ?? 0; }
+    weak Card get(int64 v_index) { return this?._e_cards?.[v_index]; }
+}
+
+void display(Cards w_cards) {
+    for (Card w_card in w_cards) { print(w_card?.title() ?? "gone"); }
+}
+void main() {
+    Bookmarks s_saved = new Bookmarks();
+    {
+        Board s_board = new Board();
+        s_board.add("draft");
+        s_board.add("final");
+        display(s_board);
+        Card w_first = s_board[0];
+        s_saved.add(w_first);
+        s_saved.add(s_board[1]);
+        // Removing the owner invalidates the active bookmarks cursor.
+        for (Card w_saved in s_saved) {
+            print(w_saved?.title() ?? "gone");
+            s_board.remove(0);
+        }
+        print(w_first == null);
+        display(s_saved);
+    }
+    print(s_saved.count());
+}

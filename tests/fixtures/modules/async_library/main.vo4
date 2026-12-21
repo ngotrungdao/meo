@@ -1,0 +1,31 @@
+module async_library;
+import byteops;
+
+extern "C" int64 reject_data(c_inout uint8 v_data, int64 v_length);
+extern "C" int64 prefix(c_inout uint8 v_data, int64 v_length);
+extern "C" int64 oversized(c_inout uint8 v_data, int64 v_length);
+
+void main() {
+    print(byteops.nextByte(41));
+    print(byteops.advance(41, -1));
+    NativeBuffer s_data = new NativeBuffer(1);
+    s_data[0] = 41;
+    unsafe {
+        print(s_data.runAsync(reject_data, -1));
+        print(s_data.runAsync(oversized, -1));
+        print(s_data.runAsync(oversized, 0));
+    }
+    print(s_data[0]);
+    s_data.resize(2);
+    s_data[1] = 7;
+    unsafe { print(s_data.runAsync(prefix, -1)); }
+    print(s_data[0]);
+    print(s_data[1]);
+    print(byteops.advance(99, 1));
+    Task<void> s_cancel = async {
+        try { print(byteops.advance(99, -1)); }
+        catch (OutOfMemoryException v_error) { print("OutOfMemoryException"); }
+        finally { print("cancelled"); }
+    };
+    yield();
+}

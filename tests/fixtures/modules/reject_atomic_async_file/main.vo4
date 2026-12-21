@@ -1,0 +1,7 @@
+module reject_atomic_async_file;
+import builtin.filesystem { readTextAsync };
+
+void read() { print(readTextAsync("data")); }
+void main() {
+    atomic { read(); }
+}

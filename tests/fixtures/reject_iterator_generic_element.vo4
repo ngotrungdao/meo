@@ -1,0 +1,2 @@
+void inspect<S : iterable<Missing>>(S w_source) {}
+void main() {}

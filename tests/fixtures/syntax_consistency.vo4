@@ -1,0 +1,36 @@
+struct Record { int64 _v_hidden; int64 v_public; }
+class Trace {
+    static int64 v_steps = 0;
+    static int64 mark(int64 v_digit) {
+        Trace.v_steps = Trace.v_steps x 10 + v_digit;
+        return v_digit;
+    }
+}
+int64 combine(int64 v_first, {int64 v_second, int64 v_third}) {
+    return v_first x 100 + v_second x 10 + v_third;
+}
+void main() {
+    print(24 : 3 x 2 + 1 == 17 && !false || false);
+    int64 v_result = combine(Trace.mark(1), v_third = Trace.mark(2), v_second = Trace.mark(3));
+    print(v_result == 132 && Trace.v_steps == 123);
+    int64? v_empty = null;
+    int64? v_some = 8;
+    int64 v_number = v_empty ?? v_some ?? Trace.mark(4);
+    print(v_number == 8 || Trace.mark(4) == 4);
+    List<int64> s_items = new List<int64>();
+    s_items.add(0);
+    s_items[Trace.mark(0)] = Trace.mark(5);
+    print(Trace.v_steps == 12305);
+    for (int64 v_item in s_items) {
+        int64 v_choice = switch (Trace.mark(v_item)) {
+            case 5 => 1,
+            default => Trace.mark(6)
+        };
+        print(v_choice == 1 && Trace.v_steps == 123055);
+    }
+    Record v_record;
+    v_record.v_public = 9;
+    switch (v_record) {
+        case Record(_, v_visible): print(v_visible == 9);
+    }
+}

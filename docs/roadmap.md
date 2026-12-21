@@ -512,9 +512,9 @@ coverage where supported. Callback approval is not implied by I/O approval.
 | 7.4 | Resource ownership and composition | Implemented |
 | 7.5 | Generic type-system consistency | Complete |
 | 7.6 | Smart casts and control-flow analysis | Complete |
-| 7.7 | User-defined iteration and collection extensibility | Planned |
-| 7.8 | General asynchronous runtime interface | Planned |
-| 7.9 | Core language specification review | Planned |
+| 7.7 | User-defined iteration and collection extensibility | Complete |
+| 7.8 | General asynchronous runtime interface | Complete |
+| 7.9 | Core language specification review | In progress |
 
 #### Implementation progress
 
@@ -1118,6 +1118,536 @@ Next is **7.7 — User-defined iteration and collection extensibility**.
 - [x] 7.6.10.8 Verify C interoperability and backward compatibility
 - [x] 7.6.10.9 Run sanitizer and leak verification on macOS and Linux WSL
 - [x] 7.6.10.10 Complete specification and documentation review
+
+### Phase 7.7 — User-defined iteration and collection extensibility
+
+The [iteration design and audit](design/iteration.md) complete 7.7.1.
+Existing built-in traversal remains the
+compatibility baseline. Classes and interfaces can opt into indexing independently of traversal.
+7.7.2 adds [shared semantic iteration resolution](design/iteration.md#built-in-resolution-in-772).
+Built-in loops validate their source and binding types before C generation.
+Generic object elements require weak bindings. The 86 existing iteration
+cases produced identical C before and after this change on each host.
+
+7.7.3 shares [built-in traversal and cleanup](design/iteration.md#built-in-traversal-in-773).
+Enums retain direct metadata access. Lists, maps and sets retain their
+specialized storage access and weak lifetime checks. All 89 iteration
+cases produced byte-identical C with the 7.7.2 and 7.7.3 compilers on
+macOS and Linux WSL.
+
+7.7.4 implements the [user-defined iterator protocol](design/iteration.md#user-defined-iterator-protocol).
+The [range example](../examples/98_iterator_range/main.vo4) uses a fresh
+loop-owned cursor and a weak source. Semantic expansion reuses ordinary
+construction, calls and cleanup. C interop is unchanged. All 89 existing
+iteration fixtures produced byte-identical C compared with 7.7.3 on macOS
+and Linux WSL. Seven new runtime cases cover the protocol, alongside
+13 rejection cases.
+
+7.7.5 adds [generic iteration](design/iteration.md#generic-iteration).
+A weak source constrained by `S : iterable<T>` supplies the single
+loop item type for inference and explicit argument checks. Lists, sets,
+map keys and declared cursors share the rule. Specialization preserves
+the source shape and ownership. Coverage includes generic classes,
+inherited and interface traversal, three runtime fixtures and ten
+rejections. All 96 previous iteration fixtures generated identical C
+on macOS and Linux WSL compared with 7.7.4.
+
+
+7.7.6 adds [active source checks](design/iteration.md#active-sources-in-776).
+Each custom loop registers through its weak cleanup slot before constructing
+the cursor. Aliases cannot bypass the source field and structural mutation
+checks. Automatic weak removal invalidates affected custom selections.
+The [overlapping task test](../tests/fixtures/iterator_simultaneous.vo4)
+checks independent positions and release of the final guard.
+The [native cursor probe](../tests/fixtures/native_iterator_lifetime.vo4)
+checks release after partial construction, return, break and exhaustion.
+
+7.7.7 integrates [iteration control flow and effects](design/iteration.md#control-flow-and-effects).
+The compiler checks the source once and revisits fallible item acquisition
+on each step. Handler proofs include failures after a continue. Tests cover
+restricted calls, smart casts, early exits, source replacement during
+suspension, cancellation and fatal cleanup.
+
+7.7.8 resolves [user-defined indexing](design/iteration.md#user-defined-indexing)
+through ordinary getter and setter calls. Tests cover generic interfaces,
+weak expiration during argument evaluation, failed writes, managed copies
+and [combined iteration and access](../tests/fixtures/indexed_managed.vo4).
+Before 7.7.9, [static owner writes](../tests/fixtures/static_owner_write.vo4)
+were corrected to resolve the owner once before evaluating the input.
+Private static properties reject external writes and conflicting protected
+visibility.
+
+7.7.9 adds [collection examples](design/iteration.md#collection-examples)
+covering range traversal, a stack, a queue, weak bookmarks, an embedded
+board and generic copying. The runtime suite exercises the example
+sources directly.
+
+7.7.10 consolidates [iteration and index resolution](design/iteration.md#final-consolidation-audit).
+On macOS and Linux WSL, 171 existing programs produced byte-identical C
+before and after consolidation. The [identity regression](../tests/fixtures/iteration_identity.vo4)
+pairs inferred and explicit calls with nested loops over distinct weak
+key and value types. Extended checks exercised 4,096 expiration cycles
+and 256 repetitions of each source replacement and invalidation case.
+Both platforms passed the 172 selected runtime cases, 625 rejection
+checks and nine native interoperability suites. Focused sanitizer and
+leak checks covered normal execution, cleanup and injected allocation
+failures. The public C interface and runtime storage layouts are unchanged.
+See the [7.8 design](design/async-runtime.md) for the next milestone.
+
+#### 7.7.1 — Iteration design and ownership specification
+
+- [x] 7.7.1.1 Audit existing iteration implementations
+- [x] 7.7.1.2 Define iterable and iterator contracts
+- [x] 7.7.1.3 Define iterator construction and ownership
+- [x] 7.7.1.4 Define element type and binding compatibility
+- [x] 7.7.1.5 Define single-element and key/value iteration
+- [x] 7.7.1.6 Define exhaustion and nullable element semantics
+- [x] 7.7.1.7 Define mutation and expiration behavior
+- [x] 7.7.1.8 Define suspension, exception and cancellation behavior
+- [x] 7.7.1.9 Define core and standard library boundaries
+- [x] 7.7.1.10 Create docs/design/iteration.md and compatibility tables
+
+#### 7.7.2 — Unified semantic iteration resolution
+
+- [x] 7.7.2.1 Introduce a shared iteration descriptor
+- [x] 7.7.2.2 Reuse existing collection type information
+- [x] 7.7.2.3 Centralize iterable source validation
+- [x] 7.7.2.4 Centralize element type compatibility
+- [x] 7.7.2.5 Centralize iteration binding validation
+- [x] 7.7.2.6 Resolve single and paired iteration consistently
+- [x] 7.7.2.7 Integrate generic specialization and inference
+- [x] 7.7.2.8 Remove duplicated semantic decisions from C generation
+- [x] 7.7.2.9 Verify existing iteration compatibility
+
+#### 7.7.3 — Built-in iteration consolidation
+
+- [x] 7.7.3.1 Consolidate value-list iteration
+- [x] 7.7.3.2 Consolidate weak and embedded-list iteration
+- [x] 7.7.3.3 Consolidate nested collection iteration
+- [x] 7.7.3.4 Consolidate map key and key/value iteration
+- [x] 7.7.3.5 Consolidate set iteration
+- [x] 7.7.3.6 Integrate enum iteration
+- [x] 7.7.3.7 Centralize element copying and cleanup
+- [x] 7.7.3.8 Preserve optimized built-in execution
+- [x] 7.7.3.9 Verify allocation and behavioral compatibility
+
+#### 7.7.4 — User-defined iterator protocol
+
+- [x] 7.7.4.1 Implement iterable contract recognition
+- [x] 7.7.4.2 Implement iterator state construction
+- [x] 7.7.4.3 Implement advancement and exhaustion
+- [x] 7.7.4.4 Support value elements
+- [x] 7.7.4.5 Support nullable and managed elements
+- [x] 7.7.4.6 Support weak object elements
+- [x] 7.7.4.7 Support nested independent iterators
+- [x] 7.7.4.8 Support iterator implementations through methods and interfaces
+- [x] 7.7.4.9 Validate malformed iterator implementations
+- [x] 7.7.4.10 Build a complete user-defined range example
+
+#### 7.7.5 — Generic iteration and collection compatibility
+
+- [x] 7.7.5.1 Support generic iterable contracts
+- [x] 7.7.5.2 Infer element types from iterable sources
+- [x] 7.7.5.3 Support generic functions accepting iterable arguments
+- [x] 7.7.5.4 Support generic user-defined collection classes
+- [x] 7.7.5.5 Support inherited iterable implementations
+- [x] 7.7.5.6 Resolve interface dispatch and ambiguous implementations
+- [x] 7.7.5.7 Integrate built-in collections with iterable constraints
+- [x] 7.7.5.8 Verify generic compatibility and ownership restrictions
+
+#### 7.7.6 — Iterator lifetime and mutation safety
+
+- [x] 7.7.6.1 Establish loop-local iterator ownership
+- [x] 7.7.6.2 Prevent iterator state and borrowed resource escape
+- [x] 7.7.6.3 Handle collection destruction and replacement
+- [x] 7.7.6.4 Preserve weak element expiration
+- [x] 7.7.6.5 Enforce structural mutation rules
+- [x] 7.7.6.6 Support user-defined mutation detection
+- [x] 7.7.6.7 Verify nested and simultaneous iteration
+- [x] 7.7.6.8 Guarantee cleanup after partial iterator construction
+- [x] 7.7.6.9 Verify allocation failure and exactly-once destruction
+
+#### 7.7.7 — Control flow, suspension and exception integration
+
+- [x] 7.7.7.1 Model iterator initialization in shared control flow
+- [x] 7.7.7.2 Model advancement and exhaustion
+- [x] 7.7.7.3 Integrate element smart casts
+- [x] 7.7.7.4 Handle break, continue and return cleanup
+- [x] 7.7.7.5 Handle exceptions during iterator operations
+- [x] 7.7.7.6 Integrate try, catch and finally
+- [x] 7.7.7.7 Analyze implicit iterator calls for suspension
+- [x] 7.7.7.8 Preserve atomic block restrictions
+- [x] 7.7.7.9 Verify cancellation and fatal unwinding
+
+#### 7.7.8 — User-defined collection access
+
+- [x] 7.7.8.1 Define indexed read and write contracts
+- [x] 7.7.8.2 Support user-defined indexed reads
+- [x] 7.7.8.3 Support user-defined indexed assignments
+- [x] 7.7.8.4 Validate index and element types
+- [x] 7.7.8.5 Preserve weak receiver checks
+- [x] 7.7.8.6 Guarantee single evaluation of receivers and indices
+- [x] 7.7.8.7 Preserve ownership and replacement guarantees
+- [x] 7.7.8.8 Integrate generic indexed access
+- [x] 7.7.8.9 Verify built-in collection compatibility
+
+#### 7.7.9 — User-defined collection examples
+
+- [x] 7.7.9.1 Implement a numeric range
+- [x] 7.7.9.2 Implement a generic stack
+- [x] 7.7.9.3 Implement a generic queue
+- [x] 7.7.9.4 Implement a collection of weak objects
+- [x] 7.7.9.5 Implement a collection wrapping embedded storage
+- [x] 7.7.9.6 Implement a generic collection algorithm
+- [x] 7.7.9.7 Verify all examples use ordinary Vo4 language features
+
+#### 7.7.10 — Compiler consolidation and final verification
+
+- [x] 7.7.10.0 Final consolidation audit
+- [x] 7.7.10.1 Remove duplicated iteration and collection resolution logic
+- [x] 7.7.10.2 Verify the complete iteration compatibility matrix
+- [x] 7.7.10.3 Verify positive and negative generic inference cases
+- [x] 7.7.10.4 Verify ownership and lifetime rejection diagnostics
+- [x] 7.7.10.5 Stress nested iteration, mutation and expiration
+- [x] 7.7.10.6 Run allocation-failure injection
+- [x] 7.7.10.7 Verify exceptions, cancellation and fatal unwinding
+- [x] 7.7.10.8 Verify C interoperability and backward compatibility
+- [x] 7.7.10.9 Run sanitizer and leak verification on macOS and Linux WSL
+- [x] 7.7.10.10 Complete specification and documentation review
+
+### Phase 7.8 — General asynchronous runtime interface
+
+The [design and audit](design/async-runtime.md) define the shared lifecycle,
+backend obligations, ownership rules and verification matrices. Phase 7.8 is complete.
+Next is **7.9**, core language specification review.
+Keep current C interoperability and built-in APIs compatible. Package
+extraction remains in Phase 8.
+
+#### 7.8.1 — Design and implementation audit
+
+- [x] 7.8.1.0 Audit existing asynchronous runtime implementations
+- [x] 7.8.1.1 Define core and standard library responsibilities
+- [x] 7.8.1.2 Define asynchronous operation ownership
+- [x] 7.8.1.3 Define operation states and allowed transitions
+- [x] 7.8.1.4 Define backend capabilities and completion guarantees
+- [x] 7.8.1.5 Define cancellation and termination semantics
+- [x] 7.8.1.6 Define buffer and resource lifetime rules
+- [x] 7.8.1.7 Define error handling and failure priority
+- [x] 7.8.1.8 Establish compatibility and verification matrices
+- [x] 7.8.1.9 Publish the design and synchronize the roadmap and AGENTS.md
+
+#### 7.8.2 — Unified asynchronous operation lifecycle
+
+The [shared lifecycle](design/async-runtime.md#unified-operation-lifecycle-782)
+centralizes registration, completion, rejection, result claims and disposal.
+File reads keep their chunks and byte charges in private storage. Only the
+owner can claim a matching result. Native access must end before disposal.
+The [operation probe](../tests/fixtures/async_operation_probe.h) checks
+disposal counts and stale notifications. Linux WSL and macOS passed nine
+async cases, 35 scheduler and cleanup cases, native interoperability tests
+and leak checks. Persistent allocation failures covered 78 operation,
+67 file and 45 socket points per platform.
+
+- [x] 7.8.2.0 Audit duplicated operation lifecycle logic
+- [x] 7.8.2.1 Separate backend-specific storage from common operation state
+- [x] 7.8.2.2 Centralize operation creation and registration
+- [x] 7.8.2.3 Centralize submission and submission failure
+- [x] 7.8.2.4 Centralize completion publication
+- [x] 7.8.2.5 Centralize result collection and commit
+- [x] 7.8.2.6 Centralize operation destruction
+- [x] 7.8.2.7 Preserve stale and duplicate notification protection
+- [x] 7.8.2.8 Guarantee exactly-once cleanup
+- [x] 7.8.2.9 Verify lifecycle transitions and allocation failures
+
+#### 7.8.3 — General backend interface
+
+The [private interface](design/async-runtime.md#private-backend-interface-783)
+supports readiness, completion and bounded blocking adapters. File jobs
+share the worker queue implementation. The [backend probe](../tests/fixtures/async_backend_probe.h)
+checks provider identity, rejection, inline completion, queue limits,
+cancellation and delayed acknowledgement during shutdown. On macOS and
+Linux WSL, all ten async cases passed runtime validation, sanitizer and
+leak checks. The backend probe also passed 100 repeated runs per host.
+
+- [x] 7.8.3.1 Define the backend registration contract
+- [x] 7.8.3.2 Define submission and rejection behavior
+- [x] 7.8.3.3 Support immediate and deferred completion
+- [x] 7.8.3.4 Support readiness-based operations
+- [x] 7.8.3.5 Support completion-based operations
+- [x] 7.8.3.6 Support bounded blocking workers
+- [x] 7.8.3.7 Define backend cancellation requests
+- [x] 7.8.3.8 Define final access acknowledgement
+- [x] 7.8.3.9 Define backend shutdown and draining
+- [x] 7.8.3.10 Verify independent mock backends
+
+#### 7.8.4 — Scheduler, suspension and deadlines
+
+The [scheduler rules](design/async-runtime.md#scheduler-and-deadlines-784)
+cover publication before parking, timeout priority and cancellation before
+delivery. The [operation probe](../tests/fixtures/async_operation_probe.h)
+exercises both sides of registration, nested waits and worker affinity.
+
+- [x] 7.8.4.1 Consolidate asynchronous wait registration
+- [x] 7.8.4.2 Centralize parking and resumption
+- [x] 7.8.4.3 Prevent lost wakeups
+- [x] 7.8.4.4 Standardize monotonic deadlines
+- [x] 7.8.4.5 Define timeout versus completion priority
+- [x] 7.8.4.6 Handle simultaneous cancellation and completion
+- [x] 7.8.4.7 Preserve isolate and worker affinity
+- [x] 7.8.4.8 Integrate suspension analysis and atomic restrictions
+- [x] 7.8.4.9 Verify scheduler fairness and nested waits
+
+#### 7.8.5 — Cancellation, acknowledgement and shutdown
+
+The [shutdown rules](design/async-runtime.md#cancellation-and-shutdown-785)
+separate revocation from final access. The [backend probe](../tests/fixtures/async_backend_probe.h)
+covers task loss, queued and running timeouts, inline cancellation,
+delayed acknowledgement past the shutdown warning and duplicate notices.
+Verified on Linux WSL and macOS with allocation failures and leak checks.
+
+- [x] 7.8.5.1 Separate cancellation requests from terminal completion
+- [x] 7.8.5.2 Revoke result delivery immediately
+- [x] 7.8.5.3 Support cancellation before backend execution
+- [x] 7.8.5.4 Support cancellation during backend execution
+- [x] 7.8.5.5 Handle late completion safely
+- [x] 7.8.5.6 Integrate logical closure and physical release
+- [x] 7.8.5.7 Handle task and isolate termination
+- [x] 7.8.5.8 Implement coordinated backend shutdown
+- [x] 7.8.5.9 Report outstanding and unresponsive operations
+- [x] 7.8.5.10 Verify exactly-once release across all supported exits
+
+#### 7.8.6 — Buffer and resource lifetime safety
+
+The [buffer rules](design/async-runtime.md#buffers-and-resource-transfers-786)
+cover snapshotting, destination validation and resource moves. The
+[socket probe](../tests/fixtures/async_socket_probe.h) checks resize,
+replacement, expiry and cancellation. The [operation probe](../tests/fixtures/async_operation_probe.h)
+checks short reads, invalid outputs and rejected moves with outstanding work.
+Verified on Linux WSL and macOS with allocation failures and leak checks.
+
+- [x] 7.8.6.1 Centralize outgoing data snapshots
+- [x] 7.8.6.2 Centralize incoming native storage
+- [x] 7.8.6.3 Validate buffer bounds and capacity
+- [x] 7.8.6.4 Revalidate destination identity after suspension
+- [x] 7.8.6.5 Handle resized, replaced and expired destinations
+- [x] 7.8.6.6 Prevent asynchronous managed pointer retention
+- [x] 7.8.6.7 Prevent resource transfer during outstanding operations
+- [x] 7.8.6.8 Guarantee safe partial-result handling
+- [x] 7.8.6.9 Verify interrupted copies and cleanup
+
+#### 7.8.7 — Operation limits and failure semantics
+
+The [shared limits](implementation/runtime.md#asynchronous-operation-limits)
+cover requests, native buffers and workers per blocking pool. The
+[backend probe](../tests/fixtures/async_backend_probe.h) checks overload,
+recovery after acknowledgement, native codes and allocation-free cancellation.
+Verified on Linux WSL and macOS with boundary tests, persistent allocation
+failures, sanitizers and leak checks.
+
+- [x] 7.8.7.1 Define configurable pending-operation limits
+- [x] 7.8.7.2 Define configurable native buffer limits
+- [x] 7.8.7.3 Define backend concurrency limits
+- [x] 7.8.7.4 Centralize allocation accounting
+- [x] 7.8.7.5 Implement overload and backpressure behavior
+- [x] 7.8.7.6 Standardize asynchronous error categories
+- [x] 7.8.7.7 Preserve native error information
+- [x] 7.8.7.8 Preserve exception and cleanup failure priority
+- [x] 7.8.7.9 Guarantee allocation-free mandatory cleanup
+- [x] 7.8.7.10 Verify exhaustion, recovery and persistent allocation failure
+
+#### 7.8.8 — Existing backend consolidation
+
+The [built-in backends](design/async-runtime.md#existing-backends-788)
+share admission, provider identity checks, cancellation, disposal and
+shutdown. The [mixed test](../tests/fixtures/modules/async_mixed/main.vo4)
+verifies shared capacity and recovery across callbacks, TCP and files.
+Verified on Linux WSL and macOS with native C compatibility, sanitizer,
+leak and allocation-failure tests.
+
+- [x] 7.8.8.1 Migrate simulated asynchronous operations
+- [x] 7.8.8.2 Migrate asynchronous filesystem operations
+- [x] 7.8.8.3 Migrate TCP readiness operations
+- [x] 7.8.8.4 Migrate retained callback waits
+- [x] 7.8.8.5 Consolidate native resource operation tracking
+- [x] 7.8.8.6 Remove duplicated cancellation and cleanup paths
+- [x] 7.8.8.7 Remove remaining backend-specific fields from common operation state
+- [x] 7.8.8.8 Verify existing public API compatibility
+- [x] 7.8.8.9 Verify existing C interoperability
+
+#### 7.8.9 — General Vo4 library interface
+
+The [package interface](design/async-runtime.md#package-operations-789)
+shares blocking workers and the existing operation lifecycle. The
+[byteops module](../tests/fixtures/modules/byteops/byteops.vo4)
+and [test application](../tests/fixtures/modules/async_library/main.vo4)
+exercise independent native adapters, typed wrappers, resource lifetime,
+partial results, rejected output, deadlines and cancellation. Verified
+on Linux WSL and macOS with allocation failures, sanitizers, leak checks
+and C interoperability tests.
+
+- [x] 7.8.9.1 Define the minimal library-facing asynchronous interface
+- [x] 7.8.9.2 Support typed operation inputs and results
+- [x] 7.8.9.3 Support resource-bound operations
+- [x] 7.8.9.4 Support deadlines and cancellation
+- [x] 7.8.9.5 Enforce ownership and non-escape restrictions
+- [x] 7.8.9.6 Integrate compiler suspension analysis
+- [x] 7.8.9.7 Enforce atomic and cleanup restrictions
+- [x] 7.8.9.8 Support ordinary Vo4 package wrappers
+- [x] 7.8.9.9 Implement an independent example asynchronous library
+- [x] 7.8.9.10 Verify that a new backend requires no compiler changes
+
+#### 7.8.10 — Final consolidation and verification
+
+The [final audit](design/async-runtime.md#final-consolidation-and-verification-7810)
+unified scoped blocking waits and verified all twelve asynchronous fixtures.
+The counted sweep covered 749 allocation positions on Linux WSL and 766
+on macOS, each with single and persistent failures. TCP retries vary by run.
+The rejection, resource, C interoperability, low-limit, stress, sanitizer
+and leak checks passed on both platforms.
+
+- [x] 7.8.10.0 Final consolidation audit
+- [x] 7.8.10.1 Remove duplicated asynchronous runtime logic
+- [x] 7.8.10.2 Verify the complete operation compatibility matrix
+- [x] 7.8.10.3 Verify ownership and escape rejection diagnostics
+- [x] 7.8.10.4 Stress concurrent operations and completion races
+- [x] 7.8.10.5 Stress cancellation, timeout and shutdown races
+- [x] 7.8.10.6 Run exhaustive allocation-failure injection
+- [x] 7.8.10.7 Verify native handle and operation accounting
+- [x] 7.8.10.8 Verify C interoperability and backward compatibility
+- [x] 7.8.10.9 Run sanitizers and leak detection on macOS and Linux WSL
+- [x] 7.8.10.10 Complete specification and documentation review
+
+### Phase 7.9 — Core language specification review
+
+The [V1 specification guide and source audit](design/v1-specification.md)
+record rule precedence, current evidence and remaining questions.
+7.9.1 through 7.9.9.6 are complete. Next is 7.9.10.1, auditing compiler consolidation.
+A checked review item records work performed. It does not certify every
+implementation path. Keep library extraction in Phase 8.
+
+#### 7.9.1 — Specification consolidation
+
+- [x] 7.9.1.1 Inventory specification documents
+- [x] 7.9.1.2 Establish authority and precedence
+- [x] 7.9.1.3 Identify conflicting and superseded rules
+- [x] 7.9.1.4 Separate implemented, proposed and deferred behavior
+- [x] 7.9.1.5 Reconcile historical syntax with implemented syntax
+- [x] 7.9.1.6 Establish the V1 feature compliance matrix
+- [x] 7.9.1.7 Map rules to compiler, runtime and test evidence
+
+#### 7.9.2 — Ownership and memory-safety compliance
+
+The [ownership audit](design/ownership.md#ownership-verification-792)
+added root reachability checks and shared owner validation. Scope exit,
+replacement, cancellation and delayed native release are covered by the
+[combined regression](../tests/fixtures/ownership_interactions.vo4).
+
+- [x] 7.9.2.1 Verify single-owner invariants
+- [x] 7.9.2.2 Verify strong local and static root restrictions
+- [x] 7.9.2.3 Verify embedded ownership trees
+- [x] 7.9.2.4 Verify weak expiration and revalidation
+- [x] 7.9.2.5 Verify closure and callable ownership
+- [x] 7.9.2.6 Verify collection and generic ownership
+- [x] 7.9.2.7 Verify native resource ownership exceptions
+- [x] 7.9.2.8 Verify asynchronous lifetime and non-escape
+- [x] 7.9.2.9 Verify destruction across all supported exits
+- [x] 7.9.2.10 Correct confirmed ownership violations and add regressions
+
+#### 7.9.3 — Type-system consistency
+
+The [expression rules](design/type-capabilities.md#expression-compatibility-793)
+now share primitive conversion and callable availability checks. Linux
+WSL and macOS passed the generic matrix (788 accepted, 1,663 rejected),
+637 rejection cases, focused runtime, C compatibility and leak checks.
+
+- [x] 7.9.3.1 Reconcile types with the capability tables
+- [x] 7.9.3.2 Verify assignment, conversion and equality
+- [x] 7.9.3.3 Verify nullable and weak reference semantics
+- [x] 7.9.3.4 Verify generic specialization and constraints
+- [x] 7.9.3.5 Verify callable and interface compatibility
+- [x] 7.9.3.6 Identify duplicate and inconsistent type classifications
+- [x] 7.9.3.7 Verify consistent diagnostics
+
+#### 7.9.4 — Syntax and expression consistency
+
+- [x] 7.9.4.1 Verify identifier prefixes and visibility
+- [x] 7.9.4.2 Verify operator precedence and associativity
+- [x] 7.9.4.3 Verify evaluation order and single evaluation
+- [x] 7.9.4.4 Verify assignment and initialization
+- [x] 7.9.4.5 Verify nullable access, assertions and smart casts
+- [x] 7.9.4.5.1 Implement [null-coalescing throw expressions](design/syntax.md#throwing-on-absence) (`?? throw`)
+- [x] 7.9.4.6 Verify function and method invocation
+- [x] 7.9.4.6.1 Use `=` for [named arguments](design/syntax.md#function-overloads-and-named-parameters) and remove colon-based labels
+- [x] 7.9.4.7 Verify indexing, iteration and switch expressions
+- [x] 7.9.4.8 Verify rejection of unsupported syntax
+
+#### 7.9.5 — Classes, functions and module semantics
+
+- [x] 7.9.5.1 Verify construction and partial construction
+- [x] 7.9.5.2 Verify inheritance and interface contracts
+- [x] 7.9.5.3 Verify private, protected and public access
+- [x] 7.9.5.4 Verify static initialization and destruction
+- [x] 7.9.5.5 Verify closures and callable references
+- [x] 7.9.5.6 Verify module visibility and imports
+- [x] 7.9.5.7 Verify package identity and dependency restrictions
+
+#### 7.9.6 — Control flow, exceptions and cleanup
+
+- [x] 7.9.6.1 Verify branches, loops and nested switches
+- [x] 7.9.6.2 Verify return, break and continue
+- [x] 7.9.6.3 Verify exception propagation and rethrow
+- [x] 7.9.6.4 Verify finally execution guarantees
+- [x] 7.9.6.5 Verify failure priority
+- [x] 7.9.6.6 Verify emergency exception storage
+- [x] 7.9.6.7 Verify cancellation and fatal unwinding
+- [x] 7.9.6.8 Verify allocation-free mandatory cleanup
+
+#### 7.9.7 — Concurrency and suspension semantics
+
+- [x] 7.9.7.1 Verify suspension analysis
+- [x] 7.9.7.2 Verify atomic execution
+- [x] 7.9.7.3 Verify task ownership and cancellation
+- [x] 7.9.7.4 Verify isolate independence
+- [x] 7.9.7.5 Verify channel and message compatibility
+- [x] 7.9.7.6 Verify deadlines and timeouts
+- [x] 7.9.7.7 Verify asynchronous operation lifetime
+- [x] 7.9.7.8 Verify scheduler shutdown guarantees
+- [x] 7.9.7.9 Document native blocking limitations
+
+#### 7.9.8 — Unsafe operations and C interoperability
+
+- [x] 7.9.8.1 Define unsafe responsibilities
+- [x] 7.9.8.2 Verify native pointer and resource restrictions
+- [x] 7.9.8.3 Verify callback lifetime
+- [x] 7.9.8.4 Verify imported and exported signatures
+- [x] 7.9.8.5 Verify ownership contracts across C boundaries
+- [x] 7.9.8.6 Verify native failure and cleanup
+- [x] 7.9.8.7 Establish the existing C ABI compatibility baseline
+
+#### 7.9.9 — Core language and standard library boundary
+
+The [boundary review](design/core-library-boundary.md) maps current implementations,
+ownership rules and compatibility checks to each Phase 8 milestone.
+
+- [x] 7.9.9.1 Identify permanent language semantics
+- [x] 7.9.9.2 Identify required runtime primitives
+- [x] 7.9.9.3 Classify console, process, filesystem, TCP and text APIs
+- [x] 7.9.9.4 Evaluate strings, collections, channels and runtime-backed types individually
+- [x] 7.9.9.5 Map compiler dependencies and preserve source and ABI compatibility
+- [x] 7.9.9.6 Record Phase 8 extraction boundaries and unresolved decisions
+
+#### 7.9.10 — Final core verification
+
+- [ ] 7.9.10.1 Audit compiler consolidation
+- [ ] 7.9.10.2 Verify the complete language compliance matrix
+- [ ] 7.9.10.3 Verify cross-feature interactions
+- [ ] 7.9.10.4 Verify ownership and escape diagnostics
+- [ ] 7.9.10.5 Run allocation-failure injection
+- [ ] 7.9.10.6 Stress destruction, cancellation and shutdown
+- [ ] 7.9.10.7 Verify native handle accounting
+- [ ] 7.9.10.8 Verify C interoperability and backward compatibility
+- [ ] 7.9.10.9 Run sanitizers and leak detection on Linux WSL and macOS
+- [ ] 7.9.10.10 Finalize the V1 core specification
 
 ### Phase 8 — Compiler and standard library separation
 

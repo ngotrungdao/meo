@@ -96,6 +96,17 @@ Function *resolve_resource_release(Token name, ResourceContractKind kind, Functi
     return release;
 }
 
+void validate_external_call(Expression *call) {
+    const char *name = call->token.text;
+    if (!call->unsafe_context)
+        fail("call to external function '%s' requires an unsafe block", name);
+    if (call->weak_access)
+        fail("external function '%s' must be called directly", name);
+    for (Expression *argument = call->arguments; argument; argument = argument->next)
+        if (argument->argument_label)
+            fail("external function '%s' does not accept named arguments", name);
+}
+
 Function *resolve_resource_factory(Statement *s, Function **opener_out) {
     Expression *factory = s->value->arguments;
     Expression *release = factory ? factory->next : NULL;
@@ -112,11 +123,8 @@ Function *resolve_resource_factory(Statement *s, Function **opener_out) {
         (!opener->external_owned_result &&
          (opener->external_result != NATIVE_PTR || opener->external_borrowed_result))))
         fail("NativeResource requires a direct external factory call returning NativePtr or c_owned pointer");
-    if (!closed && !factory->unsafe_context)
-        fail("call to external function '%s' requires an unsafe block", opener->name.text);
-    for (Expression *argument = factory->arguments; argument; argument = argument->next)
-        if (argument->argument_label && !find_local(argument->argument_label))
-            fail("external function '%s' does not accept named arguments", opener->name.text);
+    if (!closed)
+        validate_external_call(factory);
     if (release->kind != VARIABLE || find_local(release->token.text))
         fail("NativeResource requires an external release function");
     *opener_out = opener;

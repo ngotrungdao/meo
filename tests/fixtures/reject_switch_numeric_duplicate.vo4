@@ -1,0 +1,3 @@
+void main() {
+    switch (-2) { case -2: break; case -02: break; }
+}

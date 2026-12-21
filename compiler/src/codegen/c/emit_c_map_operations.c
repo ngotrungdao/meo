@@ -9,7 +9,7 @@
 static Value lower_set_combine(EmitCContext *ctx, Expression *e, Binding *binding, const char *operation) {
     Expression *right = e->arguments;
     Expression *destination = right ? right->next : NULL;
-    if (!destination || destination->next || right->argument_label || destination->argument_label)
+    if (!destination || destination->next)
         fail("%s expects a set and a destination set as positional arguments", e->token.text);
     MapType *source_type = map_type(binding->list_type);
     int embedded = source_type->key == EMBEDDED;
@@ -81,11 +81,8 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         fail("embedded map elements require insert or replace with a constructor");
     if (!indexed) {
         unsigned count = 0;
-        for (Expression *arg = key; arg; arg = arg->next) {
-            if (arg->argument_label)
-                fail("%s methods use positional arguments", kind);
+        for (Expression *arg = key; arg; arg = arg->next)
             ++count;
-        }
         unsigned expected = storing ? 2 : removing || checking || adding ? 1 : 0;
         if (count != expected)
             fail("%s method '%s' expects %u argument(s)", kind, e->token.text, expected);

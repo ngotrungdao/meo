@@ -89,6 +89,8 @@ void emit_c_note_resource_borrow(EmitCContext *ctx) {
 }
 
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation) {
+    if (ctx->finally_depth)
+        fail("%s is not allowed in finally", operation);
     if (ctx->atomic_depth)
         fail("%s is not allowed in %s", operation, atomic_region(ctx));
     if (ctx->current_function)
@@ -343,6 +345,7 @@ static Target *value(Analysis *a, Variable *env, Expression *e) {
             result = join(result, value(a, env, arm->result));
         return result;
     }
+    if (e->coalesce_throw_line) return value(a, env, e->left);
     if (e->kind == BINARY && equal(e->token.text, "??"))
         return join(value(a, env, e->left), value(a, env, e->right));
     if (e->kind == LITERAL && equal(e->token.text, "null")) return NULL;
@@ -361,13 +364,13 @@ static void suspend(Analysis *a, Call *call, const char *operation) {
 static Target *apply(Analysis *a, Variable *env, Call *call, Function *fn, Variable *captures) {
     Variable *inputs = copy_env(captures);
     Expression *arg = call->indirect ? call->indirect->arguments : NULL;
+    unsigned count = call->bound ? parameter_count(fn) : 0;
     unsigned index = 0;
     for (Binding *p = fn->parameters; p; p = p->next, ++index) {
         if (callable(p->type)) {
             Expression *source = arg;
-            if (call->bound)
-                for (unsigned k = 0; k < parameter_count(fn); ++k)
-                    if (call->bound[k].index == index) { source = call->bound[k].input; break; }
+            for (unsigned k = 0; k < count; ++k)
+                if (call->bound[k].index == index) { source = call->bound[k].input; break; }
             inputs = variable(inputs, p->name, source ? value(a, env, source) : &unknown);
         }
         if (arg) arg = arg->next;
@@ -441,9 +444,12 @@ static void branch(Analysis *a, Statement *body, Variable *entry, Control *contr
 
 static void loop(Analysis *a, Statement *s, Variable *env, Control *control) {
     Control frame = {.statement = s, .outer = control};
+    /* A built-in loop evaluates its source once. Custom cursors have
+       already expanded to a scoped constructor and an ordinary while. */
+    if (s->kind == FOR_IN) calls(a, env, s, s->effect_calls);
     int changed;
     do {
-        calls(a, env, s, s->effect_calls);
+        if (s->kind == WHILE) calls(a, env, s, s->effect_calls);
         branch(a, s->body, env, &frame, &frame.continues);
         changed = frame.continues.reached && merge(env, frame.continues.values);
     } while (changed);

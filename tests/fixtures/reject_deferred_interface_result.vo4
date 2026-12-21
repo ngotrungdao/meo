@@ -1,0 +1,4 @@
+interface Left { int64 read(); }
+interface Right { bool read(); }
+abstract class Both implements Left, Right {}
+void main() {}

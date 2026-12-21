@@ -1,0 +1,11 @@
+void pause() { yield(); }
+class Source iterates Cursor {}
+class Cursor {
+    constructor(Source w_source) {}
+    bool moveNext() { return false; }
+    int64 current() { pause();  return 0; }
+}
+void main() {
+    Source s_source = new Source();
+    atomic { for (int64 v_item in s_source) {} }
+}

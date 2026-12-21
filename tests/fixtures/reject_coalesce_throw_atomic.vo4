@@ -1,0 +1,6 @@
+exception Missing { int64 v_id; }
+int64 pause() { yield(); return 4; }
+void main() {
+    int64? v_input;
+    atomic { print(v_input ?? throw Missing(pause())); }
+}

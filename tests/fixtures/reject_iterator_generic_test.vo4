@@ -1,0 +1,9 @@
+class Item {}
+void inspect<T : object, S : iterable<T>>(S w_source, T w_item) {
+    print(w_item is S);
+}
+void main() {
+    List<embed Item> s_items = new List<embed Item>();
+    Item s_item = new Item();
+    inspect(s_items, s_item);
+}

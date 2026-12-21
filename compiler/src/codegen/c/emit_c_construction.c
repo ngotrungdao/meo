@@ -380,6 +380,20 @@ static void stage_string_array(FILE *out, const char *slot, Binding *list, int d
                  "    }\n", depth, source, slot, depth, slot, depth, source, slot);
 }
 
+Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *input) {
+    if (input->kind == TRANSFER)
+        fail("transfer is only supported for a native transfer parameter");
+    if (parameter->type == WEAK) {
+        const char *handle = emit_c_lowering_acquire_weak(ctx, input, parameter->class_type, parameter->list_type);
+        Value value = emit_c_lowering_temporary(ctx, (Value){handle, WEAK});
+        emit_c_lowering_track_weak(ctx, value.code);
+        return value;
+    }
+    Value value = emit_c_lowering_expect(ctx, input, parameter->type);
+    const char *storage = emit_c_lowering_storage_code(value, parameter->type, 0);
+    return emit_c_lowering_temporary(ctx, (Value){storage, parameter->type});
+}
+
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows) {
     if (callback_start(function))
@@ -760,14 +774,8 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             const char *checked = signed_input ? signed_helper : helper;
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", checked, source.code),
                                                             parameter->type});
-        } else if (parameter->type == WEAK) {
-            const char *handle = emit_c_lowering_acquire_weak(ctx, input, parameter->class_type,
-                                              parameter->list_type);
-            value = emit_c_lowering_temporary(ctx, (Value){handle, WEAK});
-            emit_c_lowering_track_weak(ctx, value.code);
         } else {
-            Value expected = emit_c_lowering_expect(ctx, input, parameter->type);
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_storage_code(expected, parameter->type, 0), parameter->type});
+            value = emit_c_value_argument(ctx, parameter, input);
         }
         values[bound[order].index] = value.code;
     }

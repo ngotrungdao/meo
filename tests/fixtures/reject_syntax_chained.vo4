@@ -1,0 +1,5 @@
+void main() {
+    int64 v_a = 0;
+    int64 v_b = 0;
+    v_a = v_b = 1;
+}

@@ -1,0 +1,4 @@
+flags Bits : uint8 { A, B }
+void main() {
+    print(Bits.A | Bits.B == Bits.B);
+}

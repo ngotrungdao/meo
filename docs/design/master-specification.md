@@ -1,9 +1,10 @@
 # Programming Language Design — V1 (corrected master specification)
 
-**Revision:** 2026-12-08, after the designer's correction of the previous Markdown draft.  
-**Status:** Design specification, not an implemented compiler or a verified memory-safety proof.
-
-This revision reconciles the original design discussions, the subsequent detailed design decisions, and the previous V1 document. It incorporates the latest explicit designer instructions as authoritative. Available historical conversation excerpts and the consolidated decision history were reviewed; this is not a verbatim transcript and not every original message was retrievable. Illustrative APIs and grammar are not newly approved syntax.
+**Design baseline** — 2026-12-08, consolidated in 7.9.1.
+Section 0 records the foundational decisions. The [V1 guide](v1-specification.md)
+maps each topic to approved rules, implemented spelling, evidence and remaining
+reviews. This document describes intent. Implementation status and safety
+evidence are tracked separately.
 
 ## 0. The foundational decisions — read these first
 
@@ -19,7 +20,7 @@ These are non-negotiable V1 requirements. They take precedence over any conflict
 | Class static object properties | A static strong property is an isolate-owned root, initialized from a fresh constructor and destroyed at isolate shutdown. Static roots cannot be reassigned, transferred, or declared as top-level globals. |
 | Embedded objects | Owned directly by a parent, created in place under that parent, exposed only through weak references; never transferred. |
 | Weak pointers | Do not own, extend lifetime, or upgrade to strong. Automatically behave as null when the target dies; access via `?.`. |
-| Memory management | Deterministic single-owner lifetime and embedded ownership trees. No tracing GC, ARC object ownership, manual managed deallocation, or ownership transfer. |
+| Memory management | Deterministic single-owner lifetime and embedded ownership trees. No tracing GC, ARC object ownership, manual managed deallocation, or managed-object ownership transfer. |
 | Concurrency | Isolates from day one, no shared mutable managed heap; stackful coroutines inside isolates. |
 | Language design policy | Solve problems with existing mechanisms first. Do not overengineer; ask the designer before adding a mechanism or syntax. |
 
@@ -45,41 +46,39 @@ If any other historical rule conflicts with this section, this section wins; do 
 
 ## 2. Initial language design and syntax
 
-The language is a statically typed, Dart-like, native-compiled language that translates to C and uses Clang/LLVM. It combines function-scoped single ownership, dynamic embedding, weak object references, unmanaged value structs, isolates and stackful coroutines. Ordinary functions can suspend without async coloring. Explicit async blocks launch tasks. No user destructors or ownership transfer.
+The language is a statically typed, Dart-like, native-compiled language that translates to C and uses Clang/LLVM. It combines function-scoped single ownership, dynamic embedding, weak object references, [managed and unmanaged value structs](types.md#5-values-and-type-system), isolates and stackful coroutines. Ordinary functions can suspend without async coloring. Explicit async blocks launch tasks. No user destructors or managed-object ownership transfer.
 
-```dart
+A [native resource transfer](syntax.md#explicit-resource-transfers) changes
+the slot responsible for releasing a handle. It cannot move an ordinary
+managed object, promote a weak reference or reparent an embedded child.
+
+```vo4
 class Person {
-    public string name;
-    public int64 age;
-    public weak Person friend;
+    int64 v_age;
+    Person w_friend;
 }
 
-class Application {
-    embed Person currentPerson;
-    weak Person selectedPerson;
-}
-
-void update(weak Person person) {
-    person?.age = 34;
+void update(Person w_person) {
+    w_person?.v_age = 34;
 }
 
 void main() {
-    strong Person person = new Person();
-    weak Person ref = person;
-    update(ref);
-    int64 age = ref?.age ?? 0;
+    Person s_person = new Person();
+    Person w_ref = s_person;
+    update(w_ref);
+    print(w_ref?.v_age ?? 0);
 }
 ```
 
-```dart
+```vo4
 class Node {
-    embed List<embed Node> children;
-    weak Node parent;
+    List<embed Node> e_children;
+    Node w_parent;
 }
 
 struct Point {
-    float32 x;
-    float32 y;
+    float32 v_x;
+    float32 v_y;
 }
 
 void runTask() {
@@ -90,7 +89,10 @@ void runTask() {
 }
 ```
 
-Exact constructor, collection, module, FFI and effect annotation grammar remains provisional. Examples are not tested programs.
+These examples illustrate [current binding syntax](syntax.md#ownership-and-visibility-prefixes).
+The `embed` modifier inside a collection type describes its elements.
+It does not replace the field prefix. See the
+[scope fixture](../../tests/fixtures/strong_scope_cleanup.vo4) for executable coverage.
 
 ## 3. Ownership and lifetime
 
@@ -246,8 +248,8 @@ This register maps the available numbered design-rule families to the substantiv
 Before adding any feature or submitting a change, confirm:
 
 - [ ] The source-to-C-to-Clang/LLVM pipeline is preserved in development and release.
-- [ ] Strong declarations are function-local except for approved class static roots; no top-level strong globals, strong instance fields, strong parameters or strong returns. Static roots are fresh, permanent, isolate-local, and cleaned up at shutdown.
-- [ ] Object properties are weak or embedded; embedded objects are never transferred or exposed as owning pointers.
+- [ ] Strong declarations are function-local except for approved class static roots; no top-level strong globals, strong instance fields or ordinary strong managed parameters or returns. Check [native adapters](ownership.md#ownership-compliance-audit) separately. Static roots are fresh, permanent, isolate-local, and cleaned up at shutdown.
+- [ ] Instance object properties are weak or embedded. Embedded managed objects are never transferred or exposed as owning pointers.
 - [ ] Every allocation has a known owner/cleanup path, including allocation failure, exception, cancellation and isolate shutdown.
 - [ ] Weak references never prolong the lifetime of objects and are revalidated after potentially invalidating operations.
 - [ ] Mandatory cleanup cannot allocate or be interrupted, and native deferred reclamation is tracked.

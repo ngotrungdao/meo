@@ -1,0 +1,2 @@
+void inspect<T : value, S : iterable<T>>(S s_source) {}
+void main() {}

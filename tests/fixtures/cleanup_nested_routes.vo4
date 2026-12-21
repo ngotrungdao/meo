@@ -1,0 +1,41 @@
+exception Failure { string v_text; }
+exception Other {}
+class Item {}
+
+string run() {
+    Item w_last;
+    int64 v_i = 0;
+    while (v_i < 3) {
+        v_i = v_i + 1;
+        try {
+            Item s_item = new Item();
+            w_last = s_item;
+            switch (v_i) {
+                case 1:
+                    switch (v_i) {
+                        case 1: continue;
+                        default: break;
+                    }
+                case 2: break;
+                default: throw Failure("original" + " payload");
+            }
+            print("after switch");
+        } catch (Failure v_error) {
+            print(w_last == null);
+            try { throw Other(); } catch (Other v_inner) { print("inner"); }
+            rethrow;
+        } finally {
+            print(v_i);
+            print(w_last == null);
+        }
+    }
+    return "unexpected";
+}
+
+string recover() {
+    try { return run(); }
+    catch (Failure v_outer) { return v_outer.v_text; }
+    finally { print("outer"); }
+}
+
+void main() { print(recover()); }

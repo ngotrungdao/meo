@@ -1,5 +1,14 @@
 #include "sema_internal.h"
 
+void require_positional_arguments(Expression *call) {
+    for (Expression *arg = call->arguments; arg; arg = arg->next) {
+        if (arg->argument_label) {
+            locate(arg->token);
+            fail("'%s' does not accept named arguments", call->token.text);
+        }
+    }
+}
+
 CallArgument *bind_call_arguments(Expression *argument, Function *function, unsigned count) {
     CallArgument *bound = allocate(count * sizeof(*bound));
     unsigned char *seen = allocate(count);
@@ -8,7 +17,6 @@ CallArgument *bind_call_arguments(Expression *argument, Function *function, unsi
     int started_named = 0;
     for (unsigned order = 0; argument; argument = argument->next, order++) {
         Binding *parameter = NULL;
-        Expression *input = argument;
         unsigned index = 0;
         if (argument->argument_label) {
             for (Binding *candidate = function->parameters; candidate; candidate = candidate->next, ++index) {
@@ -18,31 +26,29 @@ CallArgument *bind_call_arguments(Expression *argument, Function *function, unsi
                     break;
                 }
             }
-        }
-        if (!parameter) {
-            if (!started_named && positional && !positional->named_parameter) {
-                parameter = positional;
-                index = position++;
-                positional = positional->next;
-            } else if (argument->argument_label && (started_named || (positional && positional->named_parameter))) {
+            if (!parameter) {
                 locate(argument->token);
                 fail("unknown named argument '%s' to '%s'", argument->argument_label, function->name.text);
-            } else if (started_named || (positional && positional->named_parameter)) {
+            }
+        } else {
+            if (started_named || (positional && positional->named_parameter)) {
                 locate(argument->token);
                 fail("expected a named argument to '%s'", function->name.text);
-            } else {
+            }
+            if (!positional) {
                 locate(argument->token);
                 fail("too many arguments to '%s'", function->name.text);
             }
+            parameter = positional;
+            index = position++;
+            positional = positional->next;
         }
         if (seen[index]) {
             locate(argument->token);
             fail("duplicate argument '%s' to '%s'", parameter->name, function->name.text);
         }
-        if (parameter->named_parameter)
-            input = argument->named_value;
         seen[index] = 1;
-        bound[order] = (CallArgument){input, parameter, index};
+        bound[order] = (CallArgument){argument, parameter, index};
     }
     unsigned index = 0;
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next, ++index) {
@@ -421,6 +427,22 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
         Binding *source = object_binding(input);
         if (collection) {
             infer_collection_shape(pattern, source->list_type, source->class_type, arguments, call);
+            return;
+        }
+        if (parameter->iterable_item) {
+            TypeArgument *slot = &arguments[pattern->parameter - 1];
+            if (slot->type && (slot->type != OBJECT || slot->list_type != source->list_type ||
+                               slot->class_type != source->class_type))
+                fail("conflicting inferred iterable sources");
+            slot->type = OBJECT;
+            slot->class_type = source->class_type;
+            slot->list_type = source->list_type;
+            CollectionMember item = iterable_item(slot->list_type, slot->class_type);
+            TypeArgument *element = &arguments[parameter->iterable_item - 1];
+            if (item.type == WEAK)
+                merge_inferred_class(element, item.referent, call);
+            else
+                merge_inferred_type(&element->type, item.type, call);
             return;
         }
         if (source->list_type)

@@ -1,0 +1,19 @@
+class Item { string v_name; }
+class Holder { Item e_item; }
+class View<T : object> indexed {
+    T w_item;
+    weak T get(int64 v_key) { return this?.w_item; }
+    void set(int64 v_key, T w_item) { this?.w_item = w_item; }
+}
+void main() {
+    Holder s_owner = new Holder();
+    s_owner.e_item = new Item();
+    s_owner.e_item?.v_name = "entry";
+    View<Item> s_view = new View<Item>();
+    s_view[0] = s_owner.e_item;
+    Item w_copy = s_view[0];
+    print(s_view[0]?.v_name ?? "none");
+    s_owner.e_item = null;
+    print(w_copy == null);
+    print(s_view[0] == null);
+}

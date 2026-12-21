@@ -53,6 +53,52 @@ and [TCP clients and servers](syntax.md#built-in-tcp).
 
 ## 13. Native interoperability (FFI)
 
+### Unsafe responsibilities
+
+`unsafe` permits a native operation in its lexical block. Vo4 still checks
+ownership, type compatibility, suspension and cleanup. A closure, task or
+isolate declared inside that block needs its own `unsafe` block for native
+calls. Ordinary calls and resource factories both require direct positional
+arguments. See the [declaration tests](../../tests/fixtures/external_declaration_cases.json).
+
+| Boundary | Vo4 checks or manages | Binding author and C provider must ensure |
+|---|---|---|
+| C import | Supported declarations, argument types and header compatibility | Matching binary, calling convention, layout and actual behavior |
+| Pointer or view | Declared type, permitted uses and tracked owner lifetime where available | Valid address, extent, alignment, mutability and lifetime. Keep call-scoped pointers within the call. |
+| Owned handle | One owner, matching release contract, transfer and automatic cleanup | Return unique handles, honor success and consumption conditions, and pair acquisition with the correct release function. |
+| Retained callback | Bounded delivery queue, logical close and registration storage until acknowledgement | Stop new invocations, wait for admitted invocations to return and acknowledge exactly once. Never use the context afterward. |
+| C export | Explicit exports, context checks, status and result handling | Supply valid storage, check status before reading outputs and use the documented release functions for owned results. |
+
+An `atomic_safe` declaration is a promise about native execution. It does
+not permit calls outside `unsafe`. A blocked provider can delay cleanup
+indefinitely. See [native blocking and shutdown](concurrency.md#native-blocking-and-shutdown).
+
+### ABI v2 compatibility baseline
+
+The [frozen package](../../tests/fixtures/abi_v2/exports.vo4) and
+[original header](../../tests/fixtures/abi_v2/exports.h) define the v2.0
+client baseline. Keep these files fixed. Compile the
+[C](../../tests/fixtures/abi_v2/client.c) and
+[C++](../../tests/fixtures/abi_v2/client.cpp) clients against that header
+before building the current DLL. The
+[library tests](../../tests/fixtures/library_package_tests.py) exercise
+the original clients across library upgrades, including context lifetime,
+status codes and output preservation on failure.
+
+The [scratch library test](../../tests/fixtures/native_scratch_tests.py)
+opens and closes a native stream on successful calls and exception paths.
+On Windows the [handle check](../../tests/fixtures/scratch_handles.c)
+warms up the C runtime, then compares process handle counts across another
+256 successful calls and 256 recovered exceptions.
+
+Check the package version before use. The major must match and the library
+minor must meet or exceed the client's required minor. Check the required
+exports as well. A version alone cannot establish that a particular function
+exists or that a provider follows its ownership contract. The Windows x64
+checks cover this target and the exercised signatures only.
+
+### Supported native forms
+
 - Experimental outbound C interoperability: Vo4 library packages can
   produce platform-appropriate shared libraries for use by other applications.
   Functions intended for the C interface must be explicitly marked; ordinary
@@ -522,7 +568,7 @@ runtime guarantees before it can be exposed.
   existing native borrows or change ownership mid-call.
 - **Suspension.** A helper called by the handler can yield or await even
   when the handler contains no explicit suspension. In the
-  [task runtime](../../compiler/runtime/task_runtime.h), `vo_task_pause`
+  [task runtime](../../compiler/runtime/task_runtime.h), `vo_task_park`
   can switch stacks while the native caller still holds locks. Some waits
   have already linked a waiter at this point. Enforce the restriction
   before publishing a wait or changing scheduler state, including through

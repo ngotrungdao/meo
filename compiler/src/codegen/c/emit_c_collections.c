@@ -7,7 +7,7 @@
 #include "emit_c_values.h"
 
 static Value lower_list_reserve(EmitCContext *ctx, Expression *e, Binding *binding) {
-    if (!e->arguments || e->arguments->next || e->arguments->argument_label)
+    if (!e->arguments || e->arguments->next)
         fail("reserve expects one positional capacity argument");
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
     const char *held = NULL;
@@ -63,7 +63,7 @@ static Value lower_common_list_method(EmitCContext *ctx, Expression *e, Binding 
 
 static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Binding *binding) {
     Expression *argument = e->arguments;
-    if (!argument || argument->next || argument->argument_label)
+    if (!argument || argument->next)
         fail("%s expects one positional search value", e->token.text);
 
     const char *position = emit_c_format("vo_identity_position_%d", ++ctx->temporary_id);
@@ -150,12 +150,12 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     if (removing && (!operand || operand->next))
         fail("removeAt expects an index");
     if (indexed_creation) {
-        if (!operand || operand->argument_label)
+        if (!operand)
             fail("embedded list %s expects an index and new %s(...)", e->token.text, child_name);
         creation = operand->next;
     }
     if (appending || indexed_creation) {
-        if (!creation || creation->next || creation->argument_label ||
+        if (!creation || creation->next ||
             creation->kind != NEW_OBJECT || creation->list_type != child)
             fail("embedded list %s expects %snew %s(...)", e->token.text,
                  indexed_creation ? "an index and " : "", child_name);
@@ -200,25 +200,21 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
                 fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
             fprintf(ctx->output, "    vo_require_list(vo_list_check_embedded_change(%s, %s, %d));\n", list, index, replacing);
         }
-        if (child || binding->class_type->constructor) {
-            fprintf(ctx->output, "    if (%s->active_iterators) vo_require_list(VO_EMBED_ITERATING);\n", list);
-            const char *entry, *object = emit_c_stage_child(ctx, binding->class_type, child, &entry);
-            if (!child)
-                emit_c_lowering_call_constructor(ctx, binding->class_type, object, arguments);
-            if (held) {
-                fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n", list, held);
-                fprintf(ctx->output, "    if (%s) {\n", list);
-            }
-            fprintf(ctx->output, "    vo_require_list(%s(%s, %sNULL, (VoObject *)%s));\n",
-                    commit, list, indexed_creation ? emit_c_format("%s, ", index) : "", object);
-            fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", entry);
-            if (held)
-                fputs("    } else vo_release_owner();\n", ctx->output);
-        } else if (indexed_creation) {
-            fprintf(ctx->output, "    vo_require_list(%s(%s, %s, NULL, NULL));\n", commit, list, index);
-        } else {
-            fprintf(ctx->output, "    vo_require_list(vo_list_append(%s, NULL));\n", list);
+        if (!indexed_creation)
+            fprintf(ctx->output, "    if (vo_list_iterating(%s)) vo_require_list(VO_EMBED_ITERATING);\n", list);
+        const char *entry, *object = emit_c_stage_child(ctx, binding->class_type, child, &entry);
+        int constructing = !child && binding->class_type->constructor;
+        if (constructing)
+            emit_c_lowering_call_constructor(ctx, binding->class_type, object, arguments);
+        if (held && constructing) {
+            fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n", list, held);
+            fprintf(ctx->output, "    if (%s) {\n", list);
         }
+        fprintf(ctx->output, "    vo_require_list(%s(%s, %sNULL, (VoObject *)%s));\n",
+                commit, list, indexed_creation ? emit_c_format("%s, ", index) : "", object);
+        fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", entry);
+        if (held && constructing)
+            fputs("    } else vo_release_owner();\n", ctx->output);
         if (argument_scope) {
             if (held)
                 fputs("    }\n", ctx->output);

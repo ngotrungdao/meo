@@ -99,7 +99,7 @@ int64 bump(Counter w_counter) {
 string late<U : value>(U v_unused) {
     GenericChannel<LateNote> s_channel = new GenericChannel<LateNote>();
     MessagePort<string> w_channel = s_channel;
-    return w_channel?.send("late", `late:${9}`, v_extra: 1) ?? "missing";
+    return w_channel?.send("late", `late:${9}`, v_extra = 1) ?? "missing";
 }
 
 void main() {
@@ -116,8 +116,8 @@ void main() {
     s_note.v_number = 12;
     GenericChannel<Note> s_channel = new GenericChannel<Note>();
     MessagePort<string> w_channel = s_channel;
-    print(w_channel?.send("x", `item:${6}`, v_extra: 1));
-    Label v_label = w_channel?.send<Label>("x", Label(`label:${5}`), v_extra: 1) ?? Label("missing");
+    print(w_channel?.send("x", `item:${6}`, v_extra = 1));
+    Label v_label = w_channel?.send<Label>("x", Label(`label:${5}`), v_extra = 1) ?? Label("missing");
     print(v_label.v_text);
     print(w_channel?.read(s_note));
     List<string> s_items = new List<string>();

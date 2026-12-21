@@ -1,0 +1,27 @@
+module byteops;
+
+extern "C" int64 increment(c_inout uint8 v_data, int64 v_length);
+extern "C" c_owned uint8 make_step();
+extern "C" void drop_step(c_inout uint8 v_step);
+extern "C" int64 add_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_step);
+
+public int64 nextByte(int64 v_value) {
+    NativeBuffer s_data = new NativeBuffer(1);
+    s_data[0] = v_value;
+    unsafe {
+        int64 v_result = s_data.runAsync(increment, -1);
+        if (v_result != 1) { return v_result; }
+    }
+    return s_data[0];
+}
+
+public int64 advance(int64 v_value, int64 v_timeout) {
+    NativeBuffer s_data = new NativeBuffer(1);
+    s_data[0] = v_value;
+    unsafe {
+        NativeResource s_step = new NativeResource(make_step(), drop_step);
+        int64 v_result = s_data.runAsync(add_step, s_step, v_timeout);
+        if (v_result != 1) { return v_result; }
+    }
+    return s_data[0];
+}

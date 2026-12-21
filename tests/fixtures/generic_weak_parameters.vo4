@@ -37,14 +37,14 @@ void main() {
         s_child.v_number = 42;
         s_box.w_item = s_child;
         w_saved = observe(s_child, 1);
-        print(inspect("live", w_note: s_child));
+        print(inspect("live", w_note = s_child));
         print(read<int64>(s_child));
         print(alive<Note>(s_box));
         print(Use.alive<Note>(s_box));
         try { w_saved = interrupted(s_child, "stop"); }
         catch (Interrupted v_error) { print(w_saved?.v_number ?? -1); }
     }
-    print(inspect("expired", w_note: w_saved));
+    print(inspect("expired", w_note = w_saved));
     print(alive<Note>(s_box));
     print(Use.alive<Note>(s_box));
     Shelf s_shelf = new Shelf();

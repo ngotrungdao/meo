@@ -1,0 +1,4 @@
+void main() {
+    int64 v_n = 1;
+    v_n += 2;
+}

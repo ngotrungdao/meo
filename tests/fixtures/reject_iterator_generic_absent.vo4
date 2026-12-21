@@ -1,0 +1,3 @@
+class Plain {}
+void inspect<T : value, S : iterable<T>>(S w_source) {}
+void main() { Plain s_plain = new Plain(); inspect(s_plain); }

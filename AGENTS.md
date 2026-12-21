@@ -24,158 +24,380 @@ Step	Milestone
 8.8	Remove redundant compiler special cases
 8.9	V1 compatibility and verification baseline
 
-Phase 7.5 — Generic type-system consistency
-Use docs/roadmap.md for milestone status and docs/design/type-capabilities.md
-for permitted operations and known gaps. Apply the concrete type's ownership,
-cleanup, suspension and C boundary rules after substitution. Treat planned
-and open capabilities as design work. A compiler acceptance alone is not
-evidence of permission.
+Phase 7.7 — User-defined iteration and collection extensibility
+Follow docs/design/iteration.md and the checklist in docs/roadmap.md.
+7.7 is complete. See Phase 7.8 below.
+Preserve single ownership, weak expiration, independent loop state, scope cleanup and the public C ABI.
 
-7.5.1 — Language type capability matrix and audit
-Step	Task
-7.5.1.1	Define type categories and distinguish types from ownership modes
-7.5.1.2	Define storage and ownership eligibility
-7.5.1.3	Define copy, assignment, transfer and cleanup rules
-7.5.1.4	Define parameter and result rules
-7.5.1.5	Define generic argument eligibility
-7.5.1.6	Define constraint implications and declaration requirements
-7.5.1.7	Define collection membership and identity rules
-7.5.1.8	Define capture, suspension, channel and isolate eligibility
-7.5.1.9	Audit compiler behavior against each table on WSL and macOS
-7.5.1.10	Resolve discrepancies and add permanent regression cases. A1 through A8 implemented.
-
-Keep Channel<T> owners local. Sender<T> and Receiver<T> copy and hash by
-token identity without retaining the channel. Reject native pointer storage
-in generic value arguments and C records in isolate captures and results.
-Retain the native ABI. Resolve named weak parameters after substitution
-for functions and methods alike. Infer nested arguments by declaration and module identity. Reject
-ambiguous interface specializations. Generic weak resource parameters
-require a fixed typed release contract. Check each specialization for
-aliasing, escape, suspension and release compatibility. Use constraint implications for
-declaration checks and channel snapshot rules for message arguments.
-Keep isolate result eligibility separate.
-
-When changing eligibility, compare explicit and inferred calls, ordinary
-and generic declarations, and direct and nested use. Keep positive and
-rejection cases together. Check emitted C and test lifetime-sensitive
-changes with allocation failures and sanitizers on both hosts.
-
-Phase 7.6 — Smart casts and control-flow analysis
-Follow docs/design/control-flow.md and the checklist in docs/roadmap.md.
-Preserve single ownership, weak expiration checks, scope cleanup and C interoperability.
-7.6 is complete. Next is 7.7, user-defined iteration and collection extensibility.
-
-7.6.1 — Unified control-flow analysis foundation
+7.7.1 — Iteration design and ownership specification
 Step	Task	Status
-7.6.1.1	Audit smart casts, resource flow, suspension and return analysis	Complete
-7.6.1.2	Define control-flow and ownership invariants	Complete
-7.6.1.3	Establish stable binding identities	Complete
-7.6.1.4	Introduce shared flow-state infrastructure	Complete
-7.6.1.5	Represent reachable and unreachable paths	Complete
-7.6.1.6	Represent normal, return, throw, break and continue exits	Complete
-7.6.1.7	Implement shared state merging and convergence	Complete
-7.6.1.8	Separate reusable flow mechanics from resource-specific rules	Complete
-7.6.1.9	Establish regression and memory-allocation baselines	Complete
+7.7.1.1	Audit existing iteration implementations	Complete
+7.7.1.2	Define iterable and iterator contracts	Complete
+7.7.1.3	Define iterator construction and ownership	Complete
+7.7.1.4	Define element type and binding compatibility	Complete
+7.7.1.5	Define single-element and key/value iteration	Complete
+7.7.1.6	Define exhaustion and nullable element semantics	Complete
+7.7.1.7	Define mutation and expiration behavior	Complete
+7.7.1.8	Define suspension, exception and cancellation behavior	Complete
+7.7.1.9	Define core and standard library boundaries	Complete
+7.7.1.10	Create docs/design/iteration.md and compatibility tables	Complete
 
-7.6.2 — Unified smart-cast semantics
+7.7.2 — Unified semantic iteration resolution
 Step	Task	Status
-7.6.2.1	Replace single-pointer smart-cast tracking with flow facts	Complete
-7.6.2.2	Distinguish declared type from effective type	Complete
-7.6.2.3	Support class and interface narrowing	Complete
-7.6.2.4	Preserve compatible simultaneous type facts	Complete
-7.6.2.5	Support generic specialization narrowing	Complete
-7.6.2.6	Invalidate facts on reassignment	Complete
-7.6.2.7	Enforce scope boundaries and binding identity	Complete
-7.6.2.8	Preserve weak-reference lifetime semantics	Complete
+7.7.2.1	Introduce a shared iteration descriptor	Complete
+7.7.2.2	Reuse existing collection type information	Complete
+7.7.2.3	Centralize iterable source validation	Complete
+7.7.2.4	Centralize element type compatibility	Complete
+7.7.2.5	Centralize iteration binding validation	Complete
+7.7.2.6	Resolve single and paired iteration consistently	Complete
+7.7.2.7	Integrate generic specialization and inference	Complete
+7.7.2.8	Remove duplicated semantic decisions from C generation	Complete
+7.7.2.9	Verify existing iteration compatibility	Complete
 
-7.6.3 — Boolean conditions and short-circuit analysis
+7.7.3 — Built-in iteration consolidation
 Step	Task	Status
-7.6.3.1	Track true and false condition outcomes	Complete
-7.6.3.2	Implement prefix Boolean `!` in the lexer, parser, type checker and C lowering, swap true and false flow facts, and test compatibility with `!=`	Complete
-7.6.3.3	Support short-circuit && narrowing	Complete
-7.6.3.4	Support short-circuit || narrowing	Complete
-7.6.3.5	Support nested and grouped Boolean conditions	Complete
-7.6.3.6	Handle conflicting and redundant type tests	Complete
-7.6.3.7	Preserve evaluation order and side effects	Complete
+7.7.3.1	Consolidate value-list iteration	Complete
+7.7.3.2	Consolidate weak and embedded-list iteration	Complete
+7.7.3.3	Consolidate nested collection iteration	Complete
+7.7.3.4	Consolidate map key and key/value iteration	Complete
+7.7.3.5	Consolidate set iteration	Complete
+7.7.3.6	Integrate enum iteration	Complete
+7.7.3.7	Centralize element copying and cleanup	Complete
+7.7.3.8	Preserve optimized built-in execution	Complete
+7.7.3.9	Verify allocation and behavioral compatibility	Complete
 
-7.6.4 — Nullable value promotion
+7.7.4 — User-defined iterator protocol
 Step	Task	Status
-7.6.4.1	Define stable nullable local and parameter rules	Complete
-7.6.4.2	Support == null and != null refinement	Complete
-7.6.4.3	Promote nullable primitive values	Complete
-7.6.4.4	Promote nullable strings	Complete
-7.6.4.5	Promote nullable structs, enums and flags	Complete
-7.6.4.6	Promote specialized generic nullable values	Complete
-7.6.4.7	Integrate null-coalescing and conditional assignment	Complete
-7.6.4.8	Invalidate presence facts after mutation	Complete
-7.6.4.9	Verify managed-value cleanup and partial copies	Complete
+7.7.4.1	Implement iterable contract recognition	Complete
+7.7.4.2	Implement iterator state construction	Complete
+7.7.4.3	Implement advancement and exhaustion	Complete
+7.7.4.4	Support value elements	Complete
+7.7.4.5	Support nullable and managed elements	Complete
+7.7.4.6	Support weak object elements	Complete
+7.7.4.7	Support nested independent iterators	Complete
+7.7.4.8	Support iterator implementations through methods and interfaces	Complete
+7.7.4.9	Validate malformed iterator implementations	Complete
+7.7.4.10	Build a complete user-defined range example	Complete
 
-7.6.5 — Branch merging and guard clauses
+7.7.5 — Generic iteration and collection compatibility
 Step	Task	Status
-7.6.5.1	Merge facts across if and else	Complete
-7.6.5.2	Support early-return guard clauses	Complete
-7.6.5.3	Support terminating throw and rethrow paths	Complete
-7.6.5.4	Exclude non-continuing paths from merges	Complete
-7.6.5.5	Preserve compatible facts established independently	Complete
-7.6.5.6	Handle nested conditional reassignment	Complete
-7.6.5.7	Unify return-path and reachability decisions	Complete
+7.7.5.1	Support generic iterable contracts	Complete
+7.7.5.2	Infer element types from iterable sources	Complete
+7.7.5.3	Support generic functions accepting iterable arguments	Complete
+7.7.5.4	Support generic user-defined collection classes	Complete
+7.7.5.5	Support inherited iterable implementations	Complete
+7.7.5.6	Resolve interface dispatch and ambiguous implementations	Complete
+7.7.5.7	Integrate built-in collections with iterable constraints	Complete
+7.7.5.8	Verify generic compatibility and ownership restrictions	Complete
 
-7.6.6 — Loop control-flow analysis
+7.7.6 — Iterator lifetime and mutation safety
 Step	Task	Status
-7.6.6.1	Implement loop entry and exit states	Complete
-7.6.6.2	Implement loop-state convergence	Complete
-7.6.6.3	Support while condition narrowing	Complete
-7.6.6.4	Handle for-in binding lifetimes	Complete
-7.6.6.5	Track break paths independently	Complete
-7.6.6.6	Track continue paths independently	Complete
-7.6.6.7	Handle nested loops and switches	Complete
-7.6.6.8	Verify zero-iteration and repeated-iteration behavior	Complete
+7.7.6.1	Establish loop-local iterator ownership	Complete
+7.7.6.2	Prevent iterator state and borrowed resource escape	Complete
+7.7.6.3	Handle collection destruction and replacement	Complete
+7.7.6.4	Preserve weak element expiration	Complete
+7.7.6.5	Enforce structural mutation rules	Complete
+7.7.6.6	Support user-defined mutation detection	Complete
+7.7.6.7	Verify nested and simultaneous iteration	Complete
+7.7.6.8	Guarantee cleanup after partial iterator construction	Complete
+7.7.6.9	Verify allocation failure and exactly-once destruction	Complete
 
-7.6.7 — Switch and pattern flow analysis
+7.7.7 — Control flow, suspension and exception integration
 Step	Task	Status
-7.6.7.1	Integrate existing switch type patterns	Complete
-7.6.7.2	Track independent facts for each arm	Complete
-7.6.7.3	Narrow stable switch subjects where proven	Complete
-7.6.7.4	Integrate nullable and Boolean patterns	Complete
-7.6.7.5	Handle exhaustive and non-exhaustive switches	Complete
-7.6.7.6	Merge switch expression and statement paths	Complete
-7.6.7.7	Verify pattern-binding cleanup and expiry	Complete
-7.6.7.8	Resolve nested switch coverage in lexical scope	Complete
+7.7.7.1	Model iterator initialization in shared control flow	Complete
+7.7.7.2	Model advancement and exhaustion	Complete
+7.7.7.3	Integrate element smart casts	Complete
+7.7.7.4	Handle break, continue and return cleanup	Complete
+7.7.7.5	Handle exceptions during iterator operations	Complete
+7.7.7.6	Integrate try, catch and finally	Complete
+7.7.7.7	Analyze implicit iterator calls for suspension	Complete
+7.7.7.8	Preserve atomic block restrictions	Complete
+7.7.7.9	Verify cancellation and fatal unwinding	Complete
 
-7.6.8 — Exception and cleanup control flow
+7.7.8 — User-defined collection access
 Step	Task	Status
-7.6.8.1	Track normal and exceptional paths separately	Complete
-7.6.8.2	Propagate valid facts into catch blocks	Complete
-7.6.8.3	Apply finally effects to every exit	Complete
-7.6.8.4	Handle nested try/catch/finally	Complete
-7.6.8.5	Preserve return, break and continue through cleanup	Complete
-7.6.8.6	Account for failed assignments and partial evaluation	Complete
-7.6.8.7	Verify cancellation and fatal unwinding compatibility	Complete
-7.6.8.8	Exception-type-sensitive catch analysis	Complete
-7.6.8.9	Track implicit failures and failed stores	Complete
-7.6.8.10	Compute cancellation-aware finalizer entry facts	Complete
-7.6.8.11	Verify ownership, cleanup and failure priority	Complete
+7.7.8.1	Define indexed read and write contracts	Complete
+7.7.8.2	Support user-defined indexed reads	Complete
+7.7.8.3	Support user-defined indexed assignments	Complete
+7.7.8.4	Validate index and element types	Complete
+7.7.8.5	Preserve weak receiver checks	Complete
+7.7.8.6	Guarantee single evaluation of receivers and indices	Complete
+7.7.8.7	Preserve ownership and replacement guarantees	Complete
+7.7.8.8	Integrate generic indexed access	Complete
+7.7.8.9	Verify built-in collection compatibility	Complete
 
-7.6.9 — Suspension, closures and mutation safety
+7.7.9 — User-defined collection examples
 Step	Task	Status
-7.6.9.1	Define which facts survive suspension	Complete
-7.6.9.2	Preserve unchanged local type facts across yield and await	Complete
-7.6.9.3	Preserve weak-reference expiration checks	Complete
-7.6.9.4	Enforce closure capture boundaries	Complete
-7.6.9.5	Invalidate facts affected by unknown mutations	Complete
-7.6.9.6	Preserve resource ownership and release contracts	Complete
-7.6.9.7	Verify atomic blocks and native-call boundaries	Complete
+7.7.9.1	Implement a numeric range	Complete
+7.7.9.2	Implement a generic stack	Complete
+7.7.9.3	Implement a generic queue	Complete
+7.7.9.4	Implement a collection of weak objects	Complete
+7.7.9.5	Implement a collection wrapping embedded storage	Complete
+7.7.9.6	Implement a generic collection algorithm	Complete
+7.7.9.7	Verify all examples use ordinary Vo4 language features	Complete
 
-7.6.10 — Compiler consolidation and final verification
+7.7.10 — Compiler consolidation and final verification
 Step	Task	Status
-7.6.10.0	Final consolidation audit	Complete
-7.6.10.1	Remove duplicated smart-cast decisions from C generation	Complete
-7.6.10.2	Verify semantic analysis and generic inference consistency	Complete
-7.6.10.3	Verify positive and negative smart-cast cases	Complete
-7.6.10.4	Verify ownership and lifetime rejection diagnostics	Complete
-7.6.10.5	Stress deeply nested control flow and convergence	Complete
-7.6.10.6	Run allocation-failure injection	Complete
-7.6.10.7	Verify cleanup, exceptions, cancellation and fatal unwinding	Complete
-7.6.10.8	Verify C interoperability and backward compatibility	Complete
-7.6.10.9	Run sanitizer and leak verification on macOS and Linux WSL	Complete
-7.6.10.10	Complete specification and documentation review	Complete
+7.7.10.0	Final consolidation audit	Complete
+7.7.10.1	Remove duplicated iteration and collection resolution logic	Complete
+7.7.10.2	Verify the complete iteration compatibility matrix	Complete
+7.7.10.3	Verify positive and negative generic inference cases	Complete
+7.7.10.4	Verify ownership and lifetime rejection diagnostics	Complete
+7.7.10.5	Stress nested iteration, mutation and expiration	Complete
+7.7.10.6	Run allocation-failure injection	Complete
+7.7.10.7	Verify exceptions, cancellation and fatal unwinding	Complete
+7.7.10.8	Verify C interoperability and backward compatibility	Complete
+7.7.10.9	Run sanitizer and leak verification on macOS and Linux WSL	Complete
+7.7.10.10	Complete specification and documentation review	Complete
+
+Phase 7.8 — General asynchronous runtime interface
+Follow docs/design/async-runtime.md and docs/roadmap.md.
+7.8 is complete. Next is 7.9, core language specification review.
+Preserve single ownership, scope cleanup, isolate affinity and the existing C ABI.
+Cancellation revokes delivery. Require proof of final native access before freeing storage.
+Reuse existing scheduling and cleanup paths. Verify on Linux WSL and macOS.
+
+7.8.1 — Design and implementation audit
+Step	Task	Status
+7.8.1.0	Audit existing asynchronous runtime implementations	Complete
+7.8.1.1	Define core and standard library responsibilities	Complete
+7.8.1.2	Define asynchronous operation ownership	Complete
+7.8.1.3	Define operation states and allowed transitions	Complete
+7.8.1.4	Define backend capabilities and completion guarantees	Complete
+7.8.1.5	Define cancellation and termination semantics	Complete
+7.8.1.6	Define buffer and resource lifetime rules	Complete
+7.8.1.7	Define error handling and failure priority	Complete
+7.8.1.8	Establish compatibility and verification matrices	Complete
+7.8.1.9	Publish the design and synchronize the roadmap and AGENTS.md	Complete
+
+7.8.2 — Unified asynchronous operation lifecycle
+Step	Task	Status
+7.8.2.0	Audit duplicated operation lifecycle logic	Complete
+7.8.2.1	Separate backend-specific storage from common operation state	Complete
+7.8.2.2	Centralize operation creation and registration	Complete
+7.8.2.3	Centralize submission and submission failure	Complete
+7.8.2.4	Centralize completion publication	Complete
+7.8.2.5	Centralize result collection and commit	Complete
+7.8.2.6	Centralize operation destruction	Complete
+7.8.2.7	Preserve stale and duplicate notification protection	Complete
+7.8.2.8	Guarantee exactly-once cleanup	Complete
+7.8.2.9	Verify lifecycle transitions and allocation failures	Complete
+
+7.8.3 — General backend interface
+Step	Task	Status
+7.8.3.1	Define the backend registration contract	Complete
+7.8.3.2	Define submission and rejection behavior	Complete
+7.8.3.3	Support immediate and deferred completion	Complete
+7.8.3.4	Support readiness-based operations	Complete
+7.8.3.5	Support completion-based operations	Complete
+7.8.3.6	Support bounded blocking workers	Complete
+7.8.3.7	Define backend cancellation requests	Complete
+7.8.3.8	Define final access acknowledgement	Complete
+7.8.3.9	Define backend shutdown and draining	Complete
+7.8.3.10	Verify independent mock backends	Complete
+
+7.8.4 — Scheduler, suspension and deadlines
+Step	Task	Status
+7.8.4.1	Consolidate asynchronous wait registration	Complete
+7.8.4.2	Centralize parking and resumption	Complete
+7.8.4.3	Prevent lost wakeups	Complete
+7.8.4.4	Standardize monotonic deadlines	Complete
+7.8.4.5	Define timeout versus completion priority	Complete
+7.8.4.6	Handle simultaneous cancellation and completion	Complete
+7.8.4.7	Preserve isolate and worker affinity	Complete
+7.8.4.8	Integrate suspension analysis and atomic restrictions	Complete
+7.8.4.9	Verify scheduler fairness and nested waits	Complete
+
+7.8.5 — Cancellation, acknowledgement and shutdown
+Step	Task	Status
+7.8.5.1	Separate cancellation requests from terminal completion	Complete
+7.8.5.2	Revoke result delivery immediately	Complete
+7.8.5.3	Support cancellation before backend execution	Complete
+7.8.5.4	Support cancellation during backend execution	Complete
+7.8.5.5	Handle late completion safely	Complete
+7.8.5.6	Integrate logical closure and physical release	Complete
+7.8.5.7	Handle task and isolate termination	Complete
+7.8.5.8	Implement coordinated backend shutdown	Complete
+7.8.5.9	Report outstanding and unresponsive operations	Complete
+7.8.5.10	Verify exactly-once release across all supported exits	Complete
+
+7.8.6 — Buffer and resource lifetime safety
+Step	Task	Status
+7.8.6.1	Centralize outgoing data snapshots	Complete
+7.8.6.2	Centralize incoming native storage	Complete
+7.8.6.3	Validate buffer bounds and capacity	Complete
+7.8.6.4	Revalidate destination identity after suspension	Complete
+7.8.6.5	Handle resized, replaced and expired destinations	Complete
+7.8.6.6	Prevent asynchronous managed pointer retention	Complete
+7.8.6.7	Prevent resource transfer during outstanding operations	Complete
+7.8.6.8	Guarantee safe partial-result handling	Complete
+7.8.6.9	Verify interrupted copies and cleanup	Complete
+
+7.8.7 — Operation limits and failure semantics
+Step	Task	Status
+7.8.7.1	Define configurable pending-operation limits	Complete
+7.8.7.2	Define configurable native buffer limits	Complete
+7.8.7.3	Define backend concurrency limits	Complete
+7.8.7.4	Centralize allocation accounting	Complete
+7.8.7.5	Implement overload and backpressure behavior	Complete
+7.8.7.6	Standardize asynchronous error categories	Complete
+7.8.7.7	Preserve native error information	Complete
+7.8.7.8	Preserve exception and cleanup failure priority	Complete
+7.8.7.9	Guarantee allocation-free mandatory cleanup	Complete
+7.8.7.10	Verify exhaustion, recovery and persistent allocation failure	Complete
+
+7.8.8 — Existing backend consolidation
+Step	Task	Status
+7.8.8.1	Migrate simulated asynchronous operations	Complete
+7.8.8.2	Migrate asynchronous filesystem operations	Complete
+7.8.8.3	Migrate TCP readiness operations	Complete
+7.8.8.4	Migrate retained callback waits	Complete
+7.8.8.5	Consolidate native resource operation tracking	Complete
+7.8.8.6	Remove duplicated cancellation and cleanup paths	Complete
+7.8.8.7	Remove remaining backend-specific fields from common operation state	Complete
+7.8.8.8	Verify existing public API compatibility	Complete
+7.8.8.9	Verify existing C interoperability	Complete
+
+7.8.9 — General Vo4 library interface
+Step	Task	Status
+7.8.9.1	Define the minimal library-facing asynchronous interface	Complete
+7.8.9.2	Support typed operation inputs and results	Complete
+7.8.9.3	Support resource-bound operations	Complete
+7.8.9.4	Support deadlines and cancellation	Complete
+7.8.9.5	Enforce ownership and non-escape restrictions	Complete
+7.8.9.6	Integrate compiler suspension analysis	Complete
+7.8.9.7	Enforce atomic and cleanup restrictions	Complete
+7.8.9.8	Support ordinary Vo4 package wrappers	Complete
+7.8.9.9	Implement an independent example asynchronous library	Complete
+7.8.9.10	Verify that a new backend requires no compiler changes	Complete
+
+7.8.10 — Final consolidation and verification
+Step	Task	Status
+7.8.10.0	Final consolidation audit	Complete
+7.8.10.1	Remove duplicated asynchronous runtime logic	Complete
+7.8.10.2	Verify the complete operation compatibility matrix	Complete
+7.8.10.3	Verify ownership and escape rejection diagnostics	Complete
+7.8.10.4	Stress concurrent operations and completion races	Complete
+7.8.10.5	Stress cancellation, timeout and shutdown races	Complete
+7.8.10.6	Run exhaustive allocation-failure injection	Complete
+7.8.10.7	Verify native handle and operation accounting	Complete
+7.8.10.8	Verify C interoperability and backward compatibility	Complete
+7.8.10.9	Run sanitizers and leak detection on macOS and Linux WSL	Complete
+7.8.10.10	Complete specification and documentation review	Complete
+
+Phase 7.9 — Core language specification review
+Follow docs/design/v1-specification.md and docs/roadmap.md.
+7.9.1 through 7.9.9.6 are complete. Next is 7.9.10.1, auditing compiler consolidation.
+Preserve permanent managed ownership, scope cleanup and the C ABI.
+Keep extraction in Phase 8. Verify implementation changes on Linux WSL and macOS.
+
+7.9.1 — Specification consolidation
+Step	Task	Status
+7.9.1.1	Inventory specification documents	Complete
+7.9.1.2	Establish authority and precedence	Complete
+7.9.1.3	Identify conflicting and superseded rules	Complete
+7.9.1.4	Separate implemented, proposed and deferred behavior	Complete
+7.9.1.5	Reconcile historical syntax with implemented syntax	Complete
+7.9.1.6	Establish the V1 feature compliance matrix	Complete
+7.9.1.7	Map rules to compiler, runtime and test evidence	Complete
+
+7.9.2 — Ownership and memory-safety compliance
+Step	Task	Status
+7.9.2.1	Verify single-owner invariants	Complete
+7.9.2.2	Verify strong local and static root restrictions	Complete
+7.9.2.3	Verify embedded ownership trees	Complete
+7.9.2.4	Verify weak expiration and revalidation	Complete
+7.9.2.5	Verify closure and callable ownership	Complete
+7.9.2.6	Verify collection and generic ownership	Complete
+7.9.2.7	Verify native resource ownership exceptions	Complete
+7.9.2.8	Verify asynchronous lifetime and non-escape	Complete
+7.9.2.9	Verify destruction across all supported exits	Complete
+7.9.2.10	Correct confirmed ownership violations and add regressions	Complete
+
+7.9.3 — Type-system consistency
+Step	Task	Status
+7.9.3.1	Reconcile types with the capability tables	Complete
+7.9.3.2	Verify assignment, conversion and equality	Complete
+7.9.3.3	Verify nullable and weak reference semantics	Complete
+7.9.3.4	Verify generic specialization and constraints	Complete
+7.9.3.5	Verify callable and interface compatibility	Complete
+7.9.3.6	Identify duplicate and inconsistent type classifications	Complete
+7.9.3.7	Verify consistent diagnostics	Complete
+
+7.9.4 — Syntax and expression consistency
+Step	Task	Status
+7.9.4.1	Verify identifier prefixes and visibility	Complete
+7.9.4.2	Verify operator precedence and associativity	Complete
+7.9.4.3	Verify evaluation order and single evaluation	Complete
+7.9.4.4	Verify assignment and initialization	Complete
+7.9.4.5	Verify nullable access, assertions and smart casts	Complete
+7.9.4.5.1	Implement null-coalescing throw expressions (?? throw)	Complete
+7.9.4.6	Verify function and method invocation	Complete
+7.9.4.6.1	Use = for named arguments and remove colon-based labels	Complete
+7.9.4.7	Verify indexing, iteration and switch expressions	Complete
+7.9.4.8	Verify rejection of unsupported syntax	Complete
+
+7.9.5 — Classes, functions and module semantics
+Step	Task	Status
+7.9.5.1	Verify construction and partial construction	Complete
+7.9.5.2	Verify inheritance and interface contracts	Complete
+7.9.5.3	Verify private, protected and public access	Complete
+7.9.5.4	Verify static initialization and destruction	Complete
+7.9.5.5	Verify closures and callable references	Complete
+7.9.5.6	Verify module visibility and imports	Complete
+7.9.5.7	Verify package identity and dependency restrictions	Complete
+
+7.9.6 — Control flow, exceptions and cleanup
+Step	Task	Status
+7.9.6.1	Verify branches, loops and nested switches	Complete
+7.9.6.2	Verify return, break and continue	Complete
+7.9.6.3	Verify exception propagation and rethrow	Complete
+7.9.6.4	Verify finally execution guarantees	Complete
+7.9.6.5	Verify failure priority	Complete
+7.9.6.6	Verify emergency exception storage	Complete
+7.9.6.7	Verify cancellation and fatal unwinding	Complete
+7.9.6.8	Verify allocation-free mandatory cleanup	Complete
+
+7.9.7 — Concurrency and suspension semantics
+Step	Task	Status
+7.9.7.1	Verify suspension analysis	Complete
+7.9.7.2	Verify atomic execution	Complete
+7.9.7.3	Verify task ownership and cancellation	Complete
+7.9.7.4	Verify isolate independence	Complete
+7.9.7.5	Verify channel and message compatibility	Complete
+7.9.7.6	Verify deadlines and timeouts	Complete
+7.9.7.7	Verify asynchronous operation lifetime	Complete
+7.9.7.8	Verify scheduler shutdown guarantees	Complete
+7.9.7.9	Document native blocking limitations	Complete
+
+7.9.8 — Unsafe operations and C interoperability
+Step	Task	Status
+7.9.8.1	Define unsafe responsibilities	Complete
+7.9.8.2	Verify native pointer and resource restrictions	Complete
+7.9.8.3	Verify callback lifetime	Complete
+7.9.8.4	Verify imported and exported signatures	Complete
+7.9.8.5	Verify ownership contracts across C boundaries	Complete
+7.9.8.6	Verify native failure and cleanup	Complete
+7.9.8.7	Establish the existing C ABI compatibility baseline	Complete
+
+7.9.9 — Core language and standard library boundary
+Step	Task	Status
+7.9.9.1	Identify permanent language semantics	Complete
+7.9.9.2	Identify required runtime primitives	Complete
+7.9.9.3	Classify console, process, filesystem, TCP and text APIs	Complete
+7.9.9.4	Evaluate strings, collections, channels and runtime-backed types individually	Complete
+7.9.9.5	Map compiler dependencies and preserve source and ABI compatibility	Complete
+7.9.9.6	Record Phase 8 extraction boundaries and unresolved decisions	Complete
+
+7.9.10 — Final core verification
+Step	Task	Status
+7.9.10.1	Audit compiler consolidation	Open
+7.9.10.2	Verify the complete language compliance matrix	Open
+7.9.10.3	Verify cross-feature interactions	Open
+7.9.10.4	Verify ownership and escape diagnostics	Open
+7.9.10.5	Run allocation-failure injection	Open
+7.9.10.6	Stress destruction, cancellation and shutdown	Open
+7.9.10.7	Verify native handle accounting	Open
+7.9.10.8	Verify C interoperability and backward compatibility	Open
+7.9.10.9	Run sanitizers and leak detection on Linux WSL and macOS	Open
+7.9.10.10	Finalize the V1 core specification	Open

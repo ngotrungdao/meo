@@ -95,9 +95,23 @@ FlowPath flow_switch(FlowAnalysis *a, FlowPath entry, Expression *subject,
     return forward(a, out, &paths);
 }
 
+static void iteration_error(FlowAnalysis *a, FlowPath entry, FlowExits *out, IterationEffect effect) {
+    if (!entry || (effect != ITER_COPY && effect != ITER_CALL)) return;
+    FlowPath *errors = &out->path[FLOW_THROW];
+    if (a->iteration_failure) a->iteration_failure(a, entry, errors, effect);
+    else flow_join(a, errors, entry);
+}
+
 FlowPath flow_loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *out) {
-    if (stmt->kind == FOR_IN)
-        head = a->expression(a, head, stmt->value, &out->path[FLOW_THROW]);
+    IterationEffect effect = ITER_ENUM;
+    if (stmt->kind == FOR_IN) {
+        effect = iteration_effect(stmt);
+        if (effect != ITER_ENUM) {
+            head = a->expression(a, head, stmt->value, &out->path[FLOW_THROW]);
+            /* Observe the original object before entering the fixed point. */
+            iteration_error(a, head, out, ITER_COPY);
+        }
+    }
     if (!head) return NULL;
     FlowScratch *parent = a->scratch;
     FlowScratch root = {0};
@@ -115,6 +129,9 @@ FlowPath flow_loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *o
         FlowTest t = stmt->kind == WHILE ?
             a->condition(a, flow_copy(a, head), stmt->value, &body.path[FLOW_THROW]) :
             (FlowTest){flow_copy(a, head), head};
+        /* Exhaustion skips item staging. Fallthrough and continue both
+           revisit this failure edge with the merged header facts. */
+        iteration_error(a, t.yes, &body, effect);
         scoped_block(a, t.yes, stmt->body, &body,
                      (FlowScope){.iteration = stmt->kind == FOR_IN ? stmt : NULL});
         a->scratch = parent;

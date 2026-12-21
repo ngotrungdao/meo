@@ -23,6 +23,9 @@ void main() {
             return readTextAsync("async-input.txt", 8);
         };
         yield();
+        // A fault during queue admission leaves a free slot. Avoid
+        // waiting for that slot's worker while this task holds its gate.
+        unsafe { vo_probe_file_started(); }
         expectBusy("async-input.txt");
     }
     yield();

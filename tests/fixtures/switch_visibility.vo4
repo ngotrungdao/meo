@@ -1,0 +1,22 @@
+struct Record {
+    int64 _v_hidden;
+    int64 v_visible;
+    constructor(int64 v_initial) {
+        this._v_hidden = v_initial;
+        this.v_visible = v_initial + 1;
+    }
+    int64 read(Record v_other) {
+        return switch (v_other) {
+            case Record(v_hidden, _) => v_hidden,
+            default => 0
+        };
+    }
+}
+void main() {
+    Record v_record = Record(41);
+    print(v_record.read(v_record));
+    switch (v_record) {
+        case Record(_, v_visible): print(v_visible);
+    }
+}
+

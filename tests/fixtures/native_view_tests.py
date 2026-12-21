@@ -242,6 +242,10 @@ movedThrow();
             status, text = run_command([probe, mode], root)
             if not status or "VO4 runtime invariant failed: object has multiple strong owners" not in text:
                 raise RuntimeError(f"Duplicate owner mode {mode}: {status}\n{text}")
+        for mode in (11, 12):
+            status, text = run_command([probe, mode], root)
+            if not status or "VO4 runtime invariant failed: object unreachable from ownership roots" not in text:
+                raise RuntimeError(f"Ownership tree mode {mode}: {status}\n{text}")
         # Actual standalone library entry points: fatal poisoning is context-local,
         # outputs remain untouched, and destroy is safe after the fatal unwind.
         package = root / "views"

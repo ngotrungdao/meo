@@ -1,0 +1,4 @@
+class Base { static int64 v_id; }
+class Middle extends Base {}
+class Child extends Middle { int64 v_id; }
+void main() {}

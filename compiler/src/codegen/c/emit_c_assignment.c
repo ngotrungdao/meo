@@ -72,6 +72,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         require_reassignable(binding);
         if (binding->native_resource_contract.text) {
             slot = NULL; /* Resource moves stage their own receiver below. */
+        } else if (binding->static_member) {
+            slot = emit_c_static_place(ctx, destination, binding);
         } else if (!binding->declaring_class) {
             StructType *structure = struct_for_type(hint(destination->left));
             if (structure && structure->exception_type)
@@ -87,7 +89,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             target = emit_c_format("vo_target_%d", ++ctx->temporary_id);
             slot = emit_c_lowering_field_code(destination, target);
         } else {
-            const char *receiver = emit_c_name("vo_v_", destination->left->token.text);
+            const char *receiver = emit_c_lowering_strong_field_receiver(ctx, destination->left);
             strong_receiver = emit_c_format("(VoObject *)%s", receiver);
             slot = emit_c_lowering_field_code(destination, receiver);
         }
@@ -114,11 +116,11 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     emit_c_require_transferable_field(field);
                     if (field->native_resource_release != release)
                         fail("NativeResource release contracts do not match");
-                    fprintf(ctx->output, "    vo_native_resource_field_to_local((VoObject *)%s, &%s, &%s);\n",
+                    fprintf(ctx->output, "    vo_native_resource_take_field((VoObject *)%s, &%s, &%s);\n",
                             parent, field_slot, dst);
                 } else {
                     const char *result = stage_resource_result(ctx, input, release);
-                    fprintf(ctx->output, "    vo_native_resource_replace_local(&%s, &%s);\n", result, dst);
+                    fprintf(ctx->output, "    vo_native_resource_move_local(&%s, &%s);\n", result, dst);
                 }
                 fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n",
                         emit_c_name("vo_v_", binding->name), dst);
@@ -136,7 +138,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 fail("NativeResource release contracts do not match");
             emit_c_note_native(ctx, binding->native_resource_release);
             const char *src = emit_c_name("vo_owner_", from->name);
-            fprintf(ctx->output, "    vo_native_resource_replace_local(&%s, &%s);\n"
+            fprintf(ctx->output, "    vo_native_resource_move_local(&%s, &%s);\n"
                     "    %s = (VoNativeResource *)%s.object;\n"
                     "    %s = (VoNativeResource *)%s.object;\n",
                     src, dst, emit_c_name("vo_v_", from->name), src,
@@ -215,6 +217,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 fail("embedded tasks require a class owner");
             if (held)
                 fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
+            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, 1);\n", held ? target : strong_receiver);
             const char *child = emit_c_format("vo_task_child_%d", ++ctx->temporary_id);
             const char *entry = emit_c_launch_task(ctx, source, class_type, child);
             fprintf(ctx->output, "    vo_disarm_owner(&%s);\n"
@@ -238,6 +241,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
             fprintf(ctx->output, "    if (%s) {\n", target);
         }
+        if (binding->declaring_class)
+            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, 1);\n", held ? target : strong_receiver);
         if (emit_c_is_null(source)) {
             fprintf(ctx->output, "    vo_embedded_clear(&%s);\n", slot);
         } else if (!binding->declaring_class) {
@@ -246,17 +251,22 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             fprintf(ctx->output, "    vo_embedded_clear(&%s);\n"
                                  "    %s = %s.object;\n    vo_disarm_owner(&%s);\n",
                     slot, slot, owner, owner);
-        } else if (!binding->list_type && class_type->constructor) {
+        } else if (!binding->list_type) {
+            /* Even implicit construction must initialize inherited value fields. */
             const char *entry, *object = emit_c_lowering_stage_object(ctx, class_type, &entry);
-            emit_c_lowering_call_constructor(ctx, class_type, object, arguments);
-            if (held) {
+            if (class_type->constructor)
+                emit_c_lowering_call_constructor(ctx, class_type, object, arguments);
+            if (held && class_type->constructor) {
                 fprintf(ctx->output, "    %s = vo_weak_target(%s);\n", target, held);
                 fprintf(ctx->output, "    if (%s) {\n", target);
             }
+            /* Construction can suspend before the staged owner is committed. */
+            if (class_type->constructor)
+                fprintf(ctx->output, "    vo_check_source_write(%s, NULL, 1);\n", held ? target : strong_receiver);
             fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", entry);
             fprintf(ctx->output, "    vo_commit_child(%s, &%s, (VoObject *)%s);\n",
                     held ? target : strong_receiver, slot, object);
-            if (held)
+            if (held && class_type->constructor)
                 fputs("    } else vo_release_owner();\n", ctx->output);
         } else if (binding->list_type < 0) {
             fprintf(ctx->output, "    vo_map_require(vo_map_create_field(%s, &%s, &vo_map_type_%d));\n",
@@ -265,9 +275,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             fprintf(ctx->output, "    vo_require_list(vo_list_create_stored(%s, &%s, %s));\n",
                     held ? target : strong_receiver, slot, emit_c_lowering_list_storage_arguments(binding->list_type));
         } else {
-            fprintf(ctx->output, "    %s(%s(%s, &%s, &%s_type));\n",
-                    binding->list_type ? "vo_require_list" : "vo_require_embedded",
-                    binding->list_type ? "vo_list_create_field" : "vo_embedded_create",
+            fprintf(ctx->output, "    vo_require_list(vo_list_create_field(%s, &%s, &%s_type));\n",
                     held ? target : strong_receiver, slot,
                     emit_c_child_symbol(binding->class_type, binding->list_type));
         }
@@ -300,6 +308,9 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     if (held || absent)
         fprintf(ctx->output, "    if (%s%s%s) {\n", held ? target : "",
                 held && absent ? " && " : "", absent ? absent : "");
+    if (held || strong_receiver)
+        fprintf(ctx->output, "    vo_check_source_write(%s, %s, 0);\n",
+                held ? target : strong_receiver, binding->type == WEAK ? value.code : "NULL");
     if (binding->type == WEAK)
         fprintf(ctx->output, "    vo_weak_replace(&%s, %s);\n", slot, value.code);
     else if (base_value_type(binding->type) == TEXT) {

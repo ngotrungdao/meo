@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
         VoWeakControl *moved = vo_weak_from_owner((VoObject *)r);
         VoWeakControl *retired = vo_weak_from_owner((VoObject *)old);
         uint64_t epoch = r->view_epoch, previous = old->view_epoch;
-        vo_native_resource_replace_local(&src, &dst);
+        vo_native_resource_move_local(&src, &dst);
         assert(vo_resource_target(moved, epoch) == (VoNativeResource *)dst.object);
         assert(!vo_resource_target(retired, previous));
         uint64_t closed_epoch = old->view_epoch;
@@ -65,6 +65,18 @@ int main(int argc, char **argv) {
     assert(vo_native_view_get(v, 0) == 17);
     fail_calloc = 0;
     VoNativeView *other = vo_native_view_new(&other_owner, (VoObject *)b, 0, 0, 0, 1);
+    if (mode == 11 || mode == 12) {
+        /* Locally consistent links need not form a rooted tree. */
+        static const VoTypeInfo kind = {sizeof(VoObject)};
+        VoObject *a = vo_allocate_object(&kind);
+        VoObject *child = vo_allocate_object(&kind);
+        assert(a && child);
+        vo_link_child(a, child);
+        if (mode == 11) vo_link_child(child, a);
+        else vo_allocation(a)->links.first_child = NULL;
+        vo_validate_runtime(1);
+        abort();
+    }
     if (mode >= 8 && mode <= 10) {
         /* Duplicate registrations must be diagnosed before either can free it. */
         VoOwner first, second;

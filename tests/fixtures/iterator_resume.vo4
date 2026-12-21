@@ -1,0 +1,31 @@
+class Container { Source e_source; }
+class Source iterates Cursor { int64 v_mode; }
+class Cursor {
+    int64 v_mode;
+    constructor(Source w_source) {
+        this.v_mode = w_source?.v_mode ?? 0;
+        if (this.v_mode == 1) { yield(); }
+    }
+    bool moveNext() {
+        if (this?.v_mode == 2) { yield(); }
+        return true;
+    }
+    string current() {
+        if (this?.v_mode == 3) { yield(); }
+        return "staged" + "!";
+    }
+}
+void main() {
+    Container s_box = new Container();
+    Container w_box = s_box;
+    int64 v_mode = 1;
+    while (v_mode <= 3) {
+        s_box.e_source = new Source();
+        s_box.e_source?.v_mode = v_mode;
+        Task<void> s_replace = async { w_box?.e_source = new Source(); };
+        for (string v_item in s_box.e_source) { print("unexpected"); break; }
+        await s_replace;
+        print(s_box.e_source?.v_mode ?? -1);
+        v_mode = v_mode + 1;
+    }
+}

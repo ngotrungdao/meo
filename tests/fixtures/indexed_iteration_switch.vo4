@@ -1,0 +1,31 @@
+class Table iterates Cursor indexed {
+    int64 get(int64 v_key) {
+        print(v_key);
+        return -v_key;
+    }
+}
+class Cursor {
+    Table w_table;
+    int64 v_index;
+    constructor(Table w_table) { this.w_table = w_table; }
+    bool moveNext() {
+        this?.v_index = this?.v_index + 1;
+        return this?.v_index <= 3;
+    }
+    int64 current() { return this?.w_table?.[this?.v_index] ?? 0; }
+}
+weak Table source(Table w_table) { print("source"); return w_table; }
+string label(int64 v_key) { return `item ${v_key}`; }
+void main() {
+    Table s_table = new Table();
+    for (int64 v_item in source(s_table)) {
+        string v_text = switch (v_item) {
+            case -1 => label(1),
+            case -2 => label(2),
+            default => label(3)
+        };
+        print(v_text);
+    }
+    int64? v_key;
+    print(switch (v_key) { case 0 => "zero", case null => "absent", default => "other" });
+}

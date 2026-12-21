@@ -1,0 +1,4 @@
+interface Left { T read<T : integer>(T v_id); }
+interface Right { bool read<T : integer>(T v_id); }
+abstract class Both implements Left, Right {}
+void main() {}

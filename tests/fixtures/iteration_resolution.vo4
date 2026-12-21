@@ -1,0 +1,41 @@
+class Item { string v_name; }
+T copy<T : value>(T v_input) { return v_input; }
+void values<T : value>(List<T> w_list) {
+    for (T v_item in w_list) { print(copy(v_item)); }
+}
+void pairs<K : hashable, V : value>(Map<K, V> w_map) {
+    for (K v_key, V v_value in w_map) {
+        print(copy(v_key));
+        print(copy(v_value));
+    }
+}
+void objects<T : object>(List<weak T> w_items) {
+    for (T w_item in w_items) { print(w_item != null); }
+}
+void entries<K : hashable, T : object>(Map<K, embed T> w_map) {
+    for (K v_key, T w_item in w_map) {
+        print(copy(v_key));
+        print(w_item != null);
+    }
+}
+void main() {
+    List<string> s_words = new List<string>();
+    s_words.add("word");
+    values(s_words);
+    values<string>(s_words);
+    List<int64> s_numbers = new List<int64>();
+    s_numbers.add(42);
+    values(s_numbers);
+    Map<string, int64> s_counts = new Map<string, int64>();
+    s_counts.insert("count", 3);
+    pairs(s_counts);
+    pairs<string, int64>(s_counts);
+    Item s_item = new Item();
+    List<weak Item> s_items = new List<weak Item>();
+    s_items.add(s_item);
+    objects(s_items);
+    Map<string, embed Item> s_entries = new Map<string, embed Item>();
+    s_entries.insert("entry", new Item());
+    entries(s_entries);
+    entries<string, Item>(s_entries);
+}

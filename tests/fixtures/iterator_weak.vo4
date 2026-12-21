@@ -1,0 +1,27 @@
+class Item { int64 v_id; }
+class Items iterates ItemCursor { Item e_item; }
+class Host { Items e_items; }
+class ItemCursor {
+    Items w_source;
+    bool v_done;
+    constructor(Items w_source) { this.w_source = w_source; }
+    bool moveNext() {
+        if (this?.v_done) { return false; }
+        this?.v_done = true;
+        return true;
+    }
+    weak Item current() { return this?.w_source?.e_item; }
+}
+void main() {
+    Host s_host = new Host();
+    s_host.e_items = new Items();
+    s_host.e_items?.e_item = new Item();
+    Item w_saved;
+    for (Item w_item in s_host.e_items) {
+        print(w_item != null);
+        w_saved = w_item;
+        s_host.e_items = null;
+        print(w_item == null);
+    }
+    print(w_saved == null);
+}

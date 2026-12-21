@@ -195,7 +195,7 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
         fail("callable argument count does not match '%s'", callable->name.text);
 
     Type result_type = callable->callable_result;
-    int may_skip = !binding || !binding->closure_owner || e->weak_access;
+    int may_skip = callable_may_skip(e, binding);
     int nullable_result = result_type != VOID && result_type != WEAK && may_skip;
     if (nullable_result && !nullable_type(base_value_type(result_type)))
         fail("weak callable result type '%s' cannot be represented as nullable",

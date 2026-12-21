@@ -10,8 +10,8 @@ T choose<T : value>(T v_x, {T v_y}) { return v_y; }
 weak T view<T : object>(T w_x) { return w_x; }
 void main() {
     int8 v_n = 7;
-    int8 v_a = choose(keep(1), v_y: v_n);
-    int8 v_b = choose<int8>(keep<int8>(1), v_y: v_n);
+    int8 v_a = choose(keep(1), v_y = v_n);
+    int8 v_b = choose<int8>(keep<int8>(1), v_y = v_n);
     print(v_a == v_b && v_a == 7);
     string? v_null = keep(null);
     print(v_null == keep<string?>(null));

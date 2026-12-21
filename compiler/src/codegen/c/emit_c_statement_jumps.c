@@ -40,16 +40,16 @@ void emit_c_statement_loop_jump(EmitCContext *ctx, Statement *s, LoopBoundary *l
     fprintf(ctx->output, "    %s;\n", name);
 }
 
-void emit_c_statement_throw(EmitCContext *ctx, Statement *s) {
+void emit_c_throw(EmitCContext *ctx, Expression *payload, const char *path, int line) {
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    Value value = emit_c_lowering_lower(ctx, s->value, INVALID);
+    Value value = emit_c_lowering_lower(ctx, payload, INVALID);
     StructType *exception = struct_for_type(value.type);
     if (!exception || !exception->exception_type)
         fail("throw requires an exception value");
     fprintf(ctx->output, "    %s(%s, %s, %d);\n",
             emit_c_symbol("vo_throw_", exception->name),
             emit_c_lowering_storage_code(value, exception->type, 1),
-            emit_c_quoted_source_path(s->token.path), s->token.line);
+            emit_c_quoted_source_path(path), line);
     emit_c_lowering_cleanup_to(ctx, boundary);
     current_this_live = 0;
 }

@@ -45,6 +45,7 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         binding->type = embedded ? EMBEDDED : WEAK;
         binding->name = name.text;
         binding->class_type = argument->class_type;
+        binding->list_type = argument->list_type;
     } else if (parser_current_type(p)) {
         binding->type = parser_type(p);
         StructType *structure = struct_for_type(binding->type);
@@ -230,16 +231,17 @@ static void parse_iteration_binding(Parser *p, Token *name, Type *type, Token *c
             fail("collection iteration requires a w_ binding");
         return;
     }
+    TypeArgument *argument = parser_current_type_argument(p);
     Type item_type = parser_current_type(p);
     Token type_name = p->token;
     if (item_type)
         advance(p);
-    else {
-        Token named = parser_named_type(p);
-        type_name = parser_generic_suffix(p, named);
-    }
+    else
+        type_name = parser_collection_referent(p);
     int optional = take(p, "?");
     *name = parser_name(p, 0);
+    if (argument && argument->type == OBJECT && !parser_has_prefix(name->text, 'w'))
+        fail("object iteration requires a w_ binding");
     if (parser_has_prefix(name->text, 'v')) {
         *type = item_type ? item_type : intern_struct(type_name)->type;
         if (optional && !(*type = nullable_type(*type)))

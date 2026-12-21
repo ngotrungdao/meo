@@ -126,6 +126,15 @@ void emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *he
     }
     if (statement)
         fail("unexpected extra expression");
+    /* This body has no generic operations. Resolution must still precede C emission. */
+    Function *iterate = functions;
+    while (iterate && !equal(iterate->name.text, "iterate"))
+        iterate = iterate->next;
+    const Iteration *plan = iterate && iterate->body ? iterate->body->iteration : NULL;
+    if (!plan || !plan->map || plan->count != 2 || plan->items[0].type != TEXT ||
+        plan->items[1].type != EMBEDDED || !plan->items[1].referent ||
+        !equal(plan->items[1].referent->name.text, "Worker"))
+        fail("missing or incorrect semantic iteration descriptor");
     Function *nested = functions;
     while (nested && !equal(nested->name.text, "nested"))
         nested = nested->next;
@@ -186,6 +195,7 @@ int main(void) {
         "alias Unary<T : value> = T Function(T);\n"
         "void refs(int8 v_n) { Unary<int8> v_f = keep; Unary<int8> s_g = (int8 v_x) { return v_n; }; }\n"
         "void taskCapture(int64 v_input) { Task<void> s_job = async { keep(v_input); }; }\n"
+        "void iterate(Map<string, embed Worker> w_map) { for (string v_key, Worker w_item in w_map) {} }\n"
         "int64? absent() { return null; }\n"
         "void main() {\n"
         "    keep(absent());\n"

@@ -94,7 +94,7 @@ static Type native_struct_integer_alias(Parser *p) {
 void parser_native_struct(Parser *p) {
     require(p, "\"C\"");
     require(p, "struct");
-    Token name = parser_name(p, 0);
+    Token name = parser_symbol(p);
     if (!parser_portable_c_name(name.text))
         fail("C struct tag must be a portable C identifier");
     StructType *structure = intern_struct(name);
@@ -298,7 +298,7 @@ Function *parser_external(Parser *p) {
         function->type = function->external_owned_result == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
     if (function->external_erased_result)
         function->type = function->external_erased_result == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
-    function->name = parser_name(p, 0);
+    function->name = parser_symbol(p);
     if (!parser_portable_c_name(function->name.text)) {
         locate(function->name);
         fail("external function name '%s' must be a portable C identifier", function->name.text);

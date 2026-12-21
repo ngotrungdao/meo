@@ -1,0 +1,3 @@
+void main() {
+    for (int64 v_i = 0; v_i < 3; v_i = v_i + 1) {}
+}

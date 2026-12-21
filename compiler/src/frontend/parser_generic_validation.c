@@ -6,6 +6,13 @@ typedef struct PendingConstraint {
     struct PendingConstraint *next;
 } PendingConstraint;
 
+typedef struct PendingIteration {
+    Token use;
+    TypeArgument *source, *item;
+    struct PendingIteration *next;
+} PendingIteration;
+
+static PendingIteration *pending_iterations;
 static PendingConstraint *pending_constraints;
 typedef struct BoundDeclaration {
     TypeParameter *parameters, *outer;
@@ -14,6 +21,7 @@ typedef struct BoundDeclaration {
 static BoundDeclaration *bound_declarations;
 
 void parser_reset_generic_constraints(void) {
+    pending_iterations = NULL;
     pending_constraints = NULL;
     bound_declarations = NULL;
 }
@@ -63,12 +71,21 @@ void validate_generic_layout(StructType *structure) {
    Named subtype relationships are checked after the complete tuple exists. */
 static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgument *argument) {
     Token name = argument->unresolved_name;
+    if (argument->list_type) {
+        if (!parameter->iterable_item)
+            fail("owner type '%s' cannot be used as a generic type argument",
+                 argument->collection_name ? argument->collection_name : "collection");
+        if (name.text)
+            argument->class_type = reference_class(name, argument->list_type);
+        return;
+    }
     if (parameter->capabilities & OBJECT_CONSTRAINT) {
         if (name.text) {
             argument->class_type = require_class(name);
             argument->type = OBJECT;
         }
-        if (argument->type != OBJECT || !argument->class_type || argument->class_type->interface_type)
+        if (argument->type != OBJECT || !argument->class_type ||
+            (argument->class_type->interface_type && !parameter->iterable_item))
             reject_argument(use, parameter, OBJECT_CONSTRAINT);
         return;
     }
@@ -101,7 +118,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
     /* Layout-dependent facts are deferred for forward declarations. A
        numeric argument already proves its implied storage and message rules. */
     unsigned facts = is_integer_type(type) ? INTEGER_CONSTRAINT :
-                     type == FLOAT || type == FLOAT32 ? NUMERIC_CONSTRAINT : 0;
+                     is_float_type(type) ? NUMERIC_CONSTRAINT : 0;
     facts = implied_constraints(facts);
     for (TypeConstraint *entry = parameter->constraints; entry; entry = entry->next) {
         Constraint kind = entry->constraint;
@@ -147,6 +164,13 @@ void parser_check_named_bounds(Token use, TypeParameter *parameters, TypeArgumen
     }
     TypeArgument *argument = arguments;
     for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next, argument = argument->next) {
+        if (parameter->iterable_item) {
+            TypeArgument *item = arguments;
+            for (unsigned i = 1; i < parameter->iterable_item; ++i) item = item->next;
+            PendingIteration *pending = allocate(sizeof(*pending));
+            *pending = (PendingIteration){use, argument, item, pending_iterations};
+            pending_iterations = pending;
+        }
         for (TypeConstraint *entry = parameter->constraints; entry; entry = entry->next) {
             if (!entry->named_bound)
                 continue;
@@ -182,6 +206,16 @@ void validate_generic_constraints(void) {
         BoundDeclaration *group = bound_declarations;
         bound_declarations = group->next;
         validate_bound_patterns(group->parameters, group->outer);
+    }
+    while (pending_iterations) {
+        PendingIteration *pending = pending_iterations;
+        pending_iterations = pending->next;
+        locate(pending->use);
+        TypeArgument *source = pending->source, *item = pending->item;
+        CollectionMember actual = iterable_item(source->list_type, source->class_type);
+        if ((actual.type == WEAK ? OBJECT : actual.type) != item->type ||
+            actual.referent != item->class_type)
+            fail("iterable element type does not match source");
     }
     while (pending_constraints) {
         PendingConstraint *pending = pending_constraints;

@@ -435,6 +435,19 @@ def main():
             if status != 1 or "VO4 object allocation" not in text or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free", text):
                 raise RuntimeError(f"local owner acquisition failure {attempt}: {status}\n{text}")
+        # Observe releases before the next scope exits. The provider also
+        # rejects duplicate or missing releases on every failed allocation.
+        build_probe(DECL + (HERE / "native_iterator_lifetime.vo4").read_text())
+        if checked([probe]) != "7\n7\n7\n7":
+            raise RuntimeError("incorrect iterator release timing")
+        for attempt in allocation_sites(probe, root):
+            status, text = run_command([probe, attempt], root)
+            # A null result from numbered() creates a closed local. Its
+            # attempted transfer must fail before the cursor can use it.
+            if status != 1 or not re.search(r"failed|VO4 native resource is closed", text) or re.search(
+                    r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
+                raise RuntimeError(f"iterator allocation failure {attempt}: {status}\n{text}")
+        print(f"Iterator release checks passed through {attempt} allocation failures")
         composition = DECL + (HERE / "native_composition.vo4").read_text()
         build_probe(composition)
         result = checked([probe])

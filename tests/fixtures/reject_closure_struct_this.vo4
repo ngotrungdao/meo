@@ -1,0 +1,9 @@
+alias Reader = int64 Function();
+struct Record {
+    int64 v_id;
+    int64 read() {
+        Reader s_read = () { return this.v_id; };
+        return s_read();
+    }
+}
+void main() {}

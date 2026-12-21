@@ -1,0 +1,4 @@
+void main() {
+    NativeBuffer s_bytes = new NativeBuffer(4);
+    for (int64 v_item in s_bytes) {}
+}

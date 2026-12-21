@@ -61,7 +61,7 @@ static int prepare_dispatches(void) {
     return added;
 }
 
-/* Inspect only bodies containing generic calls or method references. This
+/* Visit bodies containing generic operations, closures or iteration. This
    keeps unrelated native operations and ownership checks on their normal path. */
 static int needs_block(Statement *body);
 
@@ -69,7 +69,7 @@ static int scan_expression(Expression *e, int *live) {
     if (!e)
         return 0;
     if (live && flow_receiver_boundary(e)) *live = 0;
-    if ((e->kind == VARIABLE && (e->type_arguments || generic_signature(e->token))) ||
+    if (e->kind == INDEX || (e->kind == VARIABLE && (e->type_arguments || generic_signature(e->token))) ||
         (e->kind == LAMBDA && !e->lambda->task_body) ||
         (e->kind == CALL && (e->specialization || (e->left && e->left->specialization) ||
                              generic_signature(e->token) || generic_struct_export(e->token) >= 0)) ||
@@ -110,7 +110,6 @@ static Expression *probe_copy(Expression *e) {
     *copy = *e;
     copy->left = probe_copy(e->left);
     copy->right = probe_copy(e->right);
-    if (e->named_value) copy->named_value = named_argument_value(copy);
     Expression **tail = &copy->arguments;
     for (Expression *arg = e->arguments; arg; arg = arg->next) {
         *tail = probe_copy(arg);
@@ -141,7 +140,7 @@ Type flow_expression_type(Expression *subject) {
 
 static int needs_block(Statement *body) {
     for (Statement *s = body; s; s = s->next) {
-        if (needs_expression(s->value) || needs_expression(s->destination) ||
+        if (s->kind == FOR_IN || needs_expression(s->value) || needs_expression(s->destination) ||
             needs_block(s->body) || needs_block(s->alternative) || needs_block(s->finally_body))
             return 1;
         for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
@@ -184,6 +183,35 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
         if (parameter)
             parameter = parameter->next;
     }
+}
+
+/* Normalize custom access before sealing specializations. Use ordinary
+   method argument staging, weak dispatch, effects and result cleanup. */
+static void discover_index(Expression *e, Statement *assignment) {
+    discover(e->left, INVALID, NULL);
+    IndexAccess access = resolve_index(e, assignment != NULL);
+    Function *method = access.method;
+    if (!method) {
+        discover(e->right, access.key.type, access.key.referent);
+        if (assignment)
+            discover(assignment->value, access.item.type, access.item.referent);
+        return;
+    }
+    e->kind = METHOD;
+    e->token.text = method->name.text;
+    e->arguments = e->right;
+    e->right = NULL;
+    if (assignment) {
+        if (assignment->assign_if_absent)
+            fail("conditional assignment requires a nullable variable or field");
+        e->indexed_write = 1;
+        e->arguments->next = assignment->value;
+        assignment->kind = INVOKE;
+        assignment->destination = NULL;
+        assignment->value = e;
+    }
+    arguments(e->arguments, method, NULL);
+    current_this_live = 0;
 }
 
 static int builtin_arguments(Expression *e) {
@@ -281,13 +309,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
         target = local ? find_function_call(e) : resolve_call_target(e, NULL, expected, weak, 1);
         break;
     }
-    case INDEX: {
-        discover(e->left, INVALID, NULL);
-        int tag = resolve_list_receiver(e)->list_type;
-        MapType *map = tag < 0 ? map_type(tag) : NULL;
-        discover(e->right, map ? map->key : INTEGER, map ? map->key_referent : NULL);
+    case INDEX:
+        discover_index(e, NULL);
         return;
-    }
     case METHOD:
         discover(e->left, INVALID, NULL);
         if (equal(e->token.text, "create") && e->left->kind == FIELD) {
@@ -338,6 +362,13 @@ static void discover(Expression *e, Type expected, Class *weak) {
         discover(e->left, BOOL, NULL);
         return;
     case BINARY: {
+        if (e->coalesce_throw_line) {
+            discover(e->left, nullable_type(base_value_type(expected)), NULL);
+            int live = current_this_live;
+            discover(e->right, INVALID, NULL);
+            current_this_live = live;
+            return;
+        }
         if (short_circuit(e)) {
             discover(e->left, BOOL, NULL);
             FlowState saved = flow_begin_rhs(e);
@@ -368,6 +399,8 @@ static void discover(Expression *e, Type expected, Class *weak) {
     arguments(e->arguments, target, callable);
     if (flow_receiver_boundary(e)) current_this_live = 0;
 }
+
+static unsigned next_iteration_id;
 
 static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_class) {
     FlowRoutes routes = FLOW_NEXT;
@@ -412,19 +445,17 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         case ASSIGN: {
             Expression *dest = s->destination;
+            if (dest->kind == INDEX) {
+                discover_index(dest, s);
+                break;
+            }
             discover(dest, INVALID, NULL);
             Binding *binding = dest->kind == VARIABLE ? find_local(dest->token.text) : NULL;
             int visit = needs_visit(s->value);
             if (dest->kind == FIELD && (current_this_live || visit))
                 binding = resolve_field(dest);
-            if (visit) {
-                if (dest->kind == INDEX) {
-                    CollectionMember item = indexed_member(resolve_list_receiver(dest));
-                    discover(s->value, item.type, item.referent);
-                } else {
-                    discover(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
-                }
-            }
+            if (visit)
+                discover(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
             if (binding && binding->type == EMBEDDED)
                 current_this_live = 0;
             Type rhs = s->assign_if_absent && dest->kind == VARIABLE && binding &&
@@ -435,8 +466,16 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         }
         case WHILE: case FOR_IN: {
+            if (s->kind == FOR_IN) {
+                discover(s->value, INVALID, NULL);
+                resolve_iteration(s, &next_iteration_id);
+                if (s->kind == BLOCK) {
+                    nested = discover_sequence(s->body, result, result_class);
+                    break;
+                }
+            }
             FlowPlan plan = flow_plan_control(s);
-            discover(s->value, s->kind == WHILE ? BOOL : INVALID, NULL);
+            if (s->kind == WHILE) discover(s->value, BOOL, NULL);
             flow_enter_region(plan.body);
             Binding *before = locals;
             if (s->kind == FOR_IN) bind_iteration(s);
@@ -531,6 +570,7 @@ static void visit_function(Function *function) {
 }
 
 void discover_specializations(void) {
+    next_iteration_id = 0;
     StructType **structure = &struct_layouts;
     Class **owner = &classes;
     Function **function = &functions;

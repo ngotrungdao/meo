@@ -1,7 +1,7 @@
 #include "sema_internal.h"
 #include <string.h>
 
-Type integer_conversion_target(const char *name) {
+static Type integer_conversion_target(const char *name) {
     if (!strncmp(name, "tryTo", 5)) name += 5;
     else if (!strncmp(name, "to", 2)) name += 2;
     else return INVALID;
@@ -15,6 +15,34 @@ Type integer_conversion_target(const char *name) {
     if (equal(name, "UInt64")) return TYPE_UINT64;
     if (equal(name, "Char4")) return CHAR4;
     return INVALID;
+}
+
+/* Inference, catch analysis and lowering share the exact storage type.
+   INVALID leaves a contextual literal open until lowering. */
+Type primitive_method_result(Expression *call, Type source) {
+    if (source != INVALID && !is_primitive_scalar(source)) return INVALID;
+    const char *name = call->token.text;
+    if (equal(name, "toString")) return TEXT;
+    Type target = integer_conversion_target(name);
+    if (equal(name, "toFloat64")) target = FLOAT;
+    if (equal(name, "toFloat32") || equal(name, "tryToFloat32")) target = FLOAT32;
+    if (!target) return INVALID;
+    Expression *receiver = call->left;
+    if (source == BOOL || (receiver->kind == LITERAL && receiver->token.kind == NAME &&
+        (equal(receiver->token.text, "true") || equal(receiver->token.text, "false")))) {
+        locate(call->token);
+        fail("bool has no numeric conversions");
+    }
+    if (source == INVALID && has_fractional_literal(receiver)) source = FLOAT;
+    if (is_float_type(target) && target == source) {
+        locate(call->token);
+        fail("conversion '%s' is not defined for %s", name, type_name(source));
+    }
+    return !strncmp(name, "tryTo", 5) ? nullable_type(target) : target;
+}
+
+int callable_may_skip(Expression *call, Binding *binding) {
+    return !binding || !binding->closure_owner || call->weak_access;
 }
 
 const StringOperation *string_operation(Token method) {
@@ -130,9 +158,9 @@ static Type expression_type(Expression *e, int exact) {
     case TYPE_TEST:
         return BOOL;
     case INDEX: {
-        Binding *receiver = resolve_list_receiver(e);
-        Type value = indexed_member(receiver).type;
-        Type optional = exact && receiver->list_type < 0 ? nullable_type(value) : INVALID;
+        IndexAccess access = resolve_index(e, 0);
+        Type value = access.item.type;
+        Type optional = exact && access.map ? nullable_type(value) : INVALID;
         return optional ? optional : storage_type(value, exact);
     }
     case METHOD: {
@@ -181,18 +209,8 @@ static Type expression_type(Expression *e, int exact) {
             return VOID;
         if (receiver_type == TEXT)
             return storage_type(string_operation(e->token)->result, exact);
-        if (is_integer_type(receiver_type) || receiver_type == CHAR4 || receiver_type == FLOAT || receiver_type == FLOAT32 ||
-            receiver_type == BOOL || receiver_type == INVALID) {
-            if (equal(e->token.text, "toString"))
-                return TEXT;
-            if (equal(e->token.text, "toFloat64"))
-                return FLOAT;
-            if (equal(e->token.text, "toFloat32") || equal(e->token.text, "tryToFloat32"))
-                return exact && equal(e->token.text, "tryToFloat32") ? NULL_FLOAT32 : FLOAT32;
-            Type target = integer_conversion_target(e->token.text);
-            if (target)
-                return exact && !strncmp(e->token.text, "tryTo", 5) ? nullable_type(target) : target;
-        }
+        Type primitive = primitive_method_result(e, receiver_type);
+        if (primitive) return storage_type(primitive, exact);
         StructType *structure = struct_for_type(receiver_type);
         if (structure && structure->enum_type) {
             if (structure->flags_type && equal(e->token.text, "has"))
@@ -208,7 +226,7 @@ static Type expression_type(Expression *e, int exact) {
         if (receiver->list_type == LIST_NATIVE_BUFFER)
             return equal(e->token.text, "count") ? INTEGER :
                    equal(e->token.text, "resize") ? VOID :
-                   equal(e->token.text, "writeUtf8") ? INTEGER : INVALID;
+                   equal(e->token.text, "writeUtf8") || equal(e->token.text, "runAsync") ? INTEGER : INVALID;
         if (receiver->list_type == LIST_UTF8_DECODER)
             return equal(e->token.text, "decode") ? TEXT : VOID;
         if (receiver->list_type == LIST_NATIVE_RESOURCE) {
@@ -293,9 +311,9 @@ static Type expression_type(Expression *e, int exact) {
             Type result = callable->callable_result;
             if (result == WEAK)
                 return WEAK;
-            if (result != VOID && (!local || !local->closure_owner || e->weak_access)) {
-                Type optional = nullable_type(result);
-                return exact && !optional ? result : optional;
+            if (exact && result != VOID && callable_may_skip(e, local)) {
+                Type optional = nullable_type(base_value_type(result));
+                if (optional) return optional;
             }
             return storage_type(result, exact);
         }
@@ -317,6 +335,8 @@ static Type expression_type(Expression *e, int exact) {
     case NEGATE:
         return exact ? expression_value_type(e->left) : hint(e->left);
     case BINARY: {
+        if (e->coalesce_throw_line)
+            return base_value_type(expression_type(e->left, exact));
         if (exact && equal(e->token.text, "??")) {
             Type left = expression_value_type(e->left);
             Type right = expression_value_type(e->right);

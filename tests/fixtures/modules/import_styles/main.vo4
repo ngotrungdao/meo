@@ -8,7 +8,7 @@ void main() {
     print(geo.sum(v_point) + geo.sum(v_other));
     Counter s_counter = new Counter();
     print(s_counter.read());
-    print(rectangle(6, v_height: 7));
+    print(rectangle(6, v_height = 7));
     print(geo.scale(4));
     print(`value:${scale(5)}`);
     print(scale(5, 6));

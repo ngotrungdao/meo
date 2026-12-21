@@ -3,6 +3,8 @@
 
 #include "compiler_internal.h"
 
+enum { COALESCE_PRECEDENCE = 1, PREFIX_PRECEDENCE = 11 };
+
 static inline int take(Parser *p, const char *text) {
     if (!equal(p->token.text, text))
         return 0;
@@ -15,6 +17,7 @@ static inline void require(Parser *p, const char *text) {
         fail("expected '%s', got '%s'", text, p->token.text);
 }
 
+Token parser_symbol(Parser *p);
 Token parser_name(Parser *p, int primitive);
 Token parser_named_type(Parser *p);
 Type parser_type(Parser *p);
@@ -31,7 +34,7 @@ int parser_skip_type(Parser *p);
 int parser_skip_type_list(Parser *p);
 void parser_check_disabled_collection(Parser *p);
 int parser_starts_collection(Parser *p);
-TypeArgument *parser_type_list(Parser *p);
+TypeArgument *parser_type_list(Parser *p, int call);
 Token parser_generic_suffix(Parser *p, Token name);
 void parser_type_arguments(Parser *p, Expression *call);
 int parser_starts_type_arguments(Parser *p);

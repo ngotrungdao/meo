@@ -1,0 +1,5 @@
+interface Left { string read({int64 v_id}); }
+interface Right { string read({int64 v_key}); }
+abstract class Base implements Left {}
+abstract class Both extends Base implements Right {}
+void main() {}

@@ -1,0 +1,70 @@
+exception Stop {}
+struct Entry {
+    string v_text;
+    int64 v_count;
+}
+class Item {
+    string v_label;
+    Item w_peer;
+    Item e_child;
+}
+class State {
+    static int64 v_number = number(1);
+    static Entry v_entry = initial();
+    static string v_failed = fail();
+    static string? v_pending;
+    static Item w_watch;
+}
+int64 number(int64 v_digit) {
+    print(v_digit);
+    return v_digit;
+}
+Entry initial() {
+    Entry v_entry;
+    print(3);
+    return v_entry;
+}
+string fail() { throw Stop(); }
+string skipped() { print("unexpected"); return "unused"; }
+string populate() {
+    State.v_pending = "first" + " write";
+    return "discard" + " this";
+}
+void main() {
+    State.v_number = number(2);
+    State.v_entry.v_count = number(4);
+    print(State.v_number == 2 && State.v_entry.v_count == 4);
+    try { State.v_failed = skipped(); }
+    catch (Stop v_error) { print("caught"); }
+    State.v_pending ??= populate();
+    State.v_pending ??= skipped();
+    print(State.v_pending ?? "missing");
+    {
+        Item s_local = new Item();
+        State.w_watch ??= s_local;
+        print(State.w_watch != null);
+    }
+    print(State.w_watch == null);
+
+    int64 v_zero;
+    bool v_flag;
+    string v_empty;
+    Entry v_original;
+    Entry? v_optional;
+    Item s_item = new Item();
+    print(v_zero == 0 && !v_flag && v_empty == "");
+    print(v_original.v_text == "" && v_original.v_count == 0 && v_optional == null);
+    print(s_item.v_label == "" && s_item.w_peer == null && s_item.e_child == null);
+    v_original.v_text = "ab" + "cd";
+    v_original = v_original;
+    v_optional ??= v_original;
+    v_original.v_text = "changed";
+    Entry v_copy = v_optional ?? v_original;
+    print(v_copy.v_text);
+    string v_keep = v_copy.v_text;
+    v_keep = v_keep;
+    try { v_keep = fail(); }
+    catch (Stop v_replacement) { print(v_keep); }
+    v_optional = null;
+    print(v_optional == null);
+}
