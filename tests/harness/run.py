@@ -3,7 +3,6 @@
 
 import argparse
 import atexit
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,6 +21,7 @@ from test_support import install_windows_clang_probe_config, run_command
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "vo4c.exe")
     parser.add_argument("--test-case", nargs="*", help="Run only the named runtime cases")
     parser.add_argument("--clang", type=Path, help="Compile runtime cases with this Windows Clang")
     parser.add_argument("--sysroot", type=Path, help="MinGW sysroot for the Windows Clang backend")
@@ -36,7 +36,7 @@ def main():
     focused = args.test_case is not None
     if focused and (not args.test_case or any(not name.strip() for name in args.test_case)):
         parser.error("TestCase must contain at least one non-empty case name")
-    compiler = ROOT / "dist" / "vo4c.exe"
+    compiler = args.compiler.resolve()
     clang = args.clang or ROOT / "dist" / "llvm" / "bin" / "clang.exe"
     sysroot = args.sysroot or ROOT / "dist" / "mingw"
     cc = clang.resolve()
@@ -144,17 +144,11 @@ def main():
                 python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "generic_package_tests.py", "--compiler", compiler)
             python(FIXTURES / "example_tests.py", "--compiler", compiler, "--cc", cc)
-            python(FIXTURES / "test_selection_tests.py")
+            python(FIXTURES / "test_selection_tests.py", "--compiler", compiler)
             python(FIXTURES / "test_generate_unicode_case.py")
             print("PASS Python Unicode generator tests", flush=True)
             python(FIXTURES / "char4_runtime_probe.py", "--compiler", compiler, "--cc", cc,
                    "--sysroot", args.sysroot or ROOT / "dist" / "mingw")
-        if focused:
-            cases = json.loads((HARNESS / "runtime_cases.json").read_text(encoding="utf-8"))
-            names = {case["Name"].casefold() for case in cases}
-            unknown = [name for name in args.test_case if name.casefold() not in names]
-            if unknown:
-                parser.error("Unknown test case(s): " + ", ".join(unknown))
         arguments = ["--compiler", compiler, "--scratch", scratch]
         if args.clang:
             arguments += ["--clang", args.clang, "--sysroot", args.sysroot]

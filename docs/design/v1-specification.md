@@ -1,10 +1,10 @@
 # V1 specification guide and source audit
 
-**Review through 7.9.9.** Use this page to locate the rule, its implementation and
+**V1 core specification, 7.9.10.** Use this page to locate the rule, its implementation and
 the evidence for it. The [7.9 checklist](../roadmap.md#phase-79--core-language-specification-review)
-tracks review work. The initial baseline follows 7.8.10. Later checks are recorded below.
-The remaining reviews cover interactions and exits that a source sample
-cannot establish.
+tracks review work. The initial baseline follows 7.8.10. The
+[Windows verification record](#windows-verification-at-7910) defines the scope
+of the final checks.
 
 ## Which rule governs?
 
@@ -44,7 +44,7 @@ cannot establish.
 | --- | --- |
 | Implemented and verified | The specific claim has a passing check. Examples include rejection of strong instance fields, permanent closure bindings and catchable dynamic initialization failures. |
 | Implemented with limits | The supported subset is explicit. A timed-out package adapter can keep native storage until it returns. A callable with unproven effects can be rejected in cleanup. |
-| Approved but unfinished | Final cross-feature verification and the V1 compliance decision remain open through 7.9.10. Use the [ABI baseline](io-and-native.md#abi-v2-compatibility-baseline) for compatibility checks. |
+| Approved but unfinished | The Windows verification record covers one target. The WSL and macOS sanitizer runs remain outstanding. Use the [ABI baseline](io-and-native.md#abi-v2-compatibility-baseline) for compatibility checks. |
 | Proposed | Phase 8 extraction candidates and the candidate coordinated fatal cleanup design require separate decisions. |
 | Deferred | Remote Git dependencies, asynchronous iteration and effect-constrained callable signatures are outside the verified subset. |
 | Superseded | Earlier TCC selection and the blanket ban on static roots have explicit replacements. Historical binding examples using `strong Person owner` are illustrative. Use `Person s_owner`. |
@@ -75,7 +75,7 @@ The following distinctions settle recurring documentation conflicts.
 Paths below are relative to [compiler](../../compiler/) and
 [tests/fixtures](../../tests/fixtures/). Fixture names omit `.vo4`.
 Each row records a concrete check or boundary. The last column assigns
-the remaining work. An example is evidence only for the path it exercises.
+the responsible review. An example is evidence only for the path it exercises.
 
 | Design rule | Source observation | Example evidence | Review |
 | --- | --- | --- | --- |
@@ -138,17 +138,52 @@ has limited support for stack switching. Its standard context-switch
 warning was excluded from expected program output. C interoperability
 and native handle checks passed. These results cover the tested programs.
 
-## Final verification priorities
+## V1 scope and compiler consolidation
 
-1. **Access and expressions** Compare direct and generic access to the same
-   field, method and iterator. Check module-qualified names, private and
-   protected overrides, evaluation order and diagnostics.
-2. **Cleanup and concurrency** Exercise nested failures, cleanup budget exhaustion,
-   first static access during cleanup and late native completion together.
-   Verify the public C signatures and the lifetimes of adapter copies.
-3. **7.9.10** Repeat the matrix across the [library boundary](core-library-boundary.md)
-   with compile, rejection, runtime, fault, sanitizer and handle accounting
-   evidence. Keep unresolved findings visible when deciding V1 readiness.
+The topic documents in the inventory define the V1 core together. The
+[capability tables](type-capabilities.md) govern type combinations. The
+[library boundary](core-library-boundary.md) records which operations can
+move without changing language semantics. Phase 8 must preserve existing
+programs, diagnostics, ownership and C clients throughout migration.
+
+| Area | Shared implementation and remaining boundary |
+| --- | --- |
+| Type and name resolution | `generate_project` validates declarations and seals discovered specializations before emission. Field and method visibility share `check_member_access`. Iteration uses `resolve_iteration`. Keep the independent generic matrix as an external check on accepted substitutions. |
+| Assignment and calls | `require_reassignable` protects permanent object and closure roots. Ordinary native calls and resource factories share `validate_external_call`. A handle transfer still needs its separate release contract and cleanup. |
+| Flow and effects | Smart casts use semantic flow facts. Resource state and suspension still have separate analyses under C generation. They track different facts, including release obligations and possible callable targets. Unknown targets cannot prove safety in restricted contexts. |
+| Lifetime | Both compiler recovery and normal completion release compilation storage. Generated code unwinds registered owners to a boundary. Subtrees invalidate weak observations before reclaiming storage. Cancellation can revoke delivery before a worker acknowledges its last native access. |
+| Packages | Built-in identity and installation use the same registry. Runtime-backed type tags still share storage with collection classifications. Separate them in 8.1 without making a handle iterable. |
+
+## Windows verification at 7.9.10
+
+These checks used a fresh Windows x64 build with the bundled Clang toolchain.
+MSVC AddressSanitizer instrumented generated C separately. Counts below
+describe overlapping tests and must not be added together as unique programs.
+
+| Check | Evidence |
+| --- | --- |
+| [Runtime matrix](../../tests/harness/runtime_cases.json) | All 498 cases passed twice. The 400 cases reporting allocation sweeps exercised 11,775 failure positions in the final run. Counts varied slightly across map and set runs. |
+| [Generic matrix](../../tests/harness/generic_matrix.py) | 788 accepted and 1,663 rejected substitutions, including constraint implications and nesting limits. |
+| [Compiler and runtime probes](../../tests/harness/run_probes.py) | 81 compiler cleanup groups passed 80,308 injected allocation failures. Separate probes verified semantic inference without C generation, specialization recovery, deep weak cascades and concurrent library contexts. |
+| [Resource flow](../../tests/fixtures/native_resource_flow_tests.py) | 53 rejections and 25 accepted cases. Each case has a distinct output path so an older result cannot satisfy a new check. |
+| [Rejection suite](../../tests/harness/run_rejection_tests.py) | 683 fixture and module diagnostics and one multi-file source-location check passed. Rejected inputs produced no output file. |
+| [Async fault audit](../../tests/harness/run_runtime_cases.py) | All 12 cases passed at 743 single and 743 persistent failure positions. The baseline allocation count prevents successful recovery from ending a sweep early. |
+| [Native resources](../../tests/fixtures/native_owner_returns_tests.py) | Accounting controls distinguished clean release, leaks, double release and stale reads. The [scratch DLL](../../tests/fixtures/scratch_handles.c) showed no handle growth after warm-up across 256 successes and 256 recovered exceptions. |
+| [C interoperability](../../tests/fixtures/library_package_tests.py) | Frozen C and C++ consumers passed original, upgraded and restored deployments. Collection and array adapters passed allocation checks. |
+| [Windows AddressSanitizer](../../tests/harness/run_asan_tests.py) | The intentional invalid-access control was detected. All 12 ownership cases passed. Runtime validation detected both deliberately incorrect weak counts. |
+
+Three additional rounds passed for `memory_lifetime_randomized`,
+`generic_ownership_cancel`, `iterator_cancel`, `static_cancel`,
+`pending_return_cancel`, `fatal_cancel`, `channel_stress` and
+`isolate_shutdown`. The [fatal context probe](../../tests/fixtures/runtime_context_probe.c)
+now initializes its recovery point before inducing allocation failure.
+It checks that cleanup discards the pending exception, unwinds the frame
+and leaves the other context usable.
+
+The platform-specific part of 7.9.10.9 remains open for Linux WSL and
+macOS. Earlier results above describe earlier builds. Windows allocation
+accounting checks tracked allocations and handle checks cover the exercised
+providers. AddressSanitizer checks invalid accesses separately.
 
 The inspected paths support the original single-owner model. This review
 does not prove all paths leak-free. In particular, a native provider can

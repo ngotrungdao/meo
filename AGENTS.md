@@ -287,7 +287,9 @@ Step	Task	Status
 
 Phase 7.9 — Core language specification review
 Follow docs/design/v1-specification.md and docs/roadmap.md.
-7.9.1 through 7.9.9.6 are complete. Next is 7.9.10.1, auditing compiler consolidation.
+The V1 core review and Windows verification are complete. Step 7.9.10.9
+still requires Linux WSL and macOS sanitizer and leak checks.
+See docs/design/v1-specification.md for coverage and limitations.
 Preserve permanent managed ownership, scope cleanup and the C ABI.
 Keep extraction in Phase 8. Verify implementation changes on Linux WSL and macOS.
 
@@ -391,13 +393,13 @@ Step	Task	Status
 
 7.9.10 — Final core verification
 Step	Task	Status
-7.9.10.1	Audit compiler consolidation	Open
-7.9.10.2	Verify the complete language compliance matrix	Open
-7.9.10.3	Verify cross-feature interactions	Open
-7.9.10.4	Verify ownership and escape diagnostics	Open
-7.9.10.5	Run allocation-failure injection	Open
-7.9.10.6	Stress destruction, cancellation and shutdown	Open
-7.9.10.7	Verify native handle accounting	Open
-7.9.10.8	Verify C interoperability and backward compatibility	Open
-7.9.10.9	Run sanitizers and leak detection on Linux WSL and macOS	Open
-7.9.10.10	Finalize the V1 core specification	Open
+7.9.10.1	Audit compiler consolidation	Complete
+7.9.10.2	Verify the complete language compliance matrix	Complete
+7.9.10.3	Verify cross-feature interactions	Complete
+7.9.10.4	Verify ownership and escape diagnostics	Complete
+7.9.10.5	Run allocation-failure injection	Complete
+7.9.10.6	Stress destruction, cancellation and shutdown	Complete
+7.9.10.7	Verify native handle accounting	Complete
+7.9.10.8	Verify C interoperability and backward compatibility	Complete
+7.9.10.9	Run sanitizers and leak detection on Linux WSL and macOS	Pending (Windows checks passed)
+7.9.10.10	Finalize the V1 core specification	Complete

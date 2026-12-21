@@ -192,6 +192,10 @@ python .\tests\harness\run.py --test-case weak_returns weak_returns_fault
 
 Case names are the `Name` entries in `tests\harness\runtime_cases.json`. The Python harness runs runtime cases, cleanup probes, rejection checks, and integration suites. Focused runs also self-test allocation accounting, but do not run the separate rejection, compiler-probe, example, or integration suites. Omitting `--test-case` runs the full suite.
 
+Both `run.py` and `run_asan_tests.py` accept `--compiler PATH` to verify a
+candidate build without replacing `dist\vo4c.exe`. Keep the candidate beside
+the bundled toolchain. Runtime case names must be unique ignoring case.
+
 To exercise generated runtime code with a Windows Clang/LLD and MinGW sysroot:
 
 ```powershell

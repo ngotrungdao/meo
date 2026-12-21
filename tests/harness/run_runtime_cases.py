@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -109,18 +110,27 @@ def main():
         parser.error("Runtime fixture testing is supported on Windows and Linux")
     compiler = args.compiler.resolve()
     backend = (args.clang or args.cc).resolve()
-    scratch = args.scratch.resolve()
+    scratch_root = args.scratch.resolve()
     cases = json.loads(CASES.read_text(encoding="utf-8"))
+    names = set()
+    for case in cases:
+        name = case["Name"].casefold()
+        if not name.strip() or name in names:
+            parser.error(f"Empty or duplicate runtime case name: {name!r}")
+        names.add(name)
     if args.test_case is not None:
         selected = {name.casefold() for name in args.test_case}
-        unknown = selected - {case["Name"].casefold() for case in cases}
+        unknown = selected - names
         if unknown:
             parser.error("Unknown test case(s): " + ", ".join(sorted(unknown)))
         cases = [case for case in cases if case["Name"].casefold() in selected]
 
-    probes = []
-    try:
-        for case in cases:
+    for case in cases:
+        # Each probe includes program.c by name. Never reuse another case's
+        # generated source, headers or asynchronous input files.
+        with tempfile.TemporaryDirectory(dir=scratch_root) as directory:
+            scratch = Path(directory)
+            shutil.copyfile(FIXTURES / "allocation_probe.c", scratch / "probe.c")
             name = case["Name"]
             root = SOURCE_ROOTS[case["FixtureRoot"]] if "FixtureRoot" in case else FIXTURES
             files = case.get("Sources", [name + ".vo4"])
@@ -207,7 +217,6 @@ def main():
             if case.get("OnlyOwnerBeforeWeakAfter"):
                 defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
             probe = scratch / f"probe-{name}.exe"
-            probes.append(probe)
             extra = ["-lws2_32"] if (name == "async_socket" or "-DVO4_TCP_PROBE" in defines) and sys.platform == "win32" else []
             if name in ("callback_int64", "async_mixed"):
                 extra.append(FIXTURES / "callback_int64_provider.c")
@@ -452,10 +461,6 @@ def main():
                 print(f"PASS {name}, including {failure - 1} allocation failures", flush=True)
             else:
                 print(f"PASS {name}", flush=True)
-    finally:
-        for probe in probes:
-            if probe.exists():
-                probe.unlink()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify focused selection in the current regression harness."""
 
+import argparse
 from pathlib import Path
 import subprocess
 import sys
@@ -11,8 +12,12 @@ RUNNER = ROOT / "tests" / "harness" / "run.py"
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, default=ROOT / "dist" / "vo4c.exe")
+    compiler = parser.parse_args().compiler.resolve()
+
     def run(names):
-        result = subprocess.run([sys.executable, "-B", str(RUNNER), "--test-case", *names],
+        result = subprocess.run([sys.executable, "-B", str(RUNNER), "--compiler", str(compiler), "--test-case", *names],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 encoding="utf-8", errors="replace")
         return result.returncode, result.stdout.strip()

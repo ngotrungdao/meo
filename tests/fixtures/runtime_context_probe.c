@@ -174,7 +174,6 @@ int main(void) {
                 return 8;
         }
         select_runtime(&fatal_contexts[0]);
-        vo_exception_frame_push(&frame, vo_owners);
         vo_pending_exception = malloc(sizeof(*vo_pending_exception));
         if (!vo_pending_exception)
             return 9;
@@ -184,6 +183,15 @@ int main(void) {
             return 10;
         fatal_contexts[0].fatal_boundary = &boundary;
         if (setjmp(boundary) == 0) {
+            /* Match an export adapter. Fatal unwind visits the live frame
+               before reaching the library boundary. */
+            vo_exception_frame_push(&frame, vo_owners);
+            if (setjmp(frame.target)) {
+                vo_exception_frame_pop(&frame);
+                if (vo_pending_exception || !fatal_contexts[0].fatal_unwinding)
+                    return 14;
+                vo_exception_forward();
+            }
             fail_next = 1;
             vo_f_7365745f74656d706f726172795f7761746368_0();
             return 11;

@@ -1521,7 +1521,9 @@ and leak checks passed on both platforms.
 
 The [V1 specification guide and source audit](design/v1-specification.md)
 record rule precedence, current evidence and remaining questions.
-7.9.1 through 7.9.9.6 are complete. Next is 7.9.10.1, auditing compiler consolidation.
+The V1 core review and Windows verification are complete. Step 7.9.10.9
+still requires Linux WSL and macOS sanitizer and leak checks.
+See [the verification record](design/v1-specification.md#windows-verification-at-7910) for coverage and limitations.
 A checked review item records work performed. It does not certify every
 implementation path. Keep library extraction in Phase 8.
 
@@ -1638,16 +1640,16 @@ ownership rules and compatibility checks to each Phase 8 milestone.
 
 #### 7.9.10 — Final core verification
 
-- [ ] 7.9.10.1 Audit compiler consolidation
-- [ ] 7.9.10.2 Verify the complete language compliance matrix
-- [ ] 7.9.10.3 Verify cross-feature interactions
-- [ ] 7.9.10.4 Verify ownership and escape diagnostics
-- [ ] 7.9.10.5 Run allocation-failure injection
-- [ ] 7.9.10.6 Stress destruction, cancellation and shutdown
-- [ ] 7.9.10.7 Verify native handle accounting
-- [ ] 7.9.10.8 Verify C interoperability and backward compatibility
+- [x] 7.9.10.1 Audit compiler consolidation
+- [x] 7.9.10.2 Verify the complete language compliance matrix
+- [x] 7.9.10.3 Verify cross-feature interactions
+- [x] 7.9.10.4 Verify ownership and escape diagnostics
+- [x] 7.9.10.5 Run allocation-failure injection
+- [x] 7.9.10.6 Stress destruction, cancellation and shutdown
+- [x] 7.9.10.7 Verify native handle accounting
+- [x] 7.9.10.8 Verify C interoperability and backward compatibility
 - [ ] 7.9.10.9 Run sanitizers and leak detection on Linux WSL and macOS
-- [ ] 7.9.10.10 Finalize the V1 core specification
+- [x] 7.9.10.10 Finalize the V1 core specification
 
 ### Phase 8 — Compiler and standard library separation
 

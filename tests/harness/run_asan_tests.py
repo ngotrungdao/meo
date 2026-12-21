@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run Vo4 ownership regression cases with Windows MSVC AddressSanitizer."""
 
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -55,17 +56,20 @@ def invoke_sanitized(developer, executable, cwd, argument=None):
     return developer_command(developer, command, cwd)
 
 
-def generate(source, destination, cwd):
-    result = captured([str(COMPILER), "--emit-c", str(source), str(destination)], cwd)
+def generate(compiler, source, destination, cwd):
+    result = captured([str(compiler), "--emit-c", str(source), str(destination)], cwd)
     if result.returncode:
         raise RuntimeError(f"VO4 C generation failed for {source}: {result.stdout}")
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, default=COMPILER)
+    compiler = parser.parse_args().compiler.resolve()
     if os.name != "nt":
         raise RuntimeError("AddressSanitizer tests currently require Windows and MSVC")
-    if not COMPILER.is_file():
-        raise RuntimeError(f"VO4 compiler not found: {COMPILER}. Build it first.")
+    if not compiler.is_file():
+        raise RuntimeError(f"VO4 compiler not found: {compiler}. Build it first.")
     program_files = os.environ.get("ProgramFiles(x86)")
     vswhere = Path(program_files) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe" if program_files else None
     if not vswhere or not vswhere.is_file():
@@ -101,7 +105,7 @@ def main():
         shutil.copy2(FIXTURES / "allocation_probe.c", probe)
         for name, source_root, expected in CASES:
             executable = scratch / f"{name}.exe"
-            generate(source_root / f"{name}.vo4", generated, scratch)
+            generate(compiler, source_root / f"{name}.vo4", generated, scratch)
             build_sanitized(developer, probe, executable, scratch)
             result = invoke_sanitized(developer, executable, scratch)
             if result.returncode or result.stdout.rstrip("\r\n") != expected:
@@ -109,7 +113,7 @@ def main():
                                    f"({result.returncode}): {result.stdout}")
             print(f"PASS ASan {name}")
 
-        generate(WEAK_LIFETIME / "weak_reference_accounting.vo4", generated, scratch)
+        generate(compiler, WEAK_LIFETIME / "weak_reference_accounting.vo4", generated, scratch)
         accounting_source = scratch / "weak_reference_accounting_probe.c"
         accounting_exe = scratch / "weak-reference-accounting-probe.exe"
         shutil.copy2(WEAK_LIFETIME / "weak_reference_accounting_probe.c", accounting_source)

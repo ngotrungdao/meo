@@ -251,8 +251,9 @@ Publication acknowledges final native access. Only the waiting isolate can
 claim the result and resolve the weak destination.
 
 File and package work share the [scoped wait](../design/async-runtime.md#final-consolidation-and-verification-7810).
-For the counted audit, copy `tests/fixtures/allocation_probe.c` to an empty
-scratch directory as `probe.c`. Run `python3 tests/harness/run_runtime_cases.py`
+For the counted audit, create a scratch directory. The runner copies the
+allocation probe into a temporary subdirectory for each case and removes
+that case's files on exit. Run `python3 tests/harness/run_runtime_cases.py`
 with `--compiler ./vo4c --cc /usr/bin/clang --scratch scratch --async-audit`,
 adjusting paths for the local toolchain. Use `--test-case async_file_pool`
 to restrict the audit to one fixture.

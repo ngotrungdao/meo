@@ -260,6 +260,7 @@ def main():
             checked([allocation], "C export allocation failure cleanup failed")
             print("PASS generated C header and DLL exports without main", flush=True)
 
+        emit("embedded_lifetime.vo4")
         copy("embedded_probe.h")
         probe = build("embedded-probe", ["-DEMBEDDED_PROBE"])
         checked([probe], "Embedded runtime probe failed", "")

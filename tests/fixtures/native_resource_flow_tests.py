@@ -123,7 +123,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="vo4-resource-flow-") as directory:
         root = Path(directory)
-        source, header, output = root / "case.vo4", root / "api.h", root / "case.c"
+        source, header = root / "case.vo4", root / "api.h"
         header.write_text(HEADER + """
 void take(uint8_t *);
 int status(uint8_t *);
@@ -131,14 +131,15 @@ void *pointer(uint8_t *);
 _Bool maybe(uint8_t **);
 void change(_Bool *);
 """)
-        for body, diagnostic in REJECT + [(case, None) for case in ACCEPT]:
+        for index, (body, diagnostic) in enumerate(REJECT + [(case, None) for case in ACCEPT]):
+            output = root / f"case-{index}.c"
             source.write_text(API + body + END)
             status, text = run_command([args.compiler.resolve(), "--emit-c", "--c-header",
                                         header, source, output], root)
             if diagnostic:
-                if not status or diagnostic not in text or f":{API.count(chr(10)) + 1}:" not in text:
+                if status != 1 or output.exists() or diagnostic not in text or f":{API.count(chr(10)) + 1}:" not in text:
                     raise RuntimeError(f"{body}\nExpected {diagnostic}, got {status}: {text}")
-            elif status:
+            elif status or not output.is_file():
                 raise RuntimeError(f"{body}\nUnexpected rejection: {text}")
             elif "read_byte(" in body and " = vo_native_resource_borrow(" not in output.read_text():
                 raise RuntimeError(f"missing runtime check: {body}")
