@@ -1,5 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include "driver_linux_backend.h"
+#include "unit_arguments.h"
 #include "native_linux_link.h"
 #include "../../toolchain/clang_linux.h"
 #include "../../target/target.h"
@@ -156,14 +157,17 @@ int driver_linux_build_library(const char *source, const char *destination, cons
             return 0;
         }
     } else {
+        char **args = unit_arguments(arguments);
+        if (!args) { free(soname); return 0; }
         pid_t child = fork();
+        if (child && args != arguments) free(args);
         if (child < 0) {
             fprintf(stderr, "cannot start C backend: %s\n", strerror(errno));
             free(soname);
             return 0;
         }
         if (!child) {
-            execvp(toolchain.executable, arguments);
+            execvp(toolchain.executable, args);
             fprintf(stderr, "could not start Clang '%s': %s\n", toolchain.executable, strerror(errno));
             _exit(127);
         }
@@ -255,11 +259,14 @@ int driver_linux_build_executable(const char *source, const char *destination) {
     }
     if (close(fd))
         goto cleanup;
+    char **args = unit_arguments(command.arguments);
+    if (!args) goto cleanup;
     pid_t child = fork();
+    if (child && args != command.arguments) free(args);
     if (child < 0)
         goto cleanup;
     if (!child) {
-        execvp(backend, command.arguments);
+        execvp(backend, args);
         fprintf(stderr, "could not start Clang '%s': %s\n", backend, strerror(errno));
         _exit(127);
     }

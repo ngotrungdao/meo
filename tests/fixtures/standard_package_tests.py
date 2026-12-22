@@ -269,7 +269,7 @@ def adapters(root, compiler, library, probe):
         entry.write_text(active)
     print("PASS mixed provider with no linked calls")
     compatible = manifest.read_text()
-    manifest.write_text(compatible.replace("stdlib_revision = 17", "stdlib_revision = 3"))
+    manifest.write_text(compatible.replace("stdlib_revision = 21", "stdlib_revision = 3"))
     mismatch = subprocess.run([probe, "mismatch"], cwd=compiler.parent, capture_output=True, text=True)
     assert mismatch.returncode == 0 and "incompatible standard library revision" in mismatch.stderr
     print(mismatch.stdout.strip())
@@ -522,7 +522,7 @@ void main() {
     base = '[package]\nname="console"\nkind="library"\n'
     for field, error in [
         ("", "missing package.stdlib_revision"),
-        ("stdlib_revision=16", "incompatible standard library revision 16, compiler requires revision 17"),
+        ("stdlib_revision=20", "incompatible standard library revision 20, compiler requires revision 21"),
         ("stdlib_revision=0", "positive integer"),
         ('stdlib_revision="1"', "positive integer"),
     ]:
@@ -537,7 +537,7 @@ void main() {
     original = exe.read_bytes()
     source.write_text("module app; import std.console; void main() {}")
     print("PASS standard revision checks, metadata independence, lazy discovery and locked output")
-    valid = base + "stdlib_revision=17\n"
+    valid = base + "stdlib_revision=21\n"
     manifest.write_text(valid + '[dependencies]\napp={path="../../../project"}\n')
     build("--locked", error="standard package escapes the installed standard library")
     manifest.write_text(valid + '[dependencies]\nprocess={path="../process"}\n')

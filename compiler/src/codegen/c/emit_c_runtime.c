@@ -21,8 +21,6 @@ void emit_c_runtime_prefix(FILE *output, int unicode_case) {
         if (!m->native_used) continue;
         if (m->native_source)
             fprintf(output, "%s\n", m->native_source);
-        else if (m->native_include)
-            fprintf(output, "#include <%s>\n", m->native_include);
     }
     fputs(vo4_object_runtime, output);
     fputs(vo4_string_runtime, output);

@@ -33,6 +33,7 @@ ALLOCATION_FAILURE = re.compile(
 
 
 ASYNC_CASES = {
+    "async_child", "async_console",
     "async_operation", "async_backend", "async_socket", "async_file", "async_file_pool",
     "async_library", "async_worker_error", "async_mixed", "tcp", "tcp_async", "tcp_flow", "callback_int64", "retained_callback",
 }
@@ -156,7 +157,7 @@ def main():
                     subprocess.run([reader], cwd=scratch, check=True, timeout=30)
 
             defines = []
-            if name == "builtin_identity" and (sys.platform.startswith("linux") or sys.platform == "darwin"):
+            if name in ("builtin_identity", "async_child") and (sys.platform.startswith("linux") or sys.platform == "darwin"):
                 defines.append("-DPROCESS_ARGUMENT_PROBE")
             measure_allocations = args.async_audit or name == "async_file"
             if measure_allocations:
@@ -249,6 +250,8 @@ def main():
             if text:
                 print(text, flush=True)
             probe_env = os.environ.copy()
+            if name == "async_child":
+                probe_env["PATH"] = str(scratch) + os.pathsep + probe_env.get("PATH", "")
             probe_env.pop("VO4_STACK_TRACE_LIMIT", None)
             probe_env.pop("VO4_AWAIT_TRACE_LIMIT", None)
             probe_env.pop("VO4_EMERGENCY_AWAIT_LIMIT", None)
@@ -260,6 +263,7 @@ def main():
                 if "Workers" not in case:
                     return run_command([probe, *arguments], scratch, probe_env)
                 result = subprocess.run([probe, *map(str, arguments)], cwd=scratch,
+                                        input="x" * 4095 + "\nbad\u0000line\n" if name == "async_console" else None,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, timeout=15, env=probe_env)
                 return result.returncode, result.stdout.rstrip("\r\n")
@@ -405,7 +409,7 @@ def main():
                         raise RuntimeError(f"Unexpected socket fault {failure} ({status}): {text}")
                     if name in ("async_library", "ownership_interactions"):
                         # The final print can itself fail during cancellation.
-                        if (name == "async_library" and status == 0 and text == expected.replace(
+                        if (status == 0 and text == expected.replace(
                                 "cancelled", "VO4 secondary exception in finally: OutOfMemoryException")):
                             continue
                         if status == 0 and text == expected.replace("cancelled", "OutOfMemoryException\ncancelled"):

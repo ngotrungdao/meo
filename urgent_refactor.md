@@ -1,11 +1,9 @@
 # Urgent refactor — independent standard packages
 
-**Active Phase 8 checklist.** Start with the first open item below. Before
-each change, read this file and the relevant [roadmap](docs/roadmap.md)
-section. After each verified step, tick its box, record evidence and any
-remaining limits, and update the roadmap and [AGENTS.md](AGENTS.md).
-Keep this checklist active until all acceptance checks pass. Preserve
-existing milestone numbers. Section 10 records the V1 baseline. Keep the remaining independence limits visible.
+**R1–R9 complete.** See [R9 verification](#r9-verification) for the
+current results and remaining limits. Keep the historical evaluations
+and [V1 baseline](docs/design/v1-library-baseline.md) for comparison.
+Continue the main [roadmap](docs/roadmap.md) at 8.6.1.
 
 ## Repair queue after section 10
 
@@ -16,22 +14,22 @@ by design needs a documented guarantee, not a promise the OS cannot keep.
 
 | ID | Limitation found during extraction | Priority | Work |
 | --- | --- | --- | --- |
-| 1 | The compiler recognizes `TcpListener` and `TcpStream` specially. | High | R5 |
+| 1 | R5 replaced TCP type tags with module-scoped readiness owners. | High | R5 |
 | 2 | R4 moved construction of `NetworkError` and `NativeStringError` into their packages. | High | R4 |
 | 3 | R4 retained bounded UTF-8 storage operations and shared validation after review. | Medium | R4 |
 | 4 | Imports can emit unused package functions and native implementations. | High | R2 |
-| 5 | Changing the network endpoint declaration contract requires rebuilding the compiler. | High | R5 |
+| 5 | R5 loads owner and operation names from the package manifest. | High | R5 |
 | 6 | A module mixing inline and linked C functions could skip validation, fail to link or crash the Windows compiler. | Critical | R1 |
-| 7 | Only one self-contained `native.source` is supported per package. | Medium | R8 |
-| 8 | Library formats and target selection vary by host. | Medium | R8 |
+| 7 | R8.1 supports independent `native.units` alongside inline sources. R8.2 supports ordered target-specific embedded includes. | Medium | R8 |
+| 8 | R8 unifies target selection. Binary formats remain target-specific. | Medium | R8 |
 | 9 | C providers must respect bounds, pointer validity and ownership contracts. | By design | R8, R9 |
 | 10 | Blocking native calls can indefinitely delay deadlines, cancellation and cleanup. | High | R3.1 |
 | 11 | R3 resolved the empty input, multiple handle and staged failure data restrictions. | High | [R3](#r3-verification) |
 | 12 | TCP borrows directly. Workers still need private storage for rollback and late completion. | Medium | R3.2, R9 |
 | 13 | Default ceilings allow one isolate to fill capacity. R3.3 rotates worker turns among accepted jobs. | Medium | R3.3 |
-| 14 | Synchronous console calls can block a scheduler worker. | High | R7 |
+| 14 | R7.1 interrupts pending console waits and preserves uncommitted input. Synchronous and noninterruptible device calls can still block. | High | R7 |
 | 15 | Failed writes and flushes may leave partial output with unknown progress. | By design | R7 |
-| 16 | Child readiness polls at one-millisecond intervals. Cleanup covers direct children only. | High | R6 |
+| 16 | R6.1 shares OS event registrations across child waits. Cleanup covers direct children only. | High | R6 |
 | 17 | Blocked OS reads can delay shutdown. Direct writes can be partial. R3 preserves the worker startup code for filesystem reads. | Medium | R3.1, R9 |
 
 - [x] R1 Fix mixed inline and linked C interoperability. See [verification](#r1-verification).
@@ -53,11 +51,15 @@ by design needs a documented guarantee, not a promise the OS cannot keep.
   - [x] R3.3.3 Prevent starvation and bound queued resource retention.
 - [x] R3.4 Verify ownership, cancellation races, memory use, fairness and cleanup on all three platforms.
 - [x] R4 Remove compiler-specific exception layouts and review UTF-8 lowering. See [verification](#r4-verification).
-- [ ] R5 Complete network package independence. **Next.**
-- [ ] R6 Replace child polling with event-driven readiness and document termination scope.
-- [ ] R7 Add asynchronous console operations and preserve partial-output reporting.
-- [ ] R8 Improve native package structure, target selection and C provider contracts.
-- [ ] R9 Recheck ownership, leaks, compatibility and the [performance baseline](docs/design/v1-library-baseline.md).
+- [x] R5 Complete network package independence. See [verification](#r5-verification).
+- [x] R6 Replace child polling with event-driven readiness and document termination scope. See [verification](#r6-verification).
+- [x] R7 Add asynchronous console operations and preserve partial-output reporting. See [verification](#r7-verification).
+- [x] R7.1 Interrupt blocked console waits and preserve pending input across cancellation. See [verification](#r71-verification).
+- [x] R6.1 Share child readiness across tasks and isolates. See [verification](#r61-verification).
+- [x] R8 Improve native package structure, target selection and C provider contracts. See [verification](#r8-verification).
+- [x] R8.1 Compile and link independent C translation units. See [verification](#r81-and-r82-verification).
+- [x] R8.2 Use manifest-driven embedded includes and shared source emission. See [verification](#r81-and-r82-verification).
+- [x] R9 Recheck ownership, leaks, compatibility and the [performance baseline](docs/design/v1-library-baseline.md#r9-verification). See [verification](#r9-verification).
 
 ## Goal
 
@@ -170,23 +172,23 @@ Declare ordinary local dependencies by path.
 
 ## Acceptance gate for each extracted package
 
-Copy this checklist into the verification log for each package. Record
+Use this reusable checklist for each extraction. See the [R9 results](#r9-verification). Record
 platforms, test commands, results and unresolved limitations before
 marking a package complete.
 
-- [ ] Build a renamed ordinary dependency with its required dependencies.
+- [x] Build a renamed ordinary dependency with its required dependencies.
   Run the same examples, then replace its native implementation and verify
   changed behavior with the same compiler executable.
-- [ ] Verify unused implementations are absent and shared dependencies
+- [x] Verify unused implementations are absent and shared dependencies
   appear once. Check both standard and legacy import spellings.
-- [ ] Confirm no compiler-specific operation tables, error layouts,
+- [x] Confirm no compiler-specific operation tables, error layouts,
   privileged ownership rules or package-specific C lowering remain.
-- [ ] Maintain single ownership, strong local/static roots, deterministic
+- [x] Maintain single ownership, strong local/static roots, deterministic
   scope cleanup and nonescaping borrows. Release native handles exactly once.
-- [ ] Inject allocation failures and check partial acquisition, exceptions,
+- [x] Inject allocation failures and check partial acquisition, exceptions,
   cancellation and shutdown. Retain pending storage until acknowledgement.
   Check outstanding allocations and handles, including failure paths.
-- [ ] Verify Windows, Linux WSL and macOS. Record sanitizer and leak-check
+- [x] Verify Windows, Linux WSL and macOS. Record sanitizer and leak-check
   coverage and any platform limits.
 
 ## Verification log
@@ -616,8 +618,8 @@ was open at this checkpoint. R1 below covers both providers together.
 ### Section 7 child streams
 
 - [x] Reuse the scheduler deadline queue. `yield(delayMs)` parks a task
-  without retaining package pointers. `waitAsync` polls nonblocking
-  readiness between timed yields and preserves synchronous `wait`.
+  without retaining package pointers. R6 superseded the timed polling loop
+  with event registration and preserved synchronous `wait`.
 - [x] Move child launch, standard pipes, readiness and exit into
   [std.process](stdlib/process/src/process/api.vo4) and its
   [native source](stdlib/process/native/process.h). A single resource
@@ -634,18 +636,16 @@ was open at this checkpoint. R1 below covers both providers together.
   Linux ASan warns that context switches have incomplete support.
 
 [Remaining limits](docs/design/console-process-audit.md#child-ownership-and-readiness)
-include timer polling, native completion delays and direct-child-only
-cleanup. No general event-driven pipe or socket registration API was
-introduced. Argument-only imports include the package adapter until 8.8.
+include native completion delays and direct-child-only cleanup.
+Argument-only imports include the package adapter until 8.8.
 
 ### Section 8 network extraction
 
 [Revision 16](docs/design/native-packages.md#network-readiness) completes
 8.5.1–10 and the network work in 8.5.12–13. The installed adapter handles
-socket operations. The runtime retains event watches, cancellation and
-staging. The package declares endpoint names and methods in a fixed catalog
-compiled into the compiler. Only the native implementation is independently
-replaceable. Review the binding during 8.8.
+socket operations. R3.2 subsequently removed TCP staging. R5 replaced
+the fixed catalog with package declarations and moved platform reactors
+to the package. The runtime retains watch guards and cancellation.
 
 Windows and WSL passed `tcp`, `tcp_async`, `tcp_flow` and `async_mixed`
 with runtime accounting and single and persistent allocation failures.
@@ -680,8 +680,9 @@ work on resolver-free C hosts. Installed builds still validate providers.
   counted asynchronous audit. The Mac ran generated programs with sanitizers.
 
 **Remaining acceptance limits.** The V1 baseline does not certify full
-third-party equivalence. The live network endpoint contract, two checked
-exception layouts and unused native code within imported packages remain.
+third-party equivalence. R4 and R5 supersede the original exception layout
+and endpoint restrictions. Native code inside an included C header can
+still contain unused definitions.
 See [network readiness](docs/design/native-packages.md#network-readiness)
 and [unused code](docs/design/improvements.md). The separate 8.6 checklist
 keeps its own status.
@@ -770,8 +771,8 @@ counter record can outlive the isolate until the last refund.
 - Limits 10, 12, 13 and 17 retain boundaries. Native cancellation is
   cooperative. An OS call can block between polls and writes may be
   partial. Staging still costs memory. The default ceilings preserve
-  process-wide capacity behavior. R3.3 adds fairness after reservation. R9 should
-  remeasure shared usage and contention.
+  process-wide capacity behavior. R3.3 adds fairness after reservation. R9 rechecked
+  shared usage and contention.
 
 ### R3.1 verification
 
@@ -918,3 +919,217 @@ blocking fallback passed on all three hosts.
 - Windows passed 714 rejection checks and the distribution revision suite.
   The package probe reported stable handle counts through 4,754 allocation
   failures and 171 revision-mismatch failures.
+
+### R5 verification
+
+Standard library revision 18 moves socket operations and platform reactors
+into `std.net`. The [readiness contract](docs/design/native-packages.md#network-readiness)
+replaces fixed TCP type tags and the endpoint catalog. The runtime keeps
+strong local ownership, deadline and cancellation handling, checks buffer
+access on each attempt and defers physical release until watches retire.
+Existing Vo4 calls and the public C ABI are unchanged.
+
+Windows, Linux WSL and macOS passed the following checks.
+
+- Loaded a renamed transport package alongside `std.net`, changed owner
+  and method names, added a method and exercised both native implementations
+  with the same compiler binary. Cross-package owner substitution failed as expected.
+- Exercised TCP, asynchronous TCP, flow control and mixed operations in
+  both single and persistent allocation-failure modes. Each mode covered
+  472 positions on Windows, 477 on WSL and 517 on macOS.
+- Passed native release checks including 151 allocation failures and seven
+  rejections per host. WSL and macOS also passed 1,024 socket retirement
+  cycles under AddressSanitizer. WSL ran the network cases with address,
+  undefined behavior and leak checks. Windows handle counts stayed stable
+  during package cleanup tests. No leaks were observed.
+- Additional Windows coverage included 714 rejection checks and the
+  generic matrix with 798 accepted and 1,653 rejected cases.
+
+Installed packages can replace code within the supported operation shapes.
+New shapes require compiler support. Source-only embedders without a resolver
+must regenerate their bundled snapshot when changing the bundled provider.
+
+### R6 verification
+
+Revision 19 replaces timed child polling with [local readiness registrations](docs/design/native-packages.md#local-readiness-registrations).
+The [process package](docs/design/console-process-audit.md#child-ownership-and-readiness)
+selects Windows process and overlapped I/O events, Linux pidfds and
+macOS kqueue exit notifications. Both POSIX hosts wait on nonblocking
+pipes. The runtime supplies IDs, deadlines, cancellation and cleanup.
+Only a strong local registration may call `waitReady` in an unsafe block.
+The package joins the waiter before releasing the OS handles it observes.
+
+- Windows, Linux WSL and macOS ran the [stream and exit scenario](tests/fixtures/process_async.vo4)
+  including timeouts, synchronous and asynchronous exit, repeated status,
+  weak expiry and cancellation. The [two-waiter test](tests/fixtures/process_wait_expiry.vo4)
+  reported `closed` twice when the owner expired during pending waits.
+- Windows and WSL verified a renamed process package. Windows verified
+  adapter signature rejection, atomic and cleanup diagnostics, child
+  handle accounting and 436 public stream allocation failures. WSL
+  verified descriptor cleanup and 29 live-child allocation failures.
+- The [async child probe](tests/fixtures/modules/async_child/main.vo4)
+  covered 57 Windows and 54 WSL allocation positions in each of single
+  and persistent modes. WSL used ASan, UBSan and leak detection. ASan
+  warns of incomplete support for coroutine context switches.
+- macOS compiled the generated programs with Apple Clang, ASan and UBSan.
+  A separate `leaks --atExit` run on the stream scenario reported zero
+  leaked bytes. The exit test covers the Darwin registration race where
+  a process disappears before its status becomes visible.
+
+Timeout and cancellation withdraw the wait. Destruction terminates and
+reaps only the direct child. No descendant termination or rollback is
+promised. R6.1 supersedes the original thread per parked wait. Linux
+requires pidfd support for pending exit notifications. OS completion and
+final reaping can still delay cleanup.
+
+### R7 verification
+
+The [console package](stdlib/console/src/console/api.vo4) now provides
+`readLineAsync`, `writeAsync`, `writeErrorAsync` and `printAsync` using
+the existing revision 19 stream and fixed worker interfaces. The
+[host contract](docs/design/console-process-audit.md#asynchronous-console-operations-r7)
+keeps one reader, scoped worker storage, UTF-8 offsets and deterministic
+cleanup. A failed write or flush retains offset -1 and is never replayed
+by the package. No new compiler binding or public C ABI was required.
+
+- Windows and WSL passed the [console suite](tests/fixtures/console_input_tests.py)
+  covering synchronous compatibility, asynchronous prompts, contention,
+  cancellation before late input, EOF, invalid encoding, CRLF and Unicode
+  across block boundaries, broken pipes, output errors, atomic and cleanup
+  rejection. The synchronous sweeps exercised 524 allocation positions
+  per fault mode.
+- The [async allocation case](tests/fixtures/modules/async_console/main.vo4)
+  passed 52 single and 52 persistent positions on Windows and WSL.
+  WSL used ASan, UBSan and leak detection.
+- Apple Clang ran generated prompt, contention, cancellation and broken
+  pipe fixtures under ASan and UBSan. A separate macOS `leaks --atExit`
+  run reported zero leaked bytes. The initial broken-pipe test reproduced
+  process termination after stdio retried a failed flush. The final test
+  caught `write:-1` and exited normally.
+
+R7.1 supersedes the original cancellation behavior. Already delivered output cannot be rolled back.
+
+### R7.1 verification
+
+The original Windows fixture stayed alive with stdin open after cancellation.
+A subsequent read failed with `busy` and the cancelled worker consumed
+late input. [Revision 20](docs/design/console-process-audit.md#cancellation-and-input-recovery-r71)
+uses one local native owner per wait, interrupts and joins its thread,
+and keeps a single uncommitted input line until consumption or teardown.
+No package-specific compiler binding or public C ABI change was needed.
+
+- [Open stdin](tests/fixtures/console_cancel.vo4) no longer requires Enter
+  to finish shutdown. The [blocked writer](tests/fixtures/console_cancel_write.vo4)
+  exits without draining its output. Both reader APIs return the preserved
+  prefix followed by new input. Windows, Linux WSL and macOS exercised
+  these cases.
+- WSL ran ASan, UBSan and leak checks. Apple Clang ran the generated
+  cancellation, recovery, Unicode and broken pipe fixtures with ASan and
+  UBSan. macOS `leaks --atExit` reported zero leaked bytes with a retained
+  prefix and no subsequent reader.
+- Console allocation sweeps passed 65 positions on Windows and 64 on WSL
+  in each of single and persistent modes. Child and TCP readiness sweeps
+  also passed on both hosts. The Windows pseudo-console closed during
+  a pending terminal read without receiving input.
+- Windows package cleanup passed 6,365 injected failures and 233 revision
+  mismatch failures with stable handle counts. WSL verified distribution,
+  rollback, unused imports and source-only compatibility.
+
+Synchronous calls and noninterruptible kernel I/O remain outside the
+shutdown guarantee. The package cannot undo output or recover bytes
+discarded internally by the terminal driver. Dedicated threads and
+retained input consume resources until withdrawal or delivery.
+
+### R6.1 verification
+
+Revision 21 adds [shared one-shot registrations](docs/design/native-packages.md#local-readiness-registrations).
+The child adapter owns all registrations for a wait. Cancellation, expiry,
+partial arming and timeout withdraw them before releasing their storage.
+Direct-child termination and OS reaping delays remain unchanged. Console
+jobs can perform blocking host calls and stay separate. TCP keeps its
+package reactor.
+
+The [80-wait regression](tests/fixtures/process_reactor_tests.py) observed
+four parent threads on Windows and two each on macOS and Linux WSL.
+These are observations, not fixed thread limits. The POSIX test exceeds
+the inline poll capacity. Windows and WSL passed single and persistent
+allocation failures for async_child (57/54 positions respectively),
+async_console (65/64) and tcp_async (121/120). WSL used ASan, UBSan and
+leak detection. On macOS, Clang built the generated C for the stress,
+owner-expiry and asynchronous process cases. All passed ASan and UBSan,
+and separate leaks runs reported zero leaked bytes for each.
+
+### R8 verification
+
+[Native inputs](docs/design/native-packages.md#native-inputs-after-r8)
+share one target resolver and canonical path check. Existing literal
+single-source providers remain compatible. The graph owns the assembled
+buffer and releases it once. A failed load discards partial data and paths.
+The C ABI, standard library revision 21 and Vo4 ownership rules are unchanged.
+
+The [package tests](tests/fixtures/package_independence_tests.py) exercise
+ordered fragments, target selection, locked replacement, invalid manifests,
+duplicate and missing paths, package containment and retained executables.
+Windows and Linux WSL ran the package independence suite. A separate
+Linux ASan/UBSan probe with leak detection exercised the manifest parser
+and source, header and library resolver. macOS ran that focused driver
+probe under ASan/UBSan and a separate leaks run reported zero leaked bytes.
+The Mac probe did not perform full package linking. R8.2 supersedes the single-include fallback. Platform binary formats, C pointer
+validity and provider cleanup remain explicit provider responsibilities.
+
+### R8.1 and R8.2 verification
+
+[Independent C units and embedded providers](docs/design/native-packages.md#independent-c-units-and-embedded-providers)
+keep the existing Vo4 ownership rules, public ABI and revision 21 providers.
+The [package suite](tests/fixtures/package_independence_tests.py) exercises
+two private helpers with the same name, sibling headers, paths with spaces,
+target selection, library consumers, unused providers, build failure and
+rollback. A standalone test adds a unit to a private copy of std.console.
+The [snapshot test](tests/fixtures/embedded_native_tests.py) compiles the
+manifest-generated includes against the actual C target.
+
+Windows and Linux WSL passed package independence tests. Windows standard
+package tests also passed with stable handle counts across 6,369 allocation
+failures and 233 revision-mismatch failures. WSL repeated the independent
+unit and standalone tests with the compiler itself built under ASan and
+UBSan with leak detection enabled. macOS compiled the
+changed driver files and ran focused manifest resolution, independent
+unit linking and embedded includes. The full Mac package suite was not
+run. Linux and macOS probes passed ASan and UBSan. Linux enabled leak
+detection and macOS leaks reported zero leaked bytes for the resolver.
+C-only output leaves final linking to the host.
+
+### R9 verification
+
+[Measurements, reproduction and limits](docs/design/v1-library-baseline.md#r9-verification)
+cover Windows x64, Linux WSL x64 and macOS ARM64. All three used a native
+compiler build and revision 21 standard packages. R9 changed verification
+tools and documentation only.
+
+- [x] Package replacement and shared provider identity passed on all three
+  hosts. The [package suite](tests/fixtures/package_independence_tests.py)
+  covers renamed native, text, console, filesystem, process and network
+  providers, a locked diamond, separate units and restored outputs.
+  The Mac run also closes the earlier R8 and R8.1 package coverage gap.
+- [x] The compiler still owns the catalog, feature gates, implicit native
+  conversion dependency and error adapter validation. Operation bodies
+  and exception construction remain package code. The generated C checks
+  exclude dormant functions and unused providers.
+- [x] Frozen C/C++ clients, upgrades and the generic matrix passed on
+  all three hosts. Windows and WSL also passed rejection and cleanup tests.
+- [x] The ten ownership, control-flow and no-allocation cases passed on
+  each host. A final print during cancellation can itself fail allocation.
+  The interaction fixture now recognizes the same exact secondary exception
+  as the async library fixture. Cleanup accounting remains enabled.
+- [x] All 15 async cases passed with single and persistent fault injection.
+  The backend probe rechecked 768 ordered dispatches, shared limits,
+  cancellation and delayed acknowledgement. Eighty parked child waits
+  used four parent threads on Windows and two on each POSIX host.
+- [x] ASan and UBSan covered all 15 async cases on WSL and macOS.
+  WSL enabled leak detection. Seven targeted Mac leaks runs each reported
+  zero leaked bytes. Windows used runtime allocation and handle accounting.
+- [x] Performance was remeasured against Phase 7 commit `2b9180b` on WSL.
+  Printing programs still cost more to build and ship. Blocking host calls,
+  partial output, direct-child-only termination, provider obligations and
+  target library formats remain documented limits. No leak was detected in
+  the exercised paths. The tests cannot guarantee arbitrary C provider code.

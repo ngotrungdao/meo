@@ -519,11 +519,13 @@ static int build_executable(void *context) {
               "'xcrun --sdk iphonesimulator --show-sdk-path'\n", stderr);
         goto cleanup;
     }
-    if (output->native_source_count > SIZE_MAX - 40 ||
-        snapshot_count > SIZE_MAX - output->native_source_count - 40 ||
-        called_count > (SIZE_MAX - snapshot_count - output->native_source_count - 40) / 4 ||
-        snapshot_count + output->native_source_count + 40 + called_count * 4 > SIZE_MAX / sizeof(*arguments) ||
-        !(arguments = calloc(snapshot_count + output->native_source_count + 40 + called_count * 4,
+    if (vo4_link_units.count > SIZE_MAX - output->native_source_count) goto cleanup;
+    size_t source_count = output->native_source_count + vo4_link_units.count;
+    if (source_count > SIZE_MAX - 40 ||
+        snapshot_count > SIZE_MAX - source_count - 40 ||
+        called_count > (SIZE_MAX - snapshot_count - source_count - 40) / 4 ||
+        snapshot_count + source_count + 40 + called_count * 4 > SIZE_MAX / sizeof(*arguments) ||
+        !(arguments = calloc(snapshot_count + source_count + 40 + called_count * 4,
                              sizeof(*arguments))) ||
         (deferred && called_count && !(deferred_symbols = calloc(called_count, sizeof(*deferred_symbols))))) {
         fputs("could not allocate native linking arguments\n", stderr);
@@ -652,6 +654,8 @@ static int build_executable(void *context) {
         arguments[n++] = host_source;
     if (anchors_created)
         arguments[n++] = import_anchors;
+    for (size_t i = 0; i < vo4_link_units.count; ++i)
+        arguments[n++] = (char *)vo4_link_units.files[i];
     for (size_t i = 0; i < output->native_source_count; ++i)
         arguments[n++] = (char *)output->native_sources[i];
     if (deferred) {

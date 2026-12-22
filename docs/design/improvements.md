@@ -22,13 +22,13 @@ records the shared rules for traversal and indexing.
 ### Console review after std.process extraction
 
 The [follow-up](console-process-audit.md#console-follow-up-after-basic-process-extraction)
-removed Windows CR lookahead and hardened write failures. Two broader
-changes depend on later compiler and runtime work.
+removed Windows CR lookahead and hardened write failures.
 
-- **Blocking calls, 8.5.** Keep current calls synchronous. Evaluate a
-  separately suspending API with shared readiness, cancellation and final
-  access acknowledgement. A worker can still block in a host call. Do
-  not retain a borrowed pointer or close a host-owned standard stream.
+- **Host limitations after [R7.1](console-process-audit.md#cancellation-and-input-recovery-r71).**
+  Pending terminal and pipe waits support withdrawal and input recovery.
+  Measure the cost of dedicated threads. Evaluate interruptibility of
+  stalled regular files and special devices separately. Keep host
+  streams open and preserve the acknowledgement before releasing state.
 - **Partial output.** Continue only after confirmed terminal progress.
   A failed flush or stdio write cannot establish how much reached the
   receiver. Preserve offset -1 and never automatically repeat the message.
@@ -38,14 +38,12 @@ changes depend on later compiler and runtime work.
   operations such as argument access and child management under R8.
   Keep shared exception identity and validate unused Vo4 bodies.
 
-### Event-driven child readiness
+### Child readiness after R6.1
 
-The [package implementation](console-process-audit.md#child-ownership-and-readiness)
-uses one-millisecond scheduler waits between readiness polls. Measure
-idle wakeups with many children. Evaluate a shared event subscription
-with explicit withdrawal and acknowledgement before replacing polling.
-Do not retain an isolate's buffer or a weak receiver in a callback.
-The current synchronous `wait` remains available.
+[Shared registration](../../urgent_refactor.md#r61-verification) removes the
+dedicated thread per wait. Measure POSIX poll scanning costs before adding
+platform-specific backends. Process-tree ownership and bounded OS reaping
+remain separate design questions.
 
 ## Iteration proposals
 

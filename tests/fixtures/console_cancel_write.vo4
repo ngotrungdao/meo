@@ -1,0 +1,8 @@
+module app;
+import std.console as io;
+void main() {
+    string v_text = "xxxxxxxxxxxxxxxx";
+    while (v_text.byteLength() < 1048576) { v_text = v_text + v_text; }
+    Task<void> s_pending = async { io.writeAsync(v_text); };
+    yield(200);
+}

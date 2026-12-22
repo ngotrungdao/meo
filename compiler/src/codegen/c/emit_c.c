@@ -18,7 +18,7 @@
 #include "retained_callback_runtime.h"
 #include "async_stream_runtime.h"
 #include "async_library_runtime.h"
-#include "tcp_runtime.h"
+#include "readiness_runtime.h"
 #include "channel_runtime.h"
 #include <string.h>
 
@@ -2313,9 +2313,21 @@ static void select_functions(EmitCContext *ctx) {
     }
     for (EmitBody *b = ctx->bodies; b; b = b->next)
         if (b->function->reachable) ctx->features |= b->features;
-    if (ctx->features & USE_TCP)
-        for (Module *m = first_module(); m; m = m->next)
-            if (is_builtin_net_module(m)) m->native_used = 1;
+    for (Module *m = first_module(); m; m = m->next)
+        if (m->ready_provider && m->raise_error->reachable) m->native_used = 1;
+    /* Identical copies may share C code. Conflicting definitions must never
+       silently select an implementation based on module traversal order. */
+    for (Module *m = first_module(); m; m = m->next) {
+        if (!m->ready_provider || !m->native_used) continue;
+        for (Module *n = m->next; n; n = n->next) {
+            if (!n->native_used || !n->ready_provider || !equal(m->ready_provider, n->ready_provider)) continue;
+            if (!m->native_source || !n->native_source || !equal(m->native_source, n->native_source)) {
+                locate(n->first_use);
+                fail("conflicting native.readiness provider '%s'", m->ready_provider);
+            }
+            n->native_used = 0;
+        }
+    }
 }
 
 static void copy_range(FILE *bodies, FILE *output, long begin, long end) {
@@ -2340,6 +2352,13 @@ static const void *provider(Token name) {
    declarations can drop their corresponding package link inputs. */
 static int needs_declaration(Function *fn) {
     return fn->external && !source_external(fn) && (fn->reachable || !provider(fn->name));
+}
+
+static int needs_native_units(const void *owner) {
+    for (Module *m = first_module(); m; m = m->next)
+        if (m->native_used && (m->standard_source ? m->standard_source : m->package) == owner)
+            return 1;
+    return 0;
 }
 
 static int needs_native_paths(const void *owner) {
@@ -2376,6 +2395,7 @@ void emit_program(Vo4SourceBuild *build) {
     emit_c_check_static_cycles();
     select_functions(ctx);
     build->needs_native = needs_native_paths;
+    build->needs_units = needs_native_units;
     if (build->prepare && !build->prepare(build, build->prepare_context))
         fail("cannot prepare native build inputs");
     FILE *destination = build->generated, *external_declarations = build->declarations;
@@ -2496,7 +2516,7 @@ void emit_program(Vo4SourceBuild *build) {
         fputs("#define VO4_CHANNELS 1\n", destination);
     }
     int stream = ctx->features & USE_STREAM;
-    int async_ops = (ctx->features & USE_LIBRARY) || stream || (ctx->features & USE_TCP) || (ctx->features & USE_CALLBACKS) || (tasks && (ctx->features & USE_TIMER));
+    int async_ops = (ctx->features & USE_LIBRARY) || stream || (ctx->features & USE_READINESS) || (ctx->features & USE_CALLBACKS) || (tasks && (ctx->features & USE_TIMER));
     if (async_ops) {
         tasks = isolates = 1;
         fputs("#define VO4_ASYNC_OPERATIONS 1\n", destination);
@@ -2506,8 +2526,8 @@ void emit_program(Vo4SourceBuild *build) {
             fputs("#define VO4_ASYNC_LIBRARY 1\n", destination);
         if (stream)
             fputs("#define VO4_ASYNC_STREAM 1\n", destination);
-        if ((ctx->features & USE_TCP))
-            fputs("#define VO4_TCP 1\n#ifdef _WIN32\n#include <winsock2.h>\n#include <ws2tcpip.h>\n"
+        if (ctx->features & USE_READINESS)
+            fputs("#define VO4_READINESS 1\n#if defined(_WIN32) && !defined(WIN32_LEAN_AND_MEAN)\n#define WIN32_LEAN_AND_MEAN 1\n"
                   "#elif defined(__linux__) && !defined(_GNU_SOURCE)\n#define _GNU_SOURCE 1\n#endif\n", destination);
     }
     if (isolates)
@@ -2522,6 +2542,7 @@ void emit_program(Vo4SourceBuild *build) {
     fputs("#ifdef VO4_IOS_APP\n#define main vo4_program_main\n#endif\n", ctx->output);
     if (isolates)
         fputs(vo4_isolate_heap, destination);
+    if (ctx->features & USE_READINESS) fputs(vo4_readiness_api, ctx->output);
     emit_c_runtime_prefix(ctx->output, (ctx->features & USE_CASE));
     emit_native_transfer_literal_checks(ctx->output, 0);
     fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
@@ -2566,8 +2587,14 @@ void emit_program(Vo4SourceBuild *build) {
         fputs(vo4_async_operation_runtime, ctx->output);
         /* Native probes can enable callbacks independently of Vo4 declarations. */
         fputs(vo4_retained_callback_runtime, ctx->output);
-        if ((ctx->features & USE_TCP))
-            fputs(vo4_tcp_runtime, ctx->output);
+        if (ctx->features & USE_READINESS) {
+            fputs("static const Vo4ReadyProvider *const vo_providers[] = {\n", ctx->output);
+            for (Module *m = first_module(); m; m = m->next)
+                if (m->native_used && m->ready_provider)
+                    fprintf(ctx->output, "    &%s,\n", m->ready_provider);
+            fputs("    NULL\n};\n", ctx->output);
+            fputs(vo4_readiness_runtime, ctx->output);
+        }
         if (stream)
             fputs(vo4_async_stream_runtime, ctx->output);
         if ((ctx->features & USE_LIBRARY))

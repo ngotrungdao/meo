@@ -70,29 +70,30 @@ static void check_socket_retirement(void) {
     for (int i = 0; i < 1024; ++i) {
         int pair[2];
         assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
-        VoTcp *socket = calloc(1, sizeof(*socket));
+        VoReady *socket = calloc(1, sizeof(*socket));
         assert(socket);
-        socket->fd = pair[0];
+        socket->provider = &voNet;
+        socket->handle = pair[0];
         socket->isolate = &owner;
-        assert(!vo_tcp_setup(&socket->fd).operation);
+        assert(!vo_tcp_setup(&pair[0]).operation);
         VoOwner guard, other;
-        VoTcpWatch watch, rejected;
+        VoReadyWatch watch, rejected;
         vo_isolate = &foreign;
-        assert(vo_tcp_watch(&rejected, &other, socket, VO_TCP_READ) == VO_TCP_CLOSED);
-        assert(vo_tcp_close(socket).operation && socket->fd == pair[0]);
+        assert(vo_ready_watch(&rejected, &other, socket, VO_TCP_READ) == VO_TCP_CLOSED);
+        assert(vo_ready_close(socket).operation && socket->handle == pair[0]);
         vo_isolate = &owner;
-        assert(!vo_tcp_watch(&watch, &guard, socket, VO_TCP_READ));
-        assert(vo_io_finish(watch.id, 0, 0) == VO_IO_STALE);
+        assert(!vo_ready_watch(&watch, &guard, socket, VO_TCP_READ));
+        assert(vo_io_finish(watch.interest.id, 0, 0) == VO_IO_STALE);
         if (i % 2) assert(write(pair[1], "a", 1) == 1);
-        assert(!vo_tcp_close(socket).operation);
-        assert(!vo_tcp_close(socket).operation);
-        assert(vo_tcp_watch(&rejected, &other, socket, VO_TCP_READ) == VO_TCP_CLOSED);
-        vo_tcp_release((VoObject *)socket);
+        assert(!vo_ready_close(socket).operation);
+        assert(!vo_ready_close(socket).operation);
+        assert(vo_ready_watch(&rejected, &other, socket, VO_TCP_READ) == VO_TCP_CLOSED);
+        vo_ready_release((VoObject *)socket);
         free(socket);
-        assert(!watch.socket && vo_tcp_live == 1 && fcntl(pair[0], F_GETFD) >= 0);
+        assert(!watch.owner && vo_tcp_live == 1 && fcntl(pair[0], F_GETFD) >= 0);
         vo_release_owner();
         assert(!vo_tcp_live && fcntl(pair[0], F_GETFD) == -1 && errno == EBADF);
-        assert(vo_io_complete(&vo_tcp_backend, watch.id, 0, 0) == VO_IO_STALE);
+        assert(vo_io_complete(&vo_ready_backend, watch.interest.id, 0, 0) == VO_IO_STALE);
         assert(!close(pair[1]));
     }
     vo_io_stop_backends();
@@ -106,20 +107,20 @@ static void check_socket_retirement(void) {
 
 int main(void) {
     check_socket_retirement();
-    VoTcp socket = {0};
-    socket.fd = INT_MAX;
+    VoReady socket = {.provider = &voNet};
+    socket.handle = INT_MAX;
     vo_tcp_live = 1;
-    VoTcpResult result = vo_tcp_close(&socket);
+    VoTcpResult result = vo_ready_close(&socket);
     assert(result.operation && result.code == EBADF);
-    assert(!vo_tcp_live && socket.fd == VO_TCP_INVALID);
-    assert(!vo_tcp_close(&socket).operation);
+    assert(!vo_tcp_live && socket.handle == UINTPTR_MAX);
+    assert(!vo_ready_close(&socket).operation);
 
-    socket.fd = INT_MAX;
+    socket.handle = INT_MAX;
     vo_tcp_live = 1;
     errno = ERANGE;
-    vo_tcp_release((VoObject *)&socket);
+    vo_ready_release((VoObject *)&socket);
     assert(!vo_tcp_live && errno == ERANGE);
-    vo_tcp_release((VoObject *)&socket);
+    vo_ready_release((VoObject *)&socket);
 
     VoNativeResource resource = {0};
     resource.release = dirty_release;

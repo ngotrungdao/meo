@@ -65,6 +65,77 @@ def copy_provider(provider, destination, manifest_tail):
         f'[package]\nname="{destination.name}"\nkind="library"\n' + manifest_tail, encoding="utf-8")
 
 
+def check_split_provider(root, compiler, cc):
+    root.mkdir()
+    provider = package(root, "split", """
+        extern "C" int64 split_answer();
+        public int64 answer() { unsafe { return split_answer(); } }
+    """)
+    app = package(root, "usesplit", """
+        import split as s;
+        import std.console as io;
+        void main() { io.print(s.answer()); }
+    """, ["split"], "application")
+    os_name = "windows" if WINDOWS else "macos" if MAC else "linux"
+    arch = "arm64" if MAC or (not WINDOWS and platform.machine() in ("aarch64", "arm64")) else "x86_64"
+    (provider / "shared.h").write_text("#define BASE 40 // no final newline")
+    (provider / os_name).mkdir()
+    (provider / os_name / "host.h").write_text("#define OFFSET 2")
+    target = provider / (os_name + "-" + arch)
+    target.mkdir()
+    leaf = target / "answer.h"
+    leaf.write_text("static int64_t split_answer(void) { return BASE + OFFSET; }")
+    manifest = provider / "vo4.toml"
+    base = manifest.read_text() + "[native]\n"
+    valid = 'sources=["shared.h","{os}/host.h","{target}/answer.h"]\n'
+    manifest.write_text(base + valid)
+    run(app, compiler, "update")
+    exe = run(app, compiler, "build")
+    run(app, exe, expected="42")
+    leaf.write_text("static int64_t split_answer(void) { return 43; }")
+    run(app, compiler, "build", "--locked")
+    run(app, exe, expected="43")
+    leaf.write_text("int64_t split_answer(void);")
+    (provider / "private.h").write_text("#define PRIVATE_VALUE 40\n")
+    (provider / "part one.c").write_text(
+        '#include "private.h"\nstatic int local(void) { return PRIVATE_VALUE; }\n'
+        'int split_base(void) { return local(); }\n')
+    second = target / "part.c"
+    second.write_text(
+        '#include <stdint.h>\nstatic int local(void) { return 4; }\n'
+        'int split_base(void);\nint64_t split_answer(void) { return split_base() + local(); }\n')
+    units = 'units=["part one.c","{target}/part.c"]\n'
+    manifest.write_text(base + valid + units)
+    run(app, compiler, "build", "--locked")
+    run(app, exe, expected="44")
+    bridge = package(root, "bridge", 'import split as s; export "C" int64 total() { return s.answer(); }', ["split"])
+    run(bridge, compiler, "update")
+    consume(root, compiler, cc, Path(run(bridge, compiler, "build", "--locked")), 44)
+    with patch_file(second, '#error intentional unit failure'):
+        run(app, compiler, "build", "--locked", error="intentional unit failure")
+        unused = package(root, "unusedunit", "import split as s; void main() {}", ["split"], "application")
+        run(unused, compiler, "build")
+    run(app, exe, expected="44")
+    (provider / "empty.h").write_bytes(b"")
+    for fields, diagnostic in (
+        (valid + 'units=[]', "native.units requires"),
+        (valid + 'units=["shared.h"]', "requires .c files"),
+        (valid + 'units=["part one.c","part one.c"]', "duplicate native.units"),
+        (valid + 'source="shared.h"', "cannot accompany"),
+        ('sources=[]', "must be nonempty"),
+        ('sources=["shared.h",1]', "array of nonempty paths"),
+        ('sources=["shared.h","shared.h"]', "duplicate native.sources"),
+        ('sources=["shared.h","empty.h"]', "invalid native source"),
+        ('sources=["shared.h","missing.h"]', "inside the package"),
+        ('sources=["../usesplit/vo4.toml"]', "inside the package"),
+        ('source="{target}/{os}/answer.h"', "inside the package"),
+    ):
+        manifest.write_text(base + fields)
+        run(app, compiler, "build", "--locked", error=diagnostic)
+    run(app, exe, expected="44")
+    print("PASS independent units, ordered native sources, OS and target selection, rollback", flush=True)
+
+
 def native_leaf(compiler, cc, provider):
     target = ("windows-x86_64" if WINDOWS else "macos-arm64" if MAC else
               "linux-arm64" if platform.machine() in ("aarch64", "arm64") else "linux-x86_64")
@@ -372,7 +443,64 @@ void main() {
         verify("address\ntrue")
     verify("true")
     assert before == hashlib.sha256(compiler.read_bytes()).digest()
-    print("PASS std.net adapter replacement and reordered exception fields")
+    # The same compiler must accept an ordinary dependency with new
+    # owner, factory and method spellings. Use both providers at once.
+    local = root / "transport"
+    metadata = (provider / "vo4.toml").read_text().split("[native]", 1)[1]
+    metadata = metadata.replace("TcpListener", "Server").replace("TcpStream", "Client")
+    metadata = metadata.replace(" listen ", " bindLocal ").replace(" localPort ", " port ")
+    metadata = metadata.replace(" connectAsync ", " dial ").replace(" acceptAsync ", " nextClient ")
+    copy_provider(provider, local, "[native]" + metadata)
+    client = package(root, "transportapp", """
+        import std.net as n;
+        import transport { Server, Client, bindLocal, dial };
+        import std.console { print };
+        void main() {
+            Server s_server = bindLocal("127.0.0.1", 0);
+            Client s_sender = dial("127.0.0.1", s_server.port(), 5000);
+            Client s_peer = s_server.nextClient(5000);
+            NativeBuffer s_data = new NativeBuffer(1);
+            s_data[0] = 73;
+            s_sender.writeAsync(s_data, 0, 1, 5000);
+            s_data[0] = 0;
+            s_peer.readAsync(s_data, 0, 1, 5000);
+            print(s_data[0]);
+            n.TcpListener s_other = n.listen("127.0.0.1", 0);
+            print(s_other.localPort() > 0);
+        }
+    """, ["transport"], "application")
+    run(client, compiler, "update")
+    def build_transport(error=None):
+        return run(client, compiler, "build", "--locked", error=error)
+    run(client, build_transport(), expected="73\ntrue")
+    local_header = local / "native/net.h"
+    with patch_file(local_header, local_header.read_text().replace(".value = ntohs(port)", ".value = 0")):
+        build_transport("conflicting native.readiness provider")
+    manifest = local / "vo4.toml"
+    with patch_file(manifest, manifest.read_text().replace("owner Server;", "owner _Private;")):
+        build_transport("cannot be public")
+    with patch_file(manifest, manifest.read_text().replace("owner Server;", "owner Server; owner Server;")):
+        build_transport("duplicate native.readiness owner")
+    with patch_file(manifest, manifest.read_text().replace("derive Server", "derive Missing")):
+        build_transport("unknown native.readiness owner")
+    main = client / "src/transportapp/main.vo4"
+    # Give the second implementation its own C namespace and one extra
+    # operation. Both reactors and both cleanup paths now run independently.
+    separate = local_header.read_text()
+    for old, new in (("voNet", "altNet"), ("vo_tcp", "alt_tcp"), ("VoTcp", "AltTcp"), ("VO_TCP", "ALT_TCP")):
+        separate = separate.replace(old, new)
+    separate += "\nstatic Vo4ReadyResult altTag(Vo4ReadyCall *c) { return (Vo4ReadyResult){.value = 42}; }\n"
+    contract = manifest.read_text().replace("voNet", "altNet").replace(
+        "query Server port", "query Server tag altTag;\nquery Server port")
+    with patch_file(manifest, contract), patch_file(local_header, separate), patch_file(
+            main, main.read_text().replace("print(s_data[0]);", "print(s_data[0]); print(s_server.tag());")):
+        run(client, build_transport(), expected="73\n42\ntrue")
+    with patch_file(main, main.read_text().replace("Client s_peer", "n.TcpStream s_peer")):
+        build_transport("requires a direct factory initializer")
+    with patch_file(main, main.read_text().replace("s_server.nextClient(5000)", "s_sender")):
+        build_transport("requires a direct factory initializer")
+    assert before == hashlib.sha256(compiler.read_bytes()).digest()
+    print("PASS std.net replacement, reordered fields and independent renamed readiness owners")
 
 
 def check_process(root, compiler, provider):
@@ -402,12 +530,16 @@ def check_process(root, compiler, provider):
     verify(1)
     print("PASS ordinary process package, startup, exit replacement and restoration", flush=True)
     # The same self-spawning program must work with a renamed provider.
-    scenario = Path(__file__).with_name("process_async.vo4").read_text()
     source = app / "src/argapp/main.vo4"
-    source.write_text(scenario.replace("module app;", "module argapp;")
-                      .replace("import std.process as p;", "import myargs as p;"))
-    child = run(app, compiler, "build", "--locked")
-    run(app, child, child, expected="scheduled\ntrue\n2\ntrue\n1\n65\n1\n69\n7\ntrue\ncancelled")
+    for fixture, expected in (
+        ("process_async.vo4", "scheduled\ntrue\n2\ntrue\n1\n65\n1\n69\n7\ntrue\ntrue\n23\ntrue\ntrue\n23\ncancelled"),
+        ("process_wait_expiry.vo4", "closed\nclosed"),
+    ):
+        scenario = Path(__file__).with_name(fixture).read_text()
+        source.write_text(scenario.replace("module app;", "module argapp;")
+                          .replace("import std.process as p;", "import myargs as p;"))
+        child = run(app, compiler, "build", "--locked")
+        run(app, child, child, expected=expected)
     print("PASS ordinary child owner, timed readiness, streams, cancellation and exit", flush=True)
 
 
@@ -500,11 +632,38 @@ def check_console_dependencies(root, compiler, packages):
     print("PASS console-only consumer, text dependency replacement and failed build preservation", flush=True)
 
 
+def check_standalone_units(root, compiler, console):
+    project = root / "singleunit"
+    project.mkdir()
+    source = project / "main.vo4"
+    source.write_text("module singleunit; import std.console as io; void main() { io.print(io.unitValue()); }")
+    entry = console / "src/console/console.vo4"
+    header = console / "native/console.h"
+    manifest = console / "vo4.toml"
+    unit = console / "native/extra.c"
+    unit.write_text("#include <stdint.h>\nint64_t extra_value(void) { return 73; }")
+    body = entry.read_text() + '\nextern "C" int64 extra_value();\npublic int64 unitValue() { unsafe { return extra_value(); } }\n'
+    try:
+        with patch_file(entry, body), patch_file(header, header.read_text() + "\nint64_t extra_value(void);\n"), \
+                patch_file(manifest, manifest.read_text() + '\nunits=["native/extra.c"]\n'):
+            run(root, compiler, source)
+            run(root, source.with_suffix(".exe" if WINDOWS else ""), expected="73")
+    finally:
+        unit.unlink()
+    print("PASS standalone installed standard package with independent C unit", flush=True)
+
+
 def check(root, compiler, cc):
+    import embedded_native_tests
+    embedded_native_tests.check(cc)
+    check_split_provider(root / "independent units", compiler, cc)
     packages = compiler.parent / "stdlib"
     console, process = packages / "console", packages / "process"
+    check_standalone_units(root, compiler, console)
     check_net(root, compiler, packages / "net")
     check_process(root, compiler, process)
+    import process_reactor_tests
+    process_reactor_tests.run(compiler, cc)
     check_filesystem(root, compiler, packages / "filesystem")
     check_console_dependencies(root, compiler, packages)
     check_text(root / "text-proof", compiler, cc, packages / "text")

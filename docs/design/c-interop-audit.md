@@ -40,7 +40,7 @@ The [operation runtime](../../compiler/runtime/async_operation_runtime.h) checks
 
 [Process wrappers](../../stdlib/process/src/process/api.vo4) use [ordinary native calls](../../stdlib/process/native/process.h) for count, indexed argument and exit status. The host owns startup storage. The caller receives independent optional text. Preserve absent indices, typed failures and the [final return path](../../compiler/src/codegen/c/emit_c_dispatch.c) after cleanup. No writable argument pointer crosses the package boundary.
 
-The [TCP runtime](../../compiler/runtime/tcp_runtime.h) owns socket and watch state. A listener owns its descriptor, and closing it completes pending watches. A readiness notification grants no managed buffer access. Limit transfers to the checked byte range and report partial progress. Preserve deadlines, nonblocking wakeups and shutdown acknowledgement for sockets and [child pipes](../../stdlib/process/native/process.h). No public equivalent was established by the worker probe.
+The [TCP runtime](../../compiler/runtime/readiness_runtime.h) owns socket and watch state. A listener owns its descriptor, and closing it completes pending watches. A readiness notification grants no managed buffer access. Limit transfers to the checked byte range and report partial progress. Preserve deadlines, nonblocking wakeups and shutdown acknowledgement for sockets and [child pipes](../../stdlib/process/native/process.h). No public equivalent was established by the worker probe.
 
 ### Linking and exported ABI v2
 

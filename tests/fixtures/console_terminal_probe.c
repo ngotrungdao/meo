@@ -121,6 +121,11 @@ int main(int argc, char **argv) {
         goto cleanup;
     CloseHandle(input_read); input_read = NULL;
     CloseHandle(output_write); output_write = NULL;
+    if (argc == 3 && !strcmp(argv[2], "cancel")) {
+        stage = "cancel pending terminal read";
+        if (!wait_for(output_read, process.hProcess, output, &used, "cancelled")) goto cleanup;
+        goto exited;
+    }
     stage = "receive prompt";
     if (!wait_for(output_read, process.hProcess, output, &used, "PROMPT>")) goto cleanup;
     stage = "send Unicode input";
@@ -138,6 +143,7 @@ int main(int argc, char **argv) {
     stage = "receive EOF result";
     if (!wait_for(output_read, process.hProcess, output, &used, argc == 3 ? "PART-YES" : "EOF-YES"))
         goto cleanup;
+exited:
     if (WaitForSingleObject(process.hProcess, 10000) != WAIT_OBJECT_0)
         goto cleanup;
     DWORD exit_code = 0;

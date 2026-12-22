@@ -263,19 +263,20 @@ Package *package_prepare_build(Graph *graph, const PackagePath *root, int update
     return package;
 }
 
+const char *package_readiness(void *context, const void *owner, const char *module) {
+    Graph *graph = context;
+    for (Package *p = graph->packages; p; p = p->next)
+        if (p == owner && !strcmp(module, p->manifest.name)) return p->manifest.readiness;
+    return NULL;
+}
+
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
                         Vo4MarkLinked mark_linked, void *binding) {
     Graph *graph = context;
     for (Package *p = graph->packages; p; p = p->next) {
-        if (p != owner || !p->manifest.native_source || strcmp(module, p->manifest.name)) continue;
-        if (!p->native_source) {
-            PackagePath *candidate = package_join_utf8(p->root, p->manifest.native_source);
-            PackagePath *path = candidate ? package_canonical(candidate, 0) : NULL;
-            if (path && package_inside(p->root, path))
-                p->native_source = package_read_file(path, NULL);
-            free(path);
-            free(candidate);
-        }
+        if (p != owner || p->manifest.native_sources.type == TOML_UNKNOWN || strcmp(module, p->manifest.name)) continue;
+        if (!p->native_source)
+            p->native_source = package_read_native_sources(p, graph->target);
         *source = p->native_source;
         if (!*source || !**source) return 0;
         toml_datum_t linked = p->manifest.native_linked_symbols;

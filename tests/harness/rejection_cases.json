@@ -30,7 +30,7 @@
                     "reject_tcp_read_atomic": "readAsync is not allowed in atomic blocks",
                     "reject_tcp_write_finally": "writeAsync is not allowed in finally",
                     "reject_tcp_finally": "acceptAsync is not allowed in finally",
-                    "reject_tcp_copy": "TcpListener requires a direct net.listen call",
+                    "reject_tcp_copy": "TcpListener requires a direct factory initializer",
                     "reject_tcp_buffer": "readAsync requires a strong NativeBuffer local",
                     "alias_original":  "module \u0027geometry\u0027 is not imported in this file",
                     "select_collision":  "imported name \u0027rectangle\u0027 conflicts with a declaration in module \u0027select_collision\u0027",

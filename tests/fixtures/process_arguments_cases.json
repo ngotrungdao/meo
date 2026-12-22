@@ -10,6 +10,14 @@
   },
   "rejections": [
     [
+      "extern \"C\" c_owned uint8 create(); extern \"C\" void drop(c_inout uint8 v_ptr); extern \"C\" int64 arm(c_inout uint8 v_ptr, uint64 v_id); void main() { unsafe { NativeResource s_watch = new NativeResource(create(), drop); s_watch.waitReady(drop, 10); } }",
+      "waitReady requires an extern C int64 adapter"
+    ],
+    [
+      "extern \"C\" c_owned uint8 create(); extern \"C\" void drop(c_inout uint8 v_ptr); extern \"C\" int64 arm(c_inout uint8 v_ptr, int64 v_id); void main() { unsafe { NativeResource s_watch = new NativeResource(create(), drop); s_watch.waitReady(arm, 10); } }",
+      "waitReady requires an extern C int64 adapter"
+    ],
+    [
       "void main() { List<int64> s_args = new List<int64>(); process.ChildProcess s_child = new process.ChildProcess(\"x\", s_args); }",
       "weak reference requires a matching object or embedded-list type"
     ],

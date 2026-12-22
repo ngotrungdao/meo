@@ -104,16 +104,16 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
                       count, errors, ms.code), INTEGER});
 }
 
-static const char *tcp_timeout(EmitCContext *ctx, Expression *call, Expression *timeout) {
+static const char *ready_timeout(EmitCContext *ctx, Expression *call, Expression *timeout) {
     if (!timeout) return "-1";
     if (timeout->next)
         fail("%s expects at most one positional timeout", call->token.text);
     return emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER)).code;
 }
 
-static const char *tcp_result(EmitCContext *ctx, Token token, Module *module, const char *call) {
-    const char *result = emit_c_format("vo_tcp_result_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    VoTcpResult %s = %s;\n", result, call);
+static const char *ready_result(EmitCContext *ctx, Token token, Module *module, const char *call) {
+    const char *result = emit_c_format("vo_ready_result_%d", ++ctx->temporary_id);
+    fprintf(ctx->output, "    Vo4ReadyResult %s = %s;\n", result, call);
     emit_provider_error(ctx, token, module, result, "operation", "code");
     current_this_live = 0;
     return result;
@@ -127,48 +127,45 @@ BuiltinMethod emit_c_resolve_builtin_method(EmitCContext *ctx, Expression *e, Bi
     return method;
 }
 
-void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
+void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     Expression *e = s->value;
-    int listener = s->runtime_type == RT_TCP_LISTENER;
     Module *module = token_module(s->class_name);
     const char *owner = emit_c_name("vo_owner_", s->token.text);
     const char *out = emit_c_name("vo_v_", s->token.text);
     require_positional_arguments(e);
-    ctx->features |= USE_TCP;
-    fprintf(ctx->output, "    VoOwner %s;\n    VoTcp *%s = vo_tcp_new(&%s);\n", owner, out, owner);
-    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    const char *call = NULL;
     if (e->weak_access || e->type_arguments ||
         (e->kind == CALL && e->left && (e->left->kind != VARIABLE || e->left->type_arguments ||
-                                         find_local(e->left->token.text))))
+                                        find_local(e->left->token.text))))
         fail("%s requires a direct initializer", s->class_name.text);
-    if (e->kind == CALL && endpoint_factory(e->token) == s->runtime_type) {
-        Expression *address = e->arguments;
-        Expression *port = address ? address->next : NULL;
-        if (!port || (listener && port->next))
-            fail("%s expects an address and port%s", e->token.text, listener ? "" : " and optional timeout");
-        Value host = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, address, TEXT));
-        Value number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, port, INTEGER));
-        if (listener)
-            call = emit_c_format("vo_endpoint_listen(%s, %s, %s)", out, host.code, number.code);
-        else {
-            emit_c_note_suspension(ctx, e->token.text);
-            const char *timeout = tcp_timeout(ctx, e, port->next);
-            call = emit_c_format("vo_endpoint_connect(%s, %s, %s, %s)", out, host.code, number.code, timeout);
-        }
-    } else if (!listener && e->kind == METHOD &&
-               endpoint_method(RT_TCP_LISTENER, e->token.text).operation == RUNTIME_WAIT) {
-        Binding *server = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
-        if (!server || server->type != OBJECT || server->runtime_type != RT_TCP_LISTENER)
-            fail("acceptAsync requires a strong TcpListener local");
-        emit_c_resolve_builtin_method(ctx, e, server);
-        const char *timeout = tcp_timeout(ctx, e, e->arguments);
-        call = emit_c_format("vo_tcp_accept(%s, %s, %s)", out, emit_c_name("vo_v_", server->name), timeout);
+    Binding *source = e->kind == METHOD && e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
+    ReadyOp *op = source && source->type == OBJECT && ready_owner(source->runtime_type) ?
+        ready_operation(NULL, source->runtime_type, e->token.text) :
+        e->kind == CALL ? ready_operation(e->token.qualified, RT_NONE, e->token.text) : NULL;
+    if (!op || op->creates != s->runtime_type)
+        fail("%s requires a direct factory initializer", s->class_name.text);
+    ctx->features |= USE_READINESS;
+    fprintf(ctx->output, "    VoOwner %s;\n    VoReady *%s = vo_ready_new(&%s, &%s);\n",
+            owner, out, owner, module->ready_provider);
+    const char *boundary = emit_c_lowering_cleanup_mark(ctx);
+    const char *call;
+    if (source) {
+        emit_c_resolve_builtin_method(ctx, e, source);
+        const char *timeout = ready_timeout(ctx, e, e->arguments);
+        call = emit_c_format("vo_ready_create(%s, %s, %s, (VoString){0}, 0, 1, %s)", out,
+                             emit_c_name("vo_v_", source->name), op->symbol, timeout);
     } else {
-        fail(listener ? "TcpListener requires a direct net.listen call" :
-                        "TcpStream requires a direct net.connectAsync or TcpListener.acceptAsync call");
+        Expression *first = e->arguments, *second = first ? first->next : NULL;
+        int wait = op->shape == READY_OPEN_WAIT;
+        if (!second || (!wait && second->next))
+            fail("%s expects a string and int64%s", op->name, wait ? " and optional timeout" : "");
+        Value text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, TEXT));
+        Value number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, second, INTEGER));
+        if (wait) emit_c_note_suspension(ctx, op->name);
+        const char *timeout = ready_timeout(ctx, e, second->next);
+        call = emit_c_format("vo_ready_create(%s, NULL, %s, %s, %s, %d, %s)",
+                             out, op->symbol, text.code, number.code, wait, timeout);
     }
-    tcp_result(ctx, e->token, module, call);
+    ready_result(ctx, e->token, module, call);
     emit_c_lowering_cleanup_to(ctx, boundary);
     bind_declaration(s, OBJECT, NULL);
 }
@@ -188,29 +185,31 @@ static BufferRange buffer_range(EmitCContext *ctx, Expression *first, const char
     return (BufferRange){emit_c_name("vo_v_", buffer->name), offset.code, length.code};
 }
 
-static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {
+static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {
     if (e->kind != METHOD || e->weak_access || e->left->kind != VARIABLE || binding->type != OBJECT)
         fail("%s requires a direct call on a strong local", e->token.text);
-    const char *socket = emit_c_name("vo_v_", binding->name);
+    const char *receiver = emit_c_name("vo_v_", binding->name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *method = e->token.text;
+    ReadyOp *op = ready_operation(NULL, binding->runtime_type, method);
     int close = resolved.result == VOID;
     const char *call = NULL;
     if (resolved.result == INVALID)
-        fail("acceptAsync requires a strong TcpStream local initializer");
+        fail("%s requires a strong local initializer", method);
     if (resolved.operation == RUNTIME_METHOD) {
         if (e->arguments) fail("%s expects no arguments", method);
-        call = emit_c_format("%s(%s)", close ? "vo_tcp_close" : "vo_endpoint_port", socket);
+        call = close ? emit_c_format("vo_ready_close(%s)", receiver) :
+                       emit_c_format("vo_ready_query(%s, %s)", receiver, op->symbol);
     } else {
         Expression *first = e->arguments;
         if (!first || !first->next || !first->next->next)
             fail("%s expects a buffer, offset, length and optional timeout", method);
         BufferRange range = buffer_range(ctx, first, method, resolved.writes_buffer);
-        const char *timeout = tcp_timeout(ctx, e, first->next->next->next);
-        call = emit_c_format("vo_tcp_%s(%s, %s, %s, %s, %s)", resolved.writes_buffer ? "read" : "write",
-                             socket, range.buffer, range.offset, range.length, timeout);
+        const char *timeout = ready_timeout(ctx, e, first->next->next->next);
+        call = emit_c_format("vo_ready_transfer(%s, %s, %s, %s, %s, %s, %d)", receiver,
+                             op->symbol, range.buffer, range.offset, range.length, timeout, resolved.writes_buffer);
     }
-    const char *result = tcp_result(ctx, e->token, token_module(binding->class_name), call);
+    const char *result = ready_result(ctx, e->token, token_module(binding->class_name), call);
     emit_c_lowering_cleanup_to(ctx, boundary);
     if (close) return (Value){"(void)0", VOID};
     return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.value", result), INTEGER});
@@ -255,8 +254,8 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         current_this_live = 0;
         return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
     }
-    if (tcp_type(binding->runtime_type))
-        return tcp_method(ctx, e, binding, resolved);
+    if (ready_owner(binding->runtime_type))
+        return ready_method(ctx, e, binding, resolved);
     if (binding->runtime_type == RT_NATIVE_VIEW) {
         if (e->arguments) fail("NativeView supports only count() and indexed byte access");
         const char *view = emit_c_name("vo_v_", binding->name);
@@ -274,6 +273,30 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             if (e->left->weak_access) slot = emit_c_format("(%s && %s)", parent, slot);
         } else {
             resource = emit_c_name("vo_v_", e->left->token.text);
+        }
+        if (resolved.operation == RUNTIME_WAIT) {
+            if (!e->unsafe_context || e->weak_access || e->type_arguments || slot ||
+                !resource_owner(binding) || e->left->kind != VARIABLE || binding->native_resource_pointee != TYPE_UINT8)
+                fail("waitReady requires an unsafe block and a strong local uint8 NativeResource");
+            require_positional_arguments(e);
+            Expression *adapter = e->arguments;
+            if (!adapter || adapter->kind != VARIABLE || find_local(adapter->token.text) ||
+                !adapter->next || adapter->next->next)
+                fail("waitReady expects a native adapter and timeout");
+            Function *fn = find_function(adapter->token);
+            Binding *state = fn && fn->external ? fn->parameters : NULL;
+            Binding *id = state ? state->next : NULL;
+            if (!async_pointer(state) || state->native_pointer != 2 || state->type != TYPE_UINT8 ||
+                !id || id->type != TYPE_UINT64 || id->native_pointer || id->native_erased_pointer || id->next ||
+                fn->external_result != INTEGER || fn->external_owned_result || fn->external_borrowed_result)
+                fail("waitReady requires an extern C int64 adapter with c_inout uint8 and uint64 parameters");
+            fn->external_called = 1;
+            emit_c_note_native(ctx, fn);
+            Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, adapter->next, INTEGER));
+            current_this_live = 0;
+            ctx->features |= USE_READINESS;
+            return emit_c_lowering_temporary(ctx, (Value){
+                emit_c_format("vo_ready_local(%s, %s, %s)", resource, emit_c_function_name(fn), ms.code), INTEGER});
         }
         if (equal(e->token.text, "copyUtf8Z")) {
             if (!e->unsafe_context)
@@ -305,7 +328,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), present);
         }
         if (e->arguments || (!equal(e->token.text, "isOpen") && !equal(e->token.text, "close")))
-            fail("NativeResource supports only isOpen(), close(), and copyUtf8Z()");
+            fail("NativeResource supports only isOpen(), close(), copyUtf8Z() and waitReady()");
         if (equal(e->token.text, "isOpen") && resource_borrowed(binding))
             return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
                 emit_c_format("(VoMaybeBool){%s != NULL, %s && %s->handle != NULL}",

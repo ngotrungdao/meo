@@ -30,7 +30,7 @@ struct Package {
     size_t import_count;
     size_t lock_id;
     size_t native_index;
-    int loading, standard, standard_entry, omit_native;
+    int loading, standard, standard_entry, omit_native, use_units;
     Package *next;
 };
 typedef struct {
@@ -41,6 +41,7 @@ typedef struct {
 typedef struct {
     const PackagePath **headers, **libraries;
     size_t header_count, library_count;
+    NativeUnits units;
 } NativePaths;
 
 /* Keep declared dependency order, then first-use order for standard imports. */
@@ -53,8 +54,11 @@ static inline Package *package_native_dependency(Package *p, size_t index) {
 
 static inline void package_select_native_paths(Graph *graph, const Vo4SourceBuild *build) {
     if (build->needs_native)
-        for (Package *p = graph->packages; p; p = p->next)
+        for (Package *p = graph->packages; p; p = p->next) {
             p->omit_native = !build->needs_native(p);
+            p->use_units = p->manifest.native_units.type == TOML_ARRAY &&
+                           build->needs_units && build->needs_units(p);
+        }
 }
 
 typedef struct PackageBuild PackageBuild;
@@ -93,6 +97,7 @@ Package *package_prepare_build(Graph *graph, const PackagePath *root, int update
 int package_run_build(PackageBuild *build);
 void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);
+const char *package_readiness(void *, const void *, const char *);
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
                         Vo4MarkLinked mark_linked, void *binding);
 int package_load_module(void *context, const void *owner, const char *name,
@@ -102,6 +107,7 @@ int package_entry_sources(Graph *graph, Package *package,
 int package_write_local_lock(FILE *file, Graph *graph, Package *root);
 int package_lock_equal(toml_datum_t a, toml_datum_t b);
 int package_local_lock(Graph *graph, Package *root, int update, int locked);
+char *package_read_native_sources(Package *p, const char *target);
 int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
 void package_free_native_paths(NativePaths *paths);
 #endif

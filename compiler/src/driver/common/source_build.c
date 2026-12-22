@@ -32,6 +32,7 @@ static int prepare_source(Vo4SourceBuild *build, void *context) {
     package_select_native_paths(&inputs->graph, build);
     if (!package_collect_native_paths(&inputs->graph, NULL, a))
         return 0;
+    vo4_link_units = a->units;
     if (!a->header_count && !a->library_count)
         return 1;
     if (a->library_count && build->target && !strcmp(build->target, "ios-arm64-simulator")) {
@@ -63,12 +64,14 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
     SourceInputs inputs = {0};
     inputs.graph.target = build->target;
     Vo4SourceBuild source = *build;
+    source.readiness = package_readiness;
     source.load_source = package_load_source;
     source.prepare = prepare_source;
     source.prepare_context = &inputs;
     NativePaths saved = {0};
     if (build->headers && build->libraries)
         saved = (NativePaths){*build->headers, *build->libraries, *build->header_count, *build->library_count};
+    NativeUnits previous = vo4_link_units;
     int ok = compiler_generate_source_build(&source, package_resolve_module, package_load_module, &inputs.graph);
     package_free_graph(&inputs.graph);
     ok = ok && build->save_generated(build->output_context, build->generated) &&
@@ -83,6 +86,7 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
         *build->library_count = saved.library_count;
         free(inputs.merged.libraries);
     }
+    vo4_link_units = previous;
     package_free_native_paths(&inputs.adapters);
     return ok;
 }

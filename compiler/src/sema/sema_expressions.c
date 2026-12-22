@@ -150,6 +150,7 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
         fail("NativeView supports only count() and indexed byte access");
         return runtime_result(INVALID);
     case RT_NATIVE_RESOURCE:
+        if (equal(name, "waitReady")) return (BuiltinMethod){RUNTIME_WAIT, INTEGER};
         if (equal(name, "isOpen")) return runtime_result(e->weak_access ? NULL_BOOL : BOOL);
         if (equal(name, "copyUtf8Z")) return runtime_result(e->weak_access ? NULL_TEXT : TEXT);
         if (equal(name, "close")) {
@@ -163,14 +164,15 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
         if (equal(name, "dispatchAsync")) return (BuiltinMethod){RUNTIME_WAIT, BOOL};
         if (equal(name, "isOpen")) return runtime_result(BOOL);
         break;
-    case RT_TCP_LISTENER:
-    case RT_TCP_STREAM: {
-        BuiltinMethod method = endpoint_method(receiver->runtime_type, name);
-        if (method.operation) return method;
+    default: {
+        ReadyOp *op = ready_operation(NULL, receiver->runtime_type, name);
+        if (op) {
+            int waits = op->shape != READY_QUERY && op->shape != READY_CLOSE;
+            return (BuiltinMethod){waits ? RUNTIME_WAIT : RUNTIME_METHOD,
+                op->creates ? INVALID : op->shape == READY_CLOSE ? VOID : INTEGER, op->shape == READY_READ};
+        }
         break;
     }
-    default:
-        fail("expected a runtime receiver");
     }
     locate(e->token);
     fail("unknown %s method '%s'", runtime_traits(receiver->runtime_type).name, name);

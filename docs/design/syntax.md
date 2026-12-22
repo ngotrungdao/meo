@@ -1359,6 +1359,34 @@ On a Windows console, an unmatched high surrogate immediately before CRLF raises
 
 `writeError(string)` has the same UTF-8 validation, newline, flushing, partial-write, and error behavior, but writes to standard error. Output and flush failures use operation `writeError`; encoding errors use operation `encoding`. It does not write to standard output.
 
+The [asynchronous console functions](console-process-audit.md#asynchronous-console-operations-r7)
+suspend the calling task and return the same result types as their synchronous
+counterparts. Call them directly outside atomic blocks and cleanup.
+
+```vo4
+module app;
+import std.console as io;
+
+void main() {
+    io.writeAsync("Name: ");
+    string? v_name = io.readLineAsync();
+    if (v_name == null) {
+        io.writeErrorAsync("End of input\n");
+        return;
+    }
+    io.printAsync(v_name);
+}
+```
+
+An overlapping read or concurrent async write to the same stream can
+raise `ConsoleError("busy", 0, -1)`. Cancelling a pending async read
+preserves input already collected by the adapter. The next synchronous
+or asynchronous read resumes that line. For example, if the adapter
+collected `hel` before cancellation and the user then enters `lo` followed
+by Enter, the next read returns `hello`. Write failures report offset
+-1 because delivery is uncertain. Retrying may duplicate output.
+See [cancellation and host limits](console-process-audit.md#cancellation-and-input-recovery-r71).
+
 For a complete interactive example including integer parsing, invalid-input retry, and EOF handling, see [78_console_input](../../examples/78_console_input/app/main.vo4).
 
 ### Built-in process arguments
@@ -1405,7 +1433,7 @@ status. This does not yet make Android a supported compiler target.
 | `writeStdin(buffer, offset, length)` | Bytes accepted into bounded runtime storage, or `0` if busy. Acceptance does not guarantee delivery; a later operation can report a write failure. |
 | `closeStdin()` | `true` when closed (including an already-closed stdin), or `false` while a write is pending. |
 | `wait(interests, timeoutMs)` | A `process.StreamReady` flags value with the requested ready streams and/or `Exit`; `none` on timeout. |
-| `waitAsync(interests, timeoutMs)` | Same readiness result as `wait`. Suspends a scheduled task between polls. Cannot run inside atomic blocks or cleanup. |
+| `waitAsync(interests, timeoutMs)` | Same readiness result as `wait`. Parks the task until an event or deadline and rechecks the requested interests. Cannot run inside atomic blocks or cleanup. |
 | `exitCode()` | `int64?`: `null` while running, otherwise the exit status. Windows returns the unsigned 32-bit status; Linux returns `128 + signal` for signal termination. |
 
 `yield()` gives the next runnable task a turn. `yield(delayMs)` accepts
@@ -1418,7 +1446,7 @@ uses timed yields only when a scheduler is present.
 
 Read and write operations require a strong local `NativeBuffer`, a nonnegative buffer offset, and a positive length within the buffer. Transfers can be partial; callers must retain unsent data and retry. The runtime does not retain the caller's buffer after a method returns. `StreamReady` flags are `Stdout`, `Stderr`, `Stdin`, and `Exit`. A timeout of `-1` waits indefinitely; `0` polls; finite timeouts are milliseconds through `4294967294`. EOF counts as read readiness. Wait only reports requested interests, so omit stdin when waiting only for output. Service both output streams and stdin as needed: an ignored full output pipe can block the child, including when waiting for exit.
 
-Failures throw `process.ProcessError` with an operation and OS error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. Other backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Windows cancels pending I/O and observes completion before freeing its storage. Linux and macOS use nonblocking pipes, report bytes actually written without retaining a pending write, and poll child exit at up to 20 ms intervals. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
+Failures throw `process.ProcessError` with an operation and OS error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. Other backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Windows cancels pending I/O and observes completion before freeing its storage. Linux and macOS use nonblocking pipes, report bytes actually written without retaining a pending write, and use pidfd and kqueue respectively for [exit notifications](console-process-audit.md#child-ownership-and-readiness). Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
 
 On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
 

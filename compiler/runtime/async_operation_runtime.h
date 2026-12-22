@@ -412,7 +412,7 @@ static const char vo4_async_operation_runtime[] =
     "}\n"
     "\n"
     "/* Backend-visible bytes belong to the operation heap. Owner-only staging\n"
-    "   (TCP retries) stays charged to its isolate. Neither stores managed data. */\n"
+    "   stays charged to its isolate. Neither stores managed data. */\n"
     "static void *vo_io_allocate(VoHeap *heap, size_t header, size_t capacity) {\n"
     "    if (capacity > SIZE_MAX - header) return NULL;\n"
     "    VoHeap *saved = vo_heap;\n"

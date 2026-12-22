@@ -11,6 +11,11 @@ void main() {
         p.setExitCode(7);
         return;
     }
+    if (v_path == "exit") {
+        yield(60);
+        p.setExitCode(23);
+        return;
+    }
     List<string> s_args = new List<string>();
     s_args.add("echo");
     p.ChildProcess s_child = new p.ChildProcess(v_path, s_args);
@@ -40,6 +45,15 @@ void main() {
         w_expired = s_temporary;
     }
     io.print(w_expired == null);
+    List<string> s_exitArgs = new List<string>();
+    s_exitArgs.add("exit");
+    p.ChildProcess s_exit = new p.ChildProcess(v_path, s_exitArgs);
+    io.print(s_exit.waitAsync(p.StreamReady.Exit, 5000).has(p.StreamReady.Exit));
+    io.print(s_exit.exitCode());
+    io.print(s_exit.waitAsync(p.StreamReady.Exit, 0).has(p.StreamReady.Exit));
+    p.ChildProcess s_sync = new p.ChildProcess(v_path, s_exitArgs);
+    io.print(s_sync.wait(p.StreamReady.Exit, -1).has(p.StreamReady.Exit));
+    io.print(s_sync.exitCode());
     Task<void> s_cancel = async {
         List<string> s_more = new List<string>();
         s_more.add("echo");

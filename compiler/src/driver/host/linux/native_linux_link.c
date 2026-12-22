@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "native_linux_link.h"
+#include "unit_arguments.h"
 #include "../../toolchain/clang_linux.h"
 #include "../../target/target.h"
 #include <errno.h>
@@ -134,6 +135,15 @@ static int run_backend(char *const *arguments, const int *fds, size_t fd_count,
         return -1;
     }
     return WEXITSTATUS(status) == 0;
+}
+
+static int run_final_link(char **arguments, const int *fds, size_t fd_count,
+                          const LinuxNativeSnapshots *snapshots, const char *diagnostics) {
+    char **args = unit_arguments(arguments);
+    if (!args) return -1;
+    int result = run_backend(args, fds, fd_count, snapshots, diagnostics);
+    if (args != arguments) free(args);
+    return result;
 }
 
 static void report_file(const char *path) {
@@ -541,7 +551,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         arguments[count] = "-Wl,--pack-dyn-relocs=none";
         arguments[count + 1] = NULL;
     }
-    if (run_backend(arguments, final_inputs, 2, snapshots, NULL) != 1 || !read_file(output, &data, &size) ||
+    if (run_final_link(arguments, final_inputs, 2, snapshots, NULL) != 1 || !read_file(output, &data, &size) ||
         !target->verify_static_providers(data, size, marker, symbol_count)) {
         fputs("could not verify native symbol providers in linked executable\n", stderr);
         goto cleanup;
@@ -582,7 +592,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         arguments[count++] = "-lpthread";
         arguments[count] = NULL;
         int strict_inputs[] = {marked_fd, strict_fd, strict_library_fd};
-        int status = run_backend(arguments, strict_inputs, 3, snapshots, diagnostics);
+        int status = run_final_link(arguments, strict_inputs, 3, snapshots, diagnostics);
         unsigned char *diagnostic_data = NULL;
         size_t diagnostic_size = 0;
         if (status < 0 || !read_file(diagnostics, &diagnostic_data, &diagnostic_size))

@@ -2,7 +2,7 @@
 
 ## Moving an application
 
-Install the compiler with its matching revision 17 `stdlib`. Standard modules
+Install the compiler with its matching revision 21 `stdlib`. Standard modules
 need no entries in the application manifest or lockfile. Keep existing
 third-party dependencies in `vo4.toml`. Each file imports the names it uses.
 
@@ -34,7 +34,7 @@ void main() {
 | Area | Decision |
 | --- | --- |
 | Declarations and parsing | Keep the package catalog, platform switches, compiler-only snapshot and implicit native conversion dependency. The former built-in installer and per-package parser types for extracted classes are gone. |
-| Resolution | Ordinary functions, callables and wrappers use normal resolution. Revision 17 uses private Vo4 error adapters. The fixed network catalog remains necessary for direct strong initializers and scoped TCP transfers. |
+| Resolution | Ordinary functions, callables and wrappers use normal resolution. Revision 17 uses private Vo4 error adapters. Revision 18 derives strong owner initializers and scoped transfers from package readiness declarations. |
 | Ownership and suspension | Continue to reject escaped or suspended scoped buffers. Method resolution supplies the wait effect for buffer operations. The scheduler owns waits, cancellation and release acknowledgement. The [collection review](collection-extraction.md) covers identity and weak expiration. |
 | Generated C | Include the case tables only for emitted lower, upper, title or folded comparison operations. Keep the fallback for unused stream bodies only when such bodies exist. Keep guarded async and callback fragments for native registrations that are invisible to Vo4 calls. |
 
@@ -42,6 +42,101 @@ At this baseline the compiler still emitted uncalled package bodies.
 [R2](../../urgent_refactor.md#r2-verification) subsequently added function
 reachability and native provider selection. Argument-only process users
 can still include child support from the same C source.
+
+## R9 verification
+
+The revision 21 verification used native Windows x64, Linux x64 under
+WSL and macOS ARM64 compilers. The Phase 7 comparison used a separate
+build from commit `2b9180b`. The current build used the working tree,
+including R8.1 and R8.2. No compiler, runtime or public ABI change was
+needed for this verification.
+
+### Ownership and compatibility
+
+- Each host passed the generic matrix (798 accepted, 1,653 rejected),
+  frozen C and C++ clients, version and upgrade checks, package
+  independence and the standalone and library tests for separate C units.
+  Each also passed the embedded manifest target test. The Windows and
+  WSL rejection suites passed.
+- All hosts ran fatal cleanup, cancellation, exception priority, weak map
+  expiry, ownership interactions and generic ownership tests. The
+  interaction test passed 52 fault positions. The harness now recognizes
+  the exact secondary OOM diagnostic when cancellation's final print
+  itself fails. This requires successful cleanup and the preceding output.
+  The successful execution still requires the normal cancellation message.
+- The Windows console tests passed Unicode, short-write, flush and recovery checks.
+  The Windows standard package probe held 52 handles across 6,369 injected
+  failures and 233 revision mismatch failures. The Windows example suite
+  passed. WSL passed the compiler cleanup, parallel context, export sanitizer,
+  filesystem and child-process suites. WSL also ran the full async matrix
+  with ASan, UBSan and leak detection.
+- On macOS, seven separate `leaks --atExit` runs reported zero leaked
+  bytes for backend shutdown, native operation cancellation, file pool
+  contention, ownership interactions, generic cancellation, generic
+  effects and dual weak maps. Those programs also ran under ASan and
+  UBSan. A separate Mac run repeated all 15 async cases with ASan and
+  UBSan, passing 1,772 single and 1,772 persistent injections.
+  The measurements cover exercised paths and providers.
+
+### Asynchronous resource accounting
+
+Use `run_runtime_cases.py --async-audit` with no case filter and the
+compiler, CC and scratch flags below. The audit first measures successful
+allocation attempts and then tests each position in both modes. The totals
+can change with socket retry timing. Resident memory is one parent process
+sample with 80 simultaneous child waits. It includes runtime and OS
+overhead and is neither a peak measurement nor a leak check.
+
+| Host | Async cases | Single failures | Persistent failures | Parent threads | Resident KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows | 15 | 1,753 | 1,753 | 4 | 8,512 |
+| Linux WSL, sanitized | 15 | 1,752 | 1,752 | 2 | 3,072 |
+| macOS | 15 | 1,794 | 1,794 | 2 | 3,456 |
+
+The resident samples used ordinary validation builds on all hosts.
+The [backend probe](../../tests/fixtures/async_backend_probe.h) exercises
+shared process and isolate limits, withdrawal, dispatch order and release
+after acknowledgement. The file pool test saturates a single worker and
+two request slots, checks rejected work, cancels queued work and verifies
+slot reuse. TCP flow runs with one byte of staging capacity. None of these
+checks establishes a bound on blocking OS calls or guarantees admission
+when capacity is exhausted.
+
+### Performance against Phase 7
+
+Same WSL host and Clang, using the protocol below. Sizes are bytes and
+times are milliseconds. Each pair goes from Phase 7 to R9. The compiler
+went from 1,490,616 to 1,422,024 bytes.
+
+| Program | Generated C | Executable | Median emission | Compile and link |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 317684 → 188947 | 17536 → 17536 | 3.38 → 3.25 | 600 → 494 |
+| List and print | 319091 → 236345 | 21800 → 35552 | 3.56 → 8.68 | 700 → 830 |
+| Uppercase and print | 318198 → 360676 | 42128 → 55880 | 3.29 → 8.51 | 673 → 876 |
+| Task and print | 346729 → 264064 | 32016 → 49856 | 3.36 → 7.85 | 944 → 1033 |
+
+The R9 compiler is about 4.6% smaller. Three programs emit less C.
+Uppercase still needs Unicode data. All three printing examples grew
+in executable size and took longer to emit and link than Phase 7.
+Treat this as a remaining cost of extraction. These are build measurements,
+not application execution speed or a throughput guarantee.
+
+For the other hosts each cell gives generated C bytes, executable bytes,
+median emission and compile/link milliseconds for R9 only. Timings were
+collected during verification with other tests running. Compare sizes
+more confidently than elapsed times.
+
+| Program | Windows | macOS |
+| --- | --- | --- |
+| Empty | 189063 / 27136 / 27.75 / 792 | 189155 / 34680 / 4.64 / 75 |
+| List and print | 236429 / 44544 / 35.44 / 873 | 236585 / 36488 / 5.45 / 115 |
+| Uppercase and print | 360760 / 62976 / 36.28 / 934 | 360916 / 69384 / 5.66 / 124 |
+| Task and print | 264380 / 58368 / 35.98 / 994 | 264720 / 55048 / 5.66 / 165 |
+
+Use `runtime_selection.py --save-c DIRECTORY` to retain the four verified
+C fixtures for separate target builds. Run
+[process_reactor_tests.py](../../tests/fixtures/process_reactor_tests.py)
+with `--compiler` and `--cc` to sample parked waits.
 
 ## Measurement
 

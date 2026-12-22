@@ -30,7 +30,7 @@ void validate_selective_imports(SourceUnit *units) {
                 name.qualified = entry->module;
                 Class *class_type = find_class(name);
                 StructType *structure = find_struct(name);
-                int builtin = runtime_type_named(name.text, entry->module) || endpoint_factory(name);
+                int builtin = runtime_type_named(name.text, entry->module) || ready_operation(entry->module, RT_NONE, name.text);
                 int found = builtin || class_type || (structure && structure->defined);
                 int exported = builtin || (class_type && class_type->exported) ||
                                (structure && structure->defined && structure->exported);

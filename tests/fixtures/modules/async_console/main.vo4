@@ -1,0 +1,11 @@
+module async_console;
+import std.console as io;
+
+void main() {
+    string v_first = io.readLineAsync() ?? "";
+    io.printAsync(v_first.byteLength());
+    string v_next = io.readLineAsync() ?? "";
+    io.printAsync(v_next.byteLength());
+    io.writeAsync(io.readLineAsync() ?? "EOF");
+    io.writeErrorAsync("\ndone\n");
+}

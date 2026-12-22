@@ -12,7 +12,8 @@ typedef struct Vo4Manifest {
     int64_t stdlib_revision; /* Zero means absent. */
     const char *entry;
     toml_datum_t dependencies;
-    const char *native_source;
+    const char *readiness;
+    toml_datum_t native_sources, native_units;
     toml_datum_t native_linked_symbols;
     toml_datum_t native_headers;
     toml_datum_t native_libraries;

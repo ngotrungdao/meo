@@ -193,7 +193,7 @@ The following is the [shipped console manifest](../../stdlib/console/vo4.toml).
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 17
+stdlib_revision = 21
 
 [native]
 source = "native/console.h"
@@ -218,7 +218,84 @@ source = "native/console.h"
   Test a renamed ordinary package through a local path dependency and
   an ordinary import, without adding a standard catalog entry.
 
+### Native inputs after R8
+
+The package driver accepts the same native inputs for ordinary and standard
+providers. Use `source` for a single file or `sources` for ordered fragments.
+
+```toml
+[native]
+sources = ["native/common.h", "native/{os}/io.h", "native/{target}/abi.h"]
+```
+
+For a Linux ARM64 target the last two paths resolve to `native/linux/io.h`
+and `native/linux-arm64/abi.h`. Each source, header or library path accepts
+one optional placeholder. `{os}` selects the first target component and
+`{target}` selects the [full driver target](core-packages.md#native-adapters-in-826).
+Selection follows the build target, including cross builds. There is no
+host fallback. The compiler validates package containment after expansion.
+Repeated or mixed placeholders, duplicate canonical source paths, empty
+sources, embedded NULs and missing inputs fail before publication.
+
+The driver inserts fragments into one C translation unit, separated by a
+newline. Use unique static names, put shared declarations first and finish
+each fragment with a complete C line. A source list must be nonempty.
+The same readiness and linked symbol rules apply to both spellings.
+### Independent C units and embedded providers
+
+Use `units` for independently compiled C implementations. Keep the C
+declarations visible to generated code in `source` or `sources`.
+
+```toml
+[native]
+source = "native/api.h"
+units = ["native/common.c", "native/{os}/io.c", "native/{target}/abi.c"]
+```
+
+Each unit has its own macros, file-local names and quoted include search
+relative to its file. Share external declarations in a header and provide
+one definition per external symbol. A declaration in the generated C
+must match the external definition, including ownership and calling
+convention. Include the same header in the implementation to let Clang
+check the signature. Keep helpers that need access to private generated
+runtime definitions inline. Separate units use ordinary C types and the
+public ABI.
+
+The driver selects reachable providers and declared native dependencies,
+resolves each path inside its package and passes canonical `.c` files to
+Clang at final link. Empty lists, duplicate files and other extensions
+are rejected. Unit paths live through linking and are released with
+the other build inputs. The distribution stages C files alongside headers.
+Only declared units are compiled. Prebuilt libraries keep their existing
+target format and simulator restrictions.
+
+R8.2 reads the standard manifests as TOML when refreshing the source-only
+snapshot. Ordered includes and target-dependent includes use the same
+module source field and emission path as installed providers. The emitted
+preprocessor branches select the target when compiling the generated C.
+Installed provider errors still fail without consulting the snapshot.
+Use Python 3.11 or newer or provide `tomli` for snapshot generation.
+C embedders can use the checked-in snapshot without Python.
+
+When using `--emit-c` or an embedded compiler that only writes C, the
+calling build system supplies the selected units and libraries at link
+time. For example, for the manifest above on Linux x86-64, add
+`native/common.c native/linux/io.c native/linux-x86_64/abi.c` to the C
+compiler invocation. Resolver-free hosts also need `-I stdlib`.
+
+**Provider responsibility.** Validate lengths and overflow before accessing
+a buffer. Treat borrowed pointers as valid only during the declared call.
+Publish owned outputs only after success. Release partially initialized
+resources on every failure, withdraw pending native access before freeing
+storage and pair each transfer with one owner and one release operation.
+No fragment boundary extends a borrow. The compiler checks declarations
+and paths but cannot verify arbitrary C implementations.
+
 ### Native inputs in revision 9
+
+The following evaluations record the original baseline. The R8 rules above
+supersede their single-source and standard-only path restrictions.
+
 
 Choose the smallest supported arrangement that meets the API contract.
 
@@ -751,7 +828,8 @@ No managed layout or change to the exported C ABI is required.
 Revision 15 implements [child ownership](console-process-audit.md#child-ownership-and-readiness)
 through an ordinary typed resource. The package can be renamed and replaced.
 Its host callbacks report allocation and release failures. Native buffers
-are borrowed only for synchronous transfer or polling.
+are borrowed only for synchronous transfer or immediate state checks.
+Revision 19 adds [event-driven waits](#local-readiness-registrations).
 
 
 [Section 7](console-process-audit.md#section-7-process-startup) separates the
@@ -893,40 +971,136 @@ Sections 1 and 2 cover design and dependency verification. The
 [8.3.14.12 console review](console-process-audit.md#831412-console-dependency-review)
 verifies the real native and text dependencies under revision 10.
 
+## Local readiness registrations
+
+In an unsafe block, a strong local `NativeResource` owning a uint8
+registration can call `s_watch.waitReady(adapter, timeoutMs)`. This
+suspending call is forbidden during atomic execution and cleanup.
+The adapter signature is `extern "C" int64 adapter(c_inout uint8 v_state, uint64 v_id)`.
+It runs synchronously on the isolate. A nonzero ID arms the watch and
+zero requests withdrawal, even after partial registration. Return zero
+on success or a negative adapter error. Withdrawal must finish all
+access before returning. The adapter may publish readiness from another
+thread using `vo4_ready_notify(id)`. Never pass a managed receiver or
+borrowed Vo4 data to that thread.
+
+The runtime installs cleanup before arming, uses the same operation
+budget and deadline queue as the network provider and abandons the ID
+after withdrawal. A wake returns 1, a timeout returns 0 and an invalid
+timeout below -1 or admission refusal returns -1. The calling package
+rechecks actual state on wake and translates errors. The
+[child adapter](../../stdlib/process/native/process.h) detaches all
+registrations before closing watched handles, including when the owner
+expires before a waiting task resumes.
+
+Revision 21 adds internal one-shot OS watches. A provider owns stable,
+zeroed `Vo4EventWatch` storage per handle and calls
+`vo4_event_arm(watch, id, handle, events)`. Several handles may share an
+operation ID. On Windows the handle must support thread-pool waits and
+events is zero. On POSIX pass a descriptor and poll interests. Both arm
+and `vo4_event_disarm(watch)` return zero or an OS error code. Withdraw
+every successful arm, including the successful prefix on setup failure,
+before reusing storage or closing a handle. The POSIX loop acknowledges
+removal under the scheduler lock. Windows drains in-flight callbacks.
+No callback runs provider I/O or touches managed state. The shared POSIX
+wake pipe and poll storage are released when the runtime joins the loop.
+
+Revision 20 adds three internal helpers for native readiness providers.
+`vo4_ready_reserve(id, bytes)` charges extra staging to a live registration.
+Withdrawal refunds its operation charge. `vo4_ready_cleanup(entry, release)`
+registers a static entry once, without allocating. The runtime calls
+`release` after joining scheduler workers and before final heap accounting.
+Only package-owned native state may survive to this point. No managed
+pointer, borrowed buffer or live thread may be retained. Report allocation
+failure on the calling isolate with `vo4_ready_oom()`, never from the
+background thread. The [console](console-process-audit.md#cancellation-and-input-recovery-r71)
+uses this contract to preserve cancelled input until its next reader.
+
 ## Network readiness
 
-Revision 16 uses [native.source](../../stdlib/net/vo4.toml) to supply
-[nonblocking socket operations](../../stdlib/net/native/net.h). No compiler
-rebuild is needed to replace that header. The package has no Vo4 imports.
-`NativeBuffer` is a runtime type. The public C ABI is unchanged.
+Revision 18 moves the public owners, operations and reactor into the
+[network package](../../stdlib/net/vo4.toml). The compiler has no TCP type
+tags or operation names. The CLI reads the contract at build time.
+Source-only embedders without a resolver use the generated manifest
+snapshot alongside the existing API and native include fallback.
 
-The [endpoint catalog](../../stdlib/net/endpoints.def) declares the two
-owner names, factories and receiver methods. `scripts/embed_basic.py`
-snapshots this fixed contract into the compiler for type resolution,
-selective imports, suspension and lowering. Changing that contract requires
-regeneration and a compiler build. [NetworkError](../../stdlib/net/src/net/api.vo4)
-is constructed by the same [package contract](#package-error-adapters-r4).
+### Package readiness declarations
 
-The adapter returns an operation and OS code on failure. For begin-connect
-and accept, a successful value of one requests a wait. Zero means complete.
-The adapter borrows address and payload bytes only during the call.
-A fresh owner exists before opening or accepting a descriptor. Even setup
-failure leaves the published descriptor with that owner for cleanup.
-Windows arms the connect watch before starting. POSIX waits for writability
-and checks the pending error. All retries share one absolute deadline.
+An ordinary package can use `native.readiness` with `native.source` in
+its entry module. The string declares a native provider, any number of
+distinct owner types and their operations. For example, a subset of
+the installed contract is
 
-The runtime owns registration, wakeup, cancellation, accounting and cleanup.
-Each send or receive uses a [scoped lease](async-runtime.md#exclusive-buffer-leases-r32)
-after range and identity checks. Reads commit at most 64 KiB per call. Close invalidates the owner
-immediately. An active watch retains the original descriptor until unregister,
-then releases it once. Late notifications carry only operation IDs.
+```toml
+[native]
+source = "native/net.h"
+readiness = """
+provider voNet;
+owner TcpListener;
+owner TcpStream;
+open TcpListener listen voNetListen;
+derive TcpListener acceptAsync TcpStream voNetAccept;
+query TcpListener localPort voNetPort;
+read TcpStream readAsync voNetRead;
+close TcpListener close;
+"""
+```
 
-The two strong-local owner types and their initialization and suspension
-rules still require compiler support. Ordinary borrowed C parameters cannot
-span suspension or authorize a later write into a managed buffer. A renamed
-third-party package cannot acquire these privileges by copying the adapter.
-Revisit the fixed binding in 8.8 if a general readiness contract can preserve
-these guarantees. Child pipes continue to use timed polls independently.
+The first name after an operation kind denotes the created owner for
+factories and the receiver for methods. Next comes the public Vo4 name.
+A derive operation adds the created type. The final name is the C step
+function except for close, which uses the provider release callback.
+
+| Kind | Arguments in Vo4 | Result | Can suspend |
+| --- | --- | --- | --- |
+| `open` | string, int64 | Fresh owner | No |
+| `openWait` | string, int64, optional timeout | Fresh owner | Yes |
+| `derive` | Optional timeout | Fresh owner | Yes |
+| `query` | None | int64 | No |
+| `close` | None | void | No |
+| `read` | Mutable buffer, offset, length, optional timeout | int64 | Yes |
+| `write` | Read-only buffer, offset, length, optional timeout | int64 | Yes |
+
+Each owner belongs to the declaring module and requires a direct strong
+local initializer. No copying, weakening, capturing, embedding or generic
+storage is allowed. A renamed copy has distinct types even when it uses
+identical native code. All failures use the module's private
+[error adapter](#package-error-adapters-r4). Declaration names must be
+public and C symbols must be portable. Identical providers can share one
+native implementation. Different implementations in one program require
+distinct C names and provider symbols. Only reachable owners require
+their adapter. Existing source syntax and the public C ABI are unchanged.
+
+### Readiness provider contract
+
+The [runtime](../../compiler/runtime/readiness_runtime.h) emits the
+internal adapter types before including native source. A
+`Vo4ReadyProvider` supplies an invalid handle sentinel, error codes,
+a cleanup diagnostic label, release, arm, disarm and drain callbacks.
+A `Vo4ReadyStep` is a synchronous nonblocking call. It can inspect the
+handle, counted input or scoped output only for that call. Set `created`
+for every acquired output handle, including on partial failure. The
+runtime installs cleanup before the first step. Return a static operation
+label and code for failure, or a value on success. Native code must never
+retain argument pointers, access managed objects or unwind through Vo4.
+
+A nonzero interest requests a wait and retry. Phase zero starts an
+operation. Setting `arm` also requests a phase-one call immediately after
+registration. Phase two follows readiness. The armed case keeps the watch
+through its completion step so Windows can consume the connect event.
+A transfer can request another write step after positive progress.
+A read commits its successful prefix once. Retries share one deadline.
+A watch stores an integer handle and a unique operation ID. The reactor
+publishes only the ID via `vo4_ready_notify` outside the scheduler lock.
+Disarm synchronously removes the registration. Closing a watched owner
+defers physical release until disarm. Shutdown drains each provider once.
+
+The [std.net adapter](../../stdlib/net/native/net.h) owns address parsing,
+Winsock startup, platform event handling, socket calls, the 64 KiB receive
+cap and short-send policy. The scheduler owns cancellation, ID validation,
+deadlines and [buffer leases](async-runtime.md#exclusive-buffer-leases-r32).
+Readiness is a retry signal. Native code must honor bounds, acknowledge
+withdrawal and avoid blocking. Child-process readiness remains separate.
 
 ## R1 mixed native providers
 

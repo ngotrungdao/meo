@@ -5,10 +5,22 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "clang_backend.h"
+#include "../../common/source_build.h"
 #include "clang_staging.h"
 #include "wide_format.h"
 #include "../../native/pe-x64/native_pe.h"
 #include "../../toolchain/clang_windows.h"
+
+static int append_c_units(wchar_t *command, size_t capacity) {
+    size_t used = wcslen(command);
+    for (size_t i = 0; i < vo4_link_units.count; ++i) {
+        int n = vo4_wide_format(command + used, capacity - used,
+                                 L" -std=c99 -x c \"%ls\"", vo4_link_units.files[i]);
+        if (n < 0) return 0;
+        used += (size_t)n;
+    }
+    return 1;
+}
 
 static int write_native_witness(const wchar_t *path, Vo4NativeSnapshots *snapshots) {
     unsigned char marker[32];
@@ -212,6 +224,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     size_t native_argument_count = snapshots ? vo4_snapshot_count(snapshots) : 0;
     if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, witness_argument,
                                            native_arguments, native_argument_count, binary, library) ||
+        !append_c_units(command, 32768) ||
         !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to link generated output\n", stderr);
         goto cleanup;

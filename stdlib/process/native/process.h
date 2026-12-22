@@ -179,6 +179,7 @@ typedef int (WINAPI *VoAttributeUpdate)(void *, DWORD, DWORD_PTR, void *, SIZE_T
 typedef void (WINAPI *VoAttributeDelete)(void *);
 typedef struct VoStartupInfoEx { STARTUPINFOW startup; void *attributes; } VoStartupInfoEx;
 typedef struct VoChildProcess {
+    struct VoChildWatch *watches;
     VoChildArg *launch_arguments;
     HANDLE process, thread;
     WCHAR *application, *command, *search_path, *resolved_application;
@@ -446,6 +447,11 @@ done:
 #elif defined(VO4_CHILD_POSIX)
 #include <fcntl.h>
 #include <poll.h>
+#ifdef __APPLE__
+#include <sys/event.h>
+#else
+#include <sys/syscall.h>
+#endif
 #include <signal.h>
 #include <spawn.h>
 #include <sys/types.h>
@@ -453,10 +459,11 @@ done:
 #include <time.h>
 #include <unistd.h>
 typedef struct VoChildProcess {
+    struct VoChildWatch *watches;
     VoChildArg *launch_arguments;
     pid_t pid;
     int fds[6];
-    int exited, status;
+    int exited, status, exit_fd_plus_one;
     char **arguments;
     char *argument_bytes;
 } VoChildProcess;
@@ -619,6 +626,15 @@ static VoProcessResult vo_child_stream_exit(VoChildProcess *child) {
     if (!GetExitCodeProcess(child->process, &code)) return vo_child_stream_error("wait", vo_process_error_code());
     result.present = 1; result.count = (int64_t)code; return result;
 }
+/* Pump pending writes even when the caller only wants a reply. Only
+   requested interests are returned by the subsequent readiness check. */
+static DWORD vo_child_events(VoChildProcess *child, int interests, HANDLE *events) {
+    DWORD count = 0;
+    for (size_t i = 0; i < 3; ++i)
+        if (child->pipes[i].state == VO_CHILD_PENDING) events[count++] = child->pipes[i].io_event;
+    if (interests & VO_CHILD_EXIT) events[count++] = child->process;
+    return count;
+}
 static VoProcessResult vo_child_stream_wait(VoChildProcess *child, int interests, int64_t timeout) {
     if (!interests || (interests & ~15) || timeout < -1 || (timeout != -1 && (uint64_t)timeout > UINT32_MAX - 1u))
         return vo_child_stream_error("range", ERROR_INVALID_PARAMETER);
@@ -652,10 +668,8 @@ static VoProcessResult vo_child_stream_wait(VoChildProcess *child, int interests
             if (elapsed >= (uint64_t)timeout) return result;
             delay = (DWORD)((uint64_t)timeout - elapsed);
         }
-        HANDLE events[4]; DWORD count = 0;
-        for (size_t i = 0; i < 3; ++i)
-            if (child->pipes[i].state == VO_CHILD_PENDING) events[count++] = child->pipes[i].io_event;
-        if (interests & VO_CHILD_EXIT) events[count++] = child->process;
+        HANDLE events[4];
+        DWORD count = vo_child_events(child, interests, events);
         if (!count) return vo_child_stream_error("wait", ERROR_INVALID_PARAMETER);
         DWORD state = WaitForMultipleObjects(count, events, FALSE, delay);
         if (state == WAIT_TIMEOUT) return result;
@@ -698,12 +712,11 @@ static void vo_child_stream_cleanup(VoChildProcess *child) {
 #else
 extern char **environ;
 extern int pipe2(int [2], int);
+extern long syscall(long, ...);
 #ifdef __ANDROID__
 #include <linux/close_range.h>
 #include <paths.h>
 #include <pthread.h>
-#include <sys/syscall.h>
-extern long syscall(long, ...);
 #else
 extern int posix_spawn_file_actions_addclosefrom_np(posix_spawn_file_actions_t *, int) __attribute__((weak));
 #endif
@@ -717,11 +730,11 @@ static int vo_child_close(int *slot) {
     if (fd < 0 || !close(fd)) return 0;
     return errno;
 }
-static VoProcessResult vo_child_stream_exit(VoChildProcess *child) {
+static VoProcessResult vo_child_collect(VoChildProcess *child, int flags) {
     VoProcessResult result = {0};
     if (!child->exited) {
         int status; pid_t waited;
-        do { waited = waitpid(child->pid, &status, WNOHANG); } while (waited < 0 && errno == EINTR);
+        do { waited = waitpid(child->pid, &status, flags); } while (waited < 0 && errno == EINTR);
         if (waited < 0) return vo_child_error("wait", errno);
         if (!waited) return result;
         child->exited = 1; child->status = status;
@@ -731,10 +744,15 @@ static VoProcessResult vo_child_stream_exit(VoChildProcess *child) {
                    WIFSIGNALED(child->status) ? 128 + WTERMSIG(child->status) : 1;
     return result;
 }
+static VoProcessResult vo_child_stream_exit(VoChildProcess *child) {
+    return vo_child_collect(child, WNOHANG);
+}
 static void vo_child_release(void *object) {
     VoChildProcess *child = (VoChildProcess *)object;
     free(child->launch_arguments);
     free(child->arguments); free(child->argument_bytes);
+    if (child->exit_fd_plus_one && close(child->exit_fd_plus_one - 1))
+        vo4HostReleaseError("VO4 child cleanup: exit event close failed (code ", errno);
     if (child->pid > 0 && !child->exited) {
         int status; pid_t waited;
         do { waited = waitpid(child->pid, &status, WNOHANG); } while (waited < 0 && errno == EINTR);
@@ -1021,33 +1039,74 @@ static VoProcessResult vo_child_stream_try_close(VoChildProcess *child) {
     if (error) return vo_child_error("close", error);
     VoProcessResult result = {0}; result.count = 1; return result;
 }
+/* Register once while the child is ours to reap. A zombie can precede
+   registration, so always recheck waitpid before sleeping. */
+static VoProcessResult vo_child_exit_event(VoChildProcess *child) {
+    if (!child->exited && !child->exit_fd_plus_one) {
+        int fd = -1;
+#ifdef __APPLE__
+        fd = kqueue();
+        if (fd >= 0) {
+            struct kevent change;
+            EV_SET(&change, child->pid, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, NULL);
+            if (fcntl(fd, F_SETFD, FD_CLOEXEC) || kevent(fd, &change, 1, NULL, 0, NULL) < 0) {
+                int error = errno;
+                close(fd);
+                fd = -1;
+                errno = error;
+            }
+        }
+#elif defined(SYS_pidfd_open)
+        fd = (int)syscall(SYS_pidfd_open, child->pid, 0);
+#else
+        errno = ENOSYS;
+#endif
+        if (fd < 0) {
+            int error = errno;
+            /* Darwin can remove an exiting process from the event registry
+               before its status is visible to a nonblocking waitpid. */
+            if (error == ESRCH) return vo_child_collect(child, 0);
+            VoProcessResult state = vo_child_stream_exit(child);
+            if (state.operation || state.present) return state;
+            return vo_child_error("wait", error);
+        }
+        child->exit_fd_plus_one = fd + 1;
+    }
+    return vo_child_stream_exit(child);
+}
+static nfds_t vo_child_events(VoChildProcess *child, int interests, struct pollfd *fds) {
+    nfds_t count = 0;
+    for (int i = 0; i < 3; ++i) {
+        int bit = i == 0 ? VO_CHILD_STDIN : i == 1 ? VO_CHILD_STDOUT : VO_CHILD_STDERR;
+        if (interests & bit) fds[count++] = (struct pollfd){child->fds[i], i ? POLLIN : POLLOUT, 0};
+    }
+    if ((interests & VO_CHILD_EXIT) && !child->exited && child->exit_fd_plus_one)
+        fds[count++] = (struct pollfd){child->exit_fd_plus_one - 1, POLLIN, 0};
+    return count;
+}
 static VoProcessResult vo_child_stream_wait(VoChildProcess *child, int interests, int64_t timeout) {
     if (!interests || (interests & ~15) || timeout < -1 || (timeout != -1 && (uint64_t)timeout > UINT32_MAX - 1u))
         return vo_child_error("range", EINVAL);
     struct timespec start, now;
     if (clock_gettime(CLOCK_MONOTONIC, &start)) return vo_child_error("wait", errno);
     for (;;) {
-        int ready = 0; struct pollfd fds[3]; nfds_t count = 0;
+        int ready = 0; struct pollfd fds[4];
         if (interests & VO_CHILD_EXIT) {
-            VoProcessResult state = vo_child_stream_exit(child);
+            VoProcessResult state = timeout ? vo_child_exit_event(child) : vo_child_stream_exit(child);
             if (state.operation) return state;
             if (state.present) ready |= VO_CHILD_EXIT;
         }
         if ((interests & VO_CHILD_STDIN) && child->fds[0] < 0) return vo_child_error("write", EPIPE);
-        for (int i = 0; i < 3; ++i) {
-            int bit = i == 0 ? VO_CHILD_STDIN : i == 1 ? VO_CHILD_STDOUT : VO_CHILD_STDERR;
-            if (interests & bit) fds[count++] = (struct pollfd){child->fds[i], i ? POLLIN : POLLOUT, 0};
-        }
+        nfds_t count = vo_child_events(child, interests, fds);
         int delay = 0;
         if (!ready && timeout != 0) {
-            if (timeout < 0) delay = (interests & VO_CHILD_EXIT) ? 20 : -1;
+            if (timeout < 0) delay = -1;
             else {
                 if (clock_gettime(CLOCK_MONOTONIC, &now)) return vo_child_error("wait", errno);
                 int64_t elapsed = (now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000;
                 int64_t remaining = timeout - elapsed;
                 if (remaining <= 0) return (VoProcessResult){0};
                 delay = remaining > INT_MAX ? INT_MAX : (int)remaining;
-                if ((interests & VO_CHILD_EXIT) && delay > 20) delay = 20;
             }
         }
         int status = poll(fds, count, delay);
@@ -1055,6 +1114,12 @@ static VoProcessResult vo_child_stream_wait(VoChildProcess *child, int interests
         if (status < 0) return vo_child_error("wait", errno);
         for (nfds_t i = 0; i < count; ++i) {
             if (fds[i].revents & POLLNVAL) return vo_child_error("wait", EBADF);
+            if (fds[i].revents && fds[i].fd == child->exit_fd_plus_one - 1) {
+                VoProcessResult state = vo_child_stream_exit(child);
+                if (state.operation) return state;
+                if (state.present) ready |= VO_CHILD_EXIT;
+                continue;
+            }
             if (fds[i].fd == child->fds[0] && (fds[i].revents & (POLLERR | POLLHUP))) return vo_child_error("write", EPIPE);
             if (fds[i].revents & (POLLIN | POLLOUT | POLLHUP | POLLERR))
                 ready |= fds[i].fd == child->fds[0] ? VO_CHILD_STDIN : fds[i].fd == child->fds[1] ? VO_CHILD_STDOUT : VO_CHILD_STDERR;
@@ -1090,6 +1155,102 @@ static int64_t vo4ChildClock(void) {
 #endif
 }
 
+#if defined(VO4_READINESS) && (defined(_WIN32) || defined(VO4_CHILD_POSIX)) && !defined(VO4_NO_CHILDREN)
+/* Only the isolate edits this list. The shared reactor observes OS
+   events and publishes a numeric ID, never a child pointer. */
+typedef struct VoChildWatch {
+    struct VoChildWatch **link, *next;
+    uint64_t id;
+    unsigned count, armed;
+    Vo4EventWatch watches[4];
+#ifdef _WIN32
+    HANDLE events[4];
+#else
+    struct pollfd events[4];
+#endif
+} VoChildWatch;
+
+static int64_t vo_watch_error(int code) {
+    return vo_child_result((VoProcessResult){"wait", code});
+}
+static int vo_watch_stop(VoChildWatch *w) {
+    if (w->link) {
+        *w->link = w->next;
+        if (w->next) w->next->link = w->link;
+        w->link = NULL;
+    }
+    int error = 0;
+    while (w->armed) {
+        int status = vo4_event_disarm(&w->watches[--w->armed]);
+        if (!error) error = status;
+    }
+    return error;
+}
+static void vo_watch_wake_all(VoChildProcess *child) {
+    while (child->watches) {
+        VoChildWatch *w = child->watches;
+        vo_watch_stop(w);
+        if (w->id) vo4_ready_notify(w->id);
+    }
+}
+static uint8_t *vo4WatchCreate(void) {
+    VoChildWatch *w = calloc(1, sizeof *w);
+    if (!w) vo4HostAllocationFailure();
+    return (uint8_t *)w;
+}
+static void vo4WatchDrop(uint8_t *bytes) {
+    VoChildWatch *w = (VoChildWatch *)bytes;
+    if (!w) return;
+    vo_watch_stop(w);
+    free(w);
+}
+static int64_t vo4WatchPrepare(void *state, void *handle, int64_t mask) {
+    VoChildWatch *w = state;
+    VoChildProcess *child = handle;
+    if (w->link || w->armed || mask < 1 || mask > 15) return vo_watch_error(EINVAL);
+    w->id = 0;
+#ifndef _WIN32
+    if (mask & VO_CHILD_EXIT) {
+        VoProcessResult exit = vo_child_exit_event(child);
+        if (exit.operation) return vo_child_result(exit);
+        if (exit.present) return 1;
+    }
+#endif
+    w->count = vo_child_events(child, (int)mask, w->events);
+    if (!w->count) return vo_watch_error(EINVAL);
+    w->next = child->watches;
+    w->link = &child->watches;
+    if (w->next) w->next->link = &w->next;
+    child->watches = w;
+    return 0;
+}
+static int64_t vo4WatchArm(uint8_t *bytes, uint64_t id) {
+    VoChildWatch *w = (VoChildWatch *)bytes;
+    if (!id) {
+        int error = vo_watch_stop(w);
+        return error ? vo_watch_error(error) : 0;
+    }
+    if (!w->link || w->armed) return vo_watch_error(EINVAL);
+    w->id = id;
+    for (; w->armed < w->count; ++w->armed) {
+        unsigned i = w->armed;
+#ifdef _WIN32
+        int error = vo4_event_arm(&w->watches[i], id, (uintptr_t)w->events[i], 0);
+#else
+        int error = vo4_event_arm(&w->watches[i], id, w->events[i].fd, w->events[i].events);
+#endif
+        if (error) return vo_watch_error(error);
+    }
+    return 0;
+}
+#else
+#define vo_watch_wake_all(child) ((void)0)
+static uint8_t *vo4WatchCreate(void) { return NULL; }
+static void vo4WatchDrop(uint8_t *p) { (void)p; }
+static int64_t vo4WatchPrepare(void *p, void *h, int64_t m) { return vo_child_result((VoProcessResult){"unsupported", 0}); }
+static int64_t vo4WatchArm(uint8_t *p, uint64_t id) { return -1; }
+#endif
+
 static uint8_t *vo4ChildCreate(void) {
     VoChildProcess *child = calloc(1, sizeof *child);
     if (!child) vo4HostAllocationFailure();
@@ -1101,6 +1262,7 @@ static uint8_t *vo4ChildCreate(void) {
 
 static void vo4ChildDrop(uint8_t *handle) {
     if (!handle) return;
+    vo_watch_wake_all((VoChildProcess *)handle);
     vo_child_release(handle);
     free(handle);
 }
@@ -1147,6 +1309,7 @@ static int64_t vo4ChildWrite(void *child, const void *data, int64_t size, int64_
     return vo_child_result(vo_child_stream_write(child, &buffer, offset, length));
 }
 static int64_t vo4ChildCloseInput(void *child) {
+    vo_watch_wake_all((VoChildProcess *)child);
     return vo_child_result(vo_child_stream_try_close(child));
 }
 static int64_t vo4ChildExit(void *child) {

@@ -1,0 +1,16 @@
+module async_child;
+import std.process as p;
+import std.console as io;
+
+void main() {
+    if (p.argumentAt(0) == "hold") {
+        string v_line = io.readLine() ?? "";
+        return;
+    }
+    List<string> s_args = new List<string>();
+    s_args.add("hold");
+    p.ChildProcess s_child = new p.ChildProcess("probe-async_child.exe", s_args);
+    io.print(s_child.waitAsync(p.StreamReady.Stdout, 5) == p.StreamReady.none);
+    io.print(s_child.waitAsync(p.StreamReady.Exit, 5) == p.StreamReady.none);
+    io.print(s_child.exitCode() == null);
+}

@@ -112,7 +112,7 @@ and `connectAsync` by module identity. [Expression checks](../../compiler/src/co
 restrict initializers. Receiver lowering creates owned `TcpListener` and
 `TcpStream` values via `vo_tcp_new` and calls `vo_tcp_listen`, `vo_tcp_connect`,
 `vo_tcp_accept`, `vo_tcp_port`, `vo_tcp_read`, `vo_tcp_write` and
-`vo_tcp_close`. [TCP readiness](../../compiler/runtime/tcp_runtime.h) uses
+`vo_tcp_close`. [TCP readiness](../../compiler/runtime/readiness_runtime.h) uses
 `vo_io_start`, `vo_io_wait_ready` and `vo_io_complete`.
 
 [Program emission](../../compiler/src/codegen/c/emit_c.c) selects file

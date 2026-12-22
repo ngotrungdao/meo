@@ -323,9 +323,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         return read;
     }
     case CALL: {
-        RuntimeType factory = endpoint_factory(e->token);
+        ReadyOp *factory = ready_operation(e->token.qualified, RT_NONE, text);
         if (factory)
-            fail("%s requires a strong %s local initializer", text, runtime_traits(factory).name);
+            fail("%s requires a strong %s local initializer", text, runtime_traits(factory->creates).name);
         Binding *callee_binding = e->left && e->left->kind == VARIABLE ?
                                   find_local(e->left->token.text) : NULL;
         StructType *callee_type = struct_for_type(callee_binding ? callee_binding->type :

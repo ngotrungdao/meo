@@ -1842,10 +1842,10 @@ After `std.process` extraction, [review blocking console calls, partial output a
 - [x] 8.5.10 Preserve logical close and deferred physical release
 - [x] 8.5.11 Extract [child process and stream management](design/console-process-audit.md#child-ownership-and-readiness)
   through one typed resource and call-scoped transfers. `waitAsync` uses
-  timed yields and nonblocking readiness polls.
+  OS event notifications and the shared scheduler deadline queue.
 - [x] 8.5.12 Remove redundant TCP and process compiler special cases
   - [x] Remove the child runtime tag, constructor, receiver, error layout and platform emitters.
-  - [x] Remove duplicate factory, receiver and error declarations. Keep the [fixed endpoint contract](design/native-packages.md#network-readiness) for strong owners and suspended buffers.
+  - [x] Remove duplicate factory, receiver and error declarations. R5 superseded the fixed endpoint contract with [package readiness declarations](design/native-packages.md#network-readiness).
 - [x] 8.5.13 Stress concurrent shutdown, cancellation and resource accounting
 
 #### 8.6 — Extract text and conversion utilities
@@ -1937,7 +1937,15 @@ and repeated queue rotation.
 [R4](../urgent_refactor.md#r4-verification) moved exception construction
 to private Vo4 adapters in `std.native` and `std.net`. Revision 17 shares
 UTF-8 validation while retaining checked native memory operations.
-R5 network package independence is next.
+[R5 network package independence](../urgent_refactor.md#r5-verification) passed on Windows, Linux WSL and macOS with standard library revision 18.
+[R6 child process readiness](../urgent_refactor.md#r6-verification) uses local registrations with revision 19. Cleanup covers the direct child only.
+[R7 asynchronous console operations](../urgent_refactor.md#r7-verification) use existing worker interfaces and preserve partial-output diagnostics.
+[R7.1 console cancellation and input recovery](../urgent_refactor.md#r71-verification) replaces blocking pool jobs with scoped readiness registrations in revision 20.
+[R6.1 shared child readiness](../urgent_refactor.md#r61-verification) replaces per-wait threads with a shared POSIX loop and Windows thread-pool waits in revision 21. Verified on Windows, macOS and Linux WSL.
+[R8 native package structure](../urgent_refactor.md#r8-verification) supports ordered inline sources and target or OS selection for ordinary and standard packages. See the [provider contract](design/native-packages.md#native-inputs-after-r8).
+[R8.1 independent C translation units and R8.2 embedded provider resolution](../urgent_refactor.md#r81-and-r82-verification) support separate C files, ordered includes and target selection. Hosts requesting only C output supply units at link time.
+[R9 final verification](../urgent_refactor.md#r9-verification) completed on Windows, Linux WSL and macOS. All three passed package independence, the generic matrix, C/C++ upgrades and 15 asynchronous fault sweeps. The [updated baseline](design/v1-library-baseline.md#r9-verification) records ownership, leak checks, contention and the remaining print-related build costs.
+The urgent repair queue is complete. Resume at 8.6.1, the string and conversion audit.
 
 | Step | Work | Status |
 | --- | --- | --- |

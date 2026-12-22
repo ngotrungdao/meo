@@ -9,6 +9,13 @@ typedef wchar_t PackagePath;
 typedef char PackagePath;
 #endif
 
+typedef struct {
+    const PackagePath **files;
+    size_t count;
+} NativeUnits;
+
+/* Borrowed only during synchronous backend invocation on this build thread. */
+extern _Thread_local NativeUnits vo4_link_units;
 typedef struct Vo4SourceBuild Vo4SourceBuild;
 typedef void (*Vo4MarkLinked)(void *module, const char *name);
 struct Vo4SourceBuild {
@@ -30,12 +37,14 @@ struct Vo4SourceBuild {
     int (*prepare)(Vo4SourceBuild *, void *);
     void *prepare_context;
     int (*needs_native)(const void *owner);
+    int (*needs_units)(const void *owner);
     FILE *library_header;
     const PackagePath ***headers, ***libraries;
     size_t *header_count, *library_count;
     const char *target;
     Vo4ValidateNative adapter_validator;
     /* The package graph owns the source through code generation. */
+    const char *(*readiness)(void *, const void *, const char *);
     int (*load_source)(void *, const void *, const char *, const char **, Vo4MarkLinked, void *);
 };
 

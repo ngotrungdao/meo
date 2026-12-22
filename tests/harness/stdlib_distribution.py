@@ -128,9 +128,17 @@ def check_standalone(root, compiler):
     app.mkdir(parents=True)
     source = app / "main.vo4"
     output = app.parent / "program.c"
-    for imports, expected in (("", False), ("import std.console;", True),
-                              ("import builtin.console as old; import std.console as io;", True)):
-        source.write_text(f"module app; {imports} void main() {{}}")
+    # Unused imports contribute no native source. Both spellings of a live
+    # provider must still emit a single adapter, including async reads.
+    for imports, body in (
+        ("", ""),
+        ("import std.console;", ""),
+        ("import std.console;", 'console.write("ok");'),
+        ("import builtin.console as old; import std.console as io;",
+         'io.writeAsync(old.readLineAsync() ?? "EOF");'),
+    ):
+        expected = bool(body)
+        source.write_text(f"module app; {imports} void main() {{ {body} }}")
         subprocess.run([compiler, "--emit-c", source, output], cwd=root, check=True)
         code = output.read_bytes()
         for definition in (b"static int64_t vo4ConsoleRead(", b"static int64_t vo4ConsoleWrite("):

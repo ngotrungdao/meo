@@ -33,7 +33,7 @@ struct Module {
     Token first_use;
     const void *package;
     const void *standard_source;
-    const char *native_source, *native_include;
+    const char *native_source, *ready_provider;
     unsigned scope_id;
     int loaded, resolved, installed, native_used;
     struct Function *raise_error;
@@ -188,9 +188,19 @@ typedef struct CallableParameter {
 enum { LIST_NONE, LIST_EMBED, LIST_WEAK = 1 << 20, LIST_VALUE_BASE = 2 * LIST_WEAK };
 typedef enum {
     RT_NONE, RT_NATIVE_BUFFER, RT_NATIVE_RESOURCE,
-    RT_NATIVE_VIEW, RT_TCP_LISTENER, RT_TCP_STREAM, RT_NATIVE_CALLBACK
+    RT_NATIVE_VIEW, RT_NATIVE_CALLBACK
 } RuntimeType;
-static inline int tcp_type(RuntimeType type) { return type == RT_TCP_LISTENER || type == RT_TCP_STREAM; }
+typedef enum { READY_OPEN, READY_OPEN_WAIT, READY_DERIVE, READY_QUERY, READY_CLOSE,
+               READY_READ, READY_WRITE } ReadyShape;
+typedef struct ReadyOp {
+    Module *module;
+    RuntimeType receiver, creates;
+    ReadyShape shape;
+    const char *name, *symbol;
+    struct ReadyOp *next;
+} ReadyOp;
+int ready_owner(RuntimeType type);
+ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name);
 /* Only the collection encoding uses numeric ranges. RuntimeType is a
    separate identity and never participates in storage selection. */
 static inline int map_or_set_tag(int tag) { return tag < LIST_NONE; }
@@ -610,7 +620,7 @@ void fail(const char *format, ...);
 void locate(Token token);
 void *allocate(size_t bytes);
 int equal(const char *a, const char *b);
-int is_builtin_net_module(Module *module);
+
 Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
@@ -622,7 +632,7 @@ Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);
 static inline int source_external(Function *fn) {
     Module *m = token_module(fn->name);
-    return fn->external && !fn->linked_external && m && (m->native_source || m->native_include);
+    return fn->external && !fn->linked_external && m && m->native_source;
 }
 static inline int same_declaration_name(Token a, Token b) {
     return token_module(a) == token_module(b) && equal(a.text, b.text);
@@ -753,8 +763,7 @@ typedef struct {
     Type result;
     int writes_buffer;
 } BuiltinMethod;
-RuntimeType endpoint_factory(Token name);
-BuiltinMethod endpoint_method(RuntimeType receiver, const char *name);
+
 ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write);
 BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
 Type hint(Expression *e);

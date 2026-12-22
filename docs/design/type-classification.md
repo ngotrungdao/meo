@@ -259,10 +259,11 @@ for all 499 pre-existing runtime fixtures compared with 8.1.4.
 
 The [runtime type table](../../compiler/src/compiler_modules.c) associates
 each runtime identity with its spelling, package and built-in capabilities.
-The four reserved native names require no import. The other four require
-the exact built-in package. A user module named `net` cannot supply the
-runtime identity of `builtin.net.TcpStream`, even when it exports a class
-named `TcpStream`.
+The four reserved native names require no import. Revision 18 gives
+[readiness owners](native-packages.md#package-readiness-declarations)
+distinct identities scoped to the declaring module. A module name alone
+grants no capabilities. An ordinary `net` module cannot supply the
+identity of `std.net.TcpStream`, even with identical declarations.
 
 [Reference parsing](../../compiler/src/frontend/parser_types.c) shares
 name resolution across declarations, constructors and explicit generic

@@ -67,9 +67,12 @@ def main():
             if result.returncode or result.stdout != expected or result.stderr:
                 raise RuntimeError(f"{message} ({result.returncode}): {result.stdout!r} {result.stderr!r}")
 
-        def interactive(exe, prompt, result_stream, expected_out, expected_err):
+        def interactive(exe, prompt, result_stream, expected_out, expected_err, prefix=b""):
             child = subprocess.Popen([str(exe)], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE)
+            if prefix:
+                child.stdin.write(prefix)
+                child.stdin.flush()
             stream = child.stdout if result_stream == "stdout" else child.stderr
             received = queue.Queue()
 
@@ -157,6 +160,81 @@ def main():
         if (result.returncode, result.stdout, result.stderr) != (0, b"a\0b", b"err"):
             raise RuntimeError(f"Native console round trip failed: {result!r}")
         print("PASS standalone native console without the Vo4 runtime", flush=True)
+
+        exe = build((FIXTURES / "console_async.vo4").read_text())
+        interactive(exe, b"ready>", "stdout", "Hé 😀".encode() + newline, b"done")
+        # Redirected input can complete before the prompt task runs.
+        for data, expected in ((b"", b"EOF"), (b"\r\n", b""), (b"a\0b\n", b"a\0b"),
+                               (b"x" * 4095 + b"\r\n", b"x" * 4095),
+                               (b"x" * 4095 + "😀".encode(), b"x" * 4095 + "😀".encode()),
+                               (b"x" * 8191 + b"\r", b"x" * 8191 + b"\r")):
+            result = run(exe, data)
+            if (result.returncode, result.stdout, result.stderr) != (0, b"ready>" + expected + newline, b"done"):
+                raise RuntimeError(f"Async console round trip failed: {result!r}")
+        exe = build("""
+            module app; import std.console as io;
+            void readOne() {
+                try { io.writeAsync(io.readLineAsync() ?? "EOF"); }
+                catch (io.ConsoleError v_error) { io.writeAsync(v_error.v_operation); }
+            }
+            void main() {
+                Task<void> s_reader = async { readOne(); };
+                readOne();
+                await s_reader;
+            }
+        """)
+        interactive(exe, b"busy", "stdout", "Hé 😀".encode(), b"")
+        # Keep stdin open and never drain stdout until the program exits.
+        cancel = (FIXTURES / "console_cancel.vo4").read_text()
+        def blocked(exe, data, expected):
+            with subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as child:
+                try:
+                    if data:
+                        child.stdin.write(data)
+                        child.stdin.flush()
+                    child.wait(timeout=5)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+                output, error = child.stdout.read(), child.stderr.read()
+                if child.returncode or error or (expected is not None and output != expected):
+                    raise RuntimeError(f"Blocked shutdown: {child.returncode} {output[:40]!r} {error!r}")
+                if expected is None and (not output or output.strip(b"x")):
+                    raise RuntimeError("Expected a partial write before cancellation")
+
+        exe = build(cancel)
+        blocked(exe, b"", b"cancelled")
+        blocked(exe, b"unfinished", b"cancelled")
+        blocked(build((FIXTURES / "console_cancel_write.vo4").read_text()), b"", None)
+        for method in ("readLine", "readLineAsync"):
+            exe = build(cancel.replace("    yield();", f'    yield(); io.write(io.{method}() ?? "EOF");'))
+            interactive(exe, b"cancelled", "stdout", "Hé 😀".encode(), b"", b"")
+            interactive(exe, b"cancelled", "stdout", "prefixHé 😀".encode(), b"", b"prefix")
+        print("PASS blocked input/output shutdown and cancelled input recovery", flush=True)
+        exe = build((FIXTURES / "console_pipe_error.vo4").read_text())
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        with os.fdopen(write_fd, "wb") as closed_pipe:
+            result = subprocess.run([exe], stdout=closed_pipe, stderr=subprocess.PIPE, timeout=10)
+        if result.returncode or result.stderr != b"write:-1":
+            raise RuntimeError(f"Broken output pipe failed: {result!r}")
+        exe = build(programs["recover"].replace("io.readLine()", "io.readLineAsync()", 1))
+        check(exe, b"a\xff\nok\n", b"encoding:0:1|ok|EOF", "Async encoding recovery")
+        build(programs["writeFailure"].replace("print(42)", "console.printAsync(42)")
+              .replace("console.write(", "console.writeAsync(")
+              .replace("console.writeError(", "console.writeErrorAsync("))
+        result = run(build_probe("console_write_probe.c"))
+        if result.returncode:
+            raise RuntimeError(f"Async write failure reporting changed: {result!r}")
+        for body, expected in (('atomic { io.writeAsync("x"); }', "atomic"),
+                               ('try {} finally { io.readLineAsync(); }', "finally")):
+            source.write_text('module app; import std.console as io; void main() { ' + body + ' }')
+            status, text = run_command([compiler, "--emit-c", source, generated], root)
+            if not status or expected not in text:
+                raise RuntimeError(f"Missing async console restriction: {text}")
+        print("PASS asynchronous scheduling, encoding, partial output and suspension restrictions", flush=True)
 
         exe = build(programs["basicCallables"])
         runtime = generated.read_bytes()
@@ -311,21 +389,30 @@ def main():
             raise RuntimeError(f"Expected allocation-free Windows console operations: {result!r}")
         print("PASS terminal Unicode boundaries, error recovery, short writes and flush failures", flush=True)
 
-        build(programs["terminal"])
         terminal_app, terminal_probe = root / "terminal-app.exe", root / "terminal-probe.exe"
-        require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
-                 FIXTURES / "console_terminal_app.c"], "Windows pseudo-console program build failed")
         require([cc, "-std=c99", *flags, "-o", terminal_probe, FIXTURES / "console_terminal_probe.c"],
                 "Windows pseudo-console probe build failed")
-        result = run(terminal_probe, arguments=[terminal_app])
-        if result.returncode == 77:
-            print("SKIP Windows pseudo-console tests: API unavailable", flush=True)
-        elif result.returncode:
-            raise RuntimeError(f"Windows pseudo-console input and output test failed: {result.stderr!r}")
-        else:
-            result = run(terminal_probe, arguments=[terminal_app, "partial"])
-            if result.returncode:
-                raise RuntimeError(f"Windows pseudo-console partial line at EOF test failed: {result.stderr!r}")
+        for mode in ("sync", "async"):
+            program = programs["terminal"]
+            if mode == "async":
+                for method in ("write", "writeError", "readLine"):
+                    program = program.replace(f"console.{method}(", f"console.{method}Async(")
+            build(program)
+            require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
+                     FIXTURES / "console_terminal_app.c"], "Windows pseudo-console program build failed")
+            for arguments in ([terminal_app], [terminal_app, "partial"]):
+                result = run(terminal_probe, arguments=arguments)
+                if result.returncode == 77:
+                    print("SKIP Windows pseudo-console tests: API unavailable", flush=True)
+                    return
+                if result.returncode:
+                    raise RuntimeError(f"Windows {mode} pseudo-console failed: {result.stderr!r}")
+        build(cancel)
+        require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
+                 FIXTURES / "console_terminal_app.c"], "Terminal cancellation build failed")
+        result = run(terminal_probe, arguments=[terminal_app, "cancel"])
+        if result.returncode:
+            raise RuntimeError(f"Pending terminal cancellation failed: {result.stderr!r}")
         print("PASS console line input, prompt flushing, Unicode, errors, and cleanup", flush=True)
 
 

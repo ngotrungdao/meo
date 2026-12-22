@@ -23,6 +23,7 @@ static int prepare_output(Vo4SourceBuild *out, void *context) {
     if (!package_collect_native_paths(build->graph, build->package, build->paths) ||
         !build->prepare(build))
         return 0;
+    vo4_link_units = build->paths->units;
     if (!build->generated || !build->declarations || !build->symbols ||
         (out->emit_only && !build->library_header)) {
         fputs("cannot prepare package output\n", stderr);
@@ -50,13 +51,17 @@ int package_run_build(PackageBuild *build) {
     source.entry_package = build->package;
     source.emit_only = !strcmp(build->package->manifest.kind, "library");
     source.disabled_features = build->disabled_features;
+    source.readiness = package_readiness;
     source.load_source = package_load_source;
     source.prepare = prepare_output;
     source.prepare_context = build;
-    return package_entry_sources(build->graph, build->package, &source.sources, &source.count) &&
+    NativeUnits saved = vo4_link_units;
+    int ok = package_entry_sources(build->graph, build->package, &source.sources, &source.count) &&
            compiler_generate_source_build(&source, package_resolve_module, package_load_module, build->graph) &&
            finish_stream(&build->generated, "generated C file") &&
            finish_stream(&build->declarations, "temporary declaration file") &&
            (!source.emit_only || finish_stream(&build->library_header, "generated library header")) &&
            build->finish(build);
+    vo4_link_units = saved;
+    return ok;
 }

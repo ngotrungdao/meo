@@ -1,0 +1,36 @@
+module app;
+import std.process as p;
+import std.console as io;
+
+class Box { p.ChildProcess w_child; bool v_stop; }
+void main() {
+    string v_path = p.argumentAt(0) ?? "";
+    if (v_path == "hold") {
+        string v_line = io.readLine() ?? "";
+        return;
+    }
+    Box s_box = new Box();
+    Box w_box = s_box;
+    Task<void> s_owner = async {
+        List<string> s_args = new List<string>();
+        s_args.add("hold");
+        p.ChildProcess s_child = new p.ChildProcess(v_path, s_args);
+        w_box?.w_child = s_child;
+        while (!(w_box?.v_stop ?? true)) { yield(); }
+    };
+    yield();
+    p.ChildProcess w_child = s_box.w_child;
+    Task<void> s_one = async {
+        try { w_child?.waitAsync(p.StreamReady.Stdout, -1); }
+        catch (p.ProcessError v_error) { io.print(v_error.v_operation); }
+    };
+    Task<void> s_two = async {
+        try { w_child?.waitAsync(p.StreamReady.Exit, -1); }
+        catch (p.ProcessError v_error) { io.print(v_error.v_operation); }
+    };
+    yield(20);
+    s_box.v_stop = true;
+    await s_owner;
+    await s_one;
+    await s_two;
+}

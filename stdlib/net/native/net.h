@@ -1,6 +1,19 @@
 /* Nonblocking socket adapter. The caller owns every published descriptor,
    including a descriptor returned alongside a setup failure. No pointer escapes. */
-#ifdef VO4_TCP
+#ifdef VO4_READINESS
+#include <limits.h>
+#ifndef _WIN32
+#include <pthread.h>
+#endif
+#ifndef _WIN32
+#ifdef __APPLE__
+#include <sys/event.h>
+#else
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#endif
+#endif
+
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
@@ -36,7 +49,8 @@ typedef socklen_t VoTcpSize;
 #define VO_TCP_CLOSED EBADF
 #define VO_TCP_RETRY(e) ((e) == EAGAIN || (e) == EWOULDBLOCK)
 #endif
-typedef struct { const char *operation; int64_t code, value; } VoTcpResult;
+typedef Vo4ReadyResult VoTcpResult;
+enum { VO_TCP_CONNECT = 1, VO_TCP_ACCEPT, VO_TCP_READ, VO_TCP_WRITE };
 #ifdef VO4_RUNTIME_VALIDATE
 static size_t vo_tcp_live;
 #endif
@@ -107,6 +121,7 @@ static VoTcpResult vo_tcp_open(VoTcpFd *tcp, VoTcpAddress address, int64_t port,
         ipv6->sin6_port = htons((uint16_t)port);
         *size = sizeof(*ipv6);
     } else return vo_tcp_error("address", VO_TCP_ARGUMENT);
+    if (*tcp != VO_TCP_INVALID) return (VoTcpResult){0};
 #ifdef __linux__
     (*tcp) = socket(storage->ss_family, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, IPPROTO_TCP);
 #elif defined(_WIN32)
@@ -193,11 +208,267 @@ static VoTcpResult vo_tcp_take(VoTcpFd *out, VoTcpFd listener) {
         return (VoTcpResult){.value = 1};
     }
 }
-static int vo_tcp_step(VoTcpFd fd, void *data, int count, int writing) {
-#if defined(_WIN32)
-    return writing ? send(fd, data, count, 0) : recv(fd, data, count, 0);
+/* The reactor only publishes readiness IDs. All socket transfers run
+   nonblocking on the owner, never on a foreign task's stack. */
+#ifdef _WIN32
+static HANDLE vo_tcp_thread;
 #else
-    return (int)(writing ? send(fd, data, count, MSG_NOSIGNAL) : recv(fd, data, count, 0));
+static pthread_t vo_tcp_thread;
+#endif
+static int vo_tcp_started;
+#ifdef _WIN32
+static WSAEVENT vo_tcp_events[WSA_MAXIMUM_WAIT_EVENTS];
+static uint64_t vo_tcp_ids[WSA_MAXIMUM_WAIT_EVENTS];
+static DWORD WINAPI vo_tcp_run(void *unused) {
+    (void)unused;
+    for (;;) {
+        DWORD index = WSAWaitForMultipleEvents(WSA_MAXIMUM_WAIT_EVENTS, vo_tcp_events, FALSE, WSA_INFINITE, FALSE);
+        if (index == WSA_WAIT_FAILED) abort();
+        index -= WSA_WAIT_EVENT_0;
+        if (!index) break;
+        vo4_ready_lock();
+        /* A cancelled watch may have been replaced since the wait returned. */
+        uint64_t id = vo_tcp_ids[index];
+        DWORD state = WSAWaitForMultipleEvents(1, &vo_tcp_events[index], FALSE, 0, FALSE);
+        if (state == WSA_WAIT_FAILED) abort();
+        if (state == WSA_WAIT_TIMEOUT) id = 0;
+        if (!WSAResetEvent(vo_tcp_events[index])) abort();
+        vo4_ready_unlock();
+        if (id) vo4_ready_notify(id);
+    }
+    return 0;
+}
+static void vo_tcp_free_events(void) {
+    for (int i = 0; i < WSA_MAXIMUM_WAIT_EVENTS; ++i) {
+        if (vo_tcp_ids[i]) abort();
+        WSAEVENT event = vo_tcp_events[i];
+        vo_tcp_events[i] = NULL;
+        if (event && !WSACloseEvent(event)) vo4_ready_report("VO4 TCP event close failed (code ", WSAGetLastError());
+    }
+}
+static int vo_tcp_start_locked(void) {
+    if (vo_tcp_started) return 0;
+    for (int i = 0; i < WSA_MAXIMUM_WAIT_EVENTS; ++i) {
+        vo_tcp_events[i] = WSACreateEvent();
+        if (!vo_tcp_events[i]) {
+            int code = WSAGetLastError(); vo_tcp_free_events(); return code;
+        }
+    }
+    vo_tcp_thread = CreateThread(NULL, 0, vo_tcp_run, NULL, 0, NULL);
+    if (!vo_tcp_thread) { int code = GetLastError(); vo_tcp_free_events(); return code; }
+    vo_tcp_started = 1;
+    return 0;
+}
+static int vo_tcp_register(Vo4ReadyInterest *watch) {
+    long mask = watch->kind == VO_TCP_CONNECT ? FD_CONNECT : watch->kind == VO_TCP_ACCEPT ? FD_ACCEPT :
+                watch->kind == VO_TCP_READ ? FD_READ : FD_WRITE;
+    vo4_ready_lock();
+    int code = vo_tcp_start_locked();
+    if (!code) {
+        int i = 1;
+        while (i < WSA_MAXIMUM_WAIT_EVENTS && vo_tcp_ids[i]) ++i;
+        if (i == WSA_MAXIMUM_WAIT_EVENTS) code = WSAENOBUFS;
+        else if (WSAEventSelect(watch->fd, vo_tcp_events[i], mask | FD_CLOSE)) code = WSAGetLastError();
+        else { vo_tcp_ids[i] = watch->id; watch->registered = i; }
+    }
+    vo4_ready_unlock();
+    return code;
+}
+static void vo_tcp_unregister(Vo4ReadyInterest *watch) {
+    int i = watch->registered;
+    vo4_ready_lock();
+    if (vo_tcp_ids[i] != watch->id || WSAEventSelect(watch->fd, NULL, 0) || !WSAResetEvent(vo_tcp_events[i])) abort();
+    vo_tcp_ids[i] = 0;
+    vo4_ready_unlock();
+}
+static void vo_tcp_join(void) {
+    if (vo_tcp_started) {
+        if (!WSASetEvent(vo_tcp_events[0]) || WaitForSingleObject(vo_tcp_thread, INFINITE) != WAIT_OBJECT_0) abort();
+        vo_tcp_started = 0;
+        if (!CloseHandle(vo_tcp_thread)) vo4_ready_report("VO4 TCP thread close failed (code ", GetLastError());
+        vo_tcp_free_events();
+    }
+    int code = vo_tcp_shutdown();
+    if (code) vo4_ready_report("VO4 TCP shutdown failed (code ", code);
+}
+#else
+static int vo_tcp_queue = -1;
+#ifndef __APPLE__
+static int vo_tcp_stop = -1;
+#endif
+static void *vo_tcp_run(void *unused) {
+    (void)unused;
+    for (;;) {
+#ifdef __APPLE__
+        struct kevent event;
+        int rc = kevent(vo_tcp_queue, NULL, 0, &event, 1, NULL);
+#else
+        struct epoll_event event;
+        int rc = epoll_wait(vo_tcp_queue, &event, 1, -1);
+#endif
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc != 1) abort();
+#ifdef __APPLE__
+        uint64_t id = (uintptr_t)event.udata;
+#else
+        uint64_t id = event.data.u64;
+#endif
+        if (!id) break;
+        vo4_ready_notify(id);
+    }
+    return NULL;
+}
+static void vo_tcp_free_queue(void) {
+#ifndef __APPLE__
+    int stop_fd = vo_tcp_stop; vo_tcp_stop = -1;
+    if (stop_fd >= 0 && close(stop_fd)) vo4_ready_report("VO4 TCP stop close failed (code ", errno);
+#endif
+    int queue_fd = vo_tcp_queue; vo_tcp_queue = -1;
+    if (queue_fd >= 0 && close(queue_fd)) vo4_ready_report("VO4 TCP queue close failed (code ", errno);
+}
+static int vo_tcp_start_locked(void) {
+    if (vo_tcp_started) return 0;
+    int code;
+#ifdef __APPLE__
+    vo_tcp_queue = kqueue();
+    struct kevent stop;
+    EV_SET(&stop, 1, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, NULL);
+    if (vo_tcp_queue < 0 || fcntl(vo_tcp_queue, F_SETFD, FD_CLOEXEC) ||
+        kevent(vo_tcp_queue, &stop, 1, NULL, 0, NULL)) code = errno;
+#else
+    struct epoll_event stop = {.events = EPOLLIN};
+    vo_tcp_queue = epoll_create1(EPOLL_CLOEXEC);
+    if (vo_tcp_queue < 0 || (vo_tcp_stop = eventfd(0, EFD_CLOEXEC)) < 0 ||
+        epoll_ctl(vo_tcp_queue, EPOLL_CTL_ADD, vo_tcp_stop, &stop)) code = errno;
+#endif
+    else code = pthread_create(&vo_tcp_thread, NULL, vo_tcp_run, NULL);
+    if (code) vo_tcp_free_queue(); else vo_tcp_started = 1;
+    return code;
+}
+static int vo_tcp_change(Vo4ReadyInterest *watch, int add) {
+    int writing = watch->kind == VO_TCP_WRITE || watch->kind == VO_TCP_CONNECT;
+    int rc;
+    do {
+#ifdef __APPLE__
+        struct kevent event;
+        EV_SET(&event, watch->fd, writing ? EVFILT_WRITE : EVFILT_READ,
+               add ? EV_ADD | EV_DISPATCH : EV_DELETE, 0, 0, (void *)(uintptr_t)watch->id);
+        rc = kevent(vo_tcp_queue, &event, 1, NULL, 0, NULL);
+#else
+        struct epoll_event event = {0};
+        event.events = (writing ? EPOLLOUT : EPOLLIN) | EPOLLONESHOT;
+        event.data.u64 = watch->id;
+        rc = epoll_ctl(vo_tcp_queue, add ? EPOLL_CTL_ADD : EPOLL_CTL_DEL, watch->fd, &event);
+#endif
+    } while (rc < 0 && errno == EINTR);
+    return rc < 0 ? errno : 0;
+}
+static int vo_tcp_register(Vo4ReadyInterest *watch) {
+    vo4_ready_lock();
+    int code = vo_tcp_start_locked();
+    vo4_ready_unlock();
+    if (!code) code = vo_tcp_change(watch, 1);
+    watch->registered = !code;
+    return code;
+}
+static void vo_tcp_unregister(Vo4ReadyInterest *watch) {
+    if (vo_tcp_change(watch, 0)) abort();
+}
+static void vo_tcp_join(void) {
+    if (!vo_tcp_started) return;
+#ifdef __APPLE__
+    struct kevent stop;
+    EV_SET(&stop, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
+    if (kevent(vo_tcp_queue, &stop, 1, NULL, 0, NULL)) abort();
+#else
+    if (eventfd_write(vo_tcp_stop, 1)) abort();
+#endif
+    if (pthread_join(vo_tcp_thread, NULL)) abort();
+    vo_tcp_started = 0;
+    vo_tcp_free_queue();
+}
+#endif
+
+static void vo_tcp_drain(void) {
+    vo_tcp_join();
+#ifdef VO4_RUNTIME_VALIDATE
+    if (vo_tcp_live) abort();
 #endif
 }
+
+
+static VoTcpResult voNetRelease(uintptr_t handle) {
+    return vo_tcp_close_fd((VoTcpFd)handle);
+}
+static VoTcpResult voNetPort(Vo4ReadyCall *call) {
+    VoTcpFd fd = (VoTcpFd)call->handle;
+    return vo_tcp_port(&fd);
+}
+static VoTcpResult voNetOpen(Vo4ReadyCall *call, int connecting) {
+#ifdef _WIN32
+    vo4_ready_lock();
+    int code = vo_tcp_start();
+    vo4_ready_unlock();
+    if (code) return vo_tcp_error("startup", code);
+#endif
+    VoTcpAddress address = {call->text, call->size};
+    VoTcpFd fd = (VoTcpFd)call->created;
+    VoTcpTarget target = {0};
+    VoTcpResult result = connecting ? vo_tcp_target(&fd, address, call->number, &target) :
+                                      vo_tcp_listen(&fd, address, call->number);
+    call->created = (uintptr_t)fd;
+    if (!connecting || result.operation) return result;
+#ifdef _WIN32
+    /* Arm FD_CONNECT before connect. Phase one rebuilds only the address. */
+    if (!call->phase) return (VoTcpResult){.interest = VO_TCP_CONNECT, .arm = 1};
+#endif
+    result = vo_tcp_begin(fd, &target);
+    if (!result.operation && result.value) result.interest = VO_TCP_CONNECT;
+    return result;
+}
+static VoTcpResult voNetListen(Vo4ReadyCall *call) { return voNetOpen(call, 0); }
+static VoTcpResult voNetConnect(Vo4ReadyCall *call) {
+    if (call->phase == 2) return vo_tcp_finish((VoTcpFd)call->created);
+    return voNetOpen(call, 1);
+}
+static VoTcpResult voNetAccept(Vo4ReadyCall *call) {
+    if (call->handle == UINTPTR_MAX) return vo_tcp_error("accept", VO_TCP_CLOSED);
+    VoTcpFd fd = VO_TCP_INVALID;
+    VoTcpResult result = vo_tcp_take(&fd, (VoTcpFd)call->handle);
+    call->created = (uintptr_t)fd;
+    if (!result.operation && result.value) result.interest = VO_TCP_ACCEPT;
+    return result;
+}
+static VoTcpResult voNetTransfer(Vo4ReadyCall *call, int writing) {
+    const char *operation = writing ? "write" : "read";
+    if (call->handle == UINTPTR_MAX) return vo_tcp_error(operation, VO_TCP_CLOSED);
+    int limit = writing ? INT_MAX : 65536;
+    int count = call->size > (size_t)limit ? limit : (int)call->size;
+    VoTcpFd fd = (VoTcpFd)call->handle;
+    for (;;) {
+#ifdef _WIN32
+        int n = writing ? send(fd, (const char *)call->input, count, 0) :
+                          recv(fd, (char *)call->output, count, 0);
+#else
+        int n = (int)(writing ? send(fd, call->input, count, MSG_NOSIGNAL) :
+                                recv(fd, call->output, count, 0));
+#endif
+        if (n >= 0) {
+            if (writing && !n) return vo_tcp_error(operation, VO_TCP_CLOSED);
+            return (VoTcpResult){.value = n, .again = writing};
+        }
+        int code = VO_TCP_ERROR();
+#ifndef _WIN32
+        if (code == EINTR) continue;
+#endif
+        if (!VO_TCP_RETRY(code)) return vo_tcp_error(operation, code);
+        return (VoTcpResult){.interest = writing ? VO_TCP_WRITE : VO_TCP_READ};
+    }
+}
+static VoTcpResult voNetRead(Vo4ReadyCall *call) { return voNetTransfer(call, 0); }
+static VoTcpResult voNetWrite(Vo4ReadyCall *call) { return voNetTransfer(call, 1); }
+static const Vo4ReadyProvider voNet = {
+    UINTPTR_MAX, VO_TCP_CLOSED, VO_TCP_BUSY, VO_TCP_ARGUMENT, VO_TCP_TIMEOUT,
+    "VO4 TCP close failed (code ", voNetRelease, vo_tcp_register, vo_tcp_unregister, vo_tcp_drain
+};
 #endif

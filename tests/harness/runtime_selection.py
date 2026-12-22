@@ -13,7 +13,10 @@ def main():
     parser.add_argument("--cc", required=True, type=Path)
     parser.add_argument("--baseline", action="store_true", help="Measure a compiler before runtime selection")
     parser.add_argument("--legacy", action="store_true", help="Use the pre-extraction global print")
+    parser.add_argument("--save-c", type=Path, help="Keep verified C fixtures for target-only build measurements")
     args = parser.parse_args()
+    if args.save_c:
+        args.save_c.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         src, out, exe = (root / name for name in ("main.vo4", "main.c", "main.exe"))
@@ -52,6 +55,8 @@ def main():
             build = time.perf_counter() - start
             if subprocess.check_output([exe], timeout=10).strip() != expected:
                 raise RuntimeError(f"wrong output for {name}")
+            if args.save_c:
+                (args.save_c / f"{name}.c").write_bytes(code)
             print(name, len(code), exe.stat().st_size, round(statistics.median(samples[1:])*1000, 2),
                   round(build*1000, 2))
 

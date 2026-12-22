@@ -41,7 +41,7 @@ The original managed result bridge was retired in 8.3.13.
 [vo4.toml](../../stdlib/console/vo4.toml) selects the C implementation.
 [api.vo4](../../stdlib/console/src/console/api.vo4) owns the private
 `extern "C"` declarations, `unsafe` calls, error conversion and formatting.
-Both calls are synchronous and promise `atomic_safe`. Input can block.
+The original read and write calls are synchronous and promise `atomic_safe`. Input can block. See [R7](#asynchronous-console-operations-r7) for suspending calls.
 
 * `vo4ConsoleWrite` borrows a read-only buffer of exactly the encoded byte
   length. A nonzero return is a host error.
@@ -50,7 +50,7 @@ Both calls are synchronous and promise `atomic_safe`. Input can block.
   control buffer reports complete (0), EOF (1), invalid UTF-16 (2) or
   more space needed (3). Bytes one and two indicate whether the
   next read should skip one LF and whether Ctrl+Z ended input.
-  Only these flags persist in Vo4 static fields.
+  R7 stores these two scalar flags in the adapter under exclusive access.
 * Vo4 grows the buffer and decodes after consuming the terminator so
   malformed UTF-8 does not prevent reading the next line. It calls
   `text.decodeUtf8(s_bytes, 0, v_count)` once and translates the slice-relative error
@@ -76,8 +76,7 @@ errors use `encoding`, code zero and a zero-based byte offset (UTF-8 prefix
 length for invalid terminal input). Host errors use `read`, `write` or
 `writeError`, a host code and offset -1. The owner stack protects the line
 buffer during growth. The decoded string owns an independent copy.
-Both buffers unwind on return, EOF or failure. Vo4 static scalar fields
-hold the optional LF and EOF flags. Standard handles belong to the host.
+Both buffers unwind on return, EOF or failure. The adapter holds the optional LF and EOF flags across calls. Standard handles belong to the host.
 
 ### 8.3.14.12 Console dependency review
 
@@ -134,7 +133,58 @@ UTF-8 count. No rollback is possible.
 Keep synchronous calls scoped. The child pipe backend does not own the
 host terminal and cannot safely close it to wake a blocked call.
 [Remaining work](improvements.md#console-review-after-stdprocess-extraction)
-covers asynchronous readiness and unused dependencies.
+covers blocking host calls and unused dependencies.
+
+### Asynchronous console operations (R7)
+
+The [Vo4 package](../../stdlib/console/src/console/api.vo4) exposes
+`readLineAsync()`, `writeAsync(string)`, `writeErrorAsync(string)` and
+`printAsync<T : value>(T?)`. The calls suspend the caller and are rejected in
+atomic blocks and cleanup. R7.1 replaced R7's blocking pool jobs with
+[local readiness registrations](native-packages.md#local-readiness-registrations).
+Install compiler and library revision 21 together.
+
+#### Cancellation and input recovery (R7.1)
+
+Each call owns one strong local native registration. Its dedicated thread
+can access native state and staged bytes only. Cancellation interrupts
+the operation and joins that thread before releasing its state. A later
+reader never competes with a detached worker from a cancelled call.
+
+- **Input.** One reader holds the adapter gate. The adapter keeps one
+  pending line, including its length, completion status and terminal
+  decoding state. Collection and delivery are separate. The caller copies
+  the complete result into a local buffer and commits consumption before
+  decoding it. Cancellation before that handoff preserves the prefix or
+  complete line for the next `readLine` or `readLineAsync`. Invalid encoding
+  still consumes that line and reports the original byte offset. The
+  runtime releases unclaimed storage after all workers join.
+- **Output.** The job owns a byte copy. An overlapping async write on
+  the same descriptor can return `busy`. Sequence calls to order output.
+  Never replay a message on failure. Report `write` or `writeError`
+  with offset -1. Bytes already delivered cannot be withdrawn.
+- **Windows.** Interrupt the dedicated thread with `CancelSynchronousIo`.
+  Repeat during withdrawal to cover the gap before a call begins. Use
+  terminal Unicode APIs for console handles and direct descriptor or
+  handle access for redirection. No task closes a host handle.
+- **Linux and macOS.** Poll the stream and a private wake pipe together.
+  Read without stdio read-ahead and write in small pieces, advancing only
+  by confirmed progress. Linux blocks SIGPIPE on the dedicated thread.
+  Darwin temporarily suppresses it on the descriptor. Direct async writes
+  avoid replay of a failed buffered flush at process exit.
+- **Limits.** The operation budget covers active staging. Input growth
+  also respects `VO4_STREAM_BYTES`. Retained bytes stay charged to the
+  heap until consumption or shutdown. Avoid mixing external buffered
+  stdio with descriptor reads. Cancellation cannot restore input which
+  the terminal driver discarded before returning it to the package.
+  Synchronous calls can still block. An in-progress kernel call on a
+  stalled file, a noninterruptible device or a descriptor shared with
+  outside writers can delay withdrawal. No hard shutdown deadline is
+  promised.
+
+The [interactive suite](../../tests/fixtures/console_input_tests.py)
+holds stdin open, leaves output undrained, exercises reader contention
+and verifies recovery of a prefix through both public input paths.
 
 ### Process
 
@@ -212,15 +262,30 @@ startup storage, exit handoff and scheduler deadlines. No package code
 inspects managed object layouts. Hosts using `VO4_DISABLE_PROCESS_CHILDREN`
 get an unsupported launch error from the adapter.
 
-`wait` preserves the synchronous API. `waitAsync` polls only the selected
-interests, then parks the task for one millisecond on the scheduler's
-deadline queue. This is timer polling. It does not register a native
-socket watch or start a worker thread. The receiver is resolved again
-on each poll. No borrowed buffer or resource crosses a suspension.
-An expired receiver during a wait reports `closed`. Cancellation removes
-the scheduler wait and lexical ownership handles destruction. In a
-program without scheduled tasks the adapter uses the blocking OS wait.
-A timeout returns `StreamReady.none` and does not terminate the child.
+`wait` blocks the caller. `waitAsync` checks the requested interests
+immediately, then parks the task using a [local readiness registration](native-packages.md#local-readiness-registrations).
+A wakeup triggers a fresh check of the weak receiver, pipe state and exit
+status against the original monotonic deadline. An expired receiver reports
+`closed`. Zero timeout checks once. Expiry returns `StreamReady.none`.
+
+Windows waits on overlapped pipe events and the process handle. Linux
+uses nonblocking pipes and a lazily opened pidfd. A kernel without
+`pidfd_open` can still check exit immediately but a pending exit watch
+reports a wait error. macOS uses nonblocking pipes and a kqueue process
+filter with `NOTE_EXIT`. If the exiting process is already absent from
+the event registry, the owner collects its final status with `waitpid`.
+This last step can delay the caller until the OS publishes the status.
+
+Child waits share one POSIX poll loop and wake pipe per runtime execution.
+Windows uses one-shot thread-pool registrations. The isolate retains the
+owner and registration list. Withdrawal waits until the reactor or host
+has stopped using the watched handles before the owner can close them.
+Only numeric IDs cross back to the scheduler.
+A failed registration unwinds the partially created watch. Timeout and
+cancellation remove the watch. Neither action terminates a child whose
+owner remains alive. Destruction terminates and reaps the direct child
+only. Descendants, process groups and already written bytes remain
+outside this guarantee. Native cancellation and reaping can delay cleanup.
 
 The [portable fixture](../../tests/fixtures/process_async.vo4) launches
 itself through a renamed package, exercises all three streams, verifies

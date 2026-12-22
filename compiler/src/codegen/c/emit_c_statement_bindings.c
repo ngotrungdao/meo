@@ -256,8 +256,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         emit_callback_local(ctx, s);
         return;
     }
-    if (tcp_type(s->runtime_type)) {
-        emit_c_tcp_local(ctx, s);
+    if (ready_owner(s->runtime_type)) {
+        emit_c_ready_local(ctx, s);
         return;
     }
     if (s->value->kind == LAMBDA && s->value->lambda->task_body) {

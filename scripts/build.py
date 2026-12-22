@@ -28,7 +28,7 @@ def stage_stdlib(source, staged):
             raise RuntimeError(f"Missing standard library module: {package.name}")
         adapters = sorted(path for path in (package / "native").rglob("*")
                           if path.is_file() and path.suffix.lower() in
-                          {".h", ".inc", ".a", ".lib", ".dll", ".so", ".dylib"})
+                          {".c", ".h", ".inc", ".a", ".lib", ".dll", ".so", ".dylib"})
         for path in [manifest, *sources, *adapters]:
             if package.resolve() not in path.resolve().parents:
                 raise RuntimeError(f"Standard library input outside package: {path}")

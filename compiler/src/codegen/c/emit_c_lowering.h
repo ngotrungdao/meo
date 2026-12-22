@@ -16,7 +16,7 @@ typedef struct EmitBody {
     struct EmitBody *next;
 } EmitBody;
 
-enum { USE_CASE = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_TCP = 8, USE_CALLBACKS = 16, USE_STREAM = 32 };
+enum { USE_CASE = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_READINESS = 8, USE_CALLBACKS = 16, USE_STREAM = 32 };
 
 typedef struct EmitCContext {
     FILE *output;

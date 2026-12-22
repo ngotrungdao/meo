@@ -1,0 +1,13 @@
+module app;
+import std.console as io;
+
+void main() {
+    {
+        Task<void> s_pending = async {
+            try { io.write(io.readLineAsync() ?? "EOF"); }
+            finally { io.write("cancelled"); }
+        };
+        yield(120);
+    }
+    yield();
+}

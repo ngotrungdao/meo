@@ -73,6 +73,10 @@ extern "C" atomic_safe int64 vo4ChildWrite(nativeresource v_child, const nativeb
 extern "C" atomic_safe int64 vo4ChildCloseInput(nativeresource v_child);
 extern "C" atomic_safe int64 vo4ChildExit(nativeresource v_child);
 extern "C" atomic_safe int64 vo4ChildClock();
+extern "C" atomic_safe c_owned uint8 vo4WatchCreate();
+extern "C" atomic_safe void vo4WatchDrop(c_inout uint8 v_watch);
+extern "C" atomic_safe int64 vo4WatchPrepare(nativeresource v_watch, nativeresource v_child, int64 v_mask);
+extern "C" int64 vo4WatchArm(c_inout uint8 v_watch, uint64 v_id);
 extern "C" int64 vo4ChildWait(nativeresource v_child, int64 v_mask, int64 v_timeout);
 
 string _operation(int64 v_id) {
@@ -156,7 +160,7 @@ public class ChildProcess {
         unsafe { return _result(vo4ChildWrite(this?._e_child, s_data, s_data.count(), v_offset, v_length)); }
     }
 
-    // The resource is borrowed only during a poll, never across suspension.
+    // Only the local registration survives suspension. Recheck the weak receiver after wakeup.
     StreamReady waitAsync(StreamReady v_interests, int64 v_timeout) {
         int64 v_start = 0;
         unsafe { v_start = vo4ChildClock(); }
@@ -164,16 +168,24 @@ public class ChildProcess {
             return this?.wait(v_interests, v_timeout) ?? throw ProcessError("closed", 0);
         }
         if (v_start < 0) { throw ProcessError("wait", 0); }
-        while (true) {
-            StreamReady v_ready = this?.wait(v_interests, 0) ?? throw ProcessError("closed", 0);
-            if (v_ready != StreamReady.none) { return v_ready; }
-            if (v_timeout > 0) {
-                int64 v_now = 0;
-                unsafe { v_now = vo4ChildClock(); }
-                if (v_now < 0) { throw ProcessError("wait", 0); }
-                if (v_now - v_start >= v_timeout) { return StreamReady.none; }
+        unsafe {
+            NativeResource s_watch = new NativeResource(vo4WatchCreate(), vo4WatchDrop);
+            while (true) {
+                StreamReady v_ready = this?.wait(v_interests, 0) ?? throw ProcessError("closed", 0);
+                if (v_ready != StreamReady.none) { return v_ready; }
+                int64 v_remaining = v_timeout;
+                if (v_timeout > 0) {
+                    int64 v_now = vo4ChildClock();
+                    if (v_now < 0) { throw ProcessError("wait", 0); }
+                    v_remaining = v_timeout - (v_now - v_start);
+                    if (v_remaining <= 0) { return StreamReady.none; }
+                }
+                if (_result(vo4WatchPrepare(s_watch, this?._e_child, v_interests.toInt64())) == 0) {
+                    int64 v_status = _result(s_watch.waitReady(vo4WatchArm, v_remaining));
+                    if (v_status == 0) { return StreamReady.none; }
+                    if (v_status < 0) { throw ProcessError("wait", 0); }
+                }
             }
-            yield(1);
         }
     }
 

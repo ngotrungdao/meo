@@ -154,7 +154,7 @@ static void parse_object_local(Parser *p, Statement *node) {
     if (!parser_has_prefix(name, 's'))
         fail("object local '%s' requires s_ or w_", name);
     require(p, "=");
-    if (tcp_type(node->runtime_type)) {
+    if (ready_owner(node->runtime_type)) {
         node->value = parse_expression(p, 1, 0);
         return;
     }

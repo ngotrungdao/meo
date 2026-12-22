@@ -319,6 +319,22 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "async_console",
+        "Sources": ["modules\\async_console\\main.vo4"],
+        "Workers": 1,
+        "Output": "4095\n8\nEOF\ndone",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "async_child",
+        "Sources": ["modules\\async_child\\main.vo4"],
+        "Workers": 1,
+        "Output": "true\ntrue\ntrue",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "async_mixed",
         "Sources": ["modules\\async_mixed\\main.vo4"],
         "Workers": 1,

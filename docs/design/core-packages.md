@@ -52,9 +52,9 @@ writer accepts one positional string for the duration of the call.
 
 ### Console operations in 8.3.4 and 8.3.13
 
-The package implements `print`, `write`, `writeError` and `readLine` in
-Vo4. Its [manifest](../../stdlib/console/vo4.toml) supplies ordinary C
-source for the two private `extern "C"` functions. See the
+The package implements `print`, `write`, `writeError`, `readLine` and their
+[suspending counterparts](console-process-audit.md#asynchronous-console-operations-r7) in Vo4. Its [manifest](../../stdlib/console/vo4.toml) supplies ordinary C
+source for the private `extern "C"` functions. See the
 [buffer and lifetime contract](console-process-audit.md#8313-independent-console-package).
 Changing the implementation requires rebuilding the application only.
 See the [dependency and failure review](console-process-audit.md#831412-console-dependency-review)
@@ -211,6 +211,9 @@ editing any embedded standard provider, run `python scripts/embed_basic.py` to r
 checks that the snapshots match the package sources. The checked-in copy lets C embedders build
 without Python. When compiling generated C from these resolver-free hosts,
 add the distribution directory to the include path (`-I stdlib`) for native sources.
+The snapshot supports ordered includes and OS or target selection. Link
+[separate C units](native-packages.md#independent-c-units-and-embedded-providers)
+with the generated C when the host controls linking.
 
 Direct calls to private operations use ordinary argument evaluation, temporary
 cleanup and returned-string ownership. Console calls and references use ordinary function lowering. Process calls and references also use ordinary lowering.
@@ -456,7 +459,7 @@ the minimum manifest is
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 17
+stdlib_revision = 21
 ```
 
 Library manifests omit `package.entry`. Keep helper modules in their own
@@ -507,7 +510,9 @@ On Windows x64 that archive resolves to
 target names are `linux-x86_64`, `linux-arm64`, `android-x86_64`,
 `android-arm64`, `macos-arm64` and `ios-arm64-simulator`. Target-specific
 restrictions still apply, including the iOS simulator library restriction.
-Ordinary project and dependency manifests retain literal paths.
+R8 applies the same expansion to ordinary packages and to inline C sources.
+Use `{os}` for a shared OS directory or `{target}` for the full target.
+See [ordered native inputs](native-packages.md#native-inputs-after-r8).
 
 The driver parses reachable modules once, then prepares the build with
 the resolved headers and libraries. Standard import edges affect native
@@ -535,8 +540,8 @@ distribution for reproducibility.
 ### Compiler compatibility in 8.2.7
 
 The compiler and installed standard library share a positive integer
-revision. Revision **17** requires the [package error adapters](native-packages.md#package-error-adapters-r4) in `std.net` and `std.native`. Every installed provider and
-its library dependencies must declare `stdlib_revision = 17` under
+revision. Revision **21** shares child event waits and retains native staging accounting and shutdown cleanup for [local event waits](native-packages.md#local-readiness-registrations), supports [package readiness declarations](native-packages.md#package-readiness-declarations) and retains the revision 17 error adapters. Every installed provider and
+its library dependencies must declare `stdlib_revision = 21` under
 `[package]`. The compiler checks for an exact match when it loads each
 manifest, before reading that package's sources or preparing native inputs.
 A missing, malformed, older or newer revision fails the import. Restore the

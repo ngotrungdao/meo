@@ -1,5 +1,6 @@
 #include "compiler_core_internal.h"
 #include "standard_packages.h"
+#include "frontend/parser_internal.h"
 #include "embedded_basic.h"
 #include <limits.h>
 #include <string.h>
@@ -11,6 +12,16 @@ static Vo4ResolvePackage package_resolver;
 static void *package_context;
 static int use_installed_providers;
 static unsigned module_scope_count;
+const char *(*compiler_readiness)(void *, const void *, const char *);
+typedef struct ReadyType {
+    Module *module;
+    const char *name;
+    RuntimeType id;
+    struct ReadyType *next;
+} ReadyType;
+static ReadyType *ready_types;
+static ReadyOp *ready_ops;
+static Module *load_readiness(Module *, const char *);
 
 /* Each entry's address is its package identity, distinct from user modules. */
 typedef struct {
@@ -56,7 +67,9 @@ Module *module_import(Token name) {
             fail("could not resolve module '%s'", name.text);
         }
     }
-    return module_in_package(name, package);
+    Module *module = module_in_package(name, package);
+    return load_readiness(module, compiler_readiness ?
+        compiler_readiness(package_context, package, module->name) : NULL);
 }
 
 static Module *provider_module(Token name, StandardPackage id) {
@@ -90,8 +103,8 @@ Module *module_standard(Token name, int legacy) {
     Module *importer = name.unit->module;
     if (!use_installed_providers &&
         (!package_resolver || legacy || (importer->installed && !importer->standard_source))) {
-        module->native_include = embedded_includes[id];
-        return module;
+        module->native_source = embedded_includes[id];
+        return load_readiness(module, embedded_readiness[id]);
     }
     if (!package_resolver)
         fail("import 'std.%s' requires a standard package resolver", name.text);
@@ -105,59 +118,117 @@ Module *module_standard(Token name, int legacy) {
         module->standard_source = owner;
         module->loaded = 0;
     }
-    return module;
+    return load_readiness(module, compiler_readiness ?
+        compiler_readiness(package_context, owner, module->name) : NULL);
 }
 
 Module *first_module(void) { return modules; }
 
-int is_builtin_net_module(Module *module) {
-    return module && module->package == &builtins[STD_NET];
-}
-
-/* A NULL package denotes an unqualified reserved type. A user module
-   with a NULL package is still a qualified name, never a reserved type. */
 static const struct {
     const char *name;
-    const BuiltinModule *package;
     unsigned capabilities;
 } runtime_types[] = {
-    [RT_NATIVE_BUFFER]   = {"NativeBuffer", NULL, REF_INDEX_READ | REF_INDEX_WRITE},
-    [RT_NATIVE_VIEW]     = {"NativeView", NULL, REF_INDEX_READ | REF_INDEX_WRITE},
-    [RT_NATIVE_RESOURCE] = {"NativeResource", NULL, REF_RESOURCE_FIELD},
-    [RT_NATIVE_CALLBACK] = {"NativeCallback", NULL, 0},
-    [RT_TCP_LISTENER]    = {VO_LISTENER_NAME, &builtins[STD_NET], 0},
-    [RT_TCP_STREAM]      = {VO_STREAM_NAME, &builtins[STD_NET], 0},
+    [RT_NATIVE_BUFFER]   = {"NativeBuffer", REF_INDEX_READ | REF_INDEX_WRITE},
+    [RT_NATIVE_VIEW]     = {"NativeView", REF_INDEX_READ | REF_INDEX_WRITE},
+    [RT_NATIVE_RESOURCE] = {"NativeResource", REF_RESOURCE_FIELD},
+    [RT_NATIVE_CALLBACK] = {"NativeCallback", 0},
 };
 
-RuntimeType endpoint_factory(Token name) {
-    if (!is_builtin_net_module(name.qualified)) return RT_NONE;
-    if (equal(name.text, VO_LISTEN_NAME)) return RT_TCP_LISTENER;
-    if (equal(name.text, VO_CONNECT_NAME)) return RT_TCP_STREAM;
-    return RT_NONE;
+static ReadyType *ready_type(RuntimeType type) {
+    if ((unsigned)type < sizeof runtime_types / sizeof *runtime_types) return NULL;
+    for (ReadyType *t = ready_types; t; t = t->next)
+        if (t->id == type) return t;
+    return NULL;
 }
 
-BuiltinMethod endpoint_method(RuntimeType receiver, const char *name) {
-    for (size_t i = 0; i < sizeof endpoint_methods / sizeof *endpoint_methods; ++i)
-        if (receiver == endpoint_methods[i].receiver && equal(name, endpoint_methods[i].name))
-            return endpoint_methods[i].method;
-    return (BuiltinMethod){0};
-}
+int ready_owner(RuntimeType type) { return ready_type(type) != NULL; }
 
 RuntimeType runtime_type_named(const char *name, Module *module) {
-    for (unsigned i = 1; i < sizeof runtime_types / sizeof *runtime_types; ++i) {
-        const BuiltinModule *package = runtime_types[i].package;
-        if (module ? !package || module->package != package : package != NULL)
-            continue;
-        if (equal(name, runtime_types[i].name))
-            return (RuntimeType)i;
+    if (module) {
+        for (ReadyType *t = ready_types; t; t = t->next)
+            if (module == t->module && equal(name, t->name)) return t->id;
+    } else {
+        for (size_t i = 1; i < sizeof runtime_types / sizeof *runtime_types; ++i)
+            if (equal(name, runtime_types[i].name)) return (RuntimeType)i;
     }
     return RT_NONE;
 }
 
 ReferenceTraits runtime_traits(RuntimeType type) {
+    ReadyType *owner = ready_type(type);
+    if (owner) return (ReferenceTraits){REF_RUNTIME, owner->name, 0};
     if (!type || (unsigned)type >= sizeof runtime_types / sizeof *runtime_types)
         fail("unknown runtime owner type");
     return (ReferenceTraits){REF_RUNTIME, runtime_types[type].name, runtime_types[type].capabilities};
+}
+
+ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name) {
+    for (ReadyOp *op = ready_ops; op; op = op->next)
+        if (op->receiver == receiver && (receiver || op->module == module) && equal(op->name, name))
+            return op;
+    return NULL;
+}
+
+static const char *ready_symbol(Parser *p) {
+    Token symbol = parser_symbol(p);
+    if (!parser_portable_c_name(symbol.text)) fail("expected portable native.readiness symbol");
+    return symbol.text;
+}
+
+static RuntimeType ready_named(Parser *p, Module *module) {
+    Token name = parser_symbol(p);
+    RuntimeType type = runtime_type_named(name.text, module);
+    if (!type) fail("unknown native.readiness owner '%s'", name.text);
+    return type;
+}
+
+/* Bind before parsing the importer, so ordinary storage restrictions apply
+   even in generic bodies and forward declarations. All state is per build. */
+static Module *load_readiness(Module *module, const char *text) {
+    if (!text || module->ready_provider) return module;
+    Parser parser = {.rest = text, .line = 1, .path = "vo4.toml"};
+    Parser *p = &parser;
+    advance(p);
+    require(p, "provider");
+    module->ready_provider = ready_symbol(p);
+    require(p, ";");
+    while (take(p, "owner")) {
+        Token name = parser_symbol(p);
+        require_visible(name, 1);
+        if (runtime_type_named(name.text, module)) fail("duplicate native.readiness owner '%s'", name.text);
+        unsigned id = ready_types ? (unsigned)ready_types->id + 1 : sizeof runtime_types / sizeof *runtime_types;
+        if (id > INT_MAX) fail("too many native owners");
+        ReadyType *type = allocate(sizeof(*type));
+        *type = (ReadyType){module, name.text, (RuntimeType)id, ready_types};
+        ready_types = type;
+        require(p, ";");
+    }
+    if (p->token.kind == END) fail("empty native.readiness operations");
+    while (p->token.kind != END) {
+        static const char *const shapes[] = {"open","openWait","derive","query","close","read","write"};
+        unsigned i = 0;
+        while (i < sizeof shapes / sizeof *shapes && !take(p, shapes[i])) ++i;
+        if (i == sizeof shapes / sizeof *shapes) fail("unknown native.readiness operation '%s'", p->token.text);
+        ReadyOp *op = allocate(sizeof(*op));
+        op->module = module;
+        op->shape = (ReadyShape)i;
+        RuntimeType type = ready_named(p, module);
+        if (i == READY_OPEN || i == READY_OPEN_WAIT) op->creates = type;
+        else op->receiver = type;
+        Token method = parser_symbol(p);
+        require_visible(method, 1);
+        op->name = method.text;
+        if (ready_operation(module, op->receiver, op->name) ||
+            (!op->receiver && runtime_type_named(op->name, module)))
+            fail("duplicate native.readiness operation '%s'", op->name);
+        if (i == READY_DERIVE) op->creates = ready_named(p, module);
+        if (i != READY_CLOSE) op->symbol = ready_symbol(p);
+        require(p, ";");
+        op->next = ready_ops;
+        ready_ops = op;
+    }
+    locate(module->first_use);
+    return module;
 }
 
 Module *imported_module(SourceUnit *unit, const char *name) {
@@ -281,6 +352,9 @@ void compiler_reset_modules(Vo4ResolvePackage resolver, void *context, int insta
     package_context = context;
     use_installed_providers = installed_providers;
     module_scope_count = 0;
+    compiler_readiness = NULL;
+    ready_types = NULL;
+    ready_ops = NULL;
 }
 
 SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
@@ -310,7 +384,7 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
                 module->installed = 1;
                 if (!module->standard_source && embedded_providers[i].text)
                     compiler_parse_source(embedded_providers[i], module, 0, module->package);
-                if (!module->standard_source && module->native_include && embedded_implementations[i].text)
+                if (!module->standard_source && module->native_source && embedded_implementations[i].text)
                     compiler_parse_source(embedded_implementations[i], module, 0, module->package);
             }
             module->loaded = !module->standard_source;
@@ -332,15 +406,29 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
             compiler_parse_source(files[i], module, 1, owner);
     }
     check_import_cycles();
+    for (ReadyType *t = ready_types; t; t = t->next) {
+        Token name = {.kind = NAME, .qualified = t->module, .text = t->name};
+        StructType *value = find_struct(name);
+        if (find_class(name) || (value && value->defined) || find_function(name)) {
+            locate(t->module->first_use);
+            fail("native.readiness owner '%s' conflicts with a declaration", t->name);
+        }
+    }
+    for (ReadyOp *op = ready_ops; op; op = op->next)
+        if (!op->receiver && find_function((Token){.kind = NAME, .qualified = op->module, .text = op->name})) {
+            locate(op->module->first_use);
+            fail("native.readiness factory '%s' conflicts with a declaration", op->name);
+        }
     for (Module *module = modules; module; module = module->next) {
-        if (module->package != &builtins[STD_NATIVE] && !is_builtin_net_module(module)) continue;
+        if (module->package != &builtins[STD_NATIVE] && !module->ready_provider) continue;
         Token name = {.kind = NAME, .text = "raiseRuntimeError", .qualified = module};
         Function *fn = find_function_with_arity(name, 2);
         if (!fn || fn->exported || fn->external || fn->generic_template || fn->type != VOID ||
             fn->parameters->type != TEXT || fn->parameters->next->type != INTEGER ||
             !fn->body || fn->body->kind != THROW || fn->body->next) {
             locate(fn ? fn->name : module->first_use);
-            fail("expected private void std.%s.raiseRuntimeError(string, int64) with a single throw", module->name);
+            fail("expected private void %s%s.raiseRuntimeError(string, int64) with a single throw",
+                 module->standard_source || module->native_source ? "std." : "", module->name);
         }
         /* Error construction must never reenter a provider or suspend. */
         Expression *payload = fn->body->value;

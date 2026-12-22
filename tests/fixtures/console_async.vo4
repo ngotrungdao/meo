@@ -1,0 +1,13 @@
+module app;
+import std.console as io;
+
+void main() {
+    Task<void> s_prompt = async {
+        yield();
+        io.writeAsync("ready>");
+    };
+    string? v_line = io.readLineAsync();
+    await s_prompt;
+    io.printAsync(v_line ?? "EOF");
+    io.writeErrorAsync("done");
+}

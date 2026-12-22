@@ -32,6 +32,8 @@ static void check_reference_traits(const MapType *map) {
     Module *native = module_builtin((Token){.text = "native"});
     Module *net = module_builtin((Token){.text = "net"});
     Module user = {.name = "net"};
+    if (runtime_type_named("TcpListener", net) || runtime_type_named("TcpStream", net))
+        fail("module name alone declared a runtime owner");
     const struct {
         int tag;
         ReferenceKind kind;
@@ -52,8 +54,6 @@ static void check_reference_traits(const MapType *map) {
         {LIST_NONE, REF_RUNTIME, "NativeView", indexed, 0, RT_NATIVE_VIEW},
         {LIST_NONE, REF_RUNTIME, "NativeResource", REF_RESOURCE_FIELD, 0, RT_NATIVE_RESOURCE},
         {LIST_NONE, REF_RUNTIME, "NativeCallback", 0, 0, RT_NATIVE_CALLBACK},
-        {LIST_NONE, REF_RUNTIME, "TcpListener", 0, 0, RT_TCP_LISTENER, net},
-        {LIST_NONE, REF_RUNTIME, "TcpStream", 0, 0, RT_TCP_STREAM, net},
     };
     for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
         int tag = cases[i].tag;

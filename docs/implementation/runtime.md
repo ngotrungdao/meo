@@ -357,9 +357,9 @@ and joins the reactor, then closes the pair before registry and heap checks.
 
 ### Public TCP
 
-The [public TCP runtime](../../compiler/runtime/tcp_runtime.h) uses one
-lazy readiness thread per process. Unlike the fixed-pair IOCP probe, it
-does not lend the OS a buffer between task turns. Windows uses
+The [std.net adapter](../../stdlib/net/native/net.h) starts one lazy
+readiness thread per native provider. The [shared runtime](../../compiler/runtime/readiness_runtime.h)
+keeps managed buffer access inside each nonblocking step. Windows uses
 `WSAEventSelect` and one wait set (63 simultaneous watches plus shutdown;
 exhaustion raises `NetworkError` with `watch` and `WSAENOBUFS`). This
 limits concurrent waits, not open sockets. Linux uses one-shot epoll,

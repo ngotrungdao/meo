@@ -143,6 +143,7 @@ int compiler_generate_source_build(const Vo4SourceBuild *input, Vo4ResolvePackag
     source_path = build.count ? build.sources[0].path : "<input>";
     vo4_disabled_features = build.disabled_features;
     compiler_reset_modules(resolve, graph, build.load_source != NULL);
+    compiler_readiness = build.readiness;
     line = 1;
     if (setjmp(recovery) != 0) {
         release_allocations();
@@ -154,7 +155,7 @@ int compiler_generate_source_build(const Vo4SourceBuild *input, Vo4ResolvePackag
                                              build.entry_package, build.module_context);
     if (build.load_source)
         for (Module *m = first_module(); m; m = m->next) {
-            m->native_include = NULL;
+            m->native_source = NULL;
             if (!build.load_source(graph, m->standard_source ? m->standard_source : m->package,
                                    m->name, &m->native_source, mark_linked_external, m)) {
                 locate(m->first_use);

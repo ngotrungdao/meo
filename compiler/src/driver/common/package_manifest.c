@@ -149,7 +149,7 @@ int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
 int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text, int length) {
     static const char *const root_keys[] = {"package", "dependencies", "native", NULL};
     static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", NULL};
-    static const char *const native_keys[] = {"headers", "libraries", "source", "linked_symbols", NULL};
+    static const char *const native_keys[] = {"headers", "libraries", "sources", "units", "source", "linked_symbols", "readiness", NULL};
     memset(manifest, 0, sizeof(*manifest));
     manifest->document = toml_parse(text, length);
     if (!manifest->document.ok) {
@@ -216,12 +216,15 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
     if (native.type == TOML_TABLE) {
         if (!check_keys(native, path, "native", native_keys))
             goto invalid;
-        if (!string_field(native, "source", path, "native", 0, 1, &manifest->native_source))
+        if (!string_field(native, "readiness", path, "native", 0, 1, &manifest->readiness))
             goto invalid;
+        manifest->native_sources = toml_get(native, "sources");
         manifest->native_headers = toml_get(native, "headers");
         manifest->native_libraries = toml_get(native, "libraries");
-        toml_datum_t arrays[] = {manifest->native_headers, manifest->native_libraries};
-        for (int i = 0; i < 2; i++) {
+        manifest->native_units = toml_get(native, "units");
+        toml_datum_t arrays[] = {manifest->native_headers, manifest->native_libraries,
+                                 manifest->native_sources, manifest->native_units};
+        for (size_t i = 0; i < sizeof arrays / sizeof *arrays; i++) {
             if (arrays[i].type == TOML_UNKNOWN)
                 continue;
             if (arrays[i].type != TOML_ARRAY) {
@@ -238,10 +241,31 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
                 }
             }
         }
+        const char *single = NULL;
+        if (!string_field(native, "source", path, "native", 0, 1, &single))
+            goto invalid;
+        if (manifest->native_sources.type == TOML_ARRAY) {
+            if (single || !manifest->native_sources.u.arr.size) {
+                fprintf(stderr, "%s: native.sources must be nonempty and cannot accompany native.source\n", path);
+                goto invalid;
+            }
+        } else if (single) {
+            manifest->native_sources = toml_get(native, "source");
+        }
+        int inline_c = manifest->native_sources.type != TOML_UNKNOWN;
+        if (manifest->native_units.type == TOML_ARRAY &&
+            (!inline_c || !manifest->native_units.u.arr.size)) {
+            fprintf(stderr, "%s: native.units requires a nonempty list and native.source or native.sources declarations\n", path);
+            goto invalid;
+        }
+        if (manifest->readiness && !inline_c) {
+            fprintf(stderr, "%s: native.readiness requires native.source or native.sources\n", path);
+            goto invalid;
+        }
         toml_datum_t symbols = toml_get(native, "linked_symbols");
         int headers = manifest->native_headers.type == TOML_ARRAY && manifest->native_headers.u.arr.size;
         if (symbols.type != TOML_UNKNOWN) {
-            if (!manifest->native_source || !headers || symbols.type != TOML_ARRAY || !symbols.u.arr.size) {
+            if (!inline_c || !headers || symbols.type != TOML_ARRAY || !symbols.u.arr.size) {
                 fprintf(stderr, "%s: native.linked_symbols requires a nonempty array, native.source and native.headers\n", path);
                 goto invalid;
             }
@@ -254,7 +278,7 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
                 }
             }
             manifest->native_linked_symbols = symbols;
-        } else if (manifest->native_source && headers) {
+        } else if (inline_c && headers) {
             fprintf(stderr, "%s: native.source with native.headers requires native.linked_symbols\n", path);
             goto invalid;
         }

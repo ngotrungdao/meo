@@ -1,0 +1,10 @@
+module app;
+import std.console as io;
+void main() {
+    try { io.writeAsync("test"); }
+    catch (io.ConsoleError v_error) {
+        if (v_error.v_code != 0) {
+            io.writeErrorAsync(`${v_error.v_operation}:${v_error.v_offset}`);
+        }
+    }
+}
