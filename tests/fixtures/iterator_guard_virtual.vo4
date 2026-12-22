@@ -1,0 +1,16 @@
+class Source iterates Cursor { int64 v_count; }
+class Base { virtual int64 value() { return 1; } }
+class Cursor extends Base {
+    Source w_source;
+    constructor(Source w_input) { this.w_source = w_input; }
+    override int64 value() { return this?.w_source?.v_count ?? 0; }
+    bool moveNext() { return true; }
+    int64 current() { return this?.value() ?? 0; }
+}
+void main() {
+    Source s_source = new Source();
+    for (int64 v_item in s_source) {
+        s_source.v_count = 1;
+        break;
+    }
+}

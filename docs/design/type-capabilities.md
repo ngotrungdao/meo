@@ -185,7 +185,8 @@ It follows channel snapshot eligibility.
 [Generic iteration](iteration.md#generic-iteration) has a separate
 source constraint. A weak `S : iterable<T>` parameter can observe a list,
 map, set, iterable class or iterable interface. The table still governs
-the element `T`. Embedded object items yield weak slots.
+the element `T` and both map or cursor slots in `S : iterable<K, V>`. Generic methods
+and free functions share these rules. Embedded object items yield weak slots.
 
 **Payload** applies only where nullable storage exists. For `T : integer`,
 the formal parameter `T?` can hold an absent integer with `T = int64`.
@@ -248,9 +249,8 @@ This does not change copy, release or native calling conventions.
 | Multiple bounds | Intersection of all requirements after substitution |
 
 A float is numeric and fails the hashable test. A string is hashable and
-requires managed storage. A class implementing `Reader<int64>` may satisfy
-that bound even though the interface itself cannot replace an object type
-parameter. An accepted subtype need not be constructible. Check construction
+requires managed storage. Both `Reader<int64>` and a class implementing it satisfy
+that interface bound and `object`. An accepted subtype need not be constructible. Check construction
 separately. Reject mixed object and value requirements. An implementation
 of a generic interface method must accept every type tuple the interface
 permits. Reject narrower or unprovable contracts.
@@ -333,9 +333,8 @@ checks closure expiry, partial construction, replacement and static storage
 per specialization. The [native checks](../../tests/fixtures/native_type_capability_tests.py)
 apply the same pointer restrictions to generic classes and structs.
 
-Declaring `T : object` on a struct, admitting interface arguments to ordinary object bounds, generic
-virtual class methods and generic resource ownership transfers remain separate design
-decisions. No inferred type may bypass the explicit argument checks.
+Declaring `T : object` on a struct and generic resource ownership transfers
+remain separate design decisions. No inferred type may bypass the explicit argument checks.
 
 ## Collection elements
 
@@ -565,14 +564,15 @@ invariantly. Check each candidate against a separate copy of the known
 bindings. Only a unique match contributes new bindings. See the
 [dispatch and cast tests](../../tests/fixtures/generic_inheritance_views.vo4).
 
-Keep interface types as weak views and bounds. An object type parameter
-can also appear in embedded storage, which needs a concrete class layout.
-Admitting an interface there would require a separate restriction on
-storage. Keep generic class methods nonvirtual. Generic interface methods
-already dispatch through checked concrete specializations. Generic virtual
-class methods would also require checking every override against the base
-contract for every permitted tuple. Ordinary virtual methods on specialized
-classes continue to work.
+An interface argument can satisfy an object parameter in weak positions.
+Reject an embedded field, collection element or key that requires a concrete
+layout when the argument is an interface. Inference uses the static view
+and never promotes it to a concrete owner.
+
+Generic virtual class methods and interface methods share checked dispatch
+for each requested specialization. Validate overrides against the full base
+contract before accepting calls. A broader override can accept extra tuples
+through the derived view without widening the base contract.
 
 ### Ownership after specialization
 

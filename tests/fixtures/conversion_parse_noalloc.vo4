@@ -4,9 +4,21 @@ void check(bool v_ok) {
 }
 
 void main() {
+    check("+18446744073709551615".tryParseUInt64() != null);
+    check("18446744073709551616".tryParseUInt64() == null);
+    check("-000".tryParseUInt64() != null && "-1".tryParseUInt64() == null);
+    check("128".tryParseInt8() == null && "-129".tryParseInt8() == null);
+    check("255".tryParseUInt8() != null && "256".tryParseUInt8() == null);
+    check("4294967295".tryParseUInt32() != null && "4294967296".tryParseUInt32() == null);
     check(("12.5".tryParseFloat64() ?? 0.0) == 12.5);
     check(("1.5".tryParseFloat32() ?? (0).toFloat32()).toFloat64() == 1.5);
     check("1e+".tryParseFloat64() == null);
+    check("1.000000059604644775390625".parseFloat32().toFloat64() == 1.0);
+    check("1.000000059604644775390626".parseFloat32().toFloat64() > 1.0);
+    check("1.00000000000000011102230246251565404236316680908203125".parseFloat64() == 1.0);
+    check("1.00000000000000011102230246251565404236316680908203126".parseFloat64() > 1.0);
+    check("1.7976931348623159e308".tryParseFloat64() == null);
+    check("3.4028236e38".tryParseFloat32() == null);
     check("Infinity".tryParseFloat32() == null);
     check(("true".tryParseBool() ?? false) == true);
     check("FALSE".tryParseBool() == null);

@@ -1,13 +1,10 @@
-#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-#include <locale.h>
-
+/* Generated C sets platform feature macros before system headers. */
 #define main sample_main
 #include "program.c"
 #undef main
 
-extern unsigned int _controlfp(unsigned int value, unsigned int mask);
+#include <fenv.h>
+#include <locale.h>
 
 static double float_from_bits(uint64_t bits) {
     double value;
@@ -31,15 +28,15 @@ static int format_roundtrip64(uint64_t expected, const char *expected_text) {
     char text[64];
     double input = float_from_bits(expected);
     uint8_t present = 0;
-    vo_format_float(text, input, 17);
-    double output = vo_string_try_parse_float64(vo_string_literal(text), &present);
+    text[vo_text_format_float(text, input, 17)] = 0;
+    double output = vo_text_try_parse_float64(vo_text_span(vo_string_literal(text)), &present);
     if (!present || float_bits(output) != expected || (expected_text && strcmp(text, expected_text))) {
         fprintf(stderr, "float64 formatting mismatch: %016llx -> %s\n",
                 (unsigned long long)expected, text);
         return 0;
     }
     VoString built = {0};
-    vo_string_append_float(&built, input, 17);
+    vo_text_append_float(&built, input, 0);
     int matches = vo_string_equal(built, vo_string_literal(text));
     vo_string_release(&built);
     if (!matches) fputs("float64 string builder formatting mismatch\n", stderr);
@@ -51,14 +48,14 @@ static int format_roundtrip32(uint32_t expected, const char *expected_text) {
     float input;
     uint8_t present = 0;
     memcpy(&input, &expected, sizeof(input));
-    vo_format_float(text, (double)input, 9);
-    float output = vo_string_try_parse_float32(vo_string_literal(text), &present);
+    text[vo_text_format_float(text, (double)input, 9)] = 0;
+    float output = vo_text_try_parse_float32(vo_text_span(vo_string_literal(text)), &present);
     if (!present || single_bits(output) != expected || (expected_text && strcmp(text, expected_text))) {
         fprintf(stderr, "float32 formatting mismatch: %08x -> %s\n", expected, text);
         return 0;
     }
     VoString built = {0};
-    vo_string_append_float(&built, input, 9);
+    vo_text_append_float(&built, input, 1);
     int matches = vo_string_equal(built, vo_string_literal(text));
     vo_string_release(&built);
     if (!matches) fputs("float32 string builder formatting mismatch\n", stderr);
@@ -67,7 +64,7 @@ static int format_roundtrip32(uint32_t expected, const char *expected_text) {
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "locale")) {
-        if (!setlocale(LC_NUMERIC, "German_Germany.1252") ||
+        if ((!setlocale(LC_NUMERIC, "de_DE.UTF-8") && !setlocale(LC_NUMERIC, "German_Germany.1252")) ||
             !strcmp(localeconv()->decimal_point, ".")) {
             puts("SKIP comma-decimal locale unavailable");
             return 0;
@@ -194,11 +191,11 @@ int main(int argc, char **argv) {
         {UINT32_C(0x3f80c000), "1.00585938"},
         {UINT32_C(0x7f7fffff), "3.40282347e+38"}
     };
-    const unsigned int mask = 0x00000300;
-    const unsigned int modes[] = {0x00000000, 0x00000100, 0x00000200, 0x00000300};
-    unsigned int previous = _controlfp(0, 0);
+    const int modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    int previous = fegetround();
+    if (previous < 0) return 1;
     for (size_t mode = 0; mode < sizeof(modes) / sizeof(modes[0]); ++mode) {
-        if ((_controlfp(modes[mode], mask) & mask) != modes[mode]) {
+        if (fesetround(modes[mode]) || fegetround() != modes[mode]) {
             fputs("could not set floating-point rounding mode\n", stderr);
             return 1;
         }
@@ -245,7 +242,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof(decimal32) / sizeof(decimal32[0]); ++i) {
             uint8_t present = 99;
-            float value = vo_string_try_parse_float32(vo_string_literal(decimal32[i].text), &present);
+            float value = vo_text_try_parse_float32(vo_text_span(vo_string_literal(decimal32[i].text)), &present);
             if (present != decimal32[i].present || (present && single_bits(value) != decimal32[i].bits)) {
                 fprintf(stderr, "decimal to float32 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -253,7 +250,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof(decimal64) / sizeof(decimal64[0]); ++i) {
             uint8_t present = 99;
-            double value = vo_string_try_parse_float64(vo_string_literal(decimal64[i].text), &present);
+            double value = vo_text_try_parse_float64(vo_text_span(vo_string_literal(decimal64[i].text)), &present);
             if (present != decimal64[i].present || (present && float_bits(value) != decimal64[i].bits)) {
                 fprintf(stderr, "decimal to float64 mismatch at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -261,12 +258,12 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < sizeof(invalid_decimals) / sizeof(invalid_decimals[0]); ++i) {
             uint8_t present = 99;
-            (void)vo_string_try_parse_float32(vo_string_literal(invalid_decimals[i]), &present);
+            (void)vo_text_try_parse_float32(vo_text_span(vo_string_literal(invalid_decimals[i])), &present);
             if (present) {
                 fprintf(stderr, "accepted invalid float32 at mode %zu, case %zu\n", mode, i);
                 return 1;
             }
-            (void)vo_string_try_parse_float64(vo_string_literal(invalid_decimals[i]), &present);
+            (void)vo_text_try_parse_float64(vo_text_span(vo_string_literal(invalid_decimals[i])), &present);
             if (present) {
                 fprintf(stderr, "accepted invalid float64 at mode %zu, case %zu\n", mode, i);
                 return 1;
@@ -274,7 +271,7 @@ int main(int argc, char **argv) {
         }
         const char with_nul[] = {'1', '\0', '2'};
         uint8_t nul_present = 99;
-        (void)vo_string_try_parse_float64((VoString){with_nul, sizeof with_nul, 0}, &nul_present);
+        (void)vo_text_try_parse_float64((VoTextSpan){with_nul, sizeof with_nul}, &nul_present);
         if (nul_present) {
             fputs("accepted embedded NUL in decimal input\n", stderr);
             return 1;
@@ -285,7 +282,7 @@ int main(int argc, char **argv) {
         long_midpoint[1300] = '1';
         long_midpoint[1301] = '\0';
         uint8_t long_present = 0;
-        double long_value = vo_string_try_parse_float64(vo_string_literal(long_midpoint), &long_present);
+        double long_value = vo_text_try_parse_float64(vo_text_span(vo_string_literal(long_midpoint)), &long_present);
         if (!long_present || float_bits(long_value) != UINT64_C(0x3ff0000000000001)) {
             fputs("long decimal midpoint rounded incorrectly\n", stderr);
             return 1;
@@ -317,7 +314,7 @@ int main(int argc, char **argv) {
             const int precisions[] = {9, 17};
             for (size_t j = 0; j < sizeof(precisions) / sizeof(precisions[0]); ++j) {
                 snprintf(expected, sizeof(expected), "%.*g", precisions[j], value);
-                vo_format_float(actual, value, precisions[j]);
+                actual[vo_text_format_float(actual, value, precisions[j])] = 0;
                 if (strcmp(actual, expected)) {
                     fputs("non-finite formatting changed\n", stderr);
                     return 1;
@@ -325,13 +322,13 @@ int main(int argc, char **argv) {
             }
         }
         const char *current_locale = setlocale(LC_NUMERIC, NULL);
-        if ((_controlfp(0, 0) & mask) != modes[mode] || !current_locale ||
+        if (fegetround() != modes[mode] || !current_locale ||
             strcmp(current_locale, original_locale)) {
             fputs("formatting changed rounding mode or locale\n", stderr);
             return 1;
         }
     }
-    _controlfp(previous, mask);
+    if (fesetround(previous)) return 1;
     puts("PASS numeric conversion boundaries and rounding modes");
     return 0;
 }

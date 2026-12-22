@@ -74,7 +74,7 @@ def check_publish(root):
         (folder / name).write_bytes(b"fixture")
     staged = root / "adapter"
     stage_stdlib(broken.parent, staged)
-    assert {p.name for p in (staged / "console/native/windows-x86_64").iterdir()} == {"api.h", "code.a"}
+    assert {p.name for p in (staged / "console/native/windows-x86_64").iterdir()} == {"api.h", "code.a", "code.c"}
 
 
 def check_packages(root, compiler):
@@ -137,12 +137,13 @@ def check_standalone(root, compiler):
         ("import builtin.console as old; import std.console as io;",
          'io.writeAsync(old.readLineAsync() ?? "EOF");'),
     ):
-        expected = bool(body)
+        expected = b"vo4ConsoleArm(" if "Async" in body else b"vo4ConsoleWrite("
         source.write_text(f"module app; {imports} void main() {{ {body} }}")
         subprocess.run([compiler, "--emit-c", source, output], cwd=root, check=True)
         code = output.read_bytes()
-        for definition in (b"static int64_t vo4ConsoleRead(", b"static int64_t vo4ConsoleWrite("):
-            assert code.count(definition) == int(expected), (imports, definition)
+        for symbol in (b"vo4ConsoleRead(", b"vo4ConsoleWrite(", b"vo4ConsoleArm("):
+            definition = b"static int64_t " + symbol
+            assert code.count(definition) == int(bool(body) and symbol == expected), (imports, definition)
 
 
 def check_legacy_host(root, cc):

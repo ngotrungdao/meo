@@ -129,6 +129,13 @@ char *package_read_file(const PackagePath *path, int *length) {
     return text;
 }
 
+char *package_read_inside(const PackagePath *root, const PackagePath *path, int *length) {
+    PackagePath *actual = package_canonical(path, 0);
+    char *text = actual && package_inside(root, actual) ? package_read_file(actual, length) : NULL;
+    free(actual);
+    return text;
+}
+
 int package_relative_path(const PackagePath *path) {
     return *path && *path != '/' && *path != '\\' && !strchr(path, ':');
 }

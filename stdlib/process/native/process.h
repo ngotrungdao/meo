@@ -4,11 +4,14 @@
 #include <string.h>
 #include <errno.h>
 #define VO4_HOST_STARTUP 1
+// vo4:auto
 static void vo_process_set_exit_code(uint32_t code);
 static void vo4ProcessExit(uint32_t code) { vo_process_set_exit_code(code); }
+// vo4:end
 
 #ifdef _WIN32
 #include <windows.h>
+// vo4:auto
 typedef LPWSTR *(WINAPI *VoCommandLineToArgv)(LPCWSTR, int *);
 static DWORD vo_arg_error_code(void) {
     DWORD code = GetLastError(); return code ? code : ERROR_GEN_FAILURE;
@@ -31,12 +34,16 @@ static WCHAR **vo_arg_arguments(DWORD *error, int *count) {
     }
     return arguments;
 }
+// vo4:end
 #elif defined(__linux__) || (defined(__APPLE__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && !defined(VO4_IOS_APP))
 #define VO4_STD_PROCESS_POSIX 1
+// vo4:auto
 static int vo4HostArgc(void);
 static char *const *vo4HostArgv(void);
+// vo4:end
 #endif
 
+// vo4:auto
 /* Index -1 counts user arguments. Otherwise return bytes including NUL,
    zero for absence or a negative platform error. Never retain output. */
 static int64_t vo4ProcessArgument(int64_t index, void *output, int64_t capacity) {
@@ -67,9 +74,13 @@ static int64_t vo4ProcessArgument(int64_t index, void *output, int64_t capacity)
     return -4294967296LL;
 #endif
 }
+// vo4:end
+// vo4:auto
 static int64_t vo4ProcessCount(void) {
     return vo4ProcessArgument(-1, NULL, 0);
 }
+// vo4:end
+// vo4:auto
 static int64_t vo4ProcessEncodingError(void) {
 #ifdef _WIN32
     return ERROR_NO_UNICODE_TRANSLATION;
@@ -78,6 +89,8 @@ static int64_t vo4ProcessEncodingError(void) {
 #endif
 }
 
+// vo4:end
+// vo4:auto
 /* Child streams use package-owned storage. Host callbacks carry no managed
    references and are only used for exhaustion and cleanup diagnostics. */
 #include <stdlib.h>
@@ -90,6 +103,7 @@ typedef struct { unsigned char *bytes; size_t length; } VoChildBytes;
 #if defined(VO4_STD_PROCESS_POSIX)
 #define VO4_CHILD_POSIX 1
 #endif
+enum { VO_CHILD_REAP_MS = 250 };
 typedef struct VoProcessResult {
     const char *operation;
     int64_t code, count;
@@ -181,16 +195,19 @@ typedef struct VoStartupInfoEx { STARTUPINFOW startup; void *attributes; } VoSta
 typedef struct VoChildProcess {
     struct VoChildWatch *watches;
     VoChildArg *launch_arguments;
-    HANDLE process, thread;
+    HANDLE process, thread, job;
     WCHAR *application, *command, *search_path, *resolved_application;
     VoChildPipe pipes[3];
     void *attributes;
     VoAttributeDelete delete_attributes;
     int attributes_initialized;
+    PTP_WAIT cleanup_wait;
     VoCancelIo cancel_io;
     VoTickCount64 tick_count;
 } VoChildProcess;
-static void vo_child_stream_cleanup(VoChildProcess *child);
+static void vo_child_stream_cleanup(VoChildProcess *child, DWORD start);
+static void CALLBACK vo_child_drain(PTP_CALLBACK_INSTANCE instance, void *context,
+                                    PTP_WAIT wait, TP_WAIT_RESULT result);
 typedef LONG (WINAPI *VoProcessRandom)(void *, unsigned char *, unsigned long, unsigned long);
 typedef int (WINAPI *VoProcessSecurity)(LPCWSTR, DWORD, PSECURITY_DESCRIPTOR *, PULONG);
 static PSECURITY_DESCRIPTOR vo_child_pipe_security(VoProcessResult *result) {
@@ -296,18 +313,21 @@ static void vo_child_release(void *object) {
     free(child->launch_arguments);
     if (child->attributes_initialized) child->delete_attributes(child->attributes);
     free(child->attributes);
+    DWORD start = GetTickCount();
     if (child->process) {
         DWORD state = WaitForSingleObject(child->process, 0);
         if (state != WAIT_OBJECT_0) {
             if (state == WAIT_FAILED)
                 vo4HostReleaseError("VO4 child cleanup: wait failed (code ", (unsigned long)vo_process_error_code());
             if (TerminateProcess(child->process, 1)) {
-                if (WaitForSingleObject(child->process, INFINITE) != WAIT_OBJECT_0)
-                    vo4HostReleaseError("VO4 child cleanup: termination wait failed (code ", (unsigned long)vo_process_error_code());
+                DWORD wait = WaitForSingleObject(child->process, VO_CHILD_REAP_MS);
+                if (wait != WAIT_OBJECT_0)
+                    vo4HostReleaseError("VO4 child cleanup: termination wait failed (code ",
+                                        wait == WAIT_TIMEOUT ? ERROR_TIMEOUT : vo_process_error_code());
             } else {
                 DWORD code = vo_process_error_code();
                 /* An exiting process can reject termination before its handle is signaled. */
-                DWORD state = WaitForSingleObject(child->process, code == ERROR_ACCESS_DENIED ? 250 : 0);
+                DWORD state = WaitForSingleObject(child->process, code == ERROR_ACCESS_DENIED ? VO_CHILD_REAP_MS : 0);
                 if (state == WAIT_FAILED)
                     vo4HostReleaseError("VO4 child cleanup: exit confirmation wait failed (code ", (unsigned long)vo_process_error_code());
                 if (state != WAIT_OBJECT_0)
@@ -315,12 +335,14 @@ static void vo_child_release(void *object) {
             }
         }
     }
-    vo_child_stream_cleanup(child);
+    /* The last job handle also covers descendants of an exited leader. */
+    if (child->job && !CloseHandle(child->job))
+        vo4HostReleaseError("VO4 child cleanup: job close failed (code ", vo_process_error_code());
     if (child->thread && !CloseHandle(child->thread))
         vo4HostReleaseError("VO4 child cleanup: thread close failed (code ", (unsigned long)vo_process_error_code());
     if (child->process && !CloseHandle(child->process))
         vo4HostReleaseError("VO4 child cleanup: process close failed (code ", (unsigned long)vo_process_error_code());
-    for (size_t i = 0; i < 3; ++i) vo_child_pipe_release(&child->pipes[i]);
+    vo_child_stream_cleanup(child, start);
 }
 static int vo_child_resolve_name(VoChildProcess *child, VoProcessResult *result) {
     SetLastError(ERROR_SUCCESS);
@@ -354,7 +376,7 @@ static int vo_child_resolve_name(VoChildProcess *child, VoProcessResult *result)
 }
 static VoProcessResult vo_child_start(VoChildProcess *child, const VoChildArg *arguments, size_t count) {
     VoProcessResult result = {0};
-    if (child->process || child->thread || child->application || child->command) {
+    if (child->process || child->thread || child->job || child->application || child->command) {
         result.operation = "start"; result.code = ERROR_INVALID_PARAMETER; return result;
     }
     child->command = vo_process_command_line(arguments, count, &result);
@@ -420,12 +442,29 @@ static VoProcessResult vo_child_start(VoChildProcess *child, const VoChildArg *a
         startup.startup.hStdError = inherited[2];
         flags = 0x00080000;
     }
+    if (redirected) {
+        child->cleanup_wait = CreateThreadpoolWait(vo_child_drain, child, NULL);
+        if (!child->cleanup_wait) {
+            result.operation = "start"; result.code = vo_process_error_code(); goto done;
+        }
+    }
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    child->job = CreateJobObjectW(NULL, NULL);
+    if (!child->job || !SetInformationJobObject(child->job, JobObjectExtendedLimitInformation,
+                                                 &limits, sizeof limits)) {
+        result.operation = "start"; result.code = vo_process_error_code(); goto done;
+    }
+    /* No user code can run before the child belongs to the private job. */
     if (!CreateProcessW(child->resolved_application ? child->resolved_application : child->application,
-                        child->command, NULL, NULL, redirected, flags,
+                        child->command, NULL, NULL, redirected, flags | CREATE_SUSPENDED,
                         NULL, NULL, &startup.startup, &info)) {
         result.operation = "start"; result.code = vo_process_error_code(); goto done;
     }
     child->process = info.hProcess; child->thread = info.hThread;
+    if (!AssignProcessToJobObject(child->job, child->process) || ResumeThread(child->thread) == (DWORD)-1) {
+        result.operation = "start"; result.code = vo_process_error_code(); goto done;
+    }
     if (redirected) for (size_t i = 0; i < 3; ++i) {
         HANDLE handle = child->pipes[i].child; child->pipes[i].child = NULL;
         if (!CloseHandle(handle)) {
@@ -453,6 +492,7 @@ done:
 #include <sys/syscall.h>
 #endif
 #include <signal.h>
+#include <pthread.h>
 #include <spawn.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -462,6 +502,7 @@ typedef struct VoChildProcess {
     struct VoChildWatch *watches;
     VoChildArg *launch_arguments;
     pid_t pid;
+    struct VoReapSlot *reap;
     int fds[6];
     int exited, status, exit_fd_plus_one;
     char **arguments;
@@ -677,32 +718,53 @@ static VoProcessResult vo_child_stream_wait(VoChildProcess *child, int interests
             return vo_child_stream_error("wait", vo_process_error_code());
     }
 }
-static void vo_child_stream_cleanup(VoChildProcess *child) {
+/* After handoff, only the callback owns the native pipe storage. A
+   one-shot wait can be rearmed for the next unfinished operation. */
+static void vo_child_finish_io(VoChildProcess *child, DWORD start, int deferred) {
     for (size_t i = 0; i < 3; ++i) {
         VoChildPipe *pipe = &child->pipes[i];
-        if (pipe->state == VO_CHILD_PENDING) {
-            if (!child->cancel_io) { fputs("VO4 child cleanup: cancellation unavailable\n", stderr); abort(); }
-            if (!child->cancel_io(pipe->parent, &pipe->operation)) {
-                DWORD code = vo_process_error_code();
-                if (code != ERROR_NOT_FOUND)
-                    vo4HostReleaseError("VO4 child cleanup: cancellation failed (code ", (unsigned long)code);
-            }
-            if (WaitForSingleObject(pipe->io_event, INFINITE) != WAIT_OBJECT_0) {
-                vo4HostReleaseError("VO4 child cleanup: I/O wait failed (code ", (unsigned long)vo_process_error_code());
-                abort();
-            }
-            DWORD count = 0;
-            if (!GetOverlappedResult(pipe->parent, &pipe->operation, &count, FALSE)) {
-                DWORD code = vo_process_error_code();
-                if (code == ERROR_IO_INCOMPLETE) { fputs("VO4 child cleanup: I/O is still pending\n", stderr); abort(); }
-                if (code != ERROR_OPERATION_ABORTED && code != ERROR_BROKEN_PIPE && code != ERROR_PIPE_NOT_CONNECTED)
-                    vo4HostReleaseError("VO4 child cleanup: I/O completion failed (code ", (unsigned long)code);
-            }
-            pipe->state = VO_CHILD_IDLE;
+        if (pipe->state != VO_CHILD_PENDING) continue;
+        DWORD elapsed = GetTickCount() - start;
+        DWORD remaining = deferred || elapsed >= VO_CHILD_REAP_MS ? 0 : VO_CHILD_REAP_MS - elapsed;
+        DWORD state = WaitForSingleObject(pipe->io_event, remaining);
+        if (state == WAIT_FAILED)
+            vo4HostReleaseError("VO4 child cleanup: I/O wait failed (code ", vo_process_error_code());
+        if (state == WAIT_OBJECT_0) {
+            vo_child_stream_complete(pipe);
+            if (pipe->state == VO_CHILD_ERROR && pipe->error != ERROR_OPERATION_ABORTED &&
+                pipe->error != ERROR_BROKEN_PIPE && pipe->error != ERROR_PIPE_NOT_CONNECTED)
+                vo4HostReleaseError("VO4 child cleanup: I/O completion failed (code ", pipe->error);
         }
-        if (pipe->io_event && !CloseHandle(pipe->io_event))
-            vo4HostReleaseError("VO4 child cleanup: I/O event close failed (code ", (unsigned long)vo_process_error_code());
+        if (pipe->state == VO_CHILD_PENDING) {
+            SetThreadpoolWait(child->cleanup_wait, pipe->io_event, NULL);
+            return;
+        }
     }
+    if (child->cleanup_wait) CloseThreadpoolWait(child->cleanup_wait);
+    for (size_t i = 0; i < 3; ++i) {
+        VoChildPipe *pipe = &child->pipes[i];
+        if (pipe->io_event && !CloseHandle(pipe->io_event))
+            vo4HostReleaseError("VO4 child cleanup: I/O event close failed (code ", vo_process_error_code());
+        vo_child_pipe_release(pipe);
+    }
+    free(child);
+}
+static void CALLBACK vo_child_drain(PTP_CALLBACK_INSTANCE instance, void *context,
+                                    PTP_WAIT wait, TP_WAIT_RESULT result) {
+    (void)instance; (void)wait; (void)result;
+    vo_child_finish_io(context, 0, 1);
+}
+static void vo_child_stream_cleanup(VoChildProcess *child, DWORD start) {
+    /* Request cancellation on every pipe before waiting on any one. */
+    for (size_t i = 0; i < 3; ++i) {
+        VoChildPipe *pipe = &child->pipes[i];
+        if (pipe->state == VO_CHILD_PENDING && !child->cancel_io(pipe->parent, &pipe->operation)) {
+            DWORD code = vo_process_error_code();
+            if (code != ERROR_NOT_FOUND)
+                vo4HostReleaseError("VO4 child cleanup: cancellation failed (code ", code);
+        }
+    }
+    vo_child_finish_io(child, start, 0);
 }
 #endif
 
@@ -716,7 +778,6 @@ extern long syscall(long, ...);
 #ifdef __ANDROID__
 #include <linux/close_range.h>
 #include <paths.h>
-#include <pthread.h>
 #else
 extern int posix_spawn_file_actions_addclosefrom_np(posix_spawn_file_actions_t *, int) __attribute__((weak));
 #endif
@@ -730,22 +791,154 @@ static int vo_child_close(int *slot) {
     if (fd < 0 || !close(fd)) return 0;
     return errno;
 }
+/* Observe without consuming the leader. Its wait status reserves the
+   group ID until the owner drops, even after repeated exitCode() calls. */
+static int vo_child_observe(pid_t pid, int flags, siginfo_t *info) {
+    int rc;
+    do { rc = waitid(P_PID, (id_t)pid, info, WEXITED | WNOWAIT | flags); }
+    while (rc < 0 && errno == EINTR);
+    return rc;
+}
 static VoProcessResult vo_child_collect(VoChildProcess *child, int flags) {
-    VoProcessResult result = {0};
     if (!child->exited) {
-        int status; pid_t waited;
-        do { waited = waitpid(child->pid, &status, flags); } while (waited < 0 && errno == EINTR);
-        if (waited < 0) return vo_child_error("wait", errno);
-        if (!waited) return result;
-        child->exited = 1; child->status = status;
+        siginfo_t info = {0};
+        if (vo_child_observe(child->pid, flags, &info)) return vo_child_error("wait", errno);
+        if (!info.si_pid) return (VoProcessResult){0};
+        child->exited = 1;
+        child->status = info.si_code == CLD_EXITED ? info.si_status : 128 + info.si_status;
     }
-    result.present = 1;
-    result.count = WIFEXITED(child->status) ? WEXITSTATUS(child->status) :
-                   WIFSIGNALED(child->status) ? 128 + WTERMSIG(child->status) : 1;
-    return result;
+    return (VoProcessResult){.present = 1, .count = child->status};
 }
 static VoProcessResult vo_child_stream_exit(VoChildProcess *child) {
     return vo_child_collect(child, WNOHANG);
+}
+/* One reservation per live or queued child. A delayed PID owns its slot
+   until waitpid consumes it. No runtime or child pointer reaches the worker. */
+typedef struct VoReapSlot {
+    struct VoReapSlot *next;
+    pid_t pid;
+} VoReapSlot;
+static pthread_mutex_t vo_reap_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t vo_reap_ready = PTHREAD_COND_INITIALIZER;
+static VoReapSlot *vo_reap_pending;
+static size_t vo_reap_reserved;
+static int vo_reap_running;
+
+static void *vo_reap_run(void *unused) {
+    (void)unused;
+    pthread_mutex_lock(&vo_reap_lock);
+    while (vo_reap_reserved) {
+        if (!vo_reap_pending) {
+            pthread_cond_wait(&vo_reap_ready, &vo_reap_lock);
+            continue;
+        }
+        /* Detach a batch so neither the wait calls nor free hold the lock.
+           A stalled PID must not prevent later children from being reaped. */
+        VoReapSlot *batch = vo_reap_pending, **tail = &batch;
+        vo_reap_pending = NULL;
+        pthread_mutex_unlock(&vo_reap_lock);
+        size_t done = 0;
+        while (*tail) {
+            VoReapSlot *slot = *tail;
+            pid_t result = waitpid(slot->pid, NULL, WNOHANG);
+            if (result == slot->pid || (result < 0 && errno == ECHILD)) {
+                *tail = slot->next;
+                free(slot);
+                ++done;
+            } else {
+                tail = &slot->next;
+            }
+        }
+        if (batch) {
+            struct timespec retry = {0, 10000000};
+            nanosleep(&retry, NULL);
+        }
+        pthread_mutex_lock(&vo_reap_lock);
+        vo_reap_reserved -= done;
+        *tail = vo_reap_pending;
+        vo_reap_pending = batch;
+    }
+    vo_reap_running = 0;
+    pthread_mutex_unlock(&vo_reap_lock);
+    return NULL;
+}
+
+static int vo_reap_reserve(VoChildProcess *child) {
+    VoReapSlot *slot = malloc(sizeof *slot);
+    if (!slot) vo4HostAllocationFailure();
+    int error = 0;
+    pthread_mutex_lock(&vo_reap_lock);
+    if (!vo_reap_running) {
+        pthread_attr_t attr;
+        pthread_t worker;
+        error = pthread_attr_init(&attr);
+        if (!error) {
+            error = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+            if (!error) error = pthread_create(&worker, &attr, vo_reap_run, NULL);
+            pthread_attr_destroy(&attr);
+        }
+        if (!error) vo_reap_running = 1;
+    }
+    if (!error) {
+        ++vo_reap_reserved;
+        child->reap = slot;
+    }
+    pthread_mutex_unlock(&vo_reap_lock);
+    if (error) free(slot);
+    return error;
+}
+
+static void vo_reap_release(VoReapSlot *slot, pid_t pending) {
+    pthread_mutex_lock(&vo_reap_lock);
+    if (pending) {
+        slot->pid = pending;
+        slot->next = vo_reap_pending;
+        vo_reap_pending = slot;
+    } else {
+        --vo_reap_reserved;
+    }
+    pthread_cond_signal(&vo_reap_ready);
+    pthread_mutex_unlock(&vo_reap_lock);
+    if (!pending) free(slot);
+}
+
+/* Return the still-owned PID only when the shared worker must take it. */
+static pid_t vo_child_stop(pid_t pid) {
+    siginfo_t info = {0};
+    if (vo_child_observe(pid, WNOHANG, &info)) {
+        vo4HostReleaseError("VO4 child cleanup: wait failed (code ", errno);
+        return 0;
+    }
+    /* Never signal group zero or -1. An Android pre-exec failure can
+       leave only the direct child before setpgid succeeds. */
+    if (pid <= 1) return 0;
+    if (kill(-pid, SIGKILL) && errno != ESRCH) {
+        int error = errno;
+#ifdef __APPLE__
+        /* Darwin returns EPERM for a group containing only a zombie.
+           Check again in case the leader exited during cleanup. */
+        if (error == EPERM && (info.si_pid ||
+            (!vo_child_observe(pid, WNOHANG, &info) && info.si_pid))) error = 0;
+#endif
+        if (error) vo4HostReleaseError("VO4 child cleanup: group termination failed (code ", error);
+    }
+    if (!info.si_pid && kill(pid, SIGKILL) && errno != ESRCH)
+        vo4HostReleaseError("VO4 child cleanup: termination failed (code ", errno);
+    struct timespec start, now, pause = {0, 1000000};
+    int timed = !clock_gettime(CLOCK_MONOTONIC, &start);
+    for (;;) {
+        pid_t waited = waitpid(pid, NULL, WNOHANG);
+        if (waited == pid) return 0;
+        if (waited < 0 && errno != EINTR) {
+            vo4HostReleaseError("VO4 child cleanup: wait failed (code ", errno);
+            return 0;
+        }
+        if (!timed || clock_gettime(CLOCK_MONOTONIC, &now) ||
+            (now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000 >= VO_CHILD_REAP_MS)
+            break;
+        nanosleep(&pause, NULL);
+    }
+    return pid;
 }
 static void vo_child_release(void *object) {
     VoChildProcess *child = (VoChildProcess *)object;
@@ -753,18 +946,7 @@ static void vo_child_release(void *object) {
     free(child->arguments); free(child->argument_bytes);
     if (child->exit_fd_plus_one && close(child->exit_fd_plus_one - 1))
         vo4HostReleaseError("VO4 child cleanup: exit event close failed (code ", errno);
-    if (child->pid > 0 && !child->exited) {
-        int status; pid_t waited;
-        do { waited = waitpid(child->pid, &status, WNOHANG); } while (waited < 0 && errno == EINTR);
-        if (!waited) {
-            if (kill(child->pid, SIGKILL) && errno != ESRCH)
-                vo4HostReleaseError("VO4 child cleanup: termination failed (code ", errno);
-            else {
-                do { waited = waitpid(child->pid, &status, 0); } while (waited < 0 && errno == EINTR);
-                if (waited < 0) vo4HostReleaseError("VO4 child cleanup: wait failed (code ", errno);
-            }
-        } else if (waited < 0) vo4HostReleaseError("VO4 child cleanup: wait failed (code ", errno);
-    }
+    if (child->reap) vo_reap_release(child->reap, child->pid > 0 ? vo_child_stop(child->pid) : 0);
     for (size_t i = 0; i < 6; ++i) {
         int error = vo_child_close(&child->fds[i]);
         if (error) vo4HostReleaseError("VO4 child cleanup: pipe close failed (code ", error);
@@ -811,6 +993,7 @@ static void vo_child_android_fail(int fd, int error) {
 /* Avoid allocation and locks between fork and exec; the report pipe closes on exec. */
 static void vo_child_android_exec(VoChildProcess *child, int report, const sigset_t *old,
                                   const char *path, char *candidate) {
+    if (setpgid(0, 0)) vo_child_android_fail(report, errno);
     for (int signal = 1; signal < _NSIG; ++signal) {
         struct sigaction current;
         if (sigaction(signal, NULL, &current)) {
@@ -891,7 +1074,13 @@ static int vo_child_android_spawn(VoChildProcess *child, const char *path, char 
 #endif
 static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *values, size_t count) {
     VoChildArg executable = values[0];
+    if (child->reap) return vo_child_error("start", EINVAL);
     if (!executable.length) return vo_child_error("arguments", EINVAL);
+    /* Automatic reaping would make the group identifier unsafe to retain. */
+    struct sigaction disposition;
+    if (sigaction(SIGCHLD, NULL, &disposition)) return vo_child_error("start", errno);
+    if (disposition.sa_handler == SIG_IGN || (disposition.sa_flags & SA_NOCLDWAIT))
+        return vo_child_error("start", ECHILD);
 #if !defined(__ANDROID__) && !defined(__APPLE__)
     if (!posix_spawn_file_actions_addclosefrom_np) return vo_child_error("platform", ENOSYS);
 #endif
@@ -941,6 +1130,8 @@ static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *
         int error = vo_child_pipe(child, i, i + 3, i == 0);
         if (error) return vo_child_error("pipe", error);
     }
+    int reservation = vo_reap_reserve(child);
+    if (reservation) return vo_child_error("start", reservation);
 #ifdef __ANDROID__
     int error = vo_child_android_spawn(child, search, candidate);
 #else
@@ -949,31 +1140,27 @@ static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *
     if (error) return vo_child_error("start", error);
     for (int i = 0; i < 3 && !error; ++i)
         error = posix_spawn_file_actions_adddup2(&actions, child->fds[i + 3], i);
+    short flags = POSIX_SPAWN_SETPGROUP;
 #ifdef __APPLE__
+    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+    char **environment = *_NSGetEnviron();
+#else
+    if (!error) error = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+    char **environment = environ;
+#endif
     posix_spawnattr_t attr;
-    int initialized = 0;
+    if (!error) error = posix_spawnattr_init(&attr);
     if (!error) {
-        error = posix_spawnattr_init(&attr);
-        initialized = !error;
-    }
-    if (!error) error = posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
-    if (!error) {
-        pid_t pid;
-        error = posix_spawnp(&pid, child->arguments[0], &actions, &attr, child->arguments, *_NSGetEnviron());
-        if (!error) child->pid = pid;
-    }
-    if (initialized) {
+        error = posix_spawnattr_setpgroup(&attr, 0);
+        if (!error) error = posix_spawnattr_setflags(&attr, flags);
+        if (!error) {
+            pid_t pid;
+            error = posix_spawnp(&pid, child->arguments[0], &actions, &attr, child->arguments, environment);
+            if (!error) child->pid = pid;
+        }
         int code = posix_spawnattr_destroy(&attr);
         if (!error) error = code;
     }
-#else
-    if (!error) error = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
-    if (!error) {
-        pid_t pid = 0;
-        error = posix_spawnp(&pid, child->arguments[0], &actions, NULL, child->arguments, environ);
-        if (!error) child->pid = pid;
-    }
-#endif
     int destroy_error = posix_spawn_file_actions_destroy(&actions);
     if (!error) error = destroy_error;
     else if (destroy_error) vo4HostReleaseError("VO4 child cleanup: spawn actions failed (code ", destroy_error);
@@ -1040,7 +1227,7 @@ static VoProcessResult vo_child_stream_try_close(VoChildProcess *child) {
     VoProcessResult result = {0}; result.count = 1; return result;
 }
 /* Register once while the child is ours to reap. A zombie can precede
-   registration, so always recheck waitpid before sleeping. */
+   registration, so always recheck waitid before sleeping. */
 static VoProcessResult vo_child_exit_event(VoChildProcess *child) {
     if (!child->exited && !child->exit_fd_plus_one) {
         int fd = -1;
@@ -1064,7 +1251,7 @@ static VoProcessResult vo_child_exit_event(VoChildProcess *child) {
         if (fd < 0) {
             int error = errno;
             /* Darwin can remove an exiting process from the event registry
-               before its status is visible to a nonblocking waitpid. */
+               before its status is visible to a nonblocking waitid. */
             if (error == ESRCH) return vo_child_collect(child, 0);
             VoProcessResult state = vo_child_stream_exit(child);
             if (state.operation || state.present) return state;
@@ -1264,7 +1451,9 @@ static void vo4ChildDrop(uint8_t *handle) {
     if (!handle) return;
     vo_watch_wake_all((VoChildProcess *)handle);
     vo_child_release(handle);
+#ifndef _WIN32
     free(handle);
+#endif
 }
 
 #if (defined(_WIN32) || defined(VO4_CHILD_POSIX)) && !defined(VO4_NO_CHILDREN)
@@ -1328,4 +1517,5 @@ static int64_t vo4ChildCloseInput(void *p) { return VO4_CHILD_UNSUPPORTED; }
 static int64_t vo4ChildExit(void *p) { return VO4_CHILD_UNSUPPORTED; }
 static int64_t vo4ChildWait(void *p, int64_t m, int64_t t) { return VO4_CHILD_UNSUPPORTED; }
 #endif
+// vo4:end
 #endif

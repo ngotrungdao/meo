@@ -3,6 +3,7 @@
 #include "emit_c_literals.h"
 #include "emit_c_map.h"
 #include "emit_c_names.h"
+#include "emit_c_strings.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
@@ -120,7 +121,8 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         Value separator = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, TEXT));
         if (held)
             fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
-        fprintf(ctx->output, "    vo_list_join(&%s, %s, %s);\n", result, list, separator.code);
+        fprintf(ctx->output, "    %s(&%s, %s->storage, %s->count, vo_text_span(%s));\n",
+                emit_c_text_helper(ctx, "vo_text_join"), result, list, list, separator.code);
         if (present)
             fprintf(ctx->output, "    %s = 1;\n    }\n", present);
     } else if (searching) {

@@ -210,9 +210,10 @@ const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class
         return "NULL";
     Binding *source = checked_reference_source(e, expected, list_type);
     if (source->type == OBJECT) {
-        /* An observation, argument or method receiver can provide another
-           path to the fields. Disqualify this owner for its whole lifetime. */
-        if (source->local_owner) source->local_owner->owner_exposed = 1;
+        if (source->local_owner) {
+            source->local_owner->owner_exposed = 1;
+            if (!e->readonly_argument) source->local_owner->callback_exposed = 1;
+        }
         if (equal(source->name, "this"))
             fail("constructor 'this' cannot escape");
         const char *owner = e->kind == VARIABLE ? emit_c_name("vo_v_", e->token.text) :

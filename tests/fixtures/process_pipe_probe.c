@@ -15,6 +15,26 @@ static unsigned endpoint_count;
 static int fail_pipe_close;
 static int fail_stream_event;
 static int child_started;
+static LONG waits_live;
+static HANDLE delayed_event, drain_gate, drain_done;
+static void *deferred_child;
+static PTP_WAIT WINAPI probe_wait_create(PTP_WAIT_CALLBACK callback, void *data, PTP_CALLBACK_ENVIRON env) {
+    if (fault == 26) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+    PTP_WAIT wait = CreateThreadpoolWait(callback, data, env);
+    if (wait) InterlockedIncrement(&waits_live);
+    return wait;
+}
+static void WINAPI probe_wait_close(PTP_WAIT wait) {
+    CloseThreadpoolWait(wait);
+    InterlockedDecrement(&waits_live);
+}
+static void WINAPI probe_wait_arm(PTP_WAIT wait, HANDLE event, PFILETIME timeout) {
+    if (event == delayed_event) {
+        delayed_event = NULL;
+        event = drain_gate;
+    }
+    SetThreadpoolWait(wait, event, timeout);
+}
 static int exit_race, exit_race_confirmed;
 static HANDLE exit_race_process;
 static PSECURITY_DESCRIPTOR descriptor;
@@ -41,7 +61,13 @@ static void *tracked_calloc(size_t count, size_t size) {
 static void tracked_free(void *pointer) {
     if (!pointer) return;
     for (size_t i = 0; i < allocation_slots; ++i)
-        if (live_allocations[i] == pointer) { live_allocations[i] = NULL; free(pointer); return; }
+        if (live_allocations[i] == pointer) {
+            int deferred = pointer == deferred_child;
+            live_allocations[i] = NULL;
+            free(pointer);
+            if (deferred) SetEvent(drain_done);
+            return;
+        }
     fputs("untracked allocation\n", stderr); fflush(stderr); ExitProcess(97);
 }
 static HANDLE track_handle(HANDLE handle) {
@@ -51,6 +77,9 @@ static HANDLE track_handle(HANDLE handle) {
     fputs("handle tracker full\n", stderr);
     fflush(stderr);
     ExitProcess(97);
+}
+static HANDLE WINAPI tracked_job(LPSECURITY_ATTRIBUTES security, LPCWSTR name) {
+    return track_handle(CreateJobObjectW(security, name));
 }
 static HANDLE WINAPI tracked_named_pipe(LPCWSTR name, DWORD open_mode, DWORD pipe_mode,
                                          DWORD instances, DWORD out_size, DWORD in_size,
@@ -115,6 +144,10 @@ static BOOL WINAPI tracked_terminate(HANDLE process, UINT code) {
     return TerminateProcess(process, code);
 }
 static DWORD WINAPI tracked_wait(HANDLE handle, DWORD timeout) {
+    if (handle == delayed_event) {
+        if (timeout > 250) ExitProcess(97);
+        return WAIT_TIMEOUT;
+    }
     if (exit_race == 2 && handle == exit_race_process) {
         if (!timeout) return WAIT_TIMEOUT;
         exit_race_confirmed = 1;
@@ -214,6 +247,7 @@ static HLOCAL WINAPI tracked_local_free(HLOCAL memory) {
     return result;
 }
 static void check_cleanup(void) {
+    if (waits_live) { fputs("pipe wait leaked\n", stderr); ExitProcess(98); }
     for (size_t i = 0; i < allocation_slots; ++i)
         if (live_allocations[i]) { fputs("pipe allocation leaked\n", stderr); ExitProcess(98); }
     for (size_t i = 0; i < 16; ++i)
@@ -231,6 +265,10 @@ static void check_cleanup(void) {
 #define CreateFileW tracked_file
 #define CreateEventW tracked_event
 #define ConnectNamedPipe tracked_connect
+#define CreateJobObjectW tracked_job
+#define CreateThreadpoolWait probe_wait_create
+#define SetThreadpoolWait probe_wait_arm
+#define CloseThreadpoolWait probe_wait_close
 #define CreateProcessW tracked_process
 #define CloseHandle tracked_close
 #define TerminateProcess tracked_terminate
@@ -258,7 +296,11 @@ static VoChildProcess *vo_child_new(VoOwner *owner) {
 #undef CloseHandle
 #undef TerminateProcess
 #undef WaitForSingleObject
+#undef CreateThreadpoolWait
+#undef SetThreadpoolWait
+#undef CloseThreadpoolWait
 #undef CreateProcessW
+#undef CreateJobObjectW
 #undef ConnectNamedPipe
 #undef CreateEventW
 #undef CreateFileW
@@ -441,8 +483,25 @@ static void test_stream_pending_cleanup(int exception, int race) {
             exit_race_process = child->process;
             exit_race = 1;
         }
+        if (!exception && !race) {
+            drain_gate = CreateEventW(NULL, TRUE, FALSE, NULL);
+            drain_done = CreateEventW(NULL, TRUE, FALSE, NULL);
+            require(drain_gate && drain_done, "could not create delayed completion gates");
+            deferred_child = child;
+            delayed_event = child->pipes[0].io_event;
+        }
         if (exception) vo_exception_jump();
         vo_release_owner();
+        if (deferred_child) {
+            require(!delayed_event && waits_live == 1 && WaitForSingleObject(drain_done, 0) == WAIT_TIMEOUT,
+                    "pending storage released before kernel completion");
+            SetEvent(drain_gate);
+            require(WaitForSingleObject(drain_done, 5000) == WAIT_OBJECT_0 && !waits_live,
+                    "deferred cleanup did not finish");
+            deferred_child = NULL;
+            CloseHandle(drain_gate);
+            CloseHandle(drain_done);
+        }
         if (race) {
             DWORD status = 0;
             require(exit_race_confirmed && WaitForSingleObject(observer, 5000) == WAIT_OBJECT_0 &&
@@ -545,7 +604,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strncmp(argv[1], "run-generated-", 14)) {
         fail_allocation = (unsigned)strtoul(argv[1] + 14, NULL, 10);
         int status = generated_main();
-        if (!strcmp(argv[1], "run-generated-count"))
+        if (!strcmp(argv[1], "run-generated-count") || fail_allocation > allocation_count)
             fprintf(stderr, "allocation attempts %u\n", allocation_count);
         return status;
     }
@@ -587,7 +646,8 @@ int main(int argc, char **argv) {
                 ((fault <= 15 && !strcmp(launch.operation, "platform")) ||
                  (((fault >= 16 && fault <= 18) || fault == 20) && !strcmp(launch.operation, "start")) ||
                  (fault == 19 && !strcmp(launch.operation, "close")) ||
-                 (fault >= 21 && !strcmp(launch.operation, "pipe"))),
+                 (fault == 26 && !child_started && !strcmp(launch.operation, "start")) ||
+                 (fault >= 21 && fault <= 22 && !strcmp(launch.operation, "pipe"))),
                 "redirected launch failure was not reported");
         vo_release_owner();
         puts("PASS redirected child failure cleanup");

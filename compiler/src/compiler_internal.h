@@ -28,12 +28,19 @@ typedef struct ModuleImport {
     ImportSelection *selections;
     struct ModuleImport *next;
 } ModuleImport;
+typedef struct FieldWrite {
+    struct Expression *target;
+    struct FieldWrite *next;
+} FieldWrite;
+
 struct Module {
+    FieldWrite *field_writes;
     const char *name;
     Token first_use;
     const void *package;
     const void *standard_source;
     const char *native_source, *ready_provider;
+    struct NativeUse *ready_uses;
     unsigned scope_id;
     int loaded, resolved, installed, native_used;
     struct Function *raise_error;
@@ -175,7 +182,8 @@ typedef struct {
     const char *runtime;
     Type result;
     Type parameters[3];
-    int unicode_case;
+    enum { STRING_CORE, STRING_CASE, STRING_TEXT, STRING_CASE_WORKSPACE } provider;
+    int parses;
 } StringOperation;
 typedef struct CallableParameter {
     Type type;
@@ -199,6 +207,7 @@ typedef struct ReadyOp {
     const char *name, *symbol;
     struct ReadyOp *next;
 } ReadyOp;
+int ready_declares(Module *module, const char *symbol);
 int ready_owner(RuntimeType type);
 ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name);
 /* Only the collection encoding uses numeric ranges. RuntimeType is a
@@ -284,9 +293,11 @@ typedef struct Expression {
     struct Function *specialization;
     struct Function *lambda;
     int weak_access;
+    int readonly_argument;
     int cast_nullable;
     int coalesce_throw_line; /* Zero for an ordinary fallback. */
     int iterator_check;
+    struct Class *iterator_cursor; /* Exact receiver of a generated step. */
     int indexed_write;
     int list_type;
     RuntimeType runtime_type;
@@ -368,7 +379,7 @@ typedef struct Binding {
     const char *native_resource_parent, *native_resource_slot;
     Type native_field_type;
     const char *native_field_name;
-    unsigned type_parameter, iterable_item;
+    unsigned type_parameter, iterable_items[2];
     TypePattern *type_pattern;
 } Binding;
 
@@ -439,6 +450,8 @@ typedef struct InterfaceLink {
 typedef struct Class {
     Token name;
     Token base_name, iterator_name;
+    int cursor_effect; /* Rechecked once all dispatch targets are present. */
+    int snapshot_proof; /* Per concrete cursor, after discovery. */
     int indexed;
     struct Class *base;
     int ordered;
@@ -472,6 +485,12 @@ typedef struct {
     Class *referent;
 } CollectionMember;
 
+typedef struct {
+    const char *name;
+    unsigned count;
+    CollectionMember members[2];
+} CollectionShape;
+
 /* Selected before lowering. Only type metadata survives discovery.
    Weak and embedded storage both produce weak loop bindings. */
 typedef struct {
@@ -494,7 +513,8 @@ typedef struct Statement {
     int iteration_collection;
     Type iteration_type;
     const Iteration *iteration;
-    int iterator_source;
+    enum { ITERATION_NONE, ITERATION_SOURCE, ITERATION_PAIRED } iterator_source;
+    const char *snapshot_source; /* Hidden weak slot for a proven snapshot cursor. */
     int list_type, list_constructor;
     RuntimeType runtime_type, runtime_constructor;
     int unsafe_block;
@@ -507,7 +527,7 @@ typedef struct Statement {
     struct SuspensionCall *effect_calls;
     Class *local_class;
     Class *resource_class;
-    int owner_exposed;
+    int owner_exposed, callback_exposed;
 } Statement;
 typedef struct Function {
     Token name;
@@ -556,7 +576,7 @@ typedef struct Function {
     int external_called;
     struct Specialization *generic_instance;
     struct Function *generic_origin;
-    struct InterfaceImplementation *implementations;
+    struct GenericImplementation *implementations;
     struct Function *virtual_root;
     struct SuspensionNode *suspension;
     struct InitNode *init_node;
@@ -655,6 +675,10 @@ StructType *intern_struct(Token name);
 EnumMember *find_enum_member(StructType *enumeration, const char *name);
 Type nullable_type(Type type);
 Type base_value_type(Type type);
+static inline int snapshot_value(Type type) {
+    Type base = base_value_type(type);
+    return base == TEXT || is_primitive_scalar(base);
+}
 int has_nullable_storage(Type type);
 Binding *find_local(const char *name);
 void bind_declaration(Statement *s, Type type, Class *owner);
@@ -696,6 +720,7 @@ typedef struct {
     FlowState body, after, cleanup;
     struct HandlerEntry *handlers;
     FlowRoutes routes;
+    int after_live;
 } FlowPlan;
 FlowPlan flow_plan_control(Statement *statement);
 FlowRoutes flow_finish_control(FlowPlan plan);
@@ -715,7 +740,8 @@ typedef struct {
 } FlowArms;
 FlowArms flow_begin_arms(Expression *subject, SwitchArm *arms);
 void flow_enter_arm(FlowArms *scope, SwitchPattern *pattern);
-void flow_leave_arm(FlowArms *scope);
+void flow_leave_arm(FlowArms *scope, FlowRoutes routes);
+FlowRoutes flow_finish_switch(FlowPlan plan);
 void reset_bindings(void);
 void bind_iteration(Statement *s);
 void bind_catch(CatchClause *clause);
@@ -747,7 +773,7 @@ int is_subclass(Class *actual, Class *expected);
 int reference_assignable(Class *actual, Class *expected);
 int implements_interface(Class *actual, Class *interface_type);
 void validate_generic_constraints(void);
-CollectionMember iterable_item(int tag, Class *source);
+CollectionShape iterable_shape(int tag, Class *source, unsigned count);
 void require_concrete(Class *class_type);
 Binding *object_binding(Expression *e);
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type);
@@ -769,11 +795,12 @@ BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
 Type hint(Expression *e);
 Type primitive_method_result(Expression *call, Type source);
 int callable_may_skip(Expression *call, Binding *binding);
-const StringOperation *string_operation(Token method);
+const StringOperation *string_operation(Expression *call);
 int has_fractional_literal(Expression *e);
 typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
 
 Function *resolve_resource_release(Token name, ResourceContractKind kind, Function *factory);
+int same_resource_place(Expression *a, Expression *b);
 void validate_external_call(Expression *call);
 Function *resolve_resource_factory(Statement *s, Function **opener_out);
 void require_resource_transfer(const Binding *source, const char *diagnostic);
@@ -787,7 +814,7 @@ void specialize_functions(void);
 void discover_specializations(void);
 void seal_specializations(void);
 int generic_method_named(const char *name);
-Function *interface_implementation(Function *root, Class *class_type);
+Function *generic_implementation(Function *root, Class *class_type);
 Function *resolved_specialization(Expression *call, Function *method);
 Function *specialize_call(Expression *call, TypeArgument *arguments);
 Function *specialize_method_call(Expression *call, Function *method, TypeArgument *arguments);
@@ -820,6 +847,7 @@ Type expression_value_type(Expression *e);
 Function *resolve_callable_reference(Expression *expression, StructType *callable, Binding **receiver);
 void analyze_closure(Function *lambda, StructType *callable);
 StructType *analyze_task_closure(Function *body, Type result);
+int snapshot_cursor(Class *cursor);
 int task_result_supported(StructType *structure, int isolate);
 int isolate_value(Type type);
 GenericSignature *callable_pattern(TypePattern *pattern);
@@ -838,6 +866,14 @@ void validate_late_generic_classes(void);
 void validate_selective_imports(SourceUnit *units);
 
 struct Vo4SourceBuild;
+typedef struct NativeUse {
+    Function *caller;
+    const char *symbol;
+    struct NativeUse *next;
+} NativeUse;
+int compiler_uses_helper(void *context, const char *name);
+void compiler_select_sources(struct Vo4SourceBuild *build);
+const char *compiler_text_source(struct Vo4SourceBuild *build, NativeUse *uses, const char **case_source);
 void emit_program(struct Vo4SourceBuild *build);
 
 #endif

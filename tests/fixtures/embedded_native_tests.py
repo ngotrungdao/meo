@@ -25,6 +25,10 @@ def check(cc):
         (pkg / "base.h").write_text("#define BASE 40\n")
         (pkg / os_name / "host.h").write_text("#define HOST (BASE + 1)\n")
         (pkg / target / "leaf.h").write_text("static int result(void) {return HOST+1;}\n")
+        for name in ("text", "textcase"):
+            stub = root / "stdlib" / name
+            stub.mkdir()
+            (stub / "vo4.toml").write_text('[native]\nsources=["shared.h"]\n[native.select]\n"shared.h"=["sample"]\n')
         saved = embed_basic.ROOT
         try:
             embed_basic.ROOT = root

@@ -151,7 +151,7 @@ def main():
         require([cc, "-std=c99", *flags, "-I", compiler.parent / "stdlib/console/native",
                  FIXTURES / "console_output_probe.c", "-o", output_probe], "Output probe build failed")
         require([output_probe], "Unexpected short write, retry or flush behavior")
-        print("PASS short writes, stream errors and flush failures without replay", flush=True)
+        print("PASS direct short writes and initial flush failures without replay", flush=True)
 
         native = root / "native-console.exe"
         require([cc, "-std=c99", *flags, "-I", compiler.parent / "stdlib/console/native",
@@ -160,6 +160,24 @@ def main():
         if (result.returncode, result.stdout, result.stderr) != (0, b"a\0b", b"err"):
             raise RuntimeError(f"Native console round trip failed: {result!r}")
         print("PASS standalone native console without the Vo4 runtime", flush=True)
+
+        build("""
+            module app; import std.console as io;
+            void main() {
+                try { io.writeAsync("unexpected"); }
+                catch (io.ConsoleError v_error) { io.write(v_error.v_operation); }
+                int64 v_i = 0;
+                while (v_i < 64) {
+                    io.writeAsync(io.readLineAsync() ?? "EOF");
+                    io.writeErrorAsync(".");
+                    v_i = v_i + 1;
+                }
+            }
+        """)
+        result = run(build_probe("console_pool_probe.c"), b"x\n" * 64)
+        if (result.returncode, result.stdout, result.stderr) != (0, b"write" + b"x" * 64, b"." * 64):
+            raise RuntimeError(f"Console worker reuse failed: {result!r}")
+        print("PASS console startup failure, one worker for 192 calls and shutdown", flush=True)
 
         exe = build((FIXTURES / "console_async.vo4").read_text())
         interactive(exe, b"ready>", "stdout", "Hé 😀".encode() + newline, b"done")
@@ -186,7 +204,7 @@ def main():
         interactive(exe, b"busy", "stdout", "Hé 😀".encode(), b"")
         # Keep stdin open and never drain stdout until the program exits.
         cancel = (FIXTURES / "console_cancel.vo4").read_text()
-        def blocked(exe, data, expected):
+        def blocked(exe, data, expected, expected_error=b""):
             with subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE) as child:
                 try:
@@ -199,7 +217,7 @@ def main():
                         child.kill()
                         child.wait()
                 output, error = child.stdout.read(), child.stderr.read()
-                if child.returncode or error or (expected is not None and output != expected):
+                if child.returncode or error != expected_error or (expected is not None and output != expected):
                     raise RuntimeError(f"Blocked shutdown: {child.returncode} {output[:40]!r} {error!r}")
                 if expected is None and (not output or output.strip(b"x")):
                     raise RuntimeError("Expected a partial write before cancellation")
@@ -207,22 +225,40 @@ def main():
         exe = build(cancel)
         blocked(exe, b"", b"cancelled")
         blocked(exe, b"unfinished", b"cancelled")
-        blocked(build((FIXTURES / "console_cancel_write.vo4").read_text()), b"", None)
+        blocked(build((FIXTURES / "console_cancel_write.vo4").read_text()), b"", None, b"busy")
         for method in ("readLine", "readLineAsync"):
             exe = build(cancel.replace("    yield();", f'    yield(); io.write(io.{method}() ?? "EOF");'))
             interactive(exe, b"cancelled", "stdout", "Hé 😀".encode(), b"", b"")
             interactive(exe, b"cancelled", "stdout", "prefixHé 😀".encode(), b"", b"prefix")
         print("PASS blocked input/output shutdown and cancelled input recovery", flush=True)
-        exe = build((FIXTURES / "console_pipe_error.vo4").read_text())
-        read_fd, write_fd = os.pipe()
-        os.close(read_fd)
-        with os.fdopen(write_fd, "wb") as closed_pipe:
-            result = subprocess.run([exe], stdout=closed_pipe, stderr=subprocess.PIPE, timeout=10)
-        if result.returncode or result.stderr != b"write:-1":
-            raise RuntimeError(f"Broken output pipe failed: {result!r}")
+        build("""
+            module app; import std.console as io;
+            void main() {
+                try { io.write("hidden"); }
+                catch (io.ConsoleError v_e) { io.writeError(`${v_e.v_offset}|`); }
+                try { io.write("visible"); }
+                catch (io.ConsoleError v_flush) { io.writeError(`${v_flush.v_offset}|`); }
+                try { io.writeAsync("abcd"); }
+                catch (io.ConsoleError v_worker) { io.writeError(`${v_worker.v_offset}`); }
+            }
+        """)
+        result = run(build_probe("console_progress_probe.c"))
+        expected = b"0|3|2"
+        if (result.returncode, result.stdout, result.stderr) != (0, b"", expected):
+            raise RuntimeError(f"Console progress or replay failed: {result!r}")
+        print("PASS preflight, direct sync and partial worker progress", flush=True)
+        for method in ("write", "writeAsync"):
+            exe = build((FIXTURES / "console_pipe_error.vo4").read_text().replace("io.writeAsync(", f"io.{method}("))
+            read_fd, write_fd = os.pipe()
+            os.close(read_fd)
+            with os.fdopen(write_fd, "wb") as closed_pipe:
+                result = subprocess.run([exe], stdout=closed_pipe, stderr=subprocess.PIPE, timeout=10)
+            if result.returncode or result.stderr != b"write:0":
+                raise RuntimeError(f"Broken output pipe failed: {result!r}")
         exe = build(programs["recover"].replace("io.readLine()", "io.readLineAsync()", 1))
         check(exe, b"a\xff\nok\n", b"encoding:0:1|ok|EOF", "Async encoding recovery")
-        build(programs["writeFailure"].replace("print(42)", "console.printAsync(42)")
+        failure = programs["writeFailure"]
+        build(failure.replace("print(42)", "console.printAsync(42)")
               .replace("console.write(", "console.writeAsync(")
               .replace("console.writeError(", "console.writeErrorAsync("))
         result = run(build_probe("console_write_probe.c"))
@@ -238,8 +274,8 @@ def main():
 
         exe = build(programs["basicCallables"])
         runtime = generated.read_bytes()
-        if b"vo_child_new(" in runtime or runtime.count(b"static uint8_t *vo4ChildCreate(") != 1:
-            raise RuntimeError("Expected one package adapter without compiler child ownership")
+        if b"vo_child_new(" in runtime or b"vo4ChildCreate(" in runtime or b"vo4ProcessCount(" not in runtime:
+            raise RuntimeError("Expected process arguments without child management")
         for data, prefix in ((b"", b"EOF"), (b"\r\n", b""), (b"a\xff\n", b"encoding1" + newline),
                              ("Hé 😀\n".encode(), "Hé 😀".encode())):
             result = run(exe, data, ["argument"])
@@ -384,6 +420,7 @@ def main():
             print("PASS redirected console I/O, Unicode, errors, flushing and cleanup", flush=True)
             return
 
+        build(programs["echo"])  # The native boundary probe uses both directions.
         result = run(build_probe("console_boundary_probe.c"), arguments=["count", "single"])
         if (result.returncode, result.stdout, result.stderr) != (0, b"", b"visibleallocation attempts 0" + newline):
             raise RuntimeError(f"Expected allocation-free Windows console operations: {result!r}")

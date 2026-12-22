@@ -1,0 +1,55 @@
+import std.console { print };
+exception Stop {}
+void touch() {}
+class Node {
+    int64 v_number;
+    int64 read(int64 v_case, bool v_stop) {
+        int64 v_count = 0;
+        switch (v_case) {
+            case 0:
+                try { break; }
+                finally { v_count = v_count + 1; }
+            case 1:
+                try {
+                    try { break; }
+                    finally { v_count = v_count + 2; }
+                } finally { v_count = v_count + 3; }
+            case 2:
+                try { throw Stop(); }
+                catch (Stop v_error) { break; }
+                finally { v_count = v_count + 4; }
+            case 3:
+                try {
+                    if (v_stop) { break; }
+                    touch();
+                    return -1;
+                } finally { v_count = v_count + 6; }
+            case 5:
+                try {
+                    if (v_stop) { break; }
+                    v_count = 8;
+                } finally { v_count = v_count + 1; }
+            default:
+                try { break; }
+                finally {
+                    if (v_stop) { touch(); throw Stop(); }
+                    v_count = v_count + 7;
+                }
+        }
+        int64 v_live = this?.v_number;
+        return v_live + v_count;
+    }
+}
+void main() {
+    Node s_node = new Node();
+    s_node.v_number = 10;
+    print(s_node.read(0, false));
+    print(s_node.read(1, false));
+    print(s_node.read(2, false));
+    print(s_node.read(3, true));
+    print(s_node.read(3, false));
+    print(s_node.read(5, true));
+    print(s_node.read(5, false));
+    print(s_node.read(4, false));
+    try { s_node.read(4, true); } catch (Stop v_error) { print("caught"); }
+}

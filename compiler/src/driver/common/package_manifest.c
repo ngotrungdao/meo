@@ -149,7 +149,7 @@ int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
 int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text, int length) {
     static const char *const root_keys[] = {"package", "dependencies", "native", NULL};
     static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", NULL};
-    static const char *const native_keys[] = {"headers", "libraries", "sources", "units", "source", "linked_symbols", "readiness", NULL};
+    static const char *const native_keys[] = {"headers", "libraries", "sources", "units", "source", "linked_symbols", "readiness", "select", NULL};
     memset(manifest, 0, sizeof(*manifest));
     manifest->document = toml_parse(text, length);
     if (!manifest->document.ok) {
@@ -251,6 +251,45 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
             }
         } else if (single) {
             manifest->native_sources = toml_get(native, "source");
+        }
+        toml_datum_t select = toml_get(native, "select");
+        if (select.type != TOML_UNKNOWN) {
+            if (select.type != TOML_TABLE || (!select.u.tab.size && manifest->native_sources.type == TOML_UNKNOWN)) {
+                fprintf(stderr, "%s: native.select requires a table with rules or an inline source\n", path);
+                goto invalid;
+            }
+            for (int i = 0; i < select.u.tab.size; ++i) {
+                const char *key = select.u.tab.key[i];
+                toml_datum_t names = select.u.tab.value[i];
+                int found = single && !strcmp(key, single);
+                for (size_t k = 0; k < sizeof arrays / sizeof *arrays; ++k) {
+                    if (arrays[k].type != TOML_ARRAY) continue;
+                    for (int j = 0; j < arrays[k].u.arr.size; ++j)
+                        if (!strcmp(key, arrays[k].u.arr.elem[j].u.str.ptr)) found = 1;
+                }
+                if (!found || strlen(key) != (size_t)select.u.tab.len[i] ||
+                    names.type != TOML_ARRAY || !names.u.arr.size) {
+                    fprintf(stderr, "%s: native.select expects a listed input and nonempty symbol array\n", path);
+                    goto invalid;
+                }
+                for (int j = 0; j < names.u.arr.size; ++j) {
+                    toml_datum_t name = names.u.arr.elem[j];
+                    if (name.type != TOML_STRING || !name.u.str.len ||
+                        isdigit((unsigned char)name.u.str.ptr[0]) ||
+                        strspn(name.u.str.ptr, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") !=
+                            (size_t)name.u.str.len) {
+                        fprintf(stderr, "%s: native.select expects native identifiers\n", path);
+                        goto invalid;
+                    }
+                    for (int k = 0; k < j; ++k)
+                        if (!strcmp(name.u.str.ptr, names.u.arr.elem[k].u.str.ptr)) {
+                            fprintf(stderr, "%s: duplicate native.select symbol '%s' for '%s'\n",
+                                    path, name.u.str.ptr, key);
+                            goto invalid;
+                        }
+                }
+            }
+            manifest->native_select = select;
         }
         int inline_c = manifest->native_sources.type != TOML_UNKNOWN;
         if (manifest->native_units.type == TOML_ARRAY &&

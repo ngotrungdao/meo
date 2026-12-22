@@ -92,6 +92,19 @@ Function *resolve_resource_release(Token name, ResourceContractKind kind, Functi
     return release;
 }
 
+/* Compare stable slots without evaluating either expression. Distinct weak
+   receivers and computed parents still require runtime identity checks. */
+int same_resource_place(Expression *a, Expression *b) {
+    if (a->kind == FIELD && b->kind == FIELD) {
+        if (!equal(a->token.text, b->token.text)) return 0;
+        a = a->left;
+        b = b->left;
+    }
+    if (a->kind != VARIABLE || b->kind != VARIABLE) return 0;
+    Binding *owner = find_local(a->token.text);
+    return owner && owner == find_local(b->token.text);
+}
+
 void validate_external_call(Expression *call) {
     const char *name = call->token.text;
     if (!call->unsafe_context)

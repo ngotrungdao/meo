@@ -1,0 +1,27 @@
+interface Snapshot iterates CopyCursor {}
+class Source implements Snapshot iterates LiveCursor {
+    int64 v_size;
+}
+class LiveCursor {
+    Source w_live;
+    constructor(Source w_source) { this.w_live = w_source; }
+    bool moveNext() { return true; }
+    int64 current() { return this?.w_live?.v_size ?? 0; }
+}
+class CopyCursor {
+    int64 v_copy;
+    constructor(Snapshot w_source) {}
+    bool moveNext() { return true; }
+    int64 current() { return this?.v_copy; }
+}
+void main() {
+    Source s_source = new Source();
+    Snapshot w_copy = s_source;
+    for (int64 v_live in s_source) {
+        for (int64 v_copy in w_copy) {
+            s_source.v_size = 1;
+            break;
+        }
+        break;
+    }
+}

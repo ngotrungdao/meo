@@ -14,6 +14,11 @@ typedef struct Place {
     unsigned index;
     struct Place *next;
 } Place;
+typedef struct Observer {
+    Expression *site;
+    const char *owner;
+    struct Observer *next;
+} Observer;
 typedef struct Use {
     Expression *site;
     Place *place;
@@ -32,11 +37,249 @@ typedef struct Relation {
     struct Relation *next;
 } Relation;
 typedef struct {
+    Statement *body;
     Place *places;
+    Observer *observers;
     Relation *relations;
     unsigned count;
     Use *uses;
 } Flow;
+/* A separate pass for each exposed field keeps the alias domain small.
+   Bits are joined across branches, loop back edges and protected exits.
+   No proof or handle escapes the compiler arena. */
+enum { OTHER = 1, TARGET = 2 };
+typedef struct Slot {
+    const char *name;
+    unsigned index;
+    Function *callable;
+    struct Slot *next;
+} Slot;
+typedef struct Summary {
+    Function *function;
+    const char *input;
+    struct Summary *next;
+} Summary;
+typedef struct {
+    Statement *owner;
+    const char *field;
+    Summary *calls;
+    Observer *reads;
+    int uncertain;
+} Proof;
+typedef struct {
+    Proof *proof;
+    Slot *slots;
+    unsigned width;
+    int root;
+} Aliases;
+
+static int merge_resources(void *, const void *, size_t);
+
+static Slot *slot(Aliases *a, const char *name) {
+    for (Slot *p = a->slots; p; p = p->next)
+        if (equal(p->name, name)) return p;
+    return NULL;
+}
+
+static Slot *add_slot(Aliases *a, const char *name) {
+    Slot *p = allocate(sizeof(*p));
+    *p = (Slot){name, a->width++, NULL, a->slots};
+    return a->slots = p;
+}
+
+/* Names are unique within one function. Only immutable local callable
+   bindings have a known indirect target, even on a later loop pass. */
+static void slots(Aliases *a, Statement *s) {
+    for (; s; s = s->next) {
+        if (s->kind == OBSERVE) add_slot(a, s->token.text);
+        if (s->kind == DECLARE && s->value) {
+            Function *fn = s->value->callable_target;
+            if (s->value->kind == LAMBDA) fn = s->value->lambda;
+            if (fn) add_slot(a, s->token.text)->callable = fn;
+        }
+        if (s->kind == ASSIGN && s->destination->kind == VARIABLE) {
+            Slot *p = slot(a, s->destination->token.text);
+            if (p) p->callable = NULL;
+        }
+        slots(a, s->body);
+        slots(a, s->alternative);
+        for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next) slots(a, arm->body);
+        for (CatchClause *c = s->catches; c; c = c->next) slots(a, c->body);
+        slots(a, s->finally_body);
+    }
+}
+
+static int enqueue_summary(void *context, Function *fn, const char *input) {
+    Proof *proof = context;
+    if (!fn || fn->external || fn->abstract_method || fn->generic_template ||
+        fn->task_body || fn->isolate_body || !fn->body) return 0;
+    for (Summary *p = proof->calls; p; p = p->next)
+        if (p->function == fn && equal(p->input, input)) return 1;
+    Summary *p = allocate(sizeof(*p));
+    *p = (Summary){fn, input, proof->calls};
+    proof->calls = p;
+    return 1;
+}
+
+static unsigned target(Aliases *a, State state, Expression *e) {
+    Slot *p = e && e->kind == VARIABLE ? slot(a, e->token.text) : NULL;
+    return p ? state[p->index] : OTHER;
+}
+
+static int resource_field(Proof *proof, Expression *e) {
+    if (!e || e->kind != FIELD) return 0;
+    for (Class *t = proof->owner->resource_class; t; t = t->base)
+        for (Binding *b = t->fields; b; b = b->next)
+            if (equal(b->name, e->token.text)) return b->native_resource_contract.text != NULL;
+    return 0;
+}
+
+static void alias_value(Aliases *a, State state, Expression *e) {
+    if (!e || a->proof->uncertain) return;
+    Proof *proof = a->proof;
+    if (e->kind == LAMBDA) {
+        if (!e->lambda) { proof->uncertain = 1; return; }
+        for (Binding *b = e->lambda->captures; b; b = b->next) {
+            Slot *p = slot(a, b->name);
+            if (p && (state[p->index] & TARGET) && !enqueue_summary(proof, e->lambda, b->name))
+                proof->uncertain = 1;
+        }
+        return;
+    }
+    if (e->kind == VARIABLE) {
+        if (target(a, state, e) & TARGET) proof->uncertain = 1;
+        return;
+    }
+    if (e->kind == BINARY && (equal(e->token.text, "==") || equal(e->token.text, "!=")) &&
+        ((e->left->kind == VARIABLE && emit_c_is_null(e->right)) ||
+         (e->right->kind == VARIABLE && emit_c_is_null(e->left)))) return;
+    if (e->kind == METHOD && !e->arguments && equal(e->token.text, "isOpen") &&
+        resource_field(proof, e->left) && e->left->weak_access &&
+        equal(e->left->token.text, proof->field) && e->left->left->kind == VARIABLE) {
+        if (a->root) {
+            Observer *r = proof->reads;
+            while (r && r->site != e->left) r = r->next;
+            if (!r) {
+                r = allocate(sizeof(*r));
+                *r = (Observer){e->left, proof->owner->token.text, proof->reads};
+                proof->reads = r;
+            }
+            if (target(a, state, e->left->left) != TARGET) r->owner = NULL;
+        }
+        return;
+    }
+    if (resource_field(proof, e) && (target(a, state, e->left) & TARGET)) {
+        /* Direct stores on the owner are modeled by the resource pass. */
+        if (!a->root || e->weak_access)
+            proof->uncertain |= equal(e->token.text, proof->field);
+        return;
+    }
+    if (e->kind == METHOD && (target(a, state, e->left) & TARGET)) {
+        if (!emit_c_resource_targets(e, NULL, NULL, enqueue_summary, proof)) proof->uncertain = 1;
+    } else alias_value(a, state, e->left);
+    alias_value(a, state, e->right);
+    for (Expression *arg = e->arguments; arg; arg = arg->next) {
+        if (target(a, state, arg) & TARGET) {
+            Slot *callee = e->kind == CALL && e->left && e->left->kind == VARIABLE ?
+                           slot(a, e->left->token.text) : NULL;
+            if (!emit_c_resource_targets(e, arg, callee ? callee->callable : NULL,
+                                         enqueue_summary, proof)) proof->uncertain = 1;
+        } else alias_value(a, state, arg);
+    }
+    for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next) {
+        alias_value(a, state, arm->pattern->constant);
+        alias_value(a, state, arm->result);
+    }
+}
+
+static FlowPath alias_expression(FlowAnalysis *a, FlowPath s, Expression *e, FlowPath *errors) {
+    alias_value(a->context, s, e);
+    flow_join(a, errors, s);
+    return s;
+}
+
+static FlowTest alias_condition(FlowAnalysis *a, FlowPath s, Expression *e, FlowPath *errors) {
+    alias_expression(a, s, e, errors);
+    return (FlowTest){flow_copy(a, s), s};
+}
+
+static FlowPath alias_statement(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowPath *errors) {
+    Aliases *env = a->context;
+    Expression *e = stmt->value;
+    flow_join(a, errors, s);
+    Slot *dest = stmt->kind == OBSERVE ? slot(env, stmt->token.text) :
+                 stmt->kind == ASSIGN && stmt->destination->kind == VARIABLE ?
+                 slot(env, stmt->destination->token.text) : NULL;
+    if (env->root && stmt == env->proof->owner) ((State)s)[0] = TARGET;
+    if (dest) {
+        unsigned next = target(env, s, e);
+        if (e && e->kind != VARIABLE) alias_value(env, s, e);
+        State state = s;
+        if (stmt->assign_if_absent) next |= state[dest->index];
+        state[dest->index] = next;
+    } else {
+        alias_value(env, s, stmt->destination);
+        alias_value(env, s, e);
+    }
+    return s;
+}
+
+static void alias_scope(FlowAnalysis *a, FlowPath s, Statement *body, FlowExits *out, FlowScope scope) {
+    Aliases *env = a->context;
+    if (scope.pattern) alias_value(env, s, scope.pattern->constant);
+    FlowExits inner = {0};
+    flow_sequence(a, s, body, &inner);
+    int expires = 0;
+    if (env->root)
+        for (Statement *p = body; p; p = p->next)
+            if (p == env->proof->owner) expires = 1;
+    for (int i = 0; i < FLOW_EXIT_COUNT; ++i) {
+        if (expires && inner.path[i]) memset(inner.path[i], OTHER, env->width);
+        flow_join(a, &out->path[i], inner.path[i]);
+    }
+}
+
+static void analyze_aliases(Proof *proof, Statement *body, Summary *call) {
+    Aliases env = {.proof = proof, .root = !call};
+    Slot *input = add_slot(&env, call ? call->input : proof->owner->token.text);
+    if (call)
+        for (Binding *p = call->function->parameters; p; p = p->next)
+            if (p->type == WEAK && !equal(p->name, call->input)) add_slot(&env, p->name);
+    slots(&env, body);
+    State entry = allocate(env.width);
+    memset(entry, OTHER, env.width);
+    if (call) entry[input->index] = TARGET;
+    FlowAnalysis analysis = {
+        .context = &env, .width = env.width, .merge = merge_resources,
+        .condition = alias_condition, .expression = alias_expression,
+        .statement = alias_statement, .scope = alias_scope
+    };
+    FlowExits out = {0};
+    flow_block(&analysis, entry, body, &out);
+}
+
+static int stable_field(Flow *f, Statement *owner, const char *field) {
+    Proof proof = {.owner = owner, .field = field};
+    analyze_aliases(&proof, f->body, NULL);
+    /* Validate the whole recursive group before publishing any fact. */
+    Summary *checked = NULL;
+    while (!proof.uncertain && proof.calls != checked) {
+        Summary *batch = proof.calls;
+        for (Summary *p = batch; p != checked; p = p->next)
+            analyze_aliases(&proof, p->function->body, p);
+        checked = batch;
+    }
+    if (proof.uncertain) return 0;
+    while (proof.reads) {
+        Observer *r = proof.reads;
+        proof.reads = r->next;
+        if (!r->owner) continue;
+        r->next = f->observers;
+        f->observers = r;
+    }
+    return 1;
+}
+
 static void add_place(Flow *f, Statement *s, const char *field) {
     Place *p = allocate(sizeof(*p));
     *p = (Place){s ? s->token.text : "this", field, s, f->count++, f->places};
@@ -46,20 +289,26 @@ static void add_place(Flow *f, Statement *s, const char *field) {
 static void fields(Flow *f, Statement *s, Class *type) {
     for (; type; type = type->base)
         for (Binding *b = type->fields; b; b = b->next)
-            if (b->native_resource_contract.text)
+            if (b->native_resource_contract.text && (!s || !s->owner_exposed || stable_field(f, s, b->name)))
                 add_place(f, s, b->name);
 }
 
 static Place *place(Flow *f, Expression *e) {
     if (!e) return NULL;
-    const char *field = NULL;
-    if (e->kind == FIELD && !e->weak_access) {
+    const char *field = NULL, *owner = NULL;
+    if (e->kind == FIELD) {
         field = e->token.text;
+        if (e->weak_access) {
+            for (Observer *w = f->observers; w; w = w->next)
+                if (e == w->site) { owner = w->owner; break; }
+            if (!owner) return NULL;
+        }
         e = e->left;
     }
     if (!e || e->kind != VARIABLE) return NULL;
+    if (!owner) owner = e->token.text;
     for (Place *p = f->places; p; p = p->next)
-        if (equal(p->owner, e->token.text) &&
+        if (equal(p->owner, owner) &&
             (field ? p->field && equal(p->field, field) : !p->field))
             return p;
     return NULL;
@@ -73,13 +322,12 @@ static void remember(Flow *f, Statement *stmt, Expression *owner, Binding *b) {
     f->relations = r;
 }
 
-/* Local names are unique within a function. Only track fields of distinct
-   owners whose references have not escaped. Never key by field name alone. */
+/* A field identity always includes its owner. */
 static void collect(Flow *f, Statement *s) {
     for (; s; s = s->next) {
         if (s->kind == OWN && s->runtime_type == RT_NATIVE_RESOURCE)
             add_place(f, s, NULL);
-        if (s->resource_class && !s->owner_exposed)
+        if (s->resource_class)
             fields(f, s, s->resource_class);
         Expression *e = s->value;
         if (s->kind == DECLARE && e) {
@@ -364,7 +612,7 @@ static FlowPath resource_statement(FlowAnalysis *a, FlowPath s, Statement *stmt,
 }
 
 void emit_c_check_resource_flow(Function *function, Statement *body) {
-    Flow f = {0};
+    Flow f = {.body = body};
     for (Binding *b = function->parameters; b; b = b->next) {
         if (!b->resource_mode) continue;
         add_place(&f, NULL, NULL);

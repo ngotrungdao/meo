@@ -31,11 +31,11 @@ each require their own permission.
 | Nested list | Weak observation with matching nested shape | No | Index order |
 | Map | Key | Key and value from the same entry | Insertion order |
 | Set | Element | No | Insertion order |
-| User-defined iterable | Exact `current()` result | No | Defined by the implementation |
+| User-defined iterable | Exact `current()` result | With `currentValue()` | Defined by the implementation |
 | Ordinary type with no iteration contract | No | No | None |
 | Native handles, views, buffers and other runtime-only types | No implicit traversal | No | None |
 
-For maps, apply the following rules to each component independently.
+For maps and paired cursors, apply the following rules to each component independently.
 For a paired contract, single binding selects the key without evaluating
 an unused value accessor. Reject two bindings on a single-item source.
 
@@ -64,7 +64,9 @@ implemented interface contract. Ambiguous contracts are rejected.
 The concrete cursor class takes one positional weak parameter of the
 declaring source type. It supplies two public, non-generic instance
 methods with no arguments, `bool moveNext()` and `T current()`.
-The single loop binding must match the result. Values, nullable values,
+An optional public, non-generic, parameterless instance method
+`V currentValue()` enables a second binding. Each binding must match
+its accessor's result. Values, nullable values,
 managed structs and strings use ordinary value slots. A result such as
 `weak Item current()` binds to `Item w_item`. Owners, resources, native
 pointers and C records cannot be yielded.
@@ -74,11 +76,35 @@ pointers and C records cannot be yielded.
 2. Construct a fresh cursor in a strong local slot for each traversal.
    Nested loops have independent cursors.
 3. Call `moveNext()` before each step. False ends the loop. On success,
-   read `current()` once. Null is a valid item.
-4. Check source lifetime after construction, advancement and reading.
+   read `current()` once. Only a two-binding loop calls `currentValue()`,
+   once after checking the first result. Null is a valid item.
+4. Check source lifetime after construction, advancement and each accessor.
    Expiration stops traversal before entering the next body.
 5. Ordinary scope cleanup releases each item and finally the cursor,
    including on early exits. Exceptions propagate through ordinary handlers.
+
+### Paired cursor selection
+
+`moveNext()` establishes the position. Store it on the cursor. A paired
+loop observes the cursor weakly from successful advancement through step
+cleanup. The next advance runs after that guard is released. Writes to the
+guarded cursor or source fields, including fields on embedded children,
+and structural edits to their owned collections trigger the active-source
+diagnostic. A paired source keeps the guard even if the first accessor
+alone could use a snapshot. Single-binding loops retain their existing rules.
+
+After each accessor, the loop checks the source and cursor guards. A dead
+source or automatic removal that invalidates the selection stops the loop.
+If the second accessor throws or is cancelled, cleanup releases the first
+binding before unwinding the cursor. Both methods follow ordinary suspension
+rules. Preliminary exception analysis treats paired reads conservatively.
+
+This guards the selected position. It does not freeze unrelated data behind
+weak references, global state or external I/O. If both results depend on
+such data, copy the required values into cursor fields in `moveNext()`.
+See [paired traversal](../../tests/fixtures/cursor_pairs.vo4),
+[replacement during suspension](../../tests/fixtures/cursor_pair_resume.vo4)
+and [cancellation](../../tests/fixtures/cursor_pair_cancel.vo4).
 
 The [range example](../../examples/98_iterator_range/main.vo4) snapshots
 both bounds and prints 1 through 4.
@@ -120,7 +146,7 @@ suite compiles the examples directly and checks output and cleanup.
 
 ## Generic iteration
 
-A generic free function can declare `S : iterable<T>`. The source must
+A generic function or method can declare `S : iterable<T>`. The source must
 appear as a weak parameter. The separate element parameter can precede
 or follow it. Use `T : value` for value slots and `T : object` for weak
 class slots. The usual element bounds still apply.
@@ -145,7 +171,7 @@ void visit<T : object, S : iterable<T>>(S w_source) {
 For a `List<string>`, `show(s_words)` and `show<string, List<string>>(s_words)`
 select the same specialization. The source shape remains part of the key,
 including element ownership and both map components. Inference and explicit
-checking use the same single-binding rule, even if the body never loops.
+checking use the same source shape, even if the body never loops.
 Repeated uses of one source parameter must agree. A class may inherit a
 contract or implement an iterable interface. An ambiguous choice fails.
 To select a specific contract, pass a weak variable of that interface type.
@@ -153,10 +179,32 @@ To select a specific contract, pass a weak variable of that interface type.
 The constraint grants traversal through a weak parameter. It does not
 create an owner, convert an embedded item into a strong result, or make
 collection types eligible for ordinary object bounds or class casts.
-It stands alone on the source parameter. Nested collection items and
-interface-typed elements cannot be bound to ordinary `T : object`.
-Use a concrete map parameter for paired traversal. Enum declarations
-are type names and cannot be passed as source objects.
+Combine the source bound with `object` or named class and interface bounds
+in either order. For example, `S : Named & iterable<T>` requires a source
+that satisfies both constraints. Built-in collections cannot satisfy a
+named bound. A method implementation must preserve the source and item
+parameter positions of its interface or virtual base, including their order.
+A source can have only one iterable constraint. Nested collection items
+and enum declarations as source objects are unsupported.
+
+For maps and paired cursors, request both bindings with `iterable<K, V>`. The two slots come
+from the same entry. Inference and explicit calls check each slot independently.
+The usual loop cleanup applies on break, return and failure. Embedded and
+weak objects bind as weak references. A single `iterable<K>` still sees keys.
+
+```vo4
+void pairs<K : value, V : value, S : iterable<K, V>>(S w_source) {
+    for (K v_key, V v_value in w_source) {
+        print(v_key);
+        print(v_value);
+    }
+}
+```
+
+Lists, sets and cursors without `currentValue()` supply one slot.
+Custom pairs infer the first and second result types in declaration order.
+See [method dispatch](../../tests/fixtures/iterator_methods.vo4) and
+[paired map traversal](../../tests/fixtures/iterator_pairs.vo4).
 
 See the [built-in](../../tests/fixtures/iterator_generic.vo4),
 [interface](../../tests/fixtures/iterator_generic_class.vo4) and
@@ -170,7 +218,7 @@ See the [built-in](../../tests/fixtures/iterator_generic.vo4),
 | Explicit structural change during built-in iteration | Preserve the existing runtime rejection before committing the change. |
 | Permitted update of an existing value | Keep the current copy independent. Preserve collection order. |
 | Weak target dies in a built-in collection | Preserve automatic removal and adjust every active position so surviving entries are visited in order. |
-| User-defined source changes | Reject ordinary source field writes and structural edits to owned collections. Automatic removal invalidates existing selections. |
+| User-defined source changes | Allow scalar and string writes only for proven snapshots after construction. Protect structural edits and invalidate selections on automatic removal. |
 | Call, suspension or re-entry | Recheck the source and selection before further access. Never retain a raw storage address across the boundary. |
 
 ### Active sources in 7.7.6
@@ -187,10 +235,38 @@ The [runtime](../../compiler/runtime/embedded_runtime.h) uses the existing
 weak cleanup entry and iterator links. Registration needs no extra heap
 allocation. Validation checks the links, live source count and weak slots.
 
-- An ordinary assignment to an active source field fails at runtime,
-  including through an alias and inside a cursor method. This conservative
-  rule also covers scalar fields because the compiler cannot determine
-  which fields define the sequence. Keep traversal state in the cursor.
+- During construction every registration blocks writes. After construction
+  the compiler can mark the cursor as a snapshot. A primitive scalar or
+  string field (including a nullable one) can then be assigned through
+  the owner or a weak alias if **all** active registrations are snapshots.
+  One live, constructing or invalidated cursor still blocks the write.
+  Weak fields, callable handles and composite fields remain protected.
+- After specialization discovery, the compiler checks both cursor steps
+  and the helper bodies they can reach. Each body is checked once per
+  receiver context. Recursion can revisit a body, but the compiler
+  accepts the group only after checking every dependency. This proves
+  independence from source value writes, not termination.
+- Scalar and string values can pass through locals, parameters and nested
+  reference-free structs. The [helper example](../../tests/fixtures/iterator_snapshot_helpers.vo4)
+  changes the original text and count while the cursor keeps both copies.
+  A copied struct containing a live weak link still requires the guard.
+- A cursor can test its weak field against null. A call through such a
+  field must have at least one known implementation, and every concrete
+  implementation must work without inspecting or changing the receiver.
+  The compiler resolves calls on `this` against the exact cursor class,
+  including inherited methods and overrides. Weak targets can still expire.
+- A scalar or string static read qualifies only with default or plain
+  literal initialization and no possible store found across modules.
+  Computed initializers can run user code. They keep the guard, as do
+  mutable static data, native calls, unresolved targets and unsupported
+  expressions. The [dependency example](../../tests/fixtures/iterator_dependencies.vo4)
+  combines mutual recursion, weak presence, a stable static limit,
+  an override and an interface call.
+- [Nested snapshots](../../tests/fixtures/iterator_snapshot_write.vo4)
+  keep their original values. A later loop sees the updated source.
+  [Concurrent loops](../../tests/fixtures/iterator_simultaneous.vo4)
+  retain independent registrations across suspension. A [mixed traversal](../../tests/fixtures/iterator_mutate_mixed.vo4)
+  checks every active guard, including older live cursors.
 - Replacing embedded children or structurally editing a list, map or set
   under that source also fails. The check follows ownership links.
   Existing nonstructural collection value updates retain built-in semantics.
@@ -202,8 +278,7 @@ allocation. Validation checks the links, live source count and weak slots.
 - The guard covers Vo4 field assignments and structural changes in the
   linked ownership tree. It does not freeze unrelated objects reached
   through weak references, static data or external native state. Snapshot
-  any such inputs needed for stable traversal. The guard also applies to
-  cursors that already snapshot the source's fields.
+  any such inputs needed for stable traversal.
 - A weak reference to a cursor can be observed during its lifetime and
   expires on loop exit. The loop owns the cursor. The protocol cannot take
   a borrowed resource as its source or yield a resource as its item.
@@ -235,9 +310,45 @@ target after suspension.
 A custom traversal expands to ordinary scoped statements. Construction
 runs once and `moveNext()` runs at the loop header. Only a successful
 advance with a live source permits `current()`. The source is checked
-again before the body. An enclosing handler can be analyzed before this
-expansion. In that case the compiler conservatively allows an unknown
-exception at each step when it cannot identify a built-in source.
+after each requested accessor before the body. During specialization discovery the compiler
+resolves the protected body before planning its handlers. It restores
+the facts from entry to the `try` and uses the resulting loop plans and
+expanded cursor calls. It does not run the source or infer a second
+specialization to guess the element type.
+
+In the [computed source example](../../tests/fixtures/iteration_computed.vo4),
+a generic call can throw before a list loop clears a nullable local.
+The handler keeps the original non-null proof because advancing over
+integers cannot throw that exception. A [managed map value](../../tests/fixtures/reject_iteration_computed_copy.vo4)
+can still fail to copy after a back edge. A [custom step](../../tests/fixtures/reject_iteration_computed_cursor.vo4)
+or [body throw](../../tests/fixtures/reject_iteration_computed_body.vo4)
+can also reach the handler after the local changes. When an outer loop merges paths before the inner plan exists,
+it follows declared locals, fields and built-in indexes to the collection
+shape. Only the bound items contribute copy failures. Declared weak
+results of functions, methods and callable locals can identify that shape.
+A generic signature can supply a fixed class, an explicit type argument
+or an unambiguous class from matching positional and named arguments.
+The ordinary argument binder and inference slots let a known argument
+supply context for another, as in `pick(empty(), w_second = w_holder)`.
+The probe does not evaluate calls or specialize them. An isolated
+[`empty()`](../../tests/fixtures/reject_iteration_flow_ambiguous.vo4)
+still needs an explicit type.
+
+Cursor construction can throw once at entry. For repeated steps, the
+compiler checks both cursor methods and their reachable helpers. Direct
+dispatch on the constructed cursor uses its exact class. Calls on weak
+fields must pass for every concrete implementation or override. The
+generated step stores its exact receiver class. Final flow analysis
+rechecks the proof after specialization discovery closes the target set.
+
+The shared flow walker follows while loops, switch arms, protected
+blocks, handlers and cleanup. A directly constructed, payload-free
+exception handled locally need not escape. Recursive helper groups must
+pass as a whole. Uncaught throws, rethrows, unknown targets, lazy static
+reads and nested iteration protocols retain the general exception path.
+A successful proof still allows allocation failure. Snapshot independence
+remains a separate, stricter check. Neither proof changes source lifetime
+or cleanup.
 
 [Suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c)
 checks implicit calls transitively in atomic blocks and finalizers. It

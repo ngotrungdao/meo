@@ -47,7 +47,16 @@ release statics. No forced interruption or stack disposal occurs during a
 blocked native call. The [generated-stack probe](../../tests/harness/run_coroutine_state_probe.py)
 supplies the switch backend and test scheduler. This is not arbitrary
 preemption, production task scheduling or recovery from runtime corruption.
-Without the boundary the old fatal exit path still applies. The experiment
+
+L34 records the entry frame for each running coroutine. If the runtime
+detects a missing boundary, cyclic cleanup links, mismatched frames or
+incomplete ownership invalidation during unwind, it attempts a fixed
+diagnostic without heap allocation and calls `_Exit(125)`. This ends the
+whole process, including a library host, without further destructors or
+exit hooks. The OS reclaims process memory. These checks require readable
+links and a working stack. Diagnostic output can block.
+
+The experiment
 rejects library-runtime builds; this is not a permanent library restriction.
 See [platform evidence](platform-support.md#step-2-coroutine-state-groundwork).
 
@@ -196,7 +205,7 @@ The pool lock serializes these decisions:
   result was already ready, cancellation removes and frees it instead.
 - Only the owner can claim a ready result with the matching storage type.
   A flat receive checks both lengths and copies without suspension.
-  A file claim protects chunk disposal before constructing the string. Failed results leave
+  A stream claim guards private storage until handoff. Failed results leave
   the destination and written count unchanged. Later cancellation or
   duplicate completion cannot repeat the copy or free.
 
@@ -242,8 +251,8 @@ limits remain independent. Adapter hooks are private to the generated
 runtime. Existing C imports and public library headers are unchanged.
 
 The [package interface](../design/async-runtime.md#package-operations-789)
-uses one shared blocking pool for all package adapters. Its two lazy worker
-slots respect `VO4_IO_WORKERS`. A fixed request reserves the input length,
+uses a shared blocking pool for fixed-size adapters. Its two ordinary workers
+and optional reserve respect `VO4_IO_WORKERS`. A fixed request reserves the input length,
 one native lease record per handle and any diagnostic capacity. It reuses
 the snapshot for output. The compiler emits a typed forwarding
 function per adapter. The job holds only that function, native bytes, length,
@@ -268,20 +277,30 @@ C. They apply only to executables with asynchronous operations.
 | --- | ---: | --- |
 | `VO4_IO_REQUESTS` | 1024 | Outstanding request slots across the process |
 | `VO4_IO_BYTES` | 67108864 (64 MiB) | Shared native staging and queue storage in bytes |
-| `VO4_IO_ISOLATE_REQUESTS` | `VO4_IO_REQUESTS` | Outstanding slots for one isolate |
-| `VO4_IO_ISOLATE_BYTES` | `VO4_IO_BYTES` | Staging and queue bytes for one isolate |
+| `VO4_IO_ISOLATE_REQUESTS` | 768 | Outstanding slots for one isolate, derived from the process limit |
+| `VO4_IO_ISOLATE_BYTES` | 50331648 (48 MiB) | Staging and queue bytes for one isolate, derived from the process limit |
 | `VO4_IO_WORKERS` | 8 | Worker ceiling per blocking pool, including the file pool |
+| `VO4_IO_RELIEF_MS` | 50 | Delay before starting a reserve worker in a stalled pool. Zero disables it. |
 
-Per-isolate ceilings cannot exceed process limits. Lower either to keep one
-isolate from consuming that entire resource. These ceilings do not reserve
-capacity for any particular peer. Accepted blocking jobs use
-[round-robin worker admission](../design/async-runtime.md#fair-worker-admission-r33)
-per pool, including when isolate ceilings equal process limits. The
-defaults require no separate accounting allocation. With a lower ceiling,
-a native counter record belongs to the isolate until shutdown. Outstanding
+Each isolate defaults to three quarters of each process limit, rounded
+down with a minimum of one. For example, a shared limit of four slots
+and eight bytes allows one isolate three slots and six bytes. A one-unit
+limit cannot be shared simultaneously. The ceiling applies even when
+the isolate runs alone, so a large request can return busy earlier.
+Override either isolate setting independently up to its process limit.
+Setting both equal to their process limits restores the previous policy
+and avoids allocating a separate counter.
+
+[Admission limits](../design/async-runtime.md#shared-capacity-l19) apply
+before round-robin worker dispatch. A native counter belongs to the
+isolate from its first reservation attempt until shutdown. Outstanding
 work retains it until the last refund, even after the isolate is gone.
 
 Each pool uses the smaller of its configured size and the worker ceiling.
+The default stream and fixed-size adapter pools each allow one extra thread
+when [all ordinary workers are busy](../design/async-runtime.md#bounded-worker-relief-l18).
+A successful reserve stays in the pool until shutdown. Explicit file or
+stream worker counts keep their fixed sizes.
 An adapter can impose a lower pending limit. The scheduler worker count
 and native threads managed independently by a provider are separate.
 
@@ -289,7 +308,7 @@ A request occupies a slot until disposal, even when its result is unread
 or cancelled. A retained callback reserves one slot and its fixed queue
 until final acknowledgement. Its sole dispatch waiter reuses that slot.
 TCP borrows bytes on the owner and charges a slot when it registers a watch.
-File paths and chunk allocations count against both shared and file limits.
+File paths and stream capacity count against both shared and file limits.
 Operation headers, allocator metadata, task stacks and final managed results
 remain governed by their existing heap or stack limits.
 
@@ -322,10 +341,9 @@ can keep shutdown waiting indefinitely.
 
 `readTextAsync` uses the generic stream pool. The package maps
 `VO4_FILE_WORKERS`, `VO4_FILE_REQUESTS` and `VO4_FILE_BYTES` to its limits.
-The defaults are two workers, 64 requests and 16 MiB. The request cap
+The defaults are two ordinary workers, one reserve, 64 requests and 16 MiB. The request cap
 includes queued, running and completed but uncollected work. Admission
-charges the copied request and each result chunk charges its header and
-payload. The [filesystem contract](../design/filesystem-adapters.md#849-asynchronous-reads)
+charges the copied request and all reserved output capacity. The [filesystem contract](../design/filesystem-adapters.md#849-asynchronous-reads)
 describes exact sizes and error handling.
 
 The initiating isolate validates the destination and commits output after

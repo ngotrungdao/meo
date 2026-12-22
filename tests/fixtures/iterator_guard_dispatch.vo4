@@ -1,0 +1,17 @@
+class Source iterates Cursor { int64 v_count; }
+interface Read { int64 value(); }
+class Safe implements Read { int64 value() { return 1; } }
+class Live implements Read { int64 v_count; int64 value() { return this?.v_count; } }
+class Cursor {
+    Read w_reader;
+    constructor(Source w_source) {}
+    bool moveNext() { return true; }
+    int64 current() { return this?.w_reader?.value() ?? 0; }
+}
+void main() {
+    Source s_source = new Source();
+    for (int64 v_item in s_source) {
+        s_source.v_count = 1;
+        break;
+    }
+}

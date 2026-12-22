@@ -9,7 +9,8 @@ public exception ConsoleError {
 }
 
 extern "C" atomic_safe int64 vo4ConsoleRead(nativebuffer v_bytes, int64 v_start, int64 v_size, nativebuffer v_state);
-extern "C" atomic_safe int64 vo4ConsoleWrite(const nativebuffer v_bytes, int64 v_size, int64 v_stream);
+extern "C" atomic_safe int64 vo4ConsoleWrite(nativebuffer v_bytes, int64 v_size, int64 v_capacity, int64 v_stream);
+extern "C" atomic_safe int64 vo4ConsoleWritten(const nativebuffer v_bytes, int64 v_capacity);
 
 extern "C" atomic_safe int64 vo4ConsoleBegin(nativebuffer v_state);
 extern "C" atomic_safe void vo4ConsoleEnd(nativebuffer v_state);
@@ -17,6 +18,7 @@ extern "C" atomic_safe c_owned uint8 vo4ConsoleCreate();
 extern "C" atomic_safe void vo4ConsoleDrop(c_inout uint8 v_job);
 extern "C" atomic_safe void vo4ConsoleStage(nativeresource v_job, const nativebuffer v_data, int64 v_size, int64 v_stream);
 extern "C" int64 vo4ConsoleArm(c_inout uint8 v_job, uint64 v_id);
+extern "C" atomic_safe int64 vo4ConsoleProgress(nativeresource v_job);
 extern "C" atomic_safe int64 vo4ConsoleTake(nativeresource v_job, nativebuffer v_data, int64 v_size);
 extern "C" atomic_safe void vo4ConsoleCommit(nativeresource v_job);
 
@@ -57,16 +59,16 @@ public string? readLine() {
     }
 }
 
-void _checkWait(int64 v_result, string v_operation) {
+void _checkWait(int64 v_result, string v_operation, int64 v_progress) {
     if (v_result == -1) { throw ConsoleError("busy", 0, -1); }
-    if (v_result < -1) { throw ConsoleError(v_operation, 0 - v_result - 1, -1); }
+    if (v_result < -1) { throw ConsoleError(v_operation, 0 - v_result - 1, v_progress); }
     if (v_result != 1) { throw ConsoleError("worker", 0, -1); }
 }
 
 public string? readLineAsync() {
     unsafe {
         NativeResource s_job = new NativeResource(vo4ConsoleCreate(), vo4ConsoleDrop);
-        _checkWait(s_job.waitReady(vo4ConsoleArm, -1), "read");
+        _checkWait(s_job.waitReady(vo4ConsoleArm, -1), "read", -1);
         NativeBuffer s_line = new NativeBuffer(1);
         int64 v_count = vo4ConsoleTake(s_job, s_line, 1);
         if (v_count > 0) {
@@ -85,11 +87,16 @@ public string? readLineAsync() {
 }
 
 void _send(string v_text, int64 v_stream, string v_operation) {
-    NativeBuffer s_bytes = new NativeBuffer(v_text.byteLength());
+    int64 v_capacity = v_text.byteLength();
+    if (v_capacity < 8) { v_capacity = 8; }
+    NativeBuffer s_bytes = new NativeBuffer(v_capacity);
     int64 v_count = text.encodeUtf8(v_text, s_bytes, 0);
-    int64 v_status = 0;
-    unsafe { v_status = vo4ConsoleWrite(s_bytes, v_count, v_stream); }
-    if (v_status != 0) { throw ConsoleError(v_operation, v_status, -1); }
+    unsafe {
+        int64 v_status = vo4ConsoleWrite(s_bytes, v_count, v_capacity, v_stream);
+        if (v_status != 0) {
+            throw ConsoleError(v_operation, v_status, vo4ConsoleWritten(s_bytes, v_capacity));
+        }
+    }
 }
 
 public void write(string v_text) {
@@ -110,7 +117,8 @@ void _sendAsync(string v_text, int64 v_stream, string v_operation) {
     unsafe {
         NativeResource s_job = new NativeResource(vo4ConsoleCreate(), vo4ConsoleDrop);
         vo4ConsoleStage(s_job, s_bytes, v_count, v_stream);
-        _checkWait(s_job.waitReady(vo4ConsoleArm, -1), v_operation);
+        int64 v_result = s_job.waitReady(vo4ConsoleArm, -1);
+        if (v_result != 1) { _checkWait(v_result, v_operation, vo4ConsoleProgress(s_job)); }
     }
 }
 

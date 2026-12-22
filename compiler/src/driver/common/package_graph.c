@@ -16,11 +16,101 @@ static int compare_deps(const void *a, const void *b) {
 
 static Package *package_load(Graph *g, const PackagePath *path, const PackagePath *stdlib_root);
 
-static int has_module(const Package *p, const char *name) {
+static ModuleDir *find_module_dir(const Package *p, const char *name) {
     for (ModuleDir *m = p->modules; m; m = m->next)
         if (!strcmp(m->name, name))
-            return 1;
-    return 0;
+            return m;
+    return NULL;
+}
+
+static void free_source_paths(ModuleDir *m) {
+    if (!m->paths) return;
+    for (size_t i = 0; i < m->count; ++i) free(m->paths[i]);
+    free(m->paths);
+    m->paths = NULL;
+}
+
+static void free_module_files(Vo4Source *files, size_t count) {
+    if (!files) return;
+    for (size_t i = 0; i < count; ++i) {
+        free((void *)files[i].path);
+        free((void *)files[i].text);
+    }
+    free(files);
+}
+
+static void free_module_dir(ModuleDir *m) {
+    free_source_paths(m);
+    free_module_files(m->files, m->count);
+    free(m->name);
+    free(m);
+}
+
+/* Snapshot names once. Only a requested module opens its sources. */
+int package_add_source(ModuleDir *m, const PackagePath *dir, const PackagePath *name) {
+    if (m->count == m->capacity) {
+        if (m->capacity > SIZE_MAX / 2 / sizeof(*m->paths)) return 0;
+        size_t capacity = m->capacity ? m->capacity * 2 : 4;
+        PackagePath **paths = realloc(m->paths, capacity * sizeof(*paths));
+        if (!paths) return 0;
+        m->paths = paths;
+        m->capacity = capacity;
+    }
+    PackagePath *path = package_join(dir, name);
+    if (!path) return 0;
+    m->paths[m->count++] = path;
+    return 1;
+}
+
+int package_discover_directory(Package *p, const PackagePath *name) {
+    ModuleDir *m = calloc(1, sizeof(*m));
+    if (!m) return 0;
+    PackagePath *dir = package_join(p->src, name);
+    int ok = dir && package_list_sources(m, dir);
+    free(dir);
+    if (!ok || !m->count || !(m->name = package_path_to_utf8(name))) {
+        int empty = ok && !m->count;
+        free_module_dir(m);
+        return empty;
+    }
+    ModuleDir **slot = &p->modules;
+    while (*slot && strcmp((*slot)->name, m->name) < 0)
+        slot = &(*slot)->next;
+    m->next = *slot;
+    *slot = m;
+    return 1;
+}
+
+static int compare_sources(const void *a, const void *b) {
+    return strcmp(((const Vo4Source *)a)->path, ((const Vo4Source *)b)->path);
+}
+
+int package_load_module(void *context, const void *owner, const char *name,
+                        const Vo4Source **files, size_t *count) {
+    (void)context;
+    const Package *p = owner;
+    ModuleDir *m = find_module_dir(p, name);
+    if (!m) return 0;
+    if (!m->files) {
+        Vo4Source *loaded = calloc(m->count, sizeof(*loaded));
+        if (!loaded) return 0;
+        for (size_t i = 0; i < m->count; ++i) {
+            loaded[i].path = package_path_to_utf8(m->paths[i]);
+            loaded[i].text = package_read_inside(p->src, m->paths[i], NULL);
+            if (!loaded[i].path || !loaded[i].text) {
+                fprintf(stderr, "%s: source in module %s is inaccessible or escapes src\n",
+                        p->manifest_path, name);
+                free_module_files(loaded, i + 1);
+                return 0;
+            }
+        }
+        qsort(loaded, m->count, sizeof(*loaded), compare_sources);
+        free_source_paths(m);
+        m->files = loaded;
+    }
+    *files = m->files;
+    *count = m->count;
+    return 1;
 }
 
 /* Standard providers live in the build graph for cleanup, outside the
@@ -31,16 +121,24 @@ static Package *resolve_standard(Graph *g, const char *name) {
         return NULL;
     if (g->providers[id])
         return g->providers[id];
-    PackagePath *path = package_stdlib_path();
-    PackagePath *root = path ? package_canonical(path, 1) : NULL;
-    PackagePath *dir = root ? package_join_utf8(root, name) : NULL;
-    Package *p = dir ? package_load(g, dir, root) : NULL;
-    free(dir);
-    free(root);
-    free(path);
+    if (!g->stdlib_root) {
+        PackagePath *path = package_stdlib_path();
+        g->stdlib_root = path ? package_canonical(path, 1) : NULL;
+        free(path);
+        if (!g->stdlib_root) return NULL;
+    }
+    /* A declared dependency may already be the canonical catalog entry. */
+    Package *p = g->packages;
+    while (p && !(p->standard_entry && !p->loading && !strcmp(p->manifest.name, name)))
+        p = p->next;
+    if (!p) {
+        PackagePath *dir = package_join_utf8(g->stdlib_root, name);
+        p = dir ? package_load(g, dir, g->stdlib_root) : NULL;
+        free(dir);
+    }
     if (!p || !package_check_collisions(g))
         return NULL;
-    if (strcmp(p->manifest.name, name) || !has_module(p, name)) {
+    if (strcmp(p->manifest.name, name) || !find_module_dir(p, name)) {
         fprintf(stderr, "%s: expected standard package and entry module '%s'\n", p->manifest_path, name);
         return NULL;
     }
@@ -65,7 +163,7 @@ const void *package_resolve_module(void *context, const void *requester, const c
     const Package *p = requester;
     for (size_t i = 0; i <= p->dep_count; i++) {
         const Package *owner = i ? p->deps[i - 1] : p;
-        if (!has_module(owner, name))
+        if (!find_module_dir(owner, name))
             continue;
         if (owner->standard_entry && !strcmp(owner->manifest.name, name))
             return &standard_import_redirect;
@@ -114,26 +212,20 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
     PackagePath *src = package_join_utf8(root, "src");
     p->manifest_path = manifest_file ? package_path_to_utf8(manifest_file) : NULL;
     p->src = src ? package_canonical(src, 1) : NULL;
-    if (stdlib_root) {
-        PackagePath *actual = manifest_file ? package_canonical(manifest_file, 0) : NULL;
-        int inside = actual && package_inside(root, actual) && p->src && package_inside(root, p->src);
-        free(actual);
-        if (!inside) {
-            fprintf(stderr, "%s: standard package requires a local manifest and src directory\n",
-                    p->manifest_path ? p->manifest_path : "<package>");
-            free(manifest_file);
-            free(src);
-            return NULL;
-        }
-    }
     int length = 0;
-    char *text = manifest_file ? package_read_file(manifest_file, &length) : NULL;
+    char *text = NULL;
+    if (manifest_file && p->manifest_path && p->src) {
+        if (!stdlib_root)
+            text = package_read_file(manifest_file, &length);
+        else if (package_inside(root, p->src))
+            text = package_read_inside(root, manifest_file, &length);
+    }
     free(manifest_file);
     free(src);
-    if (!p->manifest_path || !p->src || !text) {
-        fprintf(stderr, "%s: cannot read manifest or access src directory\n",
-                p->manifest_path ? p->manifest_path : "<package>");
-        free(text);
+    if (!text) {
+        fprintf(stderr, "%s: %s\n", p->manifest_path ? p->manifest_path : "<package>",
+                stdlib_root ? "standard package requires a local manifest and src directory" :
+                              "cannot read manifest or access src directory");
         return NULL;
     }
     int ok = vo4_parse_manifest(&p->manifest, p->manifest_path, text, length);
@@ -271,16 +363,22 @@ const char *package_readiness(void *context, const void *owner, const char *modu
 }
 
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
-                        Vo4MarkLinked mark_linked, void *binding) {
+                        Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses) {
     Graph *graph = context;
     for (Package *p = graph->packages; p; p = p->next) {
         if (p != owner || p->manifest.native_sources.type == TOML_UNKNOWN || strcmp(module, p->manifest.name)) continue;
-        if (!p->native_source)
-            p->native_source = package_read_native_sources(p, graph->target);
-        *source = p->native_source;
-        if (!*source || !**source) return 0;
+        /* A non-null marker identifies inline declarations during resolution.
+           Only reachable providers need to assemble their conditional sources. */
+        if (!uses && p->manifest.native_select.type == TOML_TABLE) {
+            *source = "";
+        } else {
+            if (!p->native_source)
+                p->native_source = package_read_native_sources(p, graph->target, uses, binding);
+            *source = p->native_source;
+            if (!*source || !**source) return 0;
+        }
         toml_datum_t linked = p->manifest.native_linked_symbols;
-        if (linked.type == TOML_ARRAY)
+        if (mark_linked && linked.type == TOML_ARRAY)
             for (int i = 0; i < linked.u.arr.size; ++i)
                 mark_linked(binding, linked.u.arr.elem[i].u.str.ptr);
         return 1;
@@ -295,14 +393,7 @@ void package_free_graph(Graph *g) {
         while (p->modules) {
             ModuleDir *m = p->modules;
             p->modules = m->next;
-            for (size_t i = 0; i < m->count; i++) {
-                free((void *)m->files[i].path);
-                free((void *)m->files[i].text);
-            }
-            free(m->files);
-            free(m->name);
-            free(m->path);
-            free(m);
+            free_module_dir(m);
         }
         free(p->native_source);
         free(p->deps);
@@ -312,6 +403,8 @@ void package_free_graph(Graph *g) {
         free(p->root);
         free(p);
     }
+    free(g->stdlib_root);
+    g->stdlib_root = NULL;
     memset(g->providers, 0, sizeof g->providers);
 }
 

@@ -54,6 +54,13 @@ static void validate_field_name(Class *base, Binding *field, const char *kind) {
         fail("%s '%s' conflicts with an inherited member", kind, name);
 }
 
+static int matching_method_signature(Function *method, Function *required) {
+    if (method->generic_template != required->generic_template)
+        return 0;
+    return required->generic_template ? generic_method_signature_matches(method, required) :
+                                        same_function_signature(method, required);
+}
+
 void validate_inheritance(Class *class_type) {
     Class *base = class_type->base;
     locate(class_type->name);
@@ -77,8 +84,11 @@ void validate_inheritance(Class *class_type) {
         if (method->declares_override) {
             if (!inherited || !inherited->virtual_root)
                 fail("method '%s' has no virtual base method to override", method->name.text);
-            if (!same_function_signature(method, inherited))
+            if (!matching_method_signature(method, inherited))
                 fail("override '%s' must match the base signature", method->name.text);
+            if (method->generic_template &&
+                generic_method_constraints_relation(inherited, method) != GENERIC_CONSTRAINTS_COMPATIBLE)
+                fail("override '%s' must accept all base constraints", method->name.text);
             if (method->protected_member != inherited->protected_member)
                 fail("override '%s' must preserve base visibility", method->name.text);
             method->virtual_root = inherited->virtual_root;
@@ -104,13 +114,6 @@ void validate_inheritance(Class *class_type) {
     }
 }
 
-static int matching_interface_signature(Function *method, Function *required) {
-    if (method->generic_template != required->generic_template)
-        return 0;
-    return required->generic_template ? generic_method_signature_matches(method, required) :
-                                        same_function_signature(method, required);
-}
-
 /* Without an implementation, compare each new requirement with the remaining
    interfaces and inherited ones. A future method may accept broader constraints. */
 static void validate_deferred_method(Class *owner, InterfaceLink *link, Function *required) {
@@ -119,7 +122,7 @@ static void validate_deferred_method(Class *owner, InterfaceLink *link, Function
         InterfaceLink *other = type == owner ? link->next : type->interfaces;
         for (; other; other = other->next) {
             Function *peer = find_own_method(other->type, name);
-            if (peer && !matching_interface_signature(peer, required))
+            if (peer && !matching_method_signature(peer, required))
                 fail("interfaces '%s' and '%s' require incompatible signatures for '%s'",
                      link->type->name.text, other->type->name.text, name);
         }
@@ -146,7 +149,7 @@ void validate_contracts(Class *class_type) {
                     validate_deferred_method(class_type, link, required);
                 if (implementation) {
                     if (implementation->static_method || implementation->protected_member ||
-                        !matching_interface_signature(implementation, required))
+                        !matching_method_signature(implementation, required))
                         fail("method '%s' must be public and match interface '%s'", required->name.text,
                              link->type->name.text);
                     if (required->generic_template) {

@@ -1,39 +1,53 @@
-/* Model stdio acceptance separately from delivery. Never replay a prefix. */
+#define _GNU_SOURCE 1
+#define _DARWIN_C_SOURCE 1
 #include <stdio.h>
 #include <errno.h>
 #include <string.h>
-
-static int writes, flushes, bad, scenario;
-static size_t accept_bytes(const void *data, size_t size, size_t count, FILE *stream) {
-    ++writes;
-    if (stream != stdout || size != 1 || count != 4 || memcmp(data, "test", 4)) bad = 1;
-    if (scenario == 1) { errno = EIO; return 2; }
-    if (scenario == 2) return 0;
-    return count;
-}
+static int writes, flushes, scenario, bad;
 static int flush_bytes(FILE *stream) {
     ++flushes;
     if (stream != stdout) bad = 1;
-    return (scenario == 4 && flushes == 2) || (scenario == 5 && flushes == 1) ? EOF : 0;
+    return scenario == 5 ? EOF : 0;
 }
-#undef fwrite
-#undef fflush
-#undef ferror
-#define fwrite accept_bytes
-#define fflush flush_bytes
-#define ferror(stream) (scenario == 3)
+static int accept_bytes(const void *data, size_t n) {
+    int second = writes++ != 0;
+    if (writes > 2 || n != (second ? 2 : 4) || memcmp(data, second ? "st" : "test", n)) bad = 1;
+    if (scenario == 2) return 0;
+    if (scenario == 3) return 5;
+    if (scenario == 4 && second) return -1;
+    return 2;
+}
 #ifdef _WIN32
 #include <windows.h>
-#define GetConsoleMode(handle, scenario) 0
+static BOOL WINAPI probe_file(HANDLE h, const void *data, DWORD n, DWORD *sent, OVERLAPPED *over) {
+    int result = accept_bytes(data, n);
+    if (result < 0) { SetLastError(ERROR_WRITE_FAULT); return FALSE; }
+    *sent = result;
+    return TRUE;
+}
+#define WriteFile probe_file
+#define GetConsoleMode(handle, mode) 0
+#else
+#include <unistd.h>
+static ssize_t probe_write(int fd, const void *data, size_t n) {
+    int result = accept_bytes(data, n);
+    if (result < 0) errno = EIO;
+    return result;
+}
+#define write probe_write
 #endif
+#define fflush flush_bytes
 #include "console.h"
 
 int main(void) {
-    for (scenario = 0; scenario <= 5; ++scenario) {
+    const int progress[] = {0, 4, 0, -1, 2, 0};
+    const int attempts[] = {0, 2, 1, 1, 2, 0};
+    for (scenario = 1; scenario <= 5; ++scenario) {
         writes = flushes = 0;
-        int64_t code = vo4ConsoleWrite("test", 4, 0);
-        if (bad || code != (scenario ? EIO : 0) || writes != (scenario != 5) ||
-            flushes != (scenario == 0 || scenario == 4 ? 2 : 1)) return scenario + 1;
+        int64_t offset;
+        int64_t code = vo_console_write("test", 4, 0, NULL, &offset);
+        if (bad || !!code != (scenario != 1) || offset != progress[scenario] ||
+            writes != attempts[scenario] || flushes != 1) return scenario;
     }
     return 0;
 }

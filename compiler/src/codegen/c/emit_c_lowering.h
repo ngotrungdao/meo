@@ -11,17 +11,19 @@ typedef struct EmitReference {
 
 typedef struct EmitBody {
     Function *function;
+    Statement *resource_body;
     long begin, end;
     unsigned features;
     struct EmitBody *next;
 } EmitBody;
 
-enum { USE_CASE = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_READINESS = 8, USE_CALLBACKS = 16, USE_STREAM = 32 };
+enum { USE_CASE = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_READINESS = 8, USE_CALLBACKS = 16, USE_STREAM = 32, USE_TEXT = 64 };
 
 typedef struct EmitCContext {
     FILE *output;
     int temporary_id;
     unsigned features;
+    NativeUse *text_uses;
     EmitBody *bodies, *last_body;
     Function *pending;
     Function *current_function;
@@ -35,6 +37,13 @@ typedef struct EmitCContext {
     int static_initializer;
 } EmitCContext;
 
+static inline void emit_c_use_helper(EmitCContext *ctx, NativeUse **uses, const char *symbol) {
+    /* Static initializers live outside prunable function bodies. */
+    NativeUse *use = allocate(sizeof(*use));
+    *use = (NativeUse){ctx->static_initializer ? NULL : ctx->current_function, symbol, *uses};
+    *uses = use;
+}
+
 void emit_c_reference(EmitCContext *ctx, Function *target);
 void emit_c_edge(Function *caller, Function *target);
 
@@ -42,6 +51,10 @@ void emit_c_note_scoped_borrow(EmitCContext *ctx);
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation);
 void emit_c_note_native(EmitCContext *ctx, Function *function);
 int emit_c_exact_receiver(Expression *expression, Binding *receiver);
+typedef int (*ResourceTarget)(void *, Function *, const char *);
+int emit_c_resource_targets(Expression *call, Expression *arg, Function *indirect,
+                            ResourceTarget visit, void *context);
+int emit_c_reads_only(Function *fn);
 void emit_c_note_call(EmitCContext *ctx, Function *function, CallArgument *arguments, Expression *result);
 void emit_c_note_callable_call(EmitCContext *ctx, StructType *signature, Expression *call);
 void emit_c_note_task(EmitCContext *ctx, Function *body);

@@ -18,7 +18,7 @@ static int current_task = -1;
 static unsigned allocation_attempts, fail_allocation;
 #ifdef VO4_INTERNAL_COROUTINE_STATE
 static int state_fatal_peer;
-static int state_deny_allocations;
+static int state_deny_allocations, state_throw_fault;
 static const char *state_case;
 static int state_mode(const char *name) {
     return state_case && strcmp(state_case, name) == 0;
@@ -257,7 +257,17 @@ static void *state_handles[2];
 static unsigned state_opened[2], state_closed[2];
 static unsigned state_inner[2], state_outer[2];
 
+/* Console formatting now allocates. Arm after formatting so the fault
+   still targets exception storage, not the output that precedes it. */
+void vo_state_arm_throw(void) {
+    if (!state_throw_fault) return;
+    state_deny_allocations = state_mode("persistent");
+    fail_allocation = allocation_attempts + (unsigned)state_throw_fault;
+    state_throw_fault = 0;
+}
+
 int64_t vo_state_finalizer(void) {
+    puts("inner finally");
     if (++state_inner[current_task] != 1 || state_closed[current_task]) abort();
     VoCoroutineState *co = &tasks[current_task].coroutine;
     if (co->outcome && vo_co_park(co)) abort();
@@ -270,6 +280,7 @@ int64_t vo_state_finalizer(void) {
 }
 
 void vo_state_expired(int64_t expired) {
+    puts("task finally");
     if (!expired || state_inner[current_task] != 1 || state_closed[current_task] ||
         ++state_outer[current_task] != 1) abort();
 }
@@ -500,7 +511,55 @@ static void step(int index) {
 #endif
 }
 
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+static void forbidden_exit(void) { _Exit(96); }
+static void forbidden_drop(void *slot) { (void)slot; _Exit(97); }
+
+/* Use valid local storage with deliberately inconsistent links. No
+   arbitrary address, signal handler or actual stack exhaustion is needed. */
+static int containment_probe(const char *mode) {
+    VoOwner a = {0}, b = {0}, missing = {0};
+    VoExceptionFrame first = {0}, second = {0};
+    VoCoroutineState co = {0};
+    if (atexit(forbidden_exit)) return 98;
+    state_deny_allocations = 1;
+    if (!strcmp(mode, "owners") || !strcmp(mode, "missing")) {
+        vo_track_value(&a, NULL, forbidden_drop, NULL);
+        vo_track_value(&b, NULL, forbidden_drop, NULL);
+        if (!strcmp(mode, "owners")) a.previous = &b;
+        vo_cleanup_to(&missing);
+    } else if (!strcmp(mode, "statics")) {
+        vo_track_static_value(&a, NULL, forbidden_drop, NULL);
+        a.static_next = &a;
+        vo_cleanup_statics();
+    } else if (!strcmp(mode, "frames")) {
+        vo_exception_frame_push(&first, NULL);
+        vo_exception_frame_push(&second, NULL);
+        first.previous = &second;
+        vo_cleanup_and_exit();
+    } else if (!strcmp(mode, "invalidation")) {
+        vo_track_value(&a, NULL, forbidden_drop, NULL);
+        vo_invalidating_subtree = 1;
+        vo_cleanup_and_exit();
+    } else if (!strcmp(mode, "mismatch")) {
+        vo_exception_frame_push(&first, NULL);
+        vo_exception_frame_pop(&second);
+    } else {
+        if (!vo_co_init(&co) || !vo_co_enter(&co)) return 99;
+        if (!strcmp(mode, "detached")) {
+            co.boundary = &first;
+            vo_exception_frames = &second;
+        }
+        vo_cleanup_and_exit();
+    }
+    return 100;
+}
+#endif
+
 int main(int argc, char **argv) {
+#ifdef VO4_INTERNAL_COROUTINE_STATE
+    if (argc == 3 && !strcmp(argv[1], "--contain")) return containment_probe(argv[2]);
+#endif
     int cleanup_first = argc == 2 && strcmp(argv[1], "--cleanup-first") == 0;
 #ifdef VO_PROBE_GENERATED_COORDINATED
     if (argc != 1) {
@@ -769,8 +828,7 @@ int main(int argc, char **argv) {
         }
         if (fail_throw) {
             if (state_mode("priority") && !vo_co_cancel(&tasks[0].coroutine)) abort();
-            state_deny_allocations = state_mode("persistent");
-            fail_allocation = allocation_attempts + (state_mode("fatal-catch") ? 2 : 1);
+            state_throw_fault = state_mode("fatal-catch") ? 2 : 1;
             step(1);
         } else if (!startup) {
             if (!state_mode("pending-oom") &&
@@ -816,6 +874,9 @@ int main(int argc, char **argv) {
             atexit(report_suspended_allocations) != 0)
             abort();
         state_fatal_peer = 1;
+        size_t peer = 0;
+        for (size_t i = 0; i < live_blocks; ++i) peer += live_origins[i] == 0;
+        fprintf(stderr, "suspended task 0 origin allocations before injection: %zu\n", peer);
         fail_allocation = allocation_attempts + 1;
         fputs("fatal injection armed with task 0 suspended\n", stderr);
     }

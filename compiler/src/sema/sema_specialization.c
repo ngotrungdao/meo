@@ -1,13 +1,13 @@
 #include "sema_internal.h"
 
-typedef struct InterfaceImplementation {
+typedef struct GenericImplementation {
     Function *method;
     Class *class_type;
-    struct InterfaceImplementation *next;
-} InterfaceImplementation;
+    struct GenericImplementation *next;
+} GenericImplementation;
 
-Function *interface_implementation(Function *root, Class *class_type) {
-    for (InterfaceImplementation *entry = root->implementations; entry; entry = entry->next)
+Function *generic_implementation(Function *root, Class *class_type) {
+    for (GenericImplementation *entry = root->implementations; entry; entry = entry->next)
         if (entry->class_type == class_type)
             return entry->method;
     return NULL;
@@ -29,31 +29,31 @@ void validate_specializations(void) {
 static int prepare_dispatches(void) {
     int added = 0;
     for (Function *root = functions; root; root = root->next) {
-        if (!root->abstract_method || !root->generic_origin || !root->owner ||
-            !root->owner->interface_type)
+        if (!root->generic_origin || root->virtual_root != root)
             continue;
         for (Class *class_type = classes; class_type; class_type = class_type->next) {
             if (class_type->interface_type || class_type->abstract_class ||
-                !implements_interface(class_type, root->owner) ||
-                interface_implementation(root, class_type))
+                !reference_assignable(class_type, root->owner) ||
+                generic_implementation(root, class_type))
                 continue;
             Function *template = find_method(class_type, root->name.text);
             if (!template || !template->generic_template) {
                 locate(root->name);
-                fail("missing generic implementation of interface method '%s'", root->name.text);
+                fail("missing generic implementation of method '%s'", root->name.text);
             }
             Expression call = {0};
             call.token = root->name;
             Specialization *previous = set_specialization_context(root->generic_instance);
-            Function *method = specialize_method_call(&call, template, root->generic_instance->arguments);
+            Function *method = template == root->generic_origin ? root :
+                specialize_method_call(&call, template, root->generic_instance->arguments);
             set_specialization_context(previous);
             validate_specializations();
             if (!same_function_signature(root, method)) {
                 locate(root->name);
-                fail("specialization of '%s' must match its interface signature", root->name.text);
+                fail("specialization of '%s' must match its dispatch signature", root->name.text);
             }
-            InterfaceImplementation *entry = allocate(sizeof(*entry));
-            *entry = (InterfaceImplementation){method, class_type, root->implementations};
+            GenericImplementation *entry = allocate(sizeof(*entry));
+            *entry = (GenericImplementation){method, class_type, root->implementations};
             root->implementations = entry;
             added = 1;
         }
@@ -225,11 +225,9 @@ static int builtin_arguments(Expression *e) {
         return 1;
     }
     if (receiver_type == TEXT) {
-        const StringOperation *op = string_operation(e->token);
-        if (!op)
-            return 0;
+        const StringOperation *op = string_operation(e);
         unsigned i = 0;
-        for (Expression *a = e->arguments; a && i < 3; a = a->next, ++i)
+        for (Expression *a = e->arguments; a; a = a->next, ++i)
             discover(a, op->parameters[i], NULL);
         return 1;
     }
@@ -354,7 +352,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
             discover(arm->pattern->constant, hint(e->left), NULL);
             flow_enter_arm(&scope, arm->pattern);
             discover(arm->result, expected, weak);
-            flow_leave_arm(&scope);
+            flow_leave_arm(&scope, FLOW_NEXT);
         }
         return;
     }
@@ -505,15 +503,23 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next) {
                 discover(arm->pattern->constant, INVALID, NULL);
                 flow_enter_arm(&scope, arm->pattern);
-                discover_sequence(arm->body, result, result_class);
-                flow_leave_arm(&scope);
+                FlowRoutes exits = discover_sequence(arm->body, result, result_class);
+                flow_leave_arm(&scope, exits);
             }
-            nested = flow_finish_control(plan);
+            nested = flow_finish_switch(plan);
             break;
         }
         case TRY: {
-            FlowPlan plan = flow_plan_control(s);
+            /* Resolve the protected body once before analyzing its exits.
+               Handlers need the actual iteration plans and expanded cursors.
+               Keep declaration identities, but replay flow from try entry. */
+            FlowState entry = flow_snapshot();
+            int live = current_this_live;
+            current_this_live = 0;
             discover_sequence(s->body, result, result_class);
+            flow_restore(entry);
+            current_this_live = live;
+            FlowPlan plan = flow_plan_control(s);
             for (CatchClause *c = s->catches; c; c = c->next) {
                 flow_enter_handler(plan, c);
                 Binding *before = locals;
@@ -604,4 +610,8 @@ void discover_specializations(void) {
     reset_bindings();
     current_class = NULL;
     current_struct = NULL;
+    /* Discard provisional proofs before final flow validation. Even a
+       previously safe interface can acquire a throwing implementation. */
+    for (Class *type = classes; type; type = type->next)
+        type->cursor_effect = 0;
 }

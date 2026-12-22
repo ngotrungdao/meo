@@ -1,0 +1,39 @@
+module app;
+import std.native as n;
+
+exception SplitFailure {}
+void check(bool v_ok) {
+    if (!v_ok) { throw SplitFailure(); }
+}
+
+void main() {
+    n.Utf8Decoder s_decoder = new n.Utf8Decoder();
+    NativeBuffer s_data = new NativeBuffer(65536);
+    s_data[0] = 240;
+    s_data[1] = 159;
+    s_data[2] = 153;
+    s_data[3] = 130;
+    check(s_decoder.decode(s_data, 0, 1) == "");
+    check(s_decoder.decode(s_data, 1, 1) == "");
+    check(s_decoder.decode(s_data, 2, 1) == "");
+    s_data[0] = 0;
+    check(s_decoder.decode(s_data, 3, 0) == "");
+
+    // Invalid input after the completed scalar must leave all three pending bytes intact.
+    s_data[5] = 255;
+    bool v_failed = false;
+    try { s_decoder.decode(s_data, 3, 3); }
+    catch (n.NativeStringError v_error) {
+        v_failed = v_error.v_reason == "utf8" && v_error.v_offset == 5;
+    }
+    check(v_failed);
+    s_data[5] = 0;
+    s_data[65534] = 194;
+    string v_result = s_decoder.decode(s_data, 3, 65532);
+    check(v_result.byteLength() == 65534);
+    check(s_data.writeUtf8(v_result, 0, 0) == 65534);
+    check(s_data[0] == 240 && s_data[3] == 130 && s_data[4] == 0 && s_data[65533] == 0);
+    s_data[65535] = 162;
+    check(s_decoder.decode(s_data, 65535, 1) == "¢");
+    s_decoder.finish();
+}

@@ -33,13 +33,17 @@ void *test_subscribe(TestPost post, void *context, TestDone done) {
     return test_idle(post, context, done);
 }
 
-void test_unsubscribe(void *handle) {
+/* Only the isolated helper may deliberately withhold final acknowledgement. */
+void test_withhold(void *handle) {
     if (handle != &source || !source.context) abort();
-    void *context = source.context;
-    /* Stop must see delivery closed before acknowledging quiescence. */
-    if (source.post(context, 101) != 2) abort();
-    source.context = NULL;
+    if (source.post(source.context, 101) != 2) abort();
     ++source.stops;
+}
+
+void test_unsubscribe(void *handle) {
+    test_withhold(handle);
+    void *context = source.context;
+    source.context = NULL;
     source.done(context);
 }
 

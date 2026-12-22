@@ -1,0 +1,4 @@
+interface View { int64 read(); }
+interface Other { void act(); }
+class Box<T : View> {}
+void main() { Box<Other> w_box; }

@@ -9,7 +9,7 @@ import tempfile
 
 from native_resource_tests import (SCALARS, TYPED_DECL, TYPED_HEADER, TYPED_PROVIDER,
                                    STRUCT_DECL, STRUCT_HEADER, STRUCT_PROVIDER)
-from test_support import build_windows_coff_archive, build_windows_executable, run_command
+from test_support import build_windows_coff_archive, build_windows_executable, run_command, sweep_native_owners
 
 FIXTURES = Path(__file__).resolve().parent
 DECL = "import std.console { print }; " + TYPED_DECL + STRUCT_DECL + '''
@@ -233,9 +233,9 @@ def main():
             exe = root / "probe.exe"
             if os.name == "nt":
                 build_windows_executable(compiler, exe, [FIXTURES / "allocation_probe.c", archive],
-                                         root, include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
+                                         root, include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"])
             else:
-                checked([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", exe,
+                checked([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", exe,
                          FIXTURES / "allocation_probe.c", archive, "-lm", "-pthread"])
             return exe
 
@@ -286,17 +286,7 @@ void main() { unsafe {
         exe = build(program)
         expected = ("false\n0\nfalse\n-7\nfalse\n-7\ntrue\n0\n7\n-8\n65\n-9\n8"
                     + "\n-1" * len(SCALARS) + "\n-2\n-2")
-        status, text, _ = run(exe)
-        if status or text != expected:
-            raise RuntimeError(f"owned outputs/status failed: {status}\n{text}")
-        for failure in range(1, 200):
-            status, text, _ = run(exe, failure)
-            if status == 0 and text == expected:
-                break
-            if status != 1 or not re.search(r"VO4 (object allocation|string allocation|native string allocation|exception storage|out of memory)", text):
-                raise RuntimeError(f"allocation failure {failure}: {status}\n{text}")
-        else:
-            raise RuntimeError("owned-output allocation sweep exceeded limit")
+        sweep_native_owners(run, exe, expected)
 
         for operation, error, opened in (
             ("out_record(s_a, 1); out_record(s_a, 1);", "already open", 2),

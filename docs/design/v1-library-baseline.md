@@ -2,7 +2,7 @@
 
 ## Moving an application
 
-Install the compiler with its matching revision 21 `stdlib`. Standard modules
+Install the compiler with its matching revision 30 `stdlib`. Standard modules
 need no entries in the application manifest or lockfile. Keep existing
 third-party dependencies in `vo4.toml`. Each file imports the names it uses.
 
@@ -137,6 +137,351 @@ Use `runtime_selection.py --save-c DIRECTORY` to retain the four verified
 C fixtures for separate target builds. Run
 [process_reactor_tests.py](../../tests/fixtures/process_reactor_tests.py)
 with `--compiler` and `--cc` to sample parked waits.
+
+## L8 build measurements
+
+Revision 29 emits 9–14% less C than R9 across the four programs. The
+compiler itself shrank about 9–10%. The largest reduction in a program
+binary was 1,024 bytes for the Windows task. The Windows uppercase
+binary grew 512 bytes. Empty program sizes stayed fixed.
+
+The three printing examples still cost more than Phase 7 on Windows and
+WSL. Their executables grew 29–63% and their median Clang times rose
+5–42% over Phase 7. Compared with R9, median emission rose on all three
+hosts for those examples. Clang times fell on WSL and rose slightly on
+macOS. Fewer C bytes alone do not establish faster builds. Profile
+provider resolution and native selection separately before changing
+either. These measurements cannot attribute the cost to a single feature.
+
+### Results
+
+Read each cell left to right as Phase 7 (`2b9180b`), R9 (revision 21,
+`aa4b912` on Windows and WSL) and revision 29. macOS compares the two
+available builds only, starting with the original R9 compiler. Sizes
+are bytes. Times are milliseconds. List, uppercase and task all print.
+
+| Host and Clang | Compiler bytes |
+| --- | ---: |
+| Windows x64 23.1.5 | 1637376 → 1561088 → 1426944 |
+| Linux WSL x64 21.1.8 | 1490616 → 1422024 → 1286832 |
+| macOS arm64 Apple 21.0.0 | 1463288 → 1315528 |
+
+| Host | Program | Generated C | Executable | Emit | Compile and link |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Windows | Empty | 317800 → 189063 → 166253 | 27136 → 27136 → 27136 | 28.52 → 26.65 → 28.79 | 770.83 → 736.61 → 776.29 |
+| Windows | List | 319207 → 237586 → 203701 | 32256 → 44544 → 44544 | 27.34 → 36.44 → 40.67 | 821.23 → 872.78 → 927.86 |
+| Windows | Uppercase | 318314 → 361917 → 327068 | 49664 → 63488 → 64000 | 27.87 → 37.39 → 40.93 | 824.00 → 914.66 → 922.97 |
+| Windows | Task | 347077 → 265537 → 231652 | 44032 → 58368 → 57344 | 28.35 → 37.58 → 39.69 | 949.75 → 998.24 → 1001.23 |
+| WSL | Empty | 317684 → 188947 → 166137 | 17536 → 17536 → 17536 | 1.87 → 1.76 → 1.59 | 346.60 → 340.19 → 302.57 |
+| WSL | List | 319091 → 236766 → 203457 | 21800 → 35552 → 35448 | 2.09 → 5.41 → 7.07 | 400.43 → 539.75 → 521.38 |
+| WSL | Uppercase | 318198 → 361097 → 326824 | 42128 → 55880 → 55824 | 1.86 → 5.55 → 7.27 | 393.82 → 576.68 → 558.04 |
+| WSL | Task | 346729 → 264485 → 231176 | 32016 → 49856 → 49752 | 1.96 → 5.48 → 7.21 | 596.52 → 751.28 → 710.12 |
+| macOS | Empty | 189155 → 166345 | 34680 → 34680 | 2.78 → 2.75 | 69.23 → 67.61 |
+| macOS | List | 236585 → 203793 | 36488 → 36392 | 5.57 → 6.20 | 116.53 → 118.69 |
+| macOS | Uppercase | 360916 → 327160 | 69384 → 69336 | 5.71 → 6.23 | 124.02 → 126.61 |
+| macOS | Task | 264720 → 231928 | 55048 → 54968 | 5.73 → 6.41 | 166.33 → 167.86 |
+
+### Reproduction and limits
+
+Run [runtime_selection.py](../../tests/harness/runtime_selection.py)
+with `--compiler PATH --cc CLANG --save-c DIRECTORY`. Use `--legacy` for
+Phase 7 and `--baseline` for both later builds to run identical workloads
+without the separate dependency probes. Use each compiler's matching
+library and the same host Clang throughout. Each run checks program
+output and reports the median of five emissions after one warmup plus
+one C99 `-O2` compile and link. Rotate build order across three rounds
+and take the median of each reported timing. Compare within a host.
+The fresh R9 measurements above supersede historical timings for this
+comparison. Small timing differences can reflect machine load. The
+figures exclude compiler installation, program execution and leak checks.
+
+All four revision 29 programs passed separate Windows allocation
+accounting and runtime validation, WSL ASan and UBSan with leak detection,
+and macOS `leaks --atExit` with zero leaked bytes. ASan warns that its
+coverage of the task's context switching is incomplete.
+
+## L8.1 package profiling
+
+Revision 29 spends measurable time on both package resolution and
+native selection. For literal printing the largest of these two costs
+was package work on Windows and macOS, and native selection on WSL.
+The unused console import parsed four manifests and loaded three Vo4
+modules on every host. It assembled no native source. Removing native
+work alone therefore cannot recover the entire import cost.
+
+### Standalone emission profile
+
+Milliseconds, one warmup and 15 measured emissions per case per host.
+Driver is the median elapsed time in `driver_run_source_build`, including
+generation, cleanup and saving C. It excludes CLI startup and Clang.
+Packages sums exclusive medians for resolution, manifest parsing and
+module loading. Native sums exclusive medians for inline source assembly,
+path selection, block indexing, selection and reference scans. Scans
+is the portion of Native spent in `referenced`. The remaining driver
+work includes semantic analysis, lowering and final native path preparation.
+Individual medians need not add to the median total.
+
+| Host | Case | Driver | Packages | Native | Scans |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Windows | minimal | 2.662 | 0.000 | 0.000 | 0.000 |
+| Windows | list | 16.716 | 5.578 | 2.690 | 1.467 |
+| Windows | case | 17.463 | 5.392 | 2.887 | 1.396 |
+| Windows | task | 17.653 | 5.786 | 2.748 | 1.478 |
+| Windows | unused | 14.169 | 5.700 | 0.000 | 0.000 |
+| Windows | literal | 16.260 | 5.701 | 2.058 | 1.408 |
+| Windows | upper | 9.398 | 2.595 | 1.279 | 0.000 |
+| WSL | minimal | 0.527 | 0.000 | 0.000 | 0.000 |
+| WSL | list | 6.079 | 0.675 | 1.553 | 1.277 |
+| WSL | case | 6.307 | 0.672 | 1.698 | 1.290 |
+| WSL | task | 6.075 | 0.697 | 1.609 | 1.336 |
+| WSL | unused | 4.136 | 0.689 | 0.000 | 0.000 |
+| WSL | literal | 6.413 | 0.694 | 1.514 | 1.298 |
+| WSL | upper | 1.455 | 0.334 | 0.173 | 0.000 |
+| macOS | minimal | 0.716 | 0.000 | 0.000 | 0.000 |
+| macOS | list | 3.107 | 0.785 | 0.545 | 0.382 |
+| macOS | case | 3.230 | 0.789 | 0.553 | 0.363 |
+| macOS | task | 3.151 | 0.780 | 0.542 | 0.384 |
+| macOS | unused | 2.461 | 0.781 | 0.000 | 0.000 |
+| macOS | literal | 3.019 | 0.790 | 0.469 | 0.367 |
+| macOS | upper | 1.188 | 0.407 | 0.093 | 0.000 |
+
+The L8 cases are minimal, list, case (uppercase) and task. The controls
+are unused (console import only), literal (print a constant) and upper
+(uppercase without printing). Both literal and case invoked
+[reference scanning](../../compiler/src/driver/common/package_native.c)
+47 times. List and task invoked it 55 times. Upper made no such calls.
+For literal, scans consumed 68–86% of measured native time. A call
+can stop at the first match. These counts do not represent full passes.
+
+On Windows the literal case spent 3.538 ms in resolution excluding
+manifest parsing, 0.160 ms parsing manifests and 2.003 ms loading
+modules. Investigate filesystem and path costs within those calls before
+adding caches. On all hosts, evaluate a per-emission index of references
+if the savings justify its memory cost. Preserve backward dependencies,
+address-taken helpers, private module identity and cleanup on failure.
+No cache, new owner or production compiler change was introduced.
+
+### Reproducing the profile
+
+Run [profile_packages.py](../../tests/harness/profile_packages.py) with
+`--compiler PATH --cc CLANG` against a matching build. On Windows use
+the compiler alongside its bundled LLVM and MinGW toolchain. The harness
+instruments only a temporary copy, builds it with the normal build script
+and puts a copy of the unmodified compiler beside it so both embed identical
+source paths. It compares every generated C file byte for byte, checks
+call counts across runs, builds the last result at `-O2` and verifies
+output. The harness prints total microseconds and calls/median microseconds
+for each function. Timers use a monotonic clock and pause parent scopes
+during nested calls. They add overhead. Compare phases within the same
+run. This is a single-threaded CLI profile, with no timing threshold or
+claim about project builds, cold caches or the cause of changes since R9.
+
+## L8.2 indexed native selection
+
+[Helper indexing](native-packages.md#l82-helper-index-lifetime) replaces
+repeated searches through the live source. For literal printing, 47 calls
+to `referenced` became one traversal of the reachable blocks. For list
+and task printing, 55 calls became two traversals, one per provider.
+Each traversal processes a live block at most once.
+
+| Printing case | Windows µs | WSL µs | macOS µs |
+| --- | ---: | ---: | ---: |
+| Literal | 1551.7 → 171.6 | 1399.2 → 108.5 | 423 → 52 |
+| List | 1621.4 → 206.5 | 1381.4 → 131.3 | 444 → 63 |
+| Uppercase | 1538.2 → 173.4 | 1389.1 → 107.8 | 418 → 52 |
+| Task | 1634.2 → 213.1 | 1442.6 → 137.9 | 443 → 63 |
+
+These are sums of exclusive medians for block selection and compaction.
+L8.1 includes `select_blocks` and `referenced`. L8.2 includes
+`select_blocks`, `index_helpers` and `follow_references`. Both exclude file
+loading and marker parsing. This part of selection took 86–92% less
+time. The old and new runs were separate. Other verification ran
+concurrently, particularly on Windows. The measurements do not establish
+an end-to-end speedup.
+
+Use the L8.1 procedure with `--reference PATH` pointing to the
+pre-index compiler. Both builds used revision 29. Every emission across
+the seven cases matched byte for byte on each host. All executables
+produced their expected results. The native selector regressions also
+exercise a 96-step chain, same-bucket names, grouped helpers, unmarked
+references, function pointers, unreachable cycles and malformed blocks.
+
+## L8.3 package filesystem work
+
+The [shared loader](../../compiler/src/driver/common/package_graph.c)
+keeps the canonical standard library root for the life of the build graph.
+A completed dependency can satisfy an import only when it is the canonical
+catalog entry. Ordinary packages, nested namesakes and loading packages
+cannot use that shortcut.
+
+The literal printing control resolves console, text and native, with
+textcase also present in the graph. L8.2 opened each module directory to
+discover sources and reopened the three loaded modules. L8.3 retains the
+paths from discovery and frees them after successful loading or during
+graph cleanup. This trades temporary memory proportional to discovered
+source paths for fewer directory operations. Unused modules retain paths
+until teardown, with no source text loaded.
+
+| Literal print operation | L8.2 | L8.3 |
+| --- | ---: | ---: |
+| Standard library root lookups | 3 | 1 |
+| Module directory listings | 7 | 4 |
+| Manifest parses | 4 | 4 |
+| Vo4 module loads | 3 | 3 |
+
+The earlier macOS profile counted four discovery calls and three module
+loads, each with its own listing. The new profiler recorded four listings
+and one root lookup on each host. These counts exclude parent directories.
+Windows also checks containment through the same open handle used to read
+each standard manifest and module file. That removes one separate file
+open for each of four manifests and six source files in this example.
+
+Run [profile_packages.py](../../tests/harness/profile_packages.py)
+with the L8.2 compiler as `--reference`. All seven cases emitted identical
+C and produced the expected results across Windows, Linux WSL and macOS.
+For a separate Windows wall-time check, alternate the two compilers in
+the same directory with the same library, discard two warmup pairs and
+time 30 pairs of literal print emissions. Median time including process
+startup was 56.17 ms before and 54.30 ms after. The interquartile ranges
+overlapped (52.28–58.76 and 51.70–59.36 ms). The operation reductions
+are reproducible. A general speedup has not been established.
+
+## L8.4 unused imports
+
+**Decision.** Keep resolving and validating explicit imports, including unused
+aliases. Keep reading unrequested module contents lazily. Preserve deferred
+selection of conditional native sources and first-use initialization of
+static roots. Revision 29 needs no compiler or language change.
+
+The [parser](../../compiler/src/frontend/parser_headers.c) records each
+binding in file scope. The [module loader](../../compiler/src/compiler_modules.c)
+loads transitive sources and checks cycles. The [semantic pass](../../compiler/src/sema/sema.c)
+requires a public declaration for every selected name, even an unused one,
+as specified in [the syntax reference](syntax.md). A scan for uses of an
+alias cannot establish those properties. It can also hide a missing
+dependency, an illegal strong field or a type error in a function that is
+never called. Postponing all checks until the end still incurs the work
+and can reorder diagnostics.
+
+The [package loader](../../compiler/src/driver/common/package_graph.c)
+can defer an inline source when the manifest opts into native selection.
+[Reachability](../../compiler/src/codegen/c/emit_c.c) then determines which
+providers are needed. This does not cover unconditional native sources.
+A separate declaration cache would have to account for changed files,
+transitive dependencies, visibility, revision and compiler options. L8.4
+introduces no cache or additional ownership lifetime.
+
+### Measurements
+
+The [profiler](../../tests/harness/profile_packages.py) ran an empty main
+with no import, an unused selective import of `print`, an unused qualified
+alias for `std.console` and both imports together. Times are median
+driver milliseconds over 15 samples after warmup. They exclude CLI startup
+and Clang. The no-import control illustrates the cost of removing the
+dependency entirely. It does not predict savings from a compatible loader.
+
+| Host | No import | Selective | Qualified | Both |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 3.42 | 12.85 | 14.97 | 15.30 |
+| Linux WSL x64 | 0.59 | 4.61 | 5.14 | 4.59 |
+| macOS arm64 | 0.91 | 2.43 | 2.45 | 2.41 |
+
+Every unused form parsed four manifests, loaded three modules and read
+zero inline native sources on all hosts. Combining imports added a
+resolver call without loading a module twice. The no-import control did
+none of that work. On Windows each unused form increased generated C
+from 166,281 to 175,712 bytes, including type definitions and helpers.
+All four optimized executables were 27,136 bytes and the runtime
+allocation probe observed zero allocation attempts. These results
+apply to the measured programs only. A future experiment could measure
+omitting unused type helpers after validation while preserving type
+identity, cleanup, dispatch and exported layouts.
+
+### Regression coverage
+
+The [package suite](../../tests/fixtures/package_independence_tests.py)
+checks unused qualified and selective imports, missing and private names,
+duplicate bindings, cycles, transitive failures, ownership and type errors,
+provider revision and preservation of the previous executable. A missing
+conditional header is tolerated until a call needs it. Import alone
+produces no initializer output. Two calls that access the same static
+produce one initialization.
+
+## L8.5 paired verification
+
+**Finding.** All four printing workloads had lower median C emission
+times after L8.2 and L8.3. The current compiler won 27 of 40 printing
+pairs on Windows, 38 of 40 on WSL and 40 of 40 on macOS. Results for
+empty programs, unused imports and uppercase without printing were
+mixed. The comparisons measure the combined changes. They do not
+establish a speedup for every build.
+
+These optimizations reduce compiler work. Each pair emitted byte-identical
+C, so the additional executable size seen against Phase 7 remains a
+separate concern. The compiler itself grew from 1,426,944 to 1,429,504
+bytes on Windows, 1,286,832 to 1,288,512 on WSL and 1,315,528 to 1,332,504
+on macOS. All builds used revision 29.
+
+### Method
+
+Run [profile_packages.py](../../tests/harness/profile_packages.py)
+with `--compare --reference BEFORE --compiler CURRENT --cc CLANG`.
+Use the uninstrumented pre-L8.2 compiler and the current compiler on
+the same host. The harness stages both beside the same standard library.
+It alternates launch order, drops two warmup pairs and times ten fresh
+CLI processes per build for each case, including startup and file output.
+All emissions are compared against the first result. Clang compiles and
+links that common C three times with C99 and `-O2`, checking executable
+size consistency and expected output each time. Absolute source paths
+and executable names can affect sizes across separate runs. Timing and
+memory checks ran separately on each host.
+
+Emit lists before and after medians in milliseconds. Delta is the median
+of paired after-minus-before differences, so it may differ from the
+difference of medians. Wins count faster current emissions. Clang is
+the median backend time in milliseconds. Both sizes are bytes.
+The four printing cases are list, case (uppercase), task and literal.
+
+| Host | Case | Emit | Delta | Wins | C | Executable | Clang |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows | minimal | 36.838 → 34.785 | -2.747 | 7/10 | 166289 | 27136 | 801.38 |
+| Windows | list | 54.762 → 49.571 | -3.55 | 6/10 | 204441 | 44544 | 1156.14 |
+| Windows | case | 53.104 → 49.929 | -3.216 | 8/10 | 327808 | 64000 | 1028.05 |
+| Windows | task | 50.212 → 46.598 | -3.215 | 7/10 | 232464 | 57856 | 1140.89 |
+| Windows | unused | 46.535 → 44.177 | -2.792 | 7/10 | 175720 | 27136 | 863.09 |
+| Windows | qualified | 43.871 → 44.34 | -0.132 | 5/10 | 175720 | 27136 | 814.42 |
+| Windows | mixed | 45.841 → 44.69 | -0.329 | 5/10 | 175720 | 27136 | 812.55 |
+| Windows | literal | 47.435 → 45.651 | -0.82 | 6/10 | 201230 | 43520 | 926.2 |
+| Windows | upper | 44.723 → 45.914 | 0.181 | 5/10 | 293127 | 48128 | 933.96 |
+| WSL | minimal | 1.662 → 1.601 | -0.077 | 6/10 | 166173 | 17536 | 330.8 |
+| WSL | list | 7.015 → 5.581 | -1.456 | 10/10 | 203397 | 35448 | 556.17 |
+| WSL | case | 9.905 → 9.167 | -0.681 | 8/10 | 326764 | 55824 | 621.72 |
+| WSL | task | 7.407 → 5.895 | -1.448 | 10/10 | 231188 | 49752 | 749.63 |
+| WSL | unused | 5.54 → 5.261 | -0.283 | 7/10 | 175604 | 17536 | 346.41 |
+| WSL | qualified | 5.382 → 5.598 | 0.164 | 4/10 | 175604 | 17536 | 325.87 |
+| WSL | mixed | 5.267 → 5.285 | 0.008 | 4/10 | 175604 | 17536 | 346.27 |
+| WSL | literal | 7.029 → 5.948 | -1.198 | 10/10 | 200186 | 31216 | 516.4 |
+| WSL | upper | 2.345 → 2.514 | 0.035 | 3/10 | 293011 | 41944 | 420.91 |
+| macOS | minimal | 3.223 → 3.181 | 0.011 | 4/10 | 166381 | 34688 | 77.5 |
+| macOS | list | 5.383 → 4.971 | -0.454 | 10/10 | 205269 | 36392 | 126.24 |
+| macOS | case | 5.53 → 5.071 | -0.457 | 10/10 | 328636 | 69336 | 134.2 |
+| macOS | task | 5.551 → 5.025 | -0.523 | 10/10 | 233476 | 54968 | 176.48 |
+| macOS | unused | 4.78 → 4.757 | -0.026 | 7/10 | 175812 | 34680 | 78.1 |
+| macOS | qualified | 4.763 → 4.689 | -0.08 | 8/10 | 175812 | 34688 | 78.76 |
+| macOS | mixed | 4.73 → 4.68 | -0.03 | 6/10 | 175812 | 34680 | 77.38 |
+| macOS | literal | 5.264 → 4.789 | -0.446 | 10/10 | 202058 | 36160 | 119.37 |
+| macOS | upper | 3.348 → 3.342 | -0.042 | 7/10 | 293219 | 51096 | 101.23 |
+
+### Cleanup coverage
+
+The [runtime harness](../../tests/harness/run_runtime_cases.py) exercises
+`console_print`, `list_join`, `unicode_temporary_cleanup`,
+`string_method_contract`, `ownership_interactions`,
+`weak_reference_accounting`, `generic_static_collection_ownership`,
+`cleanup_nested_routes` and `conversion_parse_noalloc`. The nested cleanup
+case now measures its 115 allocation attempts before running both
+single and persistent failures. Its previous fixed limit of 64 stopped
+the test early. The allocation-free parse case still records zero attempts.
 
 ## Measurement
 

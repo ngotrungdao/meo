@@ -1,9 +1,10 @@
 [package]
 name = "net"
 kind = "library"
-stdlib_revision = 21
+stdlib_revision = 30
 
 [native]
+select = {}
 source = "native/net.h"
 readiness = """
 provider voNet;

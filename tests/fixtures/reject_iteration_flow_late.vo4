@@ -1,0 +1,40 @@
+exception Stop {}
+interface Read { int64 get(); }
+class Safe implements Read { int64 get() { return 1; } }
+class Fail<T : value> implements Read { int64 get() { throw Stop(); } }
+class Source iterates Cursor {}
+class Cursor {
+    int64 v_step;
+    Read w_reader;
+    constructor(Source w_source) {}
+    bool moveNext() {
+        if (this?.v_step > 0) { return false; }
+        this?.v_step = 1;
+        return true;
+    }
+    int64 current() { return this?.w_reader?.get() ?? 0; }
+}
+class Holder { Source e_items; }
+T copy<T : value>(T v_input) { return v_input; }
+int64 read(Holder w_holder, int64? v_number) {
+    if (v_number == null) { return 0; }
+    while (true) {
+        int64 v_saved = copy(v_number);
+        try {
+            for (int64 v_item in w_holder?.e_items) {
+                v_number = null; continue;
+            }
+            return v_saved;
+        } catch (Stop v_error) { continue; }
+    }
+    return 1;
+}
+int64 later<T : value>(T v_input) {
+    Fail<T> s_late = new Fail<T>();
+    return 1;
+}
+void main() {
+    Holder s_holder = new Holder();
+    read(s_holder, 1);
+    later(1);
+}

@@ -127,7 +127,7 @@ def main():
             python(FIXTURES / "native_struct_nested_tests.py", "--compiler", compiler, "--cc", cc)
             for name in ("native_header", "native_library", "native_pointer", "native_buffer", "native_integer",
                          "native_resource", "native_view", "native_owner_returns", "native_string",
-                         "native_borrowed_string", "utf8_streaming"):
+                         "native_borrowed_string", "utf8_streaming", "string_method"):
                 arguments = ["--compiler", compiler, "--cc", cc]
                 if name in ("native_header", "native_library") and args.clang:
                     arguments += ["--clang", args.clang, "--sysroot", args.sysroot]
@@ -135,7 +135,7 @@ def main():
             python(FIXTURES / "flags_tests.py", "--compiler", compiler)
             for name in ("filesystem", "console_input", "process_arguments", "cli_status"):
                 python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--cc", cc)
-            checked([compiler, "--emit-c", FIXTURES / "numeric_conversions.vo4", "program.c"])
+            checked([compiler, "--emit-c", FIXTURES / "conversion_parse_noalloc.vo4", "program.c"])
             numeric = scratch / "numeric-conversion-probe.exe"
             checked([cc, "-std=c99", "-I", scratch, "-o", numeric, FIXTURES / "numeric_conversion_probe.c"])
             expected = "PASS numeric conversion boundaries and rounding modes"

@@ -1,0 +1,16 @@
+class Source iterates Cursor { int64 v_count; }
+struct Link { Source w_source; }
+int64 readLink(Link v_link) { return v_link.w_source?.v_count ?? 0; }
+class Cursor {
+    Link v_link;
+    constructor(Source w_source) { this.v_link = Link(w_source); }
+    bool moveNext() { return true; }
+    int64 current() { return readLink(this?.v_link); }
+}
+void main() {
+    Source s_source = new Source();
+    for (int64 v_item in s_source) {
+        s_source.v_count = 1;
+        break;
+    }
+}

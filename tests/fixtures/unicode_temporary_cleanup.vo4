@@ -1,0 +1,25 @@
+exception Mismatch {}
+void check(bool v_pass) { if (!v_pass) { throw Mismatch(); } }
+
+string expanded(string v_source) {
+    return v_source.trim().toUpper().replaceAll("SS", "ß").slice(1, 4);
+}
+
+void main() {
+    string v_source = "  aß" + "😀z  ";
+    string v_result = expanded(v_source);
+    check(v_result == "ß😀Z" && v_result.byteLength() == 7);
+    bool v_caught = false;
+    try {
+        v_result = expanded(v_source).toUpper().parseInt64().toString();
+    } catch (ConversionError v_error) {
+        v_caught = true;
+        check(v_result == "ß😀Z" && v_source == "  aß😀z  ");
+    } finally {
+        check(v_result.equalFold("SS😀z"));
+    }
+    check(v_caught);
+    check(expanded(v_source).toLower().tryParseFloat64() == null);
+    v_result = v_result.slice(1, 2).parseChar4().toString();
+    check(v_result == "😀" && v_result.codePointCount() == 1);
+}

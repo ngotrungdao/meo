@@ -1,0 +1,3 @@
+interface View { int64 read(); }
+void create<T : object>() { T s_item = new T(); }
+void main() { create<View>(); }

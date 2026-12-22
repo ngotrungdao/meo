@@ -1,0 +1,18 @@
+alias Action = void Function();
+class Jobs {
+    Action v_run;
+    Action v_other;
+    constructor(Action v_first, Action v_second) {
+        this.v_run = v_first;
+        this.v_other = v_second;
+    }
+}
+void pause() { yield(); }
+void safe() {}
+void replace(Jobs w_jobs) { w_jobs?.v_run = pause; }
+void main() {
+    Jobs s_jobs = new Jobs(safe, pause);
+    replace(s_jobs);
+    Action v_copy = s_jobs.v_run;
+    try {} finally { v_copy(); }
+}

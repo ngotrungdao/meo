@@ -17,6 +17,9 @@ typedef struct {
 /* Borrowed only during synchronous backend invocation on this build thread. */
 extern _Thread_local NativeUnits vo4_link_units;
 typedef struct Vo4SourceBuild Vo4SourceBuild;
+/* Positive for live, zero for inactive, negative for unknown declarations.
+   Providers without a declaration catalog may conservatively return zero. */
+typedef int (*Vo4UsesSymbol)(void *context, const char *name);
 typedef void (*Vo4MarkLinked)(void *module, const char *name);
 struct Vo4SourceBuild {
     const Vo4Source *sources;
@@ -36,6 +39,7 @@ struct Vo4SourceBuild {
     const void *entry_package;
     int (*prepare)(Vo4SourceBuild *, void *);
     void *prepare_context;
+    Vo4UsesSymbol uses_symbol;
     int (*needs_native)(const void *owner);
     int (*needs_units)(const void *owner);
     FILE *library_header;
@@ -45,7 +49,7 @@ struct Vo4SourceBuild {
     Vo4ValidateNative adapter_validator;
     /* The package graph owns the source through code generation. */
     const char *(*readiness)(void *, const void *, const char *);
-    int (*load_source)(void *, const void *, const char *, const char **, Vo4MarkLinked, void *);
+    int (*load_source)(void *, const void *, const char *, const char **, Vo4MarkLinked, void *, Vo4UsesSymbol);
 };
 
 int compiler_generate_source_build(const Vo4SourceBuild *build, Vo4ResolvePackage resolve,

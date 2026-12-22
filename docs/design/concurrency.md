@@ -147,18 +147,36 @@ For a dynamic receiver the check includes the possible implementations
 of its virtual or interface method.
 
 The compiler tracks each callable field separately on a fresh, strong
-local object with no base class or constructor. The field must be an
-instance field without an initializer. A direct assignment can establish
-its target or replace an earlier target. Assignments to other fields or
-other objects do not change it. See the [field example](../../tests/fixtures/suspension_fields.vo4).
+local object with no base class. The field must be an instance field
+without an initializer. Constructors can assign simple names other than
+`this` directly to fields and branch on simple names or literals. Both
+arms contribute possible targets. A missing assignment retains the incoming
+state, which starts unknown. Calls and loops in constructors disable this
+proof. Each construction uses its own bound arguments, including reordered
+named arguments. See the [constructor example](../../tests/fixtures/suspension_constructor.vo4).
 
-Taking a weak reference, including passing the object to a function that
-could mutate it, disables the proof for the entire lifetime of that owner.
+A direct assignment can replace a target independently of other fields
+and owners. See the [field example](../../tests/fixtures/suspension_fields.vo4).
+
+Passing a strong local directly to a read-only weak parameter preserves
+the proof. The compiler checks the helper body. It accepts ordinary free
+functions that copy callback fields, select fallbacks with `??` and invoke
+local callbacks without arguments, including inside atomic blocks and
+try/finally. Every possible fallback must also be safe. See the
+[weak parameter example](../../tests/fixtures/suspension_weak.vo4).
+
+A separate weak alias, mutation, forwarding or an unrecognized helper
+disables the proof for the owner's lifetime. This exception to conservative
+exposure applies only to suspension analysis. Weak lifetime and resource
+checks are unchanged.
+
 Untracked reads have unknown targets. Both cleanup and atomic blocks reject
 invocations when a target remains unknown. The compiler limits specialization of
 the analysis to 128 distinct input combinations per function and 128
 capture combinations per closure. Beyond those limits it treats additional
 inputs or closures as unknown. These limits affect compilation only.
+The [L24.4 evaluation](callable-contracts.md) explains why checked
+non-suspending callable syntax remains deferred.
 
 During cleanup, the scheduler suppresses implicit task switches across
 nested calls. Cancellation checkpoints and the cleanup budget still apply.

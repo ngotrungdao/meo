@@ -1,0 +1,18 @@
+import std.console { print };
+class Source iterates Cursor { int64 v_count; }
+class State { static int64 v_data = 3; }
+int64 readState() { return State.v_data; }
+int64 indirect() { return readState(); }
+class Cursor {
+    constructor(Source w_source) {}
+    bool moveNext() { return true; }
+    int64 current() { return indirect(); }
+}
+void main() {
+    Source s_source = new Source();
+    for (int64 v_item in s_source) {
+        s_source.v_count = 1;
+        break;
+    }
+    print(s_source.v_count);
+}

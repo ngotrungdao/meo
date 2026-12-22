@@ -4,6 +4,7 @@
 #include <string.h>
 #include <errno.h>
 
+static int stop_at = -1;
 static int terminal = 1, flushes, fail_flush, fail_read, zero_write;
 static const WCHAR input[] = {0xe9, 0xd800, '\r', '\n', 'X', '\r', 0xd83d, 0xde00, 0x1a};
 static size_t cursor, used;
@@ -30,12 +31,14 @@ static BOOL WINAPI test_read(HANDLE handle, void *buffer, DWORD size, DWORD *cou
 static BOOL WINAPI test_write(HANDLE handle, const void *buffer, DWORD size, DWORD *count, void *reserved) {
     (void)handle;
     (void)reserved;
+    if (stop_at >= 0 && used == (size_t)stop_at) { *count = 0; SetLastError(ERROR_WRITE_FAULT); return FALSE; }
     if (zero_write) {
         SetLastError(ERROR_ACCESS_DENIED); /* No meaningful last error on success. */
         *count = 0;
         return TRUE;
     }
     *count = size > 17 ? 17 : size;
+    if (stop_at >= 0 && used + *count > (size_t)stop_at) *count = (DWORD)(stop_at - used);
     if (used + *count > sizeof output / sizeof *output) return FALSE;
     memcpy(output + used, buffer, *count * sizeof *output);
     used += *count;
@@ -48,6 +51,15 @@ static int test_flush(FILE *stream) {
     return EOF;
 }
 
+static char redirected[520];
+static BOOL WINAPI test_file(HANDLE handle, const void *buffer, DWORD size, DWORD *count, OVERLAPPED *over) {
+    if (stop_at < 0) return WriteFile(handle, buffer, size, count, over);
+    if (used == (size_t)stop_at) { *count = 0; SetLastError(ERROR_WRITE_FAULT); return FALSE; }
+    *count = 1;
+    memcpy(redirected + used++, buffer, 1);
+    return TRUE;
+}
+#define WriteFile test_file
 #define GetConsoleMode test_mode
 #define ReadConsoleW test_read
 #define WriteConsoleW test_write
@@ -78,20 +90,31 @@ int main(int argc, char **argv) {
     char bytes[515];
     memset(bytes, 'a', 511);
     memcpy(bytes + 511, "\xf0\x9f\x98\x80", 4);
-    int64_t result = vo4ConsoleWrite(bytes, sizeof bytes, 0);
-    CHECK(!result && used == 513 && output[510] == 'a' && output[511] == 0xd83d && output[512] == 0xde00);
+    int64_t progress;
+    int64_t result = vo_console_write(bytes, sizeof bytes, 0, NULL, &progress);
+    CHECK(!result && progress == 515 && used == 513 && output[510] == 'a' && output[511] == 0xd83d && output[512] == 0xde00);
     zero_write = 1;
-    result = vo4ConsoleWrite("x", 1, 1);
-    CHECK(result == ERROR_WRITE_FAULT);
-
+    CHECK(vo_console_write("x", 1, 1, NULL, &progress) == ERROR_WRITE_FAULT && !progress);
+    zero_write = 0;
+    const int offsets[] = {0, 1, -1, 5, 7};
+    for (stop_at = 0; stop_at < 5; ++stop_at) {
+        used = 0;
+        CHECK(vo_console_write("A\xf0\x9f\x98\x80\xc3\xa9!", 8, 0, NULL, &progress) == ERROR_WRITE_FAULT);
+        CHECK(progress == offsets[stop_at]);
+    }
     terminal = 0;
+    const int translated[] = {0, 1, -1, 2, 3, -1, 4};
+    for (stop_at = 0; stop_at < 7; ++stop_at) {
+        used = 0;
+        CHECK(vo_console_write("a\nb\nc", 5, 0, NULL, &progress) == ERROR_WRITE_FAULT);
+        CHECK(progress == translated[stop_at] && !memcmp(redirected, "a\r\nb\r\nc", used));
+    }
+    stop_at = -1;
     flushes = 0;
     fail_flush = 1;
-    result = vo4ConsoleWrite("hidden", 6, 0);
-    CHECK(result == EIO);
+    CHECK(vo_console_write("hidden", 6, 0, NULL, &progress) == EIO && !progress);
     flushes = 0;
     fail_flush = 2;
-    result = vo4ConsoleWrite("visible", 7, 1);
-    CHECK(result == EIO);
+    CHECK(!vo_console_write("visible", 7, 1, NULL, &progress) && progress == 7 && flushes == 1);
     return 0;
 }

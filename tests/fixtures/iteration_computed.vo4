@@ -1,0 +1,199 @@
+import std.console { print };
+exception Stop {}
+class Holder { List<int64> e_values; }
+weak Holder source<T : value>(Holder w_holder, T v_marker, bool v_stop) {
+    print("source");
+    if (v_stop) { throw Stop(); }
+    return w_holder;
+}
+T copy<T : value>(T v_input) { return v_input; }
+int64 read(Holder w_holder, bool v_stop, int64? v_number) {
+    if (v_number == null) { return 0; }
+    try {
+        for (int64 v_item in source(w_holder, v_number, v_stop)?.e_values) {
+            v_number = null;
+            continue;
+        }
+    } catch (Stop v_error) { return copy(v_number); }
+    return v_number ?? -1;
+}
+int64 indexed(Map<int64, embed List<int64>> w_map, int64? v_number) {
+    if (v_number == null) { return 0; }
+    try {
+        for (int64 v_entry in w_map?.[1]) {
+            v_number = null;
+        }
+    } catch (Stop v_index_error) { return copy(v_number); }
+    return v_number ?? -2;
+}
+int64 nested(Holder w_holder, int64? v_number) {
+    if (v_number == null) { return 0; }
+    bool v_retry = true;
+    while (true) {
+        int64 v_saved = copy(v_number);
+        try {
+            if (v_retry) { v_retry = false; throw Stop(); }
+            for (int64 v_item in w_holder?.e_values) {
+                v_number = null;
+            }
+            return v_saved;
+        } catch (Stop v_error) { continue; }
+    }
+    return 0;
+}
+int64 nestedIndex(Map<int64, embed List<int64>> w_map, int64? v_number) {
+    if (v_number == null) { return 0; }
+    for (int64 v_key in w_map) {
+        int64 v_saved = copy(v_number);
+        try {
+            for (int64 v_item in w_map?.[v_key]) { v_number = null; }
+            return v_saved;
+        } catch (Stop v_error) { continue; }
+    }
+    return 0;
+}
+alias View = weak Holder Function(weak Holder);
+weak Holder view(Holder w_arg) { return w_arg; }
+weak T identity<T : object>(T w_input) { return w_input; }
+weak T empty<T : object>() { return null; }
+weak T pick<T : object>(T w_first, {T w_second}) { return w_second; }
+class Factory {
+    static weak Holder get(Holder w_input) { return w_input; }
+}
+bool evenStep(int64 v_n) {
+    if (v_n == 0) { return true; }
+    return oddStep(v_n - 1);
+}
+bool oddStep(int64 v_n) {
+    if (v_n == 0) { return false; }
+    return evenStep(v_n - 1);
+}
+interface Read { int64 get(); }
+class Seven implements Read { int64 get() { return 7; } }
+class Eight implements Read { int64 get() { return 8; } }
+class Number { virtual int64 get() { return 1; } }
+class Two extends Number { override int64 get() { return 2; } }
+class Range iterates Cursor {
+    bool v_retry;
+    Read w_reader;
+    Number w_number;
+}
+class Base {
+    virtual int64 value() { throw Stop(); }
+}
+class Cursor extends Base {
+    int64 v_step;
+    Read w_reader;
+    Number w_number;
+    constructor(Range w_input) {
+        this.w_reader = w_input?.w_reader;
+        this.w_number = w_input?.w_number;
+        if (w_input?.v_retry ?? false) {
+            throw Stop();
+        }
+    }
+    override int64 value() { return 7; }
+    bool moveNext() {
+        if (this?.v_step > 0) { return false; }
+        this?.v_step = 1;
+        return evenStep(2);
+    }
+    int64 current() {
+        int64 v_n = 0;
+        while (v_n < 2) { v_n = v_n + 1; }
+        switch (v_n) {
+            case 2:
+                try { throw Stop(); }
+                catch (Stop v_local) { v_n = v_n + 1; }
+                finally { v_n = v_n + 1; }
+                break;
+            default: return 0;
+        }
+        return v_n + (this?.value() ?? 0) + (this?.w_reader?.get() ?? 0)
+                   + (this?.w_number?.get() ?? 0);
+    }
+}
+int64 viaCursor(Range w_range, int64? v_number) {
+    if (v_number == null) { return 0; }
+    while (true) {
+        int64 v_saved = copy(v_number);
+        try {
+            for (int64 v_item in w_range) {
+                if (v_item != 20) { return -3; }
+                v_number = null;
+            }
+            return v_saved;
+        } catch (Stop v_error) {
+            w_range?.v_retry = false;
+            continue;
+        }
+    }
+    return 0;
+}
+int64 viaCall(Holder w_holder, int64 v_mode, int64? v_number) {
+    if (v_number == null) { return 0; }
+    View v_fn = view;
+    while (true) {
+        int64 v_saved = copy(v_number);
+        try {
+            if (v_mode == 0) {
+                for (int64 v_item0 in source(w_holder, 1, false)?.e_values) { v_number = null; }
+                return v_saved;
+            }
+            if (v_mode == 1) {
+                for (int64 v_item1 in identity(w_holder)?.e_values) { v_number = null; }
+                return v_saved;
+            }
+            if (v_mode == 2) {
+                for (int64 v_item2 in Factory.get(w_holder)?.e_values) { v_number = null; }
+                return v_saved;
+            }
+            if (v_mode == 3) {
+                for (int64 v_item3 in v_fn(w_holder)?.e_values) { v_number = null; }
+                return v_saved;
+            }
+            if (v_mode == 4) {
+                for (int64 v_item4 in view(w_holder)?.e_values) { v_number = null; }
+                return v_saved;
+            }
+            if (v_mode == 5) {
+                for (int64 v_item5 in pick(w_holder, w_second = w_holder)?.e_values) { v_number = null; }
+                return v_saved;
+            }
+            if (v_mode == 6) {
+                for (int64 v_item6 in pick(empty(), w_second = w_holder)?.e_values) { v_number = null; }
+                return v_saved;
+            }
+            return 0;
+        } catch (Stop v_error) { continue; }
+    }
+    return 0;
+}
+void main() {
+    Holder s_holder = new Holder();
+    s_holder.e_values = new List<int64>();
+    s_holder.e_values?.add(1);
+    s_holder.e_values?.add(2);
+    print(read(s_holder, true, 42));
+    print(read(s_holder, false, 42));
+    Map<int64, embed List<int64>> s_map = new Map<int64, embed List<int64>>();
+    s_map.insert(1, new List<int64>());
+    s_map[1]?.add(3);
+    print(indexed(s_map, 10));
+    print(nested(s_holder, 43));
+    print(nestedIndex(s_map, 44));
+    print(viaCall(s_holder, 0, 45));
+    print(viaCall(s_holder, 1, 46));
+    print(viaCall(s_holder, 2, 47));
+    print(viaCall(s_holder, 3, 48));
+    print(viaCall(s_holder, 4, 49));
+    Range s_range = new Range();
+    Seven s_reader = new Seven();
+    Two s_number = new Two();
+    s_range.w_reader = s_reader;
+    s_range.w_number = s_number;
+    s_range.v_retry = true;
+    print(viaCursor(s_range, 50));
+    print(viaCall(s_holder, 5, 51));
+    print(viaCall(s_holder, 6, 52));
+}

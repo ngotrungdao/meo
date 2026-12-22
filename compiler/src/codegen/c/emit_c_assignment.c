@@ -153,6 +153,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         Function *closer = field->native_resource_release;
         const char *provider = emit_c_resource_provider(field, parent);
         if (input && input->kind == FIELD) {
+            if (same_resource_place(destination, input))
+                fail("cannot transfer a NativeResource to itself");
             const char *source_parent, *source_slot;
             Binding *from = emit_c_resource_field(ctx, input, &source_parent, &source_slot);
             emit_c_require_transferable_field(from);
@@ -193,7 +195,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 fail("embedded tasks require a class owner");
             if (held)
                 fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
-            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, 1);\n", held ? target : strong_receiver);
+            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, VO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
             const char *child = emit_c_format("vo_task_child_%d", ++ctx->temporary_id);
             const char *entry = emit_c_launch_task(ctx, source, class_type, child);
             fprintf(ctx->output, "    vo_disarm_owner(&%s);\n"
@@ -216,7 +218,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             fprintf(ctx->output, "    if (%s) {\n", target);
         }
         if (binding->declaring_class)
-            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, 1);\n", held ? target : strong_receiver);
+            fprintf(ctx->output, "    vo_check_source_write(%s, NULL, VO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
         if (emit_c_is_null(source)) {
             fprintf(ctx->output, "    vo_embedded_clear(&%s);\n", slot);
         } else if (!binding->declaring_class) {
@@ -236,7 +238,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             }
             /* Construction can suspend before the staged owner is committed. */
             if (class_type->constructor)
-                fprintf(ctx->output, "    vo_check_source_write(%s, NULL, 1);\n", held ? target : strong_receiver);
+                fprintf(ctx->output, "    vo_check_source_write(%s, NULL, VO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
             fprintf(ctx->output, "    vo_disarm_owner(&%s);\n", entry);
             fprintf(ctx->output, "    vo_commit_child(%s, &%s, (VoObject *)%s);\n",
                     held ? target : strong_receiver, slot, object);
@@ -283,8 +285,9 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    if (%s%s%s) {\n", held ? target : "",
                 held && absent ? " && " : "", absent ? absent : "");
     if (held || strong_receiver)
-        fprintf(ctx->output, "    vo_check_source_write(%s, %s, 0);\n",
-                held ? target : strong_receiver, binding->type == WEAK ? value.code : "NULL");
+        fprintf(ctx->output, "    vo_check_source_write(%s, %s, %s);\n",
+                held ? target : strong_receiver, binding->type == WEAK ? value.code : "NULL",
+                snapshot_value(binding->type) ? "VO_WRITE_VALUE" : "VO_WRITE_FIELD");
     if (binding->type == WEAK)
         fprintf(ctx->output, "    vo_weak_replace(&%s, %s);\n", slot, value.code);
     else if (base_value_type(binding->type) == TEXT) {

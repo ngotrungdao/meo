@@ -295,6 +295,17 @@ Iteration bindings exist only in the body and follow ordinary scope cleanup.
 [Iteration effects](iteration.md#control-flow-and-effects) distinguish
 one-time source evaluation from per-step item acquisition. A failed copy
 after `continue` reaches a handler with the merged loop facts.
+During discovery, resolve loops in a protected body before planning its
+handlers. Restore the entry facts for that analysis so an exception
+computing the source sees the state before the loop body runs.
+An enclosing loop can reach a nested traversal first. Follow declared
+storage through fields and built-in indexes without evaluating expressions
+or committing speculative bindings. Follow unambiguous weak return types
+and use the same item-copy test as the resolved plan. Keep constructor
+failures at entry. A [cursor proof](iteration.md#control-flow-and-effects)
+can limit repeated calls to allocation failures. Provisional cursor summaries expire after
+specialization discovery. Final flow analysis checks the complete dispatch
+set. Unknown steps keep all exception routes.
 A return or uncaught throw contributes to neither header nor normal exit.
 See [condition tests](../../tests/fixtures/loop_guards.vo4),
 [exit tests](../../tests/fixtures/loop_exits.vo4) and
@@ -460,8 +471,26 @@ allowed a call in one arm to invalidate the method receiver in a sibling.
 [Shared arm handling](../../compiler/src/sema/sema_flow.c) now restores
 the receiver assumption from just after subject evaluation for each arm.
 An expression keeps that assumption only if every arm preserves it.
-Statement switches still use the conservative control exit for receiver
-liveness. Local proofs follow reachable exits, including breaks.
+A statement switch preserves the receiver proof only if it was live after
+dispatch and every path reaching the next statement preserves it. Normal
+arm exits and `break` both count. An unmatched path keeps the dispatch
+state. A path ending in `return`, `throw` or an outer loop's `continue` does
+not reach the join. A nested switch consumes its own breaks.
+
+A conditional break carries its receiver state independently of the rest of
+the arm. A call, suspension or replacement of an embedded receiver before
+that break can invalidate the proof even when the rest of the arm is safe.
+A break from `try` or `catch` carries the proof through each intervening
+`finally`. Normal completion and breaks remain separate until they reach
+the switch exit. A finalizer that throws prevents that break from resuming.
+Handlers inherit the combined proof of the failures that can reach them.
+
+The [protected switch test](../../tests/fixtures/switch_protected.vo4)
+shows that local arithmetic and assignments can preserve liveness. Calls,
+suspension, indirect stores and operations whose effects are unknown still
+discard it. The proof applies at the exit. It does not grant a live receiver
+inside a shared cleanup body or extend the receiver's lifetime. See also
+the [switch receiver tests](../../tests/fixtures/switch_receiver.vo4).
 
 [Generic discovery](../../compiler/src/sema/sema_specialization.c) and
 [C generation](../../compiler/src/codegen/c/emit_c_switch.c) use the same

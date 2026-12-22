@@ -37,10 +37,66 @@ def main():
                         repo / "third_party/tomlc17/tomlc17.c"], check=True)
         with junction(tools / "llvm", installed.parent / "llvm"), \
              junction(tools / "mingw", installed.parent / "mingw"):
+            text_operations(root, compiler, library)
             provider_contracts(root, compiler, library)
             compatibility(root, compiler, library)
             adapters(root, compiler, library, probe)
             check(root, compiler, library)
+
+
+def text_operations(root, compiler, library):
+    """Replace the installed implementation without changing the compiler."""
+    app = root / "textops"
+    app.mkdir()
+    source, target = app / "main.vo4", app / "out.c"
+    header = library / "text/native/operations.h"
+    original = header.read_bytes()
+    command = [compiler, "--emit-c", source, target]
+    try:
+        header.write_bytes(original + b"\n/* replacement text implementation */\n")
+        for imports in ("", "import std.text; "):
+            source.write_text(imports + 'void main() { " abc ".trim().slice(1, 2); }')
+            subprocess.run(command, check=True, cwd=root)
+            assert target.read_bytes().count(b"replacement text implementation") == 1
+        header.rename(app / "saved.h")
+        for expression in ('"1".parseInt64()', '"1".parseFloat64()', '"a".toUpper()'):
+            source.write_text("import std.text; void main() { " + expression + "; }")
+            subprocess.run(command, check=True, cwd=root)
+        source.write_text('void main() { "abc".contains("b"); }')
+        failed = subprocess.run(command, capture_output=True, cwd=root)
+        assert failed.returncode == 1 and b"cannot load std.text" in failed.stderr
+        source.write_text('void main() { "abc".byteLength(); }')
+        subprocess.run(command, check=True, cwd=root)
+    finally:
+        header.write_bytes(original)
+    for name, statements in (
+        ("utilities", ('"true".parseBool()', '"x".tryParseChar4()',
+                       'List<string> s_words = new List<string>(); s_words.join(",")')),
+        ("integer", ('int32 v_i = "123".parseInt32()', 'string v_s = (42).toString()',
+                     'string v_s = `${42}`')),
+        ("floating", ('float32 v_f = "1.25".parseFloat32()', 'float64? v_f = "1".tryParseFloat64()',
+                      'string v_s = (1.25).toString()', 'string v_s = `${1.25}`')),
+    ):
+        adapter = library / "text/native" / (name + ".h")
+        saved = adapter.rename(app / adapter.name)
+        try:
+            for statement in statements:
+                source.write_text("void main() { " + statement + "; }")
+                failed = subprocess.run(command, capture_output=True, cwd=root)
+                assert failed.returncode == 1 and b"cannot load std.text" in failed.stderr, failed.stderr
+        finally:
+            saved.rename(adapter)
+    tables = library / "textcase/native/unicode_case_data.h"
+    saved = tables.rename(app / tables.name)
+    try:
+        source.write_text('void main() { " abc ".trim(); }')
+        subprocess.run(command, check=True, cwd=root)
+        source.write_text('void main() { "abc".equalFold("ABC"); }')
+        failed = subprocess.run(command, capture_output=True, cwd=root)
+        assert failed.returncode == 1 and b"cannot load std.text" in failed.stderr, failed.stderr
+    finally:
+        saved.rename(tables)
+    print("PASS installed text replacement, missing provider and core-only strings")
 
 
 def provider_contracts(root, compiler, library):
@@ -230,7 +286,9 @@ def adapters(root, compiler, library, probe):
     # Exercise the mixed-provider path under the compiler allocation ledger.
     # Keep the adapter small so a complete failure sweep stays practical.
     api.write_text(api.read_text().split('extern "C"', 1)[0])
-    (provider / "native/mixed.h").write_text("static int64_t vo_adapter_extra(void) { return 1; }\n")
+    (provider / "native/mixed.h").write_text(
+        "// vo4:auto\nstatic int unused(void) { return 0; }\n#error unused\n// vo4:end\n"
+        "// vo4:auto\nstatic int64_t vo_adapter_extra(void) { return 1; }\n// vo4:end\n")
     manifest.write_text(manifest.read_text().split("[native]", 1)[0] +
                         '[native]\nsource="native/mixed.h"\nlinked_symbols=["vo_adapter_answer"]\n')
     folder = provider / "native/windows-x86_64"
@@ -243,7 +301,9 @@ def adapters(root, compiler, library, probe):
     build_windows_coff_archive(compiler, code, archive, root)
     with manifest.open("a") as stream:
         stream.write('\nheaders=["native/{target}/answer.h"]\n'
-                     'libraries=["native/{target}/answer.a"]\n')
+                     'libraries=["native/{target}/answer.a"]\n[native.select]\n'
+                     '"native/{target}/answer.h"=["vo_adapter_answer"]\n'
+                     '"native/{target}/answer.a"=["vo_adapter_answer"]\n')
     entry.write_text('module process; extern "C" int64 vo_adapter_answer(); '
                      'extern "C" int64 vo_adapter_extra(); '
                      'public int64 answer() { unsafe { return vo_adapter_answer() + vo_adapter_extra() - 1; } }')
@@ -269,7 +329,7 @@ def adapters(root, compiler, library, probe):
         entry.write_text(active)
     print("PASS mixed provider with no linked calls")
     compatible = manifest.read_text()
-    manifest.write_text(compatible.replace("stdlib_revision = 21", "stdlib_revision = 3"))
+    manifest.write_text(compatible.replace("stdlib_revision = 30", "stdlib_revision = 3"))
     mismatch = subprocess.run([probe, "mismatch"], cwd=compiler.parent, capture_output=True, text=True)
     assert mismatch.returncode == 0 and "incompatible standard library revision" in mismatch.stderr
     print(mismatch.stdout.strip())
@@ -522,7 +582,7 @@ void main() {
     base = '[package]\nname="console"\nkind="library"\n'
     for field, error in [
         ("", "missing package.stdlib_revision"),
-        ("stdlib_revision=20", "incompatible standard library revision 20, compiler requires revision 21"),
+        ("stdlib_revision=29", "incompatible standard library revision 29, compiler requires revision 30"),
         ("stdlib_revision=0", "positive integer"),
         ('stdlib_revision="1"', "positive integer"),
     ]:
@@ -537,7 +597,7 @@ void main() {
     original = exe.read_bytes()
     source.write_text("module app; import std.console; void main() {}")
     print("PASS standard revision checks, metadata independence, lazy discovery and locked output")
-    valid = base + "stdlib_revision=21\n"
+    valid = base + "stdlib_revision=30\n"
     manifest.write_text(valid + '[dependencies]\napp={path="../../../project"}\n')
     build("--locked", error="standard package escapes the installed standard library")
     manifest.write_text(valid + '[dependencies]\nprocess={path="../process"}\n')

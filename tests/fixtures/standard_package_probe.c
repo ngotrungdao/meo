@@ -26,13 +26,18 @@ static void *tracked_calloc(size_t count, size_t size) {
 #undef realloc
 #undef malloc
 
-PackagePath *package_stdlib_path(void) { return package_path_from_utf8("stdlib"); }
+static unsigned root_lookups;
+PackagePath *package_stdlib_path(void) {
+    ++root_lookups;
+    return package_path_from_utf8("stdlib");
+}
 int package_local_lock(Graph *g, Package *p, int update, int locked) {
     abort(); /* Standard discovery must not touch the consumer lock. */
 }
 
 static int check_graph(void) {
     Graph graph = {0};
+    root_lookups = 0;
     const Package *p = package_resolve_module(&graph, NULL, "std.console");
     const Package *other = package_resolve_module(&graph, NULL, "std.net");
     const Package *shared = p ? package_resolve_module(&graph, p, "std.process") : NULL;
@@ -46,7 +51,8 @@ static int check_graph(void) {
     for (size_t i = 0; i < STD_PACKAGE_COUNT; i++)
         if (graph.providers[i])
             return 0;
-    return ok && !graph.packages && !live && !invalid_free;
+    return ok && root_lookups == 1 && !graph.stdlib_root &&
+           !graph.packages && !live && !invalid_free;
 }
 
 static int local(void *context, const char *name, const Vo4Source **files, size_t *count) {
@@ -74,7 +80,7 @@ static int discover(int failure, int compatible, enum FailureStage reject) {
     Vo4Source source = {"app/main.vo4",
         reject == SELECTIVE_IMPORT ? "module app; import std.console; import std.process { missing }; void main() {}" :
         "module app; import std.console; import std.net; import std.process as p; "
-        "import builtin.process { answer }; void main() { int64 v_sum = p.answer() + answer(); }"};
+        "import builtin.process { answer }; void main() { int64 v_sum = p.answer() + answer(); \" abc \".trim().toUpper(); }"};
     const wchar_t *headers[] = {L"user.h"}, *libraries[] = {L"user.a"};
     NativePaths paths = {headers, libraries, 1, 1};
     Vo4SourceBuild build = {

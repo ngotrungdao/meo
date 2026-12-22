@@ -14,7 +14,10 @@ static uint64_t io_start(unsigned char **buffer) {
 }
 
 static void io_check_empty(void) {
-    if (vo_io_pending || vo_io_heap.bytes || vo_io_waits || vo_io_requests || vo_io_buffer_bytes)
+    /* Live isolates retain their empty counters until detach. Shutdown
+       still requires a completely empty I/O heap. */
+    if (vo_io_pending || (!vo_isolate && vo_io_heap.bytes) || vo_io_waits ||
+        vo_io_requests || vo_io_buffer_bytes)
         abort();
 }
 

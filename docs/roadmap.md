@@ -395,7 +395,7 @@ Step 2 is complete for the internal single-isolate, same-thread scope.
 Two generated stacks exercise cooperative cancellation, coordinated fatal
 unwind and allocation fault injection on Windows, WSL Linux and Apple Silicon.
 The step 2 probe uses a test-only scheduler and switch backend.
-The unprotected fatal control still retains peer-origin allocations.
+L34 checks peer allocations before the unprotected control terminates with status 125.
 See the [runtime scope](implementation/runtime.md#experimental-coroutine-state-groundwork)
 and [test results](implementation/platform-support.md#step-2-coroutine-state-groundwork).
 
@@ -1850,17 +1850,17 @@ After `std.process` extraction, [review blocking console calls, partial output a
 
 #### 8.6 — Extract text and conversion utilities
 
-- [ ] 8.6.1 Audit string and conversion operations
-- [ ] 8.6.2 Define essential string runtime primitives
-- [ ] 8.6.3 Separate string representation from utility operations
-- [ ] 8.6.4 Extract searching, slicing and transformation utilities
-- [ ] 8.6.5 Extract integer parsing and formatting
-- [ ] 8.6.6 Extract floating-point parsing and formatting
-- [ ] 8.6.7 Extract Unicode case conversion and queries
-- [ ] 8.6.8 Extract streaming UTF-8 decoding
-- [ ] 8.6.9 Preserve existing method-call syntax and conversion semantics
-- [ ] 8.6.10 Include optional runtime functionality only when required
-- [ ] 8.6.11 Verify Unicode correctness, allocation failures and temporary cleanup
+- [x] 8.6.1 [Audit string and conversion operations](design/string-conversion-audit.md) — 50 methods inventoried. All three hosts passed 24 runtime cases and the UTF-8 suite.
+- [x] 8.6.2 [Define essential string runtime primitives](design/string-primitives.md) — shared copying, alias-safe growth and scalar encoding. Verified on Windows, Linux WSL and macOS.
+- [x] 8.6.3 [Separate string representation from utility operations](design/string-primitives.md#863-runtime-separation)
+- [x] 8.6.4 [Extract searching, slicing and transformation utilities](design/string-primitives.md#864-text-operations)
+- [x] 8.6.5 [Extract integer parsing and formatting](design/string-primitives.md#865-integer-conversions)
+- [x] 8.6.6 [Extract floating-point parsing and formatting](design/string-primitives.md#866-floating-point-conversions)
+- [x] 8.6.7 [Extract Unicode case conversion and queries](design/string-primitives.md#867-unicode-case-operations)
+- [x] 8.6.8 [Extract streaming UTF-8 decoding](design/native-packages.md#868-streaming-utf-8)
+- [x] 8.6.9 [Preserve existing method-call syntax and conversion semantics](design/string-primitives.md#869-method-compatibility)
+- [x] 8.6.10 [Include optional runtime functionality only when required](design/string-primitives.md#8610-selective-native-inclusion)
+- [x] 8.6.11 [Verify Unicode correctness, allocation failures and temporary cleanup](design/string-primitives.md#8611-unicode-and-temporary-cleanup)
 
 #### 8.7 — Evaluate collection API extraction
 
@@ -1945,7 +1945,90 @@ UTF-8 validation while retaining checked native memory operations.
 [R8 native package structure](../urgent_refactor.md#r8-verification) supports ordered inline sources and target or OS selection for ordinary and standard packages. See the [provider contract](design/native-packages.md#native-inputs-after-r8).
 [R8.1 independent C translation units and R8.2 embedded provider resolution](../urgent_refactor.md#r81-and-r82-verification) support separate C files, ordered includes and target selection. Hosts requesting only C output supply units at link time.
 [R9 final verification](../urgent_refactor.md#r9-verification) completed on Windows, Linux WSL and macOS. All three passed package independence, the generic matrix, C/C++ upgrades and 15 asynchronous fault sweeps. The [updated baseline](design/v1-library-baseline.md#r9-verification) records ownership, leak checks, contention and the remaining print-related build costs.
-The urgent repair queue is complete. Resume at 8.6.1, the string and conversion audit.
+The urgent repair queue is complete. The [8.6.1 audit](design/string-conversion-audit.md) is complete. The [8.6.2 primitive contract](design/string-primitives.md) is verified. 8.6.3 separated string storage, operations and conversions and unified primitive formatting. 8.6.4 moved 21 string methods to the installed `std.text` adapter in revision 22. Windows, Linux WSL and macOS passed string, allocation failure and ABI regressions.
+
+8.6.5 moved integer parsing, formatting and interpolation support to `std.text`
+revision 23. The compiler keeps target range checks and nullable and throwing
+semantics. See the [verification record](design/string-primitives.md#865-integer-conversions).
+
+8.6.6 moved decimal floating-point parsing, formatting and interpolation
+support to `std.text` revision 24. Windows, Linux WSL and macOS verified
+rounding, locale independence for finite values, allocation failures and
+cleanup.
+
+8.6.7 moved the Unicode 16.0.0 tables, case mapping and folding into
+the private `textcase` dependency of `std.text` in revision 25. Windows,
+Linux WSL and macOS verified all scalar lookups, selective table inclusion,
+allocation-free folding and conversion cleanup.
+
+8.6.8 verified the existing package-owned streaming decoder and limited
+split-scalar staging to four bytes. Windows, Linux WSL and macOS passed
+the UTF-8, ownership, cleanup and ABI checks.
+
+8.6.9 unified built-in string call validation and conversion failure handling.
+Windows, Linux WSL and macOS verified all 50 methods, 57 targeted diagnostics,
+failure cleanup and ABI compatibility. 8.6.10 adds optional `native.select` rules to
+ordered inline sources in revision 26. Windows, Linux WSL and macOS verified
+the dependency matrix, ordinary package selection, UTF-8 and C/C++ clients.
+8.6.11 passed on all three hosts. The scalar probe covered every Unicode
+scalar and the temporary cleanup fixture passed 30 single and 30 persistent
+allocation failures. See the [verification evidence](design/string-primitives.md#8611-unicode-and-temporary-cleanup).
+
+The [L1–L36 register](../urgent_refactor.md#limitations-after-8610) tracks
+compiler and package separation (L1–L9), strings and Unicode (L10–L14),
+asynchronous and host behavior (L15–L23), language restrictions (L24–L31)
+and memory safety and C interoperability (L32–L36). Its
+[proposed priorities](../urgent_refactor.md#suggested-follow-up-order)
+are separate from committed milestones and the completed R1–R9 repairs.
+
+- [x] [L1–L2 native dependency selection](../urgent_refactor.md#l1-and-l2-verification)
+  added opt-in inline blocks and selection for C units, headers and libraries.
+  Windows, WSL and macOS verified application builds, C consumers and cleanup.
+  See [manifest and block examples](design/native-packages.md#l1-and-l2-native-selection).
+- [x] [L3 and L14](../urgent_refactor.md#l3-and-l14-verification) migrated
+  five standard adapters and separated numeric parsing from formatting
+  in revision 27. Windows, Linux WSL and macOS passed selection, package
+  and cleanup checks. [Shared implementation groups](design/native-packages.md#l3-standard-adapter-selection)
+  remain together.
+- [x] [L4 native dependency discovery](../urgent_refactor.md#l4-verification) in revision 28 follows static helpers across selected inline files and validates explicit rules. Verified on Windows, Linux WSL and macOS.
+- [x] [L5–L6 library operation review](../urgent_refactor.md#l5-and-l6-verification) moves Boolean and Char4 parsing and string list joining to std.text in revision 29. The compiler retains method signatures, receiver checks and ownership-sensitive operations. Verified on Windows, Linux WSL and macOS.
+- [x] [L8 build measurements](../urgent_refactor.md#l8-verification) are complete on Windows, Linux WSL and macOS. Compare against R9 on all three hosts and Phase 7 on Windows and WSL. Keep emission, compile/link time and executable size separate.
+- [x] [L8.1 package and native selection profiling](design/v1-library-baseline.md#l81-package-profiling) verified on Windows, Linux WSL and macOS. Use the disposable profiler and require byte-identical C. Preserve package identity and transitive helper selection when optimizing.
+- [x] [L8.2 indexed native selection](design/v1-library-baseline.md#l82-indexed-native-selection) verified on Windows, Linux WSL and macOS. Keep helper names local to each provider during compilation and release the index before compaction. Compare emitted C with the profiler’s `--reference` option.
+- [x] [L8.3 package filesystem work](design/v1-library-baseline.md#l83-package-filesystem-work) verified on Windows, Linux WSL and macOS. Keep the installed root and module paths scoped to one build graph. Check containment when reading sources and preserve lazy loading.
+- [x] [L8.4 unused import evaluation](design/v1-library-baseline.md#l84-unused-imports) complete on Windows, Linux WSL and macOS. Validate explicit imports even when unused. Keep conditional native selection and static initialization lazy.
+- [x] [L8.5 paired performance and memory checks](design/v1-library-baseline.md#l85-paired-verification) complete on Windows, Linux WSL and macOS. Use `tests/harness/profile_packages.py --compare` against the pre-L8.2 compiler with revision 29. Keep sanitizer runs separate from timings.
+- [x] [L15 blocking worker review](../urgent_refactor.md#l15-verification) verified on Windows, Linux WSL and macOS. Skip work revoked before the final entry check. Keep leases and charges until acknowledgement. Noninterruptible host calls can still delay shutdown indefinitely.
+- [x] [L17 stream storage handoff](../urgent_refactor.md#l17-verification) verified on Windows, Linux WSL and macOS. Keep worker output private until acknowledgement and destination validation. Transfer its heap charge and storage together. Preserve rollback and test with `async_stream`.
+- [x] [L18 bounded worker relief](../urgent_refactor.md#l18-verification) verified on Windows, Linux WSL and macOS. Each default library and stream pool may start one reserve after `VO4_IO_RELIEF_MS` (50 ms, zero disables). Preserve explicit worker limits, fair dispatch, charges and shutdown joins.
+- [x] [L19 shared capacity](../urgent_refactor.md#l19-verification) verified on Windows, Linux WSL and macOS. Default each isolate to 75% of shared request slots and bytes, rounded down with a one-unit minimum. Respect explicit ceilings and retain charges until acknowledgement. Test with `async_capacity`.
+- [x] [L20 console worker reuse](../urgent_refactor.md#l20-verification) verified on Windows, Linux WSL and macOS. Share up to three package workers, allow one active async call per stream, acknowledge cancellation before reuse and join all workers at shutdown.
+- [x] [L21–L22 child ownership and cleanup](../urgent_refactor.md#l21-and-l22-verification) verified on Windows, Linux WSL and macOS. Keep launches inside private jobs or groups. Preserve POSIX group identity until release and transfer only the unreaped PID after the 250 ms wait budget. Run process_tree_tests.py, process_reactor_tests.py and platform stream probes.
+- [x] [L10–L13 Unicode 17](../urgent_refactor.md#l10-through-l13-verification) verified on Windows, Linux WSL and macOS. Install revision 30 together. Preserve explicit normalization, locale and word casing, exact equality and scalar title behavior. Run tests/harness/run_unicode_conformance.py and the Unicode allocation fixtures.
+
+- [x] [L34 emergency containment](../urgent_refactor.md#l34-verification) verified on Windows, Linux WSL and macOS. Run tests/harness/run_coroutine_state_probe.py for protected cleanup and emergency exit 125.
+
+- [x] [L23.1–L23.3 direct console output](../urgent_refactor.md#l23-verification) tracks UTF-8 offsets through Windows UTF-16 and CRLF conversion. A split pair reports -1. Never replay an uncertain prefix. Verified with tests/fixtures/console_input_tests.py on Windows, Linux WSL and macOS.
+
+- [x] [L22.1–L22.4 deferred child cleanup](../urgent_refactor.md#l221-through-l224-verification) verified on Windows, Linux WSL and macOS. Reserve a shared POSIX reaper slot or Windows completion wait before launch. Keep pending native storage alive until acknowledgement. Run process_tree_tests.py, process_reactor_tests.py and the platform allocation and pipe probes.
+- [x] [L33 provider isolation](../urgent_refactor.md#l33-verification) verified on Windows, Linux WSL and macOS. Retain in-process charges until final acknowledgement. For uncooperative providers use an owned helper process and copied messages. Test with `async_provider` and `retained_callback`.
+- [x] [L24 constructor callback analysis](../urgent_refactor.md#l24-verification) verified on Windows, Linux WSL and macOS. Preserve per-owner targets for simple stores and reject unresolved calls in restricted contexts. Test with `suspension_constructor`, `suspension_fields`, `suspension_flow` and `suspension_cleanup`.
+- [x] [L24.1–L24.3](../urgent_refactor.md#l241-through-l243-verification) verified on Windows, Linux WSL and macOS. Merge simple constructor branches and preserve callback targets through proven read-only weak arguments. Keep resource exposure independent. Include `suspension_weak` and `reject_suspend_weak_*` in regression runs.
+- [x] [L24.4 checked callable evaluation](design/callable-contracts.md) complete. Syntax deferred. Preserve inference, conservative rejection of unknown ordinary callbacks, separate atomic checks and weak lifetimes.
+- [x] [L24.5 ownership, suspension and cleanup](../urgent_refactor.md#l245-verification) verified on Windows, Linux WSL and macOS. Keep counted fault sweeps for `suspension_lifetime` and reject suspension through captured weak-field callbacks in `reject_suspend_weak_capture`.
+- [x] [L27 switch receiver liveness](../urgent_refactor.md#l27-verification) verified on Windows, Linux WSL and macOS. Preserve the proof only across safe normal and break exits. Test with `switch_receiver` and `reject_receiver_switch_*`.
+- [x] [L27 protected breaks](../urgent_refactor.md#l27-protected-breaks) verified on Windows, Linux WSL and macOS. Track receiver liveness through handlers and each finalizer. Include `switch_protected` and `reject_receiver_protected_*` in regression runs.
+- [x] [L30 snapshot iteration](../urgent_refactor.md#l30-verification) verified on Windows, Linux WSL and macOS. Permit scalar and string source writes only after every active cursor has completed proven snapshot construction. Test with `iterator_snapshot_write`, `iterator_mutate_mixed` and `iterator_simultaneous`.
+- [x] [L30 helper analysis](../urgent_refactor.md#l30-helper-verification) verified on Windows, Linux WSL and macOS. Follow direct helpers and reference-free value copies. Keep guards for reads of live mutable data and unproved calls. Run `iterator_snapshot_helpers` and the `iterator_mutate_*` cases.
+- [x] [L30.1–L30.5 snapshot dependencies](../urgent_refactor.md#l301-through-l305-verification) verified on Windows, Linux WSL and macOS. Check recursive groups, weak presence, static stores and all possible dispatch targets before relaxing guards. Run `iterator_dependencies` and `iterator_guard_*`.
+- [x] [L31 computed iteration exceptions](../urgent_refactor.md#l31-verification) verified on Windows, Linux WSL and macOS. Plan handlers from entry facts. During outer-loop analysis follow declared fields and indexes without evaluating the source. Run `iteration_computed`, `reject_iteration_computed_*` and `reject_iteration_nested_*`.
+- [x] [L31.1–L31.7 call results and cursor exceptions](../urgent_refactor.md#l311-through-l317-verification) verified on Windows, Linux WSL and macOS (82 diagnostics and 25 runtime cases each). Separate one-time construction from repeated calls. Check all reachable helpers and keep allocation failures and open dispatch conservative. Run `iteration_computed`, `reject_iteration_effect_*`, `iterator_dependencies` and `iterator_guard_*`.
+- [x] [L31.8–L31.16 cursor flow and dispatch](../urgent_refactor.md#l318-through-l3116-verification) verified on Windows, Linux WSL and macOS (89 diagnostics and 29 runtime cases each). Use the shared argument binder and flow walker. Recheck cursor targets after discovery and preserve allocation failures. Run `iteration_computed`, `reject_iteration_flow_*` and the generic and mutation guard suites.
+- [x] [L36 weak resource observers](../urgent_refactor.md#l36-verification) verified on Windows, Linux WSL and macOS (62 diagnostics, 32 accepted flow cases and 55 ownership rejections). Preserve one state per owner and field. Keep callback and resource proofs separate. Run `native_resource_flow_tests.py`, `native_owner_returns_tests.py` and `native_resource_alias_library_tests.py`.
+- [x] [L36.1–L36.12 alias analysis](../urgent_refactor.md#l361-through-l3612-verification) verified on Windows, Linux WSL and macOS (81 diagnostics, 42 accepted flow cases and 55 ownership rejections). Check each owner and field after dispatch registration. Merge aliases through shared control flow, inspect actual captures and retain runtime checks for uncertainty. Run the L36 suites above, including cancellation outside sanitizer mode.
+- [x] [L25–L26 generic virtual methods and interface bounds](../urgent_refactor.md#l25-and-l26-verification) verified on Windows, Linux WSL and macOS. Share checked dispatch across class and interface specializations. Preserve weak identity for interface arguments and require concrete layouts for embedded storage. Run `generic_virtual`, `generic_interface_bounds` and `generic_weak_scope` with allocation checks.
+- [x] [L28–L29 generic iteration](../urgent_refactor.md#l28-and-l29-verification) verified on Windows, Linux WSL and macOS. Preserve weak source lifetimes, combined method bounds and map key compatibility. Run `iterator_methods` and `iterator_pairs` with allocation checks.
+- [x] [L29.1–L29.8 paired cursors](../urgent_refactor.md#l29-paired-cursors) verified on Windows, Linux WSL and macOS. Call `currentValue()` only for paired loops. Guard the position after advancement, check both lifetimes after each read and unwind partially initialized bindings. Run the `cursor_pair*` cases with allocation checks.
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -1992,7 +2075,7 @@ writing the standard library in Vo4, with native adapters for platform APIs.
 - Object-identity collection details: identity representation and address reuse, embedded set operations, automatic expiration and iteration, reentrancy, construction sequencing, argument revalidation, and failure cleanup.
 - Further checkpoint tuning, recovery after actual stack guard faults and platform ABI/TLS migration.
 - Initial [stack-switching probes](implementation/platform-support.md#coroutine-platform-feasibility) expose optimizer-sensitive thread-state hazards during migration; production stack switching and migration are not yet established.
-- The unprotected alternate-stack control still exposes incomplete fatal cleanup outside the scheduler boundary. General containment, arbitrary native failures and recovery from damaged runtime state remain open.
+- L34 contains detected boundary and chain failures. Arbitrary native faults and recovery from damaged state remain outside cleanup guarantees.
 - Future weak channel destinations, event cursor complexity, timer active cancellation/exception API.
 - Native indefinite calls, callback and release contracts, safe buffer access without new syntax, platform-specific ABI details.
 - Benchmarking and implementation verification remain outstanding. Any new language mechanism or syntax must be approved before adoption. Earlier speculative syntax is not automatic approval.

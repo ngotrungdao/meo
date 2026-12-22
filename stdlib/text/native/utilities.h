@@ -1,0 +1,27 @@
+/* All views are borrowed for this synchronous call. Only the caller
+   owns the output and the list storage. */
+// vo4:auto
+static uint8_t vo_text_try_parse_bool(VoTextSpan text, uint8_t *present) {
+    int yes = text.length == 4 && !memcmp(text.bytes, "true", 4);
+    *present = yes || (text.length == 5 && !memcmp(text.bytes, "false", 5));
+    return yes;
+}
+// vo4:end
+
+// vo4:auto
+static uint32_t vo_text_try_parse_char4(VoTextSpan text, uint8_t *present) {
+    uint32_t value = 0;
+    *present = text.length && text.length <= 4 && vo_text_valid(text) &&
+               vo_text_decode(text.bytes, &value) == text.length;
+    return *present ? value : 0;
+}
+// vo4:end
+
+// vo4:auto
+static void vo_text_join(void *out, const void *items, size_t count, VoTextSpan separator) {
+    for (size_t i = 0; i < count; ++i) {
+        if (i) vo_text_append(out, separator);
+        vo_text_append(out, vo_text_item(items, i));
+    }
+}
+// vo4:end

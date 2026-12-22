@@ -15,7 +15,11 @@ Value emit_c_string_operand(EmitCContext *ctx, Expression *e) {
     return emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e, TEXT));
 }
 
-void emit_c_conversion_failure(EmitCContext *ctx, Expression *e, const char *present) {
+Value emit_c_conversion_result(EmitCContext *ctx, Expression *e, Type target, Value result, const char *present) {
+    if (has_nullable_storage(target)) {
+        result.present = present;
+        return result;
+    }
     Token name = {NAME, "ConversionError", 0, NULL, NULL, NULL, NULL};
     StructType *error = find_struct(name);
     if (!error || !error->exception_type)
@@ -23,46 +27,39 @@ void emit_c_conversion_failure(EmitCContext *ctx, Expression *e, const char *pre
     fprintf(ctx->output, "    if (!%s) %s((%s){0}, %s, %d);\n", present,
             emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
             emit_c_quoted_source_path(e->token.path), e->token.line);
+    return result;
+}
+
+const char *emit_c_text_helper(EmitCContext *ctx, const char *symbol) {
+    emit_c_use_helper(ctx, &ctx->text_uses, symbol);
+    ctx->features |= USE_TEXT;
+    return symbol;
 }
 
 Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
-    const StringOperation *operation = string_operation(e->token);
-    if (operation->unicode_case) ctx->features |= USE_CASE;
-    if (e->weak_access)
-        fail("string methods use '.' on a non-null string");
-    unsigned count = 0;
-    for (Expression *argument = e->arguments; argument; argument = argument->next) {
-        if (argument->argument_label)
-            fail("string methods use positional arguments");
-        ++count;
-    }
-    unsigned arity = 0;
-    while (arity < sizeof operation->parameters / sizeof operation->parameters[0] &&
-           operation->parameters[arity])
-        ++arity;
-    if (count != arity)
-        fail("string method '%s' expects %u argument(s)", operation->name, arity);
+    const StringOperation *operation = string_operation(e);
+    int text = operation->provider != STRING_CORE;
+    if (text) emit_c_text_helper(ctx, operation->runtime);
+    if (operation->provider == STRING_CASE || operation->provider == STRING_CASE_WORKSPACE) ctx->features |= USE_CASE;
 
     const char *arguments = emit_c_string_operand(ctx, e->left).code;
+    if (text) arguments = emit_c_format("vo_text_span(%s)", arguments);
     unsigned index = 0;
     for (Expression *argument = e->arguments; argument; argument = argument->next) {
         Type type = operation->parameters[index++];
         Value value = type == TEXT ? emit_c_string_operand(ctx, argument) : emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, argument, type));
-        arguments = emit_c_format("%s, %s", arguments, value.code);
+        arguments = emit_c_format(text && type == TEXT ? "%s, vo_text_span(%s)" : "%s, %s", arguments, value.code);
+    }
+    if (operation->provider == STRING_CASE_WORKSPACE) {
+        Value scratch = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+        arguments = emit_c_format("%s, &%s", arguments, scratch.code);
     }
     if (operation->result == TEXT) {
         Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
         fprintf(ctx->output, "    %s(&%s, %s);\n", operation->runtime, result.code, arguments);
         return result;
     }
-    if (((is_integer_type(base_value_type(operation->result)) ||
-          base_value_type(operation->result) == CHAR4) &&
-         (equal(operation->runtime, "vo_string_try_parse_int64") ||
-          equal(operation->runtime, "vo_string_try_parse_uint64") ||
-          equal(operation->runtime, "vo_string_try_parse_char4"))) ||
-        equal(operation->name, "tryParseFloat32") || equal(operation->name, "parseFloat32") ||
-        equal(operation->name, "tryParseFloat64") || equal(operation->name, "parseFloat64") ||
-        equal(operation->name, "tryParseBool") || equal(operation->name, "parseBool")) {
+    if (operation->parses) {
         const char *present = emit_c_format("vo_parse_present_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
         Type type = base_value_type(operation->result);
@@ -71,11 +68,7 @@ Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
         if (initial != type)
             result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_integer_try_range(%s, INT64_C(%lld), INT64_C(%lld), &%s)",
                 result.code, (long long)emit_c_integer_min(type), (long long)emit_c_integer_max(type), present), type});
-        if (operation->result != type)
-            result.present = present;
-        else
-            emit_c_conversion_failure(ctx, e, present);
-        return result;
+        return emit_c_conversion_result(ctx, e, operation->result, result, present);
     }
     return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", operation->runtime, arguments), operation->result});
 }
@@ -132,6 +125,26 @@ static TemplatePart **prepare_template(EmitCContext *ctx, TemplatePart **tail, E
     }
 }
 
+void emit_c_append_value(EmitCContext *ctx, Value result, Value value) {
+    switch (value.type) {
+    case TEXT: fprintf(ctx->output, "    vo_string_append(&%s, %s);\n", result.code, value.code); break;
+    case CHAR4: fprintf(ctx->output, "    vo_string_append_char4(&%s, %s);\n", result.code, value.code); break;
+    case INTEGER: case TYPE_INT8: case TYPE_INT16: case TYPE_INT32: case TYPE_UINT8: case TYPE_UINT16: case TYPE_UINT32:
+    case TYPE_UINT64:
+        fprintf(ctx->output, "    %s(&%s, %s);\n",
+                emit_c_text_helper(ctx, value.type == TYPE_UINT64 ? "vo_text_append_uint" : "vo_text_append_int"),
+                result.code, value.code);
+        break;
+    case FLOAT: case FLOAT32:
+        fprintf(ctx->output, "    %s(&%s, %s, %d);\n", emit_c_text_helper(ctx, "vo_text_append_float"), result.code, value.code,
+                value.type == FLOAT32);
+        break;
+    case BOOL: fprintf(ctx->output, "    vo_string_append(&%s, vo_string_literal((%s) ? \"true\" : \"false\"));\n",
+                       result.code, value.code); break;
+    default: fail("cannot interpolate %s", type_name(value.type));
+    }
+}
+
 Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
     TemplatePart *parts = NULL;
     Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
@@ -146,20 +159,7 @@ Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
         if (value.present)
             fprintf(ctx->output, "    if (!%s) vo_string_append(&%s, vo_string_literal(\"null\")); else {\n",
                     value.present, result.code);
-        switch (value.type) {
-        case TEXT: fprintf(ctx->output, "    vo_string_append(&%s, %s);\n", result.code, value.code); break;
-        case CHAR4: fprintf(ctx->output, "    vo_string_append_char4(&%s, %s);\n", result.code, value.code); break;
-        case INTEGER: case TYPE_INT8: case TYPE_INT16: case TYPE_INT32: case TYPE_UINT8: case TYPE_UINT16: case TYPE_UINT32:
-            fprintf(ctx->output, "    vo_string_append_int(&%s, %s);\n", result.code, value.code); break;
-        case TYPE_UINT64: fprintf(ctx->output, "    vo_string_append_uint(&%s, %s);\n", result.code, value.code); break;
-        case FLOAT: case FLOAT32:
-            fprintf(ctx->output, "    vo_string_append_float(&%s, %s, %d);\n", result.code, value.code,
-                    value.type == FLOAT32 ? 9 : 17);
-            break;
-        case BOOL: fprintf(ctx->output, "    vo_string_append(&%s, vo_string_literal((%s) ? \"true\" : \"false\"));\n",
-                           result.code, value.code); break;
-        default: fail("cannot interpolate %s", type_name(value.type));
-        }
+        emit_c_append_value(ctx, result, value);
         if (value.present)
             fputs("    }\n", ctx->output);
     }

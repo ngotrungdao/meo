@@ -1,0 +1,40 @@
+import std.console { print };
+struct Label { string v_text; }
+struct Copy { Label v_label; int64 v_limit; }
+
+string readLabel(Copy v_copy) { return v_copy.v_label.v_text; }
+int64 increment(int64 v_n) { return v_n + 1; }
+int64 nextItem(int64 v_n) { return increment(v_n); }
+
+class Words iterates Cursor {
+    string v_text;
+    int64 v_count;
+}
+class Cursor {
+    Copy v_data;
+    int64 v_index;
+    constructor(Words w_words) {
+        this.v_data = Copy(Label(w_words?.v_text ?? ""), w_words?.v_count ?? 0);
+    }
+    bool advance() {
+        Copy v_state = this?.v_data;
+        if (this?.v_index >= v_state.v_limit) { return false; }
+        this?.v_index = nextItem(this?.v_index);
+        return true;
+    }
+    bool moveNext() { return this?.advance() ?? false; }
+    string label() { return readLabel(this?.v_data); }
+    string current() { return this?.label() ?? ""; }
+}
+void main() {
+    Words s_words = new Words();
+    Words w_alias = s_words;
+    s_words.v_count = 2;
+    s_words.v_text = "old" + " value";
+    for (string v_item in s_words) {
+        w_alias?.v_count = 1;
+        w_alias?.v_text = "new" + " value";
+        print(v_item);
+    }
+    for (string v_last in s_words) { print(v_last); }
+}

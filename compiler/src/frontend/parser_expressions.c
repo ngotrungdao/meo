@@ -246,7 +246,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                     if (module && parser_starts_type_arguments(p))
                         parser_type_arguments(p, field);
                     else
-                        field->type_arguments = parser_type_list(p, 0);
+                        field->type_arguments = parser_type_list(p, 1);
                 }
                 if (take(p, "(")) {
                     field->kind = module ? CALL : METHOD;

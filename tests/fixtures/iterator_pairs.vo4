@@ -1,0 +1,30 @@
+import std.console { print };
+
+void pairs<K : value, V : value, S : iterable<K, V>>(S w_source) {
+    for (K v_key, V v_value in w_source) {
+        print(v_key);
+        print(v_value);
+    }
+}
+class Item {}
+class Visitor {
+    void visit<S : iterable<K, V>, K : object, V : object>(S w_source) {
+        for (K w_key, V w_value in w_source) {
+            print(w_key != null);
+            print(w_value != null);
+            break;
+        }
+    }
+}
+void main() {
+    Map<string, int64> s_map = new Map<string, int64>();
+    s_map.insert("key", 7);
+    pairs(s_map);
+    pairs<string, int64, Map<string, int64>>(s_map);
+    Map<weak Item, weak Item> s_links = new Map<weak Item, weak Item>();
+    Item s_key = new Item();
+    Item s_value = new Item();
+    s_links.insert(s_key, s_value);
+    Visitor s_visitor = new Visitor();
+    s_visitor.visit(s_links);
+}

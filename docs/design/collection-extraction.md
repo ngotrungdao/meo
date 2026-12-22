@@ -21,7 +21,7 @@ Indexing, construction, destruction and iteration are separate paths.
 | List `add`, `insertAt`, `replaceAt`, `removeAt`, indexed writes | Keep revalidation after argument evaluation, staged construction, compaction and invalidation of replaced identities. |
 | List `contains`, `indexOf`, `lastIndexOf` | Value searches can use ordinary loops. Retain the methods for receiver handling, specialized equality and identity search. See the measurement below. |
 | List `removeAll` | Keep stable compaction, capacity retention and weak index repair. Repeated removal can shift the same elements many times. |
-| List `join` | Ordinary string formatting belongs in packages. Keep the existing string-only method and its direct append implementation. Repeated concatenation can copy the growing prefix. |
+| List `join` | Ordinary string formatting belongs in packages. Revision 29 moves direct appends to [std.text](../../stdlib/text/native/utilities.h). Lowering evaluates the separator once for a live receiver and rechecks a weak target before lending the current storage and count. The adapter reads spans synchronously and appends into a tracked output. It cannot retain the input or take ownership. |
 | List and Map `removeExpired` | Compatibility calls on weak elements or weak values. Automatic expiration already removes dead entries and adjusts iterator positions. Keep the calls until a compatibility review. |
 | Map `containsKey`, indexed reads and writes | Preserve hashed lookup and presence separately. A missing key and a stored null both read as null. Recheck the key after evaluating the value. |
 | Map `insert`, `replace` | Preserve duplicate rejection and embedded-only replacement with constructor cleanup and commit checks. |

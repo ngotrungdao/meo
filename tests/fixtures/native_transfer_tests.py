@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from native_resource_tests import SCALARS
-from test_support import build_windows_coff_archive, build_windows_executable, run_command
+from test_support import build_windows_coff_archive, build_windows_executable, run_command, sweep_native_owners
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent
@@ -392,7 +392,7 @@ def main():
                                    "immediately according to its raw policy")
             exe = root / "probe.exe"
             cbuild(exe, [FIXTURES / "allocation_probe.c", archive], [root],
-                   ["-DVO4_RUNTIME_VALIDATE"])
+                   ["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"])
             return exe
 
         def run(exe, failure=None):
@@ -408,28 +408,21 @@ def main():
             return status, text, events
 
         def sweep(exe, expected, expected_events=None):
-            for failure in range(0, 100):
-                status, text, events = run(exe, failure)
-                if status == 0:
-                    if text != expected:
-                        raise RuntimeError(f"unexpected success output: {text}")
-                    if expected_events is not None and events != expected_events:
-                        raise RuntimeError(f"unexpected provider events: {events}, expected {expected_events}")
-                    if failure:
-                        return
-                elif status != 1 or not re.search(
-                        r"VO4 (object allocation|string allocation|exception storage|out of memory|native array allocation|embedded list allocation)", text):
-                    raise RuntimeError(f"allocation {failure}: {status}\n{text}")
-            raise RuntimeError("allocation sweep did not complete")
+            sweep_native_owners(run, exe, expected, expected_events)
 
         program = DECL + '''
 exception Problem { int64 v_code; }
 void exercise(int64 v_mode) { unsafe {
 ''' + OWNER.replace("MODE", "v_mode") + '''
-    print(queue_take(transfer s_item));
-    print(s_item.isOpen());
-    if (s_item.isOpen()) { print(inspect(s_item)); }
-    finish(); s_item.close(); s_item.close();
+    try {
+        print(queue_take(transfer s_item));
+        print(s_item.isOpen());
+        if (s_item.isOpen()) { print(inspect(s_item)); }
+    } finally {
+        // The C queue owns retained items even if formatting fails.
+        finish();
+    }
+    s_item.close(); s_item.close();
 } }
 void thrown(int64 v_mode) { unsafe {
 ''' + OWNER.replace("MODE", "v_mode") + '''
@@ -738,7 +731,7 @@ void main() { unsafe {
             emit(DECL + body)
             exe = root / "multi.exe"
             cbuild(exe, [FIXTURES / "allocation_probe.c", archive], [root],
-                   ["-DVO4_RUNTIME_VALIDATE"])
+                   ["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"])
             return exe
 
         owners = (OWNER.replace("s_item", "s_a").replace("MODE", "0") +

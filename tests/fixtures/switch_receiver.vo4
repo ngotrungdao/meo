@@ -1,0 +1,38 @@
+import std.console { print };
+exception Stop {}
+void touch() {}
+class Node {
+    int64 v_number;
+    int64 read(int64 v_case, bool v_break) {
+        switch (v_case) {
+            case 0: break;
+            case 1:
+                if (v_break) { break; }
+                touch();
+                return -1;
+            case 2:
+                switch (v_break) {
+                    case true: break;
+                    default: touch(); throw Stop();
+                }
+            default:
+                string v_label = `case ${v_case}`;
+        }
+        return this?.v_number;
+    }
+    int64 partial(int64 v_case) {
+        switch (v_case) { case 0: break; }
+        return this?.v_number;
+    }
+}
+void main() {
+    Node s_node = new Node();
+    s_node.v_number = 42;
+    print(s_node.read(0, true));
+    print(s_node.read(1, true));
+    print(s_node.read(1, false));
+    print(s_node.read(2, true));
+    try { s_node.read(2, false); } catch (Stop v_error) { print("caught"); }
+    print(s_node.read(3, false));
+    print(s_node.partial(1));
+}

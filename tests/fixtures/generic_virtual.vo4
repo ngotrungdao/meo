@@ -1,0 +1,35 @@
+import std.console { print };
+interface Picker { T pick<T : value>(T v_a, T v_b); }
+class Base implements Picker {
+    virtual T pick<T : value>(T v_a, T v_b) { return v_a; }
+}
+class Child extends Base {
+    override U pick<U : value>(U v_a, U v_b) { return v_b; }
+}
+class Leaf extends Child {}
+abstract class Reader { abstract T read<T : value>(T v_item); }
+class Concrete extends Reader {
+    override U read<U : value>(U v_item) { return v_item; }
+}
+class Container<T : object> {
+    virtual U pick<U : integer>(U v_a, U v_b) { return v_a; }
+}
+class Special extends Container<Leaf> {
+    override U pick<U : numeric>(U v_a, U v_b) { return v_b; }
+}
+void main() {
+    Special s_special = new Special();
+    Container<Leaf> w_container = s_special;
+    print(w_container?.pick(5, 6) ?? 0);
+    Base s_base = new Base();
+    Leaf s_leaf = new Leaf();
+    Base w_base = s_leaf;
+    Picker w_picker = s_leaf;
+    Concrete s_reader = new Concrete();
+    Reader w_reader = s_reader;
+    print(s_base.pick(1, 2));
+    print(w_base?.pick(1, 2) ?? 0);
+    print(w_base?.pick<string>("first", "second") ?? "");
+    print(w_picker?.pick(3, 4) ?? 0);
+    print(w_reader?.read<string>("ok") ?? "");
+}

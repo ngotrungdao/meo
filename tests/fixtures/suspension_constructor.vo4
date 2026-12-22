@@ -1,0 +1,22 @@
+import std.console { print };
+alias Action = void Function();
+class Jobs {
+    Action v_run;
+    Action v_other;
+    constructor({Action v_first, Action v_second}) {
+        this.v_run = v_first;
+        this.v_other = v_second;
+    }
+}
+void pause() { yield(); }
+void safe() { print("safe"); }
+void main() {
+    Jobs s_jobs = new Jobs(v_second = pause, v_first = safe);
+    Jobs s_reverse = new Jobs(v_first = pause, v_second = safe);
+    Action v_copy = s_jobs.v_run;
+    atomic { v_copy(); }
+    try {} finally {
+        Action v_other = s_reverse.v_other;
+        v_other();
+    }
+}

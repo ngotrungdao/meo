@@ -1,4 +1,46 @@
 [package]
 name = "text"
 kind = "library"
-stdlib_revision = 21
+stdlib_revision = 30
+
+[dependencies]
+textcase = { path = "../textcase" }
+
+[native]
+sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native/floating.h", "native/utilities.h"]
+
+[native.select]
+"native/utilities.h" = ["vo_text_try_parse_bool", "vo_text_try_parse_char4", "vo_text_join"]
+"native/operations.h" = [
+    "vo_text_code_point_count",
+    "vo_text_compare",
+    "vo_text_contains",
+    "vo_text_contains_any",
+    "vo_text_contains_rune",
+    "vo_text_count",
+    "vo_text_ends_with",
+    "vo_text_index_of",
+    "vo_text_last_index_of",
+    "vo_text_repeat",
+    "vo_text_replace_all",
+    "vo_text_replace_matches",
+    "vo_text_slice",
+    "vo_text_starts_with",
+    "vo_text_trim",
+    "vo_text_trim_chars",
+    "vo_text_trim_left",
+    "vo_text_trim_prefix",
+    "vo_text_trim_right",
+    "vo_text_trim_suffix",
+]
+"native/integer.h" = [
+    "vo_text_append_int",
+    "vo_text_append_uint",
+    "vo_text_try_parse_int64",
+    "vo_text_try_parse_uint64",
+]
+"native/floating.h" = [
+    "vo_text_append_float",
+    "vo_text_try_parse_float32",
+    "vo_text_try_parse_float64",
+]

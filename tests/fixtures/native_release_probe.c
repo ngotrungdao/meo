@@ -54,7 +54,7 @@ static void check_native_retirement(void) {
         vo_io_drain_releases();
         assert(retired == i + 1 && !vo_isolate->retiring);
         assert(vo_io_finish(request.id, 1, 0) == VO_IO_STALE);
-        assert(!vo_io_pending && !vo_io_heap.bytes);
+        assert(!vo_io_pending && !vo_io_requests && !vo_io_buffer_bytes);
     }
     vo_current = NULL;
 }
@@ -96,6 +96,9 @@ static void check_socket_retirement(void) {
         assert(vo_io_complete(&vo_ready_backend, watch.interest.id, 0, 0) == VO_IO_STALE);
         assert(!close(pair[1]));
     }
+    vo_lock();
+    vo_io_detach_budget_locked(&owner);
+    vo_unlock();
     vo_io_stop_backends();
     vo_io_drain_backends();
     assert(!vo_io_pending && !vo_io_heap.bytes);

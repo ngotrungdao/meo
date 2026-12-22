@@ -1,4 +1,4 @@
-import std.console { print }; class Note {}
+class Note {}
 
 bool expired<T : object>(T w_item) { return w_item == null; }
 
@@ -9,7 +9,8 @@ void main() {
             Note s_note = new Note();
             w_note = s_note;
         }
-        print(expired(w_note));
+        // Returning early skips the required final allocation checkpoint.
+        if (!expired(w_note)) { return; }
     }
     Note s_next = new Note();
 }

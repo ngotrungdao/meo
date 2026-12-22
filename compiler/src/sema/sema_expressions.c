@@ -45,65 +45,93 @@ int callable_may_skip(Expression *call, Binding *binding) {
     return !binding || !binding->closure_owner || call->weak_access;
 }
 
-const StringOperation *string_operation(Token method) {
+/* Keep strict and nullable parsing on the same adapter and provider. */
+#define PARSER(suffix, helper, type, optional) \
+    {"tryParse" suffix, helper, optional, {0}, STRING_TEXT, 1}, \
+    {"parse" suffix, helper, type, {0}, STRING_TEXT, 1}
+
+const StringOperation *string_operation(Expression *call) {
+    Token method = call->token;
     static const StringOperation operations[] = {
-        {"contains", "vo_string_contains", BOOL, {TEXT}},
-        {"containsAny", "vo_string_contains_any", BOOL, {TEXT}},
-        {"containsRune", "vo_string_contains_rune", BOOL, {INTEGER}},
-        {"indexOf", "vo_string_index_of", INTEGER, {TEXT}},
-        {"lastIndexOf", "vo_string_last_index_of", INTEGER, {TEXT}},
-        {"slice", "vo_string_slice", TEXT, {INTEGER, INTEGER}},
-        {"count", "vo_string_count", INTEGER, {TEXT}},
-        {"startsWith", "vo_string_starts_with", BOOL, {TEXT}},
-        {"endsWith", "vo_string_ends_with", BOOL, {TEXT}},
-        {"trimPrefix", "vo_string_trim_prefix", TEXT, {TEXT}},
-        {"trimSuffix", "vo_string_trim_suffix", TEXT, {TEXT}},
+        {"contains", "vo_text_contains", BOOL, {TEXT}, STRING_TEXT},
+        {"containsAny", "vo_text_contains_any", BOOL, {TEXT}, STRING_TEXT},
+        {"containsRune", "vo_text_contains_rune", BOOL, {INTEGER}, STRING_TEXT},
+        {"indexOf", "vo_text_index_of", INTEGER, {TEXT}, STRING_TEXT},
+        {"lastIndexOf", "vo_text_last_index_of", INTEGER, {TEXT}, STRING_TEXT},
+        {"slice", "vo_text_slice", TEXT, {INTEGER, INTEGER}, STRING_TEXT},
+        {"count", "vo_text_count", INTEGER, {TEXT}, STRING_TEXT},
+        {"startsWith", "vo_text_starts_with", BOOL, {TEXT}, STRING_TEXT},
+        {"endsWith", "vo_text_ends_with", BOOL, {TEXT}, STRING_TEXT},
+        {"trimPrefix", "vo_text_trim_prefix", TEXT, {TEXT}, STRING_TEXT},
+        {"trimSuffix", "vo_text_trim_suffix", TEXT, {TEXT}, STRING_TEXT},
         {"byteLength", "vo_string_byte_length", INTEGER, {0}},
-        {"codePointCount", "vo_string_code_point_count", INTEGER, {0}},
-        {"tryParseInt64", "vo_string_try_parse_int64", NULL_INTEGER, {0}},
-        {"parseInt64", "vo_string_try_parse_int64", INTEGER, {0}},
-        {"tryParseInt8", "vo_string_try_parse_int64", NULL_INT8, {0}},
-        {"parseInt8", "vo_string_try_parse_int64", TYPE_INT8, {0}},
-        {"tryParseInt16", "vo_string_try_parse_int64", NULL_INT16, {0}},
-        {"parseInt16", "vo_string_try_parse_int64", TYPE_INT16, {0}},
-        {"tryParseInt32", "vo_string_try_parse_int64", NULL_INT32, {0}},
-        {"parseInt32", "vo_string_try_parse_int64", TYPE_INT32, {0}},
-        {"tryParseUInt8", "vo_string_try_parse_int64", NULL_UINT8, {0}},
-        {"parseUInt8", "vo_string_try_parse_int64", TYPE_UINT8, {0}},
-        {"tryParseUInt16", "vo_string_try_parse_int64", NULL_UINT16, {0}},
-        {"parseUInt16", "vo_string_try_parse_int64", TYPE_UINT16, {0}},
-        {"tryParseUInt32", "vo_string_try_parse_int64", NULL_UINT32, {0}},
-        {"parseUInt32", "vo_string_try_parse_int64", TYPE_UINT32, {0}},
-        {"tryParseUInt64", "vo_string_try_parse_uint64", NULL_UINT64, {0}},
-        {"parseUInt64", "vo_string_try_parse_uint64", TYPE_UINT64, {0}},
-        {"tryParseFloat32", "vo_string_try_parse_float32", NULL_FLOAT32, {0}},
-        {"parseFloat32", "vo_string_try_parse_float32", FLOAT32, {0}},
-        {"tryParseFloat64", "vo_string_try_parse_float64", NULL_FLOAT, {0}},
-        {"parseFloat64", "vo_string_try_parse_float64", FLOAT, {0}},
-        {"tryParseBool", "vo_string_try_parse_bool", NULL_BOOL, {0}},
-        {"parseBool", "vo_string_try_parse_bool", BOOL, {0}},
-        {"tryParseChar4", "vo_string_try_parse_char4", NULL_CHAR4, {0}},
-        {"parseChar4", "vo_string_try_parse_char4", CHAR4, {0}},
-        {"trim", "vo_string_trim", TEXT, {0}},
-        {"trimSpace", "vo_string_trim", TEXT, {0}},
-        {"trimChars", "vo_string_trim_chars", TEXT, {TEXT}},
-        {"trimLeft", "vo_string_trim_left", TEXT, {TEXT}},
-        {"trimRight", "vo_string_trim_right", TEXT, {TEXT}},
-        {"replace", "vo_string_replace_matches", TEXT, {TEXT, TEXT, INTEGER}},
-        {"replaceAll", "vo_string_replace_all", TEXT, {TEXT, TEXT}},
-        {"repeat", "vo_string_repeat", TEXT, {INTEGER}},
-        {"toLower", "vo_string_to_lower", TEXT, {0}, 1},
-        {"toUpper", "vo_string_to_upper", TEXT, {0}, 1},
-        {"toTitle", "vo_string_to_title", TEXT, {0}, 1},
-        {"equalFold", "vo_string_equal_fold", BOOL, {TEXT}, 1},
-        {"compare", "vo_string_compare", INTEGER, {TEXT}}
+        {"codePointCount", "vo_text_code_point_count", INTEGER, {0}, STRING_TEXT},
+        PARSER("Int64", "vo_text_try_parse_int64", INTEGER, NULL_INTEGER),
+        PARSER("Int8", "vo_text_try_parse_int64", TYPE_INT8, NULL_INT8),
+        PARSER("Int16", "vo_text_try_parse_int64", TYPE_INT16, NULL_INT16),
+        PARSER("Int32", "vo_text_try_parse_int64", TYPE_INT32, NULL_INT32),
+        PARSER("UInt8", "vo_text_try_parse_int64", TYPE_UINT8, NULL_UINT8),
+        PARSER("UInt16", "vo_text_try_parse_int64", TYPE_UINT16, NULL_UINT16),
+        PARSER("UInt32", "vo_text_try_parse_int64", TYPE_UINT32, NULL_UINT32),
+        PARSER("UInt64", "vo_text_try_parse_uint64", TYPE_UINT64, NULL_UINT64),
+        PARSER("Float32", "vo_text_try_parse_float32", FLOAT32, NULL_FLOAT32),
+        PARSER("Float64", "vo_text_try_parse_float64", FLOAT, NULL_FLOAT),
+        PARSER("Bool", "vo_text_try_parse_bool", BOOL, NULL_BOOL),
+        PARSER("Char4", "vo_text_try_parse_char4", CHAR4, NULL_CHAR4),
+        {"trim", "vo_text_trim", TEXT, {0}, STRING_TEXT},
+        {"trimSpace", "vo_text_trim", TEXT, {0}, STRING_TEXT},
+        {"trimChars", "vo_text_trim_chars", TEXT, {TEXT}, STRING_TEXT},
+        {"trimLeft", "vo_text_trim_left", TEXT, {TEXT}, STRING_TEXT},
+        {"trimRight", "vo_text_trim_right", TEXT, {TEXT}, STRING_TEXT},
+        {"replace", "vo_text_replace_matches", TEXT, {TEXT, TEXT, INTEGER}, STRING_TEXT},
+        {"replaceAll", "vo_text_replace_all", TEXT, {TEXT, TEXT}, STRING_TEXT},
+        {"repeat", "vo_text_repeat", TEXT, {INTEGER}, STRING_TEXT},
+        {"toLower", "vo_text_to_lower", TEXT, {0}, STRING_CASE},
+        {"toUpper", "vo_text_to_upper", TEXT, {0}, STRING_CASE},
+        {"toTitle", "vo_text_to_title", TEXT, {0}, STRING_CASE},
+        {"toLowerLocale", "vo_text_lower_locale", TEXT, {TEXT}, STRING_CASE},
+        {"toUpperLocale", "vo_text_upper_locale", TEXT, {TEXT}, STRING_CASE},
+        {"toTitleWords", "vo_text_title_words", TEXT, {0}, STRING_CASE},
+        {"toTitleWordsLocale", "vo_text_title_words_locale", TEXT, {TEXT}, STRING_CASE},
+        {"normalizeNFC", "vo_text_nfc", TEXT, {0}, STRING_CASE_WORKSPACE},
+        {"normalizeNFD", "vo_text_nfd", TEXT, {0}, STRING_CASE_WORKSPACE},
+        {"normalizeNFKC", "vo_text_nfkc", TEXT, {0}, STRING_CASE_WORKSPACE},
+        {"normalizeNFKD", "vo_text_nfkd", TEXT, {0}, STRING_CASE_WORKSPACE},
+        {"equalFold", "vo_text_equal_fold", BOOL, {TEXT}, STRING_CASE},
+        {"compare", "vo_text_compare", INTEGER, {TEXT}, STRING_TEXT}
     };
-    for (size_t i = 0; i < sizeof operations / sizeof operations[0]; ++i)
-        if (equal(method.text, operations[i].name))
-            return &operations[i];
-    locate(method);
-    fail("unknown string method '%s'", method.text);
-    return NULL;
+#undef PARSER
+    const StringOperation *op = NULL;
+    for (size_t i = 0; i < sizeof operations / sizeof operations[0]; ++i) {
+        if (equal(method.text, operations[i].name)) {
+            op = &operations[i];
+            break;
+        }
+    }
+    if (!op) {
+        locate(method);
+        fail("unknown string method '%s'", method.text);
+    }
+    if (call->type_arguments || call->weak_access) {
+        locate(method);
+        if (call->type_arguments) fail("method '%s' is not generic", method.text);
+        fail("string methods use '.' on a non-null string");
+    }
+    unsigned arity = 0, count = 0;
+    while (arity < sizeof op->parameters / sizeof op->parameters[0] && op->parameters[arity])
+        ++arity;
+    for (Expression *a = call->arguments; a; a = a->next) {
+        if (a->argument_label) {
+            locate(method);
+            fail("string methods use positional arguments");
+        }
+        ++count;
+    }
+    if (count != arity) {
+        locate(method);
+        fail("string method '%s' expects %u argument(s)", op->name, arity);
+    }
+    return op;
 }
 
 void require_value_binding(Binding *binding) {
@@ -307,7 +335,7 @@ static Type expression_type(Expression *e, int exact) {
             (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")))
             return VOID;
         if (receiver_type == TEXT)
-            return storage_type(string_operation(e->token)->result, exact);
+            return storage_type(string_operation(e)->result, exact);
         Type primitive = primitive_method_result(e, receiver_type);
         if (primitive) return storage_type(primitive, exact);
         StructType *structure = struct_for_type(receiver_type);

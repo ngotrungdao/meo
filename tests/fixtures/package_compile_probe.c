@@ -2,6 +2,15 @@
 #include <stdio.h>
 #include <string.h>
 
+_Thread_local NativeUnits vo4_link_units;
+
+const char *package_readiness(void *context, const void *owner, const char *module) {
+    (void)context;
+    (void)owner;
+    (void)module;
+    return NULL;
+}
+
 static int generate_ok;
 static int close_count;
 static int fail_close;
@@ -46,7 +55,8 @@ static int probe_close(FILE *file) {
 #undef fclose
 
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
-                        Vo4MarkLinked mark_linked, void *binding) {
+                        Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses) {
+    (void)uses;
     return 0;
 }
 
@@ -73,10 +83,12 @@ int compiler_generate_source_build(const Vo4SourceBuild *source, Vo4ResolvePacka
     if (source->sources != &entry || source->count != 1 || source->emit_only ||
         source->entry_package != expected_package || context != expected_graph ||
         resolve != package_resolve_module || load != package_load_module ||
+        source->readiness != package_readiness || source->load_source != package_load_source ||
         source->disabled_features != VO4_DISABLE_WEAK_SETS)
         arguments_ok = 0;
     if (!out.prepare(&out, out.prepare_context))
         return 0;
+    if (vo4_link_units.count != expected_paths->units.count) arguments_ok = 0;
     record('G');
     if (out.native_context != &native_context || !out.generated || !out.declarations || !out.symbols)
         arguments_ok = 0;
@@ -129,7 +141,11 @@ static int check_lifecycle(int failure, const char *expected) {
     close_count = event_count = 0;
     fail_close = failure == 6 ? 1 : failure == 7 ? 2 : 0;
     memset(events, 0, sizeof(events));
+    const PackagePath *outer[] = {NULL};
+    vo4_link_units = (NativeUnits){outer, 1};
     int result = package_run_build(&build);
+    if (vo4_link_units.files != outer || vo4_link_units.count != 1) arguments_ok = 0;
+    vo4_link_units = (NativeUnits){0};
     int expected_closes = failure == 6 ? 1 : failure == 0 || failure == 5 || failure == 7 ? 2 : 0;
     int ok = close_count == expected_closes && (!build.generated == ((failure > 0 && failure <= 3) || expected_closes > 0)) &&
              (!build.declarations == ((failure > 0 && failure <= 3) || failure == 8 || expected_closes == 2)) &&

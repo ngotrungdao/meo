@@ -1,0 +1,17 @@
+class Source iterates Cursor { int64 v_count; }
+class Config { static int64 v_limit = 1; }
+int64 first(int64 v_n) { if (v_n > 0) { return second(v_n - 1); } return Config.v_limit; }
+int64 second(int64 v_n) { return first(v_n); }
+void change() { Config.v_limit = 0; }
+class Cursor {
+    constructor(Source w_source) {}
+    bool moveNext() { return true; }
+    int64 current() { return first(1); }
+}
+void main() {
+    Source s_source = new Source();
+    for (int64 v_item in s_source) {
+        s_source.v_count = 1;
+        break;
+    }
+}

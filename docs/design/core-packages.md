@@ -100,7 +100,7 @@ terminals can normalize or make difficult to reproduce.
   consumes the entire terminator so the next read starts on the next line.
 - A failed Windows terminal read without a host code uses `ERROR_READ_FAULT`.
   A successful write reporting zero progress uses `ERROR_WRITE_FAULT`.
-  Retry short writes. Flush redirected output before returning and make
+  Continue confirmed short writes. Submit redirected output directly and make
   prompts visible before reading. Failure can leave a partial write.
 - Track the line buffer during growth and release it on success, EOF
   and error. The returned string owns a copy. The Windows adapter uses
@@ -324,9 +324,10 @@ same local qualifier twice remains an error.
 
 ## Shared UTF-8 conversions
 
-Import `std.text` for complete byte ranges. This [pure Vo4 library](../../stdlib/text/src/text/api.vo4)
-uses `std.native` for error identity. No extra manifest entry or C adapter is
-needed. The following module encodes and decodes six bytes.
+Import `std.text` for complete byte ranges. The [Vo4 API](../../stdlib/text/src/text/api.vo4)
+uses `std.native` for error identity. The same package supplies the native
+[string and numeric algorithms](string-primitives.md#866-floating-point-conversions)
+used by existing methods and interpolation without an explicit import. The following module encodes and decodes six bytes.
 
 ```vo4
 module app;
@@ -351,7 +352,9 @@ void main() {
 
 Catch `std.native`'s `NativeStringError` for invalid ranges (`range`, offset
 `-1`) or invalid UTF-8 (`utf8`, byte offset within the slice). Use a separate
-`native.Utf8Decoder` for each stream with potentially split scalars.
+[`native.Utf8Decoder`](native-packages.md#868-streaming-utf-8) for each stream with potentially split scalars.
+Call `finish()` to detect a truncated final scalar. A decoding error reports
+a byte offset relative to the pending bytes followed by the supplied slice.
 Console translates decoding failures into its existing `ConsoleError`.
 The standard package owns the whole-string policy. Core retains managed
 storage, lifetime checks, byte bounds and UTF-8 validation.
@@ -448,6 +451,14 @@ Provider dependencies must stay inside the installed library tree. The
 application lockfile contains no installation paths. A missing or invalid
 provider fails at the import site and leaves previous build output intact.
 
+The [L8.3 loader](v1-library-baseline.md#l83-package-filesystem-work)
+resolves the installed root once per build graph. Each module directory
+is listed once. Source names are a snapshot for that build. Source contents
+are read only when the module is requested, with containment checked at
+load time. The compiler sorts loaded files by their original UTF-8 paths.
+Builds share no cached paths, so a later build sees additions and removals.
+Avoid editing a package during a build. This snapshot covers names only.
+
 The [Windows regression suite](../../tests/fixtures/standard_package_tests.py)
 checks relocation, aliasing, helper isolation, locked builds, missing and
 invalid providers, and allocation failure cleanup.
@@ -459,7 +470,7 @@ the minimum manifest is
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 21
+stdlib_revision = 30
 ```
 
 Library manifests omit `package.entry`. Keep helper modules in their own
@@ -540,8 +551,8 @@ distribution for reproducibility.
 ### Compiler compatibility in 8.2.7
 
 The compiler and installed standard library share a positive integer
-revision. Revision **21** shares child event waits and retains native staging accounting and shutdown cleanup for [local event waits](native-packages.md#local-readiness-registrations), supports [package readiness declarations](native-packages.md#package-readiness-declarations) and retains the revision 17 error adapters. Every installed provider and
-its library dependencies must declare `stdlib_revision = 21` under
+revision. Revision **30** adds selective Unicode 17 adapters and tracked normalization workspace. Revision **25** adds the private `textcase` dependency for [Unicode case methods](string-primitives.md#867-unicode-case-operations) in `std.text`. It shares child event waits and retains native staging accounting and shutdown cleanup for [local event waits](native-packages.md#local-readiness-registrations), supports [package readiness declarations](native-packages.md#package-readiness-declarations) and retains the revision 17 error adapters. Every installed provider and
+its library dependencies must declare `stdlib_revision = 30` under
 `[package]`. The compiler checks for an exact match when it loads each
 manifest, before reading that package's sources or preparing native inputs.
 A missing, malformed, older or newer revision fails the import. Restore the
@@ -550,7 +561,10 @@ A missing, malformed, older or newer revision fails the import. Restore the
 Ordinary applications omit this library-only field. A library's declaration
 does not grant standard package identity. The resolver applies the revision
 check only to packages loaded through the installed standard library.
-An unused provider needs no check. Standalone compilation, C emission,
+A provider outside the resolved graph needs no check. An explicit import
+still requires a compatible provider even when none of its names are used.
+See the [L8.4 import evaluation](v1-library-baseline.md#l84-unused-imports).
+Standalone compilation, C emission,
 application builds and library builds use the same resolver, including
 under `--locked`. The revision adds no dependency or lockfile entry.
 

@@ -13,25 +13,23 @@ static int has_vo4(const wchar_t *s) {
     return n > 4 && wcscmp(s + n - 4, L".vo4") == 0;
 }
 
-static int has_sources(const wchar_t *dir) {
+int package_list_sources(ModuleDir *module, const wchar_t *dir) {
     wchar_t *pattern = package_join(dir, L"*");
     WIN32_FIND_DATAW data;
-    if (!pattern)
-        return -1;
-    HANDLE h = FindFirstFileW(pattern, &data);
+    HANDLE h = pattern ? FindFirstFileW(pattern, &data) : INVALID_HANDLE_VALUE;
     free(pattern);
-    if (h == INVALID_HANDLE_VALUE)
-        return -1;
-    int found = 0;
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int ok = 1;
     do {
-        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && has_vo4(data.cFileName)) {
-            found = 1;
+        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && has_vo4(data.cFileName) &&
+            !package_add_source(module, dir, data.cFileName)) {
+            ok = 0;
             break;
         }
     } while (FindNextFileW(h, &data));
-    DWORD error = GetLastError();
+    if (ok && GetLastError() != ERROR_NO_MORE_FILES) ok = 0;
     FindClose(h);
-    return !found && error != ERROR_NO_MORE_FILES ? -1 : found;
+    return ok;
 }
 
 int package_discover_modules(Package *p) {
@@ -50,30 +48,10 @@ int package_discover_modules(Package *p) {
         if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
             !wcscmp(data.cFileName, L".") || !wcscmp(data.cFileName, L".."))
             continue;
-        wchar_t *dir = package_join(p->src, data.cFileName);
-        int present = dir ? has_sources(dir) : -1;
-        if (present < 0) {
-            free(dir);
+        if (!package_discover_directory(p, data.cFileName)) {
             ok = 0;
             break;
         }
-        if (!present) {
-            free(dir);
-            continue;
-        }
-        ModuleDir *m = calloc(1, sizeof(*m));
-        if (!m || !(m->name = package_utf8(data.cFileName))) {
-            free(m);
-            free(dir);
-            ok = 0;
-            break;
-        }
-        m->path = dir;
-        ModuleDir **slot = &p->modules;
-        while (*slot && strcmp((*slot)->name, m->name) < 0)
-            slot = &(*slot)->next;
-        m->next = *slot;
-        *slot = m;
     } while (FindNextFileW(h, &data));
     if (ok && GetLastError() != ERROR_NO_MORE_FILES)
         ok = 0;
@@ -81,72 +59,6 @@ int package_discover_modules(Package *p) {
     if (!ok)
         fprintf(stderr, "%s: cannot discover modules\n", p->manifest_path);
     return ok;
-}
-
-static int compare_sources(const void *a, const void *b) {
-    return strcmp(((const Vo4Source *)a)->path, ((const Vo4Source *)b)->path);
-}
-
-int package_load_module(void *context, const void *owner, const char *name,
-                       const Vo4Source **files, size_t *count) {
-    (void)context;
-    const Package *p = owner;
-    ModuleDir *m = p->modules;
-    while (m && strcmp(m->name, name))
-        m = m->next;
-    if (!m)
-        return 0;
-    if (!m->files) {
-        wchar_t *pattern = package_join(m->path, L"*");
-        WIN32_FIND_DATAW data;
-        HANDLE h = pattern ? FindFirstFileW(pattern, &data) : INVALID_HANDLE_VALUE;
-        free(pattern);
-        if (h == INVALID_HANDLE_VALUE)
-            return 0;
-        int ok = 1;
-        do {
-            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !has_vo4(data.cFileName))
-                continue;
-            wchar_t *path = package_join(m->path, data.cFileName);
-            wchar_t *actual = path ? package_canonical(path, 0) : NULL;
-            if (!actual || !package_inside(p->src, actual)) {
-                fprintf(stderr, "%s: source in module %s is inaccessible or escapes src\n",
-                        p->manifest_path, name);
-                free(path);
-                free(actual);
-                ok = 0;
-                break;
-            }
-            Vo4Source *grown = realloc(m->files, (m->count + 1) * sizeof(*grown));
-            if (!grown) {
-                free(path);
-                free(actual);
-                ok = 0;
-                break;
-            }
-            m->files = grown;
-            Vo4Source *s = &m->files[m->count++];
-            s->path = package_utf8(path);
-            s->text = package_read_file(actual, NULL);
-            free(path);
-            free(actual);
-            if (!s->path || !s->text) {
-                ok = 0;
-                break;
-            }
-        } while (FindNextFileW(h, &data));
-        if (ok && GetLastError() != ERROR_NO_MORE_FILES)
-            ok = 0;
-        FindClose(h);
-        if (!ok || !m->count) {
-            fprintf(stderr, "%s: cannot load module %s\n", p->manifest_path, name);
-            return 0;
-        }
-        qsort(m->files, m->count, sizeof(*m->files), compare_sources);
-    }
-    *files = m->files;
-    *count = m->count;
-    return 1;
 }
 
 int package_entry_sources(Graph *g, Package *p, const Vo4Source **entry_files, size_t *entry_count) {

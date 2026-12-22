@@ -136,7 +136,7 @@ def check_split_provider(root, compiler, cc):
     print("PASS independent units, ordered native sources, OS and target selection, rollback", flush=True)
 
 
-def native_leaf(compiler, cc, provider):
+def build_answer(compiler, cc, provider):
     target = ("windows-x86_64" if WINDOWS else "macos-arm64" if MAC else
               "linux-arm64" if platform.machine() in ("aarch64", "arm64") else "linux-x86_64")
     folder = provider / "native" / target
@@ -153,6 +153,11 @@ def native_leaf(compiler, cc, provider):
     else:
         run(folder, cc, "-fPIC", "-c", code, "-o", "answer.o")
         run(folder, find_archiver(cc), "rcs", lib, "answer.o")
+    return header, lib
+
+
+def native_leaf(compiler, cc, provider):
+    header, lib = build_answer(compiler, cc, provider)
     # Keep the installed process adapter and call both providers in one module.
     manifest = provider / "vo4.toml"
     with manifest.open("a") as out:
@@ -162,6 +167,56 @@ def native_leaf(compiler, cc, provider):
         'module process; extern "C" int64 package_answer(); '
         'public int64 answer() { unsafe { if (vo4ProcessEncodingError() == 0) { return -1; } return package_answer(); } }')
     return header, lib
+
+
+def check_selective_inputs(root, compiler, cc):
+    provider = package(root, "parts", """
+        extern "C" int64 part();
+        extern "C" int64 package_answer();
+        extern "C" int64 unused();
+        extern "C" int64 missing();
+        public int64 answer() { unsafe { return part() + package_answer(); } }
+        public int64 dormant() { unsafe { return unused() + missing(); } }
+    """)
+    _, lib = build_answer(compiler, cc, provider)
+    header = provider / "inline.h"
+    source = ("// vo4:begin unused\n#error unreachable block\n// vo4:end\n"
+              "// vo4:begin unused part\nint64_t helper(void);\n// vo4:end\n"
+              "// vo4:begin part\nstatic int64_t part(void) { return helper(); }\n// vo4:end")
+    header.write_bytes(source.replace("\n", "\r\n").encode())
+    (provider / "part.c").write_text("#include <stdint.h>\nint64_t helper(void) { return 2; }\n")
+    manifest = provider / "vo4.toml"
+    config = manifest.read_text() + (
+        '[native]\nsource="inline.h"\nunits=["part.c","unused.c"]\n'
+        'headers=["native/{target}/answer.h","unused.h"]\n'
+        'libraries=["native/{target}/' + lib.name + '","unused.a"]\n'
+        'linked_symbols=["package_answer","missing"]\n[native.select]\n'
+        '"part.c"=["part"]\n"unused.c"=["unused"]\n'
+        '"native/{target}/answer.h"=["package_answer"]\n"unused.h"=["missing"]\n'
+        '"native/{target}/' + lib.name + '"=["package_answer"]\n"unused.a"=["missing"]\n')
+    manifest.write_text(config)
+    app = package(root, "selectapp", """
+        import parts;
+        import std.console as io;
+        void main() { io.print(parts.answer()); }
+    """, ["parts"], "application")
+    run(app, compiler, "update")
+    exe = run(app, compiler, "build", "--locked")
+    run(app, exe, expected="44")
+    bridge = package(root, "bridge", 'import parts; export "C" int64 total() { return parts.answer(); }', ["parts"])
+    consume(root, compiler, cc, Path(run(bridge, compiler, "build")), 44)
+    for path in ("unused.c", "unused.h", "unused.a"):
+        trigger = "part" if path.endswith(".c") else "package_answer"
+        rule = '"'+path+'"='
+        with patch_file(manifest, re.sub(re.escape(rule) + r'\[.*?\]', rule + '["'+trigger+'"]', config)):
+            run(app, compiler, "build", "--locked", error=path)
+    for malformed in ("// vo4:end", "// vo4:begin part", "// vo4:begin part\n// vo4:begin unused\n// vo4:end"):
+        with patch_file(header, malformed):
+            run(app, compiler, "build", "--locked", error="malformed native selection block")
+    with patch_file(header, source.replace("begin unused\n", "begin part\n")):
+        run(app, compiler, "build", "--locked", error="unreachable block")
+    run(app, exe, expected="44")
+    print("PASS native blocks, units, headers, libraries, application and C consumer, rollback", flush=True)
 
 
 def consume(root, compiler, cc, bundle, expected=84):
@@ -278,6 +333,31 @@ def check_decoder(root, compiler, cc, provider, local):
     verify(84, 84)
     assert all(path.read_bytes() == data for path, data in originals.items())
     print("PASS decoder replacement, isolation and restoration with fixed compiler and locks", flush=True)
+
+
+def check_utilities(root, compiler, provider):
+    source = root / "utilities.vo4"
+    source.write_text("""import std.console { print };
+        void main() {
+            List<string> s_words = new List<string>();
+            s_words.add("A"); s_words.add("B");
+            print("true".parseBool());
+            print("x".parseChar4() == 'x');
+            print(s_words.join("-"));
+        }""")
+    header = provider / "native/utilities.h"
+    replacement = (header.read_text().replace("return yes;", "return !yes;")
+                   .replace("value : 0;", "value + 1 : 0;")
+                   .replace("if (i) vo_text_append", "if (!i) vo_text_append"))
+
+    def verify(expected):
+        run(root, compiler, source)
+        run(root, source.with_suffix(".exe" if WINDOWS else ""), expected=expected)
+
+    with patch_file(header, replacement):
+        verify("false\nfalse\n-AB")
+    verify("true\ntrue\nA-B")
+    print("PASS scalar parser and list join replacement and restoration", flush=True)
 
 
 def check_text(root, compiler, cc, provider):
@@ -653,9 +733,88 @@ def check_standalone_units(root, compiler, console):
     print("PASS standalone installed standard package with independent C unit", flush=True)
 
 
+def check_unused_imports(root, compiler):
+    """An unused binding still participates in the import graph."""
+    app = package(root, "importcheck", "import helper as h; void main() {}", kind="application")
+    main = app / "src/importcheck/main.vo4"
+    helper = app / "src/helper/api.vo4"
+    helper.parent.mkdir()
+    helper.write_text("""module helper;
+        import std.console { print };
+        class State { static int64 v_value = initialize(); }
+        int64 initialize() { print("initialized"); return 7; }
+        public int64 read() { return State.v_value; }
+    """)
+    run(app, compiler, "update")
+
+    def build(error=None):
+        return run(app, compiler, "build", "--locked", error=error)
+
+    exe = Path(build())
+    run(app, exe, expected="")
+    saved = exe.read_bytes()
+    for body, diagnostic in [
+        ("import missing;", "could not resolve module 'missing'"),
+        ("import importcheck;", "circular import"),
+        ("class Node {} class Box { Node s_child; }", "object field 's_child' requires w_ or e_"),
+        ('int64 invalid() { return "bad"; }', "expected int64, got string"),
+    ]:
+        with patch_file(helper, "module helper; " + body):
+            build(diagnostic)
+    for imports, diagnostic in [
+        ("import helper { initialize };", "private to module 'helper'"),
+        ("import helper { missing };", "has no declaration 'missing'"),
+        ("import helper as h; import std.console as h;", "duplicate import binding 'h'"),
+        ("import std.console { missing };", "has no declaration 'missing'"),
+    ]:
+        with patch_file(main, "module importcheck; " + imports + " void main() {}"):
+            build(diagnostic)
+    if exe.read_bytes() != saved:
+        raise AssertionError("Invalid unused import replaced the previous executable")
+    with patch_file(main, "module importcheck; import helper as h; void main() { h.read(); h.read(); }"):
+        run(app, build(), expected="initialized")
+
+    # Declared providers must resolve even when the native adapter is never selected.
+    source = root / "unused.vo4"
+    output = root / "unused.c"
+    manifest = compiler.parent / "stdlib/console/vo4.toml"
+    emit = (compiler, "--emit-c", source, output)
+    original = manifest.read_text()
+    source.write_text("import std.console as io; void main() {}")
+    with patch_file(manifest, re.sub(r"stdlib_revision\s*=\s*\d+", "stdlib_revision = 999", original)):
+        run(root, *emit, error="incompatible standard library revision")
+    with patch_file(manifest, original.replace("native/console.h", "native/absent.h")):
+        run(root, *emit)
+        source.write_text('import std.console as io; void main() { io.print("ok"); }')
+        run(root, *emit, error="cannot read native.source")
+    print("PASS unused import validation, lazy initialization and native selection", flush=True)
+
+
+def check_source_discovery(root, compiler):
+    app = package(root, "discovery", "import std.console { print }; void main() { print(total()); }",
+                  kind="application")
+    src = app / "src"
+    module = src / "discovery"
+    (src / "empty").mkdir()
+    (src / "unused").mkdir()
+    (src / "unused/bad.vo4").write_bytes(b"\0")
+    for i in reversed(range(8)):
+        (module / f"part{i}.vo4").write_text(f"module discovery; int64 part{i}() {{ return {i}; }}")
+    extra = module / "sum.vo4"
+    extra.write_text("module discovery; int64 total() { return part0() + part7(); }")
+    run(app, compiler, "update")
+    run(app, run(app, compiler, "build", "--locked"), expected="7")
+    extra.rename(module / "sum.txt")
+    (module / "new.vo4").write_text("module discovery; int64 total() { return part6(); }")
+    run(app, run(app, compiler, "build", "--locked"), expected="6")
+    print("PASS lazy module reads and fresh source lists across locked builds", flush=True)
+
+
 def check(root, compiler, cc):
     import embedded_native_tests
     embedded_native_tests.check(cc)
+    check_source_discovery(root, compiler)
+    check_unused_imports(root, compiler)
     check_split_provider(root / "independent units", compiler, cc)
     packages = compiler.parent / "stdlib"
     console, process = packages / "console", packages / "process"
@@ -666,6 +825,7 @@ def check(root, compiler, cc):
     process_reactor_tests.run(compiler, cc)
     check_filesystem(root, compiler, packages / "filesystem")
     check_console_dependencies(root, compiler, packages)
+    check_utilities(root, compiler, packages / "text")
     check_text(root / "text-proof", compiler, cc, packages / "text")
     check_native(root, compiler, cc, packages / "native")
     header, lib = native_leaf(compiler, cc, process)
@@ -687,7 +847,9 @@ def check(root, compiler, cc):
     emit = (compiler, "--emit-c", source, generated)
     run(root, *emit)
     program = generated.read_bytes()
-    adapters = (b"static int64_t vo4ConsoleWrite(", b"static int64_t vo4ConsoleRead(")
+    adapters = (b"static int64_t vo4ConsoleWrite(",)
+    if b"vo4ConsoleRead(" in program or b"vo4ChildDrop(" in program:
+        raise AssertionError("unused input or child implementation")
     if b"vo4StreamPrefix(" in program:
         raise AssertionError("Console output pulled in the streaming decoder")
     if any(program.count(symbol) != 1 for symbol in adapters) or b"package_answer(" not in program:
@@ -820,6 +982,7 @@ def main():
             from package_build_tests import junction
             for name in ("llvm", "mingw"):
                 stack.enter_context(junction(tools / name, installed.parent / name))
+        check_selective_inputs(root / "selection", compiler, args.cc.resolve())
         check(root, compiler, args.cc.resolve())
 
 

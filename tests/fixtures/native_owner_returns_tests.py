@@ -494,7 +494,32 @@ class Factory {
         return transfer s_value;
     } }
 }
+class Guard { NativeResource<release> e_item; }
+alias Observe = void Function();
+void missingObserver() { print(99); }
+bool inspectGuard(Guard w_arg) { return w_arg?.e_item.isOpen(); }
+bool forwardGuard(Guard w_arg) { return inspectGuard(w_arg); }
 void main() { unsafe {
+    Guard s_guard = new Guard();
+    Guard w_observer = s_guard;
+    s_guard.e_item = transfer Factory.make();
+    bool v_ready = w_observer?.e_item.isOpen();
+    if (v_ready) { print(read_byte(s_guard.e_item)); }
+    else { print(0); }
+    s_guard.e_item.close();
+    print(w_observer?.e_item.isOpen());
+    Observe v_saved = missingObserver;
+    {
+        Guard s_inner = new Guard();
+        w_observer = s_inner;
+        Observe s_observe = () { print(forwardGuard(w_observer)); };
+        v_saved = s_observe;
+        w_observer = s_guard;
+        s_observe();
+        w_observer = s_inner;
+    }
+    print(w_observer == null);
+    v_saved();
     Derived s_parent = new Derived(false);
     print(read_byte(s_parent.e_other));
     Outer s_outer = new Outer();
@@ -512,7 +537,7 @@ void main() { unsafe {
 """)
         for attempt in allocation_sites(probe, root):
             status, text = run_command([probe, attempt], root)
-            if status == 0 and text == "0\n0":
+            if status == 0 and text == "0\nfalse\nfalse\ntrue\n0\n0":
                 continue
             # A null C factory result produces a closed resource.
             if status != 1 or not re.search(r"VO4 ((?:object|string|native buffer) allocation|weak reference|weak handle acquisition|exception storage|native resource is closed)", text) or re.search(
@@ -765,7 +790,7 @@ void main() {
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
                 NativeResource s_r = new NativeResource(acquire(), release);
-                s_h.e_r = transfer s_r; s_h.e_r = transfer s_h.e_r; } }''',
+                s_h.e_r = transfer s_r; H w_alias = s_h; s_h.e_r = transfer w_alias?.e_r; } }''',
              "VO4 overlapping native resource move"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
@@ -777,7 +802,7 @@ void main() {
              "VO4 native view invalid"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
-                refill_pair(s_h.e_r, s_h.e_r); } }''',
+                H w_alias = s_h; refill_pair(s_h.e_r, w_alias?.e_r); } }''',
              "VO4 native owned output aliases another resource"),
             ('''class H { NativeResource<release> e_r; }
                 void main() { unsafe { H s_h = new H();
@@ -788,7 +813,7 @@ void main() {
                 void main() { unsafe { H s_h = new H();
                 NativeResource s_r = new NativeResource(acquire(), release);
                 s_h.e_r = transfer s_r;
-                take_with_read(transfer s_h.e_r, s_h.e_r, true); } }''',
+                H w_alias = s_h; take_with_read(transfer s_h.e_r, w_alias?.e_r, true); } }''',
              "VO4 native transfer aliases another resource"),
         ]
         for operation in [

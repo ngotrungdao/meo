@@ -2,7 +2,7 @@
 """Exercise opt-in runtime state bookkeeping with two actual generated stacks.
 
 The switch backend and scheduler remain test-only. A separate control
-bypasses the coroutine boundary to reproduce the original fatal gap.
+bypasses the coroutine boundary to verify emergency containment.
 """
 
 import argparse
@@ -17,19 +17,19 @@ from run_coroutine_interleaved_probe import CLEANUP_FIRST, EXPECTED, FIXTURES, S
 from run_coroutine_platform_probe import compiler_base, run
 
 
-def fatal_common_evidence(result):
-    lines = result.stderr.splitlines()
-    return (result.returncode == 1 and
-            "VO4 exception storage failed" in lines and
-            "fatal injection armed with task 0 suspended" in lines and
-            "task 0 coroutine at exit: yields=1 completed=0 suspended=1" in lines and
-            re.search(r"^suspended allocations at exit: [1-9][0-9]*$", result.stderr, re.MULTILINE))
-
-
-def fatal_evidence(result):
-    peer = re.search(r"^suspended task 0 origin allocations at exit: ([0-9]+)$",
-                     result.stderr, re.MULTILINE)
-    return bool(fatal_common_evidence(result) and peer and int(peer.group(1)) > 0)
+def containment(exe, env):
+    for mode, diagnostic in (
+            ("owners", "cyclic ownership chain"), ("statics", "cyclic ownership chain"),
+            ("missing", "missing cleanup boundary"), ("frames", "cyclic exception frames"),
+            ("invalidation", "incomplete ownership invalidation"),
+            ("mismatch", "exception frame mismatch"),
+            ("detached", "missing coroutine boundary"),
+            ("unprotected", "unprotected coroutine stack")):
+        result = run([exe, "--contain", mode], env, disable_core=True)
+        if (result.returncode != 125 or result.stdout or
+                result.stderr != f"VO4 emergency stop: {diagnostic}\n"):
+            raise RuntimeError(f"{mode} containment failed ({result.returncode}): {result.stderr}")
+    print("PASS eight emergency stops without callbacks or exit hooks", flush=True)
 
 
 def prepare_program(args, directory, env):
@@ -129,6 +129,7 @@ def main():
             success("generated stacks and lifecycle " + optimization)
         build(["-O2"])
         success("generated stacks without validation")
+        containment(exe, env)
         for flag, diagnostic in (("OWNER_SWAP", "task execution state mismatch on resume"),
                                  ("FRAME_SWAP", "task execution state mismatch on resume"),
                                  ("CATCH_SWAP", "task execution state mismatch on resume"),
@@ -145,24 +146,19 @@ def main():
             raise RuntimeError(f"library gate failed:\n{result.stdout}\n{result.stderr}")
         print("PASS unsupported library context fails clearly", flush=True)
         build(["-O2", "-DVO4_RUNTIME_VALIDATE"])
-        result = run([exe], dict(env, VO_CO_TEST_FATAL_PEER="1"))
-        if not fatal_evidence(result):
-            raise RuntimeError(f"actual fatal gap control failed:\n{result.stdout}\n{result.stderr}")
-        global_count = re.search(r"^suspended allocations at exit: (\d+)$", result.stderr, re.MULTILINE)
-        peer_count = re.search(r"^suspended task 0 origin allocations at exit: (\d+)$",
-                               result.stderr, re.MULTILINE)
-        print(f"PASS unprotected fatal gap control (global live={global_count.group(1)}, "
-              f"task 0 origin live={peer_count.group(1)}; task 0 still suspended)", flush=True)
-        build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_BREAK_GENERATED_ORIGIN"])
-        result = run([exe], dict(env, VO_CO_TEST_FATAL_PEER="1"), disable_core=True)
-        if (not fatal_common_evidence(result) or fatal_evidence(result) or
-                not re.search(r"^suspended task 0 origin allocations at exit: 0$",
-                              result.stderr, re.MULTILINE)):
-            raise RuntimeError(f"origin negative control failed ({result.returncode}):\n"
-                               f"{result.stdout}\n{result.stderr}")
-        global_count = re.search(r"^suspended allocations at exit: (\d+)$", result.stderr, re.MULTILINE)
-        print(f"PASS origin negative control (global live={global_count.group(1)}, "
-              "task 0 origin live=0 rejected)", flush=True)
+        containment(exe, env)
+        for broken in (False, True):
+            if broken:
+                build(["-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO_PROBE_BREAK_GENERATED_ORIGIN"])
+            result = run([exe], dict(env, VO_CO_TEST_FATAL_PEER="1"), disable_core=True)
+            peer = re.search(r"^suspended task 0 origin allocations before injection: (\d+)$",
+                             result.stderr, re.MULTILINE)
+            if (result.returncode != 125 or not peer or (int(peer[1]) == 0) != broken or
+                    "fatal injection armed with task 0 suspended" not in result.stderr or
+                    "VO4 emergency stop: unprotected coroutine stack" not in result.stderr or
+                    "at exit:" in result.stderr):
+                raise RuntimeError(f"unprotected stack control failed ({result.returncode}): {result.stderr}")
+        print("PASS unprotected stack containment and peer attribution control", flush=True)
         if args.sanitizers:
             env["ASAN_OPTIONS"] = "detect_leaks=" + ("0" if sys.platform == "darwin" else "1") + ":halt_on_error=1"
             env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"

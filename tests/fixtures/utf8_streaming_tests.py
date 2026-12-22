@@ -62,16 +62,19 @@ def main():
         code = generated.read_text(encoding="utf-8")
         if code.count("static int64_t vo4StreamPrefix(") != 1 or "VoUtf8Decoder" in code:
             raise RuntimeError("Expected one package adapter and no intrinsic decoder")
-        validation = root / "validation-probe.exe"
-        status, text = run_command(
-            [cc, "-std=c99", *flags, "-I", root, "-o", validation, FIXTURES / "utf8_streaming_probe.c"], root
-        )
-        if status:
-            raise RuntimeError(f"UTF-8 validation probe build failed: {text}")
-        status, text = run_command([validation], root)
-        if status or text != "PASS streaming UTF-8 validation against whole-string validator":
-            raise RuntimeError(f"UTF-8 validation probe failed: {status} {text}")
-        print(text)
+        for fixture, expected in (
+            ("string_primitives_probe.c", "PASS string primitives, ownership, aliasing and rollback"),
+            ("utf8_streaming_probe.c", "PASS streaming UTF-8 validation against whole-string validator"),
+        ):
+            status, text = run_command(
+                [cc, "-std=c99", *flags, "-I", root, "-o", probe, FIXTURES / fixture], root
+            )
+            if status:
+                raise RuntimeError(f"{fixture} build failed: {text}")
+            status, text = run_command([probe], root)
+            if status or text != expected:
+                raise RuntimeError(f"{fixture} failed: {status} {text}")
+            print(text)
 
         build("""\
 module app; import std.console { print }; import std.native as native;
@@ -108,6 +111,11 @@ void main() {
 }
 """, "true", "UTF-8 bounded-memory probe failed", ["-DUTF8_STREAM_BOUND_PROBE"])
         print("PASS streaming UTF-8 bounded memory")
+
+        expect((FIXTURES / "utf8_split.vo4").read_text(encoding="utf-8"), "",
+               "Split scalar staging, error offset or retry failed",
+               ["-DUTF8_SPLIT_PROBE", "-DVO4_COUNT_ATTEMPTS"])
+        sweep_utf8_allocations(probe, root, "split scalar, retry and four-byte staging")
 
         expect("""\
 module app; import std.console { print };

@@ -142,20 +142,21 @@ fallback. Each path uses separate caller-owned storage.
 
 Both `readTextAsync` overloads submit one scoped `NativeBuffer.runAsync`
 operation. The [generic stream worker](../../compiler/runtime/async_stream_runtime.h)
-copies the request, reserves output chunks, checks cancellation and
+copies the request, grows private output, checks cancellation and
 refunds all charges on retirement. The worker receives a private byte
 copy and an opaque append callback. It checks cancellation between reads.
 A separate four-byte local buffer carries the native worker creation code
 to `FileError("worker", ...)` when startup fails. The worker cannot retain the
 request or callback. File opening,
 bounded reads, close and error translation belong to the package.
-The owning isolate validates the destination before growing its buffer
+The owning isolate validates the destination before adopting the staged allocation
 and decodes UTF-8 only after the worker acknowledges completion.
 
 The request occupies `3 x path.byteLength() + 32` bytes including conversion
-scratch and the limit. Retained chunks cost their header and actual bytes.
+scratch and the limit. The stream budget includes spare output capacity.
 This changes the exact pressure threshold for small custom budgets.
-The default pool has two workers, 64 requests and 16 MiB of staged data.
+The default pool has two ordinary workers, one [reserve](async-runtime.md#bounded-worker-relief-l18),
+64 requests and 16 MiB of staged data. Explicit worker counts stay fixed.
 The package maps the existing `VO4_FILE_WORKERS`, `VO4_FILE_REQUESTS` and
 `VO4_FILE_BYTES` overrides to the shared stream pool. The caller's full
 read limit is never reserved up front. A blocked OS read can delay shutdown.

@@ -1,0 +1,13 @@
+exception Stop {}
+class Holder { Map<int64, string> e_items; }
+T copy<T : value>(T v_input) { return v_input; }
+int64 read(Holder w_holder, int64? v_number) {
+    if (v_number == null) { return 0; }
+    try {
+        for (int64 v_key, string v_text in w_holder?.e_items) {
+            v_number = null; continue;
+        }
+    } catch (OutOfMemoryException v_error) { return copy(v_number); }
+    return 1;
+}
+void main() {}

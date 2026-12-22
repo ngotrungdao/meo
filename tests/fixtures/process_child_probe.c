@@ -5,8 +5,12 @@
 
 static void *live[64];
 static unsigned attempts, fail_at;
-static HANDLE child_process, child_thread;
-static int fail_start, fail_terminate, fail_close;
+static HANDLE child_process, child_thread, child_job;
+static HANDLE WINAPI tracked_job(LPSECURITY_ATTRIBUTES security, LPCWSTR name) {
+    if (child_job) ExitProcess(97);
+    return child_job = CreateJobObjectW(security, name);
+}
+static int fail_start, fail_terminate, fail_close, delay_exit;
 static int fail_lookup;
 static int exit_race, exit_race_confirmed, fail_confirmation;
 
@@ -46,7 +50,8 @@ static BOOL WINAPI tracked_create(LPCWSTR application, LPWSTR command,
 }
 static BOOL WINAPI tracked_close(HANDLE handle) {
     int is_thread = handle == child_thread;
-    if (handle == child_process) child_process = NULL;
+    if (handle == child_job) child_job = NULL;
+    else if (handle == child_process) child_process = NULL;
     else if (handle == child_thread) child_thread = NULL;
     else { fputs("untracked child handle\n", stderr); ExitProcess(97); }
     BOOL ok = CloseHandle(handle);
@@ -64,6 +69,11 @@ static BOOL WINAPI tracked_terminate(HANDLE process, UINT code) {
     return TerminateProcess(process, code);
 }
 static DWORD WINAPI tracked_wait(HANDLE handle, DWORD timeout) {
+    if (delay_exit && handle == child_process && timeout) {
+        if (timeout > 250) ExitProcess(97);
+        delay_exit = 0;
+        return WAIT_TIMEOUT;
+    }
     if (exit_race == 2 && handle == child_process) {
         if (!timeout) return WAIT_TIMEOUT;
         exit_race_confirmed = 1;
@@ -88,12 +98,13 @@ static DWORD WINAPI tracked_search(LPCWSTR path, LPCWSTR name, LPCWSTR extension
 static void check_cleanup(void) {
     for (size_t i = 0; i < 64; ++i)
         if (live[i]) { fputs("child allocation leaked\n", stderr); ExitProcess(98); }
-    if (child_process || child_thread) { fputs("child handle leaked\n", stderr); ExitProcess(98); }
+    if (child_process || child_thread || child_job) { fputs("child handle leaked\n", stderr); ExitProcess(98); }
 }
 
 #define malloc tracked_malloc
 #define calloc tracked_calloc
 #define free tracked_free
+#define CreateJobObjectW tracked_job
 #define CreateProcessW tracked_create
 #define CloseHandle tracked_close
 #define TerminateProcess tracked_terminate
@@ -118,6 +129,7 @@ static VoChildProcess *vo_child_new(VoOwner *owner) {
 #undef WaitForSingleObject
 #undef CloseHandle
 #undef CreateProcessW
+#undef CreateJobObjectW
 #undef free
 #undef calloc
 #undef malloc
@@ -214,7 +226,7 @@ int main(int argc, char **argv) {
         puts("PASS child lookup failure cleanup");
         return 0;
     }
-    if (argc > 1 && (!strcmp(argv[1], "terminate-failure") || !strcmp(argv[1], "terminate-other-failure") || !strcmp(argv[1], "close-failure"))) {
+    if (argc > 1 && (!strcmp(argv[1], "terminate-failure") || !strcmp(argv[1], "terminate-other-failure") || !strcmp(argv[1], "close-failure") || !strcmp(argv[1], "slow-exit"))) {
         arguments[2] = probe_arg("hold");
         VoProcessResult failure_result = vo_child_start(child, arguments, 3);
         require(!failure_result.operation && child->process, "could not start failure-test child");
@@ -225,12 +237,11 @@ int main(int argc, char **argv) {
         fail_terminate = !strcmp(argv[1], "terminate-failure") ? 1 :
                          !strcmp(argv[1], "terminate-other-failure") ? 2 : 0;
         fail_close = !strcmp(argv[1], "close-failure");
+        delay_exit = !strcmp(argv[1], "slow-exit");
         DWORD cleanup_start = GetTickCount();
         vo_cleanup_to(NULL);
-        if (fail_terminate) {
-            require(GetTickCount() - cleanup_start < 2000, "failed termination blocked cleanup");
-            require(WaitForSingleObject(observer, 0) == WAIT_TIMEOUT, "termination failure test child exited during cleanup");
-        }
+        require(!delay_exit && GetTickCount() - cleanup_start < 2000, "termination blocked cleanup");
+        /* Closing the job can complete termination even if the direct request failed. */
         require(WaitForSingleObject(observer, 5000) == WAIT_OBJECT_0, "failure-test child did not exit");
         require(CloseHandle(observer), "failure-test observer close failed");
         puts("PASS owned child cleanup failure reporting");

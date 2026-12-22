@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <io.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,14 +67,10 @@ int package_path_equal(const PackagePath *a, const PackagePath *b) {
     return !wcscmp(a, b);
 }
 
-wchar_t *package_canonical(const wchar_t *path, int directory) {
+static wchar_t *canonical_handle(HANDLE h, int directory) {
     HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
     FinalPathFn final_path = kernel ? (FinalPathFn)GetProcAddress(kernel, "GetFinalPathNameByHandleW") : NULL;
     if (!final_path)
-        return NULL;
-    HANDLE h = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                           NULL, OPEN_EXISTING, directory ? FILE_FLAG_BACKUP_SEMANTICS : 0, NULL);
-    if (h == INVALID_HANDLE_VALUE)
         return NULL;
     BY_HANDLE_FILE_INFORMATION info;
     wchar_t *result = NULL;
@@ -94,6 +91,15 @@ wchar_t *package_canonical(const wchar_t *path, int directory) {
             }
         }
     }
+    return result;
+}
+
+wchar_t *package_canonical(const wchar_t *path, int directory) {
+    HANDLE h = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL, OPEN_EXISTING, directory ? FILE_FLAG_BACKUP_SEMANTICS : 0, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return NULL;
+    wchar_t *result = canonical_handle(h, directory);
     CloseHandle(h);
     return result;
 }
@@ -103,12 +109,22 @@ int package_inside(const wchar_t *root, const wchar_t *path) {
     return wcsncmp(root, path, n) == 0 && path[n] == L'\\';
 }
 
-char *package_read_file(const wchar_t *path, int *length) {
+static char *read_package_file(const wchar_t *root, const wchar_t *path, int *length) {
     FILE *f = _wfopen(path, L"rb");
     char *text = NULL;
     long n;
     if (!f)
         return NULL;
+    if (root) {
+        /* Validate and read the same open file, including through junctions. */
+        wchar_t *actual = canonical_handle((HANDLE)_get_osfhandle(_fileno(f)), 0);
+        int inside = actual && package_inside(root, actual);
+        free(actual);
+        if (!inside) {
+            fclose(f);
+            return NULL;
+        }
+    }
     if (!fseek(f, 0, SEEK_END) && (n = ftell(f)) >= 0 && n <= INT_MAX - 10 &&
         !fseek(f, 0, SEEK_SET)) {
         text = malloc((size_t)n + 1);
@@ -128,6 +144,14 @@ char *package_read_file(const wchar_t *path, int *length) {
         text = NULL;
     }
     return text;
+}
+
+char *package_read_file(const wchar_t *path, int *length) {
+    return read_package_file(NULL, path, length);
+}
+
+char *package_read_inside(const wchar_t *root, const wchar_t *path, int *length) {
+    return read_package_file(root, path, length);
 }
 
 int package_relative_path(const wchar_t *p) {

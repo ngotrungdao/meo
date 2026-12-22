@@ -8,7 +8,7 @@ typedef struct PendingConstraint {
 
 typedef struct PendingIteration {
     Token use;
-    TypeArgument *source, *item;
+    TypeArgument *source, *items[2];
     struct PendingIteration *next;
 } PendingIteration;
 
@@ -72,7 +72,7 @@ void validate_generic_layout(StructType *structure) {
 static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgument *argument) {
     Token name = argument->unresolved_name;
     if (argument->list_type) {
-        check_generic_reference(use, RT_NONE, argument->class_type, argument->list_type, parameter->iterable_item);
+        check_generic_reference(use, RT_NONE, argument->class_type, argument->list_type, parameter->iterable_items[0]);
         if (name.text)
             argument->class_type = reference_class(name, argument->list_type);
         return;
@@ -82,9 +82,8 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
             argument->class_type = require_class(name);
             argument->type = OBJECT;
         }
-        check_generic_reference(use, RT_NONE, argument->class_type, LIST_NONE, parameter->iterable_item);
-        if (argument->type != OBJECT || !argument->class_type ||
-            (argument->class_type->interface_type && !parameter->iterable_item))
+        check_generic_reference(use, RT_NONE, argument->class_type, LIST_NONE, parameter->iterable_items[0]);
+        if (argument->type != OBJECT || !argument->class_type)
             reject_argument(use, parameter, OBJECT_CONSTRAINT);
         return;
     }
@@ -165,16 +164,23 @@ void parser_check_named_bounds(Token use, TypeParameter *parameters, TypeArgumen
     }
     TypeArgument *argument = arguments;
     for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next, argument = argument->next) {
-        if (parameter->iterable_item) {
-            TypeArgument *item = arguments;
-            for (unsigned i = 1; i < parameter->iterable_item; ++i) item = item->next;
+        if (parameter->iterable_items[0]) {
             PendingIteration *pending = allocate(sizeof(*pending));
-            *pending = (PendingIteration){use, argument, item, pending_iterations};
+            *pending = (PendingIteration){.use = use, .source = argument, .next = pending_iterations};
+            for (unsigned n = 0; n < 2 && parameter->iterable_items[n]; ++n) {
+                TypeArgument *item = arguments;
+                for (unsigned i = 1; i < parameter->iterable_items[n]; ++i) item = item->next;
+                pending->items[n] = item;
+            }
             pending_iterations = pending;
         }
         for (TypeConstraint *entry = parameter->constraints; entry; entry = entry->next) {
             if (!entry->named_bound)
                 continue;
+            if (argument->list_type) {
+                locate(use);
+                fail("a built-in collection cannot satisfy a named bound");
+            }
             Parser bound = entry->bound;
             bound.type_parameters = scope;
             bound.type_arguments = scope_arguments;
@@ -212,10 +218,14 @@ void validate_generic_constraints(void) {
         PendingIteration *pending = pending_iterations;
         pending_iterations = pending->next;
         locate(pending->use);
-        TypeArgument *source = pending->source, *item = pending->item;
-        CollectionMember actual = iterable_item(source->list_type, source->class_type);
-        if (!argument_matches(item, actual.type == WEAK ? OBJECT : actual.type, actual.referent, LIST_NONE))
-            fail("iterable element type does not match source");
+        TypeArgument *source = pending->source;
+        CollectionShape shape = iterable_shape(source->list_type, source->class_type, pending->items[1] ? 2 : 1);
+        for (unsigned i = 0; i < shape.count; ++i) {
+            CollectionMember actual = shape.members[i];
+            if (!argument_matches(pending->items[i], actual.type == WEAK ? OBJECT : actual.type,
+                                  actual.referent, LIST_NONE))
+                fail("iterable element type does not match source");
+        }
     }
     while (pending_constraints) {
         PendingConstraint *pending = pending_constraints;

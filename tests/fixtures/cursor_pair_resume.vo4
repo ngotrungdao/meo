@@ -1,0 +1,31 @@
+import std.console { print };
+class Container { Source e_source; }
+class Source iterates Cursor { bool v_first; }
+class Cursor {
+    bool v_first;
+    constructor(Source w_source) { this.v_first = w_source?.v_first ?? false; }
+    bool moveNext() { return true; }
+    string current() {
+        if (this?.v_first) { yield(); }
+        return "staged" + "!";
+    }
+    string currentValue() {
+        print("second");
+        yield();
+        return "discard" + "!";
+    }
+}
+void main() {
+    Container s_box = new Container();
+    Container w_box = s_box;
+    int64 v_i = 0;
+    while (v_i < 2) {
+        s_box.e_source = new Source();
+        s_box.e_source?.v_first = v_i == 0;
+        Task<void> s_replace = async { w_box?.e_source = null; };
+        for (string v_key, string v_value in s_box.e_source) { print("unexpected"); break; }
+        await s_replace;
+        print(s_box.e_source == null);
+        v_i = v_i + 1;
+    }
+}

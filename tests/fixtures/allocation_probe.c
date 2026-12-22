@@ -90,6 +90,14 @@ static void *probe_malloc(size_t size) {
 }
 
 static void *probe_calloc(size_t count, size_t size) {
+#ifdef UTF8_SPLIT_PROBE
+    /* The fixture owns one large input. NativeBuffer requests calloc(length, 1). */
+    static int input_seen;
+    if (size == 1 && count > 4 && (count != 65536 || input_seen++)) {
+        fprintf(stderr, "oversized streaming scratch buffer: %zu bytes\n", count);
+        probe_exit(95);
+    }
+#endif
 #ifdef COLLECTION_CLEANUP_PROBE
     check_collection_cleanup_checkpoint(count, size);
 #endif
@@ -197,6 +205,22 @@ static void locked_free(void *ptr) {
     probe_free(ptr);
     ledger_unlock();
 }
+static void *locked_realloc(void *ptr, size_t size) {
+    ledger_lock();
+    size_t i = 0;
+    while (i < live_count && live[i] != ptr) ++i;
+    if (i == live_count || !size) abort();
+    void *next = fail_allocation() ? NULL : realloc(ptr, size);
+    if (next) {
+        live_bytes = live_bytes - live_sizes[i] + size;
+        live_sizes[i] = size;
+        live[i] = next;
+        if (peak_live_bytes < live_bytes) peak_live_bytes = live_bytes;
+    }
+    ledger_unlock();
+    return next;
+}
+#define realloc locked_realloc
 #define malloc locked_malloc
 #define calloc locked_calloc
 #define free locked_free
@@ -239,20 +263,25 @@ void probe_emit_program(Vo4SourceBuild *build) {
 #ifdef VO4_SOCKET_PROBE
 static void vo_probe_socket_shutdown(void);
 #endif
-#if defined(ASYNC_OPERATION_PROBE) || defined(ASYNC_BACKEND_PROBE) || defined(VO4_SOCKET_PROBE) || defined(VO4_CALLBACK_PROBE)
+#if defined(VO4_CAPACITY_PROBE) || defined(ASYNC_OPERATION_PROBE) || defined(ASYNC_BACKEND_PROBE) || defined(VO4_SOCKET_PROBE) || defined(VO4_CALLBACK_PROBE)
 #define VO4_ASYNC_OPERATIONS 1
 #endif
 #ifdef VO4_FILE_POOL_PROBE
 static void vo_file_probe_before_read(void);
 #endif
 /* Fail only native pool startup. Scheduler threads must still run. */
-#ifdef VO4_WORKER_ERROR_PROBE
+#ifdef VO4_RELIEF_PROBE
+static int fail_worker_start(void);
+#elif defined(VO4_WORKER_ERROR_PROBE)
+#define fail_worker_start() 1
+#endif
+#if defined(VO4_WORKER_ERROR_PROBE) || defined(VO4_RELIEF_PROBE)
 #ifdef _WIN32
-#define CreateThread(a,b,fn,d,e,f) (!strcmp(#fn, "vo_io_worker") ? \
+#define CreateThread(a,b,fn,d,e,f) (!strcmp(#fn, "vo_io_worker") && fail_worker_start() ? \
     (SetLastError(0x12345678), (HANDLE)NULL) : CreateThread(a,b,fn,d,e,f))
 #else
 #include <pthread.h>
-#define pthread_create(a,b,fn,d) (!strcmp(#fn, "vo_io_worker") ? \
+#define pthread_create(a,b,fn,d) (!strcmp(#fn, "vo_io_worker") && fail_worker_start() ? \
     0x12345678 : pthread_create(a,b,fn,d))
 #endif
 #endif
@@ -292,6 +321,82 @@ static int sample_main(void) {
 #endif
 #ifdef VO4_SOCKET_PROBE
 #include "async_socket_probe.h"
+#endif
+#ifdef VO4_CAPACITY_PROBE
+/* Keep cancelled requests charged until the peer has used the remainder. */
+static uint64_t held[3];
+static uint64_t capacity_take(size_t bytes) {
+    VoIoOperation *op;
+    VoIoResult status = vo_io_admit(&vo_io_native, bytes, NULL, &op);
+    if (status == VO_IO_NOMEM) vo_out_of_memory("VO4 operation allocation failed\n");
+    if (status != VO_IO_ACCEPTED) abort();
+    uint64_t id = op->id;
+    vo_io_cancel(&id);
+    return id;
+}
+void capacity_hold(void) {
+    VoIoOperation *op;
+    held[0] = capacity_take(6);
+    if (vo_io_admit(&vo_io_native, 1, NULL, &op) != VO_IO_BUSY || op) abort();
+    held[1] = capacity_take(0);
+    held[2] = capacity_take(0);
+    if (vo_io_admit(&vo_io_native, 0, NULL, &op) != VO_IO_BUSY || op) abort();
+}
+void capacity_peer(void) {
+    uint64_t id = capacity_take(2);
+    if (vo_io_requests != 4 || vo_io_buffer_bytes != 8 ||
+        vo_io_finish(id, 0, 0) != VO_IO_DISCARDED) abort();
+}
+void capacity_release(void) {
+    for (size_t i = 0; i < 3; ++i) {
+        if (held[i] && vo_io_finish(held[i], 0, 0) != VO_IO_DISCARDED) abort();
+        held[i] = 0;
+    }
+    if (vo_io_requests || vo_io_buffer_bytes) abort();
+}
+#endif
+#ifdef VO4_RELIEF_PROBE
+static int gated, released, denied;
+/* Called under the scheduler lock. Let the original workers drain the
+   accepted queue after simulating failure to create the reserve. */
+static int fail_worker_start(void) {
+    if (vo_library_backend.pool.started != 2 || !getenv("VO4_DENY_RELIEF")) return 0;
+    if (denied || gated != 2 || !vo_library_backend.pool.head) abort();
+    denied = released = 1;
+    vo_signal();
+    return 1;
+}
+int64_t relief_step(uint8_t *data, int64_t size) {
+    if (size != 1) abort();
+    vo_lock();
+    VoIoPool *pool = &vo_library_backend.pool;
+    if (*data <= 2) {
+        ++gated;
+        vo_signal();
+        while (!released && !vo_closing) vo_wait();
+    } else {
+        if (denied != !!getenv("VO4_DENY_RELIEF")) abort();
+        if (gated != 2 || pool->started != (denied ? 2 : 3) || pool->relief_at) abort();
+        if (*data == 3 && !denied) {
+            if (released || vo_library_backend.pending != 3) abort();
+            released = 1;
+            vo_signal();
+        }
+    }
+    vo_unlock();
+    *data += 10;
+    return 1;
+}
+void relief_wait(void) {
+    ledger_lock();
+    int failed = fail_at && attempts >= fail_at;
+    ledger_unlock();
+    if (failed) vo_out_of_memory("VO4 operation allocation failed\n");
+    vo_lock();
+    while (gated < 2) vo_wait();
+    if (vo_library_backend.pool.started != 2) abort();
+    vo_unlock();
+}
 #endif
 #ifdef VO4_FILE_POOL_PROBE
 static int file_started, file_released;
@@ -374,6 +479,7 @@ void vo_probe_started(void) {
 #undef free
 #undef calloc
 #undef malloc
+#undef realloc
 #endif
 
 #ifdef ALLOCATION_PROBE_SELF_TEST

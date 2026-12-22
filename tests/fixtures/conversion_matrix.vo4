@@ -42,7 +42,11 @@ void main() {
     try { print(v_big.toFloat32()); }
     catch (ConversionError v_narrowingError) { print("narrowing error"); }
 
-    print((42).toString() == "42");
+    int64 v_min = "-9223372036854775808".parseInt64();
+    uint64 v_max = "18446744073709551615".parseUInt64();
+    print((42).toString() == "42" && v_min.toString() == "-9223372036854775808" &&
+          v_max.toString() == "18446744073709551615" &&
+          `${v_min}:${v_max}:${0}` == "-9223372036854775808:18446744073709551615:0");
     print(v_single.toString() == `${v_single}`);
     print((true).toString() == "true");
 }

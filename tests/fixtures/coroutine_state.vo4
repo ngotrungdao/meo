@@ -6,6 +6,7 @@ exception Failure {
 
 extern "C" int64 vo_probe_task_id();
 extern "C" void vo_probe_suspend();
+extern "C" void vo_state_arm_throw();
 extern "C" int64 vo_state_finalizer();
 extern "C" void vo_state_expired(int64 v_expired);
 extern "C" NativePtr vo_state_open();
@@ -28,9 +29,9 @@ void main() {
                 vo_probe_suspend();
                 print(v_id);
                 print(w_observed != null);
+                vo_state_arm_throw();
                 raise_failure(v_id + 100);
             } finally {
-                print("inner finally");
                 if (vo_state_finalizer() != 0) {
                     raise_failure(500);
                 }
@@ -48,7 +49,6 @@ void main() {
             } else {
                 vo_state_expired(0);
             }
-            print("task finally");
         }
         print(w_observed == null);
         try {

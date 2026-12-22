@@ -3,7 +3,990 @@
 **R1–R9 complete.** See [R9 verification](#r9-verification) for the
 current results and remaining limits. Keep the historical evaluations
 and [V1 baseline](docs/design/v1-library-baseline.md) for comparison.
-Continue the main [roadmap](docs/roadmap.md) at 8.6.1.
+The main [roadmap](docs/roadmap.md) records [8.6.10 selective native inclusion](docs/design/string-primitives.md#8610-selective-native-inclusion) and [8.6.11 Unicode and temporary cleanup](docs/design/string-primitives.md#8611-unicode-and-temporary-cleanup) verified on all three hosts.
+
+## Limitations after 8.6.10
+
+This register tracks 36 limitations separately from the completed R1–R9
+repairs. The IDs are stable. Some entries describe intentional guarantees
+or host constraints. Review those boundaries before proposing changes.
+When an item changes, record the result and verification evidence under
+its ID. The register does not identify 36 bugs or confirmed leaks.
+
+### Compiler and standard library separation
+
+| ID | Current limitation | Effect on users and package authors |
+| --- | --- | --- |
+| L1 | [Complete for opted-in inline sources](#l1-and-l2-verification). | Authors can exclude unused blocks from generated C. Unmarked code stays shared. |
+| L2 | [Complete for all native input categories](#l1-and-l2-verification). | Selection covers inline sources, independent C units, headers and binary libraries. |
+| L3 | [Complete for installed packages](#l3-and-l14-verification). | Console, filesystem, process, network and native packages select blocks by reachable operation. Shared implementation groups stay together. |
+| L4 | [Automatic inline dependency discovery and validation](#l4-verification). | Static helper blocks follow reachable names. File rules and macro-generated dependencies still require author input. |
+| L5 | [Reviewed string lowering](#l5-and-l6-verification). | Scalar parsers are replaceable. New built-in signatures still require compiler support. |
+| L6 | [Reviewed collection operations](#l5-and-l6-verification). | String list joining is replaceable. Ownership, identity and mutation checks remain intrinsic. |
+| L7 | Compiler and standard library revisions must match. | Users must install a compatible pair when the revision changes. |
+| L8 | [Paired verification complete](#l85-verification). | Printing examples emitted C faster at the median. The Phase 7 executable size gap remains. |
+| L9 | Binary library formats depend on the target. | Native packages may need separate builds for each platform. |
+
+See [native package selection](docs/design/native-packages.md#selective-inline-sources),
+[collection extraction](docs/design/collection-extraction.md) and the
+[V1 measurements](docs/design/v1-library-baseline.md).
+
+### Strings and Unicode
+
+| ID | Current limitation | Effect on users |
+| --- | --- | --- |
+| [L10](#l10-through-l13-verification) | Unicode 17.0.0 tables and generators. | Install revision 30 with its matching compiler. |
+| [L11](#l10-through-l13-verification) | Explicit locale casing. | Turkish, Azerbaijani and Lithuanian tailoring, default mapping otherwise. |
+| [L12](#l10-through-l13-verification) | Explicit NFC, NFD, NFKC and NFKD. | Exact equality and hashing remain unchanged. |
+| [L13](#l10-through-l13-verification) | Word-aware title casing. | Default Unicode boundaries, with optional language tailoring. |
+| L14 | [Complete for installed packages](#l3-and-l14-verification). | Integer and floating-point parsers and formatters are selected independently within their headers. |
+
+See [string primitives and conversion semantics](docs/design/string-primitives.md).
+
+### Asynchronous runtime and operating systems
+
+| ID | Current limitation | Effect on users |
+| --- | --- | --- |
+| L15 | Workers recheck cancellation and shutdown after dequeue. | A noninterruptible call past the final check can still delay shutdown indefinitely. |
+| L16 | Cancellation cannot reverse completed external effects. | Delivered output stays delivered and some host-consumed input cannot be recovered. |
+| L17 | Stream delivery transfers the staged allocation to the owner. | Snapshots, allocator moves and later decoding can still increase peak memory. |
+| L18 | Default library and stream pools can start one reserve worker each. | If every allowed worker blocks, queued work still needs one to return. |
+| L19 | Default isolate ceilings leave a quarter of shared slots and bytes for peers. | Multiple isolates can still exhaust the process budget. One-unit limits cannot be split. |
+| L20 | Async console calls reuse up to three package workers. | A blocked stream occupies a worker. Started workers remain until shutdown. |
+| [L21](#l21-and-l22-verification) | Cleanup targets a private Windows job or POSIX process group, including after leader exit. | Descendants can escape a POSIX group or change privileges. |
+| [L22](#l221-through-l224-verification) | Reserve deferred cleanup capacity before launch. The ordinary wait budget is 250 ms per child. | Delayed kernel operations can retain native storage until completion. |
+| [L23.1–L23.3](#l23-verification) | Direct writes track source bytes through Windows UTF-16 and CRLF conversion. | A split pair or invalid host count reports -1. No rollback. |
+
+See [R3 verification](#r3-verification), [child readiness](#r61-verification)
+and [console cancellation](#r71-verification).
+
+### Language and type system
+
+| ID | Current limitation | Effect on users |
+| --- | --- | --- |
+| [L24](#l24-verification) | Simple constructor branches and direct read-only weak arguments preserve callback targets. | Unknown targets, aliases and complex constructors can still prevent proof in restricted contexts. |
+| [L25](#l25-and-l26-verification) | Generic virtual and abstract class methods support checked overrides. | Static methods cannot dispatch virtually. Overrides must accept every permitted base tuple. |
+| [L26](#l25-and-l26-verification) | Explicit and inferred object bounds accept weak interface views. | Embedded storage still needs a concrete class layout. |
+| [L27](#l27-verification) | Safe switch exits preserve receiver liveness. | Protected breaks retain the proof through safe cleanup. Unknown effects still require a check. |
+| [L28](#l28-and-l29-verification) | Generic methods support iterable sources and combined bounds. | Source parameters remain weak. Overrides preserve item positions. |
+| [L29](#l29-paired-cursors) | Maps and custom cursors support `iterable<K, V>`. | The optional second accessor runs only for two bindings. External mutable data requires a snapshot for consistency. |
+| [L30](#l30-verification) | Proven snapshots permit scalar and string source writes after construction. | Live or unproven cursors still block writes. Structural and weak writes remain guarded. |
+| [L31](#l31-verification) | Handlers use resolved iteration plans for computed sources. | Nested loops follow declared call results and verified cursor steps. Unknown targets retain failure paths. |
+
+See [design improvements](docs/design/improvements.md), [iteration](docs/design/iteration.md)
+and [control flow](docs/design/control-flow.md).
+
+### Memory safety and C interoperability
+
+| ID | Current boundary | Guidance |
+| --- | --- | --- |
+| L32 | The compiler cannot fully verify native C ownership and lifetime promises. | Preserve the explicit unsafe boundary and document provider obligations. |
+| L33 | In-process providers can withhold final acknowledgement indefinitely. | Keep storage, handles and capacity charged. L33 verifies opt-in isolation with an owned child process. |
+| [L34](#l34-verification) | Missing coroutine boundaries or damaged cleanup links can make unwinding unsafe. | Stop on detected structural failures with a fixed diagnostic and status 125. |
+| L35 | Atomic blocks provide no transactional rollback. | Preserve this guarantee and document that prior mutations survive failure. |
+| [L36](#l361-through-l3612-verification) | Track weak aliases by owner, field and control path through verified helpers and closures. | Possible writes and unresolved escapes retain runtime checks. |
+
+See [asynchronous lifetimes](docs/design/async-runtime.md) and
+[concurrency semantics](docs/design/concurrency.md).
+
+### Suggested follow-up order
+
+The 8.6 verification results are tracked in the [roadmap](docs/roadmap.md).
+The following priorities are proposals. Other entries remain available
+for review when a concrete use case requires them.
+
+1. [x] Extend selection to native blocks and other inputs (L1–L2).
+2. [x] Split independent adapter components (L3, L14).
+3. [x] Improve dependency discovery and rule validation (L4).
+4. [x] Review remaining compiler-specific library operations (L5–L6).
+5. [x] Measure build and executable costs against the existing baseline (L8).
+   - [x] [L8.1 Profile package resolution and native dependency selection](#l81-verification).
+   - [x] [L8.2 Index native helpers per compilation](#l82-verification).
+   - [x] [L8.3 Reduce redundant package filesystem operations](#l83-verification).
+   - [x] [L8.4 Evaluate deferred loading of unused imports](#l84-verification).
+   - [x] [L8.5 Remeasure performance and verify memory safety](#l85-verification).
+6. Review blocked providers and resource availability (L15, L17–L23, L33).
+   - [x] [L15 Review blocking calls and skip revoked work before native entry](#l15-verification).
+   - [x] [L17 Transfer stream storage at delivery](#l17-verification).
+   - [x] [L18 Provide bounded worker relief for stalled queues](#l18-verification).
+   - [x] [L19 Limit each isolate’s share of process slots and bytes](#l19-verification).
+   - [x] [L20 Reuse asynchronous console workers](#l20-verification).
+   - [x] [L21 Contain owned child processes](#l21-and-l22-verification).
+   - [x] [L22 Bound the ordinary wait and retain reaping responsibility](#l21-and-l22-verification).
+   - [x] [L22.1 Share one POSIX reaper across live children](#l221-through-l224-verification).
+   - [x] [L22.2 Reserve cleanup capacity before launch](#l221-through-l224-verification).
+   - [x] [L22.3 Defer Windows pipe completion safely](#l221-through-l224-verification).
+   - [x] [L22.4 Verify exhaustion and delayed completion](#l221-through-l224-verification).
+   - [x] [L23 Report confirmed console output progress](#l23-verification).
+   - [x] [L23.1 Remove intermediate output buffering](#l23-verification).
+   - [x] [L23.2 Track UTF-16 terminal progress](#l23-verification).
+   - [x] [L23.3 Track explicit Windows newline conversion](#l23-verification).
+   - [x] [L33 Verify provider isolation and late acknowledgement](#l33-verification).
+7. Improve conservative analysis while preserving safety (L24, L27, L30–L31, L36).
+   - [x] [L24 Track callbacks stored by simple constructors](#l24-verification).
+   - [x] [L24.1 Merge constructor branches](#l241-through-l243-verification).
+   - [x] [L24.2 Recognize read-only callback helpers](#l241-through-l243-verification).
+   - [x] [L24.3 Propagate callback fields through direct weak arguments](#l241-through-l243-verification).
+   - [x] [L24.4 Evaluate checked non-suspending callable contracts](#l244-evaluation).
+   - [x] [L24.5 Verify ownership, suspension and cleanup](#l245-verification).
+   - [x] [L27 Preserve receiver liveness across safe switch exits](#l27-verification).
+   - [x] [L27 Follow breaks through protected regions](#l27-protected-breaks).
+   - [x] [L30 Allow safe source writes during snapshot iteration](#l30-verification).
+   - [x] [L30 Verify cursor helpers and indirect reads of copied data](#l30-helper-verification).
+   - [x] [L30.1 Analyze recursive helpers](#l301-through-l305-verification).
+   - [x] [L30.2 Distinguish weak presence from live reads](#l301-through-l305-verification).
+   - [x] [L30.3 Verify static value dependencies](#l301-through-l305-verification).
+   - [x] [L30.4 Verify virtual and interface targets](#l301-through-l305-verification).
+   - [x] [L30.5 Verify ownership, mutation and cleanup](#l301-through-l305-verification).
+   - [x] [L31 Verify computed iteration exceptions](#l31-verification).
+   - [x] [L31.1 Resolve declared weak function and method results](#l311-through-l317-verification).
+   - [x] [L31.2 Project unambiguous generic and callable results](#l311-through-l317-verification).
+   - [x] [L31.3 Share the cursor helper analysis across distinct proofs](#l311-through-l317-verification).
+   - [x] [L31.4 Separate cursor setup from repeated steps](#l311-through-l317-verification).
+   - [x] [L31.5 Check recursion and dispatch targets](#l311-through-l317-verification).
+   - [x] [L31.6 Apply step effects before and after expansion](#l311-through-l317-verification).
+   - [x] [L31.7 Verify exception paths, ownership and cleanup](#l311-through-l317-verification).
+   - [x] [L31.8 Audit duplicated inference, dispatch and cursor flow checks](#l318-through-l3116-verification).
+   - [x] [L31.9 Share argument binding and weak result inference](#l318-through-l3116-verification).
+   - [x] [L31.10 Support named arguments and contextual inputs](#l318-through-l3116-verification).
+   - [x] [L31.11 Invalidate provisional proofs after specialization discovery](#l318-through-l3116-verification).
+   - [x] [L31.12 Verify all interface and virtual targets](#l318-through-l3116-verification).
+   - [x] [L31.13 Use the shared flow walker for cursor helpers](#l318-through-l3116-verification).
+   - [x] [L31.14 Follow loops, switches, catches and finally](#l318-through-l3116-verification).
+   - [x] [L31.15 Consolidate recursive helper checks and cache summaries](#l318-through-l3116-verification).
+   - [x] [L31.16 Verify diagnostics, compatibility, ownership and cleanup](#l318-through-l3116-verification).
+   - [x] [L36 Preserve resource proofs for verified weak observers](#l36-verification).
+   - [x] [L36.1 Audit alias, ownership and mutation checks](#l361-through-l3612-verification).
+   - [x] [L36.2 Track weak slots against the original owner](#l361-through-l3612-verification).
+   - [x] [L36.3 Handle reassignment, null and expiration](#l361-through-l3612-verification).
+   - [x] [L36.4 Merge possible targets through control flow and cleanup](#l361-through-l3612-verification).
+   - [x] [L36.5 Summarize parameter mutation and escape by field](#l361-through-l3612-verification).
+   - [x] [L36.6 Follow forwarding and recursive groups](#l361-through-l3612-verification).
+   - [x] [L36.7 Inspect actual closure captures](#l361-through-l3612-verification).
+   - [x] [L36.8 Distinguish read-only and potentially mutating closures](#l361-through-l3612-verification).
+   - [x] [L36.9 Preserve facts for independent fields](#l361-through-l3612-verification).
+   - [x] [L36.10 Check interface, virtual and stable indirect calls](#l361-through-l3612-verification).
+   - [x] [L36.11 Remove the old observer scan and reuse flow and dispatch](#l361-through-l3612-verification).
+   - [x] [L36.12 Verify ownership, compatibility and cleanup](#l361-through-l3612-verification).
+   - [x] [L25 Check and dispatch generic virtual methods](#l25-and-l26-verification).
+   - [x] [L26 Accept interface arguments in object bounds](#l25-and-l26-verification).
+   - [x] [L28 Extend iterable bounds to methods and intersections](#l28-and-l29-verification).
+   - [x] [L29 Infer and validate both map bindings](#l28-and-l29-verification).
+   - [x] [L29.1 Define optional currentValue()](#l29-paired-cursors).
+   - [x] [L29.2 Validate signature and ownership](#l29-paired-cursors).
+   - [x] [L29.3 Share map and cursor binding checks](#l29-paired-cursors).
+   - [x] [L29.4 Infer both generic item types](#l29-paired-cursors).
+   - [x] [L29.5 Guard selection and check for expiration](#l29-paired-cursors).
+   - [x] [L29.6 Unwind partially initialized bindings](#l29-paired-cursors).
+   - [x] [L29.7 Check exceptions, suspension and cancellation](#l29-paired-cursors).
+   - [x] [L29.8 Verify allocation failures and cleanup](#l29-paired-cursors).
+   - [x] [L10–L13 Unicode operations](#l10-through-l13-verification).
+   - [x] [L34 Contain detected unsafe unwinds](#l34-verification).
+
+### L1 and L2 verification
+
+The [selection rules](docs/design/native-packages.md#l1-and-l2-native-selection)
+use package ownership and reachable external names. Optional inline blocks
+are filtered in place without adding runtime allocations. Ordinary and
+installed packages share the loader. The [standard adapter migration](#l3-and-l14-verification) follows L1 and L2. C-to-C dependencies are retained when the
+compiler cannot see which native symbols they use. The source-only fallback
+emits includes without inspecting their contents.
+
+- [x] Windows, Linux WSL and macOS built an application and a C-consumable
+  library with unused native inputs absent. [Package tests](tests/fixtures/package_independence_tests.py)
+  checked missing selected inputs, malformed blocks, shared triggers,
+  target substitution and preservation of a previous executable.
+- [x] Windows [package cleanup](tests/fixtures/standard_package_tests.py)
+  passed 7,139 allocation failures and 244 revision-mismatch failures
+  with stable handle counts.
+- [x] WSL ran the compiler under AddressSanitizer and UndefinedBehaviorSanitizer
+  with leak detection. macOS `leaks` reported zero leaked bytes for a
+  successful build and a malformed block. These results cover tested paths.
+
+### L3 and L14 verification
+
+Revision 27 adds [block selection for standard adapters](docs/design/native-packages.md#l3-standard-adapter-selection)
+and [independent numeric parsing and formatting](docs/design/string-primitives.md#l14-numeric-conversion-selection).
+Compiler and standard library must be installed together. The compiler
+tracks reachable callback names without introducing package-specific TCP
+symbols. Shared resource cleanup stays with each active implementation.
+
+- [x] Windows, WSL and macOS passed generated C selection, distribution,
+  package independence and frozen C/C++ client checks. The Windows list
+  fixture emitted 203,666 bytes of C compared with 217,308 before migration.
+  The executable stayed at 44,544 bytes.
+- [x] All three hosts passed the 13 selected runtime cases covering text,
+  console, TCP, child streams and asynchronous files. The read-only worker
+  check caught shared filesystem error constants inside the directory block.
+  Moving them outside that block restored independent compilation.
+- [x] Windows passed 7,133 compiler and package allocation failures and
+  250 revision-mismatch failures with stable handle counts. After a transient
+  file lock during test teardown, the isolated formatting rerun passed all
+  161 single and 161 persistent failures and removed its temporary output.
+- [x] WSL ran with ASan, UBSan and leak detection. macOS sanitizer runs
+  passed and four targeted `leaks` checks reported zero leaked bytes.
+
+Selection is based on reachable functions. A shared dispatcher can keep
+several related operations live. The resolver-free embedded fallback
+still includes entire selected headers. [L4](#l4-verification) replaces the block trigger lists.
+
+### L4 verification
+
+- [x] Windows, Linux WSL and macOS passed native selection, package
+  independence, distribution and C/C++ ABI checks, 13 runtime cases,
+  50 isolated string methods and 57 diagnostics.
+
+Revision 28 replaces 49 hand-maintained block trigger lists in seven
+standard adapter headers with [automatic selection](docs/design/native-packages.md#l4-automatic-inline-dependencies).
+The compiler follows helper references across selected files and validates
+explicit rules. File-level selection, generated names and independent C
+units remain explicit. Comments and inactive C branches can retain extra
+code. Ownership rules, runtime cleanup and the public C ABI are unchanged.
+
+- [x] [Selection regressions](tests/harness/runtime_selection.py) cover
+  backward and cross-file dependencies, function pointers, similarly named
+  dead helpers, stale rules, duplicate triggers and malformed blocks.
+- [x] The Windows package probe exercised 7,135 compiler and package
+  allocation failures and 250 revision-mismatch failures with stable
+  handle counts.
+- [x] WSL ran compiler and generated-code checks under ASan and UBSan
+  with leak detection. macOS `leaks` found zero leaked bytes on successful
+  compilation and rejection of a malformed automatic block.
+
+### L5 and L6 verification
+
+Revision 29 moves Boolean and Char4 parsing and string list joining to
+[std.text utilities](stdlib/text/native/utilities.h). Existing calls need
+no imports. Install the matching standard library, including for programs
+that previously used only these methods. The source-only fallback selects
+the same header.
+
+- L5 uses the numeric parser path for strict and nullable results. The
+  compiler retains method signatures, scalar validation primitives,
+  conversion exceptions and managed temporaries. No extension syntax
+  or public C ABI change is involved.
+- L6 keeps [ownership-sensitive collection operations](docs/design/collection-extraction.md)
+  intrinsic. The join adapter borrows storage only after evaluating the
+  separator and rechecking the receiver. It appends into the caller's
+  tracked string. No list copy, new owner or retained pointer is needed.
+
+- [x] Windows and Linux WSL passed [provider replacement and restoration](tests/fixtures/package_independence_tests.py),
+  selection, distribution, C/C++ ABI, malformed UTF-8, 50 string methods,
+  57 diagnostics and 11 runtime cases. The five list cases now measure
+  allocations before injecting single and persistent failures. Join
+  exercised 173 positions in each mode, including weak target replacement.
+- [x] WSL ran the runtime cases under ASan and UBSan with leak detection.
+  Windows passed 7,142 compiler and package allocation failures and 250
+  revision mismatch failures with stable handle counts.
+- [x] macOS arm64 passed selection, package replacement and restoration,
+  distribution, frozen C/C++ clients, malformed UTF-8, 50 string methods
+  and 57 diagnostics. All 11 runtime cases passed under ASan and UBSan,
+  including 173 single and 173 persistent join failures. Four macOS
+  `leaks` checks reported zero leaked bytes for the compiler and generated
+  programs on the join and Char4 fixtures.
+
+### L8 verification
+
+- [x] [Three rounds of build measurements](docs/design/v1-library-baseline.md#l8-build-measurements)
+  compared revision 29 with R9 on Windows, Linux WSL and macOS, plus
+  Phase 7 on Windows and WSL. All 96 program runs produced the expected
+  output. Generated C fell 9–14% versus R9. Printing still takes longer
+  to emit. The performance cost remains open for profiling.
+- [x] All four current programs passed Windows allocation accounting,
+  WSL sanitizer checks and macOS leak checks. No runtime, ownership,
+  source syntax or C ABI change was required.
+
+### L8.1 verification
+
+- [x] [Exclusive driver timings](docs/design/v1-library-baseline.md#l81-package-profiling)
+  cover seven standalone cases on Windows, WSL and macOS. Literal printing
+  made 47 native reference scans. These accounted for 68–86% of inline
+  native assembly time. Windows spent more time resolving packages
+  and loading modules. An unused console import selected no native input.
+- [x] The [profiler](tests/harness/profile_packages.py) builds a disposable
+  compiler, checks generated C against the normal compiler for every
+  sample and verifies each executable. All three hosts passed the native
+  selection suite. No production compiler or ABI changes.
+- [x] WSL repeated the profiler and generated programs under ASan and UBSan
+  with leak detection. macOS reported zero leaked bytes for the profiled
+  compiler on join and scalar fixtures. Windows allocation accounting
+  passed the three extra controls alongside the four earlier L8 cases.
+
+### L8.2 verification
+
+- [x] The [selector](compiler/src/driver/common/package_native.c) indexes
+  helper names within each provider and visits each live block at most
+  once. No shared cache or change to the public C ABI, ownership rules,
+  source syntax or standard library revision.
+- [x] [Block-selection measurements](docs/design/v1-library-baseline.md#l82-indexed-native-selection)
+  fell 86–92% across four printing workloads. All seven profile cases
+  matched L8.1 generated C on Windows, Linux WSL and macOS.
+- [x] WSL ran selection under ASan and UBSan with leak detection.
+  Three macOS compiler leak checks reported zero leaked bytes for join,
+  scalar parsing and malformed input after index allocation.
+- [x] Windows passed 7,143 injected allocation failures including helper
+  indexing and 250 revision mismatch failures with 52 handles throughout.
+  A separate WSL sanitizer probe traversed a 100-helper cycle and forced
+  each of the 11 block and helper array allocation failures.
+
+### L8.3 verification
+
+- [x] [Literal print profile](docs/design/v1-library-baseline.md#l83-package-filesystem-work)
+  reduced root lookups from three to one and module directory listings
+  from seven to four. Shared loading keeps path validation, sorted source
+  order and lazy reads. The graph owns the temporary paths. No change
+  to revision 29, the public C ABI or language ownership rules.
+- [x] Windows, Linux WSL and macOS passed package independence, native
+  selection and byte comparison against L8.2. The new regression covers
+  source list growth, an unused invalid file, an empty directory and file
+  replacement between locked builds. Windows and WSL passed package builds
+  and failure handling. Cleanup probes now check native unit restoration,
+  and missing-header cases call the external they intend to exercise.
+- [x] Windows held 52 handles across 7,132 compiler and package allocation
+  failures and 252 revision mismatch failures. WSL passed sanitizer,
+  package graph and library checks. Five macOS leak checks reported zero
+  leaked bytes for two emissions, successful and rejected package builds,
+  and the driver cleanup probe. The rejected build used a source symlink
+  outside src and preserved the previous executable.
+
+### L8.4 verification
+
+- [x] [Unused import evaluation](docs/design/v1-library-baseline.md#l84-unused-imports)
+  retained explicit import validation. Qualified, selective and combined
+  unused console imports each loaded three modules and no conditional
+  native source on Windows, Linux WSL and macOS. Unused imports still cost
+  compiler time. No production code or ABI changed.
+- [x] Import regressions and nine profiling cases passed on all three
+  hosts. The WSL sanitizer run covered successful and failed imports with
+  leak detection. Three macOS compiler checks reported zero leaked bytes
+  for success, an import cycle and a rejected strong field. The Windows
+  allocation probe reported zero attempts for all four empty-main controls.
+
+### L8.5 verification
+
+- [x] [Paired results and reproduction](docs/design/v1-library-baseline.md#l85-paired-verification)
+  cover nine workloads on Windows, Linux WSL and macOS. All 270 measured
+  pairs matched byte for byte and all 81 optimized program runs passed.
+  The current compiler had lower median emission time in the four printing
+  cases on each platform. Unused imports showed mixed results. No
+  production compiler, language, ownership or public C ABI changes in L8.5.
+- [x] Nine runtime cases passed 1,323 injected failures per host. Windows
+  compiler and package probes held 52 handles across 7,132 failures and
+  252 revision mismatch failures. Linux WSL passed ASan, UBSan and leak
+  detection including selector and unused import diagnostics. macOS ran
+  the runtime cases with ASan and UBSan and reported zero leaked bytes
+  in 18 separate checks of the compiler and benchmark executables.
+  These results cover the exercised paths.
+
+### L15 verification
+
+- [x] The shared blocking pool reuses the adapter activity check after
+  dequeue. A revoked job bypasses native work and acknowledges through
+  normal completion. No extra allocations, ownership changes or ABI changes.
+- [x] The backend regression gates a worker after dequeue, times out its
+  queued peer and then the worker itself, and rejects any native entry.
+  The original running case still touches its snapshot after cancellation.
+  Both check retained charges and empty operation and heap state at exit.
+- [x] Windows, Linux WSL and macOS passed `run_runtime_cases.py --async-audit
+  --test-case async_backend async_library async_file async_operation` with
+  755 single and 755 persistent failure positions each. Linux WSL passed
+  ASan, UBSan and leak detection. macOS passed ASan and UBSan, and
+  `leaks --atExit` reported zero leaked bytes for both backend timings.
+- A timeout cannot safely release storage still accessible to a provider.
+  Cancellation after the final check remains cooperative and a host call
+  that never returns can still prevent shutdown. See the
+  [runtime contract](docs/design/async-runtime.md).
+
+### L17 verification
+
+- [x] [Stream delivery](compiler/runtime/async_stream_runtime.h) grows one
+  charged allocation and transfers it after acknowledgement and destination
+  validation. Failed growth or handoff preserves the original destination.
+  The existing buffer resize path shares the same view invalidation and
+  replacement helper. No public C ABI or language ownership change.
+- [x] [Large stream regression](tests/fixtures/modules/async_stream/main.vo4)
+  rejects an extra byte at the stream limit, rolls back a failed 1 MiB
+  result and retries successfully under a 1.5 MiB process heap ceiling.
+  With default limits and the extra-byte assertion omitted, the same
+  macOS probe measured peak tracked live allocations of 2,105,943 bytes
+  with L15 and 1,063,472 bytes with L17. Both produced identical output.
+  These figures exclude allocator-internal copies and are not process RSS.
+- [x] Windows, Linux WSL and macOS passed `async_stream`, `async_file`,
+  `async_library` and `async_file_pool` under `--async-audit`. Each ran
+  886 single and 886 persistent failure positions including reallocations.
+  WSL passed ASan, UBSan and leak detection. macOS passed ASan and UBSan.
+  Mac `leaks --atExit` reported zero leaked bytes for the large stream.
+- Input snapshots and the old destination still protect rollback. A
+  moving allocator or later string decoding can temporarily use more memory.
+
+### L18 verification
+
+- [x] [Bounded worker relief](docs/design/async-runtime.md#bounded-worker-relief-l18)
+  reuses scheduler deadlines, the fair queue and normal worker shutdown.
+  Each default library or stream pool can start one reserve after 50 ms
+  with both ordinary workers busy and work still queued. No live request
+  loses ownership, leases or charges. The public C ABI stays unchanged.
+- [x] [The regression](tests/fixtures/async_relief.vo4) gates both workers
+  until a third job runs, then checks reuse. A second run denies thread
+  creation and verifies that returning workers drain the accepted queue.
+  Separate WSL checks held both workers for 250 ms and confirmed that
+  `VO4_IO_RELIEF_MS=0` and `VO4_IO_WORKERS=2` each kept the pool at two.
+- [x] Windows, Linux WSL and macOS passed `async_relief`, `async_worker_error`,
+  `async_library`, `async_file_pool`, `async_backend` and `async_operation`
+  with 700 single and 700 persistent allocation failures per host. WSL
+  passed ASan, UBSan and leak detection. macOS passed ASan and UBSan.
+  Mac `leaks --atExit` reported zero leaked bytes in both reserve cases.
+- A reserve consumes one additional thread until shutdown. Explicit file
+  and stream pool sizes remain fixed. A fully blocked pool or failed
+  reserve startup still depends on an existing worker returning.
+
+### L19 verification
+
+- [x] [Shared capacity](docs/design/async-runtime.md#shared-capacity-l19)
+  now uses the existing per-isolate counters by default. Each ceiling is
+  three quarters of its process limit rounded down, with a one-unit minimum.
+  The standard limits leave 256 slots and 16 MiB for peers. Explicit
+  ceilings still take precedence. Matching both process limits restores
+  the previous behavior. Invalid request sizes fail before allocating a
+  counter. No ownership or public C ABI changes.
+- [x] [Two-isolate regression](tests/fixtures/async_capacity.vo4) verifies
+  independent slot and byte rejection, retained charges after cancellation,
+  peer admission and reuse after acknowledgement. The mixed-provider test
+  uses two of three shared slots. One callback and one TCP watch fill the
+  isolate share until cancellation frees the watch.
+- [x] Windows, Linux WSL and macOS passed `async_capacity`, `async_operation`,
+  `async_backend`, `async_mixed`, `retained_callback`, `async_stream` and
+  `async_library` with 725 single and 725 persistent failure positions
+  per platform. Native release tests passed 151 additional failures and
+  seven rejections per platform. WSL passed ASan, UBSan and leak detection.
+  macOS passed ASan and UBSan, checked nine share calculations through
+  `SIZE_MAX` and reported zero leaked bytes for the capacity regression.
+- The ceiling also applies to an isolate running alone. Multiple isolates
+  together can exhaust a shared limit. This policy does not divide a
+  one-unit resource or guarantee access to a saturated backend.
+
+### L20 verification
+
+- [x] [Console workers](docs/design/console-process-audit.md#cancellation-and-input-recovery-r71)
+  share a lazy pool with one active job per stream. Reject conflicting
+  writers before thread creation. Reuse POSIX wake pipes and target Windows
+  cancellation only while the assignment matches. Preserve unread input,
+  acknowledge withdrawal before releasing job state and join at shutdown.
+  The package owns all changes to production code. No public ABI change.
+- [x] The [startup and reuse probe](tests/fixtures/console_pool_probe.c)
+  denied one start and counted one successful worker for 192 sequential
+  calls across all three streams. Each platform passed 12 additional
+  runs with blocked stdin and stdout, a competing writer, stderr delivery
+  and cancellation. Workers stay allocated until shutdown. Stalled host
+  operations can still delay withdrawal.
+- [x] Windows, Linux WSL and macOS passed the console suite and
+  `async_console`. The async allocation sweep covered 66 single and
+  66 persistent failure positions on Windows, 65 of each on WSL and macOS.
+  Windows passed pseudo-console Unicode and cancellation checks. WSL
+  passed ASan, UBSan and leak detection. macOS passed ASan and UBSan.
+  Mac `leaks --atExit` reported zero leaked bytes in the reuse probe.
+
+### L33 verification
+
+- [x] [Provider isolation](docs/design/async-runtime.md#provider-isolation-l33)
+  uses an ordinary scoped `std.process.ChildProcess` and copied data.
+  The [regression](tests/fixtures/modules/async_provider/main.vo4) starts a
+  helper that refuses final acknowledgement, verifies its missed exit
+  deadline and runs a healthy helper after scope cleanup. No language,
+  C ABI or automatic process migration changes.
+- [x] The callback drain reuses the scheduler deadline helper and reports
+  pending registrations and charged queue bytes outside the lock. The
+  delayed callback probe checks the detached budget, slot and queue before
+  final acknowledgement. Normal teardown still requires empty accounting.
+- [x] Windows, Linux WSL and macOS passed `retained_callback`, `callback_int64`,
+  `async_provider`, `async_child`, `async_backend` and `async_mixed`.
+  Single and persistent allocation sweeps each covered 417 positions on
+  Windows, 407 on WSL and 406 on macOS. WSL passed ASan, UBSan and leak
+  detection. macOS passed ASan and UBSan. Mac `leaks --atExit` reported
+  zero leaked bytes for the supervisor and delayed acknowledgement probe.
+  The deliberately stalled child relies on OS reclamation after forced exit.
+- In-process drain still waits for final access. [L21–L22](#l21-and-l22-verification)
+  extend child cleanup without guaranteeing a shutdown deadline or reversing
+  external effects.
+
+### L21 and L22 verification
+
+The [process adapter](stdlib/process/native/process.h) owns a Windows
+kill-on-close job or POSIX process group. Windows starts suspended and
+assigns the job before resuming. POSIX retains the direct child's wait
+record until release to prevent group ID reuse. After the ordinary 250 ms
+wait a POSIX worker can take the PID alone. See the [cleanup contract](docs/design/console-process-audit.md#process-cleanup)
+for host requirements, pre-launch reservations and OS limits.
+
+- [Process trees](tests/fixtures/process_tree_tests.py) passed on Windows,
+  Linux WSL and macOS with both a live and an already-exited leader.
+  All passed the asynchronous stream, status and cancellation fixture and
+  80 concurrent waits (four native threads on Windows, two on each POSIX host).
+- Windows passed forced exit timeout, termination races, handle accounting,
+  32 child, nine redirected startup and 436 streaming allocation failures.
+  The stream probe distinguishes an unreached allocation from an injected
+  fault when timing changes the number of readiness calls.
+- Linux WSL and macOS passed [forced delayed reaping](tests/fixtures/process_reaper_probe.c)
+  and sanitized tree tests. WSL also passed 29 Linux stream allocation
+  failures and leak detection. Apple leaks reported zero leaked bytes on
+  the asynchronous fixture with restricted memory visibility. Android's
+  launch path was updated but was not exercised.
+
+### L23 verification
+
+- [Output contract](docs/design/console-process-audit.md#l23-write-progress).
+  L23.1 shares direct writes between synchronous callers and workers.
+  Reuse the private staging copy for synchronous errors and keep worker
+  progress in the owned job. No extra heap allocation or public ABI change.
+- L23.2 and L23.3 map Windows UTF-16 units and CRLF back to input bytes.
+  A stop inside a pair reports -1. The [boundary probe](tests/fixtures/console_boundary_probe.c)
+  stops after each unit. The [progress probe](tests/fixtures/console_progress_probe.c)
+  checks initial flush failure and exact suffixes after short writes.
+  The pseudo-console tests cover Unicode stdout and stderr with separate
+  console handles and write-only CRT streams.
+- [Console tests](tests/fixtures/console_input_tests.py) passed on Windows,
+  macOS and Linux WSL, including pipe failures, worker withdrawal, error
+  recovery, allocation failure sweeps and shutdown. Windows passed terminal
+  tests. macOS and WSL passed ASan and UBSan, with leak detection on WSL.
+
+### L22.1 through L22.4 verification
+
+- L22.1–2 reserve a PID entry and ensure one shared POSIX worker before
+  spawn. It checks queued PIDs independently and retires when idle.
+  [Forced exhaustion](tests/fixtures/process_reaper_probe.c) verified no
+  launch on worker failure, one worker for two delayed children, continued
+  progress past a stalled PID and zero remaining reservations.
+- L22.3 reserves a Windows thread pool wait before redirected launch.
+  Cancellation covers all pending pipes. A late callback owns the native
+  record until all completions are acknowledged. The [pipe probe](tests/fixtures/process_pipe_probe.c)
+  checked wait creation failure, delayed completion, handle and allocation
+  accounting and release of the wait itself.
+- L22.4 passed tree cleanup for running and exited leaders, asynchronous
+  stream cancellation and 80 concurrent waits on Windows (four native
+  threads), Linux WSL and macOS (three each). Windows passed 32 child,
+  nine redirected startup and 436 streaming allocation failures. Linux
+  passed 30 stream allocation failures, ASan, UBSan and leak detection.
+  macOS passed sanitized tree and reaper tests. Apple leaks reported zero
+  leaked bytes for the asynchronous fixture with restricted visibility.
+- [Cleanup limits](docs/design/console-process-audit.md#process-cleanup)
+  remain per child. A stalled OS operation can retain native resources.
+  The public C ABI, compiler and ownership rules are unchanged.
+
+### L24 verification
+
+The [constructor example](tests/fixtures/suspension_constructor.vo4) previously
+failed in `atomic` with an unknown callable. Each fresh owner now uses the
+existing call argument mapping to identify callbacks stored by a simple
+constructor. The two instances reverse their safe and suspending targets.
+The test calls only the safe field from each in `atomic` and `finally`.
+The [proof rules](docs/design/concurrency.md#callable-targets-in-cleanup)
+now include the L24.1–L24.3 extensions below.
+Resource initialization, runtime ownership and the public C ABI are unchanged.
+
+The existing `suspension_flow` test also exposed a C declaration ordering
+error. Emit virtual dispatchers before the bound wrappers that invoke them.
+
+Windows, Linux WSL and macOS each passed 41 suspension and atomic rejection
+checks and four runtime cases. Allocation sweeps covered 20 failures for
+`suspension_constructor`, 29 for `suspension_fields` and 97 for
+`suspension_flow`. The latter now allows 128 attempts. The fourth case
+checked `suspension_cleanup`. WSL ran the compiler and probes under ASan
+and UBSan with leak detection. macOS ran sanitized probes and reported
+zero leaked bytes for the compiler example with limited process visibility.
+
+### L24.1 through L24.3 verification
+
+The [weak parameter example](tests/fixtures/suspension_weak.vo4) exercises
+two owners, both constructor branches, inspection before cleanup and a
+nullable field with a fallback in an atomic block. Constructor stores use
+the existing branch merge. Direct free functions with proven read-only
+bodies receive field targets for each call. The compiler rejects a possible
+yield in either branch, a suspending fallback, a changed target, writes,
+forwarding and independent weak aliases. See the [supported proof rules](docs/design/concurrency.md#callable-targets-in-cleanup).
+No runtime retention, resource contract or public ABI changes.
+
+Windows, Linux WSL and macOS each passed 46 rejection cases and five runtime
+cases with 178 injected allocation failures (32 weak, 20 constructor, 29
+fields, 97 flow). Cleanup passed separately within the five. WSL compiler
+and runtime sanitizer runs reported no errors or leaks. macOS sanitized
+runtime probes passed and the compiler leak check reported zero leaked
+bytes with limited process visibility.
+
+### L24.4 evaluation
+
+[Design review](docs/design/callable-contracts.md) complete. Defer syntax
+until an API needs a stable guarantee across mutable or aliased storage.
+Check every write if adopted. Preserve separate atomic restrictions, weak
+expiration, single ownership and the public C ABI. The review used the
+existing alias, mutation and fallback cases. No compiler changes or new
+runtime test results.
+
+### L24.5 verification
+
+The [lifetime regression](tests/fixtures/suspension_lifetime.vo4) passes a
+capturing closure through a constructor and a read-only weak helper during
+exception unwinding. The saved handle stops invoking the closure after the
+owner leaves scope. A bound method runs inside `atomic` and its expired
+handle skips invocation in `finally`. The [negative case](tests/fixtures/reject_suspend_weak_capture.vo4)
+follows a captured callback through a weak field and rejects `yield` in cleanup.
+
+Windows, Linux WSL and macOS each passed 54 rejection checks (suspension,
+atomic restrictions, owner capture and strong closure reassignment) and
+nine runtime cases. Run the six `suspension_*` cases with `closure_visibility`,
+`closure_owner_scope` and `pending_return_cancel`. The new case uses
+`CountAllocations` because the ordinary sweep stopped at a recovered failure.
+Each platform passed 52 single and 52 persistent fault positions there,
+plus 294 injected failures across six other cases. Cancellation and
+`suspension_cleanup` ran with one worker without fault injection.
+
+Allocation accounting passed. WSL compiler and runtime ASan/UBSan checks
+with leak detection and macOS sanitized probes reported no errors.
+The macOS compiler leak check reported zero leaked bytes with limited
+process visibility. No compiler, runtime, ownership or ABI changes.
+
+### L27 verification
+
+The [receiver regression](tests/fixtures/switch_receiver.vo4) previously
+failed with a nullable result after a safe switch. Discovery and C lowering
+now share the [exit rules](docs/design/control-flow.md). Conditional breaks
+carry loss of receiver liveness independently of normal arm completion.
+Returning and throwing arms do not weaken the join. Nested switches consume
+their own breaks. No runtime storage, ownership or public ABI changes.
+
+Windows, Linux WSL and macOS each passed 39 rejection cases, including
+seven new `reject_receiver_switch_*` checks for calls, suspension, alias
+replacement, nested and protected breaks, subject effects and prior loss.
+Eight runtime cases passed per platform. Counted single and persistent
+sweeps covered `switch_receiver` (74 positions), `switch_basic` (103),
+`finally_jumps` (141) and `cleanup_nested_routes` (115). The ordinary
+sweeps for `suspend_proofs`, `pattern_flow`, `switch_nested` and
+`switch_visibility` added 191 failures for 1,057 injections per platform.
+Allocation accounting passed. WSL compiler and runtime sanitizer checks
+with leak detection and macOS sanitized probes reported no errors.
+macOS reported zero compiler leaks with limited process visibility.
+
+### L27 protected breaks
+
+The [protected switch fixture](tests/fixtures/switch_protected.vo4) previously
+failed because crossing any protected region made the receiver nullable.
+Receiver liveness now follows the existing exception and cleanup paths.
+Each pending break survives only normally completing finalizers. Catch
+entries combine matching failures. Normal and break exits retain independent
+proofs. No runtime owner, lifetime extension or ABI change is involved.
+
+Windows, Linux WSL and macOS each passed 51 rejection checks and 10 runtime
+cases. The L27 suite above plus `cleanup_entries` (43 failures) and
+`switch_protected` (104 single and 104 persistent fault positions) covered
+1,308 fault injections per platform. Seven new `reject_receiver_protected_*`
+cases cover calls before a break, mutation, nested cleanup, handler entry
+and effects, suspension and mixed exits. Allocation accounting, WSL compiler
+and runtime sanitizers with leak detection and macOS sanitized probes passed.
+The Mac compiler leak check reported zero leaked bytes with limited visibility.
+
+### L30 verification
+
+The [snapshot write test](tests/fixtures/iterator_snapshot_write.vo4)
+previously stopped at the first weak alias write. It now verifies that
+nested cursors retain their own counts and strings while later loops see
+new values. The [proof rules](docs/design/iteration.md#active-sources-in-776)
+apply after construction and require every active cursor to qualify.
+The runtime reuses the existing registration state. A permitted value
+write scans active guards without allocating or extending source lifetime.
+[Mixed cursors](tests/fixtures/iterator_mutate_mixed.vo4) still reject writes,
+and [overlapping tasks](tests/fixtures/iterator_simultaneous.vo4) exercise
+snapshot writes after suspension.
+
+Windows, Linux WSL and macOS passed 40 iterator rejection checks and 24
+runtime cases covering mutation, cleanup, cancellation, expiration, weak
+removal and generics. Counted sweeps covered 85 single and 85 persistent
+fault positions for snapshot writes. The control case now measures all
+312 positions in both modes instead of stopping at 192. Allocation accounting,
+WSL compiler and runtime sanitizers with leak detection and macOS sanitized
+probes passed. The Mac compiler leak check reported zero leaked bytes with
+limited process visibility.
+
+### L30 helper verification
+
+The [helper case](tests/fixtures/iterator_snapshot_helpers.vo4) previously
+stopped at the first alias write. A cursor can now use concrete methods on
+`this`, direct free functions, local copies and nested struct fields. The
+compiler checks each helper body once and uses the existing reference-free
+struct check. The original loop prints both copies of the old label while
+the next loop observes the new count and label. No runtime state, ownership,
+source lifetime or ABI changes were needed.
+
+The [extended analysis](#l301-through-l305-verification) now accepts stable
+static reads and verified recursive calls. [Weak links in structs](tests/fixtures/iterator_mutate_link.vo4)
+retain the guard. See the [proof rules](docs/design/iteration.md#active-sources-in-776).
+
+Windows, Linux WSL and macOS each passed 40 rejection checks and 28 runtime
+cases. The new positive case passed 78 single and 78 persistent allocation
+fault positions. Allocation accounting and WSL compiler and runtime sanitizer
+checks with leak detection passed. macOS sanitized probes passed and the
+compiler leak check reported zero leaked bytes with limited visibility.
+
+### L30.1 through L30.5 verification
+
+The [dependency example](tests/fixtures/iterator_dependencies.vo4) combines
+mutually recursive functions, a weak null test, a stable static limit, a
+cursor override and a weak interface call. See the [selection rules](docs/design/iteration.md#active-sources-in-776).
+
+- L30.1 checks the reachable bodies together and caches the result per
+  concrete cursor. Revisiting an edge cannot certify a [cycle with a mutable dependency](tests/fixtures/iterator_guard_cycle.vo4).
+- L30.2 allows weak presence checks without retaining the target. Reading
+  mutable fields through a weak link still prevents snapshot recognition.
+- L30.3 checks default and literal scalar or string statics against possible
+  assignments across modules, including code without generic specializations.
+  [Writes](tests/fixtures/iterator_guard_static.vo4) and [computed initializers](tests/fixtures/iterator_guard_initializer.vo4)
+  keep the full guard.
+- L30.4 resolves the exact cursor after specialization discovery. Calls
+  through weak fields require all possible implementations to be independent
+  of receiver state. An [unsafe override](tests/fixtures/iterator_guard_virtual.vo4)
+  or [mixed interface](tests/fixtures/iterator_guard_dispatch.vo4) blocks relaxation.
+- L30.5 exercises the existing weak expiration, cancellation, structural
+  mutation, mixed traversal and cleanup cases alongside the new cases.
+  Analysis records belong to the compilation. Runtime ownership, cleanup,
+  registration size and the public C ABI are unchanged.
+
+Windows, Linux WSL and macOS each passed 40 rejection checks and 34
+runtime cases covering 1,964 fault injections. The combined example
+passed 37 single and 37 persistent fault positions. Allocation accounting,
+WSL compiler and runtime ASan/UBSan with leak detection and macOS sanitized
+probes passed. The macOS compiler leak check reported zero leaked bytes
+with limited process visibility.
+
+### L31 verification
+
+Resolve each protected body once before planning its handlers. Restore the
+entry flow facts so a failure evaluating the source sees the state before
+the first step. Keep real step and body failures on their own paths.
+This uses existing compiler flow state and leaves ownership, cleanup and
+the C ABI unchanged.
+
+- [Computed sources](tests/fixtures/iteration_computed.vo4) exercise a generic
+  call, a field and an indexed list. Output checks one evaluation per call.
+- Reject stale non-null facts after [managed copies](tests/fixtures/reject_iteration_computed_copy.vo4),
+  [body throws](tests/fixtures/reject_iteration_computed_body.vo4) and
+  [custom cursor failures](tests/fixtures/reject_iteration_computed_cursor.vo4).
+- Before an inner plan exists, follow declared fields and built-in indexes
+  and check the same bound items for managed copies. The example covers
+  a retry inside a while loop and an indexed source inside a for loop.
+  Repeated paths through [copy failures](tests/fixtures/reject_iteration_nested_copy.vo4),
+  [body throws](tests/fixtures/reject_iteration_nested_body.vo4) or
+  [cursor failures](tests/fixtures/reject_iteration_nested_cursor.vo4)
+  must still invalidate the outer smart cast.
+- Windows, Linux WSL and macOS each passed 77 diagnostics and 19 runtime
+  cases. The expanded computed source passed 92 single and 92 persistent
+  allocation failures. Measured sweeps covered 134 positions in
+  iteration_resolution and 60 in loop_guards. WSL sanitizers reported
+  no errors or leaks. macOS leaks reported zero with limited visibility.
+
+### L31.1 through L31.7 verification
+
+- L31.1–L31.2 follow declared weak results through calls, including
+  callable locals and generic signatures with a fixed or directly
+  identifiable result. Ambiguous inference retains the general failure
+  path. The expression is evaluated once at runtime.
+- L31.3–L31.5 reuse the cursor helper walk with separate checks for
+  snapshot independence and possible exceptions. A constructor can throw
+  at entry. Repeated calls retain allocation failures even when both
+  methods and all reachable helpers pass. Recursive groups are checked
+  together. Exact cursor overrides are known, open dispatch is conservative.
+- L31.6 uses that proof during outer-loop convergence and on the expanded
+  cursor calls. No runtime, ownership or public C ABI changes.
+- L31.7 covers [calls, constructor retry and cursor helpers](tests/fixtures/iteration_computed.vo4).
+  Reject unsafe retries after a [constructor](tests/fixtures/reject_iteration_effect_constructor.vo4),
+  [recursive helper](tests/fixtures/reject_iteration_effect_helper.vo4),
+  [current method](tests/fixtures/reject_iteration_effect_current.vo4),
+  [open dispatch](tests/fixtures/reject_iteration_effect_dispatch.vo4)
+  or [allocation](tests/fixtures/reject_iteration_effect_oom.vo4) failure.
+- Windows, Linux WSL and macOS passed 82 diagnostic checks and 25 runtime
+  cases each, including 180 single and 180 persistent allocation failures
+  for iteration_computed. Linux ASan, UBSan and leak detection reported no
+  errors. The macOS compiler leak check reported zero with limited visibility.
+
+### L31.8 through L31.16 verification
+
+- L31.8 found positional pairing duplicated the argument binder, generated
+  calls saved a provisional answer and the helper scanner only walked
+  conditional branches. The three original examples failed before the fix.
+- L31.9–L31.10 use [inference](compiler/src/sema/sema_inference.c) to
+  bind labels and merge weak type arguments without speculative calls.
+  Another argument can supply context. A [missing type](tests/fixtures/reject_iteration_flow_ambiguous.vo4)
+  remains a diagnostic.
+- L31.11–L31.12 retain the cursor class on generated calls and invalidate
+  cached effects when discovery finishes. Final checks include all known
+  concrete targets, including [late generic implementations](tests/fixtures/reject_iteration_flow_late.vo4)
+  and [virtual overrides](tests/fixtures/reject_iteration_flow_virtual.vo4).
+- L31.13–L31.15 reuse [flow analysis](compiler/src/sema/sema_paths.c)
+  and one recursive helper worklist. Check [loops](tests/fixtures/reject_iteration_flow_loop.vo4),
+  [switches](tests/fixtures/reject_iteration_flow_switch.vo4),
+  [rethrows](tests/fixtures/reject_iteration_flow_catch.vo4) and
+  [finally](tests/fixtures/reject_iteration_flow_finally.vo4).
+  Keep snapshot guards independent. The compiler arena owns temporary
+  paths and summaries. No new runtime allocations or public ABI changes.
+- L31.16 passed 89 diagnostics and 29 runtime cases each on Windows,
+  Linux WSL and macOS. The [combined example](tests/fixtures/iteration_computed.vo4)
+  passed 211 single and 211 persistent allocation failures per platform.
+  Four generic fixtures covered 586 more positions in each mode. Windows
+  passed 126 additional diagnostics. WSL ASan, UBSan and leak detection
+  reported no errors. macOS leaks reported zero for the compiler with
+  restricted process visibility.
+
+### L36 verification
+
+Before L36, even an unused weak local suppressed the diagnostic for a
+subsequent read of a definitely closed field. The [resource pass](compiler/src/codegen/c/emit_c_resource_flow.c)
+now maps a stable observer back to the original owner and field. A saved
+`isOpen()` uses the existing invalidation rules for that field. Direct
+internal helper parameters can also pass the same observation check.
+Callback exposure is tracked independently.
+
+The proof allows null checks and intrinsic resource field queries. A
+possible write, rebinding, forwarding, lambda or unknown use keeps the
+whole owner conservative. The weak reference does not retain the owner.
+No runtime, public C ABI or release contract changes.
+
+- [Flow cases](tests/fixtures/native_resource_flow_tests.py) cover closed,
+  transferred and open fields, different owners, saved results, helper
+  calls, conditional writes and cleanup paths. Accepted native reads must
+  retain generated borrow checks.
+- [Owner probes](tests/fixtures/native_owner_returns_tests.py) exercise
+  weak registration, field replacement, explicit close, cancellation and
+  allocation failures. [Library probes](tests/fixtures/native_resource_alias_library_tests.py)
+  verify exactly-once cleanup for aliased native outputs and factories.
+- Windows, Linux WSL and macOS passed 62 diagnostic and 32 accepted flow
+  cases, 55 ownership rejections and the library alias probes. Allocation
+  sweeps per platform covered 66 iterator, 41 composition, 75 wrapper,
+  42 parameter and 450 owner-return and field failures. Native handle and
+  heap accounting passed. Linux and macOS owner probes passed ASan/UBSan,
+  with leak detection on Linux. Separate ordinary runs covered cancellation.
+  Windows also passed 54 callback diagnostics and nine runtime cases.
+
+### L36.1 through L36.12 verification
+
+- L36.1 found the observer scan discarded the entire owner on reassignment,
+  forwarding or any lambda, even one with no relevant captures. It also ran
+  before all call targets were available.
+- L36.2–L36.4 use the [shared path walker](compiler/src/sema/sema_paths.c)
+  to track whether a weak slot can point to a specific owner. A test of
+  `isOpen()` refines an owner only when all paths agree at that site.
+  Reassignment changes the slot. Exiting the owner scope expires its aliases
+  on normal, exceptional and loop exits.
+- L36.5–L36.9 check each exposed resource field independently. Follow
+  forwarded arguments and actual closure captures. A recursive group must
+  pass as a whole. Returning or storing the reference, a possible write to
+  that field or an unresolved escape disables that field's proof. A saved
+  test still belongs to its original field after the alias is rebound.
+- L36.10–L36.11 run the [resource pass](compiler/src/codegen/c/emit_c_resource_flow.c)
+  after lowering registers closure bodies and dispatch targets. Reuse
+  [call metadata](compiler/src/codegen/c/emit_c_suspension.c), including
+  named arguments and all registered overrides. Only stable local callable
+  targets supply indirect proofs. The old syntax scan is removed. Temporary
+  state belongs to the compiler arena. Runtime ownership, C ABI and generated
+  handle checks are unchanged.
+- L36.12 passed 81 expected diagnostics, 42 accepted flow cases, 55
+  ownership rejections and the native library alias probes on Windows,
+  Linux WSL and macOS. The 697 allocation-failure positions per platform
+  cover iterator release (66), composition (41), wrappers and weak
+  expiration (98), generic parameters (42) and owner returns (450).
+  Heap and native handle accounting passed. Linux and macOS passed
+  ASan/UBSan and separate cancellation runs. Linux leak detection found
+  no leaks. The macOS compiler leak check reported zero with restricted
+  visibility. Windows passed 54 additional suspension and closure
+  diagnostics and nine related runtime cases.
+
+### L25 and L26 verification
+
+- L25 shares generic dispatch preparation with interface methods. Each
+  requested specialization resolves concrete targets before C generation.
+  The compiler checks signature, visibility and constraint compatibility.
+  The ordinary dispatch graph also checks suspension through overrides.
+- L26 accepts the static interface type for `object` and matching named
+  bounds. A weak field expires with its owner. Embedded fields, list elements,
+  map values and set keys still require a concrete layout. No new runtime
+  owner, public C ABI or allocation mechanism was introduced.
+- [Virtual methods](tests/fixtures/generic_virtual.vo4) exercise inherited,
+  abstract, interface and generic class dispatch, broader constraints and
+  managed results. [Interface bounds](tests/fixtures/generic_interface_bounds.vo4)
+  covers explicit and inferred calls and weak expiration.
+- Windows and Linux WSL passed 125 rejection cases and 19 runtime cases
+  across targeted runs. macOS passed 12 rejection cases and eight runtime
+  cases using the fixtures available there. All three passed the new dispatch
+  and bounds tests with 62 and 30 allocation positions respectively, each
+  with single and persistent faults. The weak-scope test checks for zero live
+  allocations before the next owner without console allocations in between.
+- Linux used ASan, UBSan and leak detection for the compiler and generated
+  programs. macOS used sanitized generated programs. Apple leaks reported
+  zero leaks for both compiler probes with restricted memory visibility.
+
+### L28 and L29 verification
+
+- [Generic traversal](docs/design/iteration.md#generic-iteration) shares a
+  source shape across inferred and explicit calls. Methods can combine
+  traversal with object and named constraints. Interface and virtual targets
+  must agree on item positions. No new owner or C ABI was introduced.
+- [Method tests](tests/fixtures/iterator_methods.vo4) cover static, struct,
+  virtual and interface calls. [Map tests](tests/fixtures/iterator_pairs.vo4)
+  cover value and weak pairs and early exit. Single-item map loops retain keys.
+- Windows and Linux WSL passed 190 diagnostics and seven runtime cases each.
+  macOS passed 77 diagnostics and four runtime cases from available fixtures.
+  All three passed 58 method and 71 pair allocation positions in both single
+  and persistent failure modes. Linux compiler and program sanitizer checks
+  and macOS program sanitizer checks were clean. Apple leaks reported zero
+  compiler leaks on both fixtures with restricted memory visibility.
+
+### L29 paired cursors
+
+- L29.1–4 use the [paired cursor contract](docs/design/iteration.md#paired-cursor-selection)
+  and shared collection shape. [Generic pairs](tests/fixtures/cursor_pairs.vo4)
+  verify explicit and inferred types, single accessor use, early return,
+  continue and a throwing second accessor. [Weak values](tests/fixtures/cursor_pair_weak.vo4)
+  preserve embedded identity without transferring ownership.
+- L29.5–7 guard the selected cursor after advancement and reuse ordinary
+  scoped bindings. Tests cover [cursor writes](tests/fixtures/cursor_pair_mutate.vo4),
+  [source replacement](tests/fixtures/cursor_pair_resume.vo4) and
+  [cancellation](tests/fixtures/cursor_pair_cancel.vo4). Paired loops keep
+  mutation guards and conservative preliminary exception analysis. No public
+  C ABI change. Keep unrelated mutable inputs in cursor snapshots when needed.
+- L29.8 passed 195 diagnostics and 12 runtime cases on Windows and Linux WSL,
+  and 82 diagnostics and seven runtime cases on macOS using available fixtures.
+  Each platform passed 233 single and 233 persistent failure positions in
+  the four new success cases plus six faults in the mutation rejection case.
+  WSL compiler and program ASan, UBSan and leak checks passed. Sanitized
+  Mac programs passed and Apple leaks reported zero leaks on two compiler
+  probes with restricted memory visibility.
+
+### L10 through L13 verification
+
+- [Revision 30](docs/design/string-primitives.md#l10l13-explicit-unicode-operations)
+  keeps Unicode policy in the private textcase package. Ordinary string
+  operations require no imports or new ownership rules.
+- [Conformance](tests/harness/run_unicode_conformance.py) checks all four
+  normalization forms against the five input columns, embedded NUL, word
+  boundaries and independent table selection. Windows, Linux WSL and macOS
+  each passed 402,625 checks.
+- The Unicode extensions, temporary cleanup and string method fixtures
+  exercised 18, 30 and 20 single and persistent allocation failures per host.
+  Linux WSL ran leak detection. WSL and macOS ran ASan and UBSan.
+- All three hosts passed the full scalar case probe. Windows package tests
+  rejected revision 29 and held 52 handles across 7,211 compiler allocation
+  failures and 252 revision mismatch allocation failures.
+
+### L34 verification
+
+- The runtime records the actual coroutine boundary and checks readable
+  exception and owner links before unwinding. Detected unsafe state triggers
+  a fixed diagnostic and immediate process exit with status 125.
+- [Coroutine probe](tests/harness/run_coroutine_state_probe.py) passed on
+  Windows, Linux WSL and macOS at O0 and O2, including optimized runs without
+  validation. Eight emergency controls check the diagnostic and status with
+  allocation disabled and guard against destructor and exit-hook calls.
+- Protected cancellation and fatal paths require zero tracked blocks after
+  retirement, weak expiry and one release per handle. WSL and macOS also
+  ran ASan/UBSan. Emergency termination leaves live storage to the OS.
+  Invalid addresses, exhausted stacks and arbitrary native faults can
+  prevent diagnosis. No recovery or external resource cleanup is promised.
 
 ## Repair queue after section 10
 
@@ -28,8 +1011,8 @@ by design needs a documented guarantee, not a promise the OS cannot keep.
 | 12 | TCP borrows directly. Workers still need private storage for rollback and late completion. | Medium | R3.2, R9 |
 | 13 | Default ceilings allow one isolate to fill capacity. R3.3 rotates worker turns among accepted jobs. | Medium | R3.3 |
 | 14 | R7.1 interrupts pending console waits and preserves uncommitted input. Synchronous and noninterruptible device calls can still block. | High | R7 |
-| 15 | Failed writes and flushes may leave partial output with unknown progress. | By design | R7 |
-| 16 | R6.1 shares OS event registrations across child waits. Cleanup covers direct children only. | High | R6 |
+| 15 | Partial output can survive failure. Direct writes report confirmed progress. | Bounded | [L23](#l23-verification) |
+| 16 | R6.1 shares OS event registrations across child waits. L21–L22 extend cleanup to owned jobs and groups. | High | R6 |
 | 17 | Blocked OS reads can delay shutdown. Direct writes can be partial. R3 preserves the worker startup code for filesystem reads. | Medium | R3.1, R9 |
 
 - [x] R1 Fix mixed inline and linked C interoperability. See [verification](#r1-verification).
@@ -770,8 +1753,8 @@ counter record can outlive the isolate until the last refund.
   warns that its support for makecontext and swapcontext is incomplete.
 - Limits 10, 12, 13 and 17 retain boundaries. Native cancellation is
   cooperative. An OS call can block between polls and writes may be
-  partial. Staging still costs memory. The default ceilings preserve
-  process-wide capacity behavior. R3.3 adds fairness after reservation. R9 rechecked
+  partial. Staging still costs memory. L19 later reduced the default
+  per-isolate ceilings to protect shared capacity. R3.3 adds fairness after reservation. R9 rechecked
   shared usage and contention.
 
 ### R3.1 verification
@@ -814,8 +1797,8 @@ counter record can outlive the isolate until the last refund.
 - R3.2.4 keeps worker storage charged through acknowledgement. Packing
   65 one-byte appends uses two chunks (97 charged output bytes with
   16-byte headers, previously 1,105). `async_library` verified rollback
-  and successful retry under a 128-byte isolate ceiling. Large results
-  still require staging and final storage together during delivery.
+  and successful retry under a 128-byte isolate ceiling. L17 later replaced
+  chunk packing and the second full output allocation at delivery.
 - Eight runtime cases passed single and persistent allocation failures
   on Windows (1,282 positions per mode), WSL (1,286) and macOS (1,328).
   TCP retries vary by run. The other five cases were `async_file`,
@@ -853,7 +1836,7 @@ counter record can outlive the isolate until the last refund.
 
 Run [the runtime harness](tests/harness/run_runtime_cases.py) with
 `--async-audit` and no case filter for the
-[13-case matrix](docs/design/async-runtime.md#verification-matrix).
+[13-case matrix](docs/design/async-runtime.md).
 It measures each successful allocation trace and injects both single
 and persistent failures at every observed position.
 
@@ -976,11 +1959,9 @@ The package joins the waiter before releasing the OS handles it observes.
   leaked bytes. The exit test covers the Darwin registration race where
   a process disappears before its status becomes visible.
 
-Timeout and cancellation withdraw the wait. Destruction terminates and
-reaps only the direct child. No descendant termination or rollback is
-promised. R6.1 supersedes the original thread per parked wait. Linux
-requires pidfd support for pending exit notifications. OS completion and
-final reaping can still delay cleanup.
+Timeout and cancellation withdraw the wait. [L21–L22](#l21-and-l22-verification)
+extend destruction to owned jobs and groups. R6.1 supersedes the original
+thread per parked wait. Linux requires pidfd support for pending exit notifications.
 
 ### R7 verification
 
@@ -989,8 +1970,7 @@ The [console package](stdlib/console/src/console/api.vo4) now provides
 the existing revision 19 stream and fixed worker interfaces. The
 [host contract](docs/design/console-process-audit.md#asynchronous-console-operations-r7)
 keeps one reader, scoped worker storage, UTF-8 offsets and deterministic
-cleanup. A failed write or flush retains offset -1 and is never replayed
-by the package. No new compiler binding or public C ABI was required.
+cleanup. L23 reports confirmed source byte counts where available. The package never replays a failed message. No new compiler binding or public C ABI was required.
 
 - Windows and WSL passed the [console suite](tests/fixtures/console_input_tests.py)
   covering synchronous compatibility, asynchronous prompts, contention,
@@ -1045,7 +2025,7 @@ retained input consume resources until withdrawal or delivery.
 Revision 21 adds [shared one-shot registrations](docs/design/native-packages.md#local-readiness-registrations).
 The child adapter owns all registrations for a wait. Cancellation, expiry,
 partial arming and timeout withdraw them before releasing their storage.
-Direct-child termination and OS reaping delays remain unchanged. Console
+See [L21–L22](#l21-and-l22-verification) for process cleanup. Console
 jobs can perform blocking host calls and stay separate. TCP keeps its
 package reactor.
 

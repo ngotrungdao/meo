@@ -1,0 +1,43 @@
+import std.console { print };
+alias Action = void Function();
+exception Done {}
+
+class Listener {
+    void run() { print("bound"); }
+}
+
+class Box {
+    Action v_job;
+    constructor(Action v_job) { this.v_job = v_job; }
+}
+
+void missing() { print("unexpected"); }
+
+void finish(Box w_box) {
+    Action v_job = w_box?.v_job ?? missing;
+    try {} finally { v_job(); }
+}
+
+void main() {
+    Action v_saved = missing;
+    try {
+        int64 v_id = 42;
+        string v_label = `closure ${v_id}`;
+        Action s_job = () { print(v_label); };
+        Box s_box = new Box(s_job);
+        v_saved = s_box.v_job;
+        try { throw Done(); }
+        finally { finish(s_box); }
+    } catch (Done v_error) {
+        v_saved();
+        print("caught");
+    }
+    {
+        Listener s_receiver = new Listener();
+        Box s_bound = new Box(s_receiver.run);
+        v_saved = s_bound.v_job;
+        atomic { v_saved(); }
+    }
+    try {} finally { v_saved(); }
+    print("done");
+}

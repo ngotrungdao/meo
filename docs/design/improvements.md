@@ -17,7 +17,7 @@ records the shared rules for traversal and indexing.
 | [7.8.5 · Backend shutdown](async-runtime.md#cancellation-and-shutdown-785) | Shutdown reports outstanding operations but can wait indefinitely for a provider that never acknowledges final access. | Explore isolation for uncooperative native providers. Preserve charges and live handles until access provably ends. |
 | [7.8.6 · Staging costs](async-runtime.md#buffers-and-resource-transfers-786) | Outgoing snapshots and read staging temporarily consume additional memory. A read can also allocate a weak control block. | Measure peak charges under concurrent package transfers. Preserve weak identity checks and keep managed storage out of backend requests. |
 | [7.8.9 · Native package work](async-runtime.md#package-operations-789) | `runAsync` stages bytes and supports multiple read-only handles and cooperative polling. Native code must return to acknowledge cancellation. | Measure pool contention. Evaluate readiness adapters only with an enforceable acknowledgement and ownership contract. |
-| [7.8.7 · Shared capacity](../implementation/runtime.md#asynchronous-operation-limits) | Per-isolate slot and byte ceilings default to the process limits. Worker ceilings apply separately to each blocking pool. | Measure contention before adding per-isolate reservations or a process-wide worker cap. Keep rejection immediate and cancelled work charged until final access. |
+| [7.8.7 · Shared capacity](../implementation/runtime.md#asynchronous-operation-limits) | L19 defaults each isolate to three quarters of the process limits, rounded down with a minimum of one. Worker ceilings apply separately to each blocking pool. | Measure contention before adding per-isolate reservations or a process-wide worker cap. Keep rejection immediate and cancelled work charged until final access. |
 
 ### Console review after std.process extraction
 
@@ -26,12 +26,12 @@ removed Windows CR lookahead and hardened write failures.
 
 - **Host limitations after [R7.1](console-process-audit.md#cancellation-and-input-recovery-r71).**
   Pending terminal and pipe waits support withdrawal and input recovery.
-  Measure the cost of dedicated threads. Evaluate interruptibility of
+  L20 shares up to three workers. Evaluate interruptibility of
   stalled regular files and special devices separately. Keep host
   streams open and preserve the acknowledgement before releasing state.
-- **Partial output.** Continue only after confirmed terminal progress.
-  A failed flush or stdio write cannot establish how much reached the
-  receiver. Preserve offset -1 and never automatically repeat the message.
+- **Partial output.** [L23.1–L23.3](console-process-audit.md#l23-write-progress)
+  use direct writes and report source byte counts. A split UTF-16 pair or
+  CRLF can leave no valid retry offset. Never replay an uncertain prefix.
 - **Native source granularity after [R2](../../urgent_refactor.md#r2-verification).**
   Console output no longer pulls in the streaming decoder. A live adapter
   still contributes its entire C source. Consider splitting independent
@@ -42,8 +42,7 @@ removed Windows CR lookahead and hardened write failures.
 
 [Shared registration](../../urgent_refactor.md#r61-verification) removes the
 dedicated thread per wait. Measure POSIX poll scanning costs before adding
-platform-specific backends. Process-tree ownership and bounded OS reaping
-remain separate design questions.
+platform-specific backends. See [process cleanup](console-process-audit.md#process-cleanup) for escaping descendants, delayed OS completion and pre-launch reservation failures.
 
 ## Iteration proposals
 
@@ -53,11 +52,8 @@ and [iteration resolver](../../compiler/src/sema/sema_iteration.c).
 
 | Current boundary | Available today | Possible improvement and decision needed |
 | --- | --- | --- |
-| `S : iterable<T>` applies to generic free functions and must stand alone on `S`. | Put the traversal in a free function. Generic collection classes can already declare `iterates Cursor<T>`. | Consider method or type bounds and combined constraints separately. Define how interface dispatch and specialization agree on the source type. |
-| [7.7.7 exception analysis](iteration.md#control-flow-and-effects) can assume an unknown exception at every step when planning an enclosing handler before resolving a computed source. | Bind a known built-in collection to a typed local first when a handler needs more precise facts. | Reuse proven source shapes during early planning without committing speculative generic specializations. |
-| [7.7.6 source guards](iteration.md#active-sources-in-776) reject ordinary field writes even for snapshot cursors. Independently owned data reached through weak links can still change. | Keep position in the cursor. Snapshot external inputs needed for stable traversal. | Consider relaxing the guard only with evidence that the selected item stays stable across writes, aliases and suspension. |
-| One item per generic traversal. Maps supply keys. Custom cursors expose one `current()`. | Use a concrete `Map<K, V>` for two bindings, or return a value struct containing a pair. | Consider a paired protocol only if both components can come from the same selection and partial failure cleans up the first component. |
-| Nested collection items cannot bind through `iterable<T>`. Ordinary `T : object` accepts classes only. | Use a concrete nested collection shape. An iterable interface can already be the source, independently of the item restriction. | Evaluate weak nested items and interface items separately. Preserve the complete collection shape, weak expiration and invariant type checks. |
+| Paired cursors protect cursor and source selection. Unrelated mutable data can still change. | Capture shared values in cursor fields during `moveNext()`. | Keep both results consistent across suspension without extending weak lifetimes. |
+| Nested collection items cannot bind through `iterable<T>`. Interface items are weak views. | Use a concrete nested collection shape. An iterable interface can already be the source, independently of the item restriction. | Evaluate weak nested items separately. Preserve the complete collection shape, weak expiration and invariant type checks. |
 | Enum traversal takes a type name. | Use a direct enum loop. | Consider passing enum traversal to algorithms only if there is a clear need for a type-level source. |
 | Traversal does not grant indexed access. | Declare [indexed access](iteration.md#user-defined-indexing) separately. | Evaluate demand for a generic indexing constraint after the library examples. |
 | No asynchronous iterator protocol. | Use existing task and channel operations explicitly. | Revisit after 7.8 defines who owns pending work and when cancellation permits release. |
@@ -67,10 +63,10 @@ and [iteration resolver](../../compiler/src/sema/sema_iteration.c).
 | Area | Current boundary | Condition for revisiting |
 | --- | --- | --- |
 | [6.6 · Native callbacks](io-and-native.md#synchronous-callback-feasibility) | Retained notifications use a queue. Direct synchronous callbacks are deferred. | Demonstrate safe handling of re-entry, indirect suspension and failures before returning through C. |
-| [7.1 · Suspension](concurrency.md) | An unresolved callable or mutable field can force conservative rejection in restricted code. | Improve target analysis where mutation can be ruled out. Consider checked non-suspending annotations if real programs still need them. |
-| [7.3 · Fatal cleanup](functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved) | A blocked native call can prevent the runtime from regaining control. Damaged runtime state and unprotected stacks fall outside normal cleanup guarantees. | Investigate containment and diagnostics separately from normal unwinding. The coordinated cleanup proposal remains unapproved. |
-| [7.5 · Generic types](type-capabilities.md) | Generic class methods remain nonvirtual. Ordinary object bounds exclude interfaces. | Require consistent dispatch, runtime identity and ownership checks across explicit and inferred specializations before widening either rule. |
-| [7.6 · Smart casts](control-flow.md) | A statement switch can lose proof that the receiver is still live even when local facts survive. | Preserve the proof only when every reachable exit supports it. Test breaks, calls, alias mutation and suspension. |
+| [7.1 · Suspension](concurrency.md) | An unresolved callable or mutable field can force conservative rejection in restricted code. | L24.1–L24.3 cover simple constructor branches and direct read-only weak arguments. Further proofs need mutation and escape checks across forwarding calls. [L24.4](callable-contracts.md) defers checked callable syntax until a concrete API needs it. |
+| [7.3 · Fatal cleanup](functions-and-closures.md#candidate-coordinated-fatal-cleanup--unapproved) | A blocked native call can prevent the runtime from regaining control. Damaged runtime state and unprotected stacks fall outside normal cleanup guarantees. | [L34](../../urgent_refactor.md#l34-verification) contains detected structural failures with emergency exit 125. The coordinated cleanup proposal remains unapproved. |
+| [7.5 · Generic types](type-capabilities.md) | L25 and L26 implemented generic virtual dispatch and weak interface arguments. | Preserve concrete layout checks for embedded storage and verify override constraints before dispatch. |
+| [7.6 · Smart casts](control-flow.md) | [L27](../../urgent_refactor.md#l27-verification) preserves receiver liveness across safe statement switch exits. | Protected breaks now follow cleanup paths. Keep indirect stores and unknown operations conservative until their receiver effects can be proved. |
 
 ## Rules to preserve
 

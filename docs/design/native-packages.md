@@ -193,7 +193,7 @@ The following is the [shipped console manifest](../../stdlib/console/vo4.toml).
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 21
+stdlib_revision = 30
 
 [native]
 source = "native/console.h"
@@ -816,7 +816,7 @@ of this status table.
 and `swapContents` to commit staged names. A streaming `runAsync` adapter
 accepts a third `void *sink` argument. Its first slot holds a callback of
 type `int (*)(void *, const void *, size_t)`. Pass the sink as the first
-argument. The callback copies one charged chunk and returns zero on failure.
+argument. The callback copies each append into charged private storage and returns zero on failure.
 Use `append(sink, NULL, 0)` to check whether the request is still active
 between bounded calls. Stop on zero. Neither request nor sink may escape the call. Return zero to publish the
 updated request prefix and streamed bytes together. The prefix can carry
@@ -922,7 +922,7 @@ Both calls are synchronous, allocation-free and retain no pointer.
 The [manifest](../../stdlib/native/vo4.toml) selects the header.
 
 The common path reads the complete prefix directly. With pending bytes,
-a scoped buffer joins them to the input slice. Checked `readUtf8` validates
+a scoped buffer joins them to just enough bytes to complete one scalar. Checked `readUtf8` validates
 the prefix and creates independent managed storage before the decoder
 commits a new tail. Malformed input reaches the same validator with the
 original combined byte positions. Failed finish leaves the tail available
@@ -1010,11 +1010,13 @@ Revision 20 adds three internal helpers for native readiness providers.
 Withdrawal refunds its operation charge. `vo4_ready_cleanup(entry, release)`
 registers a static entry once, without allocating. The runtime calls
 `release` after joining scheduler workers and before final heap accounting.
-Only package-owned native state may survive to this point. No managed
-pointer, borrowed buffer or live thread may be retained. Report allocation
+Only package-owned native state may survive to this point. Withdraw
+all jobs before teardown. A reusable pool must synchronously join its
+workers in the cleanup hook. No managed pointer or borrowed buffer may
+survive withdrawal, and no live thread may survive cleanup. Report allocation
 failure on the calling isolate with `vo4_ready_oom()`, never from the
 background thread. The [console](console-process-audit.md#cancellation-and-input-recovery-r71)
-uses this contract to preserve cancelled input until its next reader.
+uses this contract to join its pool and release unclaimed input.
 
 ## Network readiness
 
@@ -1187,3 +1189,190 @@ All three use the same package adapter for errors. A shared UTF-8 scan
 reports the start of a malformed scalar for bounded C strings and the
 offending continuation byte for counted spans. Streaming decoding and
 text policy remain package code. No managed layout crosses the C ABI.
+
+## 8.6.8 streaming UTF-8
+
+[Step 3.8](#streaming-decoder-extraction-in-38) already moved streaming
+policy into [std.native.Utf8Decoder](../../stdlib/native/src/native/native.vo4).
+The public type and `NativeStringError` remain in that package so existing
+imports, embedded owners and weak observers retain their identity.
+`std.text` provides whole-range conversions. No compiler intrinsic,
+native ABI change or standard library revision change was needed.
+
+A decoder holds up to three copied bytes between calls. When a scalar
+crosses a chunk boundary, its leading byte determines how many more
+bytes are needed. A local NativeBuffer joins at most four bytes. The
+decoder reads the rest directly from the caller's slice. Neither the
+buffer nor its address escapes. Managed output and temporary strings
+still scale with the amount decoded. The four-byte bound applies only
+to the native scratch payload.
+
+If the remaining slice contains malformed UTF-8, the reported offset
+includes the completed scalar's width. Range errors retain offset -1.
+Malformed input and a failed `finish()` leave the previous tail available
+for retry. A successful call can immediately leave a new incomplete suffix.
+
+The [64 KiB regression](../../tests/fixtures/utf8_split.vo4) checks
+one-byte splits, zero-length input, a nonzero offset, malformed input
+after a completed scalar, retry, embedded zeros and the next pending
+scalar. Its allocation probe rejects a second large native buffer.
+Windows, Linux WSL and macOS passed the [streaming suite](../../tests/fixtures/utf8_streaming_tests.py),
+including 46 split-path allocation positions with single and persistent
+failures, 10,000 split iterations and embedded owner expiration. All
+three passed frozen C and C++ clients. WSL ran address, undefined behavior
+and leak checks. Four macOS leak probes reported zero leaked bytes.
+
+## Selective inline sources
+
+An ordinary package can opt in to the same selection as `std.text`.
+
+```toml
+[native]
+sources = ["native/common.h", "native/read.h", "native/write.h"]
+
+[native.select]
+"native/read.h" = ["readBytes", "readLine"]
+"native/write.h" = ["writeBytes"]
+```
+
+### L1 and L2 native selection
+
+Use the exact manifest path before target expansion. A rule can name
+a `source`, an entry in `sources`, a C file in `units`, a header in
+`headers` or a binary in `libraries`. A name matches a reachable external
+function in the owning package or a native struct whose layout requires
+validation. Any match selects the input. Existing rules for inline and
+linked declarations, target expansion and package isolation still apply.
+
+```toml
+[native]
+source = "adapter.h"
+units = ["read.c", "write.c"]
+headers = ["native/{target}/clock.h"]
+libraries = ["native/{target}/clock.a"]
+linked_symbols = ["clockTicks"]
+
+[native.select]
+"read.c" = ["readBytes", "readLine"]
+"write.c" = ["writeBytes"]
+"native/{target}/clock.h" = ["clockTicks"]
+"native/{target}/clock.a" = ["clockTicks"]
+```
+
+Unlisted files remain unconditional within their active input group.
+The loader filters before opening files and preserves manifest order.
+A missing selected file fails compilation. Unused conditional files may
+be absent. A live native link or independent unit may call C code from
+declared dependencies directly, so those transitive inputs are retained
+conservatively even without a matching Vo4 call.
+
+For installed or ordinary packages with a `[native.select]` table, a
+selected inline source can also mark independent blocks. The following
+example places a shared declaration and two wrappers in `adapter.h`.
+
+```c
+// vo4:begin readBytes readLine
+int64_t read_impl(int64_t line);
+// vo4:end
+// vo4:begin readBytes
+static int64_t readBytes(void) { return read_impl(0); }
+// vo4:end
+// vo4:begin readLine
+static int64_t readLine(void) { return read_impl(1); }
+// vo4:end
+```
+
+Use standalone marker lines with space-separated names. Blocks cannot
+nest. Unknown directives, unmatched markers and empty trigger lists fail
+the build. Leave shared prerequisites outside blocks or list every caller.
+This is a line filter before C preprocessing. Avoid marker lines inside
+comments, continued macros and string literals. The compiler does not
+infer a C call graph. A block cannot bring back a file omitted by its
+manifest rule. Independent translation units are selected whole.
+
+The filter preserves line breaks and compacts the package-owned buffer
+in place. No pointer into the buffer escapes to the program. Packages
+without selection rules keep their existing behavior. The embedded
+source-only fallback still uses generated include directives and does
+not filter inside external headers.
+
+### L3 standard adapter selection
+
+Revision 27 allows `select = {}` under `[native]` when a package supplies
+inline C. This enables block selection without a redundant list of every
+function in the file. Omitting `select` keeps the full inline source.
+
+| Package | Selection boundary |
+| --- | --- |
+| `std.console` | Synchronous read, synchronous write and the asynchronous job implementation. A job needs both directions for dispatch and cleanup. |
+| `std.process` | Argument access, exit code, encoding diagnostics and child management. Child operations retain their common cleanup and wait machinery. |
+| `std.filesystem` | Binary transfer, creation, truncation, metadata, text reads, writes, saves, paths, renames, directory traversal and worker entry points. Shared error constants stay outside conditional code. |
+| `std.native` | UTF-8 prefix detection and tail append. Streaming decoding can need both. |
+| `std.net` | Listen, connect, port query, accept, read and write callbacks. Release and reactor support remain shared. |
+
+The compiler records readiness callback symbols during lowering and checks
+caller reachability before selecting blocks. Copies sharing a readiness
+provider use the union of their live callbacks before source comparison.
+The same helper tracking covers numeric conversions. There is no new Vo4
+syntax or change to ownership, cleanup or the public C ABI.
+
+### L4 automatic inline dependencies
+
+Revision 28 supports `// vo4:auto` inside selected inline sources.
+Keep `select = {}` under `[native]` to enable block selection without
+file rules. Suppose the owning module declares `answer` as an external
+function. Calling it keeps both blocks below.
+
+```c
+// vo4:auto
+static int64_t base(void) { return 40; }
+// vo4:end
+
+// vo4:auto
+static int64_t answer(void) { return base() + 2; }
+// vo4:end
+```
+
+Start each function head on its own line with `static `. Put the name and
+opening parenthesis on that line. Group functions that must travel together.
+An automatic block without a recognizable head fails compilation. Keep
+markers on separate lines within a single file. Blocks cannot nest.
+
+The loader indexes all selected files before discarding any block.
+Reachable external names, readiness callbacks and intrinsic text helpers
+activate their blocks. Unmarked code and selected explicit blocks also
+supply references. The loader follows whole identifiers until no further
+automatic block becomes live, including backward references, identifiers
+used as function pointers and references across files. Original order
+and line breaks survive compaction. Block offsets survive source buffer growth.
+
+### L8.2 helper index lifetime
+
+After assembly, the loader builds a temporary index for one provider's
+selected inline sources. Entries borrow names from the stable source and
+point into the completed block array. Bucket links are one-based indices
+so growing the helper array cannot invalidate links. A hash match alone
+never activates a block. Length and bytes must match, and multiple
+definitions of the same name can activate together.
+
+Each live block enters a worklist once. Scanning its identifiers can add
+newly live blocks, including earlier blocks in other files. Cycles with
+no live root remain unreachable. The loader frees the helper index before
+compacting the source or returning an error. No borrowed pointer survives
+the selection pass or crosses a provider or compilation boundary.
+
+This scan runs before C preprocessing. Comments, strings, declarations
+and inactive platform branches may keep extra blocks. Use explicit
+`// vo4:begin name` rules or unconditional code for generated names,
+unusual declarators, macros and data-only prerequisites. Keep prerequisites
+in selected files. Discovery cannot reopen files excluded by the manifest,
+inspect binary libraries or follow C calls across independent units.
+
+Manifest parsing checks listed paths, ASCII identifier syntax and duplicate
+triggers within a rule. When a rule is evaluated against an ordinary
+package, every named trigger must resolve to an external function, native
+struct or readiness operation in scope, even if another trigger matched.
+A declared but unreachable function is valid. Unloaded inputs and implicit
+text helpers have no complete declaration catalog. The string method tests
+compile each method separately to catch omissions masked by other
+calls. Source-only hosts retain the include fallback.

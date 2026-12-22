@@ -1,0 +1,13 @@
+import std.console { print };
+class Source iterates Cursor {}
+class Cursor {
+    int64 v_index;
+    constructor(Source w_source) {}
+    bool moveNext() { this?.v_index = 1; return true; }
+    string current() { return "held" + "!"; }
+    int64 currentValue() { this?.moveNext(); return 2; }
+}
+void main() {
+    Source s_source = new Source();
+    for (string v_key, int64 v_value in s_source) { print("unexpected"); break; }
+}

@@ -1,0 +1,50 @@
+import std.console { print };
+
+interface Visitor {
+    void visit<T : value, S : object & iterable<T>>(S w_source);
+}
+class Printer implements Visitor {
+    virtual void visit<T : value, S : iterable<T>>(S w_source) {
+        for (T v_item in w_source) { print(v_item); }
+    }
+}
+class Derived extends Printer {
+    override void visit<U : value, R : iterable<U> & object>(R w_source) {
+        for (U v_item in w_source) { print(v_item); break; }
+    }
+}
+struct Tools {
+    void show<T : value, S : iterable<T>>(S w_source) {
+        for (T v_item in w_source) { print(v_item); }
+    }
+}
+class Named iterates Cursor {}
+class Cursor {
+    bool v_done;
+    constructor(Named w_source) {}
+    bool moveNext() {
+        if (this?.v_done) { return false; }
+        this?.v_done = true;
+        return true;
+    }
+    int64 current() { return 42; }
+}
+class Util {
+    static void show<T : value, S : Named & iterable<T>>(S w_source) {
+        for (T v_item in w_source) { print(v_item); }
+    }
+}
+void main() {
+    List<string> s_items = new List<string>();
+    s_items.add("one");
+    s_items.add("two");
+    Derived s_printer = new Derived();
+    Visitor w_visitor = s_printer;
+    Printer w_base = s_printer;
+    w_visitor?.visit(s_items);
+    w_base?.visit<string, List<string>>(s_items);
+    Tools v_tools = Tools();
+    v_tools.show(s_items);
+    Named s_named = new Named();
+    Util.show(s_named);
+}

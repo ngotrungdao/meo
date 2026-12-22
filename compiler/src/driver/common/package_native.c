@@ -52,14 +52,38 @@ static PackagePath *adapter_path(const char *item, const char *target) {
     return path;
 }
 
+static int selected_input(Package *p, const char *path, Vo4UsesSymbol uses, void *binding) {
+    toml_datum_t rules = p->manifest.native_select;
+    if (!uses || rules.type != TOML_TABLE) return 1;
+    for (int i = 0; i < rules.u.tab.size; ++i) {
+        if (strcmp(rules.u.tab.key[i], path)) continue;
+        toml_datum_t names = rules.u.tab.value[i];
+        int selected = 0;
+        for (int j = 0; j < names.u.arr.size; ++j) {
+            const char *name = names.u.arr.elem[j].u.str.ptr;
+            int state = uses(binding, name);
+            if (state < 0) {
+                fprintf(stderr, "%s: unknown native.select symbol '%s' for '%s'\n", p->manifest_path, name, path);
+                return -1;
+            }
+            selected |= state;
+        }
+        return selected;
+    }
+    return 1;
+}
+
 static int append_native_paths(Package *p, const char *target, toml_datum_t entries, const char *field,
-                               const PackagePath ***paths, size_t *count) {
+                               const PackagePath ***paths, size_t *count, Vo4UsesSymbol uses, void *binding) {
     if (entries.type == TOML_UNKNOWN)
         return 1;
     int single = entries.type == TOML_STRING;
     int total = single ? 1 : entries.u.arr.size;
     for (int i = 0; i < total; i++) {
         const char *item = single ? entries.u.str.ptr : entries.u.arr.elem[i].u.str.ptr;
+        int selected = selected_input(p, item, uses, binding);
+        if (selected < 0) return 0;
+        if (!selected) continue;
         PackagePath *rel = adapter_path(item, target);
         PackagePath *candidate = rel && package_relative_path(rel) ? package_join(p->root, rel) : NULL;
         PackagePath *path = candidate ? package_canonical(candidate, 0) : NULL;
@@ -113,14 +137,214 @@ static int append_native_paths(Package *p, const char *target, toml_datum_t entr
     return 1;
 }
 
+/* Offsets survive growth of the assembled source. Blocks stay local to
+   a file, but helper references may cross file boundaries. */
+typedef struct NativeBlock {
+    size_t begin, end;
+    int automatic, live;
+    struct NativeBlock *next;
+} NativeBlock;
+
+typedef struct {
+    NativeBlock *items;
+    size_t count, capacity;
+} NativeBlocks;
+
+static void *grow_index(void *items, size_t *capacity, size_t size) {
+    if (*capacity > SIZE_MAX / 2 / size) return NULL;
+    size_t next = *capacity ? 2 * *capacity : 8;
+    void *grown = realloc(items, next * size);
+    if (grown) *capacity = next;
+    return grown;
+}
+
+static int add_block(NativeBlocks *blocks, size_t begin, size_t end, int automatic, int live) {
+    if (blocks->count == blocks->capacity) {
+        NativeBlock *items = grow_index(blocks->items, &blocks->capacity, sizeof(*items));
+        if (!items) return 0;
+        blocks->items = items;
+    }
+    blocks->items[blocks->count++] = (NativeBlock){begin, end, automatic, live, NULL};
+    return 1;
+}
+
+static int index_blocks(NativeBlocks *blocks, char *part, size_t offset, Vo4UsesSymbol uses, void *binding) {
+    int inside = 0, automatic = 0, live = 1;
+    char *begin = part, *line = part;
+    while (*line) {
+        char *end = line + strcspn(line, "\r\n");
+        char *next = end + strspn(end, "\r\n");
+        char *start = line + strspn(line, " \t");
+        if (!strncmp(start, "// vo4:", 7)) {
+            if (!add_block(blocks, offset + (begin - part), offset + (line - part), automatic, live))
+                return 0;
+            char *tag = start + 7;
+            if (inside) {
+                if (strncmp(tag, "end", 3) || tag + 3 + strspn(tag + 3, " \t") != end) return 0;
+                inside = automatic = 0;
+                live = 1;
+            } else {
+                inside = 1;
+                live = 0;
+                automatic = !strncmp(tag, "auto", 4) && tag + 4 + strspn(tag + 4, " \t") == end;
+                if (!automatic) {
+                    if (strncmp(tag, "begin ", 6)) return 0;
+                    char *name = tag + 6 + strspn(tag + 6, " \t");
+                    if (name == end) return 0;
+                    while (name < end) {
+                        char *stop = name + strcspn(name, " \t\r\n");
+                        char saved = *stop;
+                        *stop = 0;
+                        int state = uses(binding, name);
+                        if (state < 0) fprintf(stderr, "unknown native block symbol '%s'\n", name);
+                        *stop = saved;
+                        if (state < 0) return 0;
+                        live |= state;
+                        name = stop + strspn(stop, " \t");
+                    }
+                }
+            }
+            begin = next;
+        }
+        line = next;
+    }
+    return !inside && add_block(blocks, offset + (begin - part), offset + (line - part), 0, 1);
+}
+
+static int identifier_byte(unsigned char ch) {
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+           (ch >= '0' && ch <= '9') || ch == '_';
+}
+
+/* Both source and block storage are stable between assembly and compaction.
+   One-based links survive growth of the helper array. */
+typedef struct {
+    const char *name;
+    size_t length, next;
+    NativeBlock *block;
+} NativeHelper;
+
+enum { HELPER_BUCKETS = 256 };
+typedef struct {
+    NativeHelper *items;
+    size_t count, capacity, buckets[HELPER_BUCKETS];
+} HelperIndex;
+
+static size_t helper_bucket(const char *name, const char *end) {
+    unsigned hash = 0;
+    while (name < end) hash = hash * 33u + (unsigned char)*name++;
+    return hash % HELPER_BUCKETS;
+}
+
+static int add_helper(HelperIndex *index, const char *name, const char *end, NativeBlock *block) {
+    if (index->count == index->capacity) {
+        NativeHelper *items = grow_index(index->items, &index->capacity, sizeof(*items));
+        if (!items) return 0;
+        index->items = items;
+    }
+    size_t *head = &index->buckets[helper_bucket(name, end)];
+    index->items[index->count++] = (NativeHelper){name, (size_t)(end - name), *head, block};
+    *head = index->count;
+    return 1;
+}
+
+/* Only static function heads with the opening parenthesis on the same
+   line are automatic. Macro-generated names require explicit triggers. */
+static int index_helpers(HelperIndex *index, NativeBlocks *blocks, char *source,
+                         Vo4UsesSymbol uses, void *binding) {
+    for (size_t i = 0; i < blocks->count; ++i) {
+        NativeBlock *b = &blocks->items[i];
+        if (!b->automatic) continue;
+        int found = 0;
+        for (char *line = source + b->begin; line < source + b->end; ) {
+            char *end = line + strcspn(line, "\r\n");
+            char *start = line + strspn(line, " \t");
+            line = end + strspn(end, "\r\n");
+            if (strncmp(start, "static ", 7)) continue;
+            char *stop = start + strcspn(start, "(=;\r\n");
+            if (*stop != '(') continue;
+            while (stop > start && (stop[-1] == ' ' || stop[-1] == '\t')) --stop;
+            char *name = stop;
+            while (name > start && identifier_byte(name[-1])) --name;
+            if (name == stop) continue;
+            found = 1;
+            char saved = *stop;
+            *stop = 0;
+            int live = uses(binding, name) > 0;
+            *stop = saved;
+            if (live) { b->live = 1; break; }
+            if (!add_helper(index, name, stop, b)) return 0;
+        }
+        if (!found) {
+            fputs("native auto block requires a static function head\n", stderr);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Mark before enqueueing so cycles and repeated names never rescan a
+   block. As before, comments and strings can conservatively retain code. */
+static void follow_references(const HelperIndex *index, NativeBlocks *blocks, const char *source) {
+    NativeBlock *pending = NULL;
+    for (size_t i = 0; i < blocks->count; ++i) {
+        NativeBlock *b = &blocks->items[i];
+        if (b->live) { b->next = pending; pending = b; }
+    }
+    while (pending) {
+        NativeBlock *b = pending;
+        pending = b->next;
+        const char *end = source + b->end;
+        for (const char *p = source + b->begin; p < end; ) {
+            if (!identifier_byte(*p)) { ++p; continue; }
+            const char *name = p++;
+            while (p < end && identifier_byte(*p)) ++p;
+            size_t length = (size_t)(p - name);
+            for (size_t n = index->buckets[helper_bucket(name, p)]; n; ) {
+                const NativeHelper *h = &index->items[n - 1];
+                n = h->next;
+                if (h->block->live || h->length != length || memcmp(h->name, name, length)) continue;
+                h->block->live = 1;
+                h->block->next = pending;
+                pending = h->block;
+            }
+        }
+    }
+}
+
+static int select_blocks(NativeBlocks *blocks, char *source, Vo4UsesSymbol uses, void *binding) {
+    HelperIndex index = {0};
+    int ok = index_helpers(&index, blocks, source, uses, binding);
+    if (ok && index.count) follow_references(&index, blocks, source);
+    free(index.items);
+    if (!ok) return 0;
+
+    char *out = source;
+    size_t next = 0;
+    for (size_t i = 0; i < blocks->count; ++i) {
+        NativeBlock b = blocks->items[i];
+        size_t skip = b.live ? b.begin : b.end;
+        for (; next < skip; ++next)
+            if (source[next] == '\r' || source[next] == '\n') *out++ = source[next];
+        if (b.live) {
+            memmove(out, source + b.begin, b.end - b.begin);
+            out += b.end - b.begin;
+        }
+        next = b.end;
+    }
+    *out = 0;
+    return 1;
+}
+
 /* Assemble once in manifest order. Publish only a complete, owned buffer. */
-char *package_read_native_sources(Package *p, const char *target) {
+char *package_read_native_sources(Package *p, const char *target, Vo4UsesSymbol uses, void *binding) {
     toml_datum_t entries = p->manifest.native_sources;
     const PackagePath **paths = NULL;
     size_t count = 0, used = 0;
     char *source = NULL;
+    NativeBlocks blocks = {0};
     if (!append_native_paths(p, target, entries, entries.type == TOML_STRING ? "source" : "sources",
-                             &paths, &count))
+                             &paths, &count, uses, binding))
         goto failed;
     for (size_t i = 0; i < count; ++i) {
         int length = 0;
@@ -128,6 +352,12 @@ char *package_read_native_sources(Package *p, const char *target) {
         if (!part || !length || used > SIZE_MAX - (size_t)length - 2) {
             free(part);
             fprintf(stderr, "%s: invalid native source %zu\n", p->manifest_path, i + 1);
+            goto failed;
+        }
+        if (uses && p->manifest.native_select.type == TOML_TABLE &&
+            (!index_blocks(&blocks, part, used + (i != 0), uses, binding) || strlen(part) != (size_t)length)) {
+            fprintf(stderr, "%s: malformed native selection block in source %zu\n", p->manifest_path, i + 1);
+            free(part);
             goto failed;
         }
         if (!i) {
@@ -146,11 +376,13 @@ char *package_read_native_sources(Package *p, const char *target) {
         used += (size_t)length;
         free(part);
     }
+    if (blocks.count && !select_blocks(&blocks, source, uses, binding)) goto failed;
     goto done;
 failed:
     free(source);
     source = NULL;
 done:
+    free(blocks.items);
     for (size_t i = 0; i < count; ++i) free((void *)paths[i]);
     free(paths);
     return source;
@@ -197,16 +429,18 @@ int package_collect_native_paths(Graph *g, Package *root, NativePaths *paths) {
         if (!p->omit_native || p->use_units)
             for (size_t j = 0; j < p->dep_count; j++) {
                 Package *dep = p->deps[j];
+                /* No Vo4 call graph exists for C-to-C references. */
+                dep->uses_symbol = NULL;
                 dep->omit_native = 0;
                 dep->use_units = dep->manifest.native_units.type == TOML_ARRAY;
             }
         if (p->use_units && !append_native_paths(p, g->target, p->manifest.native_units, "units",
-                                                  &paths->units.files, &paths->units.count)) {
+                                                  &paths->units.files, &paths->units.count, p->uses_symbol, p)) {
             ok = 0;
             break;
         }
-        if (!p->omit_native && (!append_native_paths(p, g->target, p->manifest.native_headers, "headers", &paths->headers, &paths->header_count) ||
-            !append_native_paths(p, g->target, p->manifest.native_libraries, "libraries", &paths->libraries, &paths->library_count))) {
+        if (!p->omit_native && (!append_native_paths(p, g->target, p->manifest.native_headers, "headers", &paths->headers, &paths->header_count, p->uses_symbol, p) ||
+            !append_native_paths(p, g->target, p->manifest.native_libraries, "libraries", &paths->libraries, &paths->library_count, p->uses_symbol, p))) {
             ok = 0;
             break;
         }

@@ -105,8 +105,8 @@ static void merge_inferred_type(Type *slot, Type type, Expression *call) {
 }
 
 static void merge_inferred_class(TypeArgument *slot, Class *type, Expression *call) {
-    if (!type || type->interface_type)
-        fail("weak generic parameter requires a class reference");
+    if (!type)
+        fail("weak generic parameter requires a class or interface reference");
     if (slot->type && !argument_matches(slot, OBJECT, type, LIST_NONE)) {
         locate(call->token);
         fail("conflicting inferred class types %s and %s for '%s'",
@@ -429,20 +429,24 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
             return;
         }
         check_generic_reference(input->token, source->runtime_type, source->class_type,
-                                source->list_type, parameter->iterable_item);
-        if (parameter->iterable_item) {
+                                source->list_type, parameter->iterable_items[0]);
+        if (parameter->iterable_items[0]) {
             TypeArgument *slot = &arguments[pattern->parameter - 1];
             if (slot->type && !argument_matches(slot, OBJECT, source->class_type, source->list_type))
                 fail("conflicting inferred iterable sources");
             slot->type = OBJECT;
             slot->class_type = source->class_type;
             slot->list_type = source->list_type;
-            CollectionMember item = iterable_item(slot->list_type, slot->class_type);
-            TypeArgument *element = &arguments[parameter->iterable_item - 1];
-            if (item.type == WEAK)
-                merge_inferred_class(element, item.referent, call);
-            else
-                merge_inferred_type(&element->type, item.type, call);
+            CollectionShape shape = iterable_shape(slot->list_type, slot->class_type,
+                                                   parameter->iterable_items[1] ? 2 : 1);
+            for (unsigned i = 0; i < shape.count; ++i) {
+                CollectionMember item = shape.members[i];
+                TypeArgument *element = &arguments[parameter->iterable_items[i] - 1];
+                if (item.type == WEAK)
+                    merge_inferred_class(element, item.referent, call);
+                else
+                    merge_inferred_type(&element->type, item.type, call);
+            }
             return;
         }
         Class *view = pattern->parameter ? source->class_type :
@@ -459,6 +463,34 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
             return;
     }
     infer_position(pattern, expression_value_type(input), NULL, arguments, call);
+}
+
+/* Preliminary flow can project a weak result without specializing a call.
+   Use the ordinary label binder and invariant type slots. An unresolved
+   input can take its context from another argument, never from a guess. */
+Class *declared_generic_result(Expression *call, GenericSignature *sig,
+                               CollectionMember (*source)(Expression *)) {
+    unsigned slot = sig->result_parameter;
+    TypeArgument *args = call->type_arguments ? call->type_arguments : call->left->type_arguments;
+    if (args) {
+        for (unsigned i = 1; args && i < slot; ++i) args = args->next;
+        return args ? args->class_type : NULL;
+    }
+    unsigned count = parameter_count(&sig->function);
+    CallArgument *bound = bind_call_arguments(call->arguments, &sig->function, count);
+    TypeArgument *slots = allocate(sig->type_count * sizeof(*slots));
+    TypeArgument *result = &slots[slot - 1];
+    for (unsigned i = 0; i < count; ++i) {
+        TypePattern *pattern = bound[i].parameter->type_pattern;
+        if (!pattern || pattern->parameter != slot) continue;
+        CollectionMember input = source(bound[i].input);
+        if (input.child) return NULL;
+        Class *type = input.referent;
+        if (!type) continue;
+        if (result->type && result->class_type != type) return NULL;
+        infer_position(pattern, WEAK, type, slots, call);
+    }
+    return result->class_type;
 }
 
 static Function *finish_specialization(Expression *call, Function *method, TypeArgument *arguments) {

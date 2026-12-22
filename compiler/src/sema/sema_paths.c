@@ -108,8 +108,11 @@ FlowPath flow_loop(FlowAnalysis *a, FlowPath head, Statement *stmt, FlowExits *o
         effect = iteration_effect(stmt);
         if (effect != ITER_ENUM) {
             head = a->expression(a, head, stmt->value, &out->path[FLOW_THROW]);
-            /* Observe the original object before entering the fixed point. */
-            iteration_error(a, head, out, ITER_COPY);
+            /* Observation and cursor construction happen once. Even a
+               proven step says nothing about the constructor. */
+            int cursor = effect == ITER_CURSOR || effect == ITER_CALL;
+            iteration_error(a, head, out, cursor ? ITER_CALL : ITER_COPY);
+            if (effect == ITER_CURSOR) effect = ITER_COPY;
         }
     }
     if (!head) return NULL;

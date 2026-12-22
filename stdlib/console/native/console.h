@@ -1,6 +1,15 @@
 /* Host streams are borrowed. Async tasks own their native wait and output copy. */
 #ifndef VO4_STD_CONSOLE_H
 #define VO4_STD_CONSOLE_H
+#ifndef _WIN32
+#ifdef __APPLE__
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+#elif !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <errno.h>
@@ -10,36 +19,39 @@
 #include <windows.h>
 #include <io.h>
 #include <fcntl.h>
-#endif
-
-typedef struct VoConsoleJob VoConsoleJob;
-#ifdef VO4_READINESS
-#ifndef _WIN32
+#else
 #include <unistd.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #endif
-struct VoConsoleJob {
-    uint64_t id;
-    uint8_t *output;
-    int64_t length, error;
-    int stream, reader, running, stop, oom, busy;
-    uint8_t state[3];
+
+typedef struct VoConsoleJob VoConsoleJob;
+#ifdef VO4_READINESS
+typedef struct {
+    VoConsoleJob *job;
 #ifdef _WIN32
     HANDLE thread;
 #else
     pthread_t thread;
     int wake[2];
 #endif
+} VoConsoleWorker;
+struct VoConsoleJob {
+    uint64_t id;
+    uint8_t *output;
+    int64_t length, error, progress;
+    int stream, reader, stop, oom, busy;
+    uint8_t state[3];
+    VoConsoleWorker *worker;
 };
 static int vo_console_stopped(VoConsoleJob *job) {
     return job && __atomic_load_n(&job->stop, __ATOMIC_ACQUIRE);
 }
 #ifndef _WIN32
 static int vo_console_wait(VoConsoleJob *job, int fd, short events) {
-    struct pollfd fds[] = {{job->wake[0], POLLIN, 0}, {fd, events, 0}};
+    struct pollfd fds[] = {{job->worker->wake[0], POLLIN, 0}, {fd, events, 0}};
     int n;
     do { n = poll(fds, 2, -1); } while (n < 0 && errno == EINTR);
     if (n < 0) return errno;
@@ -64,78 +76,137 @@ static void vo_console_clear(void) {
 #define vo_console_stopped(job) 0
 #endif
 
-/* The caller validates UTF-8 and lends the span until this call returns. */
-static int64_t vo_console_write(const void *data, int64_t count, int64_t to_error, VoConsoleJob *job) {
+// vo4:auto
+/* The caller lends validated UTF-8. Flush older host output before the
+   synchronous handoff. Never place this message in a stdio buffer. */
+static int64_t vo_console_write(const void *data, int64_t count, int64_t to_error,
+                                VoConsoleJob *job, int64_t *progress) {
+    *progress = 0;
     if (count < 0 || (uint64_t)count > SIZE_MAX || (!data && count)) return EINVAL;
     const char *bytes = data;
-    size_t length = (size_t)count;
     FILE *stream = to_error ? stderr : stdout;
-    errno = 0;
-    if (fflush(stream) != 0) {
-        return errno ? errno : EIO;
-    }
 #ifdef _WIN32
-    HANDLE console = GetStdHandle(to_error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
-    DWORD mode;
-    if (console != INVALID_HANDLE_VALUE && GetConsoleMode(console, &mode)) {
-        size_t offset = 0;
-        while (offset < length) {
-            size_t end = offset;
-            while (end < length) {
-                unsigned char byte = (unsigned char)bytes[end];
-                size_t width = byte < 0x80 ? 1 : byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4;
-                if (width > length - end) return EILSEQ;
-                if (end - offset + width > 512) break;
-                end += width;
-            }
-            wchar_t wide[512];
-            int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes + offset,
-                                            (int)(end - offset), wide, 512);
-            if (!count) {
-                DWORD code = GetLastError();
-                return code ? code : ERROR_WRITE_FAULT;
-            }
-            for (DWORD written, at = 0; at < (DWORD)count; at += written) {
-                if (vo_console_stopped(job)) return ERROR_OPERATION_ABORTED;
-                BOOL ok = WriteConsoleW(console, wide + at, (DWORD)count - at, &written, NULL);
-                if (!ok || !written || written > (DWORD)count - at) {
-                    DWORD code = ok ? ERROR_WRITE_FAULT : GetLastError();
-                    return code ? code : ERROR_WRITE_FAULT;
-                }
-            }
-            offset = end;
-        }
-        return 0;
-    }
-#endif
-#if defined(VO4_READINESS) && defined(_WIN32)
-    /* CRT text conversion, without a buffered retry at process exit. */
-    if (job) {
-        while (length) {
-            if (vo_console_stopped(job)) return ERROR_OPERATION_ABORTED;
-            unsigned part = length > 4096 ? 4096 : (unsigned)length;
-            if (_write(_fileno(stream), bytes, part) != (int)part) return errno ? errno : EIO;
-            bytes += part; length -= part;
-        }
-        return 0;
-    }
-#endif
-    /* A short stdio write is an error. Even a full count may have
-       set the error indicator. Neither case establishes delivery. */
-    if (length) {
-        clearerr(stream);
-        errno = 0;
-        if (fwrite(bytes, 1, length, stream) != length || ferror(stream))
-            return errno ? errno : EIO;
-    }
     errno = 0;
-    return fflush(stream) == 0 ? 0 : (errno ? errno : EIO);
+    if (fflush(stream)) return errno ? errno : EIO;
+    /* A write-only CRT handle to CONOUT$ cannot answer GetConsoleMode.
+       Use the console handle for Unicode and the CRT descriptor for files. */
+    HANDLE handle = GetStdHandle(to_error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    DWORD mode;
+    int terminal = handle && handle != INVALID_HANDLE_VALUE && GetConsoleMode(handle, &mode);
+    if (!terminal) {
+        int fd = _fileno(stream);
+        if (fd < 0) return EBADF;
+        handle = (HANDLE)_get_osfhandle(fd);
+        if (handle == INVALID_HANDLE_VALUE) return EBADF;
+    }
+    for (size_t start = 0; start < (size_t)count;) {
+        /* Map each completed host unit to a source byte boundary. A high
+           surrogate or inserted CR alone has no resumable input offset. */
+        uint16_t boundary[512];
+        union { WCHAR wide[512]; char raw[512]; } out;
+        DWORD units = 0;
+        size_t end = start;
+        while (end < (size_t)count && units <= 510 && end - start < 512) {
+            unsigned char ch = (unsigned char)bytes[end];
+            if (terminal) {
+                unsigned width = ch < 0x80 ? 1 : ch < 0xe0 ? 2 : ch < 0xf0 ? 3 : 4;
+                if (width > (size_t)count - end) return EILSEQ;
+                if (width == 4) boundary[units++] = UINT16_MAX;
+                end += width;
+            } else {
+                if (ch == '\n') {
+                    out.raw[units] = '\r';
+                    boundary[units++] = UINT16_MAX;
+                }
+                out.raw[units] = bytes[end++];
+            }
+            boundary[units++] = (uint16_t)(end - start);
+        }
+        if (terminal && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes + start,
+                                            (int)(end - start), out.wide, 512) != (int)units)
+            return ERROR_NO_UNICODE_TRANSLATION;
+        for (DWORD at = 0; at < units;) {
+            if (vo_console_stopped(job)) return ERROR_OPERATION_ABORTED;
+            DWORD n = 0;
+            BOOL ok = terminal ? WriteConsoleW(handle, out.wide + at, units - at, &n, NULL)
+                               : WriteFile(handle, out.raw + at, units - at, &n, NULL);
+            if (!ok || !n || n > units - at) {
+                DWORD error = ok ? ERROR_WRITE_FAULT : GetLastError();
+                if (n) *progress = -1;
+                return error ? error : ERROR_WRITE_FAULT;
+            }
+            at += n;
+            uint16_t consumed = boundary[at - 1];
+            *progress = consumed == UINT16_MAX ? -1 : (int64_t)start + consumed;
+        }
+        start = end;
+    }
+    return 0;
+#else
+    int fd = fileno(stream);
+    if (fd < 0) return EBADF;
+    int error = 0;
+#ifdef __APPLE__
+    int prior = fcntl(fd, F_GETNOSIGPIPE);
+    if (prior < 0 || (!prior && fcntl(fd, F_SETNOSIGPIPE, 1))) return errno;
+#else
+    sigset_t mask, old, pending;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGPIPE);
+    error = pthread_sigmask(SIG_BLOCK, &mask, &old);
+    if (error) return error;
+    int had_pipe = sigpending(&pending) || sigismember(&pending, SIGPIPE);
+#endif
+    errno = 0;
+    if (!job && fflush(stream)) error = errno ? errno : EIO;
+    while (!error && *progress < count) {
+#ifdef VO4_READINESS
+        if (job && (error = vo_console_wait(job, fd, POLLOUT))) break;
+#endif
+        size_t left = (size_t)(count - *progress);
+        size_t limit = job ? 512 : 65536;
+        size_t n = left < limit ? left : limit;
+        ssize_t sent = write(fd, bytes + *progress, n);
+        if (sent < 0 && (errno == EINTR || (job && errno == EAGAIN))) continue;
+        if (sent <= 0) { error = sent && errno ? errno : EIO; break; }
+        if ((size_t)sent > n) { *progress = -1; error = EIO; break; }
+        *progress += sent;
+    }
+#ifdef __APPLE__
+    if (!prior && fcntl(fd, F_SETNOSIGPIPE, 0) && !error) error = errno;
+#else
+    /* Consume only a new broken-pipe notification before restoring the
+       caller's signal mask. Never change the process signal disposition. */
+    if (error == EPIPE && !had_pipe && !sigpending(&pending) && sigismember(&pending, SIGPIPE)) {
+        struct timespec zero = {0};
+        while (sigtimedwait(&mask, NULL, &zero) < 0 && errno == EINTR) {}
+    }
+    int restored = pthread_sigmask(SIG_SETMASK, &old, NULL);
+    if (!error) error = restored;
+#endif
+    return error;
+#endif
 }
 
-static int64_t vo4ConsoleWrite(const void *data, int64_t count, int64_t to_error) {
-    return vo_console_write(data, count, to_error, NULL);
+// vo4:end
+// vo4:auto
+/* The private staging copy is dead after the synchronous call. Reuse its
+   first eight bytes on failure, without a second allocation or shared state. */
+static int64_t vo4ConsoleWrite(void *data, int64_t count, int64_t capacity, int64_t to_error) {
+    if (!data || capacity < 8 || count > capacity) return EINVAL;
+    int64_t progress;
+    int64_t error = vo_console_write(data, count, to_error, NULL, &progress);
+    if (error) memcpy(data, &progress, sizeof progress);
+    return error;
+}
+static int64_t vo4ConsoleWritten(const void *data, int64_t capacity) {
+    int64_t progress = -1;
+    if (data && capacity >= 8) memcpy(&progress, data, sizeof progress);
+    return progress;
 }
 
+// vo4:end
+// vo4:auto
 enum { VO4_LINE_COMPLETE, VO4_LINE_END, VO4_LINE_INVALID, VO4_LINE_MORE };
 
 /* Stdin and the pending Windows LF belong to the process. Keep one
@@ -278,6 +349,8 @@ static int64_t vo_console_read(void *data, int64_t start, int64_t size, void *co
 }
 
 
+// vo4:end
+// vo4:auto
 static int64_t vo4ConsoleRead(void *data, int64_t start, int64_t size, void *control) {
 #ifdef VO4_READINESS
     if (vo_line.bytes && start >= 0 && start <= vo_line.count && size >= start && data && control) {
@@ -295,6 +368,8 @@ static int64_t vo4ConsoleRead(void *data, int64_t start, int64_t size, void *con
     return vo_console_read(data, start, size, control, NULL);
 }
 
+// vo4:end
+// vo4:auto
 #ifdef VO4_READINESS
 #ifndef VO4_STREAM_BYTES
 #define VO4_STREAM_BYTES (16 * 1024 * 1024)
@@ -324,84 +399,130 @@ static void vo_console_collect(VoConsoleJob *job) {
     }
 }
 
-/* Do not queue behind another blocked writer or race a readiness check. */
-static unsigned char vo_console_writing[2];
-#ifndef _WIN32
-static int vo_console_output(VoConsoleJob *job) {
-    int fd = job->stream;
-    int error = 0;
-#ifdef __APPLE__
-    int prior = fcntl(fd, F_GETNOSIGPIPE);
-    if (!prior && fcntl(fd, F_SETNOSIGPIPE, 1)) error = errno;
-#else
-    sigset_t mask;
-    sigemptyset(&mask);
-    sigaddset(&mask, SIGPIPE);
-    error = pthread_sigmask(SIG_BLOCK, &mask, NULL);
-#endif
-    /* This dedicated thread exits with SIGPIPE blocked. Do not let stdio
-       retain a failed message and replay it during process shutdown. */
-    for (int64_t at = 0; !error && at < job->length;) {
-        error = vo_console_wait(job, fd, POLLOUT);
-        if (error) break;
-        size_t n = job->length - at > 512 ? 512 : (size_t)(job->length - at);
-        ssize_t sent = write(fd, job->output + at, n);
-        if (sent < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-        if (sent <= 0) { error = sent ? errno : EIO; break; }
-        at += sent;
-    }
-#ifdef __APPLE__
-    if (!prior && fcntl(fd, F_SETNOSIGPIPE, 0) && !error) error = errno;
-#endif
-    return error;
-}
-#endif
-
+/* At most one native call per stream. Workers are interchangeable and
+   never hold the pool lock during host I/O or scheduler notification. */
+static VoConsoleWorker vo_console_workers[3];
+static int vo_console_count, vo_console_closing;
 #ifdef _WIN32
+static SRWLOCK vo_console_mutex = SRWLOCK_INIT;
+static CONDITION_VARIABLE vo_console_changed = CONDITION_VARIABLE_INIT;
+static void vo_console_lock(void) { AcquireSRWLockExclusive(&vo_console_mutex); }
+static void vo_console_unlock(void) { ReleaseSRWLockExclusive(&vo_console_mutex); }
+static void vo_console_signal(void) { WakeAllConditionVariable(&vo_console_changed); }
+static void vo_console_sleep(DWORD ms) {
+    if (!SleepConditionVariableSRW(&vo_console_changed, &vo_console_mutex, ms, 0) &&
+        GetLastError() != ERROR_TIMEOUT) abort();
+}
 static DWORD WINAPI vo_console_run(void *arg) {
 #else
+static pthread_mutex_t vo_console_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t vo_console_changed = PTHREAD_COND_INITIALIZER;
+static void vo_console_lock(void) { pthread_mutex_lock(&vo_console_mutex); }
+static void vo_console_unlock(void) { pthread_mutex_unlock(&vo_console_mutex); }
+static void vo_console_signal(void) { pthread_cond_broadcast(&vo_console_changed); }
+static void vo_console_sleep(void) { pthread_cond_wait(&vo_console_changed, &vo_console_mutex); }
 static void *vo_console_run(void *arg) {
 #endif
-    VoConsoleJob *job = arg;
-    if (!job->stream) vo_console_collect(job);
-    else {
-        unsigned char *busy = &vo_console_writing[job->stream - 1];
-        if (__atomic_test_and_set(busy, __ATOMIC_ACQUIRE)) job->busy = 1;
-        else {
+    VoConsoleWorker *worker = arg;
+    vo_console_lock();
+    for (;;) {
+        while (!worker->job && !vo_console_closing) {
 #ifdef _WIN32
-            job->error = vo_console_write(job->output, job->length, job->stream == 2, job);
+            vo_console_sleep(INFINITE);
 #else
-            job->error = vo_console_output(job);
+            vo_console_sleep();
 #endif
-            __atomic_clear(busy, __ATOMIC_RELEASE);
         }
+        VoConsoleJob *job = worker->job;
+        if (!job) break;
+        uint64_t id = job->id;
+        vo_console_unlock();
+        if (!job->stream) vo_console_collect(job);
+        else job->error = vo_console_write(job->output, job->length, job->stream == 2, job, &job->progress);
+        vo_console_lock();
+#ifndef _WIN32
+        /* Withdrawal posts exactly one byte under this lock. Consume it
+           even if cancellation raced completion before the next poll. */
+        if (vo_console_stopped(job)) {
+            char byte;
+            ssize_t n;
+            do { n = read(worker->wake[0], &byte, 1); } while (n < 0 && errno == EINTR);
+            if (n != 1) abort();
+        }
+#endif
+        worker->job = NULL;
+        vo_console_signal();
+        vo_console_unlock();
+        vo4_ready_notify(id);
+        vo_console_lock();
     }
-    vo4_ready_notify(job->id);
+    vo_console_unlock();
     return 0;
 }
 
-static void vo_console_stop(VoConsoleJob *job) {
-    if (!job->running) return;
-    __atomic_store_n(&job->stop, 1, __ATOMIC_RELEASE);
+static int64_t vo_console_start(VoConsoleWorker *worker) {
 #ifdef _WIN32
-    /* Cancellation can race the gap before a synchronous call starts.
-       Retry only during withdrawal, targeting this private thread. */
-    DWORD status;
-    while ((status = WaitForSingleObject(job->thread, 0)) == WAIT_TIMEOUT) {
-        CancelSynchronousIo(job->thread);
-        status = WaitForSingleObject(job->thread, 5);
-        if (status != WAIT_TIMEOUT) break;
-    }
-    if (status != WAIT_OBJECT_0) abort();
-    if (!CloseHandle(job->thread)) vo4_ready_report("VO4 console thread close failed (code ", GetLastError());
+    worker->thread = CreateThread(NULL, 0, vo_console_run, worker, 0, NULL);
+    if (!worker->thread) return -1 - (int64_t)GetLastError();
 #else
-    ssize_t sent;
-    do { sent = write(job->wake[1], "x", 1); } while (sent < 0 && errno == EINTR);
-    if (close(job->wake[1])) vo4_ready_report("VO4 console wake close failed (code ", errno);
-    if (pthread_join(job->thread, NULL)) abort();
-    if (close(job->wake[0])) vo4_ready_report("VO4 console wait close failed (code ", errno);
+#ifdef __APPLE__
+    if (pipe(worker->wake)) return -1 - errno;
+    int error = (fcntl(worker->wake[0], F_SETFD, FD_CLOEXEC) ||
+                 fcntl(worker->wake[1], F_SETFD, FD_CLOEXEC)) ? errno : 0;
+#else
+    if (pipe2(worker->wake, O_CLOEXEC)) return -1 - errno;
+    int error = 0;
 #endif
-    job->running = 0;
+    if (!error) error = pthread_create(&worker->thread, NULL, vo_console_run, worker);
+    if (error) {
+        close(worker->wake[0]); close(worker->wake[1]);
+        return -1 - error;
+    }
+#endif
+    return 0;
+}
+
+static void vo_console_shutdown(void) {
+    vo_console_lock();
+    vo_console_closing = 1;
+    vo_console_signal();
+    vo_console_unlock();
+    for (int i = 0; i < vo_console_count; ++i) {
+        VoConsoleWorker *worker = &vo_console_workers[i];
+#ifdef _WIN32
+        if (WaitForSingleObject(worker->thread, INFINITE) != WAIT_OBJECT_0) abort();
+        if (!CloseHandle(worker->thread)) vo4_ready_report("VO4 console thread close failed (code ", GetLastError());
+#else
+        if (pthread_join(worker->thread, NULL)) abort();
+        for (int j = 0; j < 2; ++j)
+            if (close(worker->wake[j])) vo4_ready_report("VO4 console wake close failed (code ", errno);
+#endif
+    }
+    vo_console_count = vo_console_closing = 0;
+    vo_console_clear();
+}
+
+static void vo_console_stop(VoConsoleJob *job) {
+    VoConsoleWorker *worker = job->worker;
+    if (!worker) return;
+    vo_console_lock();
+    if (worker->job == job) {
+        __atomic_store_n(&job->stop, 1, __ATOMIC_RELEASE);
+#ifdef _WIN32
+        /* Never interrupt a later job on the same thread. */
+        while (worker->job == job) {
+            CancelSynchronousIo(worker->thread);
+            vo_console_sleep(5);
+        }
+#else
+        ssize_t n;
+        do { n = write(worker->wake[1], "x", 1); } while (n < 0 && errno == EINTR);
+        if (n != 1) abort();
+        while (worker->job == job) vo_console_sleep();
+#endif
+    }
+    job->worker = NULL;
+    vo_console_unlock();
 }
 
 static uint8_t *vo4ConsoleCreate(void) {
@@ -438,35 +559,44 @@ static int64_t vo4ConsoleArm(uint8_t *handle, uint64_t id) {
         return job->busy ? -1 : job->error ? -1 - job->error : 0;
     }
     if (job->error) return -1 - job->error;
+    static Vo4ReadyCleanup cleanup;
+    vo4_ready_cleanup(&cleanup, vo_console_shutdown);
     if (!job->stream) {
-        static Vo4ReadyCleanup cleanup;
         if (!vo4ConsoleBegin(job->state)) return -1;
         job->reader = 1;
-        vo4_ready_cleanup(&cleanup, vo_console_clear);
     }
     size_t bytes = (size_t)(job->stream ? job->length : vo_line.capacity);
     if (bytes && !vo4_ready_reserve(id, bytes)) return -1;
-    job->id = id;
-#ifdef _WIN32
-    job->thread = CreateThread(NULL, 0, vo_console_run, job, 0, NULL);
-    if (!job->thread) return -1 - (int64_t)GetLastError();
-#else
-#ifdef __APPLE__
-    if (pipe(job->wake)) return -1 - errno;
-    int error = (fcntl(job->wake[0], F_SETFD, FD_CLOEXEC) ||
-                 fcntl(job->wake[1], F_SETFD, FD_CLOEXEC)) ? errno : 0;
-#else
-    if (pipe2(job->wake, O_CLOEXEC)) return -1 - errno;
-    int error = 0;
-#endif
-    if (!error) error = pthread_create(&job->thread, NULL, vo_console_run, job);
-    if (error) {
-        close(job->wake[0]); close(job->wake[1]);
-        return -1 - error;
+    if (!job->stream && vo_line.complete) {
+        vo4_ready_notify(id);
+        return 0;
     }
-#endif
-    job->running = 1;
+    vo_console_lock();
+    VoConsoleWorker *idle = NULL;
+    for (int i = 0; i < vo_console_count; ++i) {
+        VoConsoleWorker *worker = &vo_console_workers[i];
+        if (!worker->job) idle = worker;
+        else if (worker->job->stream == job->stream) {
+            vo_console_unlock();
+            return -1;
+        }
+    }
+    if (!idle) {
+        idle = &vo_console_workers[vo_console_count];
+        int64_t error = vo_console_start(idle);
+        if (error) { vo_console_unlock(); return error; }
+        ++vo_console_count;
+    }
+    job->id = id;
+    job->worker = idle;
+    idle->job = job;
+    vo_console_signal();
+    vo_console_unlock();
     return 0;
+}
+/* waitReady has withdrawn the worker before the caller inspects progress. */
+static int64_t vo4ConsoleProgress(void *handle) {
+    return ((VoConsoleJob *)handle)->progress;
 }
 static int64_t vo4ConsoleTake(void *handle, void *data, int64_t size) {
     VoConsoleJob *job = handle;
@@ -482,4 +612,5 @@ static void vo4ConsoleCommit(void *handle) {
     vo_console_clear();
 }
 #endif
+// vo4:end
 #endif

@@ -1,0 +1,9 @@
+class Base { virtual void visit<T : value>(T v_item) {} }
+class Worker extends Base {
+    override void visit<T : value>(T v_item) { yield(); }
+}
+void main() {
+    Worker s_worker = new Worker();
+    Base w_target = s_worker;
+    try {} finally { w_target?.visit<int64>(1); }
+}

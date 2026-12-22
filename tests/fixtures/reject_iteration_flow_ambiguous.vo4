@@ -1,0 +1,5 @@
+class Holder { List<int64> e_items; }
+weak T empty<T : object>() { return null; }
+void main() {
+    for (int64 v_item in empty()?.e_items) {}
+}

@@ -50,9 +50,21 @@ static void watch_cancel(void *context, uint64_t id) {
     /* Retain the ID until drain, even when the task goes away. */
 }
 
+/* Force timeout after dequeue but before the worker's entry check. */
+static void vo_probe_before_work(VoIoOperation *job) {
+    if (job->backend != &blocking || vo_io_bytes(job)[0] != 7 ||
+        !getenv("VO4_PROBE_SKIP_WORK")) return;
+    vo_lock();
+    running_id = job->id;
+    vo_signal();
+    while (!wake_worker && !vo_closing) vo_wait();
+    vo_unlock();
+}
+
 static int blocking_work(void *context, VoIoRequest request, size_t *written) {
     if (context != &blocking || request.input_size != 1) abort();
     vo_lock();
+    if (request.data[0] == 7 && getenv("VO4_PROBE_SKIP_WORK")) abort();
     ++work_calls;
     if (request.data[0] == 7) {
         running_id = request.id;
@@ -279,7 +291,7 @@ void vo_probe_backend_cases(void) {
     vo_release_owner();
     vo_lock();
     check_blocking_charges_locked(1);
-    if (blocking.pool.head || blocking.pool.tail || work_calls != 3) abort();
+    if (blocking.pool.head || blocking.pool.tail || work_calls != (getenv("VO4_PROBE_SKIP_WORK") ? 2 : 3)) abort();
     vo_unlock();
     if (vo_io_await(id, vo_deadline_after(0), &out, 1, &written) != VO_IO_TIMEOUT ||
         !wake_worker || vo_io_receive(id, &out, 1, &written) != VO_IO_GONE) abort();

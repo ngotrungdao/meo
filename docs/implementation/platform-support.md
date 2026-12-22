@@ -551,9 +551,11 @@ Protected fatal runs required failure status after both stacks retired,
 exact finalizer output, weak expiry, one release per opened handle and
 zero live tracked blocks. Cancellation alone allowed the peer to finish.
 
-A separate unsanitized control deliberately bypasses the boundary for the
-failing stack. It still exits with five live allocations originating in the
-suspended peer on each host. Origin is not proof of present ownership.
+L34 reran the probe with host-built compilers on all three platforms.
+The unprotected stack control now records peer allocations before the
+fault and verifies emergency exit 125 without an exit hook. Seven other
+controls cover damaged ownership and exception state. Only protected
+paths assert zero live blocks after cleanup.
 The experiment rejects library-runtime builds and does not establish a
 production scheduler, off-stack enforcement or safe migration.
 
@@ -1065,6 +1067,18 @@ attempts per open destination, plus closed destinations, nested scopes,
 stale views and fatal cleanup. Both platforms ran ASan and UBSan with
 native handle and heap accounting. LeakSanitizer was enabled on Linux only.
 The separate owner-return and field sweep covered 83 allocation failures.
+
+[L36](../../urgent_refactor.md#l36-verification) extended the flow fixture
+to 62 diagnostics and 32 accepted cases on Windows, Linux WSL and macOS.
+Resource wrapper checks now include a weak observer across close and
+75 injected allocation failures. All three platforms passed the native
+alias library probes and the owner-return and field sweep (450 failures).
+
+[L36.1–L36.12](../../urgent_refactor.md#l361-through-l3612-verification)
+expanded coverage to 81 diagnostic and 42 accepted cases on all three
+hosts. The wrapper sweep now covers 98 failures including weak expiration
+and expired closure invocation. The Linux and macOS runs also exercised
+cancellation outside sanitizer mode.
 
 #### Step 7.4.3 resource parameters
 

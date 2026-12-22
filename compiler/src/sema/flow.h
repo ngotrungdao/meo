@@ -17,7 +17,7 @@ typedef struct {
 } FlowScope;
 /* A built-in source is observed once. Item copies can fail on each
    successful advance. Before expansion a custom cursor can also throw. */
-typedef enum { ITER_ENUM, ITER_PLAIN, ITER_COPY, ITER_CALL } IterationEffect;
+typedef enum { ITER_ENUM, ITER_PLAIN, ITER_COPY, ITER_CURSOR, ITER_CALL } IterationEffect;
 IterationEffect iteration_effect(Statement *loop);
 
 typedef struct FlowAnalysis FlowAnalysis;

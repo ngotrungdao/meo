@@ -1,4 +1,7 @@
 [
+    {"Name": "unicode_extensions", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "unicode_temporary_cleanup", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "string_method_contract", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
     {"Name": "local_print", "Output": "42", "Status": 0, "RuntimeValidation": true},
     {
         "Name": "console_print",
@@ -19,7 +22,7 @@
         "Output": "1\ntrue\nafter switch\n2\ntrue\ntrue\ninner\n3\ntrue\nouter\noriginal payload",
         "Status": 0,
         "RuntimeValidation": true,
-        "SweepFaults": true
+        "CountAllocations": true
     },
     {
         "Name": "oom_mandatory_cleanup",
@@ -58,6 +61,7 @@
     },
     {
         "Name": "finally_jumps",
+        "CountAllocations": true,
         "Output": "normal\ntrue\ntrue\ninner\n2\ninner\nlast\n3\ninner\nouter\nsaved\n7\nnested\n42",
         "Status": 0,
         "RuntimeValidation": true
@@ -191,6 +195,40 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "switch_protected",
+        "Output": "11\n15\n14\n16\n-1\n11\n19\n17\ncaught",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
+        "Name": "switch_receiver",
+        "Output": "42\n42\n-1\n42\ncaught\n42\n42",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
+        "Name": "suspension_lifetime",
+        "Output": "closure 42\ncaught\nbound\ndone",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
+        "Name": "suspension_weak",
+        "Output": "safe\nsafe\nother",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "suspension_constructor",
+        "Output": "safe\nsafe",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
         "Name": "suspension_fields",
         "Output": "safe\nsafe\nsafe",
         "Status": 0,
@@ -198,6 +236,7 @@
     },
     {
         "Name": "suspension_flow",
+        "AllocationLimit": 128,
         "Output": "paused\npaused\nsafe\nsafe\nsafe\nsafe\nsafe\nsafe\nbound\nsafe",
         "Status": 0,
         "RuntimeValidation": true
@@ -227,21 +266,20 @@
     },
     {
         "Name": "tcp",
+        "CountAllocations": true,
         "Sources": ["modules\\tcp\\main.vo4"],
         "Workers": 1,
         "Output": "1\n1\n255\n0\n1\n1\n255\n0",
         "Status": 0,
-        "SweepFaults": true,
         "RuntimeValidation": true
     },
     {
         "Name": "tcp_async",
+        "CountAllocations": true,
         "Sources": ["modules\\tcp_async\\main.vo4"],
         "Workers": 1,
         "Output": "address\ntrue\ntimeout\n1\ntimeout\n93\nrange\nread\nconnect",
         "Status": 0,
-        "SweepFaults": true,
-        "AllocationLimit": 96,
         "RuntimeValidation": true
     },
     {
@@ -259,6 +297,28 @@
         "Status": 0,
         "RuntimeValidation": true,
         "SweepFaults": true
+    },
+    {
+        "Name": "async_capacity",
+        "Workers": 1,
+        "Output": "capacity available",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "async_relief",
+        "Workers": 1,
+        "Output": "13\n11\n12\n14",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "async_stream",
+        "Sources": ["modules\\async_stream\\main.vo4"],
+        "Workers": 1,
+        "Output": "-6\n1\n1\n1048576\n1048577\n77\n0\n255",
+        "Status": 0,
+        "RuntimeValidation": true
     },
     {
         "Name": "async_file",
@@ -323,6 +383,14 @@
         "Sources": ["modules\\async_console\\main.vo4"],
         "Workers": 1,
         "Output": "4095\n8\nEOF\ndone",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "async_provider",
+        "Sources": ["modules\\async_provider\\main.vo4"],
+        "Workers": 1,
+        "Output": "true\ntrue",
         "Status": 0,
         "RuntimeValidation": true
     },
@@ -788,6 +856,7 @@
     {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status": 0,
+        "CountAllocations": true,
         "Name": "float_literal_boundaries"
     },
     {
@@ -795,8 +864,7 @@
         "Status": 0,
         "Name": "char4_primitives",
         "RuntimeValidation": true,
-        "SweepFaults": true,
-        "AllocationLimit": 64
+        "CountAllocations": true
     },
     {
         "Output": "VO4 integer arithmetic error",
@@ -808,17 +876,20 @@
     {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nconversion error",
         "Status": 0,
+        "CountAllocations": true,
         "Name": "integer_width_matrix"
     },
     {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status": 0,
+        "CountAllocations": true,
         "Name": "integer_width_collections",
         "RuntimeValidation": true
     },
     {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nconversion error",
         "Status": 0,
+        "CountAllocations": true,
         "Name": "uint64_boundaries"
     },
     {
@@ -885,6 +956,7 @@
     {
         "Output":  "true\nsubject evaluated once\ntrue\ngreen\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "switch_basic"
     },
     {
@@ -1107,7 +1179,7 @@
         "Output": "step\nitem!\nstep\nitem!\nstep\nend\ndone\nstep\nitem!\nstep\nend\ncaught\nstep\nitem!\nstep\nend\ncaught\nstep\nstep\nend\nitem\nstep\nstep\nend\ndone",
         "Status": 0,
         "RuntimeValidation": true,
-        "AllocationLimit": 192
+        "CountAllocations": true
     },
     {
         "Name": "iterator_cancel",
@@ -1153,6 +1225,20 @@
         "AllocationLimit": 128
     },
     {
+        "Name": "iterator_snapshot_helpers",
+        "Output": "old value\nold value\nnew value",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
+        "Name": "iterator_snapshot_write",
+        "Output": "before\nafter\nbefore\nafter\nchanged",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
         "Name": "iterator_mutate_ctor",
         "Output": "VO4 cannot modify an active iterable source",
         "Status": 1,
@@ -1172,6 +1258,76 @@
         "Status": 0,
         "RuntimeValidation": true,
         "AllocationLimit": 128
+    },
+    {
+        "Name": "iterator_mutate_helper",
+        "Output": "1",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
+        "Name": "iterator_mutate_recursive",
+        "Output": "1",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
+        "Name": "iterator_mutate_link",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_dependencies",
+        "Output": "1\n4\n4",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
+        "Name": "iterator_guard_static",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_guard_initializer",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_guard_cycle",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_guard_dispatch",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_guard_virtual",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Name": "iterator_mutate_mixed",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "RuntimeValidation": true,
+        "SweepFaults": true
     },
     {
         "Name": "iterator_mutate_field",
@@ -1207,6 +1363,55 @@
         "Status": 1,
         "RuntimeValidation": true,
         "SweepFaults": true
+    },
+    {
+        "Name": "cursor_pairs",
+        "Output": "key:1\nvalue:1\nkey:2\nvalue:2\nkey:1value:1\nkey:1\ncaught\nkey:1value:1",
+        "Status": 0,
+        "CountAllocations": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "cursor_pair_cancel",
+        "Output": "released\n1",
+        "Status": 0,
+        "CountAllocations": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "cursor_pair_resume",
+        "Output": "true\nsecond\ntrue",
+        "Status": 0,
+        "CountAllocations": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "cursor_pair_weak",
+        "Output": "key\ntrue",
+        "Status": 0,
+        "CountAllocations": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "cursor_pair_mutate",
+        "Output": "VO4 cannot modify an active iterable source",
+        "Status": 1,
+        "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "iterator_methods",
+        "Output": "one\none\none\ntwo\n42",
+        "Status": 0,
+        "CountAllocations": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "iterator_pairs",
+        "Output": "key\n7\nkey\n7\ntrue\ntrue",
+        "Status": 0,
+        "CountAllocations": true,
+        "RuntimeValidation": true
     },
     {
         "Name": "iterator_generic",
@@ -1272,6 +1477,13 @@
         "AllocationLimit": 128
     },
     {
+        "Name": "iteration_computed",
+        "Output": "source\n42\nsource\n-1\n-2\n43\n44\nsource\n45\n46\n47\n48\n49\n50\n51\n52",
+        "Status": 0,
+        "RuntimeValidation": true,
+        "CountAllocations": true
+    },
+    {
         "Name": "iterator_handler",
         "Output": "42",
         "Status": 0,
@@ -1290,7 +1502,7 @@
         "Status":  0,
         "Name":  "iteration_resolution",
         "RuntimeValidation":  true,
-        "AllocationLimit":  128
+        "CountAllocations":  true
     },
     {
         "Output":  "7\n0\ncleanup\n8\ncleanup\n-1\nsaved7\ndog\nother",
@@ -1311,7 +1523,7 @@
         "Status":  0,
         "Name":  "loop_guards",
         "RuntimeValidation":  true,
-        "AllocationLimit":  128
+        "CountAllocations":  true
     },
     {
         "Output":  "id:7dog\nother\nmissing\ndog\ndog\ncat\n8\n4\n-1\nok\nretry\nexpired",
@@ -1920,7 +2132,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
-        "AllocationLimit": 256,
+        "CountAllocations": true,
         "Name":  "list_join"
     },
     {
@@ -1946,6 +2158,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "list_insert"
     },
     {
@@ -1987,6 +2200,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "list_replace"
     },
     {
@@ -2008,6 +2222,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "list_reserve"
     },
     {
@@ -2059,7 +2274,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
-        "AllocationLimit": 256,
+        "CountAllocations": true,
         "Name":  "list_remove_all"
     },
     {
@@ -2597,7 +2812,8 @@
     {
         "Output":  "42\nitem:7\nstatic\ntrue\nnamed\ntrue\ntrue\ntrue\nstatic:12\n9\n-1\nfixed\nrecursive:2\n-1\ninherited\n3\nvalue:4\nafter\n8\nswitch\n9\nswitch",
         "Status":  0,
-        "Name":  "generic_methods"
+        "Name":  "generic_methods",
+        "CountAllocations":  true
     },
     {
         "Output":  "original:1\nreplacement\nvalue:2\nupdated",
@@ -2624,38 +2840,42 @@
         "Status":  0,
         "Name":  "generic_interfaces",
         "RuntimeValidation":  true,
-        "AllocationLimit":  128
+        "CountAllocations": true
     },
     {
         "Output":  "failed:item:7",
         "Status":  0,
         "Name":  "generic_interface_exception",
-        "RuntimeValidation":  true
+        "RuntimeValidation":  true,
+        "CountAllocations": true
     },
     {
         "Output":  "3\n8\n5\nitem:6\nlabel:5\n12\n1\n11\n13\n15\n14\n17\n3\ntrue\ntrue\n21\nlate:9\n-1\n0\n-1\ntrue",
         "Status":  0,
         "Name":  "generic_interface_methods",
         "RuntimeValidation":  true,
-        "AllocationLimit":  256
+        "CountAllocations": true
     },
     {
         "Output":  "failed:item:7",
         "Status":  0,
         "Name":  "generic_interface_method_exception",
-        "RuntimeValidation":  true
+        "RuntimeValidation":  true,
+        "CountAllocations": true
     },
     {
         "Output":  "note:3\nnote:3\nvalue:4\nleaf:box:5:5\n6\n103\ntrue\n10\nready\nleaf:box:8:9",
         "Status":  0,
         "Name":  "generic_inheritance",
-        "RuntimeValidation":  true
+        "RuntimeValidation":  true,
+        "CountAllocations": true
     },
     {
         "Output":  "child:item:7",
         "Status":  0,
         "Name":  "generic_inheritance_exception",
-        "RuntimeValidation":  true
+        "RuntimeValidation":  true,
+        "CountAllocations": true
     },
     {
         "Output":  "tea\ntrue\nnote:base:tea:view\n3\nvalue:4\ngeneric:base:coffee:view\ntrue\ngeneric:base:late:view",
@@ -2684,7 +2904,7 @@
         "Output":  "1\nok\n42\n42\ntrue\ntrue\n42\n-1\nfalse\nfalse\ntrue",
         "Name":  "generic_weak_parameters",
         "Status":  0,
-        "SweepFaults":  true,
+        "CountAllocations": true,
         "RuntimeValidation":  true
     },
     {
@@ -2719,14 +2939,14 @@
         "Name":  "generic_callable_context",
         "Output":  "5\n7\n6\n9\n2\n5\n8\n7\nitem:8\ninline\n1\n1\n2\n3\n4\nstatic\nnested\n5\nlive\n2\n1\ntrue\nexpired\ntrue\ndispatch\ntrue\nexpired",
         "Status":  0,
-        "SweepFaults":  true,
+        "CountAllocations": true,
         "RuntimeValidation":  true
     },
     {
         "Name":  "generic_inheritance_views",
         "Output":  "true\ntrue\n0\nkey\ntrue\ntrue\ntrue\n9\ntrue\ntrue\ntrue",
         "Status":  0,
-        "SweepFaults":  true,
+        "CountAllocations": true,
         "RuntimeValidation":  true
     },
     {
@@ -2734,7 +2954,7 @@
         "Workers":  1,
         "Output":  "true\n1\n1\ntrue\n0",
         "Status":  0,
-        "SweepFaults":  true,
+        "CountAllocations": true,
         "RuntimeValidation":  true
     },
     {
@@ -2751,17 +2971,31 @@
         "RuntimeValidation":  true
     },
     {
+        "Name":  "generic_virtual",
+        "Output":  "6\n1\n2\nsecond\n4\nok",
+        "Status":  0,
+        "CountAllocations": true,
+        "RuntimeValidation":  true
+    },
+    {
+        "Name":  "generic_interface_bounds",
+        "Output":  "7\n7\ntrue",
+        "Status":  0,
+        "CountAllocations": true,
+        "RuntimeValidation":  true
+    },
+    {
         "Name":  "generic_inference_pairs",
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
-        "SweepFaults":  true,
+        "CountAllocations": true,
         "RuntimeValidation":  true
     },
     {
         "Name":  "generic_consolidation",
         "Output":  "42\ntrue\ntrue\ntrue",
         "Status":  0,
-        "SweepFaults":  true,
+        "CountAllocations": true,
         "RuntimeValidation":  true
     },
     {
@@ -2775,7 +3009,7 @@
         "Name":  "generic_contexts",
         "Output":  "true\n3\ntrue\n0\n2\nsaved:4\ntrue\n-7\ntrue\ntrue\ntrue\ntrue\n0\n0\n4\nabc:3\ntext:1\n7\n5\ntrue\n0",
         "Status":  0,
-        "SweepFaults":  true,
+        "CountAllocations": true,
         "RuntimeValidation":  true
     },
     {
@@ -2807,7 +3041,7 @@
         "RuntimeValidation":  true
     },
     {
-        "Output":  "true",
+        "Output":  "",
         "Status":  0,
         "Name":  "generic_weak_scope",
         "EmptyBeforeCallocAfter":  2
@@ -3143,6 +3377,7 @@
     {
         "Output":  "true\nold:5|new:7\nold:5\nnew:7\ngone\n1234567890123456789012345678901old:5true\nfalse",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "string_values"
     },
     {
@@ -3153,6 +3388,7 @@
     {
         "Output":  "Chào Bình\ntrue\ntrue\ntrue\nfalse\n5\n4\n2\n4\n1\ntrue\ntrue\ntrue\n0\n0\nHello\ntrue\nbba\n|B|ì|n|h|\nx\nkeep\ntrim\n117\nChào Bình!!!\ntrue\ntrue\n4",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "string_operations"
     },
     {
@@ -3170,6 +3406,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "string_parse_int64_temporary"
     },
     {
@@ -3181,11 +3418,13 @@
     {
         "Output":  "number\ntrue\nmeasurement\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "numeric_conversion_temporary"
     },
     {
         "Output":  "input evaluated\ntrue\nvalue evaluated\ntrue\ntrue\ntrue\ninteger error\ntrue\ntrue\ntrue\nboolean error\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfloat error\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nnarrowing error\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "conversion_matrix"
     },
     {
@@ -3197,11 +3436,13 @@
     {
         "Output":  "1.40129846e-45\n1.40129846e-45\n1.40129846e-45\ntrue\n1.7976931348623157e+308\n1.7976931348623157e+308\n1.7976931348623157e+308\ntrue\ntrue\ntrue\n-0\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "float_formatting"
     },
     {
         "Output":  "1\n7\n-1\n-1\n0\n11\ntrue\nfalse\nfalse\ntrue\nfalse\nfalse\n12\n2\n1\n-1\n1\n0\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nbbaa\naaaa\nbbbb\ntrue\ntrue\n|\ntrue\ntrue\n12\n24",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "string_search_and_transform"
     },
     {
@@ -3212,7 +3453,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
-        "AllocationLimit":  512,
+        "CountAllocations": true,
         "Name":  "unicode_case"
     },
     {
@@ -3224,6 +3465,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "CountAllocations": true,
         "Name":  "string_slice"
     },
     {
@@ -3321,6 +3563,7 @@
         "Name":  "struct_methods"
     },
     {
+        "CountAllocations": true,
         "Name": "struct_method_template",
         "Output": "1\n1",
         "Status": 0,

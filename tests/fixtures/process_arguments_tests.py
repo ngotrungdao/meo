@@ -75,6 +75,12 @@ def main():
                 check(exe, arguments(0), expected)
             for failure in range(1, limit + 1):
                 status, output, error = run(exe, arguments(failure))
+                # Readiness timing changes how many stream operations are needed.
+                # Only accept a shorter run when the probe proves no fault fired.
+                if measured and status == 0 and output == expected.replace("\n", newline):
+                    report = re.fullmatch(r"allocation attempts (\d+)\r?\n", error)
+                    if report and 0 < int(report[1]) < failure:
+                        return failure - 1
                 if not measured and status == 0 and output == expected.replace("\n", newline) and not error:
                     if failure == 1:
                         raise RuntimeError(f"{label} did not exercise an allocation failure")
@@ -162,6 +168,7 @@ def main():
         for fault in range(1, 6):
             check(child, [f"lookup-fault-{fault}"], "PASS child lookup failure cleanup\n")
         for mode, error in (
+            ("slow-exit", "VO4 child cleanup: termination wait failed (code 1460)\n"),
             ("terminate-failure", "VO4 child cleanup: termination failed (code 5)\n"),
             ("terminate-other-failure", "VO4 child cleanup: termination failed (code 6)\n"),
             ("close-failure", "VO4 child cleanup: thread close failed (code 6)\n"),
@@ -187,7 +194,7 @@ def main():
         print("PASS owned pipe creation and failure cleanup", flush=True)
         check(pipe, ["pipe-close-failure"], "PASS owned overlapped pipe pairs\n",
               "VO4 child cleanup: pipe close failed (code 6)\n")
-        for fault in range(13, 23):
+        for fault in (*range(13, 23), 26):
             check(pipe, [fault], "PASS redirected child failure cleanup\n")
         count = failure_sweep(pipe, lambda n: [f"alloc-{n}"], "PASS owned overlapped pipe pairs\n", 32,
                               r"VO4 (object|string) allocation failed",

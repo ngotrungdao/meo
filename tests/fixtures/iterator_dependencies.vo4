@@ -1,0 +1,49 @@
+import std.console { print };
+interface Math { int64 apply(int64 v_n); }
+class Double implements Math {
+    int64 apply(int64 v_n) { return v_n + v_n; }
+}
+class Identity implements Math {
+    int64 apply(int64 v_n) { return v_n; }
+}
+class Config { static int64 v_limit = 2; }
+class Source iterates Cursor {
+    int64 v_count;
+    Math w_math;
+}
+bool even(int64 v_n) { if (v_n == 0) { return true; } return odd(v_n - 1); }
+bool odd(int64 v_n) { if (v_n == 0) { return false; } return even(v_n - 1); }
+class Base {
+    virtual int64 step(int64 v_n) { return v_n; }
+}
+class Cursor extends Base {
+    int64 v_next;
+    Source w_source;
+    Math w_math;
+    constructor(Source w_input) {
+        this.w_source = w_input;
+        this.w_math = w_input?.w_math;
+    }
+    override int64 step(int64 v_n) { return v_n + 1; }
+    bool moveNext() {
+        if (this?.w_source == null) { return false; }
+        int64 v_next = this?.step(this?.v_next) ?? 0;
+        this?.v_next = v_next;
+        return v_next <= Config.v_limit;
+    }
+    int64 current() {
+        int64 v_item = this?.v_next;
+        if (even(v_item)) { return this?.w_math?.apply(v_item) ?? 0; }
+        return v_item;
+    }
+}
+void main() {
+    Double s_math = new Double();
+    Source s_source = new Source();
+    s_source.w_math = s_math;
+    for (int64 v_item in s_source) {
+        s_source.v_count = v_item;
+        print(v_item);
+    }
+    print(s_source.v_count);
+}

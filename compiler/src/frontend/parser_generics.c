@@ -71,7 +71,7 @@ int generic_method_named(const char *name) {
 }
 int parser_starts_generic(Parser *p);
 Function *parser_generic(Parser *p, int exported, Class *owner, StructType *structure,
-                               int static_method, int protected_member);
+                               int static_method, int abstract_method);
 static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int iterable);
 
 void reset_generics(void) {
@@ -249,13 +249,13 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int 
             TypeConstraint *constraint = allocate(sizeof(*constraint));
             constraint->bound = *p;
             if (iterable && take(p, "iterable")) {
-                if ((*tail)->constraints)
-                    fail("iterable must be the only source constraint");
+                if ((*tail)->item_names[0].text)
+                    fail("duplicate iterable constraint");
                 require(p, "<");
-                (*tail)->item_name = parser_name(p, 0);
+                (*tail)->item_names[0] = parser_name(p, 0);
+                if (take(p, ","))
+                    (*tail)->item_names[1] = parser_name(p, 0);
                 require(p, ">");
-                if (equal(p->token.text, "&"))
-                    fail("iterable must be the only source constraint");
                 constraint->constraint = OBJECT_CONSTRAINT;
             } else {
                 constraint->constraint = take_builtin_constraint(p);
@@ -287,15 +287,16 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int 
     } while (take(p, ","));
     require(p, ">");
     for (TypeParameter *source = parameters; source; source = source->next) {
-        if (!source->item_name.text) continue;
-        unsigned index = 0;
-        for (TypeParameter *item = parameters; item; item = item->next) {
-            ++index;
-            if (!item->item_name.text && equal(item->name.text, source->item_name.text))
-                source->iterable_item = index;
+        for (unsigned n = 0; n < 2 && source->item_names[n].text; ++n) {
+            unsigned index = 0;
+            for (TypeParameter *item = parameters; item; item = item->next) {
+                ++index;
+                if (!item->item_names[0].text && equal(item->name.text, source->item_names[n].text))
+                    source->iterable_items[n] = index;
+            }
+            if (!source->iterable_items[n])
+                fail("iterable requires a separate element type parameter");
         }
-        if (!source->iterable_item)
-            fail("iterable requires a separate element type parameter");
     }
     parser_register_bounds(parameters, p->type_parameters);
     return parameters;
@@ -388,7 +389,7 @@ static void scan_generic_struct_body(Parser *p, GenericStruct *generic) {
             take(p, "weak");
             parser_skip_type(p);
             parser_name(p, 0);
-            TypeParameter *parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
+            TypeParameter *parameters = parse_type_parameters(p, ANY_CONSTRAINT, 1);
             for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next)
                 for (TypeParameter *enclosing = outer; enclosing; enclosing = enclosing->next)
                     if (equal(parameter->name.text, enclosing->name.text)) {
@@ -543,7 +544,7 @@ TypeArgument *parser_combined_type_arguments(TypeArgument *method, TypeArgument 
 }
 
 Function *parser_generic(Parser *p, int exported, Class *owner, StructType *structure,
-                               int static_method, int protected_member) {
+                               int static_method, int abstract_method) {
     GenericFunction *generic = allocate(sizeof(*generic));
     generic->outer_parameters = p->type_parameters;
     generic->outer_arguments = p->type_arguments;
@@ -562,7 +563,7 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     generic->exported = exported;
     generic->next = generics;
     generics = generic;
-    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, !owner && !structure);
+    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 1);
     for (TypeParameter *parameter = generic->parameters; parameter; parameter = parameter->next) {
         for (TypeParameter *outer = generic->outer_parameters; outer; outer = outer->next)
             if (equal(parameter->name.text, outer->name.text)) {
@@ -587,9 +588,8 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     signature->function.owner = owner;
     signature->function.struct_owner = structure;
     signature->function.static_method = static_method;
-    signature->function.protected_member = protected_member;
     signature->function.generic_template = owner || structure;
-    signature->function.abstract_method = owner && owner->interface_type;
+    signature->function.abstract_method = abstract_method;
     int weak_result = take(&result, "weak");
     signature->result_parameter = parser_inference_parameter_index(&result);
     if (signature->result_parameter) {
@@ -616,11 +616,12 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     unsigned index = 0;
     for (TypeParameter *source = generic->parameters; source; source = source->next) {
         ++index;
-        if (!source->iterable_item) continue;
+        if (!source->iterable_items[0]) continue;
         int used = 0;
         for (Binding *b = signature->function.parameters; b; b = b->next) {
             if (b->type_parameter != index || b->type != WEAK) continue;
-            b->iterable_item = source->iterable_item;
+            for (unsigned n = 0; n < 2; ++n)
+                b->iterable_items[n] = source->iterable_items[n];
             used = 1;
         }
         if (!used || signature->result_parameter == index)
@@ -844,7 +845,8 @@ static Function *specialize_generic(Expression *call, TypeArgument *arguments, G
     function->generic_origin = &generic->signature.function;
     function->generic_instance = entry;
     function->abstract_method = generic->signature.function.abstract_method;
-    if (function->abstract_method)
+    if (function->abstract_method || function->generic_origin->declares_virtual ||
+        function->generic_origin->declares_override)
         function->virtual_root = function;
     Function **tail = &functions;
     while (*tail)

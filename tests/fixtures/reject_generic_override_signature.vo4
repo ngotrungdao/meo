@@ -1,0 +1,3 @@
+class Base { virtual T get<T : value>(T v_item) { return v_item; } }
+class Child extends Base { override int64 get<U : value>(U v_item) { return 1; } }
+void main() {}

@@ -1,0 +1,16 @@
+import std.console { print };
+class Source iterates Cursor { int64 v_count; }
+int64 count(int64 v_n) { if (v_n == 0) { return 0; } return count(v_n - 1); }
+class Cursor {
+    constructor(Source w_source) {}
+    bool moveNext() { return true; }
+    int64 current() { return count(2); }
+}
+void main() {
+    Source s_source = new Source();
+    for (int64 v_item in s_source) {
+        s_source.v_count = 1;
+        break;
+    }
+    print(s_source.v_count);
+}

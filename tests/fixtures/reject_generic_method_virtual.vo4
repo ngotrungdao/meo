@@ -1,2 +1,5 @@
 class Box { virtual T get<T : value>(T v_value) { return v_value; } }
+class Derived extends Box {
+    override T get<T : numeric>(T v_value) { return v_value; }
+}
 void main() {}

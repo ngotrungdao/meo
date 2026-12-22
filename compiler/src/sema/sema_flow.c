@@ -252,7 +252,7 @@ static Outcomes split(Expression *e, Outcome input) {
 }
 
 /* Binding metadata is lexical. Each path carries only its changing proofs. */
-typedef struct { FlowState entry, state; } ProofPath;
+typedef struct { FlowState entry, state; int receiver_live; } ProofPath;
 
 static int covers(FlowState have, FlowState need) {
     if (have.head == need.head) return 1;
@@ -272,7 +272,9 @@ static int merge_proofs(void *to, const void *from, size_t width) {
     (void)width;
     ProofPath *a = to;
     const ProofPath *b = from;
-    if (covers(b->state, a->state)) return 0;
+    int lost = a->receiver_live && !b->receiver_live;
+    a->receiver_live &= b->receiver_live;
+    if (covers(b->state, a->state)) return lost;
     a->state = common((Outcome){a->entry, 0}, (Outcome){a->state, 0},
                       (Outcome){b->state, 0}).state;
     return 1;
@@ -387,7 +389,9 @@ static int builtin_method(Expression *e, Type *error, int *static_enum) {
               ? base_value_type(find_local(receiver->token.text)->type)
               : expression_value_type(receiver);
     if (type == TEXT) {
-        if (!strncmp(name, "parse", 5)) *error = builtin_failure("ConversionError");
+        const StringOperation *op = string_operation(e);
+        if (op->parses && !has_nullable_storage(op->result))
+            *error = builtin_failure("ConversionError");
         return 1;
     }
     Type result = primitive_method_result(e, type);
@@ -426,6 +430,8 @@ static void evaluation_errors(FlowAnalysis *a, ProofPath path, Expression *e, Fl
             path.state = rhs.state;
             evaluation_errors(a, path, e->right, errors);
         }
+    } else if (e->iterator_cursor && cursor_allocation_only(e->iterator_cursor)) {
+        allocation_failure(a, path, errors);
     } else if (e->kind == METHOD) {
         Type error;
         int static_enum;
@@ -455,6 +461,26 @@ static void evaluation_errors(FlowAnalysis *a, ProofPath path, Expression *e, Fl
     }
 }
 
+/* Protected exits pass through the existing catch and finally graph.
+   Keep the entry proof only for expressions known to be local computations.
+   In particular, an unrecognized access may dispatch user code. */
+static int local_computation(Expression *e) {
+    if (!e || simple_read(e)) return 1;
+    switch (e->kind) {
+    case NEGATE: case LOGICAL_NOT: case TYPE_TEST:
+        return local_computation(e->left);
+    case BINARY:
+        return local_computation(e->left) && local_computation(e->right);
+    default:
+        return 0;
+    }
+}
+
+static void evaluate_proofs(FlowAnalysis *a, ProofPath *p, Expression *e, FlowPath *errors) {
+    if (p->receiver_live && !local_computation(e)) p->receiver_live = 0;
+    evaluation_errors(a, *p, e, errors);
+}
+
 static void raise_proofs(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath *errors) {
     ProofContext *ctx = a->context;
     ProofPath p = *(ProofPath *)path;
@@ -474,9 +500,9 @@ static void throw_errors(FlowAnalysis *a, ProofPath p, Expression *e, FlowPath *
     if (e->kind == CALL && exception && exception->exception_type &&
         find_struct(e->token) == exception) {
         for (Expression *arg = e->arguments; arg; arg = arg->next)
-            evaluation_errors(a, p, arg, errors);
+            evaluate_proofs(a, &p, arg, errors);
     } else {
-        evaluation_errors(a, p, e, errors);
+        evaluate_proofs(a, &p, e, errors);
     }
     /* Even a payload-free throw needs an exception record. */
     allocation_failure(a, p, errors);
@@ -484,7 +510,7 @@ static void throw_errors(FlowAnalysis *a, ProofPath p, Expression *e, FlowPath *
 }
 
 static FlowTest test_proofs(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
-    evaluation_errors(a, *(ProofPath *)path, e, errors);
+    evaluate_proofs(a, path, e, errors);
     ProofPath *p = path;
     Outcomes t = split(e, (Outcome){p->state, 0});
     ProofPath *yes = t.yes.impossible ? NULL : flow_copy(a, p);
@@ -494,11 +520,13 @@ static FlowTest test_proofs(FlowAnalysis *a, FlowPath path, Expression *e, FlowP
 }
 
 static FlowPath expression_proofs(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
-    evaluation_errors(a, *(ProofPath *)path, e, errors);
+    evaluate_proofs(a, path, e, errors);
     return path;
 }
 
 static void iteration_failure(FlowAnalysis *a, FlowPath entry, FlowPath *errors, IterationEffect effect) {
+    /* Even an empty traversal can invoke user code before exhaustion. */
+    ((ProofPath *)entry)->receiver_live = 0;
     ProofPath path = *(ProofPath *)entry;
     if (effect == ITER_CALL) failure(a, path, errors, INVALID);
     else allocation_failure(a, path, errors);
@@ -513,8 +541,9 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
     current_flow = p->state;
     if (dest && s->assign_if_absent && flow_present(dest)) return path;
     if (dest || s->kind == DECLARE || s->kind == OBSERVE || s->kind == INVOKE) {
-        if (s->value) evaluation_errors(a, *p, s->value, errors);
+        if (s->value) evaluate_proofs(a, p, s->value, errors);
     } else {
+        p->receiver_live = 0;
         failure(a, *p, errors, INVALID);
     }
     if (s->kind == DECLARE || s->kind == OBSERVE || s->kind == OWN) {
@@ -714,8 +743,13 @@ void flow_enter_arm(FlowArms *scope, SwitchPattern *pattern) {
     bind_switch_pattern(pattern);
 }
 
-void flow_leave_arm(FlowArms *scope) {
-    scope->all_live &= current_this_live;
+/* A conditional break can lose the receiver even when the path that
+   continues within the arm is safe. Carry that fact with the break. */
+#define UNPROVEN_BREAK FLOW_ROUTE(FLOW_EXIT_COUNT)
+
+void flow_leave_arm(FlowArms *scope, FlowRoutes routes) {
+    if ((routes & UNPROVEN_BREAK) || ((routes & FLOW_NEXT) && !current_this_live))
+        scope->all_live = 0;
     current_this_live = scope->all_live;
     /* Restore the whole snapshot, keeping function-wide duplicate checks. */
     locals = scope->outer;
@@ -735,7 +769,7 @@ static FlowPath arm_proofs(FlowAnalysis *a, FlowPath path, Expression *subject,
 }
 
 FlowPlan flow_plan_control(Statement *stmt) {
-    ProofPath header = {current_flow, current_flow};
+    ProofPath header = {current_flow, current_flow, stmt->kind == TRY && current_this_live};
     FlowPlan plan = {0};
     ProofContext context = {.root = stmt, .plan = &plan};
     FlowAnalysis analysis = {
@@ -748,6 +782,9 @@ FlowPlan flow_plan_control(Statement *stmt) {
     ProofPath *after;
     if (stmt->kind == TRY) {
         after = flow_protected(&analysis, flow_copy(&analysis, &header), stmt, &exits);
+        ProofPath *jump = exits.path[FLOW_BREAK];
+        if (jump && !jump->receiver_live) plan.routes |= UNPROVEN_BREAK;
+        plan.after_live = after && after->receiver_live;
         current_this_live = 0;
     } else if (stmt->kind == SWITCH) {
         after = flow_switch(&analysis, &header, stmt->value, stmt->switch_arms,
@@ -757,7 +794,7 @@ FlowPlan flow_plan_control(Statement *stmt) {
     }
     plan.body = header.state;
     plan.after = after ? after->state : header.entry;
-    plan.routes = after ? FLOW_NEXT : 0;
+    if (after) plan.routes |= FLOW_NEXT;
     for (int i = 0; i < FLOW_EXIT_COUNT; ++i)
         if (i != FLOW_NORMAL && exits.path[i]) plan.routes |= FLOW_ROUTE(i);
     if (stmt->kind == WHILE) {
@@ -770,8 +807,15 @@ FlowPlan flow_plan_control(Statement *stmt) {
     return plan;
 }
 
+FlowRoutes flow_finish_switch(FlowPlan plan) {
+    current_flow = plan.after;
+    current_this_live = current_this_live && (plan.routes & FLOW_NEXT);
+    return plan.routes;
+}
+
 FlowRoutes flow_finish_control(FlowPlan plan) {
-    flow_enter_region(plan.after);
+    current_flow = plan.after;
+    current_this_live = plan.after_live;
     return plan.routes;
 }
 
@@ -825,7 +869,10 @@ FlowRoutes flow_append(FlowRoutes before, StatementKind kind, FlowRoutes nested)
     switch (kind) {
     case RETURN: nested = FLOW_ROUTE(FLOW_RETURN); break;
     case THROW: case RETHROW: nested = FLOW_ROUTE(FLOW_THROW); break;
-    case BREAK: nested = FLOW_ROUTE(FLOW_BREAK); break;
+    case BREAK:
+        nested = FLOW_ROUTE(FLOW_BREAK);
+        if (!current_this_live) nested |= UNPROVEN_BREAK;
+        break;
     case CONTINUE: nested = FLOW_ROUTE(FLOW_CONTINUE); break;
     default: break;
     }

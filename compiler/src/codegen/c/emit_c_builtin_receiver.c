@@ -21,6 +21,11 @@ void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) {
     emit_provider_error(ctx, token, module_builtin(name), result, "reason", "offset");
 }
 
+static int async_adapter(Function *fn) {
+    return fn && fn->external && fn->external_result == INTEGER &&
+           !fn->external_owned_result && !fn->external_borrowed_result && !fn->external_erased_result;
+}
+
 static int async_pointer(Binding *p) {
     return p && p->native_pointer && !p->native_owned_out && !p->native_take_policy &&
            !p->native_release_nonzero && !p->native_erased_pointer && !p->native_nullable &&
@@ -37,12 +42,10 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
         find_local(adapter->token.text))
         fail("runAsync expects a native adapter, optional resources, optional error buffer and timeout");
     Function *fn = find_function(adapter->token);
-    Binding *bytes = fn && fn->external ? fn->parameters : NULL;
+    Binding *bytes = async_adapter(fn) ? fn->parameters : NULL;
     Binding *length = bytes ? bytes->next : NULL;
     if (!async_pointer(bytes) || bytes->native_pointer != 2 || bytes->type != TYPE_UINT8 ||
-        !length || length->type != INTEGER || length->native_pointer || length->native_erased_pointer ||
-        fn->external_result != INTEGER ||
-        fn->external_owned_result || fn->external_borrowed_result)
+        !length || length->type != INTEGER || length->native_pointer || length->native_erased_pointer)
         fail("runAsync requires an extern C int64 adapter with c_inout uint8 and int64 parameters");
     Expression *timeout = adapter->next;
     const char *handles = "", *errors = "NULL";
@@ -143,6 +146,7 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
         e->kind == CALL ? ready_operation(e->token.qualified, RT_NONE, e->token.text) : NULL;
     if (!op || op->creates != s->runtime_type)
         fail("%s requires a direct factory initializer", s->class_name.text);
+    emit_c_use_helper(ctx, &module->ready_uses, op->symbol);
     ctx->features |= USE_READINESS;
     fprintf(ctx->output, "    VoOwner %s;\n    VoReady *%s = vo_ready_new(&%s, &%s);\n",
             owner, out, owner, module->ready_provider);
@@ -193,6 +197,7 @@ static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, Bu
     const char *method = e->token.text;
     ReadyOp *op = ready_operation(NULL, binding->runtime_type, method);
     int close = resolved.result == VOID;
+    if (op && op->symbol) emit_c_use_helper(ctx, &token_module(binding->class_name)->ready_uses, op->symbol);
     const char *call = NULL;
     if (resolved.result == INVALID)
         fail("%s requires a strong local initializer", method);
@@ -278,17 +283,18 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             if (!e->unsafe_context || e->weak_access || e->type_arguments || slot ||
                 !resource_owner(binding) || e->left->kind != VARIABLE || binding->native_resource_pointee != TYPE_UINT8)
                 fail("waitReady requires an unsafe block and a strong local uint8 NativeResource");
+            if (binding->native_resource_const)
+                fail("waitReady requires a mutable NativeResource");
             require_positional_arguments(e);
             Expression *adapter = e->arguments;
             if (!adapter || adapter->kind != VARIABLE || find_local(adapter->token.text) ||
                 !adapter->next || adapter->next->next)
                 fail("waitReady expects a native adapter and timeout");
             Function *fn = find_function(adapter->token);
-            Binding *state = fn && fn->external ? fn->parameters : NULL;
+            Binding *state = async_adapter(fn) ? fn->parameters : NULL;
             Binding *id = state ? state->next : NULL;
             if (!async_pointer(state) || state->native_pointer != 2 || state->type != TYPE_UINT8 ||
-                !id || id->type != TYPE_UINT64 || id->native_pointer || id->native_erased_pointer || id->next ||
-                fn->external_result != INTEGER || fn->external_owned_result || fn->external_borrowed_result)
+                !id || id->type != TYPE_UINT64 || id->native_pointer || id->native_erased_pointer || id->next)
                 fail("waitReady requires an extern C int64 adapter with c_inout uint8 and uint64 parameters");
             fn->external_called = 1;
             emit_c_note_native(ctx, fn);

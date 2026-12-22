@@ -1,0 +1,20 @@
+exception Mismatch {}
+void check(bool v_pass) { if (!v_pass) { throw Mismatch(); } }
+
+void main() {
+    check("𖺠".toLower() == "𖺻");
+    check("Iİıi".toLowerLocale("tr-TR") == "ıiıi");
+    check("iı".toUpperLocale("AZ") == "İI");
+    check("Ị̇".toLowerLocale("tr") == "ị");
+    check("ÍÌ".toLowerLocale("lt") == "i̇́i̇̀");
+    check("i̇́".toUpperLocale("lt") == "Í");
+    check("İ".toLowerLocale("en") == "i̇");
+    check("é" != "é" && "é".normalizeNFC() == "é");
+    check("각".normalizeNFD() == "각");
+    check("ﬁ①".normalizeNFKC() == "fi1");
+    check("ﬁé".normalizeNFKD() == "fié");
+    check("".normalizeNFC() == "");
+    check("HELLO dON'T ßETA ΟΣ".toTitleWords() == "Hello Don't Sseta Ος");
+    check("izMİR 42FOO".toTitleWordsLocale("tr") == "İzmir 42Foo");
+    check("hello".toTitle() == "HELLO");
+}

@@ -1,0 +1,22 @@
+import std.console { print };
+class Item {}
+class Source iterates Cursor { Item e_item; }
+class Cursor {
+    Source w_source;
+    constructor(Source w_source) { this.w_source = w_source; }
+    bool moveNext() { return true; }
+    string current() { return "key"; }
+    weak Item currentValue() { return this?.w_source?.e_item; }
+}
+void show<K : value, V : object, S : iterable<K, V>>(S w_source) {
+    for (K v_key, V w_value in w_source) {
+        print(v_key);
+        print(w_value != null);
+        break;
+    }
+}
+void main() {
+    Source s_source = new Source();
+    s_source.e_item = new Item();
+    show(s_source);
+}

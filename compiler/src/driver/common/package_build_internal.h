@@ -12,9 +12,9 @@ typedef struct Package Package;
 typedef struct ModuleDir ModuleDir;
 struct ModuleDir {
     char *name;
-    PackagePath *path;
+    PackagePath **paths;
     Vo4Source *files;
-    size_t count;
+    size_t count, capacity;
     ModuleDir *next;
 };
 struct Package {
@@ -31,12 +31,14 @@ struct Package {
     size_t lock_id;
     size_t native_index;
     int loading, standard, standard_entry, omit_native, use_units;
+    Vo4UsesSymbol uses_symbol;
     Package *next;
 };
 typedef struct {
     Package *packages;
     const char *target;
     Package *providers[STD_PACKAGE_COUNT];
+    PackagePath *stdlib_root;
 } Graph;
 typedef struct {
     const PackagePath **headers, **libraries;
@@ -55,6 +57,7 @@ static inline Package *package_native_dependency(Package *p, size_t index) {
 static inline void package_select_native_paths(Graph *graph, const Vo4SourceBuild *build) {
     if (build->needs_native)
         for (Package *p = graph->packages; p; p = p->next) {
+            p->uses_symbol = build->uses_symbol;
             p->omit_native = !build->needs_native(p);
             p->use_units = p->manifest.native_units.type == TOML_ARRAY &&
                            build->needs_units && build->needs_units(p);
@@ -90,6 +93,10 @@ char *package_read_file(const PackagePath *path, int *length);
 int package_relative_path(const PackagePath *path);
 
 int package_discover_modules(Package *package);
+int package_discover_directory(Package *package, const PackagePath *name);
+int package_list_sources(ModuleDir *module, const PackagePath *dir);
+int package_add_source(ModuleDir *module, const PackagePath *dir, const PackagePath *name);
+char *package_read_inside(const PackagePath *root, const PackagePath *path, int *length);
 PackagePath *package_stdlib_path(void);
 int package_check_collisions(Graph *graph);
 Package *package_prepare_build(Graph *graph, const PackagePath *root, int update,
@@ -99,7 +106,7 @@ void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);
 const char *package_readiness(void *, const void *, const char *);
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
-                        Vo4MarkLinked mark_linked, void *binding);
+                        Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses);
 int package_load_module(void *context, const void *owner, const char *name,
                         const Vo4Source **files, size_t *count);
 int package_entry_sources(Graph *graph, Package *package,
@@ -107,7 +114,7 @@ int package_entry_sources(Graph *graph, Package *package,
 int package_write_local_lock(FILE *file, Graph *graph, Package *root);
 int package_lock_equal(toml_datum_t a, toml_datum_t b);
 int package_local_lock(Graph *graph, Package *root, int update, int locked);
-char *package_read_native_sources(Package *p, const char *target);
+char *package_read_native_sources(Package *p, const char *target, Vo4UsesSymbol uses, void *binding);
 int package_collect_native_paths(Graph *graph, Package *root, NativePaths *paths);
 void package_free_native_paths(NativePaths *paths);
 #endif

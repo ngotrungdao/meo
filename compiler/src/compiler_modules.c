@@ -1,5 +1,6 @@
 #include "compiler_core_internal.h"
 #include "standard_packages.h"
+#include "driver/common/source_build.h"
 #include "frontend/parser_internal.h"
 #include "embedded_basic.h"
 #include <limits.h>
@@ -11,6 +12,70 @@ static SourceUnit *units;
 static Vo4ResolvePackage package_resolver;
 static void *package_context;
 static int use_installed_providers;
+
+void compiler_select_sources(Vo4SourceBuild *build) {
+    if (!build->load_source) return;
+    for (Module *m = modules; m; m = m->next) {
+        if (!m->native_used || !m->native_source || *m->native_source) continue;
+        const void *owner = m->standard_source ? m->standard_source : m->package;
+        if (!build->load_source(package_context, owner, m->name, &m->native_source, NULL, (void *)owner, build->uses_symbol)) {
+            locate(m->first_use);
+            fail("cannot read native.source for module '%s'", m->name);
+        }
+    }
+}
+
+int compiler_uses_helper(void *context, const char *name) {
+    for (NativeUse *use = context; use; use = use->next)
+        if ((!use->caller || use->caller->reachable) && equal(use->symbol, name)) return 1;
+    return 0;
+}
+
+/* Method syntax needs only the native implementation, without adding
+   an import, pulling in the Vo4 API or exposing any names to the user. */
+static void reject_linked_helper(void *context, const char *name) {
+    (void)context;
+    fail("std.text requires an inline implementation for '%s'", name);
+}
+
+static const char *text_adapter(Vo4SourceBuild *build, NativeUse *uses, const void *owner, const char *name) {
+    const char *source = NULL;
+    if (!owner || !build->load_source(package_context, owner, name, &source,
+                                     reject_linked_helper, uses, compiler_uses_helper) || !source)
+        fail("cannot load std.text native operations from package '%s'", name);
+    return source;
+}
+
+static const char *embedded_adapter(NativeUse *uses, const EmbeddedText *table, size_t count) {
+    size_t size = 1;
+    for (size_t i = 0; i < count; ++i) size += strlen(table[i].source);
+    char *result = allocate(size);
+    result[0] = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const char *const *names = table[i].symbols;
+        if (*names) {
+            while (*names && !compiler_uses_helper(uses, *names)) ++names;
+            if (!*names) continue;
+        }
+        strcat(result, table[i].source);
+    }
+    return result;
+}
+
+const char *compiler_text_source(Vo4SourceBuild *build, NativeUse *uses, const char **case_source) {
+    if (!build->load_source) {
+        if (case_source) *case_source = embedded_adapter(uses, embedded_text_case, sizeof embedded_text_case / sizeof *embedded_text_case);
+        return embedded_adapter(uses, embedded_text, sizeof embedded_text / sizeof *embedded_text);
+    }
+    const void *owner = package_resolver(package_context, NULL, "std.text");
+    const char *source = text_adapter(build, uses, owner, "text");
+    if (case_source) {
+        const void *dep = package_resolver(package_context, owner, "textcase");
+        *case_source = text_adapter(build, uses, dep, "textcase");
+    }
+    return source;
+}
+
 static unsigned module_scope_count;
 const char *(*compiler_readiness)(void *, const void *, const char *);
 typedef struct ReadyType {
@@ -160,6 +225,12 @@ ReferenceTraits runtime_traits(RuntimeType type) {
     if (!type || (unsigned)type >= sizeof runtime_types / sizeof *runtime_types)
         fail("unknown runtime owner type");
     return (ReferenceTraits){REF_RUNTIME, runtime_types[type].name, runtime_types[type].capabilities};
+}
+
+int ready_declares(Module *module, const char *symbol) {
+    for (ReadyOp *op = ready_ops; op; op = op->next)
+        if (op->module == module && op->symbol && equal(op->symbol, symbol)) return 1;
+    return 0;
 }
 
 ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name) {

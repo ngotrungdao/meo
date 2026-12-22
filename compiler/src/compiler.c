@@ -157,7 +157,7 @@ int compiler_generate_source_build(const Vo4SourceBuild *input, Vo4ResolvePackag
         for (Module *m = first_module(); m; m = m->next) {
             m->native_source = NULL;
             if (!build.load_source(graph, m->standard_source ? m->standard_source : m->package,
-                                   m->name, &m->native_source, mark_linked_external, m)) {
+                                   m->name, &m->native_source, mark_linked_external, m, NULL)) {
                 locate(m->first_use);
                 fail("cannot read native.source for module '%s'", m->name);
             }

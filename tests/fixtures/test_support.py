@@ -19,10 +19,31 @@ def allocation_sites(probe, root, env=None):
     # A recovered fault can produce normal output. Measure the entire
     # successful path before injecting failures instead of stopping early.
     status, result = run_command([probe, "count"], root, env)
+    return measured_sites(status, result)
+
+
+def measured_sites(status, result):
     match = re.search(r"^allocation attempts (\d+)$", result, re.MULTILINE)
     if status or not match or not int(match[1]):
         raise RuntimeError(f"missing allocation count: {status} {result}")
     return range(1, int(match[1]) + 1)
+
+
+def sweep_native_owners(run, exe, expected, expected_events=None):
+    """Count through the provider ledger so every run checks release balance."""
+    status, text, events = run(exe, "count")
+    sites = measured_sites(status, text)
+    if text != f"{expected}\nallocation attempts {len(sites)}" or (
+            expected_events is not None and events != expected_events):
+        raise RuntimeError(f"unexpected native result: {events}\n{text}")
+    for failure in sites:
+        status, text, events = run(exe, failure)
+        if not status and text == expected and (expected_events is None or events == expected_events):
+            continue
+        if status != 1 or not re.search(
+                r"VO4 (object allocation|string allocation|exception storage|out of memory|"
+                r"native (?:buffer|string|array) allocation|embedded list allocation)", text):
+            raise RuntimeError(f"native allocation {failure}: {status}\n{text}")
 
 
 def sweep_file_allocations(probe, root, env, reset=None, verify=None):

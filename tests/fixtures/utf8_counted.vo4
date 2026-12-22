@@ -35,7 +35,10 @@ void main() {
     string v_text = snapshot();
     int64 v_written = s_data.writeUtf8(v_text, 0, 1);
     print(v_written == 8 && s_data[1] == 65 && s_data[2] == 0 &&
-          s_data.readUtf8(1, 8) == v_text && s_data.readUtf8(3, 6) == "é🙂");
+          s_data.readUtf8(1, 8) == v_text && s_data.readUtf8(3, 6) == "é🙂" &&
+          v_text.indexOf("é") == 2 && v_text.containsRune(0) &&
+          v_text.repeat(3).slice(4, 8) == v_text &&
+          v_text.replaceAll(v_text.slice(1, 2), "-") == "A-é🙂");
     print(s_data.readUtf8(10, 0) == "" && rejects(s_data, -1, 0, "range", -1) &&
           rejects(s_data, 0, -1, "range", -1) && rejects(s_data, 11, 0, "range", -1) &&
           rejects(s_data, 1, 9223372036854775807, "range", -1) &&

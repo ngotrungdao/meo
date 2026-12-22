@@ -1,0 +1,19 @@
+module async_stream;
+import std.console { print };
+
+extern "C" int64 large_stream(c_inout uint8 v_state, int64 v_size, NativePtr v_sink);
+
+void main() {
+    NativeBuffer s_stream = new NativeBuffer(1);
+    NativeBuffer s_error = new NativeBuffer(4);
+    s_stream[0] = 1;
+    unsafe { print(s_stream.runAsync(large_stream, s_error, -1)); }
+    print(s_stream.count());
+    print(s_stream[0]);
+    s_stream[0] = 0;
+    unsafe { print(s_stream.runAsync(large_stream, s_error, -1)); }
+    print(s_stream.count());
+    print(s_stream[0]);
+    print(s_stream[1]);
+    print(s_stream[1048576]);
+}

@@ -133,6 +133,7 @@ static VoTcpResult vo_tcp_open(VoTcpFd *tcp, VoTcpAddress address, int64_t port,
     if ((*tcp) == VO_TCP_INVALID) return vo_tcp_error("socket", VO_TCP_ERROR());
     return vo_tcp_setup(tcp);
 }
+// vo4:auto
 static VoTcpResult vo_tcp_listen(VoTcpFd *out, VoTcpAddress address, int64_t port) {
     struct sockaddr_storage storage = {0};
     VoTcpSize size;
@@ -150,6 +151,8 @@ static VoTcpResult vo_tcp_listen(VoTcpFd *out, VoTcpAddress address, int64_t por
     if (listen((*out), SOMAXCONN)) return vo_tcp_error("listen", VO_TCP_ERROR());
     return result;
 }
+// vo4:end
+// vo4:auto
 static VoTcpResult vo_tcp_port(VoTcpFd *tcp) {
     if ((*tcp) == VO_TCP_INVALID)
         return vo_tcp_error("localPort", VO_TCP_CLOSED);
@@ -161,6 +164,8 @@ static VoTcpResult vo_tcp_port(VoTcpFd *tcp) {
     return (VoTcpResult){.value = ntohs(port)};
 }
 
+// vo4:end
+// vo4:auto
 /* Start and finish are separate so the scheduler can arm FD_CONNECT first. */
 typedef struct { struct sockaddr_storage storage; VoTcpSize size; } VoTcpTarget;
 static VoTcpResult vo_tcp_target(VoTcpFd *out, VoTcpAddress address, int64_t port, VoTcpTarget *target) {
@@ -192,6 +197,8 @@ static VoTcpResult vo_tcp_finish(VoTcpFd fd) {
 #endif
     return (VoTcpResult){0};
 }
+// vo4:end
+// vo4:auto
 static VoTcpResult vo_tcp_take(VoTcpFd *out, VoTcpFd listener) {
     for (;;) {
 #ifdef __linux__
@@ -208,6 +215,7 @@ static VoTcpResult vo_tcp_take(VoTcpFd *out, VoTcpFd listener) {
         return (VoTcpResult){.value = 1};
     }
 }
+// vo4:end
 /* The reactor only publishes readiness IDs. All socket transfers run
    nonblocking on the owner, never on a foreign task's stack. */
 #ifdef _WIN32
@@ -400,24 +408,41 @@ static void vo_tcp_drain(void) {
 static VoTcpResult voNetRelease(uintptr_t handle) {
     return vo_tcp_close_fd((VoTcpFd)handle);
 }
+// vo4:auto
 static VoTcpResult voNetPort(Vo4ReadyCall *call) {
     VoTcpFd fd = (VoTcpFd)call->handle;
     return vo_tcp_port(&fd);
 }
-static VoTcpResult voNetOpen(Vo4ReadyCall *call, int connecting) {
+// vo4:end
+static VoTcpResult voNetStartup(void) {
 #ifdef _WIN32
     vo4_ready_lock();
     int code = vo_tcp_start();
     vo4_ready_unlock();
     if (code) return vo_tcp_error("startup", code);
 #endif
-    VoTcpAddress address = {call->text, call->size};
+    return (VoTcpResult){0};
+}
+// vo4:auto
+static VoTcpResult voNetListen(Vo4ReadyCall *call) {
+    VoTcpResult result = voNetStartup();
+    if (result.operation) return result;
+    VoTcpFd fd = (VoTcpFd)call->created;
+    result = vo_tcp_listen(&fd, (VoTcpAddress){call->text, call->size}, call->number);
+    call->created = (uintptr_t)fd;
+    return result;
+}
+// vo4:end
+// vo4:auto
+static VoTcpResult voNetConnect(Vo4ReadyCall *call) {
+    if (call->phase == 2) return vo_tcp_finish((VoTcpFd)call->created);
+    VoTcpResult result = voNetStartup();
+    if (result.operation) return result;
     VoTcpFd fd = (VoTcpFd)call->created;
     VoTcpTarget target = {0};
-    VoTcpResult result = connecting ? vo_tcp_target(&fd, address, call->number, &target) :
-                                      vo_tcp_listen(&fd, address, call->number);
+    result = vo_tcp_target(&fd, (VoTcpAddress){call->text, call->size}, call->number, &target);
     call->created = (uintptr_t)fd;
-    if (!connecting || result.operation) return result;
+    if (result.operation) return result;
 #ifdef _WIN32
     /* Arm FD_CONNECT before connect. Phase one rebuilds only the address. */
     if (!call->phase) return (VoTcpResult){.interest = VO_TCP_CONNECT, .arm = 1};
@@ -426,11 +451,8 @@ static VoTcpResult voNetOpen(Vo4ReadyCall *call, int connecting) {
     if (!result.operation && result.value) result.interest = VO_TCP_CONNECT;
     return result;
 }
-static VoTcpResult voNetListen(Vo4ReadyCall *call) { return voNetOpen(call, 0); }
-static VoTcpResult voNetConnect(Vo4ReadyCall *call) {
-    if (call->phase == 2) return vo_tcp_finish((VoTcpFd)call->created);
-    return voNetOpen(call, 1);
-}
+// vo4:end
+// vo4:auto
 static VoTcpResult voNetAccept(Vo4ReadyCall *call) {
     if (call->handle == UINTPTR_MAX) return vo_tcp_error("accept", VO_TCP_CLOSED);
     VoTcpFd fd = VO_TCP_INVALID;
@@ -439,6 +461,8 @@ static VoTcpResult voNetAccept(Vo4ReadyCall *call) {
     if (!result.operation && result.value) result.interest = VO_TCP_ACCEPT;
     return result;
 }
+// vo4:end
+// vo4:auto
 static VoTcpResult voNetTransfer(Vo4ReadyCall *call, int writing) {
     const char *operation = writing ? "write" : "read";
     if (call->handle == UINTPTR_MAX) return vo_tcp_error(operation, VO_TCP_CLOSED);
@@ -465,8 +489,13 @@ static VoTcpResult voNetTransfer(Vo4ReadyCall *call, int writing) {
         return (VoTcpResult){.interest = writing ? VO_TCP_WRITE : VO_TCP_READ};
     }
 }
+// vo4:end
+// vo4:auto
 static VoTcpResult voNetRead(Vo4ReadyCall *call) { return voNetTransfer(call, 0); }
+// vo4:end
+// vo4:auto
 static VoTcpResult voNetWrite(Vo4ReadyCall *call) { return voNetTransfer(call, 1); }
+// vo4:end
 static const Vo4ReadyProvider voNet = {
     UINTPTR_MAX, VO_TCP_CLOSED, VO_TCP_BUSY, VO_TCP_ARGUMENT, VO_TCP_TIMEOUT,
     "VO4 TCP close failed (code ", voNetRelease, vo_tcp_register, vo_tcp_unregister, vo_tcp_drain

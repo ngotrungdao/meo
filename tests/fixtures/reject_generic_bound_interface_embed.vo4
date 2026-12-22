@@ -1,0 +1,3 @@
+interface View { int64 read(); }
+class Box<T : object> { T e_item; }
+void main() { Box<View> w_box; }

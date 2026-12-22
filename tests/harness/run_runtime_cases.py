@@ -33,7 +33,7 @@ ALLOCATION_FAILURE = re.compile(
 
 
 ASYNC_CASES = {
-    "async_child", "async_console",
+    "async_provider", "async_capacity", "async_relief", "async_stream", "async_child", "async_console",
     "async_operation", "async_backend", "async_socket", "async_file", "async_file_pool",
     "async_library", "async_worker_error", "async_mixed", "tcp", "tcp_async", "tcp_flow", "callback_int64", "retained_callback",
 }
@@ -136,10 +136,10 @@ def main():
             root = SOURCE_ROOTS[case["FixtureRoot"]] if "FixtureRoot" in case else FIXTURES
             files = case.get("Sources", [name + ".vo4"])
             sources = [root.joinpath(*PureWindowsPath(filename).parts) for filename in files]
-            headers = (["--c-header", FIXTURES / "callback_int64.h"] if name == "async_mixed" else
+            headers = (["--c-header", FIXTURES / "callback_int64.h"] if name in ("async_mixed", "async_provider") else
                        ["--c-header", FIXTURES / "modules/async_library/main.h"] if name == "ownership_interactions" else
                        ["--c-header", sources[0].with_suffix(".h")]
-                       if name in ("async_library", "async_operation", "async_backend", "async_socket", "retained_callback", "callback_int64",
+                       if name in ("async_capacity", "async_relief", "async_stream", "async_library", "async_operation", "async_backend", "async_socket", "retained_callback", "callback_int64",
                                    "atomic_native",
                                    "async_file_pool", "isolate_overlap", "isolate_shutdown",
                                    "task_stack_growth") else [])
@@ -157,9 +157,9 @@ def main():
                     subprocess.run([reader], cwd=scratch, check=True, timeout=30)
 
             defines = []
-            if name in ("builtin_identity", "async_child") and (sys.platform.startswith("linux") or sys.platform == "darwin"):
+            if name in ("builtin_identity", "async_child", "async_provider") and (sys.platform.startswith("linux") or sys.platform == "darwin"):
                 defines.append("-DPROCESS_ARGUMENT_PROBE")
-            measure_allocations = args.async_audit or name == "async_file"
+            measure_allocations = args.async_audit or name == "async_file" or case.get("CountAllocations")
             if measure_allocations:
                 defines.append("-DVO4_COUNT_ATTEMPTS")
             if name == "oom_library":
@@ -171,7 +171,7 @@ def main():
             if name == "pending_return_library":
                 defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_PENDING_RETURN_LIBRARY"])
             if name == "retained_callback":
-                defines.append("-DVO4_CALLBACK_PROBE")
+                defines.extend(["-DVO4_CALLBACK_PROBE", "-DVO4_SHUTDOWN_WARNING_MS=150"])
                 shutil.copy(FIXTURES / "retained_callback_probe.h", scratch)
             if name in ("tcp", "tcp_async", "tcp_flow", "async_mixed"):
                 defines.append("-DVO4_TCP_PROBE")
@@ -183,14 +183,24 @@ def main():
                 shutil.copy(ROOT / "compiler" / "runtime" / "socket_pilot.h", scratch)
                 shutil.copy(FIXTURES / "async_socket_probe.h", scratch)
             if name == "async_mixed":
-                defines.append("-DVO4_IO_REQUESTS=2")
+                # The default share of three process slots is two.
+                defines.append("-DVO4_IO_REQUESTS=3")
+            if name == "async_provider":
+                defines.append("-DVO4_SHUTDOWN_WARNING_MS=30")
+            if name == "async_capacity":
+                defines.extend(["-DVO4_CAPACITY_PROBE", "-DVO4_IO_REQUESTS=4", "-DVO4_IO_BYTES=8"])
             if name in ("async_file", "async_file_pool", "async_mixed"):
                 (scratch / "async-input.txt").write_bytes(b"hello")
                 (scratch / "async-large.txt").write_bytes(b"a" * 4095 + b"\xf0\x9f\x98\x80" + b"z" * 4096)
                 (scratch / "async-empty.txt").write_bytes(b"")
                 (scratch / "async-bad.txt").write_bytes(b"\xc3")
+            if name == "async_relief":
+                defines.extend(["-DVO4_RELIEF_PROBE", "-DVO4_IO_RELIEF_MS=10"])
             if name == "async_worker_error":
                 defines.append("-DVO4_WORKER_ERROR_PROBE")
+            if name == "async_stream":
+                # One MiB plus the input fits. Two full copies cannot coexist.
+                defines.extend(["-DVO4_PROCESS_HEAP_BYTES=1572864", "-DVO4_STREAM_BYTES=1048577"])
             if name == "async_library":
                 defines.extend(["-DVO4_IO_ISOLATE_REQUESTS=4", "-DVO4_IO_ISOLATE_BYTES=128"])
             if name == "async_file_pool":
@@ -237,10 +247,12 @@ def main():
                 defines.append(f"-DEXPECT_ONLY_OWNER_BEFORE_WEAK_AFTER={case['OnlyOwnerBeforeWeakAfter']}")
             probe = scratch / f"probe-{name}.exe"
             extra = ["-lws2_32"] if (name == "async_socket" or "-DVO4_TCP_PROBE" in defines) and sys.platform == "win32" else []
-            if name in ("callback_int64", "async_mixed"):
+            if name in ("callback_int64", "async_mixed", "async_provider"):
                 extra.append(FIXTURES / "callback_int64_provider.c")
             if name in ("async_library", "ownership_interactions"):
                 extra.append(FIXTURES / "async_library_provider.c")
+            if name == "async_stream":
+                extra.append(FIXTURES / "modules/async_stream/provider.c")
             if name == "atomic_native":
                 extra.append(FIXTURES / "atomic_native_provider.c")
             status, text = run_command([backend, *backend_flags, *defines, "-o", probe, "probe.c", *libraries, *extra],
@@ -250,7 +262,7 @@ def main():
             if text:
                 print(text, flush=True)
             probe_env = os.environ.copy()
-            if name == "async_child":
+            if name in ("async_child", "async_provider"):
                 probe_env["PATH"] = str(scratch) + os.pathsep + probe_env.get("PATH", "")
             probe_env.pop("VO4_STACK_TRACE_LIMIT", None)
             probe_env.pop("VO4_AWAIT_TRACE_LIMIT", None)
@@ -287,7 +299,29 @@ def main():
                     if rejected != 1 or message != "VO4 native resource has pending operations":
                         raise RuntimeError(f"Unexpected busy {move} move ({rejected}): {message}")
 
+            if name == "retained_callback":
+                probe_env["VO4_PROBE_DELAY_CALLBACK"] = "1"
+                delayed, output = run_probe()
+                del probe_env["VO4_PROBE_DELAY_CALLBACK"]
+                warning = (r"(?m)^VO4 still waiting for native callback unregistration "
+                           r"\(pending: 1, retained queue bytes: [1-9][0-9]*\)\n")
+                remaining, count = re.subn(warning, "", output)
+                if delayed or count != 1 or remaining != expected:
+                    raise RuntimeError(f"Unexpected delayed callback acknowledgement ({delayed}): {output}")
+
+            if name == "async_relief":
+                probe_env["VO4_DENY_RELIEF"] = "1"
+                denied, output = run_probe()
+                del probe_env["VO4_DENY_RELIEF"]
+                if denied or output != expected:
+                    raise RuntimeError(f"Unexpected reserve worker failure ({denied}): {output}")
+
             if name == "async_backend":
+                probe_env["VO4_PROBE_SKIP_WORK"] = "1"
+                skipped, output = run_probe()
+                del probe_env["VO4_PROBE_SKIP_WORK"]
+                if skipped or output != expected:
+                    raise RuntimeError(f"Unexpected cancellation before native entry ({skipped}): {output}")
                 probe_env["VO4_PROBE_DELAY_ACK"] = "1"
                 delayed, output = run_probe()
                 del probe_env["VO4_PROBE_DELAY_ACK"]
@@ -464,6 +498,12 @@ def main():
                         if name.startswith("channel") and text != expected:
                             raise RuntimeError(f"Unexpected channel output at allocation {failure}: {text}")
                         break
+                    if name == "iterator_fatal" and status == 1:
+                        # Either finally print can allocate while the original fatal unwinds.
+                        secondary = "VO4 secondary exception in finally: OutOfMemoryException"
+                        if any(sorted(text.splitlines()) == sorted(expected.replace(label, secondary).splitlines())
+                               for label in ("current", "outer")):
+                            continue
                     if case.get("SweepFaults") and status == case["Status"] and text == expected:
                         break
                     if (name in ("pending_return_fatal_text", "pending_return_fatal_struct")

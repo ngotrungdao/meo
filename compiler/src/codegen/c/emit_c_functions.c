@@ -346,7 +346,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
                 emit_c_symbol("vo_class_", function->owner->name), slot);
     }
     returned = emit_c_lower_statements(ctx, function, body);
-    emit_c_check_resource_flow(function, body);
+    ctx->last_body->resource_body = body;
     if (!returned && function->type != VOID)
         fail("function '%s' must return %s", function->name.text, type_name(function->type));
     if (!returned) {

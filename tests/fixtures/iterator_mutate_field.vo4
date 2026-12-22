@@ -6,12 +6,13 @@ class Source iterates Cursor {
 }
 class Cursor {
     int64 v_next;
-    constructor(Source w_source) {}
+    Source w_live;
+    constructor(Source w_source) { this.w_live = w_source; }
     bool moveNext() {
         this?.v_next = this?.v_next + 1;
         return this?.v_next <= 2;
     }
-    int64 current() { return this?.v_next; }
+    int64 current() { return this?.w_live?.v_size ?? 0; }
 }
 void main() {
     Source s_source = new Source();

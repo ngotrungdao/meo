@@ -20,8 +20,8 @@ PROBE = r'''#define main vo4_generated_program_main
 
 static int rejects(const unsigned char *bytes, size_t length) {
     uint8_t present = 1;
-    uint32_t value = vo_string_try_parse_char4(
-        (VoString){(const char *)bytes, length, 0}, &present);
+    uint32_t value = vo_text_try_parse_char4(
+        (VoTextSpan){(const char *)bytes, length}, &present);
     return !present && value == 0;
 }
 
@@ -44,12 +44,12 @@ int main(void) {
         !rejects(two_scalars, sizeof two_scalars) ||
         !rejects(nul, 0))
         return 1;
-    value = vo_string_try_parse_char4(
-        (VoString){(const char *)nul, sizeof nul, 0}, &present);
+    value = vo_text_try_parse_char4(
+        (VoTextSpan){(const char *)nul, sizeof nul}, &present);
     if (!present || value != 0)
         return 2;
-    value = vo_string_try_parse_char4(
-        (VoString){(const char *)supplementary, sizeof supplementary, 0}, &present);
+    value = vo_text_try_parse_char4(
+        (VoTextSpan){(const char *)supplementary, sizeof supplementary}, &present);
     if (!present || value != UINT32_C(0x1f600))
         return 3;
     return 0;

@@ -1,0 +1,36 @@
+import std.console { print };
+class Words iterates Cursor {
+    int64 v_count;
+    string v_text;
+}
+class Cursor {
+    int64 v_left;
+    string v_copy;
+    constructor(Words w_words) {
+        this.v_left = w_words?.v_count ?? 0;
+        this.v_copy = w_words?.v_text ?? "";
+    }
+    bool moveNext() {
+        if (this?.v_left <= 0) { return false; }
+        this?.v_left = this?.v_left - 1;
+        return true;
+    }
+    string current() { return this?.v_copy; }
+}
+void main() {
+    Words s_words = new Words();
+    Words w_alias = s_words;
+    s_words.v_count = 2;
+    s_words.v_text = "be" + "fore";
+    for (string v_outer in s_words) {
+        print(v_outer);
+        w_alias?.v_count = 1;
+        s_words.v_text = "af" + "ter";
+        for (string v_inner in w_alias) {
+            w_alias?.v_text = "changed";
+            print(v_inner);
+            break;
+        }
+    }
+    for (string v_last in s_words) { print(v_last); }
+}

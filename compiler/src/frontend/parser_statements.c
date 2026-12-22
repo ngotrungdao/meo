@@ -348,6 +348,16 @@ Statement *parser_statement(Parser *p, int depth) {
             node->kind = ASSIGN;
             node->token = node->value->token;
             node->destination = node->value;
+            /* Index possible static stores, including nested closures and
+               bodies that do not need generic discovery. Resolve owners later. */
+            Expression *dest = node->destination;
+            if (dest->kind == FIELD && !dest->weak_access && dest->left->kind == VARIABLE &&
+                !equal(dest->left->token.text, "this")) {
+                Module *module = p->unit->module;
+                FieldWrite *write = allocate(sizeof(*write));
+                *write = (FieldWrite){dest, module->field_writes};
+                module->field_writes = write;
+            }
             node->value = parse_expression(p, 1, 0);
         }
     }

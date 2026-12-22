@@ -18,6 +18,9 @@ Type inference_hint(Expression *input);
 StructType *infer_struct_constructor(Expression *call, Type expected, int required);
 void bind_parameters(Function *function);
 void validate_iterator(Class *source);
+int cursor_allocation_only(Class *cursor);
+Class *declared_generic_result(Expression *call, GenericSignature *sig,
+                               CollectionMember (*source)(Expression *));
 void validate_indexed(Class *source);
 BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, ReferenceTraits traits);
 Function *index_accessor(Expression *e, Binding *receiver, int write);
@@ -41,11 +44,6 @@ void order_classes(void);
 void validate_inheritance(Class *class_type);
 void validate_contracts(Class *class_type);
 void validate_class_members(Class *class_type);
-typedef struct {
-    const char *name;
-    unsigned count;
-    CollectionMember members[2];
-} CollectionShape;
 
 CollectionShape collection_shape(int tag, Class *leaf);
 typedef struct {

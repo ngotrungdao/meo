@@ -387,6 +387,17 @@ Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *i
     return emit_c_lowering_temporary(ctx, (Value){storage, parameter->type});
 }
 
+/* Matching extern declarations in different modules denote one C symbol.
+   A second declaration cannot turn an owner's destructor into a borrow. */
+static int calls_resource_release(Function *fn, Binding *resource) {
+    Function *release = resource->native_resource_release;
+    return release && equal(fn->name.text, release->name.text);
+}
+
+static Expression *native_owner_input(CallArgument arg) {
+    return arg.input->kind == TRANSFER ? arg.input->left : arg.input;
+}
+
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows) {
     if (callback_start(function))
@@ -399,29 +410,21 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
     int *transfers = allocate(count * sizeof(*transfers));
-    for (unsigned index = 0; index < count; ++index)
-        transfers[index] = 0;
-    for (unsigned order = 0; order < count; ++order)
-        if (bound[order].parameter->native_take_policy) {
-            Expression *input = bound[order].input;
-            if (input->kind == TRANSFER)
-                transfers[bound[order].index] = 1;
-            if (input->kind == TRANSFER && input->left->kind == VARIABLE) {
-                Binding *owner = find_local(input->left->token.text);
-                if (owner)
-                    for (unsigned other = 0; other < count; ++other) {
-                        if (other == order)
-                            continue;
-                        Expression *value = bound[other].input;
-                        if (bound[other].parameter->native_take_policy && value->kind == TRANSFER)
-                            value = value->left;
-                        if (value->kind == VARIABLE && find_local(value->token.text) == owner)
-                            fail("native transfer owner cannot also be passed as another argument");
-                    }
-            }
+    for (unsigned i = 0; i < count; ++i) {
+        Binding *p = bound[i].parameter;
+        resources[bound[i].index] = NULL;
+        transfers[bound[i].index] = p->native_take_policy != 0;
+        if (!p->native_take_policy && !p->native_owned_out) continue;
+        if (p->native_take_policy && bound[i].input->kind != TRANSFER)
+            fail("native transfer requires explicit transfer of a strong NativeResource local");
+        Expression *owner = native_owner_input(bound[i]);
+        for (unsigned j = 0; j < count; ++j) {
+            if (i == j || !same_resource_place(owner, native_owner_input(bound[j]))) continue;
+            if (p->native_take_policy || bound[j].parameter->native_take_policy)
+                fail("native transfer owner cannot also be passed as another argument");
+            fail("owned output owner cannot appear more than once in a call");
         }
-    for (unsigned index = 0; index < count; ++index)
-        resources[index] = NULL;
+    }
     for (unsigned order = 0; order < count; order++) {
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
@@ -440,8 +443,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         if (function->external && (parameter->native_pointer || parameter->type == NATIVE_RESOURCE_ARG))
             input->resource_parameter = parameter;
         if (parameter->native_take_policy) {
-            if (input->kind != TRANSFER)
-                fail("native transfer requires explicit transfer of a strong NativeResource local");
             Expression *owner = input->left;
             Binding *local = resource_argument(ctx, owner);
             if (local) emit_c_require_transferable_field(local);
@@ -460,17 +461,12 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             if (resource_borrowed(local)) fail("cannot replace a weak resource parameter");
             if (!resource_owner(local))
                 fail("owned output requires a strong NativeResource local");
-            if (function == local->native_resource_release)
+            if (calls_resource_release(function, local))
                 fail("NativeResource release function cannot acquire its owned resource");
             emit_c_note_native(ctx, local->native_resource_release);
             if (local->native_resource_pointee != parameter->type ||
                 local->native_resource_const != (parameter->native_erased_pointer == 2))
                 fail("owned output requires identical native pointee type and constness");
-            for (unsigned previous = 0; previous < order; ++previous) {
-                Expression *other = bound[previous].input;
-                if (other->kind == VARIABLE && find_local(other->token.text) == local)
-                    fail("owned output owner cannot appear more than once in a call");
-            }
             NativeBorrow *borrow = allocate(sizeof(*borrow));
             borrow->local = local;
             borrow->type = parameter->type;
@@ -483,10 +479,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             values[bound[order].index] = emit_c_format("&%s", borrow->temporary);
             continue;
         }
-        for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next)
-            if (borrow->owned_out && input->kind == VARIABLE &&
-                find_local(input->token.text) == borrow->local)
-                fail("owned output owner cannot appear more than once in a call");
         if (parameter->native_erased_pointer && parameter->native_pointer) {
             /* Stage an exact T* object, never a void** cast. Its address is
                call-scoped, while the value copied back is non-owning: the
@@ -590,7 +582,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             }
             Binding *local = resource_argument(ctx, input);
             if (resource_accessible(local)) {
-                if (function == local->native_resource_release)
+                if (calls_resource_release(function, local))
                     fail("NativeResource release function cannot borrow its owned resource");
                 if (local->native_resource_pointee != parameter->type)
                     fail("NativeResource C pointer argument requires an identical native pointee type");
@@ -718,7 +710,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                 fail("nativeresource argument requires a strong NativeResource local");
             if (resource->native_resource_const)
                 fail("const NativeResource cannot be passed as mutable nativeresource");
-            if (function == resource->native_resource_release)
+            if (calls_resource_release(function, resource))
                 fail("NativeResource release function cannot borrow its owned resource");
             resources[bound[order].index] = resource;
             values[bound[order].index] = emit_c_format("vo_native_resource_arg_%d", ++ctx->temporary_id);
@@ -774,7 +766,10 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", checked, source.code),
                                                             parameter->type});
         } else {
+            input->readonly_argument = parameter->type == WEAK && input->kind == VARIABLE &&
+                                       emit_c_reads_only(function);
             value = emit_c_value_argument(ctx, parameter, input);
+            input->readonly_argument = 0;
         }
         values[bound[order].index] = value.code;
     }

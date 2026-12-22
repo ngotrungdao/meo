@@ -95,7 +95,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
             if (value.type == WEAK || value.type == EMBEDDED)
                 present = emit_c_format("(%s != NULL)", emit_c_lowering_target_code(value));
             if (e->iterator_check)
-                present = emit_c_format("(%s && !%s.source_invalid)", present,
+                present = emit_c_format("(%s && %s.source_state != VO_SOURCE_INVALID)", present,
                                         emit_c_name("vo_iteration_", e->left->token.text));
             if (is_native_pointer(value.type))
                 present = emit_c_format("(%s != NULL)", value.code);

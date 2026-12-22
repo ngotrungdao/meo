@@ -64,6 +64,17 @@ static void *probe_callback_thread(void *argument) {
     } else {
         if (provider->post(provider->context, &provider->byte, 1) != VO_CALLBACK_CLOSED) abort();
     }
+    if (provider == &providers[2] && getenv("VO4_PROBE_DELAY_CALLBACK")) {
+        vo_lock();
+        uint64_t end = vo_deadline_after(3 * VO4_SHUTDOWN_WARNING_MS);
+        while (vo_millis() < end) vo_io_sleep_locked(end);
+        VoCallbackRegistration *r = provider->context;
+        if (!r->closed || r->waiter || !vo_callback_live || !vo_io_requests ||
+            vo_io_buffer_bytes < VO_CALLBACK_CHARGE ||
+            (r->budget && (!r->budget->detached || !r->budget->slots ||
+                           r->budget->bytes < VO_CALLBACK_CHARGE))) abort();
+        vo_unlock();
+    }
     provider->done(provider->context);
     provider->drained = 1;
     return 0;

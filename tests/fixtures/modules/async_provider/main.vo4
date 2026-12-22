@@ -1,0 +1,50 @@
+module async_provider;
+import std.process as p;
+import std.console as io;
+
+extern "C" NativePtr test_idle(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
+extern "C" void test_withhold(NativePtr v_handle);
+extern "C" void test_unsubscribe(NativePtr v_handle);
+
+void onValue(int64 v_value) { io.print(v_value); }
+
+// Only a helper owns native registration state. Output is provisional until exit.
+void helper(bool v_stall) {
+    unsafe {
+        if (v_stall) {
+            NativeCallback s_stalled = new NativeCallback(test_idle, test_withhold, onValue);
+            s_stalled.close();
+        } else {
+            NativeCallback s_normal = new NativeCallback(test_idle, test_unsubscribe, onValue);
+            s_normal.close();
+        }
+    }
+    io.write("R");
+}
+
+bool supervise(string v_mode) {
+    List<string> s_args = new List<string>();
+    s_args.add(v_mode);
+    p.ChildProcess s_child = new p.ChildProcess("probe-async_provider.exe", s_args);
+    NativeBuffer s_reply = new NativeBuffer(1);
+    if (!s_child.waitAsync(p.StreamReady.Stdout, 5000).has(p.StreamReady.Stdout)) { return false; }
+    if (s_child.readStdout(s_reply, 0, 1) != 1 || s_reply[0] != 82) { return false; }
+    if (v_mode == "stall") {
+        // Verify the drain warning and a missed exit deadline. Scope exit reaps the helper.
+        if (!s_child.waitAsync(p.StreamReady.Stderr, 5000).has(p.StreamReady.Stderr)) { return false; }
+        return s_child.waitAsync(p.StreamReady.Exit, 10) == p.StreamReady.none &&
+               s_child.exitCode() == null;
+    }
+    return s_child.waitAsync(p.StreamReady.Exit, 5000).has(p.StreamReady.Exit) &&
+           s_child.exitCode() == 0;
+}
+
+void main() {
+    string v_mode = p.argumentAt(0) ?? "";
+    if (v_mode == "stall" || v_mode == "normal") {
+        helper(v_mode == "stall");
+        return;
+    }
+    io.print(supervise("stall"));
+    io.print(supervise("normal"));
+}

@@ -368,6 +368,11 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         current_this_live = 0;
     }
     finish_owner(ctx, boundary, owner_name, emit_c_name("vo_v_", name));
+    if (s->snapshot_source && snapshot_cursor(class_type)) {
+        const char *entry = emit_c_name("vo_iteration_", s->snapshot_source);
+        fprintf(ctx->output, "    if (%s.source_state == VO_SOURCE_ACTIVE) %s.source_state = VO_SOURCE_SNAPSHOT;\n",
+                entry, entry);
+    }
 }
 
 void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
@@ -382,6 +387,8 @@ void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
     if (s->iterator_source) {
         const char *entry = emit_c_name("vo_iteration_", name);
         fprintf(ctx->output, "    VoOwner %s;\n    vo_begin_source_iteration(&%s, &%s);\n", entry, entry, slot);
+        if (s->iterator_source == ITERATION_PAIRED)
+            fprintf(ctx->output, "    %s.source_state = VO_SOURCE_PAIRED;\n", entry);
     } else {
         emit_c_lowering_track_weak(ctx, slot);
     }

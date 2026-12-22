@@ -5,5 +5,7 @@ void main() {
     string v_text = "Straße";
     if (!v_text.equalFold("STRASSE")) { throw QueryFailure(1); }
     if (v_text.equalFold("STRAS")) { throw QueryFailure(2); }
+    if (!"ﬃ".equalFold("FFI") || "ﬃ".equalFold("ff")) { throw QueryFailure(4); }
+    if (!"𐐀".equalFold("𐐨") || "İ".equalFold("i")) { throw QueryFailure(5); }
     if (v_text.compare("Straße") != 0) { throw QueryFailure(3); }
 }

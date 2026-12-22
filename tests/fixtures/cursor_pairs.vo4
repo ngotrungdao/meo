@@ -1,0 +1,40 @@
+import std.console { print };
+
+exception Stop {}
+class Source iterates Cursor { bool v_fail; }
+class Cursor {
+    int64 v_pos;
+    bool v_fail;
+    constructor(Source w_source) { this.v_fail = w_source?.v_fail ?? false; }
+    bool moveNext() {
+        this?.v_pos = (this?.v_pos ?? 0) + 1;
+        return (this?.v_pos ?? 0) <= 2;
+    }
+    string current() { return `key:${this?.v_pos ?? 0}`; }
+    string currentValue() {
+        if (this?.v_fail) { throw Stop(); }
+        return `value:${this?.v_pos ?? 0}`;
+    }
+}
+void show<K : value, V : value, S : iterable<K, V>>(S w_source) {
+    for (K v_key, V v_value in w_source) {
+        print(v_key);
+        print(v_value);
+        continue;
+    }
+}
+string first(Source w_source) {
+    for (string v_key, string v_value in w_source) { return v_key + v_value; }
+    return "empty";
+}
+void main() {
+    Source s_source = new Source();
+    show(s_source);
+    print(first(s_source));
+    s_source.v_fail = true;
+    for (string v_key in s_source) { print(v_key); break; }
+    try { show<string, string, Source>(s_source); }
+    catch (Stop v_stop) { print("caught"); }
+    s_source.v_fail = false;
+    print(first(s_source));
+}

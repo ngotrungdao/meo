@@ -1,0 +1,218 @@
+"""Measure exclusive driver costs in a disposable Clang build. See the L8.1 baseline."""
+import argparse
+from pathlib import Path
+import re
+import shutil
+from statistics import median
+import subprocess
+import sys
+import tempfile
+import time
+
+from runtime_selection import benchmark_cases
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WINDOWS = sys.platform == "win32"
+PHASES = {
+    "common/source_build.c": ["driver_run_source_build", "prepare_source"],
+    "common/package_graph.c": ["package_resolve_module", "package_load_module"],
+    ("host/windows/package_build.c" if WINDOWS else "host/linux/package_linux_paths.c"):
+        ["package_stdlib_path"],
+    "common/package_manifest.c": ["vo4_parse_manifest"],
+    ("host/windows/package_sources.c" if WINDOWS else "host/linux/package_linux_sources.c"):
+        ["package_list_sources"],
+    "common/package_native.c": ["package_read_native_sources", "append_native_paths",
+                                "index_blocks", "select_blocks", "index_helpers", "follow_references"],
+}
+NAMES = [name for group in PHASES.values() for name in group]
+
+# A single CLI emission runs on one driver thread. Subtract nested scopes
+# before accumulating. Print only after the outermost scope finishes.
+TIMERS = r"""
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+static long long tick(void) {
+    LARGE_INTEGER n;
+    QueryPerformanceCounter(&n);
+    return n.QuadPart;
+}
+static double scale(void) {
+    LARGE_INTEGER hz;
+    QueryPerformanceFrequency(&hz);
+    return 1e6 / hz.QuadPart;
+}
+#else
+static long long tick(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+static double scale(void) { return 0.001; }
+#endif
+static long long elapsed[PROFILE_COUNT], previous;
+static unsigned calls[PROFILE_COUNT];
+static int active = -1;
+int profile_enter(int phase) {
+    long long now = tick();
+    int parent = active;
+    if (parent >= 0) elapsed[parent] += now - previous;
+    previous = now;
+    active = phase;
+    calls[phase]++;
+    return parent;
+}
+void profile_leave(int *parent) {
+    long long now = tick();
+    elapsed[active] += now - previous;
+    previous = now;
+    active = *parent;
+    if (active < 0) {
+        double unit = scale();
+        for (int i = 0; i < PROFILE_COUNT; ++i)
+            fprintf(stderr, "PROFILE %d %u %.3f\n", i, calls[i], elapsed[i] * unit);
+    }
+}
+"""
+
+
+def instrument(root):
+    for part in ("compiler", "scripts", "stdlib", "third_party/tomlc17"):
+        shutil.copytree(ROOT / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
+    for filename, names in PHASES.items():
+        path = root / "compiler/src/driver" / filename
+        code = path.read_text(encoding="utf-8")
+        for name in names:
+            pattern = rf"(?m)^[\w *]+\b{name}\([^;{{}}]*\)\s*{{"
+            timer = f"\n    int parent_phase __attribute__((cleanup(profile_leave))) = profile_enter({NAMES.index(name)});"
+            code, count = re.subn(pattern, lambda m: m[0] + timer, code)
+            if count != 1:
+                raise RuntimeError(f"Expected one definition of {name}, found {count}")
+        prefix = "int profile_enter(int);\nvoid profile_leave(int *);\n"
+        if names[0] == "driver_run_source_build":
+            prefix = "#define _POSIX_C_SOURCE 200809L\n#include <time.h>\n" + prefix
+            code += f"\n#define PROFILE_COUNT {len(NAMES)}\n" + TIMERS
+        path.write_text(prefix + code, encoding="utf-8")
+
+
+def profile(compiler, src, out, expected):
+    proc = subprocess.run([compiler, "--emit-c", src, out], stderr=subprocess.PIPE, check=True)
+    if out.read_bytes() != expected:
+        raise RuntimeError("Instrumented emission differs from normal build")
+    rows = re.findall(rb"(?m)^PROFILE (\d+) (\d+) ([\d.]+)\r?$", proc.stderr)
+    if [int(row[0]) for row in rows] != list(range(len(NAMES))):
+        raise RuntimeError(proc.stderr)
+    return [(int(count), float(us)) for _, count, us in rows]
+
+
+def profile_cases():
+    cases = benchmark_cases()
+    cases.update({
+        "unused": ("import std.console { print }; void main() {}", b""),
+        "qualified": ("import std.console as io; void main() {}", b""),
+        "mixed": ("import std.console as io; import std.console { print }; void main() {}", b""),
+        "literal": ('import std.console { print }; void main() { print("ABC"); }', b"ABC"),
+        "upper": ('void main() { "abc".toUpper(); }', b""),
+    })
+    return cases
+
+
+def elapsed(command):
+    start = time.perf_counter()
+    subprocess.run(command, check=True)
+    return (time.perf_counter() - start) * 1000
+
+
+def compare(root, compiler, reference, cc):
+    """Pair fresh CLI processes using identical inputs and one installed library."""
+    shutil.copytree(compiler.parent / "stdlib", root / "stdlib")
+    suffix = ".exe" if WINDOWS else ""
+    builds = [Path(shutil.copy2(path, root / (name + suffix)))
+              for name, path in (("before", reference), ("after", compiler))]
+    print("compiler_bytes", *(path.stat().st_size for path in builds))
+    print("case before_ms after_ms paired_delta_ms faster_pairs c_bytes exe_bytes clang_ms")
+    src, out = root / "main.vo4", root / "main.c"
+    for name, (body, expected) in profile_cases().items():
+        src.write_text(body)
+        samples = [[], []]
+        code = None
+        for pair in range(12):
+            for i in (pair % 2, 1 - pair % 2):
+                out.unlink(missing_ok=True)
+                duration = elapsed([builds[i], "--emit-c", src, out])
+                emitted = out.read_bytes()
+                if code is None:
+                    code = emitted
+                elif code != emitted:
+                    raise RuntimeError(f"Generated C changed for {name}")
+                if pair >= 2:
+                    samples[i].append(duration)
+        # Identical C needs only one backend measurement series.
+        times, sizes = [], set()
+        for trial in range(3):
+            exe = root / f"{name}{trial}.exe"
+            times.append(elapsed([cc, "-std=c99", "-O2", out, "-lm", "-o", exe]))
+            sizes.add(exe.stat().st_size)
+            if subprocess.check_output([exe], timeout=10).strip() != expected:
+                raise RuntimeError(f"Unexpected output for {name}")
+        if len(sizes) != 1:
+            raise RuntimeError(f"Executable size changed for {name}")
+        deltas = [b - a for a, b in zip(*samples)]
+        print(name, *(round(median(values), 3) for values in (*samples, deltas)),
+              sum(d < 0 for d in deltas), len(code), sizes.pop(), round(median(times), 2), flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", required=True, type=Path, help="matching unmodified compiler")
+    parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--reference", type=Path, help="optional earlier compiler for byte comparison")
+    parser.add_argument("--compare", action="store_true", help="time paired uninstrumented emissions")
+    args = parser.parse_args()
+    if args.compare and not args.reference:
+        parser.error("--compare requires --reference")
+    compiler = args.compiler.resolve()
+    with tempfile.TemporaryDirectory(prefix="vo4-profile-") as folder:
+        root = Path(folder)
+        if args.compare:
+            return compare(root, compiler, args.reference, args.cc.resolve())
+        instrument(root)
+        tools = root / "bin"
+        tools.mkdir()
+        probe = tools / ("vo4c.exe" if WINDOWS else "vo4c")
+        flags = (["--llvm-root", compiler.parent, "--output-dir", tools] if WINDOWS else
+                 ["--clang", args.cc.resolve(), "--output", probe])
+        subprocess.run([sys.executable, root / "scripts/build.py", *flags], check=True)
+        # Generated diagnostics include absolute module paths. Both binaries
+        # must resolve the very same installed files for byte comparison.
+        normal = tools / ("normal.exe" if WINDOWS else "normal")
+        shutil.copy2(args.reference or compiler, normal)
+        src, out = root / "main.vo4", root / "main.c"
+        print("case total_us", *NAMES, flush=True)
+        for name, (body, expected) in profile_cases().items():
+            src.write_text(body)
+            subprocess.run([normal, "--emit-c", src, out], check=True)
+            reference = out.read_bytes()
+            profile(probe, src, out, reference)
+            samples = [profile(probe, src, out, reference) for _ in range(15)]
+            total = median(sum(us for _, us in sample) for sample in samples)
+            columns = []
+            for column in zip(*samples):
+                counts, times = zip(*column)
+                if len(set(counts)) != 1:
+                    raise RuntimeError(f"Unstable call counts for {name}")
+                columns.append(f"{counts[0]}/{median(times):.2f}")
+            if name in ("unused", "qualified", "mixed"):
+                calls = dict(zip(NAMES, (count for count, _ in samples[0])))
+                if not calls["package_load_module"] or calls["package_read_native_sources"]:
+                    raise RuntimeError(f"Wrong source or native loading for {name}")
+            print(name, round(total, 2), *columns, flush=True)
+            exe = root / (name + ".exe")
+            subprocess.run([args.cc.resolve(), "-std=c99", "-O2", out, "-lm", "-o", exe], check=True)
+            if subprocess.check_output([exe], timeout=10).strip() != expected:
+                raise RuntimeError(f"Unexpected output for {name}")
+
+
+if __name__ == "__main__":
+    main()

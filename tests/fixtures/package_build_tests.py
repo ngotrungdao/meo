@@ -146,7 +146,7 @@ def main():
             raise RuntimeError(f"Application build did not report its executable: {text}")
         output(exe, "42")
         old = exe.read_bytes()
-        write(app_file, 'module app; extern "C" int64 native(); void main() {}')
+        write(app_file, 'module app; extern "C" int64 native(); void main() { unsafe { native(); } }')
         failure(command("app", "build"), "external functions require at least one --c-header")
         write(app_file, "module app; void main() { invalid; }")
         failure(command("app", "build"), "previous executable preserved")

@@ -1,0 +1,3 @@
+class Base { virtual void run<K : value, V : value, S : iterable<K, V>>(S w_source) {} }
+class Child extends Base { override void run<K : value, V : value, S : iterable<V, K>>(S w_source) {} }
+void main() {}

@@ -1,0 +1,25 @@
+import std.console { print };
+alias Action = void Function();
+class Box {
+    Action v_job;
+    constructor(bool v_flag, Action v_action) {
+        if (v_flag) { this.v_job = v_action; }
+        else { this.v_job = other; }
+    }
+}
+void safe() { print("safe"); }
+void other() { print("other"); }
+void inspect(Box w_box) { Action v_copy = w_box?.v_job ?? other; }
+void execute(Box w_box) {
+    Action v_run = w_box?.v_job ?? other;
+    atomic { v_run(); }
+}
+void main() {
+    Box s_box = new Box(true, safe);
+    inspect(s_box);
+    Action v_local = s_box.v_job;
+    try {} finally { v_local(); }
+    execute(s_box);
+    Box s_other = new Box(false, safe);
+    execute(s_other);
+}

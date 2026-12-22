@@ -1,0 +1,18 @@
+import std.console { print };
+extern "C" void capacity_hold();
+extern "C" void capacity_peer();
+extern "C" void capacity_release();
+
+void main() {
+    try {
+        unsafe { capacity_hold(); }
+        Isolate<void> s_peer = isolate {
+            unsafe { capacity_peer(); }
+        };
+        await s_peer;
+    } finally {
+        unsafe { capacity_release(); }
+    }
+    try { unsafe { capacity_hold(); } } finally { unsafe { capacity_release(); } }
+    print("capacity available");
+}

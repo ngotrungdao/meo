@@ -204,6 +204,32 @@ static Target *resolved(Function *fn, int exact) {
     return targets ? targets : &unknown;
 }
 
+/* The ownership pass uses the same dispatch set and argument permutation
+   as suspension. A missing target never supplies a read-only proof. */
+int emit_c_resource_targets(Expression *e, Expression *arg, Function *indirect,
+                            ResourceTarget visit, void *context) {
+    Call *call = e->call_result;
+    if (!call) return 0;
+    Function *fn = call->direct ? call->direct : indirect;
+    if (!fn || call->launch) return 0;
+    unsigned index = 0;
+    if (arg) {
+        Expression *input = e->arguments;
+        while (input && input != arg) { input = input->next; ++index; }
+        if (!input) return 0;
+        if (call->bound) index = call->bound[index].index;
+    }
+    Target *targets = resolved(fn, call->direct && call->exact);
+    if (!targets || targets == &unknown) return 0;
+    for (Target *t = targets; t; t = t->next) {
+        Binding *p = t->function->parameters;
+        for (unsigned i = 0; arg && p && i < index; ++i) p = p->next;
+        if (arg && (!p || p->type != WEAK)) return 0;
+        if (!visit(context, t->function, arg ? p->name : "this")) return 0;
+    }
+    return 1;
+}
+
 static int callable(Type type) {
     StructType *s = struct_for_type(base_value_type(type));
     return s && s->callable_type;
@@ -330,7 +356,7 @@ static Target *invoke(Analysis *a, Variable *env, Call *call);
    direct fields of proven unaliased owners get entries in the environment. */
 static const char *place(Expression *e) {
     if (e->kind == VARIABLE) return e->token.text;
-    if (e->kind == FIELD && !e->weak_access && e->left->kind == VARIABLE)
+    if (e->kind == FIELD && e->left->kind == VARIABLE)
         return emit_c_format("%s.%s", e->left->token.text, e->token.text);
     return NULL;
 }
@@ -364,21 +390,86 @@ static void suspend(Analysis *a, Call *call, const char *operation) {
     if (!a->current->operation) a->current->operation = operation;
 }
 
-static Target *apply(Analysis *a, Variable *env, Call *call, Function *fn, Variable *captures) {
+/* A read-only helper may copy callback fields and invoke local callbacks.
+   No receiver calls, weak alias creation, forwarding or captured owners. */
+static int callback_read(Function *fn, Expression *e) {
+    if (e->kind == VARIABLE) return 1;
+    if (e->kind == FIELD && e->left->kind == VARIABLE && e->weak_access) {
+        /* A bound method could mutate its receiver when invoked. */
+        for (Binding *p = fn->parameters; p; p = p->next)
+            if (p->type == WEAK && p->class_type && equal(p->name, e->left->token.text))
+                for (Binding *f = p->class_type->fields; f; f = f->next)
+                    if (equal(f->name, e->token.text)) return callable(f->type) && !f->static_member;
+        return 0;
+    }
+    return e->kind == BINARY && equal(e->token.text, "??") &&
+           callback_read(fn, e->left) && callback_read(fn, e->right);
+}
+
+static int reads_only(Function *fn, Statement *s) {
+    for (; s; s = s->next) {
+        switch (s->kind) {
+        case DECLARE:
+            if (!callable(s->type) || !s->value || !callback_read(fn, s->value)) return 0;
+            break;
+        case INVOKE:
+            if (s->value->kind != CALL || s->value->arguments ||
+                !s->value->left || s->value->left->kind != VARIABLE) return 0;
+            break;
+        case BLOCK: case TRY:
+            if (s->catches || !reads_only(fn, s->body) || !reads_only(fn, s->finally_body)) return 0;
+            break;
+        default: return 0;
+        }
+    }
+    return 1;
+}
+
+int emit_c_reads_only(Function *fn) {
+    return !fn->external && !fn->owner && !fn->struct_owner && !fn->virtual_root &&
+           !fn->task_body && !fn->captures && reads_only(fn, fn->body);
+}
+
+/* Rebind field facts at constructor and weak parameter boundaries.
+   An absent source never proves an empty target set. */
+static Variable *callback_fields(Variable *inputs, Class *type, const char *name,
+                                 Variable *env, const char *source) {
+    if (!type) return inputs;
+    for (Binding *f = type->fields; f; f = f->next) {
+        if (!callable(f->type) || f->static_member || f->initializer) continue;
+        Target *targets = source ? read_local(env, emit_c_format("%s.%s", source, f->name)) : &unknown;
+        inputs = variable(inputs, emit_c_format("%s.%s", name, f->name), targets);
+    }
+    return inputs;
+}
+
+static int weak_reader(Function *fn, Binding *p) {
+    return p->type == WEAK && !p->list_type && p->class_type && emit_c_reads_only(fn);
+}
+
+static Variable *call_inputs(Analysis *a, Variable *env, Call *call, Function *fn, Variable *captures) {
     Variable *inputs = copy_env(captures);
     Expression *arg = call->indirect ? call->indirect->arguments : NULL;
     unsigned count = call->bound ? parameter_count(fn) : 0;
     unsigned index = 0;
     for (Binding *p = fn->parameters; p; p = p->next, ++index) {
-        if (callable(p->type)) {
+        if (callable(p->type) || weak_reader(fn, p)) {
             Expression *source = arg;
             for (unsigned k = 0; k < count; ++k)
                 if (call->bound[k].index == index) { source = call->bound[k].input; break; }
-            inputs = variable(inputs, p->name, source ? value(a, env, source) : &unknown);
+            if (p->type == WEAK)
+                inputs = callback_fields(inputs, p->class_type, p->name, env,
+                                         source && source->kind == VARIABLE ? source->token.text : NULL);
+            else
+                inputs = variable(inputs, p->name, source ? value(a, env, source) : &unknown);
         }
         if (arg) arg = arg->next;
     }
-    Instance *callee = instance(a, fn, inputs);
+    return inputs;
+}
+
+static Target *apply(Analysis *a, Variable *env, Call *call, Function *fn, Variable *captures) {
+    Instance *callee = instance(a, fn, call_inputs(a, env, call, fn, captures));
     if (call->launch) return NULL;
     depend(callee, a->current);
     if (callee->operation) suspend(a, call, callee->operation);
@@ -490,6 +581,36 @@ static void jump(Analysis *a, StatementKind kind, Variable *env, Control *contro
     }
 }
 
+/* Replay only constructor paths that cannot publish this or mutate fields
+   indirectly. The ordinary branch merge retains every possible target. */
+static int constructor_stores(Statement *s) {
+    for (; s; s = s->next) {
+        if (s->kind == IF) {
+            if ((s->value->kind != VARIABLE && s->value->kind != LITERAL) ||
+                !constructor_stores(s->body) || !constructor_stores(s->alternative)) return 0;
+        } else if (s->kind != ASSIGN || s->assign_if_absent || s->destination->kind != FIELD ||
+                   s->destination->left->kind != VARIABLE ||
+                   !equal(s->destination->left->token.text, "this") ||
+                   s->value->kind != VARIABLE || equal(s->value->token.text, "this")) return 0;
+    }
+    return 1;
+}
+
+static Variable *owner_fields(Analysis *a, Variable *env, Statement *owner) {
+    Class *type = owner->resource_class;
+    if (!type || type->base || owner->callback_exposed) return env;
+    Function *ctor = type->constructor;
+    if (!ctor) return callback_fields(env, type, owner->token.text, NULL, NULL);
+    Call *call = owner->effect_calls;
+    if (!call || call->direct != ctor || !constructor_stores(ctor->body)) return env;
+    Variable *fields = callback_fields(NULL, type, "this", NULL, NULL);
+    if (!fields) return env;
+    Variable *inputs = call_inputs(a, env, call, ctor, fields);
+    block(a, ctor->body, inputs, NULL);
+    a->site = owner;
+    return callback_fields(env, type, owner->token.text, inputs, "this");
+}
+
 static int block(Analysis *a, Statement *s, Variable *env, Control *control) {
     for (; s; s = s->next) {
         if (s->kind == WHILE || s->kind == FOR_IN) {
@@ -501,10 +622,7 @@ static int block(Analysis *a, Statement *s, Variable *env, Control *control) {
         case DECLARE: case OWN: case OBSERVE:
             if (callable(s->type))
                 env = variable(env, s->token.text, value(a, env, s->value));
-            if (s->local_class && !s->owner_exposed)
-                for (Binding *field = s->local_class->fields; field; field = field->next)
-                    if (callable(field->type) && !field->initializer && !field->static_member)
-                        env = variable(env, emit_c_format("%s.%s", s->token.text, field->name), &unknown);
+            env = owner_fields(a, env, s);
             break;
         case ASSIGN: {
             const char *name = place(s->destination);
@@ -582,6 +700,8 @@ static Variable *unknown_inputs(Function *fn) {
     Variable *inputs = capture(fn, NULL);
     for (Binding *p = fn->parameters; p; p = p->next)
         if (callable(p->type)) inputs = variable(inputs, p->name, &unknown);
+        else if (weak_reader(fn, p))
+            inputs = callback_fields(inputs, p->class_type, p->name, NULL, NULL);
     return inputs;
 }
 

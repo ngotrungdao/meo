@@ -190,10 +190,12 @@ def main():
         write("app/src/alternate/start.vo4", "module alternate; import std.console { print }; void main() { print(7); }")
         run("app", "build")
         output(exe, "7\n")
+        # Keep the external reachable for both missing-header diagnostics.
+        write("app/src/app/main.vo4", 'module app; extern "C" int64 external_function(); '
+              'void main() { unsafe { external_function(); } }')
         write("app/vo4.toml", manifest("app", "application", extra="[native]\nheaders = ['api.h']\n"))
         run("app", "build", status=1, contains="must name a file inside the package")
         write("app/vo4.toml", manifest("app", "application"))
-        write("app/src/app/main.vo4", 'module app; extern "C" int64 external_function(); void main() {}')
         run("app", "build", status=1, contains="require at least one --c-header")
 
         def archive(package, name, code):

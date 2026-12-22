@@ -1,0 +1,40 @@
+// No imports. String methods and primitive conversions are language syntax.
+exception Mismatch {}
+void check(bool v_ok) { if (!v_ok) { throw Mismatch(); } }
+T identity<T : value>(T v_item) { return v_item; }
+
+class Calls {
+    int64 v_step;
+    string next(int64 v_expected, string v_text) {
+        check(this?.v_step == v_expected);
+        this?.v_step = v_expected + 1;
+        return v_text;
+    }
+    int64 parseInt64({int64 v_custom}) { return v_custom; }
+}
+
+void main() {
+    Calls s_calls = new Calls();
+    string v_result = s_calls.next(0, " 121 ").replace(
+        s_calls.next(1, "1"), s_calls.next(2, "3"), 1).trim();
+    check(s_calls.v_step == 3 && v_result == "321");
+    check(s_calls.parseInt64(v_custom = 42) == 42);
+    check(identity(v_result.parseInt16()).toString() == v_result);
+    int64? v_number = identity(v_result.tryParseInt64());
+    check((v_number ?? 0) == 321);
+    string? v_optional = " ß ";
+    if (v_optional != null) {
+        check(v_optional.trim().toUpper().equalFold("ss"));
+    }
+    check("bad".tryParseInt8() == null && (256).tryToUInt8() == null);
+    check(("0".tryParseInt64() ?? 1) == 0 && ("false".tryParseBool() ?? true) == false);
+    bool v_caught = false;
+    try { s_calls.next(3, " 256 ").trim().parseUInt8(); }
+    catch (ConversionError v_error) { v_caught = true; }
+    check(v_caught && s_calls.v_step == 4);
+    v_caught = false;
+    try { (55296).toChar4(); }
+    catch (ConversionError v_scalar) { v_caught = true; }
+    check(v_caught && (55296).tryToChar4() == null);
+    check("😀".parseChar4().toString() == "😀");
+}

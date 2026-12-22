@@ -7,6 +7,75 @@ import tempfile
 import time
 
 
+def selective_package(compiler, root):
+    package = root / "sample"
+    src = package / "src/sample/main.vo4"
+    src.parent.mkdir(parents=True)
+    manifest = package / "vo4.toml"
+    config = ('[package]\nname="sample"\nkind="application"\n[native]\n'
+              'sources=["base.h","one.h","two.h"]\n[native.select]\n'
+              '"one.h"=["first"]\n"two.h"=["second"]\n')
+    manifest.write_text(config)
+    # Backward, cross-file and address-taken references need a fixed point.
+    (package / "base.h").write_text(
+        "// vo4:auto\nstatic int64_t leaf(void) { return 7; }\n// vo4:end\n"
+        "// vo4:auto\nstatic int64_t middle(void) { return leaf(); }\n// vo4:end\n"
+        "// vo4:auto\nstatic int64_t mid(void) { return 0; }\n#error dead prefix\n// vo4:end")
+    # Grow both arrays, follow a reverse chain and keep an unreachable
+    # cycle out. ab and bA collide in the selector's hash table.
+    with (package / "base.h").open("a") as stream:
+        stream.write("\n// vo4:auto\nstatic int64_t ab(void) { return middle(); }\n"
+                     "static int64_t alias(void) { return ab(); }\n// vo4:end\n"
+                     "// vo4:auto\nstatic int64_t bA(void) { return 0; }\n#error collision\n// vo4:end\n"
+                     "// vo4:auto\nstatic int dead_a(void) { return dead_b(); }\n// vo4:end\n"
+                     "// vo4:auto\nstatic int dead_b(void) { return dead_a(); }\n// vo4:end\n")
+        previous = "alias"
+        for i in range(96):
+            stream.write(f"// vo4:auto\nstatic int64_t step{i}(void) "
+                         f"{{ return {previous}(); }}\n// vo4:end\n")
+            previous = f"step{i}"
+        stream.write("// vo4:auto\nstatic int64_t last(void) { return 0; }\n"
+                     "#define KEEP_LAST 1\n// vo4:end\n"
+                     "/* last */\n#ifndef KEEP_LAST\n#error missing unmarked reference\n#endif\n")
+    first = ("// vo4:auto\nstatic int64_t first(void) {\n"
+             "    int64_t (*callback)(void) = step95;\n    return callback();\n}\n// vo4:end")
+    (package / "one.h").write_text(first)
+    declarations = ('module sample; extern "C" int64 first(); extern "C" int64 second(); '
+                    'void dead() { unsafe { second(); } } ')
+    src.write_text(declarations + 'void main() { unsafe { first(); } }')
+    command = [compiler.resolve(), "build"]
+    subprocess.run(command, cwd=package, check=True)
+    for broken, diagnostic in [
+        (first.replace("vo4:auto", "vo4:begin frist"), b"unknown native block symbol"),
+        ("// vo4:auto\n#define magic 1\n// vo4:end", b"requires a static function"),
+    ]:
+        (package / "one.h").write_text(broken)
+        failed = subprocess.run(command, cwd=package, capture_output=True)
+        assert failed.returncode and diagnostic in failed.stderr, failed.stderr
+    (package / "one.h").write_text(first)
+    src.write_text(declarations + 'void main() { unsafe { second(); } }')
+    failed = subprocess.run(command, cwd=package, capture_output=True)
+    assert failed.returncode and b"two.h" in failed.stderr, failed.stderr
+    src.write_text(declarations + 'void main() { unsafe { first(); } }')
+    for invalid in ('"absent.h"=["first"]', '"one.h"=[]', '"one.h"=[42]',
+                    '"one.h"=["first","frist"]', '"one.h"=["bad name"]', '"one.h"=["first","first"]'):
+        manifest.write_text(config.split('"one.h"=')[0] + invalid)
+        failed = subprocess.run(command, cwd=package, capture_output=True)
+        assert failed.returncode and b"native.select" in failed.stderr, failed.stderr
+
+
+def benchmark_cases(legacy=False):
+    cases = [
+        ("minimal", "", b""),
+        ("list", "List<int64> s_items = new List<int64>(); s_items.add(7); print(s_items.count());", b"1"),
+        ("case", 'print("abc".toUpper());', b"ABC"),
+        ("task", "Task<int64> s_task = async { return 42; }; print(await s_task);", b"42"),
+    ]
+    return {name: (("" if legacy or not expected else "import std.console { print }; ")
+                   + "void main() { " + body + " }", expected)
+            for name, body, expected in cases}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", required=True, type=Path)
@@ -23,22 +92,67 @@ def main():
         print("compiler bytes", args.compiler.stat().st_size)
         if not args.baseline and not args.legacy:
             src.write_text('import std.console { print }; import std.process as p; '
-                           'void dormant() { print("hello".toUpper()); p.argumentCount(); dormant(); } '
+                           'void dormant() { print("hello".trim().toUpper()); p.argumentCount(); dormant(); } '
                            'void main() {}')
             subprocess.run([args.compiler, "--emit-c", src, out], check=True)
             code = out.read_bytes()
-            for symbol in (b"dormant", b"vo4ConsoleWrite(", b"vo4StreamPrefix(",
-                           b"vo4ChildDrop(", b"vo4ProcessCount(", b"vo_string_to_upper("):
+            for symbol in (b"dormant", b"vo_text_trim(", b"vo4ConsoleWrite(", b"vo4StreamPrefix(",
+                           b"vo4ChildDrop(", b"vo4ProcessCount(", b"vo_text_to_upper("):
                 if symbol in code:
                     raise RuntimeError(f"dead dependency emitted: {symbol}")
-        for name, body, expected in [
-            ("minimal", "", b""),
-            ("list", "List<int64> s_items = new List<int64>(); s_items.add(7); print(s_items.count());", b"1"),
-            ("case", 'print("abc".toUpper());', b"ABC"),
-            ("task", "Task<int64> s_task = async { return 42; }; print(await s_task);", b"42"),
-        ]:
-            imports = "" if args.legacy or not expected else "import std.console { print }; "
-            src.write_text(imports + "void main() { " + body + " }")
+            src.write_text('void main() { " abc ".trim().slice(0, 2).repeat(2).contains("ab"); }')
+            subprocess.run([args.compiler, "--emit-c", src, out], check=True)
+            code = out.read_bytes()
+            if code.count(b"static int vo_text_contains(") != 1 or b"vo4ConsoleWrite(" in code:
+                raise RuntimeError("expected one independent text implementation")
+            helpers = (b"static int vo_text_contains(", b"static uint64_t vo_text_magnitude(",
+                       b"static uint64_t vo_text_parse_decimal(", b"static void vo_text_to_upper(",
+                       b"static uint8_t vo_text_try_parse_bool(", b"static uint32_t vo_text_try_parse_char4(",
+                       b"static void vo_text_append_int(", b"static void vo_text_append_float(", b"static void vo_text_join(")
+            for body, expected in [
+                ('"abc".byteLength()', ()), ('" abc ".trim()', (0,)),
+                ('"42".parseInt32()', (1,)), ('(42).toString()', (6,)),
+                ('"1".tryParseFloat32()', (2,)), ('string v_s = `${1.5}`', (7,)),
+                ('"abc".toUpper()', (3,)), ('"true".parseBool()', (4,)),
+                ('"a".tryParseChar4()', (5,)),
+                ('List<string> s_words = new List<string>(); s_words.join(",")', (8,)),
+                ('"1".trim().parseInt64(); "2".parseFloat64(); (3).toString()', (0, 1, 2, 6)),
+            ]:
+                src.write_text('void dead() { "0".parseFloat32(); "a".parseChar4(); } void main() { ' + body + '; }')
+                subprocess.run([args.compiler, "--emit-c", src, out], check=True)
+                code = out.read_bytes()
+                for index, helper in enumerate(helpers):
+                    if code.count(helper) != int(index in expected):
+                        raise RuntimeError(f"wrong dependency for {body}: {helper}")
+            src.write_text('class Settings { static string v_text = " a ".trim(); } '
+                           'void main() { string v_value = Settings.v_text; }')
+            subprocess.run([args.compiler, "--emit-c", src, out], check=True)
+            assert out.read_bytes().count(helpers[0]) == 1, "missing static initializer dependency"
+            for package, body, live, dead in [
+                ("console", 'p.write("ok");', "vo4ConsoleWrite", "vo4ConsoleRead vo4ConsoleArm"),
+                ("console", "p.readLine();", "vo4ConsoleRead", "vo4ConsoleWrite vo4ConsoleArm"),
+                ("process", "p.argumentCount();", "vo4ProcessCount", "vo4ProcessExit vo4ChildDrop"),
+                ("filesystem", 'p.info("x");', "vo4FsInfo", "vo4FsWorker vo4FsSaveText vo4FsNext"),
+                ("filesystem", 'p.readTextAsync("x");', "vo4FsWorker", "vo4FsDirOpen vo4FsSaveText"),
+                ("net", 'p.TcpListener s_l = p.listen("127.0.0.1", 0); s_l.localPort();',
+                 "voNetListen voNetPort", "voNetConnect voNetAccept voNetRead voNetWrite"),
+            ]:
+                src.write_text(f"import std.{package} as p; void main() {{ {body} }}")
+                subprocess.run([args.compiler, "--emit-c", src, out], check=True)
+                code = out.read_bytes()
+                for symbol in (live + " " + dead).split():
+                    if (symbol.encode() + b"(" in code) != (symbol in live.split()):
+                        raise RuntimeError(f"wrong {package} dependency: {symbol}")
+                subprocess.run([args.cc, "-std=c99", "-fsyntax-only", out], check=True)
+            selective_package(args.compiler, root)
+            fixtures = Path(__file__).resolve().parents[1] / "fixtures"
+            subprocess.run([args.compiler, "--emit-c", fixtures / "unicode_case_queries.vo4",
+                            root / "program.c"], check=True)
+            subprocess.run([args.cc, "-std=c99", "-O2", "-I", root, fixtures / "unicode_case_probe.c",
+                            "-lm", "-o", exe], check=True)
+            subprocess.run([exe], check=True, timeout=30)
+        for name, (program, expected) in benchmark_cases(args.legacy).items():
+            src.write_text(program)
             samples = []
             for _ in range(6):
                 start = time.perf_counter()
@@ -46,7 +160,7 @@ def main():
                 samples.append(time.perf_counter() - start)
             code = out.read_bytes()
             if not args.baseline and not args.legacy:
-                if (b"vo_string_to_upper(" in code) != (name == "case"):
+                if any((symbol in code) != (name == "case") for symbol in (b"vo_text_to_upper(", b"vo_case_upper[]")):
                     raise RuntimeError(f"wrong case dependency for {name}")
                 if b"vo_stream_wait(" in code:
                     raise RuntimeError(f"unused asynchronous support for {name}")

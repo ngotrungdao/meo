@@ -1,0 +1,3 @@
+class Base {}
+void inspect<T : value, S : iterable<T> & Base>(S w_source) {}
+void main() { List<int64> s_list = new List<int64>(); inspect(s_list); }

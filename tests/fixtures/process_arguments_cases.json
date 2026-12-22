@@ -6,7 +6,7 @@
     "native": "module app; import std.console { print };\nimport std.process as process;\nextern \"C\" int64 answer();\nvoid main() {\n    print(process.argumentCount());\n    unsafe { print(answer()); }\n}",
     "allocation": "module app; import std.console { print };\nimport std.process as process;\nvoid main() {\n    string v_first = process.argumentAt(1) ?? \"\";\n    string v_second = process.argumentAt(1) ?? \"\";\n    print(v_first == v_second);\n}",
     "stream_fault": "module app; import std.console { print };\nimport std.process as process;\nvoid main() {\n    List<string> s_arguments = new List<string>();\n    s_arguments.add(\"stream-hold\");\n    try {\n        process.ChildProcess s_child = new process.ChildProcess(process.argumentAt(1) ?? \"\", s_arguments);\n        s_child.wait(process.StreamReady.Stdout, 0);\n        print(\"unexpected success\");\n    } catch (process.ProcessError v_error) {\n        print(v_error.v_operation);\n        print(v_error.v_code > 0);\n    }\n}",
-    "import": "module app; import std.console { print };\nimport std.process { ChildProcess, StreamReady, ProcessError };\nvoid main() {\n    List<string> s_arguments = new List<string>();\n    try { ChildProcess s_child = new ChildProcess(\"\", s_arguments); }\n    catch (ProcessError v_error) { print(v_error.v_operation); }\n}"
+    "import": "module app; import std.console { print };\nimport std.process { ChildProcess, StreamReady, ProcessError, argumentAt };\nvoid main() {\n    List<string> s_arguments = new List<string>();\n    try { ChildProcess s_child = new ChildProcess(argumentAt(0) ?? \"\", s_arguments); }\n    catch (ProcessError v_error) { print(v_error.v_operation); }\n}"
   },
   "rejections": [
     [

@@ -15,7 +15,8 @@ static const Vo4Source embedded_providers[STD_PACKAGE_COUNT] = {
         "}\n"
         "\n"
         "extern \"C\" atomic_safe int64 vo4ConsoleRead(nativebuffer v_bytes, int64 v_start, int64 v_size, nativebuffer v_state);\n"
-        "extern \"C\" atomic_safe int64 vo4ConsoleWrite(const nativebuffer v_bytes, int64 v_size, int64 v_stream);\n"
+        "extern \"C\" atomic_safe int64 vo4ConsoleWrite(nativebuffer v_bytes, int64 v_size, int64 v_capacity, int64 v_stream);\n"
+        "extern \"C\" atomic_safe int64 vo4ConsoleWritten(const nativebuffer v_bytes, int64 v_capacity);\n"
         "\n"
         "extern \"C\" atomic_safe int64 vo4ConsoleBegin(nativebuffer v_state);\n"
         "extern \"C\" atomic_safe void vo4ConsoleEnd(nativebuffer v_state);\n"
@@ -23,6 +24,7 @@ static const Vo4Source embedded_providers[STD_PACKAGE_COUNT] = {
         "extern \"C\" atomic_safe void vo4ConsoleDrop(c_inout uint8 v_job);\n"
         "extern \"C\" atomic_safe void vo4ConsoleStage(nativeresource v_job, const nativebuffer v_data, int64 v_size, int64 v_stream);\n"
         "extern \"C\" int64 vo4ConsoleArm(c_inout uint8 v_job, uint64 v_id);\n"
+        "extern \"C\" atomic_safe int64 vo4ConsoleProgress(nativeresource v_job);\n"
         "extern \"C\" atomic_safe int64 vo4ConsoleTake(nativeresource v_job, nativebuffer v_data, int64 v_size);\n"
         "extern \"C\" atomic_safe void vo4ConsoleCommit(nativeresource v_job);\n"
         "\n"
@@ -63,16 +65,16 @@ static const Vo4Source embedded_providers[STD_PACKAGE_COUNT] = {
         "    }\n"
         "}\n"
         "\n"
-        "void _checkWait(int64 v_result, string v_operation) {\n"
+        "void _checkWait(int64 v_result, string v_operation, int64 v_progress) {\n"
         "    if (v_result == -1) { throw ConsoleError(\"busy\", 0, -1); }\n"
-        "    if (v_result < -1) { throw ConsoleError(v_operation, 0 - v_result - 1, -1); }\n"
+        "    if (v_result < -1) { throw ConsoleError(v_operation, 0 - v_result - 1, v_progress); }\n"
         "    if (v_result != 1) { throw ConsoleError(\"worker\", 0, -1); }\n"
         "}\n"
         "\n"
         "public string\? readLineAsync() {\n"
         "    unsafe {\n"
         "        NativeResource s_job = new NativeResource(vo4ConsoleCreate(), vo4ConsoleDrop);\n"
-        "        _checkWait(s_job.waitReady(vo4ConsoleArm, -1), \"read\");\n"
+        "        _checkWait(s_job.waitReady(vo4ConsoleArm, -1), \"read\", -1);\n"
         "        NativeBuffer s_line = new NativeBuffer(1);\n"
         "        int64 v_count = vo4ConsoleTake(s_job, s_line, 1);\n"
         "        if (v_count > 0) {\n"
@@ -91,11 +93,16 @@ static const Vo4Source embedded_providers[STD_PACKAGE_COUNT] = {
         "}\n"
         "\n"
         "void _send(string v_text, int64 v_stream, string v_operation) {\n"
-        "    NativeBuffer s_bytes = new NativeBuffer(v_text.byteLength());\n"
+        "    int64 v_capacity = v_text.byteLength();\n"
+        "    if (v_capacity < 8) { v_capacity = 8; }\n"
+        "    NativeBuffer s_bytes = new NativeBuffer(v_capacity);\n"
         "    int64 v_count = text.encodeUtf8(v_text, s_bytes, 0);\n"
-        "    int64 v_status = 0;\n"
-        "    unsafe { v_status = vo4ConsoleWrite(s_bytes, v_count, v_stream); }\n"
-        "    if (v_status != 0) { throw ConsoleError(v_operation, v_status, -1); }\n"
+        "    unsafe {\n"
+        "        int64 v_status = vo4ConsoleWrite(s_bytes, v_count, v_capacity, v_stream);\n"
+        "        if (v_status != 0) {\n"
+        "            throw ConsoleError(v_operation, v_status, vo4ConsoleWritten(s_bytes, v_capacity));\n"
+        "        }\n"
+        "    }\n"
         "}\n"
         "\n"
         "public void write(string v_text) {\n"
@@ -116,7 +123,8 @@ static const Vo4Source embedded_providers[STD_PACKAGE_COUNT] = {
         "    unsafe {\n"
         "        NativeResource s_job = new NativeResource(vo4ConsoleCreate(), vo4ConsoleDrop);\n"
         "        vo4ConsoleStage(s_job, s_bytes, v_count, v_stream);\n"
-        "        _checkWait(s_job.waitReady(vo4ConsoleArm, -1), v_operation);\n"
+        "        int64 v_result = s_job.waitReady(vo4ConsoleArm, -1);\n"
+        "        if (v_result != 1) { _checkWait(v_result, v_operation, vo4ConsoleProgress(s_job)); }\n"
         "    }\n"
         "}\n"
         "\n"
@@ -701,19 +709,21 @@ static const Vo4Source embedded_implementations[STD_PACKAGE_COUNT] = {
         "public class Utf8Decoder {\n"
         "    StreamTail _v_tail;\n"
         "\n"
-        "    string _decode(const NativeBuffer s_data, int64 v_start, int64 v_length) {\n"
+        "    string _decode(const NativeBuffer s_data, int64 v_start, int64 v_length, string v_head) {\n"
         "        int64 v_prefix = 0;\n"
         "        unsafe { v_prefix = vo4StreamPrefix(s_data, s_data.count(), v_start, v_length); }\n"
         "        if (v_prefix < 0 || v_prefix > v_length || v_length - v_prefix > 3) {\n"
         "            throw NativeStringError(\"range\", -1);\n"
         "        }\n"
         "        string v_text = s_data.readUtf8(v_start, v_prefix);\n"
+        "        if (v_head.byteLength() != 0) { v_text = v_head + v_text; }\n"
         "        int64 v_tail = v_start + v_prefix;\n"
         "        StreamTail v_tailBytes;\n"
         "        v_tailBytes.v_count = v_length - v_prefix;\n"
         "        if (v_tailBytes.v_count > 0) { v_tailBytes.v_first = s_data[v_tail]; }\n"
         "        if (v_tailBytes.v_count > 1) { v_tailBytes.v_second = s_data[v_tail + 1]; }\n"
         "        if (v_tailBytes.v_count > 2) { v_tailBytes.v_third = s_data[v_tail + 2]; }\n"
+        "        // Publish only after validation and construction of the full result.\n"
         "        this\?._v_tail = v_tailBytes;\n"
         "        return v_text;\n"
         "    }\n"
@@ -726,13 +736,29 @@ static const Vo4Source embedded_implementations[STD_PACKAGE_COUNT] = {
         "            throw NativeStringError(\"range\", -1);\n"
         "        }\n"
         "        if (v_length == 0) { return \"\"; }\n"
-        "        if (v_tailBytes.v_count == 0) { return this\?._decode(s_data, v_offset, v_length) \?\? \"\"; }\n"
-        "        NativeBuffer s_joined = new NativeBuffer(v_tailBytes.v_count + v_length);\n"
+        "        if (v_tailBytes.v_count == 0) { return this\?._decode(s_data, v_offset, v_length, \"\") \?\? \"\"; }\n"
+        "\n"
+        "        // A valid pending lead needs at most three more bytes.\n"
+        "        int64 v_width = 4;\n"
+        "        if (v_tailBytes.v_first < 224) { v_width = 2; }\n"
+        "        else if (v_tailBytes.v_first < 240) { v_width = 3; }\n"
+        "        int64 v_take = v_width - v_tailBytes.v_count;\n"
+        "        if (v_take > v_length) { v_take = v_length; }\n"
+        "        NativeBuffer s_joined = new NativeBuffer(v_tailBytes.v_count + v_take);\n"
         "        s_joined[0] = v_tailBytes.v_first;\n"
         "        if (v_tailBytes.v_count > 1) { s_joined[1] = v_tailBytes.v_second; }\n"
         "        if (v_tailBytes.v_count > 2) { s_joined[2] = v_tailBytes.v_third; }\n"
-        "        unsafe { vo4StreamAppend(s_joined, s_joined.count(), s_data, v_offset, v_length); }\n"
-        "        return this\?._decode(s_joined, 0, s_joined.count()) \?\? \"\";\n"
+        "        unsafe { vo4StreamAppend(s_joined, s_joined.count(), s_data, v_offset, v_take); }\n"
+        "        if (v_take == v_length) { return this\?._decode(s_joined, 0, s_joined.count(), \"\") \?\? \"\"; }\n"
+        "\n"
+        "        string v_head = s_joined.readUtf8(0, v_width);\n"
+        "        try {\n"
+        "            return this\?._decode(s_data, v_offset + v_take, v_length - v_take, v_head) \?\? \"\";\n"
+        "        } catch (NativeStringError v_error) {\n"
+        "            // The public offset counts from the previous pending lead.\n"
+        "            if (v_error.v_offset < 0) { throw v_error; }\n"
+        "            throw NativeStringError(\"utf8\", v_width + v_error.v_offset);\n"
+        "        }\n"
         "    }\n"
         "\n"
         "    void finish() {\n"
@@ -742,6 +768,24 @@ static const Vo4Source embedded_implementations[STD_PACKAGE_COUNT] = {
         "    }\n"
         "}\n"
     },
+};
+typedef struct { const char *source; const char *const *symbols; } EmbeddedText;
+static const EmbeddedText embedded_text_case[] = {
+    {"#include <textcase/native/unicode_case_data.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <textcase/native/unicode_case.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <textcase/native/combining.h>\n", (const char *const[]){"vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", "vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
+    {"#include <textcase/native/locale.h>\n", (const char *const[]){"vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <textcase/native/word_data.h>\n", (const char *const[]){"vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <textcase/native/words.h>\n", (const char *const[]){"vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <textcase/native/normalization_data.h>\n", (const char *const[]){"vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
+    {"#include <textcase/native/normalization.h>\n", (const char *const[]){"vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
+};
+static const EmbeddedText embedded_text[] = {
+    {"#include <text/native/shared.h>\n", (const char *const[]){NULL}},
+    {"#include <text/native/operations.h>\n", (const char *const[]){"vo_text_code_point_count", "vo_text_compare", "vo_text_contains", "vo_text_contains_any", "vo_text_contains_rune", "vo_text_count", "vo_text_ends_with", "vo_text_index_of", "vo_text_last_index_of", "vo_text_repeat", "vo_text_replace_all", "vo_text_replace_matches", "vo_text_slice", "vo_text_starts_with", "vo_text_trim", "vo_text_trim_chars", "vo_text_trim_left", "vo_text_trim_prefix", "vo_text_trim_right", "vo_text_trim_suffix", NULL}},
+    {"#include <text/native/integer.h>\n", (const char *const[]){"vo_text_append_int", "vo_text_append_uint", "vo_text_try_parse_int64", "vo_text_try_parse_uint64", NULL}},
+    {"#include <text/native/floating.h>\n", (const char *const[]){"vo_text_append_float", "vo_text_try_parse_float32", "vo_text_try_parse_float64", NULL}},
+    {"#include <text/native/utilities.h>\n", (const char *const[]){"vo_text_try_parse_bool", "vo_text_try_parse_char4", "vo_text_join", NULL}},
 };
 static const char *const embedded_includes[STD_PACKAGE_COUNT] = {
     [STD_CONSOLE] = "#include <console/native/console.h>\n",

@@ -81,7 +81,7 @@ void parser_enum(Parser *p, int exported, int flags);
 void parser_callable_signature(Parser *p, StructType *callable);
 int parser_starts_generic(Parser *p);
 Function *parser_generic(Parser *p, int exported, Class *owner, StructType *structure,
-                         int static_method, int protected_member);
+                         int static_method, int abstract_method);
 struct GenericStruct *parser_find_generic_struct(Token name);
 struct GenericClass *parser_find_generic_class(Token name);
 void parser_generic_class(Parser *p, Token name, int exported, int interface_type,

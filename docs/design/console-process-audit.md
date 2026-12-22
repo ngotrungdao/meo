@@ -18,7 +18,7 @@ delay progress.
 | Function | Result and effects |
 | --- | --- |
 | `readLine() -> string?` | Empty line gives a present empty string. Return a final partial line once, then null on repeated EOF. |
-| `write(string)` | Write to stdout without a newline. Validate UTF-8 and flush pending output before writing. Flush redirected output afterwards. |
+| `write(string)` | Write to stdout without a newline. Validate UTF-8 and flush pending output before writing. Submit bytes directly to the host. |
 | `writeError(string)` | Same behavior on stderr. A failed write can leave partial output. |
 | `argumentCount() -> int64` | Exclude the program name. |
 | `argumentAt(int64) -> string?` | Zero-based. Negative and past-end indices yield null. An empty argument stays present. |
@@ -68,13 +68,13 @@ surrogate pairs, handles LF, CRLF and lone CR without reading past CR, and remem
 Ctrl+Z as EOF. Redirected input reads binary bytes through LF, strips one CR
 immediately before LF, retains a trailing CR at EOF and treats byte 0x1a as
 data. Validate the complete line as UTF-8. Terminal writes convert chunks
-of up to 512 UTF-8 bytes at scalar boundaries and retry short writes.
-Redirected writes preserve embedded NUL and use CRT newline translation.
+of up to 512 UTF-16 units at scalar boundaries and continue short writes.
+Redirected writes preserve embedded NUL. Windows expands LF to CRLF in the adapter.
 
 `ConsoleError` carries `v_operation`, `v_code` and `v_offset`. Encoding
 errors use `encoding`, code zero and a zero-based byte offset (UTF-8 prefix
 length for invalid terminal input). Host errors use `read`, `write` or
-`writeError`, a host code and offset -1. The owner stack protects the line
+`writeError` and a host code. Reads use offset -1. L23 defines output offsets below. The owner stack protects the line
 buffer during growth. The decoded string owns an independent copy.
 Both buffers unwind on return, EOF or failure. The adapter holds the optional LF and EOF flags across calls. Standard handles belong to the host.
 
@@ -120,15 +120,35 @@ the first unit normally. The Windows probe checks the exact input cursor
 after CR, so a blocking lookahead fails the test. Redirected input retains
 its existing LF and CRLF rules.
 
-On Windows terminals, advance by the exact positive UTF-16 count reported
-by each successful write. Reject zero or impossible progress. For stdio,
-flush prior output first. Clear stale errors before writing new bytes.
-Check both the byte count and the stream error flag before the final flush.
-The [output probe](../../tests/fixtures/console_output_probe.c) checks
-short, zero and full-count error returns and both flush failures. Never
-reissue an uncertain prefix. Host write errors keep `v_offset = -1`
-because buffering and newline conversion prevent a reliable delivered
-UTF-8 count. No rollback is possible.
+### L23 write progress
+
+For `write` and `writeError` exceptions, `v_offset` counts source UTF-8
+bytes accepted by the host. Zero means none of this message was accepted.
+A count can split a UTF-8 scalar on byte streams. Print includes the
+appended newline. A count does not prove that the receiver processed or
+persisted the data. Never repeat a message automatically after an error.
+
+- **L23.1 Direct output.** The synchronous path flushes older host output
+  first. Both paths submit this message directly using POSIX `write`,
+  Windows `WriteFile` or `WriteConsoleW`. Only positive short writes
+  advance the suffix. The synchronous caller lends its private UTF-8
+  copy with at least eight bytes of capacity. On failure the adapter
+  reuses that copy for the offset, leaving the original string intact.
+  The asynchronous owner reads its job after worker withdrawal. The
+  adapter adds no heap allocation, shared progress variable or retained
+  pointer. See the [progress probe](../../tests/fixtures/console_progress_probe.c).
+- **L23.2 Terminal output.** Windows maps completed UTF-16 units back to
+  source offsets in a bounded stack table. Detect the terminal with the
+  Windows standard handle, since a write-only CRT handle can reject
+  `GetConsoleMode`. Redirected output uses the CRT descriptor’s OS handle.
+  In `A😀B` the offset after
+  the emoji is 5. If only its high surrogate was accepted, the offset
+  is -1 until the second unit is accepted.
+- **L23.3 Redirected output.** Windows emits CRLF for each LF, independent
+  of the CRT text mode. In `A\nB` the offset after CRLF is 2, while an
+  interruption between CR and LF gives -1. POSIX forwards bytes unchanged.
+  Impossible host counts also produce -1. See the
+  [Windows boundary probe](../../tests/fixtures/console_boundary_probe.c).
 
 Keep synchronous calls scoped. The child pipe backend does not own the
 host terminal and cannot safely close it to wake a blocked call.
@@ -142,14 +162,23 @@ The [Vo4 package](../../stdlib/console/src/console/api.vo4) exposes
 `printAsync<T : value>(T?)`. The calls suspend the caller and are rejected in
 atomic blocks and cleanup. R7.1 replaced R7's blocking pool jobs with
 [local readiness registrations](native-packages.md#local-readiness-registrations).
-Install compiler and library revision 21 together.
+Install compiler and library revision 30 together.
 
 #### Cancellation and input recovery (R7.1)
 
-Each call owns one strong local native registration. Its dedicated thread
-can access native state and staged bytes only. Cancellation interrupts
-the operation and joins that thread before releasing its state. A later
-reader never competes with a detached worker from a cancelled call.
+Each call owns one strong local native registration. The package shares
+up to three workers across stdin, stdout and stderr (L20). Each stream
+allows one active async operation. Independent streams can proceed while
+another blocks. The pool starts workers on demand, reuses idle workers
+across streams and rejects a competing writer before starting a thread.
+A complete line retained after cancellation needs no worker.
+
+The pool lock protects assignment and withdrawal. Host I/O and scheduler
+notification run outside it. A worker clears the assignment after its
+last access to the job. Only the non-reused notification ID can outlive
+that acknowledgement. The owner waits for withdrawal before freeing
+staged bytes. Shutdown wakes and joins the workers before releasing the
+pool's handles and any unclaimed input. No managed pointer is retained.
 
 - **Input.** One reader holds the adapter gate. The adapter keeps one
   pending line, including its length, completion status and terminal
@@ -162,16 +191,16 @@ reader never competes with a detached worker from a cancelled call.
 - **Output.** The job owns a byte copy. An overlapping async write on
   the same descriptor can return `busy`. Sequence calls to order output.
   Never replay a message on failure. Report `write` or `writeError`
-  with offset -1. Bytes already delivered cannot be withdrawn.
-- **Windows.** Interrupt the dedicated thread with `CancelSynchronousIo`.
+  with [known byte progress or -1](#l23-write-progress). Bytes already delivered cannot be withdrawn.
+- **Windows.** Use `CancelSynchronousIo` only while the worker owns this job.
   Repeat during withdrawal to cover the gap before a call begins. Use
   terminal Unicode APIs for console handles and direct descriptor or
   handle access for redirection. No task closes a host handle.
-- **Linux and macOS.** Poll the stream and a private wake pipe together.
+- **Linux and macOS.** Poll the stream and a worker's wake pipe together.
   Read without stdio read-ahead and write in small pieces, advancing only
-  by confirmed progress. Linux blocks SIGPIPE on the dedicated thread.
-  Darwin temporarily suppresses it on the descriptor. Direct async writes
-  avoid replay of a failed buffered flush at process exit.
+  by confirmed progress. Each withdrawal
+  consumes its wake byte before reuse. Linux temporarily blocks SIGPIPE on the writing thread.
+  Darwin temporarily suppresses it on the descriptor. Direct writes leave no package output to replay at process exit.
 - **Limits.** The operation budget covers active staging. Input growth
   also respects `VO4_STREAM_BYTES`. Retained bytes stay charged to the
   heap until consumption or shutdown. Avoid mixing external buffered
@@ -185,6 +214,9 @@ reader never competes with a detached worker from a cancelled call.
 The [interactive suite](../../tests/fixtures/console_input_tests.py)
 holds stdin open, leaves output undrained, exercises reader contention
 and verifies recovery of a prefix through both public input paths.
+The [reuse probe](../../tests/fixtures/console_pool_probe.c) injects a
+failed startup and verifies one successful start for 192 sequential calls.
+A separate test blocks stdin and stdout while stderr reports a busy writer.
 
 ### Process
 
@@ -251,8 +283,8 @@ cancels pending I/O and confirms final access before freeing the storage.
 Linux and macOS use nonblocking parent pipe ends and `posix_spawnp`.
 Linux closes unrelated descriptors with `addclosefrom_np`. macOS uses
 `POSIX_SPAWN_CLOEXEC_DEFAULT` and suppresses SIGPIPE on the input pipe.
-Scope exit releases pipes and terminates and reaps a still-running direct
-child. Descendants and external effects remain outside that guarantee.
+Scope exit releases pipes and requests termination of the owned job or
+process group. See [process cleanup](#process-cleanup) for the limits.
 
 The signed native result reserves -1 for EOF or a still-running child.
 Other failures encode an operation in the high word and an unsigned
@@ -283,9 +315,56 @@ has stopped using the watched handles before the owner can close them.
 Only numeric IDs cross back to the scheduler.
 A failed registration unwinds the partially created watch. Timeout and
 cancellation remove the watch. Neither action terminates a child whose
-owner remains alive. Destruction terminates and reaps the direct child
-only. Descendants, process groups and already written bytes remain
-outside this guarantee. Native cancellation and reaping can delay cleanup.
+owner remains alive.
+
+### Process cleanup
+
+Each `ChildProcess` has a single owner. Leaving scope, unwinding an
+exception or dropping a cancelled task releases its native resource.
+Already delivered bytes and other external effects cannot be reversed.
+
+- Windows starts the child suspended and resumes it only after assignment
+  to a private kill-on-close job. Setup failure unwinds the partial launch.
+  Closing the job stops remaining members even if the leader exited first.
+  A host job that forbids nesting can prevent launch. Before starting a
+  redirected child, reserve one Windows thread pool wait. Failure unwinds
+  the launch without running child code. Termination confirmation and pipe
+  completion share a 250 ms wait budget. Request cancellation on all pending
+  pipes first. If completion is late, transfer the native record to the
+  reserved callback. It rearms the wait for any remaining pipe and closes
+  the events, handles and storage only after final kernel acknowledgement.
+- Linux and macOS launch a fresh process group. `exitCode()` observes status
+  with `waitid(WNOWAIT)`. An exited leader retains a kernel wait record
+  until scope exit so its numeric group ID cannot be reused. Keep owner
+  lifetimes short. The host must leave child reaping to the package.
+  Automatic reaping via ignored SIGCHLD or SA_NOCLDWAIT prevents launch.
+- At release the package signals the group before reaping its leader.
+  Descendants that leave the group or change privileges can survive.
+  Darwin can report EPERM for a group containing only an exited leader.
+  An EPERM with a confirmed exited leader is treated as an empty group,
+  so it cannot confirm termination of privilege-changing descendants.
+- Before spawning, Linux and macOS reserve one queue entry and ensure that
+  a shared reaper is running. Allocation failure follows normal allocation
+  error handling. Worker creation failure produces a start error before
+  accepting a child. Failed launches and promptly reaped children return
+  their reservations. After 250 ms of nonblocking reaping attempts, cleanup
+  passes only the reserved entry and PID to the worker. The worker checks
+  every outstanding PID without blocking on any one child. It sleeps when
+  there is no backlog and exits after the last reservation is released.
+
+The wait budget applies per child. It does not set an overall deadline
+for shutdown or explicit waits. A kernel operation that never finishes
+can retain its native cleanup record. Neither platform transfers a managed
+owner to background work. A native host must keep the package code loaded
+while a worker or callback can still run.
+
+The [tree regression](../../tests/fixtures/process_tree_tests.py) checks
+a running and an already-exited leader with a live descendant. The
+[delayed wait probe](../../tests/fixtures/process_reaper_probe.c) verifies
+that worker exhaustion stops launch and a stalled PID does not block
+another child's cleanup. The [Windows pipe probe](../../tests/fixtures/process_pipe_probe.c)
+forces wait allocation failure and delays callback delivery while tracking
+handles, allocations and the reserved wait.
 
 The [portable fixture](../../tests/fixtures/process_async.vo4) launches
 itself through a renamed package, exercises all three streams, verifies

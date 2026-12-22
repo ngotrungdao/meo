@@ -1,7 +1,8 @@
 [package]
 name = "filesystem"
 kind = "library"
-stdlib_revision = 21
+stdlib_revision = 30
 
 [native]
+select = {}
 source = "native/filesystem.h"

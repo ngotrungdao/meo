@@ -80,6 +80,17 @@ def render():
                 lines.append("        " + json.dumps(line, ensure_ascii=False).replace("?", r"\?"))
             lines.append("    },")
         lines.append("};")
+    # Private std.text dependency, outside the public import catalog.
+    lines.append("typedef struct { const char *source; const char *const *symbols; } EmbeddedText;")
+    for package, table in (("textcase", "embedded_text_case"), ("text", "embedded_text")):
+        text = manifests.pop(package)
+        lines.append(f"static const EmbeddedText {table}[] = {{")
+        for path in text["sources"]:
+            include = native_includes(package, {"source": path})
+            names = text["select"].get(path, [])
+            symbols = ", ".join([*map(json.dumps, names), "NULL"])
+            lines.append("    {" + json.dumps(include) + ", (const char *const[]){" + symbols + "}},")
+        lines.append("};")
     lines.append("static const char *const embedded_includes[STD_PACKAGE_COUNT] = {")
     for name, native in manifests.items():
         includes = native_includes(name, native)

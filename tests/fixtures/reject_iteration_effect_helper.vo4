@@ -1,0 +1,30 @@
+exception Stop {}
+bool first(int64 v_n) { if (v_n == 0) { throw Stop(); } return second(v_n - 1); }
+bool second(int64 v_n) { return first(v_n); }
+class Source iterates Cursor {}
+class Cursor {
+    int64 v_step;
+    constructor(Source w_source) {}
+    bool moveNext() {
+        if (this?.v_step > 0) { return second(1); }
+        this?.v_step = 1;
+        return true;
+    }
+    int64 current() { return 1; }
+}
+class Holder { Source e_items; }
+T copy<T : value>(T v_input) { return v_input; }
+int64 read(Holder w_holder, int64? v_number) {
+    if (v_number == null) { return 0; }
+    while (true) {
+        int64 v_saved = copy(v_number);
+        try {
+            for (int64 v_item in w_holder?.e_items) {
+                v_number = null; continue;
+            }
+            return v_saved;
+        } catch (Stop v_error) { continue; }
+    }
+    return 1;
+}
+void main() {}

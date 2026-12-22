@@ -115,7 +115,7 @@ int generic_method_signature_matches(Function *left, Function *right) {
    the same vocabulary. Named bounds additionally carry a type pattern. */
 static const BuiltinConstraint builtins[] = {
     { VALUE_CONSTRAINT, "value", "a value type" },
-    { OBJECT_CONSTRAINT, "object", "a class" },
+    { OBJECT_CONSTRAINT, "object", "a class or interface" },
     { UNMANAGED_CONSTRAINT, "unmanaged", "an unmanaged value" },
     { NUMERIC_CONSTRAINT, "numeric", "a numeric type" },
     { INTEGER_CONSTRAINT, "integer", "an integer type" },
@@ -391,7 +391,7 @@ static void check_bound_arguments(TypePattern *pattern, TypeParameter *scope, in
             }
             check_bound_arguments(arg, scope, 0);
             GenericClass *nested = parser_find_generic_class(arg->name);
-            if ((slot->capabilities & NUMERIC_CONSTRAINT) || (nested && nested->interface_type) ||
+            if ((slot->capabilities & NUMERIC_CONSTRAINT) ||
                 (!!nested != !!(slot->capabilities & OBJECT_CONSTRAINT)))
                 fail("nested type '%s' cannot satisfy constraint on '%s'", arg->name.text, slot->name.text);
         } else {
@@ -588,6 +588,10 @@ GenericConstraintRelation generic_method_constraints_relation(Function *required
     TypeParameter *source = a->parameters, *target = b->parameters;
     unsigned index = 1;
     for (; source && target; source = source->next, target = target->next, index++) {
+        /* A collection source needs the same weak binding shape in every target. */
+        for (unsigned n = 0; n < 2; ++n)
+            if (source->iterable_items[n] != target->iterable_items[n])
+                return GENERIC_CONSTRAINTS_INCOMPATIBLE;
         unsigned facts = source->capabilities;
         for (ConstraintEvidence *e = context.evidence; e; e = e->next)
             if (e->parameter == index)

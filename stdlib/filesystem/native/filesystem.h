@@ -143,6 +143,7 @@ static int fs_posix_file_open(FsPath path, int flags, FsResult *result) {
 }
 #endif
 
+// vo4:auto
 static FsResult fs_transfer(FsPath path, unsigned char *output, const unsigned char *input,
                             size_t capacity, int64_t length, int64_t offset, int writing) {
     FsResult result = {0};
@@ -217,6 +218,8 @@ static FsResult fs_transfer(FsPath path, unsigned char *output, const unsigned c
     return result;
 }
 
+// vo4:end
+// vo4:auto
 static FsResult fs_create(FsPath path) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -231,6 +234,8 @@ static FsResult fs_create(FsPath path) {
     return result;
 }
 
+// vo4:end
+// vo4:auto
 static FsResult fs_truncate(FsPath path, int64_t length) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -264,6 +269,8 @@ static FsResult fs_truncate(FsPath path, int64_t length) {
     return result;
 }
 
+// vo4:end
+// vo4:auto
 static FsResult fs_info(FsPath path) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -323,6 +330,7 @@ static FsResult fs_info(FsPath path) {
 #endif
     return result;
 }
+// vo4:end
 
 
 /* Replace the path after the last OS call. The first 32 bytes hold four
@@ -340,27 +348,38 @@ static int64_t vo4FsField(const void *scratch, int64_t index) {
     return value;
 }
 
+// vo4:auto
 static int64_t vo4FsRead(void *scratch, int64_t n, void *out, int64_t capacity, int64_t offset) {
     return fs_finish(scratch, fs_transfer((FsPath){scratch, n}, out, NULL, capacity, 0, offset, 0));
 }
 
+// vo4:end
+// vo4:auto
 static int64_t vo4FsWrite(void *scratch, int64_t n, const void *in, int64_t capacity,
                           int64_t length, int64_t offset) {
     return fs_finish(scratch, fs_transfer((FsPath){scratch, n}, NULL, in, capacity, length, offset, 1));
 }
 
+// vo4:end
+// vo4:auto
 static int64_t vo4FsCreate(void *scratch, int64_t n) {
     return fs_finish(scratch, fs_create((FsPath){scratch, n}));
 }
 
+// vo4:end
+// vo4:auto
 static int64_t vo4FsTruncate(void *scratch, int64_t n, int64_t length) {
     return fs_finish(scratch, fs_truncate((FsPath){scratch, n}, length));
 }
 
+// vo4:end
+// vo4:auto
 static int64_t vo4FsInfo(void *scratch, int64_t n) {
     return fs_finish(scratch, fs_info((FsPath){scratch, n}));
 }
 
+// vo4:end
+// vo4:auto
 /* One worker owns one file, with at most one read in flight. No native
    request may outlive its stack buffer, including after delivery expires. */
 typedef int (*FsAppend)(void *, const void *, size_t);
@@ -659,6 +678,8 @@ static int vo4FsCloseText(void *file) {
 #endif
 }
 
+// vo4:end
+// vo4:auto
 static int64_t vo4FsEncodingCode(void) {
 #ifdef _WIN32
     return ERROR_NO_UNICODE_TRANSLATION;
@@ -667,6 +688,8 @@ static int64_t vo4FsEncodingCode(void) {
 #endif
 }
 
+// vo4:end
+// vo4:auto
 /* Short reads are not EOF. Probe one byte beyond the limit without
    publishing that byte or growing the caller's buffer. */
 static int64_t fs_fill(FsReader *reader, void *file, void *scratch, void *out, int64_t used, int64_t end, int64_t limit) {
@@ -695,6 +718,8 @@ static int64_t vo4FsFill(void *file, void *scratch, void *out, int64_t used, int
     return fs_fill(NULL, file, scratch, out, used, end, limit);
 }
 
+// vo4:end
+// vo4:auto
 #ifdef _WIN32
 typedef HANDLE FsFile;
 #else
@@ -719,6 +744,8 @@ static void fs_write_all(FsFile file, const char *bytes, size_t size, FsResult *
     }
 }
 
+// vo4:end
+// vo4:auto
 static int64_t vo4FsWriteText(void *scratch, int64_t n, const void *bytes, int64_t size) {
     FsResult result = {0};
     FsPath path = {scratch, n};
@@ -739,6 +766,8 @@ static int64_t vo4FsWriteText(void *scratch, int64_t n, const void *bytes, int64
     return fs_finish(scratch, result);
 }
 
+// vo4:end
+// vo4:auto
 #ifdef _WIN32
 /* The bundled Windows headers omit these handle-information declarations. */
 enum { VO_FILE_RENAME_INFO = 3, VO_FILE_DISPOSITION_INFO = 4 };
@@ -918,6 +947,7 @@ static int64_t vo4FsSaveText(void *scratch, int64_t n, const void *bytes, int64_
     return fs_finish(scratch, result);
 }
 
+// vo4:end
 #ifndef _WIN32
 #include <dirent.h>
 #ifdef __linux__
@@ -929,6 +959,7 @@ extern long syscall(long, ...);
 #endif
 #endif
 
+// vo4:auto
 static int64_t vo4FsPath(void *state, int64_t n, int64_t action) {
     FsResult result = {0};
     FsPath path = {state, n};
@@ -948,6 +979,8 @@ static int64_t vo4FsPath(void *state, int64_t n, int64_t action) {
     return fs_finish(state, result);
 }
 
+// vo4:end
+// vo4:auto
 static int64_t vo4FsRename(void *state, int64_t n, void *target, int64_t m) {
     FsResult result = {0};
 #ifdef _WIN32
@@ -971,6 +1004,7 @@ static int64_t vo4FsRename(void *state, int64_t n, void *target, int64_t m) {
     return fs_finish(state, result);
 }
 
+// vo4:end
 #ifdef _WIN32
 #ifndef WC_ERR_INVALID_CHARS
 #define WC_ERR_INVALID_CHARS 0x80
@@ -984,6 +1018,7 @@ static int64_t vo4FsRename(void *state, int64_t n, void *target, int64_t m) {
 #define FS_BUSY EAGAIN
 #endif
 
+// vo4:auto
 /* FindFirst returns the first entry as well as a handle. Save a copy in
    the caller's entry buffer so no native pointer to it has to survive. */
 static void *vo4FsDirOpen(void *state, int64_t n, void *entry, int64_t count, int64_t bytes) {
@@ -1074,6 +1109,8 @@ static int64_t vo4FsNext(void *handle, void *state, void *entry, int64_t first,
     return fs_finish(state, result);
 }
 
+// vo4:end
+// vo4:auto
 /* The request is copied before dispatch. The worker may publish chunks
    only while running. It never sees a Vo4 owner or managed string. */
 #ifdef VO4_ASYNC_STREAM
@@ -1130,4 +1167,5 @@ static int64_t vo4FsWorker(uint8_t *state, int64_t size, void *sink) {
     fs_finish(state, result);
     return 0;
 }
+// vo4:end
 #endif

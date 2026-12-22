@@ -552,7 +552,10 @@ Declare `class Range iterates RangeCursor` to enable a single typed
 binding in `for (int64 v_number in s_numbers)`. Each loop constructs
 a fresh `RangeCursor` with `constructor(Range w_range)`. Its
 `bool moveNext()` selects the next item and `int64 current()` reads it.
-An interface can also declare `iterates`. See the
+Adding an optional `string currentValue()` allows
+`for (int64 v_number, string v_label in s_numbers)`. The one-binding form
+never calls the second method. Both accessors must read the position
+established by `moveNext()`. An interface can also declare `iterates`. See the
 [complete range](../../examples/98_iterator_range/main.vo4) and
 [iterator protocol](iteration.md#user-defined-iterator-protocol). The [collection examples](iteration.md#collection-examples) combine traversal with indexed access and generic copying.
 
@@ -564,7 +567,9 @@ item. See [active sources](iteration.md#active-sources-in-776).
 
 ### Generic traversal
 
-A generic function can infer the element type from a weak iterable source.
+Generic functions and methods infer item types from weak iterable sources.
+Use `S : iterable<T>` for one item or `S : iterable<K, V>` for map entries or paired custom cursors.
+A source can also have a named bound, as in `S : Named & iterable<T>`.
 
 ```vo4
 void show<T : value, S : iterable<T>>(S w_source) {
@@ -656,6 +661,12 @@ Weak-set membership uses object identity. Adding null or an expired reference ra
 
 `string` is an immutable UTF-8 value. Use `v_` for string bindings. A typed string variable or field starts as an empty string when it has no initializer. Double-quoted literals and backtick templates can initialize strings, pass into functions, and return from functions. Equality uses exact UTF-8 contents.
 
+Call built-in string methods with `.` on a non-null receiver. Arguments are
+positional. The receiver and arguments are evaluated once in written order.
+No import or explicit type arguments are needed. For example,
+`" 42 ".trim().parseInt64()` returns `42`. A failed strict parse throws
+`ConversionError` at the call site. A failed `tryParse` returns `null`.
+
 Assignment evaluates and prepares the new string before releasing the previous buffer. String parameters have independent value semantics, and temporary buffers are released when evaluation finishes.
 
 | Operation | Behavior |
@@ -680,8 +691,12 @@ Assignment evaluates and prepares the new string before releasing the previous b
 | `s.replace(old, replacement, limit)` | Replaces up to `limit` non-overlapping matches. A negative limit replaces all matches. Zero preserves the original content. |
 | `s.repeat(count)` | Repeats the string `count` times. Zero produces an empty string. A negative count raises a runtime error. |
 | `s.compare(other)` | Returns `-1`, `0`, or `1` in lexicographic UTF-8 byte order. |
-| `s.toLower()`, `s.toUpper()` | Return new strings using Unicode 16.0 default case mappings. Mappings may expand to several scalars. |
+| `s.toLower()`, `s.toUpper()` | Return new strings using Unicode 17.0 default case mappings. Mappings may expand to several scalars. |
 | `s.toTitle()` | Applies the Unicode titlecase mapping to each scalar. For example, `"ǳ a".toTitle()` returns `"ǲ A"`. |
+| `s.toLowerLocale(tag)`, `s.toUpperLocale(tag)` | Apply Turkish (`tr`), Azerbaijani (`az`) or Lithuanian (`lt`) special casing. The primary language subtag is ASCII case-insensitive. Other languages use default casing. |
+| `s.toTitleWords()`, `s.toTitleWordsLocale(tag)` | Titlecase the first cased scalar in each Unicode word segment and lowercase the rest. For example, `"HELLO don't".toTitleWords()` returns `"Hello Don't"`. |
+| `s.normalizeNFC()`, `s.normalizeNFD()` | Return canonically composed or decomposed text. |
+| `s.normalizeNFKC()`, `s.normalizeNFKD()` | Apply compatibility decomposition, with recomposition for NFKC. This can erase distinctions such as circled digits. |
 | `s.equalFold(other)` | Tests equality using full Unicode case folding. For example, `"Straße".equalFold("STRASSE")` is true. |
 
 String methods use `.` on a non-null string. Use `??` to supply a value before calling a method on a nullable string.
@@ -704,7 +719,7 @@ including U+0000. Empty strings, multiple scalars, malformed UTF-8, surrogate
 values, and values above U+10FFFF fail; the nullable form returns `null`, and
 the strict form throws the catchable built-in `ConversionError`.
 
-Case operations are locale-independent and do not normalize text. Use `==` for exact equality and `compare()` for case-sensitive order.
+Only methods with a language tag tailor casing. Case operations do not normalize text. For canonical equality compare `a.normalizeNFC() == b.normalizeNFC()`. Use `==` for exact equality and `compare()` for case-sensitive order.
 
 A slice requires `0 <= start <= end <= s.codePointCount()`. Equal bounds return an empty string, including at the end of the source. Invalid bounds raise a runtime error. Unicode scalar offsets can separate a combining mark from its base character.
 
@@ -1355,9 +1370,17 @@ void main() {
 
 On a Windows console, an unmatched high surrogate immediately before CRLF raises an encoding error and consumes both line-ending characters. Ctrl+Z followed by Enter signals EOF and subsequent reads also return `null`. If text precedes Ctrl+Z on that line, the text is returned first. In redirected input, byte `0x1A` is ordinary input.
 
-`write(string)` writes to standard output without appending a newline and flushes before returning, so a prompt is visible before a subsequent `readLine()`. It throws `console.ConsoleError` with operation `write` and offset `-1` for output or flush errors; encoding errors use the same contract as input. I/O error codes come from the host C runtime or, for Windows console calls, the Windows API. Output may already be partially written when an error is reported. Redirected output follows the host C runtime's text-stream newline translation.
+`write(string)` writes to standard output without appending a newline and submits it directly to the host before returning, so a prompt is visible before a subsequent `readLine()`. It throws `console.ConsoleError` with operation `write` for output or flush errors; encoding errors use the same contract as input. I/O error codes come from the host C runtime or, for Windows console calls, the Windows API. Output may already be partially written when an error is reported. Windows redirected output expands LF to CRLF. POSIX output preserves the supplied bytes.
 
 `writeError(string)` has the same UTF-8 validation, newline, flushing, partial-write, and error behavior, but writes to standard error. Output and flush failures use operation `writeError`; encoding errors use operation `encoding`. It does not write to standard output.
+
+On output failure, [`v_offset`](console-process-audit.md#l23-write-progress)
+reports the confirmed source UTF-8 byte count accepted by the host for
+synchronous and asynchronous calls. Zero means no bytes were accepted.
+A byte stream can stop inside a scalar. Windows counts a complete surrogate
+pair or expanded CRLF against the original UTF-8 input. A failure halfway
+through either pair has no corresponding source offset and reports `-1`.
+Repeating a message after partial or unknown progress can duplicate output.
 
 The [asynchronous console functions](console-process-audit.md#asynchronous-console-operations-r7)
 suspend the calling task and return the same result types as their synchronous
@@ -1446,7 +1469,7 @@ uses timed yields only when a scheduler is present.
 
 Read and write operations require a strong local `NativeBuffer`, a nonnegative buffer offset, and a positive length within the buffer. Transfers can be partial; callers must retain unsent data and retry. The runtime does not retain the caller's buffer after a method returns. `StreamReady` flags are `Stdout`, `Stderr`, `Stdin`, and `Exit`. A timeout of `-1` waits indefinitely; `0` polls; finite timeouts are milliseconds through `4294967294`. EOF counts as read readiness. Wait only reports requested interests, so omit stdin when waiting only for output. Service both output streams and stdin as needed: an ignored full output pipe can block the child, including when waiting for exit.
 
-Failures throw `process.ProcessError` with an operation and OS error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. Other backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Windows cancels pending I/O and observes completion before freeing its storage. Linux and macOS use nonblocking pipes, report bytes actually written without retaining a pending write, and use pidfd and kqueue respectively for [exit notifications](console-process-audit.md#child-ownership-and-readiness). Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
+Failures throw `process.ProcessError` with an operation and OS error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. Other backends report `unsupported`. Scope exit, return, exception and fatal cleanup request termination of the owned Windows job or POSIX process group and release handles. Descendants that leave the group can survive. See [process cleanup](console-process-audit.md#process-cleanup) for the 250 ms wait budget, exit status retention and host requirements. Windows reserves a completion callback before launch so pending pipe storage can outlive scope cleanup safely. Linux and macOS reserve shared reaping capacity before spawning. Linux and macOS use nonblocking pipes, report bytes actually written without retaining a pending write, and use pidfd and kqueue respectively for [exit notifications](console-process-audit.md#child-ownership-and-readiness). Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
 
 On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
 
@@ -3243,8 +3266,33 @@ the owner until the result or owner changes. An eligible output can still
 be null.
 
 The compiler tracks fields separately on owners it can prove unexposed.
-When aliases, unknown mutations, nullable factory results or different
-paths leave the state uncertain, runtime checks still apply. Successful
+A weak local that only tests for null or calls a resource field's
+`isOpen()` shares the original field's facts. A direct internal helper
+can inspect a weak parameter under the same restrictions. The weak
+reference never extends the owner's lifetime.
+
+For example, if `s_box` owns `e_item`, the test below refines that field.
+
+```vo4
+Box w_check = s_box;
+bool v_ready = w_check?.e_item.isOpen();
+if (v_ready) { s_box.e_item.close(); }
+```
+
+Closing, replacing or transferring the field invalidates a saved test.
+Reassigning a weak local changes its target. It does not change the
+original field or a saved test of that field. At a branch or loop join,
+a new test through the alias refines a field only when every incoming
+path identifies the same live owner. Leaving scope still expires weak
+references to that owner.
+
+The compiler follows forwarded arguments, recursive helpers and actual
+weak captures when it can check all relevant bodies. For virtual and
+interface calls, every possible target must preserve the field. An
+unknown callable, a reference stored outside the analyzed scope or a
+possible mutation through an alias prevents the proof for the affected
+field. Other independent resource fields can still be checked. Runtime
+checks remain in place, including when a factory can return null. Successful
 local replacement marks the destination open and the source transferred.
 
 #### Weak resource parameters
@@ -4121,10 +4169,10 @@ void main() {
 - A complete C record may be a generic value argument when its by-value fields contain no native pointers. The restriction follows nested records and nullable payloads, including borrowed `cstring` fields. It does not change the record layout or direct C calls.
 - Function and method parameters can also use `unmanaged`, `numeric`, or `integer`. `unmanaged` accepts supported numeric and boolean values, `char4`, enums, structs without managed fields (including nested fields), and their nullable forms; it rejects strings and objects. The implemented `numeric` constraint accepts all signed and unsigned integer widths plus `float32` and `float64`; `integer` accepts all signed and unsigned integer widths. Neither constraint includes `bool` or `char4`. Nullable type arguments do not satisfy `numeric` or `integer`; a parameter of type `T?` may nevertheless use an underlying non-nullable `T` satisfying the constraint.
 - `T : hashable` accepts exactly the supported `Map` key and `Set` element value types, including nullable hashable values and structs whose fields are recursively hashable. This includes all fixed-width integer types and `char4`; it rejects floating-point types (including nullable floats), callable values, objects, and structs containing unsupported fields. Functions, methods, classes, structs and interfaces can use `hashable` directly or combine it with `unmanaged`, for example `T : unmanaged & hashable`.
-- A function, method, class, or interface type parameter may name a class or interface constraint, such as `T : Base` or `T : Reader<int64>`. The argument must be a class that is the named class or a subclass, or that implements the named interface directly or through a base class. Generic interface and base specializations are invariant; a constraint can refer to other type parameters, as in `T : Reader<U>`. Type names follow the declaration's module visibility rules.
+- A function, method, class, or interface type parameter may name a class or interface constraint, such as `T : Base` or `T : Reader<int64>`. A class bound accepts that class or a subclass. An interface bound accepts that interface or a class implementing it directly or through a base class. Generic interface and base specializations are invariant. A constraint can refer to other type parameters, as in `T : Reader<U>`. Type names follow the declaration's module visibility rules.
 - `T : message` accepts value arguments eligible for channel snapshots, including strings and eligible nullable and nested records. The recursive check excludes object references, callable handles, endpoints and C records. Numeric types satisfy `message`. Isolate results follow separate rules. This constraint gives no new ownership rights.
 - Join constraints on one parameter with `&`, for example `T : Base & Reader` or `T : numeric & integer`. The argument must satisfy every constraint. Object constraints, including named classes and interfaces, cannot be combined with value constraints. Classes and interfaces can mix value and object constraints on separate parameters. Struct parameters must imply `value`.
-- A named constraint restricts the class type, not ownership. Function parameters still use weak references, and generic class fields use the usual weak or embedded rules. An interface type itself is not currently accepted as an `object` or named-constraint type argument.
+- A named constraint restricts the class type, not ownership. Function parameters still use weak references, and generic class fields use the usual weak or embedded rules. An interface type satisfies `object` and its own named bound. Its instances are weak views. A specialization requiring embedded interface storage is invalid.
 - Generic functions follow the existing module visibility and import rules. One generic declaration per name per module is supported. For a call without explicit type arguments, an ordinary function of the same name and arity takes precedence under the current overload rules.
 - The compiler checks the body for each used type tuple and emits one concrete C function per tuple. Recursive calls reuse an existing specialization with the same arguments. The compiler allows 1,024 distinct specializations per build in each of three groups. Functions and methods share one group, classes and interfaces share another, and structs and callable aliases share the third. A repeated use of an existing specialization is valid at the limit. A new tuple beyond the limit produces a diagnostic with the request site and up to eight preceding specializations when available. These compiler budgets do not limit runtime calls.
 - Explicit and inferred calls share the same specialization for the same type tuple. It uses normal value copying and scope cleanup, including cleanup of live string values in both caller and callee when an allocation fails.
@@ -4149,7 +4197,7 @@ void main() {
 }
 ```
 
-On a generic type, the owner type arguments are fixed by the receiver and the method's own arguments are explicit or inferred independently. Static calls use `GenericClass<Concrete>.method<T>(...)`. A method type parameter cannot reuse an enclosing type parameter's name. Instance methods use ordinary class weak-receiver and struct value/mutation rules. Generic method calls use the existing value and weak-reference cleanup rules, including exception and allocation-failure cleanup. Generic class methods cannot be declared `virtual`, `abstract`, or `override`; generic enum methods are not yet supported.
+On a generic type, the owner type arguments are fixed by the receiver and the method's own arguments are explicit or inferred independently. Static calls use `GenericClass<Concrete>.method<T>(...)`. A method type parameter cannot reuse an enclosing type parameter's name. Instance methods use ordinary class weak-receiver and struct value/mutation rules. Generic method calls use the existing value and weak-reference cleanup rules, including exception and allocation-failure cleanup. Generic instance methods support `virtual`, `abstract` and `override`. Each override must preserve the base signature and visibility and accept every type tuple allowed by the base. Dispatch selects the implementation on the actual receiver for the requested tuple. Static methods remain nonvirtual. Generic enum methods are unsupported.
 
 ### Generic interfaces
 
@@ -4206,7 +4254,7 @@ void main() {
 }
 ```
 
-- A class type argument supplies the concrete class for `T`. The parameter uses `w_` or `_w_` to specify weak ownership. A `T : object` type parameter can appear as a weak parameter or be forwarded to another generic call.
+- A class or interface argument supplies the static reference type for `T`. The parameter uses `w_` or `_w_` to specify weak ownership. A `T : object` type parameter can appear as a weak parameter or be forwarded to another generic call.
 - Generic functions and methods can also take a named weak parameter such as `Note w_note`, `Box<T> w_box` or `Reader<T> w_reader`. After substitution the ordinary weak argument rules apply. A matching weak class or interface view can supply nested arguments. The nested arguments remain invariant.
 - Inference uses the static class of the argument, including an expired weak reference. A bare `null` supplies no class. A matching weak result destination can determine a missing class argument. Supply it explicitly when neither inputs nor the destination determine it. Conflicting inferred classes produce a compile-time error. Explicit calls can use the ordinary weak upcast rules.
 - A live strong or embedded object can be observed through a weak parameter. The call uses the ordinary weak-reference lifetime rules, so it releases its temporary handles on return or runtime failure and cannot extend the object's lifetime. Access through `?.` skips expired targets.

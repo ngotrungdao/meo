@@ -9,6 +9,7 @@
 #include "emit_c_names.h"
 #include "emit_c_runtime.h"
 #include "emit_c_statics.h"
+#include "emit_c_statements.h"
 #include "emit_c_struct.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
@@ -2286,7 +2287,7 @@ static void record_dispatch(EmitCContext *ctx, Function *root) {
         fail("cannot measure virtual dispatch");
 }
 
-static void select_functions(EmitCContext *ctx) {
+static void select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
     int rooted = 0;
     for (Function *fn = functions; fn; fn = fn->next) {
         if (fn->external) continue;
@@ -2315,6 +2316,7 @@ static void select_functions(EmitCContext *ctx) {
         if (b->function->reachable) ctx->features |= b->features;
     for (Module *m = first_module(); m; m = m->next)
         if (m->ready_provider && m->raise_error->reachable) m->native_used = 1;
+    compiler_select_sources(build);
     /* Identical copies may share C code. Conflicting definitions must never
        silently select an implementation based on module traversal order. */
     for (Module *m = first_module(); m; m = m->next) {
@@ -2361,6 +2363,27 @@ static int needs_native_units(const void *owner) {
     return 0;
 }
 
+static int uses_native_symbol(void *owner, const char *name) {
+    int declared = 0;
+    /* Duplicate readiness providers share one implementation. Select the
+       union of their live callbacks before comparing the source buffers. */
+    for (Module *m = first_module(); m; m = m->next) {
+        if (!m->ready_provider || (m->standard_source ? m->standard_source : m->package) != owner) continue;
+        if (ready_declares(m, name)) declared = 1;
+        for (Module *n = first_module(); n; n = n->next)
+            if (n->native_used && n->ready_provider && equal(m->ready_provider, n->ready_provider) &&
+                compiler_uses_helper(n->ready_uses, name)) return 1;
+    }
+    for (Function *fn = functions; fn; fn = fn->next)
+        if (fn->external && equal(fn->name.text, name) && provider(fn->name) == owner) {
+            if (fn->reachable) return 1;
+            declared = 1;
+        }
+    for (StructType *s = structs; s; s = s->next)
+        if (s->native_struct && provider(s->name) == owner && equal(s->name.text, name)) return 1;
+    return declared ? 0 : -1;
+}
+
 static int needs_native_paths(const void *owner) {
     for (Function *fn = functions; fn; fn = fn->next)
         if (needs_declaration(fn) && provider(fn->name) == owner) return 1;
@@ -2387,13 +2410,18 @@ void emit_program(Vo4SourceBuild *build) {
             if (method->virtual_root == method && !method->generic_template)
                 record_dispatch(ctx, method);
     for (Function *function = functions; function; function = function->next)
-        if (function->abstract_method && function->generic_origin && function->owner &&
-            function->owner->interface_type)
+        if (function->generic_origin && function->virtual_root == function)
             record_dispatch(ctx, function);
     /* All virtual targets are known before effects and reachability are finalized. */
+    for (EmitBody *b = functions_start; b; b = b->next)
+        if (b->resource_body) emit_c_check_resource_flow(b->function, b->resource_body);
     emit_c_check_suspension(ctx);
     emit_c_check_static_cycles();
-    select_functions(ctx);
+    build->uses_symbol = uses_native_symbol;
+    select_functions(ctx, build);
+    const char *text_source = NULL, *case_source = NULL;
+    if (ctx->features & USE_TEXT)
+        text_source = compiler_text_source(build, ctx->text_uses, ctx->features & USE_CASE ? &case_source : NULL);
     build->needs_native = needs_native_paths;
     build->needs_units = needs_native_units;
     if (build->prepare && !build->prepare(build, build->prepare_context))
@@ -2543,7 +2571,7 @@ void emit_program(Vo4SourceBuild *build) {
     if (isolates)
         fputs(vo4_isolate_heap, destination);
     if (ctx->features & USE_READINESS) fputs(vo4_readiness_api, ctx->output);
-    emit_c_runtime_prefix(ctx->output, (ctx->features & USE_CASE));
+    emit_c_runtime_prefix(ctx->output, text_source, case_source);
     emit_native_transfer_literal_checks(ctx->output, 0);
     fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
           "#else\n#define VO4_INTERNAL\n#endif\n", ctx->output);
@@ -2678,10 +2706,11 @@ void emit_program(Vo4SourceBuild *build) {
             }
         }
     }
-    emit_c_callable_wrappers(ctx->output, ctx->callable_wrappers);
     fputc('\n', ctx->output);
     for (EmitBody *b = ctx->bodies; b != functions_start; b = b->next)
         if (b->function->reachable) copy_range(bodies, destination, b->begin, b->end);
+    /* Bound method wrappers can call virtual dispatchers. */
+    emit_c_callable_wrappers(ctx->output, ctx->callable_wrappers);
     long start = 0;
     for (EmitBody *b = functions_start; b; b = b->next)
         if (!b->function->reachable) {

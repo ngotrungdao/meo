@@ -9,11 +9,12 @@
 #endif
 
 int main(void) {
+    int64_t progress;
     if (!freopen(NULL_DEVICE, "r", stdout)) return 2;
-    if (!vo4ConsoleWrite("prompt", 6, 0)) return 3;
+    if (!vo_console_write("prompt", 6, 0, NULL, &progress) || progress) return 3;
     clearerr(stdout);
     if (!freopen(NULL_DEVICE, "r", stderr)) return 6;
-    if (!vo4ConsoleWrite("error", 5, 1)) return 7;
+    if (!vo_console_write("error", 5, 1, NULL, &progress) || progress) return 7;
     clearerr(stderr);
     return sample_main();
 }

@@ -20,32 +20,23 @@ static int entry_type(DIR *dir, const char *name, int directory) {
     return directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode);
 }
 
-static int has_sources(const PackagePath *path) {
+int package_list_sources(ModuleDir *module, const PackagePath *path) {
     DIR *dir = opendir(path);
-    int result = -1;
-    if (!dir)
-        return -1;
+    if (!dir) return 0;
+    int ok = 0;
     for (;;) {
         errno = 0;
         struct dirent *entry = readdir(dir);
         if (!entry) {
-            if (!errno)
-                result = 0;
+            ok = !errno;
             break;
         }
-        if (!has_vo4(entry->d_name))
-            continue;
+        if (!has_vo4(entry->d_name)) continue;
         int present = entry_type(dir, entry->d_name, 0);
-        if (present < 0)
+        if (present < 0 || (present && !package_add_source(module, path, entry->d_name)))
             break;
-        if (present) {
-            result = 1;
-            break;
-        }
     }
-    if (closedir(dir))
-        result = -1;
-    return result;
+    return !closedir(dir) && ok;
 }
 
 int package_discover_modules(Package *package) {
@@ -68,31 +59,9 @@ int package_discover_modules(Package *package) {
         if (!is_directory)
             continue;
         PackagePath *name = package_path_from_utf8(entry->d_name);
-        PackagePath *full = name ? package_join(package->src, name) : NULL;
+        int discovered = name && package_discover_directory(package, name);
         free(name);
-        if (!full)
-            break;
-        int present = has_sources(full);
-        if (present < 0) {
-            free(full);
-            break;
-        }
-        if (!present) {
-            free(full);
-            continue;
-        }
-        ModuleDir *module = calloc(1, sizeof(*module));
-        if (!module || !(module->name = strdup(entry->d_name))) {
-            free(module);
-            free(full);
-            break;
-        }
-        module->path = full;
-        ModuleDir **slot = &package->modules;
-        while (*slot && strcmp((*slot)->name, module->name) < 0)
-            slot = &(*slot)->next;
-        module->next = *slot;
-        *slot = module;
+        if (!discovered) break;
     }
     if (closedir(dir))
         ok = 0;
@@ -100,89 +69,6 @@ done:
     if (!ok)
         fprintf(stderr, "%s: cannot discover modules\n", package->manifest_path);
     return ok;
-}
-
-static int compare_sources(const void *a, const void *b) {
-    return strcmp(((const Vo4Source *)a)->path, ((const Vo4Source *)b)->path);
-}
-
-int package_load_module(void *context, const void *owner, const char *name,
-                        const Vo4Source **files, size_t *count) {
-    (void)context;
-    const Package *package = owner;
-    ModuleDir *module = package->modules;
-    while (module && strcmp(module->name, name))
-        module = module->next;
-    if (!module)
-        return 0;
-    if (!module->files) {
-        DIR *dir = opendir(module->path);
-        int ok = 0;
-        if (!dir)
-            return 0;
-        for (;;) {
-            errno = 0;
-            struct dirent *entry = readdir(dir);
-            if (!entry) {
-                ok = !errno;
-                break;
-            }
-            if (!has_vo4(entry->d_name))
-                continue;
-            int is_file = entry_type(dir, entry->d_name, 0);
-            if (is_file < 0)
-                break;
-            if (!is_file)
-                continue;
-            PackagePath *filename = package_path_from_utf8(entry->d_name);
-            PackagePath *path = filename ? package_join(module->path, filename) : NULL;
-            PackagePath *actual = path ? package_canonical(path, 0) : NULL;
-            free(filename);
-            if (!actual || !package_inside(package->src, actual)) {
-                fprintf(stderr, "%s: source in module %s is inaccessible or escapes src\n",
-                        package->manifest_path, name);
-                free(path);
-                free(actual);
-                break;
-            }
-            if (module->count == SIZE_MAX / sizeof(*module->files)) {
-                free(path);
-                free(actual);
-                break;
-            }
-            Vo4Source *grown = realloc(module->files, (module->count + 1) * sizeof(*grown));
-            if (!grown) {
-                free(path);
-                free(actual);
-                break;
-            }
-            module->files = grown;
-            Vo4Source *source = &module->files[module->count++];
-            source->path = package_path_to_utf8(path);
-            source->text = package_read_file(actual, NULL);
-            free(path);
-            free(actual);
-            if (!source->path || !source->text)
-                break;
-        }
-        if (closedir(dir))
-            ok = 0;
-        if (!ok || !module->count) {
-            fprintf(stderr, "%s: cannot load module %s\n", package->manifest_path, name);
-            for (size_t i = 0; i < module->count; ++i) {
-                free((void *)module->files[i].path);
-                free((void *)module->files[i].text);
-            }
-            free(module->files);
-            module->files = NULL;
-            module->count = 0;
-            return 0;
-        }
-        qsort(module->files, module->count, sizeof(*module->files), compare_sources);
-    }
-    *files = module->files;
-    *count = module->count;
-    return 1;
 }
 
 int package_entry_sources(Graph *graph, Package *package, const Vo4Source **files, size_t *count) {

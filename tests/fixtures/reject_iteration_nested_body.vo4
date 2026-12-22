@@ -1,0 +1,17 @@
+exception Stop {}
+class Holder { List<int64> e_items; }
+T copy<T : value>(T v_input) { return v_input; }
+int64 read(Holder w_holder, int64? v_number) {
+    if (v_number == null) { return 0; }
+    while (true) {
+        int64 v_saved = copy(v_number);
+        try {
+            for (int64 v_item in w_holder?.e_items) {
+                v_number = null; throw Stop();
+            }
+            return v_saved;
+        } catch (Stop v_error) { continue; }
+    }
+    return 1;
+}
+void main() {}

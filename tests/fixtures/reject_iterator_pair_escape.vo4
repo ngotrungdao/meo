@@ -1,0 +1,2 @@
+class Tools { weak S save<K : value, V : value, S : iterable<K, V>>(S w_source) { return w_source; } }
+void main() {}

@@ -15,11 +15,11 @@ spec.loader.exec_module(generator)
 
 
 class UnicodeGeneratorTests(unittest.TestCase):
-    def test_command_writes_runtime_header(self):
+    def test_command_writes_package_header(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / "scripts"
-            runtime = root / "compiler" / "runtime"
+            runtime = root / "stdlib" / "textcase" / "native"
             data = root / "data"
             scripts.mkdir()
             runtime.mkdir(parents=True)
@@ -64,7 +64,7 @@ class UnicodeGeneratorTests(unittest.TestCase):
             self.assertIn("{0xDF, 0xDF, {0x53, 0x53}, 2}", output)
             self.assertIn("{0xDF, 0xDF, {0x73, 0x73}, 2}", output)
             self.assertIn("{0x0041, 0x005A}", output)
-            self.assertIn('License \\"test\\"\\\\value', output)
+            self.assertIn(r'License "test"\value', output)
 
     def test_rejects_mappings_longer_than_runtime_supports(self):
         with self.assertRaisesRegex(ValueError, "Unexpected mapping length"):
@@ -73,7 +73,7 @@ class UnicodeGeneratorTests(unittest.TestCase):
     def test_missing_data_does_not_replace_existing_header(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            runtime = root / "compiler" / "runtime"
+            runtime = root / "stdlib" / "textcase" / "native"
             runtime.mkdir(parents=True)
             output = runtime / "unicode_case_data.h"
             output.write_text("existing", encoding="utf-8")

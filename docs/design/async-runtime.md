@@ -51,12 +51,11 @@ a racing event holds only the ID. This does not retire a callback
 registration or permit a worker to keep using freed storage.
 
 For a flat result, `capacity` bounds the contiguous bytes after the
-operation record. A `VoFileJob` instead stores the path, separately
-charged chunks and actual payload length. Its common capacity is zero.
-File completion signals readiness with zero inline bytes. A flat receive
-cannot claim that job. After a file claim the owner replaces its ID
-guard with direct disposal before allocating the output string. Allocation
-failure therefore releases every chunk and refunds the full reservation.
+operation record. A `VoStreamJob` stores the request prefix inline and
+charges its variable output separately. Completion signals readiness with
+zero inline result bytes. Only the submitting stream backend can claim the
+record. The owner replaces its ID guard with direct disposal before
+delivery, so failed delivery still releases the private allocation.
 
 The [operation probe](../../tests/fixtures/async_operation_probe.h) also
 uses an independent storage type. It checks rejected submission, queued
@@ -259,6 +258,14 @@ commit, the runtime would discard the ready result without waiting again.
   registrations, join backend workers and verify empty registries,
   queues, reservations and deferred releases before teardown.
 
+**Blocking worker entry.** Cancellation removes queued work under the queue
+lock. After dequeue the worker checks cancellation and shutdown again
+before calling the adapter. If either is visible, the worker skips the
+call and publishes one terminal acknowledgement. Once the check passes,
+cancellation can still race with native entry. Adapters should poll
+between blocking steps or use cancellable host operations where available.
+Keep the record, leases and charges until the worker acknowledges.
+
 **Unresponsive backend.** A shutdown warning should identify the backend,
 operation ID, age and outstanding access without exposing payloads. A
 warning or timeout cannot establish that native access ended. If a
@@ -267,10 +274,44 @@ not force-free the buffer, close a live token or silently abandon charges.
 The cleanup guarantee assumes the adapter honors its contract. Bounded
 termination of arbitrary native work is outside this design.
 
+### Provider isolation (L33)
+
+Close prevents delivery. Only the provider can acknowledge the end of
+native access. A retained callback may still own its prepaid queue after
+its waiter disappears. Once `VO4_SHUTDOWN_WARNING_MS` elapses, the drain
+warning reports the pending registration count and retained queue bytes.
+The snapshot excludes registration metadata and provider allocations.
+The runtime keeps waiting and refunds each reservation exactly once.
+
+If a provider cannot guarantee acknowledgement, run it in a directly
+owned helper process from the start. A Vo4 isolate shares the runtime
+and its shutdown path. Moving a live pointer to another isolate cannot
+contain a provider that stops responding.
+
+1. Keep callback contexts, buffers and handles inside the helper. Pass
+   bounded, copied values through arguments or pipes. Use a known helper
+   executable and account for both stdout and stderr.
+2. Keep one local `std.process.ChildProcess` owner. Use `waitAsync` with
+   finite deadlines. Limit output and drain both streams for larger
+   protocols. Treat any reply as provisional until validated and the
+   helper exits successfully.
+3. On expiry, discard the reply and leave the owning scope.
+   [Process cleanup](console-process-audit.md#process-cleanup) targets the
+   Windows job or POSIX group. Before launch the package reserves a Windows
+   completion wait or POSIX reaping capacity. The 250 ms cleanup wait
+   budget is per child. OS completion can take longer. Forced exit
+   cannot run arbitrary provider cleanup or undo external effects.
+
+The [executable regression](../../tests/fixtures/modules/async_provider/main.vo4)
+uses a one-byte reply and a bounded warning. It intentionally withholds
+acknowledgement inside the first helper, observes the missed exit deadline,
+then runs a cooperative helper. This is an opt-in package pattern. Existing
+C calls and registrations continue to execute in process.
+
 ## Verification matrix
 
 The [runtime harness](../../tests/harness/run_runtime_cases.py) selects
-all thirteen cases below with `--async-audit`. The normal regression suite
+the asynchronous cases with `--async-audit`. The normal regression suite
 also checks exact diagnostics and outputs.
 
 | Area | Fixtures | Checks |
@@ -279,9 +320,9 @@ also checks exact diagnostics and outputs.
 | Handle lifetime | `async_operation`, `async_library` | Generation changes, busy transfer rejection, release on the owner and final native handle balance. |
 | Worker scheduling | `async_backend` | Three synthetic isolate identities, 256 rounds under continuous backlog, queue withdrawal and slot and byte charges during a real worker timeout. |
 | Files | `async_file`, `async_file_pool`, `async_worker_error` | Native and fallback reads, worker startup failure, cancellation, rollback, limits and slot reuse. |
-| Staging memory | `tcp_flow`, `async_library` | 8 MiB TCP transfer with a one-byte staging budget and 65 small appends under a 128-byte isolate ceiling. |
+| Staging memory | `async_stream`, `tcp_flow`, `async_library` | 1 MiB stream under a 1.5 MiB process heap limit, 8 MiB TCP transfer with a one-byte staging budget and 65 small appends under a 128-byte isolate ceiling. |
 | Readiness | `async_socket`, `tcp`, `tcp_async`, `tcp_flow` | Destination lifetime, deadlines, partial writes, backpressure and cancellation. |
-| Callbacks | `retained_callback`, `callback_int64` | Bounded queues, handler failure, close and provider acknowledgement. |
+| Callbacks | `retained_callback`, `callback_int64`, `async_provider` | Bounded queues, handler failure, retained charges during delayed acknowledgement and containment of a missing acknowledgement. |
 | Composition | `async_mixed` | Callback and TCP reservations compete with file work. Cancellation restores capacity. |
 | Package independence | `async_library` | Typed package wrappers, prefix-only commit, invalid results, timeout and task cancellation. |
 
@@ -394,6 +435,26 @@ leases. Withdrawal unlinks before clearing the owner. A job already
 taken must acknowledge final access before disposal. Readiness watches,
 completion callbacks and task scheduling keep their existing policies.
 
+## Bounded worker relief (L18)
+
+The fixed-size library pool and default stream pool each start up to two
+ordinary workers on demand. If both are executing jobs and accepted work
+remains queued, the scheduler includes a relief deadline in its next sleep.
+New arrivals cannot postpone it. Dispatch by a returning worker resets
+the delay, and removing the last queued request disarms it.
+
+After `VO4_IO_RELIEF_MS` (default 50 ms), the scheduler can start one
+more worker in that pool. Zero disables relief. `VO4_IO_WORKERS` still
+caps each pool. Explicit `VO4_FILE_WORKERS` or `VO4_STREAM_WORKERS`
+select fixed concurrency. Private providers must explicitly reserve the
+last slot in their own thread array to use this policy.
+
+The extra worker uses the same fair queue, charges and acknowledgement
+rules. It stays available until joined at shutdown. Failed startup leaves
+accepted work queued, with no repeated attempts during the same stall.
+A scheduler turn is required. If every slot blocks, progress still requires
+a worker to return. No cancellation can detach a live worker.
+
 ## Buffers and resource transfers (7.8.6)
 
 The [operation runtime](../../compiler/runtime/async_operation_runtime.h)
@@ -417,12 +478,20 @@ The lease ends before waiting, and the weak guard unwinds on every exit.
 Only watch IDs reach the reactor.
 
 A worker may continue after the owner returns. It always uses private
-staging until final acknowledgement. Stream jobs pack repeated small
-appends into blocks of up to 64 bytes, charging headers and spare bytes
-against backend, process and isolate budgets. They retry exact capacity
-when the preferred block would exceed a limit. The complete result must
-fit before delivery. Resizing the destination may temporarily require
-both the staged output and the final buffer.
+staging until final acknowledgement. Stream jobs grow one contiguous
+allocation. Capacity, including spare bytes, counts against backend,
+process and isolate I/O budgets. When a preferred growth increment would
+exceed a budget, halve it down to the exact append requirement.
+
+After a successful claim and destination check, reserve the exact final
+size against the owner's heap and only the growth against the process
+heap. Resize the private allocation, transfer its charge from the worker
+heap and make room for the updated request prefix. Swap it into the
+buffer once, invalidate old views and disarm job disposal of that storage.
+With no appended bytes, copy the prefix in place and preserve views.
+Allocation failure leaves the old destination and epoch intact. The
+allocator can still move storage internally. Input snapshots, the old
+destination and subsequent decoding can overlap with the staged result.
 
 ### Staged delivery
 
@@ -448,7 +517,7 @@ defers physical release until final access. See [resource ownership](ownership.m
 ## Operation limits and failure semantics (7.8.7)
 
 The [runtime settings](../implementation/runtime.md#asynchronous-operation-limits)
-include process limits and optional per-isolate ceilings. The scheduler
+include process limits and per-isolate ceilings. The scheduler
 checks both and the provider limit together under the pool lock. A caller never waits
 for capacity while holding another reservation. It can retry after work
 retires. Failed allocation or rejection unwinds any partial reservations.
@@ -460,7 +529,7 @@ retires. Failed allocation or rejection unwinds any partial reservations.
 | `VO_IO_CLOSED` | A handle was already closed at admission. |
 | `VO_IO_REJECTED` | The adapter refused submission and retained no access. |
 | `VO_IO_FAILED` | Worker creation or native execution failed. |
-| `VO_IO_NOMEM` | Allocation failed after admission. Existing entry points preserve their OOM handling. |
+| `VO_IO_NOMEM` | Counter or operation allocation failed. Existing entry points preserve their OOM handling. |
 | `VO_IO_STOPPED`, `VO_IO_GONE` | Admission stopped or delivery is unavailable. Cancellation unwinds through the scheduler. |
 | `VO_IO_TIMEOUT` | The deadline won at collection. Native access can still be outstanding. |
 
@@ -477,6 +546,26 @@ need no new allocation. Disposal preserves native error state. Revoked
 work retains its charges through final access, including asynchronous
 cancellation. Shutdown verifies empty counters alongside the registry.
 
+### Shared capacity (L19)
+
+Default per-isolate limits leave at least a quarter of shared slots
+and bytes available to peers when the process limit exceeds one unit.
+The ceiling is fixed even with only one active isolate. Explicit ceilings
+override the defaults independently. There is no reserved share for a
+particular peer. Several isolates together can fill the process budget,
+and smaller provider limits can still reject work.
+
+All submissions and stream growth use the same locked counters. A prepaid
+callback waiter reuses its registration slot. Cancellation revokes delivery
+while outstanding access stays charged. A detached counter holds no
+managed references and the last refund releases it.
+
+The [capacity regression](../../tests/fixtures/async_capacity.vo4) holds
+three cancelled requests and six bytes under four-slot and eight-byte
+process limits. It checks the byte ceiling before filling the remaining
+slots. A second isolate uses the last slot and two bytes. The first can
+reuse its full share after acknowledgement.
+
 ## Existing backends (7.8.8)
 
 The scheduler installs the enabled built-in descriptors before its first
@@ -490,13 +579,13 @@ both after final access.
 | --- | --- | --- |
 | Simulated and native resource operations | Native completion descriptor and contiguous bytes | Report final access. A resource generation also delays physical release until its last operation retires. |
 | Package adapters | Scoped blocking wait, cancellation and disposal | Validate the signed result and copy only a committed prefix. |
-| File reads | Blocking queue, worker limits, dequeue, growth accounting and join | Own path, chunks, UTF-8 checks and file errors. Only the file descriptor can claim its custom result. |
+| File reads | Blocking queue, worker limits, dequeue, growth accounting and join | Own path, read blocks, UTF-8 checks and file errors. Only the file descriptor can claim its custom result. |
 | TCP | Readiness descriptor and shared wait | Register and remove OS watches. Retire locally after unregistering because late events carry only IDs. |
 | Retained callbacks | Readiness descriptor with a prepaid waiter | Detach the waiter under lock. The registration and queue stay charged until the provider acknowledges stop. |
 | Socket test adapter | Completion descriptor and cancellation hook | Keep native buffers until the reactor or completion port confirms final access. |
 
-The [mixed test](../../tests/fixtures/modules/async_mixed/main.vo4) fills two
-slots with a callback and a TCP watch. A file read reports `busy`. After
+The [mixed test](../../tests/fixtures/modules/async_mixed/main.vo4) fills its two
+isolate slots with a callback and a TCP watch under a three-slot process limit. A file read reports `busy`. After
 the watch is cancelled a file read succeeds and the original callback
 still delivers exactly once. Shutdown drains each registered provider and
 checks both outstanding records and retained bytes.

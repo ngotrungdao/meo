@@ -1,0 +1,13 @@
+class Box { Node e_node; }
+bool touch() { return true; }
+class Node {
+    int64 v_number;
+    int64 read(Box w_box, bool v_clear) {
+        switch (v_clear) {
+            case true: try { yield(); break; } finally { int64 v_marker = 1; }
+            default: break;
+        }
+        return this?.v_number;
+    }
+}
+void main() {}

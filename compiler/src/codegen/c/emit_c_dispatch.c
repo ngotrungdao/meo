@@ -176,13 +176,13 @@ void emit_c_virtual_dispatch(FILE *output, Function *root) {
         Function *method = find_method(class_type, root->name.text);
         if (!method || method->static_method || method->abstract_method || class_type->interface_type)
             continue;
-        if (root->owner->interface_type) {
-            if (class_type->abstract_class || !implements_interface(class_type, root->owner))
+        if (root->generic_origin || root->owner->interface_type) {
+            if (class_type->abstract_class || !reference_assignable(class_type, root->owner))
                 continue;
             if (root->generic_origin) {
-                method = interface_implementation(root, class_type);
+                method = generic_implementation(root, class_type);
                 if (!method)
-                    fail("missing generic interface specialization for '%s'", root->name.text);
+                    fail("missing generic dispatch specialization for '%s'", root->name.text);
             }
         } else if (method->owner != class_type || method->virtual_root != root) {
             continue;

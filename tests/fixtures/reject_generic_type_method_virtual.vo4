@@ -1,5 +1,5 @@
 class Note {}
 class Box<T : object> {
-    virtual U method<U : value>(U v_value) { return v_value; }
+    virtual static U method<U : value>(U v_value) { return v_value; }
 }
 void main() { Box<Note> s_box = new Box<Note>(); }

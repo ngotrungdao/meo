@@ -15,6 +15,7 @@ int64 sum(Source w_source, Progress w_progress) {
         w_progress?.v_active = (w_progress?.v_active ?? 0) + 1;
         if (w_progress?.v_active == 2) { w_progress?.v_overlap = true; }
         yield();
+        w_source?.v_after = v_item;
         w_progress?.v_active = (w_progress?.v_active ?? 0) - 1;
         v_total = v_total + v_item;
     }

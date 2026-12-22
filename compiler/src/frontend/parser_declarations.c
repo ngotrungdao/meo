@@ -229,18 +229,13 @@ void parser_class_body(Parser *p, Class *class_type) {
             class_type->constructor = parser_function(p, class_type, 1, 0);
             continue;
         }
-        if (parser_starts_generic(p)) {
-            if (virtual_method || override_method || abstract_method)
-                fail("generic methods cannot be virtual, abstract, or overrides");
-            *method = parser_generic(p, class_type->exported, class_type, NULL,
-                                    static_member, protected_member);
-            method = &(*method)->next;
-            continue;
-        }
-        if (parser_starts_method(p)) {
+        int generic_method = parser_starts_generic(p);
+        if (generic_method || parser_starts_method(p)) {
             if (static_member && (abstract_method || virtual_method || override_method))
                 fail("static methods cannot be abstract, virtual, or overrides");
-            *method = parser_function(p, class_type, 0, abstract_method);
+            *method = generic_method
+                ? parser_generic(p, class_type->exported, class_type, NULL, static_member, abstract_method)
+                : parser_function(p, class_type, 0, abstract_method);
             (*method)->protected_member = protected_member;
             (*method)->declares_virtual = virtual_method;
             (*method)->declares_override = override_method;
@@ -338,7 +333,7 @@ void parser_interface_body(Parser *p, Class *interface_type) {
     require(p, "{");
     while (!take(p, "}")) {
         if (parser_starts_generic(p))
-            *method = parser_generic(p, interface_type->exported, interface_type, NULL, 0, 0);
+            *method = parser_generic(p, interface_type->exported, interface_type, NULL, 0, 1);
         else
             *method = parser_function(p, interface_type, 0, 1);
         method = &(*method)->next;

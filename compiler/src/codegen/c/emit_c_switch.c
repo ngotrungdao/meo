@@ -339,14 +339,15 @@ static void emit_switch_arms(EmitCContext *ctx, Expression *source, SwitchArm *a
         const char *scope = emit_c_lowering_cleanup_mark(ctx);
         flow_enter_arm(&branches, arm->pattern);
         emit_c_switch_bindings(ctx, &plans[i], subject);
+        FlowRoutes exits = FLOW_NEXT;
         if (result) {
             Value value = emit_c_lowering_expect(ctx, arm->result, result_type);
             fprintf(ctx->output, "    %s = %s;\n", result, emit_c_lowering_storage_code(value, result_type, 1));
         } else {
-            emit_c_lower_sequence(ctx, function, arm->body, boundary);
+            exits = emit_c_lower_sequence(ctx, function, arm->body, boundary);
         }
         emit_c_lowering_cleanup_to(ctx, scope);
-        flow_leave_arm(&branches);
+        flow_leave_arm(&branches, exits);
         fputs("    }\n", ctx->output);
     }
 }
@@ -361,7 +362,7 @@ FlowRoutes emit_c_statement_switch(EmitCContext *ctx, Function *function, Statem
     emit_switch_arms(ctx, s->value, s->switch_arms, function, &switch_boundary, NULL, INVALID);
     fprintf(ctx->output, "%s: ;\n", label);
     emit_c_lowering_cleanup_to(ctx, scope);
-    return flow_finish_control(plan);
+    return flow_finish_switch(plan);
 }
 
 Value emit_c_switch_expression(EmitCContext *ctx, Expression *expression, Type expected) {
