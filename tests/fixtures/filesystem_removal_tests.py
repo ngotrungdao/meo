@@ -4,11 +4,10 @@
 import argparse
 import os
 from pathlib import Path
-import re
 import shutil
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, sweep_file_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -38,7 +37,7 @@ def main():
             if status:
                 raise RuntimeError(f"Removal emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -54,7 +53,7 @@ def main():
             (test / "existing.txt").write_text("keep", encoding="utf-8")
 
         probe = build(r"""
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { fs.rename("test\\source.txt", "test\\existing.txt"); }
     catch (fs.FileError v_exists) { print(v_exists.v_operation); }
@@ -75,21 +74,14 @@ void main() {
 }
 """)
         expected = "rename\ntrue\ntrue\nrmdir\ntrue\nfalse\nremove"
-        for failure in range(513):
-            reset_files()
-            status, text = run_command([probe, *([failure] if failure else [])], root, env)
-            if status == 0:
-                if text != expected:
-                    raise RuntimeError(f"Unexpected removal output: {text}")
-                if failure:
-                    break
-            elif status != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", text):
-                raise RuntimeError(f"Removal allocation failure {failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError(f"Removal allocation sweep exceeded its limit: {text}")
+        reset_files()
+        status, text = run_command([probe], root, env)
+        if status or text != expected:
+            raise RuntimeError(f"Unexpected removal output: {text}")
+        sweep_file_allocations(probe, root, env, reset_files)
 
         probe = build(r"""
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { fs.removeFile("test\\source.txt"); }
     catch (fs.FileError v_remove) { print(v_remove.v_operation); print(v_remove.v_code); }
@@ -111,7 +103,7 @@ void main() {
                 raise RuntimeError(f"Removal fault {fault} failed: {text}")
 
         probe = build("""\
-module app; import std.console { print }; import builtin.filesystem { createFile, rename, removeFile, info };
+module app; import std.console { print }; import std.filesystem { createFile, rename, removeFile, info };
 void main() {
     createFile("caf\u00e9.txt");
     rename("caf\u00e9.txt", "moved.txt");

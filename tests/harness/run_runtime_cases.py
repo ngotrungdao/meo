@@ -42,7 +42,7 @@ def audit_allocations(name, run_probe, expected):
     # A recovered failure may produce normal output. Count the unperturbed
     # trace first so it cannot terminate either sweep prematurely.
     status, text = run_probe("count")
-    match = re.search(r"(?m)^allocation attempts (\d+)$", text)
+    match = re.search(r"(?m)^allocation attempts (\d+)$(?:\n)?", text)
     if status or not match or (text[:match.start()] + text[match.end():]).strip("\n") != expected:
         raise RuntimeError(f"Could not measure {name} ({status}): {text}")
     count = int(match[1])
@@ -151,7 +151,8 @@ def main():
             defines = []
             if name == "builtin_identity" and (sys.platform.startswith("linux") or sys.platform == "darwin"):
                 defines.append("-DPROCESS_ARGUMENT_PROBE")
-            if args.async_audit:
+            measure_allocations = args.async_audit or name == "async_file"
+            if measure_allocations:
                 defines.append("-DVO4_COUNT_ATTEMPTS")
             if name == "oom_library":
                 defines.extend(["-DVO4_LIBRARY_RUNTIME", "-DVO4_OOM_LIBRARY"])
@@ -335,7 +336,7 @@ def main():
                             raise RuntimeError(f"Unexpected {key}={invalid} result ({status}): {text}")
                     probe_env.pop(key)
 
-            if args.async_audit:
+            if measure_allocations:
                 audit_allocations(name, run_probe, expected)
                 continue
             if case.get("SweepFaults", case["Status"] == 0 and "Workers" not in case and "AllocationFault" not in case):
@@ -357,7 +358,7 @@ def main():
                         if status == 0 and text == expected:
                             break
                         if status == 1 and re.search(
-                                r"^VO4 (callback allocation|operation allocation|worker pool allocation|"
+                                r"^VO4 (callback allocation|operation allocation|worker pool allocation|string allocation|"
                                 r"object allocation|task allocation|weak handle acquisition|isolate startup|"
                                 r"exception storage) failed$", text, re.MULTILINE):
                             continue
@@ -387,14 +388,6 @@ def main():
                                 r":\d+\))?", text):
                             continue
                         raise RuntimeError(f"Unexpected socket fault {failure} ({status}): {text}")
-                    if name == "async_file":
-                        if status == 0 and text == expected:
-                            break
-                        if status == 1 and re.search(
-                                r"^VO4 (operation allocation|worker pool allocation|string allocation|"
-                                r"exception storage) failed$", text, re.MULTILINE):
-                            continue
-                        raise RuntimeError(f"Unexpected file fault {failure} ({status}): {text}")
                     if name in ("async_library", "ownership_interactions"):
                         if status == 0 and text == expected.replace("cancelled", "OutOfMemoryException\ncancelled"):
                             continue

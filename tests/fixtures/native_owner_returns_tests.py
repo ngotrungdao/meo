@@ -254,7 +254,9 @@ void main() { unsafe {
     }
 } }
 """
-REASSIGN = DECL + '''void main() { unsafe {
+REASSIGN = DECL + '''extern "C" void before_move();
+extern "C" void after_move();
+void main() { unsafe {
     NativeResource s_dst = new NativeResource(acquire(), release);
     NativeResource s_src = new NativeResource(acquire(), release);
     NativeView s_live = new NativeView(s_src, 0, 1);
@@ -425,7 +427,7 @@ def main():
             if (status, text) != ((97, "native handles: " + diagnostic) if mode else (0, "")):
                 raise RuntimeError(f"native accounting control {mode}: {status}\n{text}")
         print("Native accounting passed clean, leak, duplicate release and stale read controls")
-        build_probe('extern "C" void before_move();\nextern "C" void after_move();\n' + REASSIGN)
+        build_probe(REASSIGN)
         moved = "false\n73\n73\n73\nfalse\ntrue\n0"
         # Failure 2 is a null destination factory result. A closed destination is valid.
         if checked([probe]) != moved or checked([probe, 2]) != moved:
@@ -468,7 +470,7 @@ void main() { unsafe {
             if status == 0 and text == "3\n4\n4321":
                 continue
             if status != 1 or not re.search(
-                    r"VO4 (object allocation|embedded object allocation|weak reference|weak handle acquisition|"
+                    r"VO4 ((?:object|string|native buffer) allocation|embedded object allocation|weak reference|weak handle acquisition|"
                     r"exception storage|native resource is closed|native resource dependency)", text) or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
                 raise RuntimeError(f"composition allocation {attempt}: {status}\n{text}")
@@ -513,7 +515,7 @@ void main() { unsafe {
             if status == 0 and text == "0\n0":
                 continue
             # A null C factory result produces a closed resource.
-            if status != 1 or not re.search(r"VO4 (object allocation|weak reference|weak handle acquisition|exception storage|native resource is closed)", text) or re.search(
+            if status != 1 or not re.search(r"VO4 ((?:object|string|native buffer) allocation|weak reference|weak handle acquisition|exception storage|native resource is closed)", text) or re.search(
                     r"AddressSanitizer|runtime error:|live allocation|double free|native handles:", text):
                 raise RuntimeError(f"wrapper allocation {attempt}: {status}\n{text}")
         print(f"Resource wrapper: {attempt} allocation failures")
@@ -592,7 +594,7 @@ void main() {
                 recovered += 1
                 continue
             if status != 1 or not re.search(
-                    r"VO4 (object allocation|weak reference|weak handle acquisition|"
+                    r"VO4 ((?:object|string|native buffer) allocation|weak reference|weak handle acquisition|"
                     r"exception storage|native resource is closed|native view invalid)", text):
                 raise RuntimeError(f"failure {failure}: {status}\n{text}")
             if re.search(r"AddressSanitizer|runtime error:|live allocation|double free", text):

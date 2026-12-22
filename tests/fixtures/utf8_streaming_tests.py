@@ -3,10 +3,9 @@
 
 import argparse
 from pathlib import Path
-import re
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, sweep_utf8_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -16,7 +15,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--asan", action="store_true")
     args = parser.parse_args()
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if args.asan else []
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
 
     with tempfile.TemporaryDirectory(prefix="utf8-streaming-tests-") as directory:
@@ -32,7 +33,7 @@ def main():
             if status:
                 raise RuntimeError(f"UTF-8 compilation failed: {text}")
             status, text = run_command(
-                [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", *defines, "-I", root,
+                [cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", *defines, "-I", root,
                  "-o", probe, FIXTURES / "allocation_probe.c"], root
             )
             if status:
@@ -47,9 +48,23 @@ def main():
         expect((FIXTURES / "utf8_streaming.vo4").read_text(encoding="utf-8"),
                "\n".join(["true"] * 11), "UTF-8 behavior or cleanup failed")
 
+        expect((FIXTURES / "text_utf8.vo4").read_text(encoding="utf-8"),
+               "\n".join(["true"] * 5), "Shared UTF-8 encoding or decoding failed",
+               ["-DVO4_COUNT_ATTEMPTS"])
+        sweep_utf8_allocations(probe, root, "std.text conversion and rollback")
+
+        expect((FIXTURES / "utf8_counted.vo4").read_text(encoding="utf-8"),
+               "\n".join(["true"] * 8), "Counted UTF-8 range or lifetime failure",
+               ["-DVO4_COUNT_ATTEMPTS"])
+
+        sweep_utf8_allocations(probe, root, "counted UTF-8")
+
+        code = generated.read_text(encoding="utf-8")
+        if code.count("static int64_t vo4StreamPrefix(") != 1 or "VoUtf8Decoder" in code:
+            raise RuntimeError("Expected one package adapter and no intrinsic decoder")
         validation = root / "validation-probe.exe"
         status, text = run_command(
-            [cc, "-std=c99", "-I", root, "-o", validation, FIXTURES / "utf8_streaming_probe.c"], root
+            [cc, "-std=c99", *flags, "-I", root, "-o", validation, FIXTURES / "utf8_streaming_probe.c"], root
         )
         if status:
             raise RuntimeError(f"UTF-8 validation probe build failed: {text}")
@@ -59,7 +74,7 @@ def main():
         print(text)
 
         build("""\
-module app; import std.console { print }; import builtin.native as native;
+module app; import std.console { print }; import std.native as native;
 void main() {
     native.Utf8Decoder s_decoder = new native.Utf8Decoder();
     NativeBuffer s_buffer = new NativeBuffer(3);
@@ -71,24 +86,13 @@ void main() {
     print(s_decoder.decode(s_buffer, 1, 2).byteLength());
     s_decoder.finish();
 }
-""")
-        seen_string = seen_exception = False
-        for failure in range(1, 65):
-            status, text = run_command([probe, failure], root)
-            if status == 0 and text == "utf8\n3":
-                break
-            if status != 1 or not re.search(r"VO4 (.*allocation|exception storage) failed", text):
-                raise RuntimeError(f"UTF-8 allocation failure {failure} leaked or failed incorrectly: {status} {text}")
-            seen_string |= "string allocation failed" in text
-            seen_exception |= "exception storage failed" in text
-        else:
-            raise RuntimeError("UTF-8 allocation sweep did not reach success")
-        if not seen_string or not seen_exception:
-            raise RuntimeError("UTF-8 allocation sweep did not exercise string and exception allocation failures")
-        print(f"PASS streaming UTF-8 conversion and cleanup ({failure - 1} allocation failures)")
+""", ["-DVO4_COUNT_ATTEMPTS"])
+        diagnostics = sweep_utf8_allocations(probe, root, "streaming conversion and cleanup")
+        if not {"string allocation", "exception storage", "weak handle acquisition"} <= diagnostics:
+            raise RuntimeError(f"Missing streaming failure paths: {diagnostics}")
 
         expect("""\
-module app; import std.console { print }; import builtin.native as native;
+module app; import std.console { print }; import std.native as native;
 void main() {
     native.Utf8Decoder s_decoder = new native.Utf8Decoder();
     NativeBuffer s_buffer = new NativeBuffer(3);
@@ -118,16 +122,58 @@ void main() { print(Helper<Item>.encode(1) == 2); }
 """, "true", "UTF-8 conversion inside a generic static method failed")
         print("PASS UTF-8 conversion in generic static methods")
 
-        for program in (
-            "module app; import builtin.native as n; void main() { n.Utf8Decoder w_bad; }",
-            "module app; import builtin.native as n; void bad(n.Utf8Decoder s_bad) {} void main() {}",
-            "module app; import builtin.native as n; class Bad { n.Utf8Decoder s_bad; } void main() {}",
-        ):
-            source.write_text(program, encoding="utf-8")
+        # No explicit provider or console import to mask implicit discovery.
+        expect("""module app;
+string read<T : value>(const NativeBuffer s_b, T v_tag) { return s_b.readUtf8(0, 0); }
+void main() { NativeBuffer s_b = new NativeBuffer(0); read(s_b, 1); }
+""", "", "Implicit generic counted conversion failed")
+        for arguments in ("", "0", "0, 0, 0", "v_offset = 0, v_length = 0"):
+            source.write_text("module app; void main() { NativeBuffer s_b = new NativeBuffer(1); "
+                              "s_b.readUtf8(" + arguments + "); }")
             status, text = run_command([compiler, "--emit-c", source, generated], root)
-            if status == 0 or "strong local" not in text:
+            error = "'readUtf8' does not accept named arguments" if "=" in arguments else "NativeBuffer.readUtf8 expects"
+            if status != 1 or error not in text:
+                raise RuntimeError(f"Invalid readUtf8 arguments {arguments}: {text}")
+
+        if "vo4Stream" in generated.read_text(encoding="utf-8"):
+            raise RuntimeError("Implicit conversion pulled in the streaming adapter")
+
+        expect("""module app;
+import std.native as n;
+import builtin.native as legacy;
+import std.console { print };
+class Reader {
+    n.Utf8Decoder e_decoder;
+    constructor() { this.e_decoder = new n.Utf8Decoder(); }
+}
+bool expired<T : object>(T w_item) { return w_item == null; }
+void main() {
+    legacy.Utf8Decoder w_decoder;
+    NativeBuffer s_input = new NativeBuffer(2);
+    s_input[0] = 194;
+    s_input[1] = 162;
+    {
+        Reader s_reader = new Reader();
+        w_decoder = s_reader.e_decoder;
+        w_decoder?.decode(s_input, 0, 1);
+        s_input[0] = 0;
+        print((w_decoder?.decode(s_input, 1, 1) ?? "").byteLength());
+        w_decoder?.finish();
+    }
+    print(expired<n.Utf8Decoder>(w_decoder));
+}
+""", "2\ntrue", "Embedded decoder lifetime or copied pending bytes failed", ["-DVO4_COUNT_ATTEMPTS"])
+        sweep_utf8_allocations(probe, root, "embedded decoder and weak expiry")
+        for body, diagnostic in (
+            ("void bad(n.Utf8Decoder s_bad) {} void main() {}", "object parameter 's_bad' requires w_"),
+            ("class Bad { n.Utf8Decoder s_bad; } void main() {}", "object field 's_bad' requires w_ or e_"),
+            ("void main() { n.Utf8Decoder s_d = new n.Utf8Decoder(); s_d._v_tail = s_d._v_tail; }", "field '_v_tail' is private"),
+        ):
+            source.write_text("module app; import std.native as n; " + body, encoding="utf-8")
+            status, text = run_command([compiler, "--emit-c", source, generated], root)
+            if status != 1 or diagnostic not in text:
                 raise RuntimeError(f"Invalid decoder ownership was not rejected: {text}")
-        print("PASS UTF-8 decoder ownership restrictions")
+        print("PASS embedded ownership, weak expiry, generic use and private state")
 
 
 if __name__ == "__main__":

@@ -5,10 +5,9 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, sweep_file_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -44,7 +43,7 @@ def main():
             if status:
                 raise RuntimeError(f"Filesystem directory emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -61,6 +60,7 @@ def main():
 
         probe = build((FIXTURES / "filesystem_metadata.vo4").read_text(encoding="utf-8"))
         expect(probe, "true\ntrue\ntrue\n3\ntrue\ntrue\n-1\ntrue\ntrue\n-1")
+        sweep_file_allocations(probe, root, env)
         probe = build(data["program"])
         expect(probe, "ok\n2\nfalse\ntrue\ntrue")
         for fault, expected in (
@@ -76,17 +76,7 @@ def main():
             child_env = dict(env)
             if fault:
                 child_env["VO4_FS_FAULT"] = fault
-            expected = "list\n5\ntrue\n6\n1\ntrue\nfalse\nfalse" if fault else "ok\n2\nfalse\ntrue\ntrue"
-            for failure in range(1, 129):
-                status, text = run_command([probe, failure], root, child_env)
-                if status == 0:
-                    if text != expected:
-                        raise RuntimeError(f"Unexpected directory sweep output: {text}")
-                    break
-                if status != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", text):
-                    raise RuntimeError(f"Directory allocation failure {failure} was not cleaned up: {text}")
-            else:
-                raise RuntimeError("Directory allocation sweep exceeded its limit")
+            sweep_file_allocations(probe, root, child_env)
         probe = build(data["limits"])
         expect(probe, "limit\n1\ntrue\nlimit\ntrue\nlength\n0\nmkdir\nmkdir\nmkdir\ntrue")
         probe = build(data["iteration"])
@@ -114,7 +104,7 @@ def main():
             "fs.info(1)", "fs.createDirectory()",
         ):
             source.write_text(
-                "module app; import builtin.filesystem as fs; void main() { "
+                "module app; import std.filesystem as fs; void main() { "
                 "List<string> s_names = new List<string>(); List<int64> s_numbers = new List<int64>(); "
                 + call + "; }", encoding="utf-8"
             )
@@ -126,7 +116,7 @@ def main():
         package_app.mkdir(parents=True)
         (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package_app / "main.vo4").write_text("""\
-module app; import std.console { print }; import builtin.filesystem { info, listDirectory, PathKind };
+module app; import std.console { print }; import std.filesystem { info, listDirectory, PathKind };
 void main() {
     List<string> s_names = new List<string>();
     listDirectory("contents", s_names, 2, 17);

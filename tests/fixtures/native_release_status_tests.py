@@ -265,7 +265,7 @@ void main() {
             module = root / "releaseprobe"
             module.mkdir()
             emit("""module releaseprobe;
-import builtin.net as net;
+import std.net as net;
 void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
 """, module / "main.vo4")
             flags = ["-fsanitize=address,undefined"] if args.asan else []

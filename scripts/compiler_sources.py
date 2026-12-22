@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parent.parent
 GROUPS = {
     "core": (
         "compiler_modules.c",
-        "compiler_builtins.c",
     ),
     "frontend": (
         "lexer.c", "parser.c", "parser_constraints.c", "parser_declarations.c", "parser_enum.c",
@@ -20,7 +19,7 @@ GROUPS = {
         "sema.c", "sema_callable.c", "sema_classes.c", "sema_expressions.c", "sema_flow.c", "sema_inference.c", "sema_iteration.c", "sema_lookup.c", "sema_paths.c", "sema_specialization.c", "sema_structs.c", "sema_types.c",
     ),
     "codegen": (
-        "emit_c.c", "emit_c_assignment.c", "emit_c_builtin.c", "emit_c_builtin_filesystem.c",
+        "emit_c.c", "emit_c_assignment.c",
         "emit_c_builtin_receiver.c", "emit_c_callable.c", "emit_c_class.c", "emit_c_closure.c",
         "emit_c_collections.c", "emit_c_construction.c", "emit_c_dispatch.c", "emit_c_exceptions.c",
         "emit_c_expressions.c", "emit_c_fields.c", "emit_c_functions.c",

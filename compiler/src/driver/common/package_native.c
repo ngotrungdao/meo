@@ -125,8 +125,13 @@ int package_collect_native_paths(Graph *g, Package *root, NativePaths *paths) {
         }
         Package *p = order[i];
         incoming[i] = SIZE_MAX;
-        if (!append_native_paths(p, g->target, p->manifest.native_headers, "headers", &paths->headers, &paths->header_count) ||
-            !append_native_paths(p, g->target, p->manifest.native_libraries, "libraries", &paths->libraries, &paths->library_count)) {
+        /* A live archive can depend on any declared archive even if no
+           Vo4 function directly names its symbols. Imports alone cannot. */
+        if (!p->omit_native)
+            for (size_t j = 0; j < p->dep_count; j++)
+                p->deps[j]->omit_native = 0;
+        if (!p->omit_native && (!append_native_paths(p, g->target, p->manifest.native_headers, "headers", &paths->headers, &paths->header_count) ||
+            !append_native_paths(p, g->target, p->manifest.native_libraries, "libraries", &paths->libraries, &paths->library_count))) {
             ok = 0;
             break;
         }

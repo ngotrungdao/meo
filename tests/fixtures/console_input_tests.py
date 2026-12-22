@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 
+from package_independence_tests import copy_provider, package, patch_file, run as package_run
 from test_support import run_command, sweep_io_allocations as sweep
 
 
@@ -21,7 +22,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--asan", action="store_true")
     args = parser.parse_args()
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if args.asan else []
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
     programs = json.loads((FIXTURES / "console_input_cases.json").read_text(encoding="utf-8"))
     newline = os.linesep.encode()
@@ -44,13 +47,13 @@ def main():
             exe = root / f"program-{build_number}.exe"
             source.write_text(text, encoding="utf-8")
             require([compiler, "--emit-c", source, generated], "Console input compilation failed")
-            require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-o", exe, generated],
+            require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-o", exe, generated],
                     "Console input program build failed")
             return exe
 
         def build_probe(source_name="allocation_probe.c"):
             exe = root / f"{Path(source_name).stem}-{build_number}.exe"
-            require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+            require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-DPROCESS_ARGUMENT_PROBE",
                      "-I", root, "-o", exe, FIXTURES / source_name],
                     "Console allocation probe build failed")
             return exe
@@ -61,7 +64,7 @@ def main():
 
         def check(exe, data, expected, message):
             result = run(exe, data)
-            if result.returncode or result.stdout != expected:
+            if result.returncode or result.stdout != expected or result.stderr:
                 raise RuntimeError(f"{message} ({result.returncode}): {result.stdout!r} {result.stderr!r}")
 
         def interactive(exe, prompt, result_stream, expected_out, expected_err):
@@ -99,10 +102,66 @@ def main():
                     if stream and not stream.closed:
                         stream.close()
 
+        # Replace only the renamed package's reader. No real OS should
+        # produce these replies, and no invalid reply may publish a line.
+        local = root / "myconsole"
+        copy_provider(compiler.parent / "stdlib/console", local, '[native]\nsource="native/console.h"\n')
+        project = package(root, "client", """
+            import myconsole as io;
+            void main() {
+                int64 v_i = 0;
+                while (v_i < 8) {
+                    string v_line = "old";
+                    try { v_line = io.readLine() ?? "eof"; }
+                    catch (io.ConsoleError v_error) {
+                        io.write(`${v_error.v_operation}:${v_error.v_code}:${v_error.v_offset}:`);
+                    }
+                    io.write(v_line + "|");
+                    v_i = v_i + 1;
+                }
+            }
+        """, ["myconsole"], "application")
+        package_run(project, compiler, "update")
+        header = local / "native/console.h"
+        scripted = header.read_text().replace("int64_t used = start;", """
+            static int step;
+            state[0] = VO4_LINE_COMPLETE;
+            switch (step++) {
+                case 0: return size + 1;
+                case 1: state[0] = 99; return 0;
+                case 2: state[0] = VO4_LINE_MORE; return 0;
+                case 3: state[1] = 2; return 0;
+                case 4: return INT64_MIN;
+                case 5: return -17;
+                case 6: bytes[0] = 255; return 1;
+                default: bytes[0] = 'A'; return 1;
+            }
+            int64_t used = start;
+        """)
+        with patch_file(header, scripted):
+            client = package_run(project, compiler, "build", "--locked")
+            package_run(project, client, expected="read:0:-1:old|" * 5 +
+                        "read:17:-1:old|encoding:0:0:old|A|")
+        print("PASS invalid console replies, error translation and recovery", flush=True)
+
+        output_probe = root / "output-probe.exe"
+        require([cc, "-std=c99", *flags, "-I", compiler.parent / "stdlib/console/native",
+                 FIXTURES / "console_output_probe.c", "-o", output_probe], "Output probe build failed")
+        require([output_probe], "Unexpected short write, retry or flush behavior")
+        print("PASS short writes, stream errors and flush failures without replay", flush=True)
+
+        native = root / "native-console.exe"
+        require([cc, "-std=c99", *flags, "-I", compiler.parent / "stdlib/console/native",
+                 FIXTURES / "console_native_probe.c", "-o", native], "Standalone console build failed")
+        result = run(native, b"a\0b\n")
+        if (result.returncode, result.stdout, result.stderr) != (0, b"a\0b", b"err"):
+            raise RuntimeError(f"Native console round trip failed: {result!r}")
+        print("PASS standalone native console without the Vo4 runtime", flush=True)
+
         exe = build(programs["basicCallables"])
         runtime = generated.read_bytes()
-        if b"vo_child_new(" in runtime or b"vo_child_stream_start(" in runtime:
-            raise RuntimeError("Basic process calls emitted child process support")
+        if b"vo_child_new(" in runtime or runtime.count(b"static uint8_t *vo4ChildCreate(") != 1:
+            raise RuntimeError("Expected one package adapter without compiler child ownership")
         for data, prefix in ((b"", b"EOF"), (b"\r\n", b""), (b"a\xff\n", b"encoding1" + newline),
                              ("Hé 😀\n".encode(), "Hé 😀".encode())):
             result = run(exe, data, ["argument"])
@@ -132,7 +191,7 @@ def main():
         sweep(build_probe(), b"", output.encode().replace(b"\n", newline) + newline, "Generic print")
 
         def reject_reference(signature, expression, error, invocation=""):
-            source.write_text("module app; import std.console as io; import builtin.process as cli; "
+            source.write_text("module app; import std.console as io; import std.process as cli; "
                               f"alias Test = {signature}; void main() {{ Test v_ref = {expression}; {invocation} }}")
             status, text = run_command([compiler, "--emit-c", source, generated], root)
             if status != 1 or error not in text:
@@ -145,8 +204,7 @@ def main():
                                   ("string Function(int64)", "cli.argumentAt"),
                                   ("void Function(uint32)", "cli.setExitCode")):
             reject_reference(signature, target, "does not match callable 'Test'")
-        for signature, target in (("string? Function()", "io._readLine"),
-                                  ("void Function(string, bool)", "io._write"),
+        for signature, target in (("void Function(string, int64, string)", "io._send"),
                                   ("int64 Function()", "cli._argumentCount"),
                                   ("string? Function(int64)", "cli._argumentAt"),
                                   ("void Function(uint32)", "cli._setExitCode")):
@@ -208,6 +266,10 @@ def main():
         for data, expected in ((b"\r", b"\r"), (b"a\rb\r\n", b"a\rb"), (b"\r\r\n", b"\r"),
                                (b"\x1a", b"\x1a"), ("😀末".encode(), "😀末".encode())):
             check(exe, data, expected, "Redirected line ending or partial EOF")
+        for boundary in (256, 512):
+            for tail in (b"\r\n", "😀\n".encode()):
+                data = b"x" * (boundary - 1) + tail
+                check(exe, data, data.rstrip(b"\r\n"), "Line split at buffer growth")
         check(exe, b"a\x00b\n", b"a\x00b", "Console write did not preserve an embedded NUL")
         payload = b"a\x00b" * 2048
         sweep(build_probe(), payload + b"\n", payload, "Console read/write handoff")
@@ -230,7 +292,7 @@ def main():
             check(exe, data, expected, "Console example failed")
         require([compiler, source], "Console example direct build failed")
         for data, expected in examples:
-            check(app / "main.exe", data, expected, "Directly compiled console example failed")
+            check(app / ("main.exe" if os.name == "nt" else "main"), data, expected, "Directly compiled console example failed")
         sweep(build_probe(), b"invalid\n 42 \n",
               b"Enter an integer: Please enter a valid int64." + newline + b"Enter an integer: You entered: 42" + newline,
               "Console example allocation failure")
@@ -240,14 +302,20 @@ def main():
         if result.returncode:
             raise RuntimeError(f"Console write error probe failed: {result.stderr!r}")
 
-        sweep(build_probe("console_boundary_probe.c"), b"", b"", "Windows console boundary probe", stderr=b"visible")
+        if os.name != "nt":
+            print("PASS redirected console I/O, Unicode, errors, flushing and cleanup", flush=True)
+            return
+
+        result = run(build_probe("console_boundary_probe.c"), arguments=["count", "single"])
+        if (result.returncode, result.stdout, result.stderr) != (0, b"", b"visibleallocation attempts 0" + newline):
+            raise RuntimeError(f"Expected allocation-free Windows console operations: {result!r}")
         print("PASS terminal Unicode boundaries, error recovery, short writes and flush failures", flush=True)
 
         build(programs["terminal"])
         terminal_app, terminal_probe = root / "terminal-app.exe", root / "terminal-probe.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
+        require([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", terminal_app,
                  FIXTURES / "console_terminal_app.c"], "Windows pseudo-console program build failed")
-        require([cc, "-std=c99", "-o", terminal_probe, FIXTURES / "console_terminal_probe.c"],
+        require([cc, "-std=c99", *flags, "-o", terminal_probe, FIXTURES / "console_terminal_probe.c"],
                 "Windows pseudo-console probe build failed")
         result = run(terminal_probe, arguments=[terminal_app])
         if result.returncode == 77:

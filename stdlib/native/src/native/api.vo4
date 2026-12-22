@@ -1,0 +1,6 @@
+module native;
+
+public exception NativeStringError {
+    string v_reason;
+    int64 v_offset;
+}

@@ -1,0 +1,51 @@
+module app;
+import std.process as p;
+import std.console as io;
+
+void main() {
+    string v_path = p.argumentAt(0) ?? "";
+    if (v_path == "echo") {
+        string v_line = io.readLine() ?? "EOF";
+        io.write(v_line);
+        io.writeError("E");
+        p.setExitCode(7);
+        return;
+    }
+    List<string> s_args = new List<string>();
+    s_args.add("echo");
+    p.ChildProcess s_child = new p.ChildProcess(v_path, s_args);
+    NativeBuffer s_data = new NativeBuffer(2);
+    Task<void> s_other = async {
+        yield();
+        io.print("scheduled");
+    };
+    io.print(s_child.waitAsync(p.StreamReady.Stdout, 40) == p.StreamReady.none);
+    await s_other;
+    s_data[0] = 65;
+    s_data[1] = 10;
+    s_child.waitAsync(p.StreamReady.Stdin, 5000);
+    io.print(s_child.writeStdin(s_data, 0, 2));
+    while (!s_child.closeStdin()) { s_child.waitAsync(p.StreamReady.Stdin, 5000); }
+    io.print(s_child.waitAsync(p.StreamReady.Stdout, -1).has(p.StreamReady.Stdout));
+    io.print(s_child.readStdout(s_data, 0, 2));
+    io.print(s_data[0]);
+    s_child.waitAsync(p.StreamReady.Stderr, 5000);
+    io.print(s_child.readStderr(s_data, 0, 2));
+    io.print(s_data[0]);
+    s_child.waitAsync(p.StreamReady.Exit, 5000);
+    io.print(s_child.exitCode());
+    p.ChildProcess w_expired;
+    {
+        p.ChildProcess s_temporary = new p.ChildProcess(v_path, s_args);
+        w_expired = s_temporary;
+    }
+    io.print(w_expired == null);
+    Task<void> s_cancel = async {
+        List<string> s_more = new List<string>();
+        s_more.add("echo");
+        p.ChildProcess s_pending = new p.ChildProcess(v_path, s_more);
+        try { s_pending.waitAsync(p.StreamReady.Stdout, -1); }
+        finally { io.print("cancelled"); }
+    };
+    yield();
+}

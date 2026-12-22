@@ -1,0 +1,14 @@
+module text;
+import std.native;
+
+public string decodeUtf8(const NativeBuffer s_bytes, int64 v_offset, int64 v_length) {
+    return s_bytes.readUtf8(v_offset, v_length);
+}
+
+public int64 encodeUtf8(string v_text, NativeBuffer s_bytes, int64 v_offset) {
+    int64 v_capacity = s_bytes.count();
+    if (v_offset < 0 || v_offset > v_capacity || v_text.byteLength() > v_capacity - v_offset) {
+        throw native.NativeStringError("range", -1);
+    }
+    return s_bytes.writeUtf8(v_text, 0, v_offset);
+}

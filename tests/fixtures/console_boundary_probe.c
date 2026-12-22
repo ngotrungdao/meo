@@ -62,39 +62,36 @@ int main(int argc, char **argv) {
     configure_allocation_probe(argc, argv);
     CHECK(!atexit(check_cleanup));
     VoOwner *boundary = vo_owners;
-    VoConsoleResult result = vo_console_read_line();
-    CHECK(result.operation && !strcmp(result.operation, "encoding") && !result.code && result.offset == 2);
-    CHECK(vo_owners == boundary && !result.text.capacity);
-    result = vo_console_read_line();
-    CHECK(!result.operation && !result.eof && result.text.length == 1 && result.text.bytes[0] == 'X');
-    vo_string_release(&result.text);
-    result = vo_console_read_line();
-    CHECK(!result.operation && result.text.length == 4 && !memcmp(result.text.bytes, "\xf0\x9f\x98\x80", 4));
-    vo_string_release(&result.text);
+    unsigned char state[3] = {0}, data[16];
+    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == 2 && state[0] == VO4_LINE_INVALID);
+    CHECK(cursor == 3 && state[1]); /* No read beyond the invalid line's CR. */
+    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == 1 && !state[0] && data[0] == 'X');
+    CHECK(cursor == 6 && state[1]); /* A lone CR must not wait for the next line. */
+    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == 4 && !memcmp(data, "\xf0\x9f\x98\x80", 4));
     fail_read = 1;
-    CHECK(vo_console_read_line().eof && vo_console_read_line().eof);
-    vo_console_end_seen = 0;
-    result = vo_console_read_line();
-    CHECK(result.operation && !strcmp(result.operation, "read") && result.code == ERROR_READ_FAULT && result.offset == -1);
+    for (int i = 0; i < 2; ++i)
+        CHECK(!vo4ConsoleRead(data, 0, sizeof data, state) && state[0] == VO4_LINE_END);
+    state[2] = 0;
+    CHECK(vo4ConsoleRead(data, 0, sizeof data, state) == -(int64_t)ERROR_READ_FAULT);
     CHECK(vo_owners == boundary);
 
     char bytes[515];
     memset(bytes, 'a', 511);
     memcpy(bytes + 511, "\xf0\x9f\x98\x80", 4);
-    result = vo_console_write((VoString){bytes, sizeof bytes, 0}, 0);
-    CHECK(!result.operation && used == 513 && output[510] == 'a' && output[511] == 0xd83d && output[512] == 0xde00);
+    int64_t result = vo4ConsoleWrite(bytes, sizeof bytes, 0);
+    CHECK(!result && used == 513 && output[510] == 'a' && output[511] == 0xd83d && output[512] == 0xde00);
     zero_write = 1;
-    result = vo_console_write(vo_string_literal("x"), 1);
-    CHECK(result.operation && !strcmp(result.operation, "writeError") && result.code == ERROR_WRITE_FAULT && result.offset == -1);
+    result = vo4ConsoleWrite("x", 1, 1);
+    CHECK(result == ERROR_WRITE_FAULT);
 
     terminal = 0;
     flushes = 0;
     fail_flush = 1;
-    result = vo_console_write(vo_string_literal("hidden"), 0);
-    CHECK(result.operation && !strcmp(result.operation, "write") && result.code == EIO && result.offset == -1);
+    result = vo4ConsoleWrite("hidden", 6, 0);
+    CHECK(result == EIO);
     flushes = 0;
     fail_flush = 2;
-    result = vo_console_write(vo_string_literal("visible"), 1);
-    CHECK(result.operation && !strcmp(result.operation, "writeError") && result.code == EIO && result.offset == -1);
+    result = vo4ConsoleWrite("visible", 7, 1);
+    CHECK(result == EIO);
     return 0;
 }

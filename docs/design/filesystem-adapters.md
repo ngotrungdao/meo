@@ -1,0 +1,196 @@
+# Filesystem native adapters
+
+## 8.4.2 boundary
+
+The [package manifest](../../stdlib/filesystem/vo4.toml) selects
+[native/filesystem.h](../../stdlib/filesystem/native/filesystem.h) through
+ordinary `native.source`. Revision 11 replaces five bodyless declarations
+with ordinary Vo4 functions and private C calls. These operations also work
+in a renamed local package with an unchanged compiler.
+
+Revision 13 completes the extraction. Direct calls and function references
+use ordinary Vo4 bodies. The compiler still recognizes the standard package
+name and its legacy alias through the catalog. It has no filesystem API
+installer, layout validator, dedicated call lowering or file runtime.
+
+## 8.4.3 public types
+
+[The Vo4 package](../../stdlib/filesystem/src/filesystem/api.vo4) declares
+`FileError`, `FileInfo` and `PathKind` once. Both import spellings resolve
+to those declarations. For compiler-only hosts, `scripts/embed_basic.py`
+generates the legacy fallback from the same source.
+
+The package constructs `FileError` and `FileInfo` directly and uses named
+`PathKind` members. Their layouts are ordinary Vo4 declarations.
+
+## 8.4.4 binary operations
+
+The [Vo4 provider](../../stdlib/filesystem/src/filesystem/api.vo4) calls
+`vo4FsRead` with mutable bytes and `vo4FsWrite` with read-only bytes.
+The caller's capacity and requested length stay separate. A negative
+offset, invalid length or overflowing write range fails before opening.
+
+The caller supplies a strong local `NativeBuffer`. The parameter refers to
+that same buffer during the call. It creates no new owner, moves no bytes
+on entry and registers no second destructor. Ordinary scoped buffer
+rules apply. The adapters return the actual count, including
+short transfers. The caller can still use the buffer after a caught error.
+An error does not undo a partial transfer.
+
+## 8.4.5 creation, truncation and metadata
+
+The [Vo4 package](../../stdlib/filesystem/src/filesystem/api.vo4) defines
+`createFile`, `truncateFile` and `info`. Both direct calls and function
+references execute those bodies. The package maps native metadata to
+`FileInfo` and uses size −1 for missing paths and non-files.
+
+Creation remains exclusive. Truncation requires an existing file and a
+nonnegative length. A close failure can follow a successful change and
+does not reverse it. Missing files and missing parent directories produce
+a missing record. Other metadata errors throw `FileError`. The native
+adapter closes any handle before returning to Vo4.
+
+## Package entry points
+
+Each call owns one local `NativeBuffer` of `3 x byteLength + 32` bytes,
+with overflow checked before allocation. The package verifies the count
+returned by `std.text.encodeUtf8`. POSIX appends a terminator after
+validating the bytes. Windows writes UTF-16 after the aligned input.
+The path and data buffers are distinct, and all pointers expire on return.
+No native heap allocation or managed runtime representation is required.
+
+| Private C call | Inputs after scratch and path byte count | Success |
+| --- | --- | --- |
+| `vo4FsRead` | Mutable data, capacity, offset | Bytes read |
+| `vo4FsWrite` | Read-only data, capacity, length, offset | Bytes written |
+| `vo4FsCreate` | None | Zero |
+| `vo4FsTruncate` | Length | Zero |
+| `vo4FsInfo` | None | Regular file size or zero |
+
+After the last OS call, four 64-bit words replace the start of scratch.
+`vo4FsField` reads the primary code, close code, kind and close flag via
+`memcpy`. Negative status selects the operation name. All handles close
+before error translation, even on type and seek errors. A close failure
+preserves any earlier failure and is reported independently.
+
+## 8.4.6 synchronous text files
+
+Revision 12 moves both `readText` overloads, `writeText` and `saveText`
+into [the package](../../stdlib/filesystem/src/filesystem/api.vo4).
+Direct calls, named arguments and function references use the same bodies.
+These calls are synchronous and can block. The private `atomic_safe`
+declarations promise that they do not suspend the Vo4 task.
+
+### Reading
+
+The one-argument overload supplies `INT64_MAX`. Negative limits fail
+before opening a path. A single local `NativeResource` owns the open file.
+A POSIX descriptor is encoded as descriptor plus one to reserve null for
+open failure. A failed type check closes the handle before returning.
+`vo4FsFill` borrows the handle and mutable buffer only for the call.
+The caller may grow the buffer between calls without reopening the path.
+Short reads continue until EOF. A one-byte probe distinguishes exact EOF
+from exceeding a limit, including a zero-byte limit.
+
+The reader closes before decoding the complete byte range with
+`std.text.decodeUtf8`. NUL and BOM bytes are preserved. A read, limit
+or encoding failure takes priority over a simultaneous close failure.
+`FileError` records both codes. Automatic cleanup during an interrupted
+read uses the standard `NativeResource` release diagnostic if close fails.
+
+### Writing and saving
+
+`std.text.encodeUtf8` fills a caller-owned buffer before opening a file.
+Direct writes create or truncate and may leave partial contents on error.
+Both writers retry short writes and interrupted POSIX writes. A zero-byte
+write with outstanding data fails.
+
+`saveText` reserves work storage before creating the temporary file.
+Windows sizes the absolute path, rename record and temporary name, then
+renames the open handle. POSIX uses `mkstemp` in the target directory
+and renames the staged path. Neither implementation retains caller
+storage. Failure before rename leaves the target unchanged. A close
+failure after rename can leave the replacement visible. Failed temporary
+deletion is reported separately with the name for recovery. There is no
+durability guarantee.
+
+## 8.4.7 directory creation and listing
+
+`createDirectory` creates one level. `listDirectory` requires a strong
+local `List<string>`. Its parameter borrows the list for the call and
+cannot suspend. The function accumulates decoded names in a fresh local
+list. Each entry is copied before advancing the search. The 4096-byte
+entry scratch covers the directory component limits on the three tested
+hosts. The aggregate entry count and UTF-8 byte limits apply after
+excluding `.` and `..`. Enumeration order is platform-defined.
+
+A single `NativeResource` closes the search on every exit. Only successful
+enumeration and close allow `swapContents`. The destination retains its
+identity and the staging list releases the old storage on scope exit.
+The swap checks active iterators and version exhaustion before modifying
+either list. A failed enumeration, conversion or close leaves old names intact.
+
+## 8.4.8 removal and rename
+
+File removal and empty-directory removal use distinct OS operations.
+The package implements exclusive rename with `MoveFileExW` without
+replacement, `renamex_np` with `RENAME_EXCL`, or Linux `renameat2` with
+`RENAME_NOREPLACE`. Unsupported exclusive rename fails without a replacing
+fallback. Each path uses separate caller-owned storage.
+
+## 8.4.9 asynchronous reads
+
+Both `readTextAsync` overloads submit one scoped `NativeBuffer.runAsync`
+operation. The [generic stream worker](../../compiler/runtime/async_stream_runtime.h)
+copies the request, reserves output chunks, checks cancellation and
+refunds all charges on retirement. The worker receives a private byte
+copy and an opaque append callback. It cannot retain either. File opening,
+bounded reads, close and error translation belong to the package.
+The owning isolate validates the destination before growing its buffer
+and decodes UTF-8 only after the worker acknowledges completion.
+
+The request occupies `3 x path.byteLength() + 32` bytes including conversion
+scratch and the limit. Retained chunks cost their header and actual bytes.
+This changes the exact pressure threshold for small custom budgets.
+The default pool has two workers, 64 requests and 16 MiB of staged data.
+The package maps the existing `VO4_FILE_WORKERS`, `VO4_FILE_REQUESTS` and
+`VO4_FILE_BYTES` overrides to the shared stream pool. The caller's full
+read limit is never reserved up front. A blocked OS read can delay shutdown.
+
+## 8.4.10–12 compatibility and verification
+
+Async reads remain direct-only. Suspension analysis traces both overloads
+to `runAsync` and rejects them in cleanup and atomic regions. Synchronous
+operations with ordinary value signatures remain callable. The directory
+output and binary buffer arguments are scoped borrows.
+
+The [independence test](../../tests/fixtures/package_independence_tests.py)
+runs the renamed package against an unchanged compiler. It exercises
+directory commit and failure, exclusive rename, asynchronous reads and
+removal alongside the earlier binary and text checks. See the
+[verification log](../../urgent_refactor.md) for host coverage.
+
+## Windows regression coverage
+
+The [error fixture](../../tests/fixtures/filesystem_adapter_errors.vo4)
+compares both callable overloads and a direct read across standard and
+legacy imports. The [read harness](../../tests/fixtures/filesystem_tests.py)
+injects combined read and close failures and close-only failures, then
+repeats the combined error under single and persistent allocation faults.
+The [audit](filesystem-audit.md#windows-verification) lists the remaining
+operation, handle, cancellation and shutdown checks.
+
+## 8.4.2.1 macOS synchronous operations
+
+Linux and macOS share path validation, descriptor cleanup, directory
+enumeration and staged saves. A staged save replaces the destination only
+after writing the temporary file. The handle closes after rename. Public `rename`
+requires exclusive creation of the destination. macOS uses `renamex_np`
+with `RENAME_EXCL` and Linux uses `renameat2` with `RENAME_NOREPLACE`.
+The runtime reports failure without retrying with a replacing rename.
+
+Run [the POSIX filesystem suite](../../tests/harness/run_linux_filesystem_tests.py)
+on both hosts. It checks descriptor balance, allocation failures, interrupted
+I/O and competing renames. When a filesystem rejects invalid UTF-8 names
+at creation, the probe supplies a malformed directory entry to verify that
+enumeration fails without changing the caller’s list.

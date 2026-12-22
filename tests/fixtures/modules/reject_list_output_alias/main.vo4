@@ -1,0 +1,6 @@
+module reject_list_output_alias;
+void update(List<string> s_a, List<string> s_b) { s_a.swapContents(s_b); }
+void main() {
+    List<string> s_names = new List<string>();
+    update(s_names, s_names);
+}

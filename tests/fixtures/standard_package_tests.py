@@ -48,8 +48,9 @@ def provider_contracts(root, compiler, library):
     app.mkdir(parents=True)
     source = app / "main.vo4"
     source.write_text("module app; import std.console as io; import builtin.console as old; "
+                      "import std.filesystem as fs; import builtin.filesystem as files; "
                       "import std.process as cli; import builtin.process as legacy; "
-                      'void main() { try { io.write("ok"); } catch (old.ConsoleError v_error) {} }')
+                      'void main() { try { io.write("ok"); } catch (old.ConsoleError v_error) {} catch (cli.ProcessError v_process) {} }')
     target = root / "contracts.c"
 
     def compile_api(error=None):
@@ -62,34 +63,33 @@ def provider_contracts(root, compiler, library):
 
     compile_api()
     original = target.read_bytes()
-    cases = {
-        "console": (
-            (b"int64 v_offset", b"string v_offset", "invalid std.console.ConsoleError layout"),
-            (b"public exception", b"exception", "expected public exception std.console.ConsoleError"),
-            (b"string? _readLine", b"string _readLine", "invalid std.console._readLine signature"),
-            (b"bool v_error", b"int64 v_error", "invalid std.console._write signature"),
-            (b"void _write(string v_text, bool v_error);", b"", "missing std.console runtime declaration"),
-        ),
-        "process": (
-            (b"int64 v_code;", b"string v_code;", "invalid std.process.ProcessError layout"),
-            (b"public exception", b"exception", "expected public exception std.process.ProcessError"),
-            (b"int64 _argumentCount", b"string _argumentCount", "invalid std.process._argumentCount signature"),
-            (b"_argumentAt(int64 v_index)", b"_argumentAt({int64 v_index})", "invalid std.process._argumentAt signature"),
-            (b"_setExitCode(uint32", b"_setExitCode(int64", "invalid std.process._setExitCode signature"),
-            (b"int64 _argumentCount();", b"", "missing std.process runtime declaration"),
-        ),
-    }
-    for name, changes in cases.items():
-        api = library / name / "src" / name / "api.vo4"
-        saved = api.read_bytes()
-        try:
-            for before, after, error in changes:
-                assert before in saved
-                api.write_bytes(saved.replace(before, after))
-                compile_api(error)
-                assert target.read_bytes() == original
-        finally:
-            api.write_bytes(saved)
+    # Child errors are ordinary Vo4 exceptions. There is no compiler layout contract.
+    process_api = library / "process/src/process/api.vo4"
+    saved = process_api.read_bytes()
+    try:
+        process_api.write_bytes(saved.replace(b"public exception", b"exception"))
+        compile_api("private")
+        assert target.read_bytes() == original
+    finally:
+        process_api.write_bytes(saved)
+
+    filesystem = library / "filesystem/src/filesystem/api.vo4"
+    original_api = filesystem.read_bytes()
+    try:
+        filesystem.write_bytes(original_api.replace(b"v_status, v_capacity);", b"v_status, v_capacity); v_status = v_status + 10;")
+                               .replace(b"v_status, v_length);", b"v_status, v_length); v_status = v_status + 20;")
+                               .replace(b'vo4FsTruncate(s_state, v_n, v_length);',
+                                        b'vo4FsTruncate(s_state, v_n, v_length + 1);'))
+        source.write_text('module app; import std.filesystem as fs; import builtin.filesystem as old; '
+                          'import std.console { print }; void main() { NativeBuffer s_b = new NativeBuffer(1); '
+                          'fs.writeText("data", "a"); print(old.readAt("data", s_b, 0)); '
+                          'print(fs.writeAt("data", s_b, 1, 0)); '
+                          'fs.createFile("created"); old.truncateFile("created", 4); '
+                          'print(fs.info("created").v_size); }')
+        subprocess.run([compiler, source], cwd=root, check=True, timeout=90)
+        assert subprocess.check_output([app / "main.exe"], cwd=root, text=True).splitlines() == ["11", "21", "5"]
+    finally:
+        filesystem.write_bytes(original_api)
 
     # Both import spellings must execute the installed Vo4 bodies.
     console = library / "console/src/console/api.vo4"
@@ -98,9 +98,9 @@ def provider_contracts(root, compiler, library):
     try:
         # Exercise private references inside the provider as well as public calls.
         console.write_bytes(writer.replace(
-            b"_write(v_text, false);",
-            b"WriteStream v_send = _write; v_send(v_text, true);"
-        ) + b"\nalias WriteStream = void Function(string, bool);\n")
+            b'_send(v_text, 0, "write");',
+            b'WriteStream v_send = _send; v_send(v_text, 1, "writeError");'
+        ) + b"\nalias WriteStream = void Function(string, int64, string);\n")
         process.write_bytes(arguments.replace(
             b"return _argumentCount();",
             b"CountArgs v_count = _argumentCount; return 13 + (v_count() ?? -1);"
@@ -116,14 +116,14 @@ def provider_contracts(root, compiler, library):
         console.write_bytes(writer)
         process.write_bytes(arguments)
     compile_api()
-    print("PASS console and process provider signatures, exception layout and output preservation")
+    print("PASS console, process and filesystem provider contracts and output preservation")
 
 
 def compatibility(root, compiler, library):
     app = root / "compatibility/app"
     app.mkdir(parents=True)
     source = app / "main.vo4"
-    modules = ("console", "process", "filesystem", "net", "native")
+    modules = ("console", "process", "filesystem", "net", "native", "text")
     entries = [library / name / "src" / name / (name + ".vo4") for name in modules]
     saved = [entry.read_bytes() for entry in entries]
     try:
@@ -135,7 +135,7 @@ def compatibility(root, compiler, library):
             values = " + ".join(f"api{i}.providerValue()" for i in range(len(modules)))
             source.write_text(f"module app; import std.console {{ print }}; {imports}void main() {{ print({values}); }}")
             subprocess.run([compiler, source], cwd=root, timeout=90, check=True)
-            assert subprocess.check_output([app / "main.exe"], text=True).strip() == "15"
+            assert subprocess.check_output([app / "main.exe"], text=True).strip() == str(sum(range(1, len(modules) + 1)))
             generated = (app / "main.c").read_bytes()
             if prefix == "builtin":
                 legacy = generated
@@ -144,7 +144,7 @@ def compatibility(root, compiler, library):
     finally:
         for entry, content in zip(entries, saved):
             entry.write_bytes(content)
-    print("PASS all five legacy imports use installed declarations and emit identical C")
+    print("PASS all catalog imports use installed declarations and emit identical C")
 
 
 def shared_dependencies(root, compiler, library, archive):
@@ -225,7 +225,14 @@ def adapters(root, compiler, library, probe):
     provider = library / "process"
     manifest = provider / "vo4.toml"
     entry = provider / "src/process/process.vo4"
-    original = manifest.read_bytes(), entry.read_bytes()
+    api = provider / "src/process/api.vo4"
+    original = manifest.read_bytes(), entry.read_bytes(), api.read_bytes()
+    # Exercise the mixed-provider path under the compiler allocation ledger.
+    # Keep the adapter small so a complete failure sweep stays practical.
+    api.write_text(api.read_text().split('extern "C"', 1)[0])
+    (provider / "native/mixed.h").write_text("static int64_t vo_adapter_extra(void) { return 1; }\n")
+    manifest.write_text(manifest.read_text().split("[native]", 1)[0] +
+                        '[native]\nsource="native/mixed.h"\nlinked_symbols=["vo_adapter_answer"]\n')
     folder = provider / "native/windows-x86_64"
     folder.mkdir(parents=True)
     header = folder / "answer.h"
@@ -235,16 +242,34 @@ def adapters(root, compiler, library, probe):
     archive = folder / "answer.a"
     build_windows_coff_archive(compiler, code, archive, root)
     with manifest.open("a") as stream:
-        stream.write('\n[native]\nheaders=["native/{target}/answer.h"]\n'
+        stream.write('\nheaders=["native/{target}/answer.h"]\n'
                      'libraries=["native/{target}/answer.a"]\n')
     entry.write_text('module process; extern "C" int64 vo_adapter_answer(); '
-                     'public int64 answer() { unsafe { return vo_adapter_answer(); } }')
+                     'extern "C" int64 vo_adapter_extra(); '
+                     'public int64 answer() { unsafe { return vo_adapter_answer() + vo_adapter_extra() - 1; } }')
     result = subprocess.run([probe], cwd=compiler.parent, capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(result.stdout + result.stderr[-600:])
     print(result.stdout.strip())
+    # The remaining call is inline. The dead declaration must not require
+    # its package archive, even while the inline adapter is live.
+    unused = root / "unusedlinked"
+    unused.mkdir()
+    unused_source = unused / "main.vo4"
+    unused_source.write_text("module unusedlinked; import std.process as p; "
+                             "import std.console { print }; void main() { print(p.answer()); }")
+    active = entry.read_text()
+    entry.write_text(active.replace("vo_adapter_answer() + vo_adapter_extra() - 1", "vo_adapter_extra()"))
+    hidden_archive = archive.rename(archive.with_suffix(".absent"))
+    try:
+        subprocess.run([compiler, unused_source], cwd=root, check=True, timeout=90)
+        assert subprocess.check_output([unused / "main.exe"], text=True).strip() == "1"
+    finally:
+        hidden_archive.rename(archive)
+        entry.write_text(active)
+    print("PASS mixed provider with no linked calls")
     compatible = manifest.read_text()
-    manifest.write_text(compatible.replace("stdlib_revision = 4", "stdlib_revision = 3"))
+    manifest.write_text(compatible.replace("stdlib_revision = 16", "stdlib_revision = 3"))
     mismatch = subprocess.run([probe, "mismatch"], cwd=compiler.parent, capture_output=True, text=True)
     assert mismatch.returncode == 0 and "incompatible standard library revision" in mismatch.stderr
     print(mismatch.stdout.strip())
@@ -293,6 +318,7 @@ def adapters(root, compiler, library, probe):
     subprocess.run([compiler, "--emit-c", source, output], cwd=root, check=True, timeout=90)
     manifest.write_bytes(original[0])
     entry.write_bytes(original[1])
+    api.write_bytes(original[2])
     print("PASS native standard adapter, standalone, package, reachability and failed output preservation")
 
 
@@ -351,10 +377,10 @@ def dependency_identity(root, compiler, library):
     dependency = library / "console/vo4.toml"
     saved = dependency.read_bytes()
     try:
-        dependency.write_text('[package]\nname="console"\nkind="library"\nstdlib_revision=5\n')
+        dependency.write_text('[package]\nname="console"\nkind="library"\nstdlib_revision=999\n')
         result = subprocess.run([compiler, "--emit-c", source, root / "unexpected.c"],
                                 cwd=root, capture_output=True, text=True, timeout=60)
-        assert result.returncode == 1 and "incompatible standard library revision 5" in result.stderr
+        assert result.returncode == 1 and "incompatible standard library revision 999" in result.stderr
         assert not (root / "unexpected.c").exists()
     finally:
         dependency.write_bytes(saved)
@@ -400,8 +426,8 @@ def check(root, compiler, library):
     (helper / "answer.vo4").write_text("module helpers; public int64 value() { return 39; }")
     provider.write_text("module console; import helpers; int64 hidden() { return helpers.value(); } "
                         "public int64 number() { return hidden(); }")
-    with (console / "vo4.toml").open("a") as stream:
-        stream.write('version = "999.0.0"\n')
+    manifest = console / "vo4.toml"
+    manifest.write_text(manifest.read_text().replace('[package]', '[package]\nversion = "999.0.0"'))
     standalone(root, compiler)
     dependency_identity(root, compiler, library)
     sibling = src / "app/reader.vo4"
@@ -447,11 +473,21 @@ void main() {
     assert subprocess.check_output([exe], cwd=root, text=True).strip() == "39"
     original = exe.read_bytes()
     for imports, body, error in [
+        ("import std.filesystem { vo4FsDirOpen };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { vo4FsWorker };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { vo4FsOpenText };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { vo4FsSaveText };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { vo4FsWriteText };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { vo4FsCreate };", "", "private to module 'filesystem'"),
+        ("import builtin.filesystem { vo4FsTruncate };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { vo4FsInfo };", "", "private to module 'filesystem'"),
+        ("import std.filesystem { vo4FsRead };", "", "private to module 'filesystem'"),
+        ("import builtin.filesystem { vo4FsWrite };", "", "private to module 'filesystem'"),
         ("import std.process as cli;", "cli._argumentCount();", "private to module 'process'"),
         ("import builtin.process { _argumentAt };", "", "private to module 'process'"),
         ("import std.process { _setExitCode };", "", "private to module 'process'"),
-        ("import std.console as io;", "io._readLine();", "private to module 'console'"),
-        ("import builtin.console { _write };", "", "private to module 'console'"),
+        ("import std.console as io;", "io.vo4ConsoleRead();", "private to module 'console'"),
+        ("import builtin.console { vo4ConsoleWrite };", "", "private to module 'console'"),
         ("import std.console as io;", "io.hidden();", "private to module 'console'"),
         ("import std.console { hidden };", "", "private to module 'console'"),
         ("import std.console { value };", "", "has no declaration 'value'"),
@@ -486,7 +522,7 @@ void main() {
     base = '[package]\nname="console"\nkind="library"\n'
     for field, error in [
         ("", "missing package.stdlib_revision"),
-        ("stdlib_revision=3", "incompatible standard library revision 3, compiler requires revision 4"),
+        ("stdlib_revision=15", "incompatible standard library revision 15, compiler requires revision 16"),
         ("stdlib_revision=0", "positive integer"),
         ('stdlib_revision="1"', "positive integer"),
     ]:
@@ -501,7 +537,7 @@ void main() {
     original = exe.read_bytes()
     source.write_text("module app; import std.console; void main() {}")
     print("PASS standard revision checks, metadata independence, lazy discovery and locked output")
-    valid = base + "stdlib_revision=4\n"
+    valid = base + "stdlib_revision=16\n"
     manifest.write_text(valid + '[dependencies]\napp={path="../../../project"}\n')
     build("--locked", error="standard package escapes the installed standard library")
     manifest.write_text(valid + '[dependencies]\nprocess={path="../process"}\n')
@@ -519,7 +555,15 @@ void main() {
     build(error="expected standard package and entry module")
     manifest.write_text(base.replace('kind="library"', 'kind="application"'))
     build(error="standard packages must be source libraries")
+    for path in ("native/absent.h", "../process/vo4.toml"):
+        manifest.write_text(valid + f'[native]\nsource="{path}"\n')
+        build(error="cannot read native.source")
+        standalone(root, compiler, "cannot read native.source")
     manifest.write_text(valid + '[native]\nheaders=["a.h"]\n')
+    build()  # An unused provider needs no header.
+    provider.write_text('module console; extern "C" int64 testHeader(); '
+                        'public int64 live() { unsafe { return testHeader(); } }')
+    source.write_text("module app; import std.console; void main() { console.live(); }")
     build(error="native.headers path")
     manifest.write_text("invalid")
     build(error="invalid TOML")

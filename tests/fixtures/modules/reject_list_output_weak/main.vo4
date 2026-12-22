@@ -1,0 +1,4 @@
+module reject_list_output_weak;
+import std.filesystem as fs;
+void update(List<string> w_names) { fs.listDirectory(".", w_names, 1, 100); }
+void main() {}

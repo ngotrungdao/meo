@@ -1,5 +1,5 @@
 module reject_process_inferred;
-import builtin.process as cli;
+import std.process as cli;
 
 T identity<T : value>(T v_item) { return v_item; }
 void main() {

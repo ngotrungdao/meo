@@ -29,6 +29,7 @@ static int merge_paths(const PackagePath **explicit_paths, size_t n,
 static int prepare_source(Vo4SourceBuild *build, void *context) {
     SourceInputs *inputs = context;
     NativePaths *a = &inputs->adapters, *m = &inputs->merged;
+    package_select_native_paths(&inputs->graph, build);
     if (!package_collect_native_paths(&inputs->graph, NULL, a))
         return 0;
     if (!a->header_count && !a->library_count)
@@ -62,7 +63,7 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
     SourceInputs inputs = {0};
     inputs.graph.target = build->target;
     Vo4SourceBuild source = *build;
-    source.installed_providers = 1;
+    source.load_source = package_load_source;
     source.prepare = prepare_source;
     source.prepare_context = &inputs;
     NativePaths saved = {0};

@@ -1,5 +1,5 @@
 module reject_decoder_write;
-import builtin.native as codec;
+import std.native as codec;
 
 T identity<T : value>(T v_item) { return v_item; }
 void main() {

@@ -6,6 +6,7 @@ platform APIs. Windows artifacts are never modified.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -42,8 +43,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vo4-linux-core-") as directory:
         scratch = Path(directory)
 
-        def run(command, expected=None, status=0, environment=None):
-            result = subprocess.run([str(value) for value in command], cwd=scratch,
+        def run(command, expected=None, status=0, environment=None, cwd=scratch):
+            result = subprocess.run([str(value) for value in command], cwd=cwd,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     encoding="utf-8", errors="replace", env=environment)
             output = result.stdout.rstrip("\r\n")
@@ -65,7 +66,7 @@ def main():
         run([cc, "-std=c99", *flags, "-o", scope, FIXTURES / "package_scope_probe.c",
              ROOT / "compiler" / "src" / "compiler.c", *units, "-lm"])
         run([scope, "program.c"], expected="")
-        run([cc, "-std=c99", "-o", program, "program.c", "-lm"])
+        run([cc, "-std=c99", "-I", ROOT / "stdlib", "-o", program, "program.c", "-lm"])
         run([program], expected="42")
         _, error = run([scope, "program.c", "missing"], status=1)
         if "could not resolve module 'b'" not in error:
@@ -82,7 +83,7 @@ def main():
              scratch / "generated.h", scratch / "declarations.c", scratch / "symbols.txt"])
         run([cc, "-std=c99", "-shared", "-fPIC", "-DVO4_LIBRARY_RUNTIME",
              "-DVO4_RUNTIME_VALIDATE", "-o", library, scratch / "library.c", "-pthread", "-lm"])
-        run([cc, "-std=c99", "-I", scratch, "-o", consumer,
+        run([cc, "-std=c99", "-I", scratch, "-I", ROOT / "stdlib", "-o", consumer,
              FIXTURES / "c_export_link_consumer.c", library])
         library_env = dict(os.environ)
         library_env["LD_LIBRARY_PATH"] = os.pathsep.join(
@@ -92,7 +93,7 @@ def main():
         run([consumer, library], expected="PASS C consumer: contexts, exports, exceptions and fatal cleanup")
         print("PASS generated C header and shared exports without main", flush=True)
         allocation = scratch / "c-export-allocation"
-        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-o", allocation,
+        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-I", ROOT / "stdlib", "-o", allocation,
              FIXTURES / "c_export_allocation_probe.c", "-pthread", "-lm"])
         run([allocation], expected="")
         print("PASS C string and buffer export allocation failures and cleanup", flush=True)
@@ -104,19 +105,24 @@ def main():
             defines = ["-DCOMPILER_PROBE"]
             if generic_contract:
                 defines.append("-DGENERIC_CONTRACT_PROBE")
-            run([cc, "-std=c99", *defines, *flags, "-I", scratch, "-o", probe,
+            run([cc, "-std=c99", *defines, *flags, "-I", scratch, "-I", ROOT / "stdlib", "-o", probe,
                  FIXTURES / "allocation_probe.c", *units, "-lm"])
             probes[generic_contract] = probe
-        for index, group in enumerate(COMPILER_GROUPS):
+
+        def check_group(index):
+            # Each compiler probe writes the same output and diagnostic names.
+            work = scratch / f"group-{index}"
+            work.mkdir()
+            group = COMPILER_GROUPS[index]
             fixture_root = ROOT / "tests" / "runtime" / "weak_returns" if index == 4 else FIXTURES
-            output, error = run([probes[index == 6], *(fixture_root / (name + ".vo4") for name in group)])
+            output, error = run([probes[index == 6], *(fixture_root / (name + ".vo4") for name in group)], cwd=work)
             if not output.startswith("PASS compiler arena cleanup after diagnostics and "):
                 raise RuntimeError(f"Compiler cleanup group {group[0]} returned unexpected output: {output}{error}")
             print(output, flush=True)
             if index == 0:
-                shutil.copyfile(scratch / "compiler-output.c", scratch / "program.c")
+                shutil.copyfile(work / "compiler-output.c", scratch / "program.c")
                 runtime_probe = scratch / "runtime"
-                run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-o", runtime_probe,
+                run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", scratch, "-I", ROOT / "stdlib", "-o", runtime_probe,
                      FIXTURES / "allocation_probe.c", "-lm"])
                 cases = json.loads((ROOT / "tests" / "harness" / "runtime_cases.json").read_text(encoding="utf-8"))
                 expected = next(case["Output"] for case in cases if case["Name"] == group[0])
@@ -131,7 +137,7 @@ def main():
                         break
                     if (result.returncode != 1 or not re.search(
                             r"VO4 (object allocation|embedded object allocation|weak handle acquisition|"
-                            r"string allocation|exception storage) failed", result.stderr)
+                            r"string allocation|native buffer allocation|exception storage) failed", result.stderr)
                             or "allocation accounting mismatch" in result.stderr
                             or "live allocation at exit" in result.stderr):
                         raise RuntimeError(f"Runtime allocation failure {failure} was not cleaned up: "
@@ -142,10 +148,16 @@ def main():
                 for validation in (False, True):
                     context_probe = scratch / ("runtime-context-validate" if validation else "runtime-context")
                     defines = ["-DVO4_RUNTIME_VALIDATE"] if validation else []
-                    run([cc, "-std=c99", *defines, "-I", scratch, "-o", context_probe,
+                    run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                          FIXTURES / "runtime_context_probe.c", "-lm"])
                     run([context_probe], expected="")
                 print("PASS independent runtime state and cleanup with allocation failures", flush=True)
+
+        # Start multi-provider probes early so their longer sweeps overlap.
+        order = sorted(range(len(COMPILER_GROUPS)),
+                       key=lambda i: not COMPILER_GROUPS[i][0].startswith("modules/"))
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            list(pool.map(check_group, order))
         run([probes[False], FIXTURES / "static_members.vo4",
              FIXTURES / "reject_static_virtual_method.vo4"])
         shutil.copyfile(scratch / "compiler-output.c", scratch / "program.c")
@@ -154,7 +166,7 @@ def main():
             defines = ["-DVO4_TEST_STATICS"]
             if validation:
                 defines.append("-DVO4_RUNTIME_VALIDATE")
-            run([cc, "-std=c99", *defines, "-I", scratch, "-o", context_probe,
+            run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_probe.c", "-lm"])
             run([context_probe], expected="")
         print("PASS independent class static state and cleanup", flush=True)
@@ -163,7 +175,7 @@ def main():
             defines = ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_FATAL"]
             if validation:
                 defines.append("-DVO4_RUNTIME_VALIDATE")
-            run([cc, "-std=c99", *defines, "-I", scratch, "-o", context_probe,
+            run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_probe.c", "-pthread", "-lm"])
             _, error = run([context_probe], expected="")
             if "VO4 object allocation failed" not in error:
@@ -174,7 +186,7 @@ def main():
             defines = ["-DVO4_LIBRARY_RUNTIME", "-DVO4_TEST_LIFECYCLE"]
             if validation:
                 defines.append("-DVO4_RUNTIME_VALIDATE")
-            run([cc, "-std=c99", *defines, "-I", scratch, "-o", context_probe,
+            run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_probe.c", "-lpthread", "-lm"])
             _, error = run([context_probe], expected="")
             if "VO4 object allocation failed" not in error:
@@ -185,7 +197,7 @@ def main():
             defines = ["-DVO4_LIBRARY_RUNTIME"]
             if validation:
                 defines.append("-DVO4_RUNTIME_VALIDATE")
-            run([cc, "-std=c99", *defines, "-I", scratch, "-o", context_probe,
+            run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_threads_probe.c", "-lpthread", "-lm"])
             run([context_probe], expected="")
         print("PASS parallel independent runtime contexts", flush=True)

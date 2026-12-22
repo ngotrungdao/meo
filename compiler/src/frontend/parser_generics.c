@@ -220,12 +220,7 @@ static void skip_balanced(Parser *p, const char *open, const char *close) {
         if (p->token.kind == END)
             fail("expected '%s' in generic function", close);
         parser_check_disabled_collection(p);
-        /* Generic bodies are parsed after module loading; resources are strong locals. */
-        if (runtime_type_named(p->token.text, NULL) == RT_NATIVE_RESOURCE || equal(p->token.text, "writeUtf8")) {
-            Token builtin = p->token;
-            builtin.text = "native";
-            module_builtin(builtin);
-        }
+        note_native_conversion(p->token);
         if (equal(p->token.text, open))
             depth++;
         if (equal(p->token.text, close))

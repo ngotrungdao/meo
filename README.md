@@ -30,15 +30,15 @@ older compiler revision only, established by separate manual builds; the
 generic comparison script does not verify compiler provenance. See the [C library contract](docs/design/syntax.md#c-library-exports)
 and [platform evidence](docs/implementation/platform-support.md#exported-bool-abi-v2).
 
-On Windows and experimental Linux, `import builtin.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. Linux no-replace rename requires kernel and filesystem support for `renameat2`. See the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
+On Windows and experimental Linux, `import std.filesystem as fs;` provides synchronous UTF-8 text reads with an optional size limit, text writes and staged saves, binary reads and writes with a `NativeBuffer`, file creation and truncation, metadata, directory creation and listing, removal, and rename without replacement. `writeAt` requires an existing file and does not truncate it; `writeText` creates or replaces the file. Linux no-replace rename requires kernel and filesystem support for `renameat2`. See the [filesystem syntax and error contract](docs/design/syntax.md#built-in-filesystem).
 
-`import builtin.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/design/syntax.md#built-in-console-input).
+See the [V1 package migration and compatibility baseline](docs/design/v1-library-baseline.md).\n\n`import std.console as console;` provides blocking `console.readLine()` input, `console.write()` for stdout, and `console.writeError()` for stderr. Writes flush without adding a newline. Input has nullable EOF semantics, newline removal, UTF-8 validation, and catchable errors; see the [console contract](docs/design/syntax.md#built-in-console-input).
 
 String parsing includes `tryParseInt8()`, `tryParseInt16()`, `tryParseInt32()`, `tryParseInt64()`, `tryParseUInt8()`, `tryParseUInt16()`, `tryParseUInt32()`, `tryParseUInt64()`, `tryParseFloat32()`, `tryParseFloat64()`, `tryParseBool()`, and `tryParseChar4()` for nullable results; their `parse...()` counterparts throw `ConversionError` on failure. Use `trim()` first when surrounding whitespace should be accepted.
 
 Explicit numeric conversions and numeric/boolean `toString()` are available; checked `try...` conversions return `null`, while strict conversions throw `ConversionError`. Finite float formatting is locale-independent and round-trips through its parser. See the [numeric conversion contract](docs/design/syntax.md#numeric-conversions).
 
-On Windows, `import builtin.process as process;` provides command-line argument access, exit status, and owned child processes with bounded binary streaming; see the [process contract](docs/design/syntax.md#built-in-process-arguments) and [streaming contract](docs/design/syntax.md#streaming-child-processes).
+On Windows, `import std.process as process;` provides command-line argument access, exit status, and owned child processes with bounded binary streaming; see the [process contract](docs/design/syntax.md#built-in-process-arguments) and [streaming contract](docs/design/syntax.md#streaming-child-processes).
 
 An owned `NativeResource` can copy a bounded, NUL-terminated UTF-8 string using `copyUtf8Z` inside `unsafe`. The bound must be the actual readable extent; see the [native string contract](docs/design/syntax.md#owned-native-strings).
 
@@ -570,7 +570,7 @@ ASCII files work with the UTF-8 text functions:
 ```vo4
 module app;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     fs.writeText("ascii.txt", "Hello, ASCII!"); // Creates or replaces the file.

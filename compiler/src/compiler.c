@@ -118,13 +118,31 @@ static void release_allocations(void) {
     }
 }
 
+/* Resolve manifest names in the declaring module only. No borrowed
+   manifest pointers survive this call. */
+static void mark_linked_external(void *binding, const char *name) {
+    Module *module = binding;
+    for (Function *fn = functions; fn; fn = fn->next) {
+        if (!fn->external || token_module(fn->name) != module || !equal(fn->name.text, name))
+            continue;
+        if (fn->linked_external) {
+            locate(fn->name);
+            fail("duplicate native.linked_symbols entry '%s'", name);
+        }
+        fn->linked_external = 1;
+        return;
+    }
+    locate(module->first_use);
+    fail("native.linked_symbols entry '%s' is not an external function in module '%s'", name, module->name);
+}
+
 int compiler_generate_source_build(const Vo4SourceBuild *input, Vo4ResolvePackage resolve,
                                    Vo4LoadScopedModule load, void *graph) {
     Vo4SourceBuild build = *input;
     reset_project();
     source_path = build.count ? build.sources[0].path : "<input>";
     vo4_disabled_features = build.disabled_features;
-    compiler_reset_modules(resolve, graph, build.installed_providers);
+    compiler_reset_modules(resolve, graph, build.load_source != NULL);
     line = 1;
     if (setjmp(recovery) != 0) {
         release_allocations();
@@ -134,24 +152,28 @@ int compiler_generate_source_build(const Vo4SourceBuild *input, Vo4ResolvePackag
         fail("no input files");
     SourceUnit *units = compiler_load_modules(build.sources, build.count, build.load_module, load,
                                              build.entry_package, build.module_context);
-    /* Prepare target streams only after parsing all reachable imports. */
-    if (build.prepare && !build.prepare(&build, build.prepare_context)) {
-        release_allocations();
-        return 0;
-    }
+    if (build.load_source)
+        for (Module *m = first_module(); m; m = m->next) {
+            m->native_include = NULL;
+            if (!build.load_source(graph, m->standard_source ? m->standard_source : m->package,
+                                   m->name, &m->native_source, mark_linked_external, m)) {
+                locate(m->first_use);
+                fail("cannot read native.source for module '%s'", m->name);
+            }
+        }
     validate_generic_struct_names();
     validate_selective_imports(units);
     specialize_functions();
     validate_functions(!build.emit_only);
-    if (resolve && !build.validate_native)
+    if (resolve && !build.prepare && !build.validate_native)
         for (Function *function = functions; function; function = function->next)
-            if (function->external) {
+            if (function->external && !source_external(function)) {
                 locate(function->name);
                 fail("external functions are not supported in package builds");
             }
     discover_specializations();
     seal_specializations();
-    emit_program(build.generated, build.declarations, build.symbols, build.library_header);
+    emit_program(&build);
     int ok = !build.validate_native ||
              build.validate_native(build.native_context, build.generated, build.declarations, build.symbols);
     release_allocations();

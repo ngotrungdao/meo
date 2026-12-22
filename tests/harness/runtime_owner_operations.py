@@ -13,15 +13,13 @@ CASES = {
     "NativeCallback": "NativeCallback s_item = new NativeCallback(subscribe, unsubscribe, receive);",
     "ChildProcess": """List<string> s_args = new List<string>();
         cli.ChildProcess s_item = new cli.ChildProcess("unused", s_args);""",
-    "Utf8Decoder": "codec.Utf8Decoder s_item = new codec.Utf8Decoder();",
     "TcpListener": 'net.TcpListener s_item = net.listen("127.0.0.1", 0);',
     "TcpStream": 'net.TcpStream s_item = net.connectAsync("127.0.0.1", 80);',
 }
 
 PRELUDE = """module owner_operations;
-import builtin.net as net;
-import builtin.process as cli;
-import builtin.native as codec;
+import std.net as net;
+import std.process as cli;
 
 """
 NATIVE = """extern "C" NativePtr acquire();
@@ -58,12 +56,17 @@ void unsubscribe(void *);
             index_error = None if name in ("NativeBuffer", "NativeView") else f"{name} does not support indexing"
             method_error = (f"{name} supports only" if name in ("NativeBuffer", "NativeView")
                             else f"unknown {name} method")
+            iteration_error = f"{name} iteration is not supported"
+            if name == "ChildProcess":
+                index_error = "user-defined indexing requires an explicit indexed clause"
+                method_error = "class 'ChildProcess' has no method"
+                iteration_error = "explicit iterates clause"
             for i, (operation, error) in enumerate([
                 ("", None),
                 ("int64 v_indexed = s_item[0];", index_error),
                 ("s_item[0] = 1;", index_error),
                 ("s_item.add(1);", method_error),
-                ("for (int64 v_item in s_item) {}", f"{name} iteration is not supported"),
+                ("for (int64 v_item in s_item) {}", iteration_error),
             ]):
                 source.write_text(prelude + "        " + declaration + "\n        " + operation + "\n    }\n}\n")
                 output = root / f"{name}-{i}.c"

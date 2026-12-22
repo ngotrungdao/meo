@@ -1,0 +1,21 @@
+exception CheckFailed {}
+void check(bool v_ok) {
+    if (!v_ok) { throw CheckFailed(); }
+}
+
+struct Pair<T : unmanaged> {
+    T v_left;
+    T v_right;
+}
+
+Pair<int64> changed(Pair<int64> v_pair) {
+    v_pair.v_left = 42;
+    return v_pair;
+}
+
+void main() {
+    Pair<int64> v_original = Pair<int64>(3, 4);
+    Pair<int64> v_changed = changed(v_original);
+    check(v_original.v_left == 3);
+    check(v_changed.v_left == 42);
+}

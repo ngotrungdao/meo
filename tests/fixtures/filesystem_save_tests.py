@@ -5,10 +5,9 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, sweep_file_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -42,7 +41,7 @@ def main():
             if status:
                 raise RuntimeError(f"Save text emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-I", include_dir, "-o", probe,
+                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", include_dir, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -79,16 +78,7 @@ def main():
                 or (root / "caf\u00e9.txt").read_bytes() != "caf\u00e9!".encode("utf-8")
                 or (root / "wrong.txt").exists()):
             raise RuntimeError("Save did not preserve the bytes or evaluated path")
-        for failure in range(1, 161):
-            reset()
-            status, text = run_command([probe, failure], root, env)
-            if status == 0 and text == data["expected"]:
-                break
-            if status != 1 or not re.search(r"VO4 (string allocation|exception storage) failed", text):
-                raise RuntimeError(f"Save allocation failure {failure} was not cleaned up: {text}")
-            no_temps()
-        else:
-            raise RuntimeError("Save allocation sweep exceeded its limit")
+        sweep_file_allocations(probe, root, env, reset, no_temps)
         probe = build(data["faultProgram"])
         for fault, expected, contents in (
             ("open", "open\n5\nfalse\n0", "old"), ("save-platform", "platform\n120\nfalse\n0", "old"),
@@ -105,17 +95,11 @@ def main():
                 raise RuntimeError(f"Save {fault} failure was incorrect: {text}")
             check_target(contents)
             no_temps()
-        for failure in range(1, 65):
-            reset()
-            status, text = run_command([probe, failure], root, dict(env, VO4_FS_FAULT="save-rename"))
-            if status == 0 and text == "rename\n5\nfalse\n0":
-                break
-            if status != 1 or not re.search(r"VO4 (string allocation|exception storage) failed", text):
-                raise RuntimeError(f"Save error allocation failure {failure} leaked: {text}")
+        def check_failed_save():
             check_target("old")
             no_temps()
-        else:
-            raise RuntimeError("Save error allocation sweep exceeded its limit")
+
+        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="save-rename"), reset, check_failed_save)
         reset()
         with target.open("rb"):
             status, text = run_command([probe], root, env)
@@ -147,7 +131,7 @@ def main():
             ('fs.saveText("target.txt")', "too few arguments"),
             ('fs.saveText("target.txt", "text", 1)', "too many arguments"),
         ):
-            source.write_text("module app; import builtin.filesystem as fs; void main() { " + call + "; }",
+            source.write_text("module app; import std.filesystem as fs; void main() { " + call + "; }",
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, root / "rejected.c"], root, env)
             if status == 0 or error not in text:

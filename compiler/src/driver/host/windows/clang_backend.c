@@ -194,7 +194,8 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         goto cleanup;
     }
     if (!read_locked(object, &checked_file, &data, &size) ||
-        !native_inspect_coff_generated_object(data, size, native_symbols, exports)) {
+        /* Zero calls leave snapshot storage allocated but no list entries. */
+        !native_inspect_coff_generated_object(data, size, native_symbol_count ? native_symbols : NULL, exports)) {
         fputs("could not verify Clang generated object\n", stderr);
         goto cleanup;
     }

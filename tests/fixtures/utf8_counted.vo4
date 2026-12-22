@@ -1,0 +1,54 @@
+module app;
+import std.console { print };
+import std.native as n;
+import builtin.native as old;
+
+string copy<T : value>(const NativeBuffer s_data, int64 v_offset, int64 v_length, T v_tag) {
+    return s_data.readUtf8(v_offset, v_length);
+}
+
+bool rejects(const NativeBuffer s_data, int64 v_at, int64 v_count, string v_reason, int64 v_offset) {
+    string v_result = "unchanged";
+    try { v_result = s_data.readUtf8(v_at, v_count); }
+    catch (old.NativeStringError v_error) {
+        return v_result == "unchanged" && v_error.v_reason == v_reason && v_error.v_offset == v_offset;
+    }
+    return false;
+}
+
+string snapshot() {
+    NativeBuffer s_input = new NativeBuffer(9);
+    s_input[0] = 255;
+    s_input[1] = 65;
+    s_input[2] = 0;
+    s_input.writeUtf8("é🙂", 0, 3);
+    string v_text = copy(s_input, 1, 8, 0);
+    s_input[1] = 90;
+    s_input.resize(0);
+    return v_text;
+}
+
+void main() {
+    NativeBuffer s_data = new NativeBuffer(0);
+    print(s_data.readUtf8(0, 0) == "");
+    s_data.resize(10);
+    string v_text = snapshot();
+    int64 v_written = s_data.writeUtf8(v_text, 0, 1);
+    print(v_written == 8 && s_data[1] == 65 && s_data[2] == 0 &&
+          s_data.readUtf8(1, 8) == v_text && s_data.readUtf8(3, 6) == "é🙂");
+    print(s_data.readUtf8(10, 0) == "" && rejects(s_data, -1, 0, "range", -1) &&
+          rejects(s_data, 0, -1, "range", -1) && rejects(s_data, 11, 0, "range", -1) &&
+          rejects(s_data, 1, 9223372036854775807, "range", -1) &&
+          rejects(s_data, 9223372036854775807, 1, "range", -1));
+    print(rejects(s_data, 1, 6, "utf8", 4) && rejects(s_data, 4, 1, "utf8", 0));
+    n.Utf8Decoder s_stream = new n.Utf8Decoder();
+    print(s_stream.decode(s_data, 5, 2) == "");
+    s_data[6] = 65;
+    print(rejects(s_data, 1, 8, "utf8", 5) && rejects(s_data, 1, 6, "utf8", 5));
+    print(s_stream.decode(s_data, 7, 2) == "🙂");
+    s_stream.finish();
+    s_data[5] = 237;
+    s_data[6] = 160;
+    s_data[7] = 128;
+    print(rejects(s_data, 5, 3, "utf8", 0) && rejects(s_data, 5, 2, "utf8", 0));
+}

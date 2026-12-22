@@ -1,0 +1,4 @@
+[package]
+name = "text"
+kind = "library"
+stdlib_revision = 16

@@ -1,6 +1,6 @@
 module app; import std.console { print };
-import builtin.native as native;
-import builtin.native { Utf8Decoder };
+import std.native as native;
+import std.native { Utf8Decoder };
 
 exception Problem { int64 v_code; }
 

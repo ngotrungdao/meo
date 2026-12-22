@@ -1,10 +1,10 @@
 module process; import std.console { print };
-import builtin.process as cli;
-import builtin.process { StreamReady };
-import builtin.console as console;
-import builtin.filesystem as fs;
-import builtin.net as net;
-import builtin.native as native;
+import std.process as cli;
+import std.process { StreamReady };
+import std.console as console;
+import std.filesystem as fs;
+import std.net as net;
+import std.native as native;
 
 int64 argumentCount() { return -1; }
 

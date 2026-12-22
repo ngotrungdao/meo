@@ -19,6 +19,7 @@ static int validate_library_native(void *context, FILE *generated, FILE *declara
 
 static int prepare_output(Vo4SourceBuild *out, void *context) {
     PackageBuild *build = context;
+    package_select_native_paths(build->graph, out);
     if (!package_collect_native_paths(build->graph, build->package, build->paths) ||
         !build->prepare(build))
         return 0;
@@ -49,7 +50,7 @@ int package_run_build(PackageBuild *build) {
     source.entry_package = build->package;
     source.emit_only = !strcmp(build->package->manifest.kind, "library");
     source.disabled_features = build->disabled_features;
-    source.installed_providers = 1;
+    source.load_source = package_load_source;
     source.prepare = prepare_output;
     source.prepare_context = build;
     return package_entry_sources(build->graph, build->package, &source.sources, &source.count) &&

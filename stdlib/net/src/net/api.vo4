@@ -1,0 +1,6 @@
+module net;
+
+public exception NetworkError {
+    string v_operation;
+    int64 v_code;
+}

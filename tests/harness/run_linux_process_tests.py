@@ -74,7 +74,7 @@ def main():
             raise RuntimeError("Full-duplex child streams lost data under backpressure")
 
         build("""\
-module app; import std.console { print }; import builtin.process as p;
+module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     s_args.add("-c"); s_args.add("exec 0<&-; printf x; sleep 30");
@@ -90,7 +90,7 @@ void main() {
 
         pidfile = root / "child.pid"
         build("""\
-module app; import std.console { print }; import builtin.process as p;
+module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");
@@ -115,7 +115,7 @@ void main() {
 
         (root / "nul-arg").write_bytes(b"a\x00b")
         build("""\
-module app; import std.console { print }; import builtin.process as p; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.process as p; import std.filesystem as fs;
 void main() {
     List<string> s_args = new List<string>();
     s_args.add(fs.readText("nul-arg"));
@@ -132,7 +132,7 @@ void main() {
         run([executable], expected=f"arguments\n{errno.EINVAL}\nrange\n{errno.EINVAL}\nrange\n{errno.EINVAL}\n")
 
         build("""\
-module app; import std.console { print }; import builtin.process as p;
+module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     try {
@@ -161,13 +161,13 @@ void main() {
                 if failure == 1:
                     raise RuntimeError("Child allocation sweep exercised no failures")
                 break
-            if (result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", result.stderr)
+            if (result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage|weak handle acquisition).*failed", result.stderr)
                     or "leaked" in result.stderr or "allocation accounting mismatch" in result.stderr):
                 raise RuntimeError(f"Child allocation failure {failure} failed: {result.stdout}{result.stderr}")
         else:
             raise RuntimeError("Child allocation sweep exceeded its limit")
         build("""\
-module app; import std.console { print }; import builtin.process as p;
+module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     p.ChildProcess s_child = new p.ChildProcess("/bin/cat", s_args);
@@ -183,7 +183,7 @@ void main() {
                                 ("write-interrupted", "1\n")):
             run([probe, 0], expected=expected, environment=dict(env, VO4_PROCESS_FAULT=fault))
         build("""\
-module app; import std.console { print }; import builtin.process as p;
+module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");
@@ -213,7 +213,7 @@ void main() {
                     raise RuntimeError(f"Child {pid} survived allocation-failure cleanup")
             if result.returncode == 0 and result.stdout == "value:120\n" and not result.stderr:
                 break
-            if (result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", result.stderr)
+            if (result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage|weak handle acquisition).*failed", result.stderr)
                     or "leaked" in result.stderr or "allocation accounting mismatch" in result.stderr):
                 raise RuntimeError(f"Live child allocation failure {failure} failed: {result.stdout}{result.stderr}")
         else:

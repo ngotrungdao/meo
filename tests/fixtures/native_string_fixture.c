@@ -1,5 +1,10 @@
 #include "api.h"
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +21,7 @@ static int64_t active;
 static void mark(char event) {
     FILE *file = fopen("native_string_events", "ab");
     if (!file || fputc(event, file) == EOF || fclose(file))
-        ExitProcess(97);
+        _Exit(97);
 }
 
 void *native_get(int64_t mode) {
@@ -44,26 +49,35 @@ void *native_get(int64_t mode) {
     if (mode == 0)
         return NULL;
     if (mode < 0 || (size_t)mode >= sizeof(lengths) / sizeof(lengths[0]))
-        ExitProcess(97);
+        _Exit(97);
     int slot = 0;
     while (slot < 64 && allocations[slot].pointer)
         ++slot;
     if (slot == 64)
-        ExitProcess(97);
+        _Exit(97);
     size_t length = lengths[mode];
     int guarded = mode == 11 || mode == 12;
     void *base;
     unsigned char *pointer;
     if (guarded) {
+#ifdef _WIN32
         SYSTEM_INFO info;
         DWORD previous;
         GetSystemInfo(&info);
         size_t page = info.dwPageSize;
         base = VirtualAlloc(NULL, page * 2, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         if (!base)
-            ExitProcess(97);
+            _Exit(97);
         if (!VirtualProtect((unsigned char *)base + page, page, PAGE_NOACCESS, &previous))
-            ExitProcess(97);
+            _Exit(97);
+#else
+        long size = sysconf(_SC_PAGESIZE);
+        if (size <= 0) _Exit(97);
+        size_t page = (size_t)size;
+        base = mmap(NULL, page * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (base == MAP_FAILED || mprotect((unsigned char *)base + page, page, PROT_NONE))
+            _Exit(97);
+#endif
         pointer = (unsigned char *)base + page - length;
     } else {
         base = malloc(length);
@@ -83,14 +97,18 @@ void native_release(void *pointer) {
     while (slot < 64 && allocations[slot].pointer != pointer)
         ++slot;
     if (slot == 64 || !pointer)
-        ExitProcess(97);
+        _Exit(97);
     NativeAllocation allocation = allocations[slot];
     allocations[slot] = (NativeAllocation){0};
     --active;
     mark('C');
     if (allocation.guarded) {
+#ifdef _WIN32
         if (!VirtualFree(allocation.base, 0, MEM_RELEASE))
-            ExitProcess(97);
+#else
+        if (munmap(allocation.base, 2 * (size_t)sysconf(_SC_PAGESIZE)))
+#endif
+            _Exit(97);
     } else {
         free(allocation.base);
     }
@@ -98,7 +116,7 @@ void native_release(void *pointer) {
 
 void native_mutate(void *pointer) {
     if (!pointer)
-        ExitProcess(97);
+        _Exit(97);
     ((unsigned char *)pointer)[0] = 'X';
 }
 

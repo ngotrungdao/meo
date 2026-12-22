@@ -1,6 +1,9 @@
-import std.console { print }; void main() {
+// Console conversion allocates. Only report a failed query.
+exception QueryFailure { int64 v_query; }
+
+void main() {
     string v_text = "Straße";
-    print(v_text.equalFold("STRASSE"));
-    print(v_text.equalFold("STRAS") == false);
-    print(v_text.compare("Straße") == 0);
+    if (!v_text.equalFold("STRASSE")) { throw QueryFailure(1); }
+    if (v_text.equalFold("STRAS")) { throw QueryFailure(2); }
+    if (v_text.compare("Straße") != 0) { throw QueryFailure(3); }
 }

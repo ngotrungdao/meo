@@ -1,4 +1,7 @@
 [package]
 name = "native"
 kind = "library"
-stdlib_revision = 4
+stdlib_revision = 16
+
+[native]
+source = "native/stream.h"

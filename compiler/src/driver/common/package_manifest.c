@@ -149,7 +149,7 @@ int vo4_parse_dependency(Vo4Dependency *result, toml_datum_t table,
 int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text, int length) {
     static const char *const root_keys[] = {"package", "dependencies", "native", NULL};
     static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", NULL};
-    static const char *const native_keys[] = {"headers", "libraries", NULL};
+    static const char *const native_keys[] = {"headers", "libraries", "source", "linked_symbols", NULL};
     memset(manifest, 0, sizeof(*manifest));
     manifest->document = toml_parse(text, length);
     if (!manifest->document.ok) {
@@ -216,6 +216,8 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
     if (native.type == TOML_TABLE) {
         if (!check_keys(native, path, "native", native_keys))
             goto invalid;
+        if (!string_field(native, "source", path, "native", 0, 1, &manifest->native_source))
+            goto invalid;
         manifest->native_headers = toml_get(native, "headers");
         manifest->native_libraries = toml_get(native, "libraries");
         toml_datum_t arrays[] = {manifest->native_headers, manifest->native_libraries};
@@ -235,6 +237,26 @@ int vo4_parse_manifest(Vo4Manifest *manifest, const char *path, const char *text
                     goto invalid;
                 }
             }
+        }
+        toml_datum_t symbols = toml_get(native, "linked_symbols");
+        int headers = manifest->native_headers.type == TOML_ARRAY && manifest->native_headers.u.arr.size;
+        if (symbols.type != TOML_UNKNOWN) {
+            if (!manifest->native_source || !headers || symbols.type != TOML_ARRAY || !symbols.u.arr.size) {
+                fprintf(stderr, "%s: native.linked_symbols requires a nonempty array, native.source and native.headers\n", path);
+                goto invalid;
+            }
+            for (int i = 0; i < symbols.u.arr.size; ++i) {
+                toml_datum_t item = symbols.u.arr.elem[i];
+                if (item.type != TOML_STRING || !item.u.str.len ||
+                    memchr(item.u.str.ptr, 0, (size_t)item.u.str.len)) {
+                    fprintf(stderr, "%s: native.linked_symbols expects nonempty function names\n", path);
+                    goto invalid;
+                }
+            }
+            manifest->native_linked_symbols = symbols;
+        } else if (manifest->native_source && headers) {
+            fprintf(stderr, "%s: native.source with native.headers requires native.linked_symbols\n", path);
+            goto invalid;
         }
     }
     return 1;

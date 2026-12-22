@@ -1,0 +1,975 @@
+# Native packages — compiler, runtime and package boundaries
+
+**8.3.14.2 design decision · 2026-12-22 UTC**
+
+This is the target architecture for Phase 8. The [revision 9 audit](native-package-audit.md)
+records what ships today. This decision adds no syntax, manifest keys,
+runtime exports or ABI changes. Existing [language guarantees](core-library-boundary.md)
+apply throughout migration.
+
+## Placement rule
+
+Ask what must still work if an application imports none of the standard
+packages. The compiler must still check every language rule. The runtime
+must still support the operations needed by that program. A package owns
+the meaning of its API, its platform calls and its choice of dependencies.
+
+| Layer | Responsibilities | Boundary |
+| --- | --- | --- |
+| Compiler | Resolve types, visibility, ownership, lifetimes, generic calls, suspension and unsafe operations. Lower ordinary calls and check C signatures. | A module name cannot grant a new parameter type, ownership privilege or exception layout. |
+| Driver and resolver | Locate the distribution, resolve canonical modules, check revisions and target support, prepare native inputs, invoke Clang and publish successful builds. | Package discovery may know standard names. Operation names and platform implementations belong to packages. |
+| Core runtime | Maintain owner records, embedded identity, weak expiry, value storage, exception unwinding, isolate state, scheduling, cancellation and final release. | Expose documented, general operations. Private runtime layouts, owner stacks and scheduler internals stay private. |
+| Package Vo4 | Define public types, overloads, validation, limits, errors, conversions and resource wrappers. Choose when to publish results. | Use ordinary language rules across imports, closures, generics and callable references. Keep native calls behind a small audited surface. |
+| Package C | Implement host calls, platform conventions, temporary native storage and handle release routines. Return documented status and outputs. | Keep C pointers within their agreed lifetime. Never retain an unregistered managed pointer, construct compiler-private objects or jump across Vo4 cleanup. |
+
+A replacement implementation must work with the same compiler executable.
+Rebuilding the consuming application is expected. Standard and third-party
+packages use the same documented interop capabilities. A renamed copy has
+its own module identity and its own exception types.
+
+## Ownership and failure rules
+
+The [ownership model](ownership.md) and [native interoperability rules](io-and-native.md)
+govern both sides of the boundary.
+
+1. **One owner.** Strong managed roots live in function scope or approved
+   isolate-owned class statics, subject to each type's restrictions.
+   Embedded fields and collection elements belong to their owning tree.
+   Weak references never extend lifetime. A C global cannot keep a Vo4
+   object alive. Static storage cannot bypass a local-only restriction.
+2. **Borrow for a bounded call.** Validate identity, capacity, offset,
+   length and mutability before access. A synchronous native borrow ends
+   on return. C must respect the supplied bounds and cannot free or retain
+   the borrowed storage. Use a length-delimited span for data containing
+   NUL. Validate terminated paths and reject embedded NUL before host use.
+3. **Acquire before publishing.** Each successfully acquired handle needs
+   one responsible owner and a matching release contract. Until a transfer
+   succeeds the producer must clean up on failure. After transfer only the
+   receiving owner releases it. Keep existing owners valid until successful
+   replacement where the operation promises that guarantee.
+4. **Unwind deterministically.** On every supported exit, including early
+   return, failed construction, exceptions, cancellation and fatal unwind,
+   run registered cleanup in the language-defined order. Mandatory cleanup
+   must work without fresh allocations. Preserve failure priority and report
+   secondary close errors separately. Never retry release of an already
+   consumed handle.
+5. **Keep unsafe promises explicit.** The compiler checks the call site
+   and declared types. Native code remains responsible for bounds, release,
+   callback retirement and thread behavior. `atomic_safe` is a native
+   promise. A synchronous host call may block. Atomic blocks provide no
+   rollback, and a blocked native call can delay cleanup.
+
+## How results cross the boundary
+
+| Case | Required behavior |
+| --- | --- |
+| Binary read or write | Borrow the caller's permitted storage or use bounded staging. Validate returned counts. Preserve documented short transfers and partial effects. |
+| Owned text | Keep input bytes under an owner while validating and decoding. Publish a completed Vo4 string once. Release staging on encoding errors and allocation failure. Preserve EOF separately from an empty result. |
+| List output | Build a temporary owned result. Validate limits, finish enumeration and close the search handle before replacing the destination. Preserve the old list on failure. |
+| Native error | Capture the primary operation and host code before cleanup can overwrite them. Return secondary close details separately. Construct the package's typed exception in Vo4 after native cleanup is secured. |
+| Committed external effect | Document the point of commitment. For example, a successful file replacement remains committed if printing confirmation later fails. |
+
+The [filesystem contract](filesystem-audit.md) is the reference for these
+distinctions. Revision 9 grants selected filesystem functions special
+buffer parameters and constructs managed results in generated C. These
+are migration gaps. If ordinary interop cannot preserve a guarantee, keep
+the working path until a general capability has been specified and tested.
+Do not expose a raw managed layout or add a package-name exception.
+
+## Asynchronous operations
+
+Use the existing [package operation contract](async-runtime.md#package-operations-789)
+first. `NativeBuffer.runAsync` supports scoped blocking work on staged bytes
+with an optional matching local resource. It suspends through wrappers,
+so it cannot be reached from atomic blocks or cleanup. The existing
+[byteops example](../../tests/fixtures/modules/byteops/byteops.vo4) is a
+reference for this path.
+
+| Stage | Runtime responsibility | Package responsibility |
+| --- | --- | --- |
+| Admission | Check capacity, isolate, owner identity and resource availability. Establish operation lifetime before submission. | Validate request semantics, encode bounded inputs and identify the required resource. |
+| Execution | Schedule work and enforce deadline, cancellation and delivery rules. | Use only admitted storage and permitted handles. Report completion and actual byte counts. |
+| Cancellation or close | Revoke delivery when required. Reject new work on a logically closed resource. Keep storage live until final access is acknowledged. | Stop platform work where supported. Acknowledge only after the last possible native access. |
+| Completion and shutdown | Validate destination identity and epoch before committing bytes. Retire operations once, drain pending access and release deferred handles. | Dispose unclaimed native results, translate delivered statuses and close platform-specific resources exactly once. |
+
+Timeout or cancellation alone cannot prove the worker has stopped. The
+runtime may need to retain operation storage after the caller unwinds.
+Readiness watches, variable-length file results and child pipes require
+separate evaluation. The private file and TCP registrations found in the
+audit do not constitute a public backend ABI. Keep registration, shutdown
+and delivery rules common across providers. Package-specific worker and
+readiness code belongs with the provider.
+
+## Dependency and compatibility policy
+
+- Standard packages may import one another. Resolve dependencies once by
+  canonical identity, including native inputs. Reject cycles and escapes
+  from the distribution. A standard package cannot depend on its caller.
+- Imports remain lexical. Transitive dependencies do not grant access to
+  private declarations or inject names into the caller. Current CLI
+  `std.*` and legacy `builtin.*` spellings share a provider. Preserve
+  compiler-only legacy hosts separately during migration.
+- Follow [existing package resolution](core-packages.md). A standard
+  import already contributes a resolver edge. Declare additional manifest
+  dependencies only when required. Share utilities through explicit APIs.
+  Libraries report errors to callers without forcing console output.
+- Keep existing C and C++ ABI contracts, target gates, diagnostic behavior
+  and public call forms. Revision 9 `native.source` inserts one source
+  into generated C. It shares the translation unit and carries no isolation
+  guarantee against unsafe C. Evaluate mixed source and archive validation,
+  multiple sources and target selection before extending the manifest.
+
+## Migration decisions by package
+
+| Area | Keep in core | Package work and prerequisite |
+| --- | --- | --- |
+| Native and text | Pointer and release checks, string representation, value lifetime and ABI encoding | Move decoder policy, error declarations and reusable conversions only after implicit `writeUtf8`, `copyUtf8Z` and generic native uses retain correct exception identity without adding user imports. |
+| Console | General buffer and C call support | Keep I/O and formatting in the package. Recheck its native dependency after decoder extraction. |
+| Filesystem | General borrowing, transfer, unwinding and operation lifetime | Move paths, handles, metadata, directory staging, file workers and `FileError` translation. Preserve callable behavior and close-error priority. |
+| Process | Startup argument storage, final exit handoff and generic resource lifetime | Move argument access, status validation, child launch, wait, pipes and platform cleanup. Preserve startup without a process import. |
+| Network | Generic suspension, deadlines and deferred release | Revision 16 moves socket operations and `NetworkError` to [std.net](#network-readiness). |
+| Collections | Embedded identity, weak expiry, destruction and mutation safety | Evaluate utility extraction per operation in 8.7. Require equivalent failure behavior before removing intrinsics. |
+
+## 8.3.14.3 Common package layout
+
+Use the same source layout for standard and ordinary libraries. The
+installed standard distribution adds catalog naming and revision checks.
+This section defines where to put new files. Existing packages and shared
+tests can migrate incrementally.
+
+### Source tree
+
+The example uses [console](../../stdlib/console) as a working package.
+The `tests/` subtree illustrates the convention for new package-local tests.
+
+```text
+stdlib/console/
+  vo4.toml
+  src/
+    console/
+      console.vo4
+      api.vo4
+  native/
+    console.h
+  tests/
+    client/
+      vo4.toml
+      src/client/main.vo4
+    native/
+      console_probe.c
+    fixtures/
+    README.md
+```
+
+| Path | Rule |
+| --- | --- |
+| `vo4.toml` | One manifest per package root. A test client has its own application root outside the shipped sources. |
+| `src/<name>/*.vo4` | Required entry module. Match the lowercase catalog name, directory, `package.name` and `module <name>;` exactly. Use `std.<name>` at the import site. |
+| `src/<name>/<name>.vo4` | Conventional module anchor. A module-only file is sufficient when the implementation lives in `api.vo4`. The filename has no special loader semantics. |
+| `src/<name>/api.vo4` | Public declarations and wrappers, private C declarations and any helpers required by the legacy fallback. Keep `unsafe` calls small and private. |
+| `src/<helper>/*.vo4` | Optional sibling module for shared implementation. Declare and import it explicitly. Use language visibility for access control. A directory name alone grants no privacy. |
+| `native/` | Optional package-owned implementation and declared native inputs. Keep test code, generated programs and build scratch files elsewhere. |
+| `tests/` | Optional repository-only client, probes, data and instructions. Create subdirectories only as needed. |
+
+The [distribution builder](../../scripts/build.py) stages `vo4.toml`,
+`src/*/*.vo4` and eligible files recursively under `native/` beside the
+compiler. A nested source such as `src/console/internal/io.vo4` is skipped.
+Keep test packages, lockfiles and outputs out of the distribution. Edit the
+repository copy. Publishing a new toolchain replaces its staged library.
+
+**Legacy hosts.** The [fallback generator](../../scripts/embed_basic.py)
+reads only `src/<name>/api.vo4` for each standard entry module. Splitting
+required code across files or importing an unavailable helper can break
+resolver-free builds even if CLI builds pass. Keep the fallback complete
+and verify both paths before such a split. Refresh generated declarations
+when changing fallback inputs. Changing only the C implementation at its
+existing path requires rebuilding the consumer, with no compiler rebuild.
+
+### Manifest and dependencies
+
+The following is the [shipped console manifest](../../stdlib/console/vo4.toml).
+
+```toml
+[package]
+name = "console"
+kind = "library"
+stdlib_revision = 16
+
+[native]
+source = "native/console.h"
+```
+
+- Use `kind = "library"` and omit `package.entry`. Standard packages and
+  their installed library dependencies must match the compiler revision.
+  Optional `version` metadata does not override this check. Omit
+  `stdlib_revision` when testing an ordinary third-party copy.
+- Omit `[native]` for pure Vo4. Omit empty `[dependencies]` tables.
+  Place package metadata before either table. The
+  [manifest reader](../../compiler/src/driver/common/package_manifest.c)
+  rejects unknown keys.
+- Import the standard APIs a module uses. Console already imports
+  `builtin.native` without a manifest dependency. Use the existing
+  [package rules](core-packages.md) for declared dependencies. Resolve
+  local paths relative to the declaring manifest. Installed standard
+  dependencies must stay inside the distribution. Never make a shipped
+  library depend on its test client.
+- Keep implementation dependencies private to the consuming module.
+  Preserve canonical type identity across standard and legacy imports.
+  Test a renamed ordinary package through a local path dependency and
+  an ordinary import, without adding a standard catalog entry.
+
+### Native inputs in revision 9
+
+Choose the smallest supported arrangement that meets the API contract.
+
+| Arrangement | Files and handling |
+| --- | --- |
+| Single source | Use `source = "native/<name>.h"` on its own line with this exact spacing for the current fallback generator. The driver inserts one self-contained C implementation into generated C for the same-named module. Use static definitions, package-specific symbol prefixes, include guards and system headers. Keep platform branches inside this file. |
+| Header and library | Use `headers` and `libraries` arrays of package-relative paths for existing prebuilt providers. Standard adapter paths may use one `{target}` placeholder per path, for example `native/{target}/codec.a`. Ordinary packages use literal paths. Keep archive declarations in a separate module from source-backed externs. |
+
+[Source loading](../../compiler/src/driver/common/package_graph.c) and
+[archive path resolution](../../compiler/src/driver/common/package_native.c)
+check canonical containment. Use literal paths for `native.source`.
+The distribution stages `.h`, `.inc`, `.a`, `.lib`, `.dll`, `.so` and
+`.dylib` files. Staging a file does not compile, link or load it.
+Loose `.c` files are skipped. Do not rely on sibling includes resolving
+relative to the source header after insertion. Multiple source files,
+`sources` arrays and platform-specific TOML tables remain outside this
+contract. See the evaluation below and the platform review in 8.3.14.5.
+
+Keep the package's ownership contract beside each private declaration or
+in its adapter documentation. State who owns each allocation and handle,
+the permitted byte range and borrow duration, the result on failure,
+the release routine and any asynchronous acknowledgement requirement.
+Test probes must use those same rules. File placement grants no exemption
+from the [ownership and failure rules](#ownership-and-failure-rules).
+
+### Tests and distribution checks
+
+| Location | Coverage |
+| --- | --- |
+| `tests/client/` | Build a separate consumer using only public APIs. Cover ordinary calls, callable references where supported, visibility, error identity and dependencies. Run standard and renamed package variants in isolated temporary projects. |
+| `tests/native/` | Exercise C adapters directly where possible. Check lengths, invalid input, host failures, partial acquisition, exactly-once release and late completion where applicable. Keep fault injection out of production code. |
+| `tests/fixtures/` | Store deterministic inputs and expected results. Copy mutable data to a temporary directory per run. |
+| `tests/README.md` | Record how to run each test, required targets, expected results, unsupported cases and the shared harness that invokes it. |
+
+Register tests explicitly with the repository harness. Directory placement
+does not run them automatically. Keep reusable allocation, handle and
+sanitizer probes in [shared fixtures](../../tests/fixtures/). Existing
+[console tests](../../tests/fixtures/console_input_tests.py) demonstrate
+replacement with an unchanged compiler. The [distribution suite](../../tests/harness/stdlib_distribution.py)
+checks staging, import selection and publication rollback. Test the staged
+copy as well as the checkout so missing files cannot be hidden by local
+paths. Record results in the refactor log.
+
+## 8.3.14.4 Multiple native sources
+
+**Decision for revision 9.** Keep `native.source` as one self-contained
+implementation. Use the existing `headers` and `libraries` route when a
+package needs separately compiled C files. Defer a `native.sources` key.
+The console comparison found no need for a new language feature or a
+compiler revision change. Revisit this decision if a source-only package
+requires separate compilation without an external build step.
+
+### Comparison against the console baseline
+
+On 2026-12-22 UTC a temporary application imported a local `myconsole`
+copy of [console](../../stdlib/console) using a path dependency. The copy
+kept the same Vo4 declarations and ordinary C interop. Each variant used
+the same compiler executable on its host. This was a package build
+experiment, independent of the installed standard package name.
+
+| Input to `vo4c build` | Windows | Linux WSL | macOS |
+| --- | --- | --- | --- |
+| Original `source = "native/console.h"` | Pass | Pass | Pass |
+| Single header including two sibling `.inc` files by quoted name | Missing include | Missing include | Missing include |
+| `sources` array under `[native]` | Unknown key | Unknown key | Unknown key |
+| Two fragments assembled into one header before the build | Pass | Pass | Pass |
+| Edit output fragment, reassemble, rebuild only the consumer | Changed output | Changed output | Changed output |
+| Two C objects in one static `.a` plus a declaration header | Pass | Pass | Static archive linking rejected |
+| Same two objects in a `.dylib` plus a declaration header | Untested | Untested | Pass |
+
+To reproduce the comparison, use the renamed client pattern in the
+[console tests](../../tests/fixtures/console_input_tests.py). Have the
+client write `readLine() ?? "EOF"` to stdout and `"err"` to stderr.
+Check a CRLF-terminated line containing an embedded NUL, a UTF-8 line
+containing an accent and a supplementary character, and empty input.
+Compare both output streams byte for byte and require exit status zero.
+
+Split `vo4ConsoleWrite` from input state, input
+helpers and `vo4ConsoleRead`. For the assembled variant, place the common
+preamble first, then the output and input fragments, then the closing
+guard. Change just the stdout implementation to return the bytes `new`
+and repeat all three cases. For separate objects, restore the original
+behavior, declare both entry points in a shared header and give them
+external linkage. Compile each unit with Clang `-std=c99 -c` and package
+the two objects for the host. Declare only the shared header and built
+library in the manifest. This exercise did not measure speed, executable
+size, leak rates or cross-target compatibility.
+
+### Choosing a build arrangement
+
+| Requirement | Approach | Cost and guardrails |
+| --- | --- | --- |
+| Ship source and keep generated C self-contained for CLI builds | One `native.source` | Lowest build complexity. Prefix static symbols and macros because the package shares the generated translation unit. |
+| Organize a larger implementation into reviewable fragments while retaining the same CLI output | Assemble before packaging, if necessary | Still one translation unit. The package author must define deterministic order, track inputs and verify the shipped header is current. No automatic assembly step exists today. |
+| Isolate private helpers, compile files separately or reuse a native library | Build the library separately and declare `headers` and `libraries` | One deliverable per supported target and ABI. Give entry points unique external names, keep helpers private, and account for linker inputs and dynamic library deployment. |
+
+The [manifest parser](../../compiler/src/driver/common/package_manifest.c)
+reads a single string. [Source loading](../../compiler/src/driver/common/package_graph.c)
+reads that file and [C emission](../../compiler/src/codegen/c/emit_c_runtime.c)
+copies its contents into generated C. Quoted includes then resolve from
+the generated file's context. Staging a sibling header does not put its
+directory on the compiler's include path. Adding a source array and
+concatenating files would retain shared macro and static-name scope.
+It would not provide separate translation units.
+
+Library-backed externs participate in [native declaration and symbol checks](../../compiler/src/codegen/c/emit_c.c).
+Source-backed externs are classified per module. Avoid mixing the two
+routes in that module. [Legacy fallback generation](../../scripts/embed_basic.py)
+records a single include path. The [distribution builder](../../scripts/build.py)
+does not ship loose C compilation units. The [macOS library reader](../../compiler/src/driver/host/macos/native_macos_libraries.c)
+explicitly diagnoses static archive linking. The tested dynamic library
+is an alternative for this host, subject to normal deployment checks.
+
+### Ownership and future acceptance criteria
+
+Moving a function between files never transfers ownership. Keep one
+release contract per acquisition, share explicit state through bounded
+arguments, and avoid duplicate mutable state in headers. A borrowed
+pointer expires at the documented boundary even across C units. Pending
+operations still require acknowledgement before final release. No build
+arrangement permits direct access to private managed layouts. In
+particular, splitting filesystem C does not solve managed list output,
+exception identity or scheduler integration.
+
+Before adding compiler-managed multiple sources, require a concrete
+consumer and specify separate compilation versus assembly, canonical
+package-local paths, duplicate handling, deterministic dependency order,
+symbol validation, target flags and failed-build cleanup. Define how
+`--emit-c`, library consumers and legacy hosts obtain every required
+artifact. Verify unused packages, transitive dependencies, replacement,
+allocation failures and handle accounting before adoption. The platform
+selection decision follows below.
+
+## 8.3.14.5 Platform selection
+
+**Revision 9 decision.** Keep one public Vo4 API per package. Select
+platform code inside a self-contained `native.source` for portable source
+distribution. For prebuilt providers in the installed standard library,
+use `{target}` in `native.headers` and `native.libraries` paths. Keep
+ordinary dependencies on literal paths. Defer platform-specific TOML
+tables and new compiler switches. Clang remains the default.
+
+### Selection rules
+
+| Input | Selection point | Authoring rule |
+| --- | --- | --- |
+| Vo4 API | Module resolution | Keep public types, ownership, suspension and exception identity consistent across targets. Preserve existing target gates. |
+| `native.source` | Driver loads one literal path. The C preprocessor chooses the branch when compiling generated C. | Use target macros and explicit unsupported-target diagnostics. Do not interpolate `{target}` in the source path. |
+| Standard `native.headers` and `native.libraries` | Driver resolves each path against the selected target before validation and linking. | Use zero or one `{target}` per path. All listed inputs are required. A missing input fails the build without searching other targets. |
+| Ordinary dependency | Driver treats paths literally. | Use a portable source or prepare a target-specific manifest with concrete paths before the build. Retest renamed packages without the standard resolver privilege. |
+
+The [manifest reader](../../compiler/src/driver/common/package_manifest.c)
+accepts `source`, `headers` and `libraries` under `[native]`. The
+[source loader](../../compiler/src/driver/common/package_graph.c) and
+[adapter resolver](../../compiler/src/driver/common/package_native.c)
+check containment inside the owning package. The resolver deduplicates
+canonical paths. Copying a package cannot grant special language rules.
+
+For portable source, test the specific target before a broader family.
+For example, distinguish `__ANDROID__` before `__linux__` and the
+driver's `VO4_IOS_APP` before `__APPLE__`. Use `_WIN32` for Windows.
+Check the architecture separately for ABI-dependent code. A program
+built from `--emit-c` needs a C toolchain configured for the intended
+target. Runtime host detection cannot correct a mismatched ABI.
+
+For prebuilt inputs, a standard package can use the following pattern.
+
+```toml
+[native]
+headers = ["native/{target}/api.h"]
+libraries = ["native/{target}/provider.a"]
+```
+
+The placeholder changes only the directory component shown here. It
+cannot change the filename or select a different list of inputs. The
+example assumes a compatible file at that exact path. A suffix alone
+does not establish the library format. Prefer portable source when a
+single prebuilt manifest cannot cover the required targets. Keep native
+ABI validation, dynamic library deployment and target restrictions intact.
+
+### Target coverage
+
+| Driver target | Evidence from 2026-12-22 UTC | Limit |
+| --- | --- | --- |
+| `windows-x86_64` | Windows package and standalone execution | COFF static archive |
+| `linux-x86_64` | Linux WSL package and standalone execution | ELF static archive |
+| `macos-arm64` | macOS package and standalone execution | Mach-O dynamic library. Static archive linking remains unsupported. |
+| `linux-arm64`, `android-x86_64`, `android-arm64` | Linux `--target` and `--emit-c` path selection | Missing target library diagnosed despite an available host library. No cross-target linking or execution. |
+| `ios-arm64-simulator` | macOS standalone driver selected the simulator directory | Missing library diagnosed first. With a file present, the driver rejected native library inputs before linking. No simulator execution. |
+
+Driver references include the [Windows package build](../../compiler/src/driver/host/windows/package_build.c),
+[Windows source build](../../compiler/src/driver/host/windows/driver_compile.c),
+[Linux and Android target mapping](../../compiler/src/driver/target/target.h),
+[Linux CLI](../../compiler/src/driver/cli/main_linux.c),
+[macOS package build](../../compiler/src/driver/host/macos/package_macos.c),
+[macOS CLI](../../compiler/src/driver/cli/main_macos.c) and
+[simulator input check](../../compiler/src/driver/common/source_build.c).
+
+### Experiment and acceptance limits
+
+1. Copy the toolchain and installed providers into a temporary test area.
+   Add a private `extern "C"` function returning 45 and a Vo4 wrapper to
+   the process provider. Put its header and library under the selected
+   target directory. Use the same relative library filename on each host.
+   The macOS probe deliberately used dynamic library contents at the
+   `probe.a` path to exercise identical manifest spelling.
+2. Build and run a package client and a standalone source client on each
+   desktop host. Both printed 45. Replace the implementation with a single
+   source header using C target macros. Both clients reported the expected
+   host-specific value.
+3. Remove a required input from the selection by naming an absent header
+   or library. Also try a repeated placeholder, a placeholder in
+   `native.source` with only the expanded file present, and an unknown
+   `[native.windows]` table. Each failed and left the previous package
+   executable byte-for-byte unchanged on all three hosts.
+4. Copy the provider to an ordinary dependency. Placeholder paths failed
+   when only target-named directories existed. Substituting the literal
+   directory in the manifest allowed the build on all three hosts.
+
+The probes used temporary packages and a scalar return. They establish
+selection behavior. Leak coverage and full ABI compatibility remain separate checks. Every
+platform implementation must still preserve single ownership, borrowed
+buffer bounds, exactly-once release, error priority and acknowledgement
+before asynchronous storage is freed. Unsupported targets must never
+silently use another platform's handle or release routine.
+
+Reopen manifest design if an actual provider requires different library
+names, link sets or per-target source files that cannot be handled by
+these arrangements. Require equivalent ordinary-package support, explicit
+precedence and missing-target diagnostics, distribution and legacy-host
+coverage, and negative tests before adopting an extension.
+
+## 8.3.14.6 Borrowed string and buffer lifetimes
+
+**Revision 9 package contract.** A borrow gives temporary access to a
+specified range. The owner keeps responsibility for releasing storage.
+This contract uses existing [C interop](io-and-native.md) and
+[ownership rules](ownership.md). It introduces no new parameter forms,
+ownership transfers or ABI changes. Apply it equally to standard and
+third-party packages.
+
+### Choose the representation
+
+| Boundary | Storage and permitted use | End of access |
+| --- | --- | --- |
+| Vo4 `string` passed as `cstring` | Vo4 prepares a terminated copy for C `const char *`. Empty text supplies a terminator. Embedded NUL triggers fatal cleanup before native entry. | C may read the copy only during the call. Vo4 cleans up the temporary, including if later argument evaluation fails. |
+| `c_in cstring[]` or `c_in string[]` | Temporary read-only copies. The former uses terminated strings. The latter uses length-bearing UTF-8 views, including supported nested dimensions. Supply the outer count. | The vector, views and all derived pointers expire together at return. |
+| C `cstring` result or field | A nullable `NativeConstPtr` borrows C storage. Reading the pointer neither copies bytes nor acquires ownership. | The provider defines validity, possibly only until its next call or owner close. Copy before invalidation if Vo4 needs to keep the text. |
+| `const nativebuffer` | A strong local `NativeBuffer` lends its bytes directly as `const void *`. No write through any alias during the borrow. | Synchronous call only. |
+| `nativebuffer` | The same local lends writable bytes as `void *`. The adapter contract specifies the allowed range and whether it reads, writes or both. | Synchronous call only. Writes can remain visible on failure. |
+| `NativeView` | A checked, non-owning range with weak backing identity and a storage epoch. It cannot substitute for a strong buffer argument. | Access requires live, unchanged backing and appropriate permissions at every use. |
+| `NativeBuffer.runAsync` | The worker receives operation-owned staging bytes. The original buffer stays with its Vo4 owner. | Worker access ends at adapter return. The runtime retains pending storage through acknowledgement and validates delivery separately. |
+
+For a synchronous call, neither the base pointer nor a derived slice may
+escape through a return value, output slot, callback, global, saved
+context or background job. C must never free, replace or resize borrowed
+storage. A provider returning a borrowed string must have an independently
+valid backing lifetime. Returning an input `cstring` temporary is invalid.
+A provider that needs longer access must first make a separately owned
+copy with a documented release path, or use a supported scoped operation.
+
+### Text conversion
+
+- Use `cstring` only for a terminated API whose input excludes NUL. If a
+  wrapper promises a catchable path error, validate before conversion.
+  [The C string conversion](../../compiler/runtime/string_runtime.h) treats
+  embedded NUL as fatal. Silently truncating at the first zero changes
+  the path or payload.
+- For arbitrary bytes or text containing NUL, pass a buffer and explicit
+  byte count. `writeUtf8` copies up to the available space and returns
+  the copied byte count. A partial copy can split a UTF-8 sequence.
+  Consume only the initialized range. Use a streaming decoder across
+  chunks and finish it at the logical end of input.
+- For [borrowed native strings](syntax.md#borrowed-native-strings), call
+  `copyUtf8Z` inside `unsafe` while the provider still guarantees a
+  readable range. The positive byte bound must include room for the
+  terminator. Handle null, invalid bound, missing terminator and invalid
+  UTF-8 through `NativeStringError`. An invented bound cannot make an
+  expired pointer safe. A successful copy is an independent Vo4 value.
+- Keep ownership of an acquired C string separate from conversion. A
+  successful copy does not discharge a native release obligation.
+  Conversion failure must still unwind the owner.
+
+### Synchronous buffer checklist
+
+1. Finish expressions that can mutate the buffer. Then read its current
+   byte count, compute offsets and lengths, and make the call without
+   intervening mutation. [Argument lowering](../../compiler/src/codegen/c/emit_c_construction.c)
+   resolves the address at call time. It cannot repair a previously
+   evaluated length if a later argument resizes the buffer.
+2. Require `0 <= offset <= capacity` and
+   `0 <= length <= capacity - offset` before pointer arithmetic or
+   narrowing to a host size. Pass the count explicitly. For these buffer
+   parameters a present empty buffer has a non-null address and zero
+   accessible bytes. Never infer capacity from pointer presence.
+3. Keep the owner alive and stable until return. Do not rely on exclusive
+   access being inferred from `unsafe`. Reject unsupported overlap or
+   stage the inputs. A read-only borrow rules out concurrent writes even
+   through another argument. Prevent reentrant mutation during the call.
+4. Interpret status before using a returned count. For a transfer of at
+   most `length` bytes, require a successful count in `0..length`.
+   For an adapter returning an absolute end offset, check the end against
+   the starting offset and capacity instead. Never decode or publish
+   bytes outside the validated result.
+5. Document partial effects. Direct writes are visible immediately.
+   If an API promises an unchanged destination on error, use an owned
+   temporary and commit only after validation and required cleanup succeed.
+   Release temporary storage on every supported exit.
+
+For example, [console output](../../stdlib/console/src/console/api.vo4)
+allocates a local buffer of `v_text.byteLength()`, fills it from offset
+zero and lends it read-only. Its C function returns a status. Console
+input instead appends into a writable buffer and returns an absolute
+end offset or negative error. It resizes only between calls. Neither
+operation needs another managed root.
+
+### Invalidation and suspension
+
+[Buffer resizing and view checks](../../compiler/runtime/embedded_runtime.h)
+preserve the storage epoch on a same-size resize or allocation failure.
+A successful size change invalidates every earlier view, even after a
+resize back to the original length. Destruction expires weak backing.
+Resource-backed views additionally require an open handle and matching
+epoch. Cached C addresses have no runtime view checks. Obtain a fresh
+borrow for each call.
+
+A synchronous pointer cannot cross a suspension point. For
+[scoped blocking work](async-runtime.md#package-operations-789), use a
+nonempty local buffer. The [library backend](../../compiler/runtime/async_library_runtime.h)
+copies the input into staging before submission. Only a valid completed
+prefix may be copied back, after destination identity, epoch and bounds
+checks. An oversized result is invalid. A lost destination cannot receive
+stale bytes. Timeout or cancellation revokes delivery and does not prove
+that native access has ended. Retire staging and any deferred handle only
+after final access is acknowledged. Suspension restrictions apply through
+wrappers, including calls from cleanup and atomic blocks.
+
+### Enforcement and migration checks
+
+The compiler checks parameter forms and unsafe context. The runtime
+checks managed operations and registered cleanup. C authors must uphold
+the supplied extent, aliasing, non-retention and provider lifetime
+promises. An `atomic_safe` declaration confers no extra pointer lifetime.
+Ordinary packages must not assume the filesystem provider's privileged
+`NativeBuffer` parameter rules. Preserve the existing path until a
+general mechanism can express its public contract.
+
+For each adapter record the owner, direction, byte extent, validity end,
+failure effects and cleanup path. Exercise empty and embedded-NUL input,
+malformed and truncated UTF-8, later-argument failure or resize, aliasing,
+short and oversized results, view invalidation, allocation failure and
+late completion as applicable. Start with the existing
+[string](../../tests/fixtures/native_string_tests.py),
+[buffer](../../tests/fixtures/native_buffer_tests.py) and
+[view](../../tests/fixtures/native_view_tests.py) suites. Test expiry
+through checked operations. Never dereference stale C pointers.
+
+## 8.3.14.7 Native resource acquisition and release
+
+Use the existing [native resource ownership rules](syntax.md#native-resource-ownership).
+The package defines which host result means success, which handle it owns
+and which binding consumes it. The compiler checks the declared contract.
+The runtime tracks the owner and arranges cleanup. C must supply unique
+owned results and obey the release contract on every return.
+
+### Acquisition and handoff
+
+| Transition | Package obligation | Failure behavior |
+| --- | --- | --- |
+| Factory to owner | Match the handle type, constness and release binding. Prepare a tracked closed owner before calling C. Register a returned handle before fallible work. | Null leaves the owner closed. If C fails before handoff it cleans up its own partial acquisitions. |
+| Owned output slot | Use a matching initially closed owner for each `c_owned_out`. Apply each declared predicate independently. Register every eligible distinct result before translating errors. | An unconditional output can carry ownership even on a failed call. C remains responsible for ineligible outputs. Never return the same owned handle twice. |
+| Synchronous use | Validate the live, idle owner after evaluating arguments. A weak observation or a borrowed C pointer cannot release the handle. | Failed argument evaluation must leave uncommitted transfers with their original owners. |
+| Vo4 move or replacement | Prepare the destination and any required closed replacement first. Move the wrapper, release contract and source view identity together. Reject self-transfer and overlapping owners. | Before commitment preserve the old owner. After commitment the source is closed and the displaced handle is retired once. Its old views expire. |
+| Transfer to C | Apply the binding's transfer predicate to the native result. On acceptance invalidate the Vo4 owner and views without calling its release routine. | If the predicate fails, Vo4 retains responsibility. Do not infer transfer from a generic success code. |
+| Return or publication | Keep a pending result rooted across finalizers. Keep embedded resources in the owning tree and release dependents before providers. | If construction or a finalizer fails, unwind every acquired resource whose ownership has not been delivered. |
+
+A handle used entirely inside one C call may stay local to that call.
+Provide cleanup on every return path. A handle that survives the call
+needs a supported owner. An address in a global, callback context or
+ordinary pointer field cannot substitute for that owner. A factory with a
+non-null failure sentinel must normalize it before ownership registration.
+
+### One close decision per handle generation
+
+1. Check liveness and dependencies. A rejected close leaves the handle
+   usable. A repeated close on a closed owner performs no host call.
+2. On commitment, invalidate the handle and its views before invoking
+   the release routine. Reopening creates a fresh generation. Old views
+   cannot observe it.
+3. Release immediately when eligible. For a registered operation still
+   using the handle, defer physical release until final access has been
+   acknowledged. The original isolate performs release. No worker gains
+   ownership and no new operation may start on the closed owner.
+4. A void binding supplies no result. With a status binding, an immediate
+   explicit close returns the signed C status. A nullable result can be
+   absent when already closed or when physical release was deferred.
+   Absence gives no evidence of host success. A deferred error follows
+   automatic cleanup reporting. Never retry a consumed handle.
+
+The release binding must consume the handle even on error, return normally
+and avoid suspension, reentry or nonlocal exit. Mandatory cleanup must
+remain allocation-free. Existing automatic release diagnostics preserve
+the primary outcome. See [release priority](ownership.md#release-and-failure-priority),
+[output and transfer lowering](../../compiler/src/codegen/c/emit_c_construction.c)
+and [owner operations](../../compiler/runtime/embedded_runtime.h).
+
+For extraction, document the acquisition sentinel, eligibility predicate,
+release binding, dependency order and close commit point. Check null and
+partial results, failed later arguments, replacement, finalizer failure,
+double close, stale views and outstanding operations using the
+[resource tests](../../tests/fixtures/native_resource_tests.py) and
+[flow tests](../../tests/fixtures/native_resource_flow_tests.py).
+
+## 8.3.14.8 Asynchronous completion and acknowledgement
+
+**Delivery** decides whether the caller may receive a result.
+**Acknowledgement** establishes that native code has finished accessing
+the operation's storage and handles. Cancellation can revoke delivery
+while native access continues. Reclaiming storage requires proof of final
+access and disposal of any unclaimed result.
+
+### Ordinary package path
+
+Use [scoped package operations](async-runtime.md#package-operations-789)
+for bounded blocking work. A strong local, nonempty `NativeBuffer` supplies
+the request. The direct C adapter takes `c_inout uint8` and `int64` length
+and returns `int64`. The resource form adds a matching `c_in T` argument.
+The caller supplies a live strong local owner in the same isolate. The
+current resource path excludes dependency-linked handles and concurrent
+reuse. The call requires `unsafe` and may suspend through wrappers.
+Never reach it from atomic blocks or cleanup.
+
+The runtime reserves capacity and copies input to staging before handoff.
+The adapter finishes all native access before returning. It cannot retain
+the staging pointer or launch work that outlives the call. The runtime
+publishes completion for it. Ordinary packages need no private backend
+registration. The owner validates identity, epoch and range before copying
+a successful prefix. Commit and count publication must not suspend or
+allocate. A failed or revoked delivery leaves the destination unchanged.
+Effects already performed by the host, such as a transmitted prefix,
+can persist.
+
+### Races and shutdown
+
+| Event | Required outcome |
+| --- | --- |
+| Admission or submission fails | Unwind partial reservations. A rejecting provider retains no access. |
+| Completion arrives before parking | Record readiness so the caller cannot miss the wakeup. Accept at most one result for the operation identity. |
+| Queued work is withdrawn | Remove under the queue lock. Once execution is impossible the remover can dispose of the record. |
+| Running work loses its waiter | Revoke delivery, request cancellation once and retain storage. Discard late output after final access. A cancellation hook may acknowledge synchronously. |
+| Ready result loses its waiter | Dispose of the unclaimed result once. Ignore duplicate or stale notifications. |
+| Readiness watch is withdrawn | Unregister before local acknowledgement. Later events may carry only a stale operation ID. |
+| Owner closes or unwinds | Block new uses. Keep the retired handle until the last dependent operation is disposed of, then release on the original isolate. |
+| Runtime shuts down | Stop admission, unwind waiting tasks, request provider stops before draining and joining workers, and finish deferred releases. Never free live worker storage to meet a timeout. |
+
+A worker blocked in native code can delay shutdown. Preserve the existing
+fail-stop safeguards if safe retirement cannot be established. See
+[cancellation and shutdown](async-runtime.md#cancellation-and-shutdown-785),
+[operation accounting](../../compiler/runtime/async_operation_runtime.h)
+and [scoped worker execution](../../compiler/runtime/async_library_runtime.h).
+
+Exercise early completion, rejection, timeout, cancellation before and
+after worker start, late completion, invalidated destinations and shutdown.
+Check outstanding jobs, reserved bytes, handles and release counts. The
+[package fixture](../../tests/fixtures/modules/async_library/main.vo4)
+and [backend probe](../../tests/fixtures/async_backend_probe.h) cover
+different layers. Internal backend hooks remain private.
+
+## 8.3.14.9 Error translation and remaining gaps
+
+Capture the primary operation and native code immediately, before another
+host call can overwrite them. Record ownership changes and secure cleanup
+before allocating error text or throwing. Translate once in the package's
+Vo4 wrapper using its public exception type. Preserve the same identity
+through standard and legacy imports. Leave user-facing output to callers.
+
+| Outcome | Translation rule |
+| --- | --- |
+| Success, empty result, EOF or short transfer | Apply the API's success contract. An empty console line is a string. EOF before any input is null. A short byte count can be successful. |
+| Invalid text or path | Preserve byte offsets and operation labels. Validate input before a fatal interop conversion when the public API promises a catchable error. |
+| Host failure followed by close failure | Keep the first operation and code. For `FileError`, set `v_closeFailed` and `v_closeCode` separately. A close-only failure reports `close` and also sets the close fields. |
+| Explicit release failure | Return or translate the documented status once. The handle remains consumed. |
+| Mandatory or deferred release failure | Report once through the existing best-effort diagnostic path. Continue cleanup without changing a successful return, pending exception, cancellation, fatal outcome or C library result. |
+| Cancellation, fatal unwind or allocation failure | Preserve the existing runtime path and failure priority. Do not fabricate an OS code, replace cancellation with a package error or allocate during mandatory cleanup. |
+
+For example, a failed read followed by a failed close reports the read
+code plus the secondary close code. If a staged save has already replaced
+a file, a later failure printing confirmation cannot restore its previous
+contents. Preserve the [filesystem failure guarantees](filesystem-audit.md)
+and [console wrapper behavior](../../stdlib/console/src/console/api.vo4).
+
+### Scoped worker results
+
+The following values apply only to `runAsync`. Other APIs retain their
+own conventions. A timeout of `-1` waits indefinitely, zero expires
+without submission and positive values are cooperative milliseconds.
+
+| Result | Meaning for the wrapper |
+| --- | --- |
+| `0` through the supplied length | Valid completed prefix. Interpret zero according to the operation. |
+| `-1` | Capacity or resource busy. |
+| `-2` | Timeout. Delivery expired. |
+| `-3` | Closed resource or lost delivery. |
+| `-4` | Invalid request, oversized count or reserved negative adapter result. |
+| `-5` | Worker submission failure. |
+| `-6` or lower | Package-defined native failure. Document the mapping and avoid collisions with reserved values. |
+
+The adapter must not return `-1` through `-5` as package codes. The
+runtime maps those adapter returns to `-4`. A negative result does not
+copy staged bytes back. A wrapper cannot retrieve extra failure fields
+from that buffer. Task cancellation unwinds the caller independently
+of this status table.
+
+### Scoped outputs and streaming workers
+
+[Filesystem adapters](filesystem-adapters.md) use scoped list parameters
+and `swapContents` to commit staged names. A streaming `runAsync` adapter
+accepts a third `void *sink` argument. Its first slot holds a callback of
+type `int (*)(void *, const void *, size_t)`. Pass the sink as the first
+argument. The callback copies one charged chunk and returns zero on failure.
+Neither request nor sink may escape the call. Return zero to publish the
+updated request prefix and streamed bytes together. The prefix can carry
+both primary and close errors. The isolate receives the appended length.
+No managed layout or change to the exported C ABI is required.
+
+### Process startup and adapter selection
+
+Revision 15 implements [child ownership](console-process-audit.md#child-ownership-and-readiness)
+through an ordinary typed resource. The package can be renamed and replaced.
+Its host callbacks report allocation and release failures. Native buffers
+are borrowed only for synchronous transfer or polling.
+
+
+[Section 7](console-process-audit.md#section-7-process-startup) separates the
+runtime startup handoff from ordinary argument and status calls. A module
+with `native.source` treats all its external declarations as source-provided.
+Use a separate module for linked symbols. The package independence suite
+tests inline replacement and a linked provider separately.
+
+### Gaps before extraction
+
+| Existing dependency | What an ordinary package still needs to demonstrate |
+| --- | --- |
+| TCP readiness, event-driven child watches and retained callbacks | Demonstrate nonblocking wakeup, stop acknowledgement, deadlines and final-access accounting. A blocking worker call alone does not establish these properties. |
+| Native errors, startup and package identity | Preserve implicit native string errors, process startup and exit handoff, typed diagnostics and callable compatibility without package-specific compiler bindings. |
+
+These are extraction prerequisites. Keep existing implementations until
+equivalent behavior is verified. No new syntax, public runtime ABI or
+privileged package access is authorized by this design.
+
+## 8.3.14.10 Dependency resolution
+
+An explicit `import std.process as dep;` selects the installed provider.
+A standard package or an ordinary library using that import needs no
+duplicate `[dependencies]` entry for process. Declare ordinary local
+dependencies by path in `vo4.toml`. An explicit sibling path inside the
+distribution can coexist with a standard import. It grants no extra
+visibility. Installed providers stay out of application and library locks.
+
+The [independence fixture](../../tests/fixtures/package_independence_tests.py)
+adds a console → process edge in a temporary distribution. Process supplies
+a target-specific header and library returning 42. This graph exercises
+resolution only. Shipped console still imports `builtin.native`.
+
+| Build | Evidence |
+| --- | --- |
+| Standalone source | Both console spellings emit one console implementation. A legacy call throws an error caught as `std.console.ConsoleError`. Its code plus the indirect result prints 84. Removing imports drops both native calls from generated C. |
+| Locked application | Two local libraries use different spellings for console. Both reach process through console and together return 84. |
+| Locked library | A C client creates a context, checks the same result through the exported function and destroys the context. |
+
+A missing header, missing library or incompatible transitive revision
+must fail C emission and both locked builds. The application also rejects
+private selection, implicit re-export, an undeclared bare module, manifest
+and import cycles, and a path back into the application. Compare previous
+outputs and locks byte for byte after these failures.
+
+## 8.3.14.11 Package independence
+
+Run the fixture against a compiler with its adjacent distribution.
+
+```sh
+python tests/fixtures/package_independence_tests.py --compiler <vo4c> --cc <clang>
+```
+
+Copy the provider under an ordinary module name, preserve its imports
+and native inputs, and consume it through a locked path dependency.
+With the same compiler, verify the baseline, replace only the local
+native implementation, rebuild the installed client separately, then
+restore the local source and verify the baseline again. The console
+case expects `42`, `replacement` and `42` locally while the installed
+client continues to print `84`.
+
+Reuse this sequence for each extraction with its own observable result.
+Keep ownership, cleanup and suspension rules identical across both
+identities. This fixture checks resolution and replacement. Each package
+still needs its own failure, lifetime and ABI evidence.
+
+## Section 3 — Native interoperability
+
+The [native API](../../stdlib/native/src/native/api.vo4) owns
+`NativeStringError(string v_reason, int64 v_offset)`. Both import
+spellings select the same type. A renamed package owns a distinct
+exception even when its fields match. This declaration needs no C
+adapter, allocation, retained pointer, handle or background work.
+
+Implicit `writeUtf8` and `copyUtf8Z` calls still work without a user
+import. Generic bodies request conversion support before specialization.
+Load an explicitly imported provider, including a transitive one, before
+using the generated fallback from the same API. This avoids declaring
+the exception twice when an implicit use is encountered first.
+The compiler validates the public exception layout because intrinsic
+conversions still construct it. A single emitter handles failures for
+buffers, resources and pointers.
+
+### Streaming decoder extraction in 3.8
+
+The [ordinary Vo4 class](../../stdlib/native/src/native/native.vo4)
+owns a private value containing a count and up to three copied bytes.
+The [package adapter](../../stdlib/native/native/stream.h) identifies
+a possible incomplete suffix and copies a slice when joining chunks.
+Both calls are synchronous, allocation-free and retain no pointer.
+The [manifest](../../stdlib/native/vo4.toml) selects the header.
+
+The common path reads the complete prefix directly. With pending bytes,
+a scoped buffer joins them to the input slice. Checked `readUtf8` validates
+the prefix and creates independent managed storage before the decoder
+commits a new tail. Malformed input reaches the same validator with the
+original combined byte positions. Failed finish leaves the tail available
+for retry. No decoder-specific runtime layout or method dispatch remains.
+
+The decoder now follows concrete class ownership. A local or an embedded
+field can own it. Weak references observe the same state and expire with
+the owner. Use separate instances for independent streams. The earlier
+strong-local-only restriction is retired by design. The buffer itself
+still cannot escape the call.
+
+Core keeps checked byte ranges, managed string validation and copying,
+pointer bounds, object lifetime and intrinsic exception identity. Implicit
+conversion alone needs only the exception declaration. Explicit imports
+load the entire package, including when console imports it transitively.
+Source-only hosts without installed package resolution use generated Vo4
+snapshots for legacy imports and include the package header from the
+standard library include path. The CLI loads installed package sources.
+
+The [3.9 replacement matrix](c-interop-plan.md#39-prove-independent-replacement)
+checks both directions of isolation. Give independently replaceable
+packages unique C identifiers and header guards when their adapters can
+appear together in generated C.
+
+## Section 4 — Shared UTF-8 conversions
+
+[`std.text`](core-packages.md#shared-utf-8-conversions) is a pure Vo4
+package. Console uses it for complete input lines and output strings.
+Both packages import the same native error declaration. The installed
+resolver deduplicates these edges. No C code or new runtime operation is
+needed for this layer. The replacement test changes Vo4 source in an
+ordinary copy and keeps the installed package and compiler fixed.
+Version 10 retains the revision 9 native source rules.
+
+## Completion criteria
+
+Use the [per-package acceptance gate](../../urgent_refactor.md#acceptance-gate-for-each-extracted-package).
+A package is independent when a renamed ordinary dependency works with
+its transitive dependencies, swapping native code changes behavior with
+the same compiler, and unused packages contribute no implementation.
+Verify both import spellings, failure injection, resource accounting,
+cancellation, shutdown and ABI compatibility on the specified platforms.
+Record evidence before removing each old binding.
+
+Sections 1 and 2 cover design and dependency verification. The
+[8.3.14.12 console review](console-process-audit.md#831412-console-dependency-review)
+verifies the real native and text dependencies under revision 10.
+
+## Network readiness
+
+Revision 16 uses [native.source](../../stdlib/net/vo4.toml) to supply
+[nonblocking socket operations](../../stdlib/net/native/net.h). No compiler
+rebuild is needed to replace that header. The package has no Vo4 imports.
+`NativeBuffer` is a runtime type. The public C ABI is unchanged.
+
+The [endpoint catalog](../../stdlib/net/endpoints.def) declares the two
+owner names, factories and receiver methods. `scripts/embed_basic.py`
+snapshots this fixed contract into the compiler for type resolution,
+selective imports, suspension and lowering. Changing that contract requires
+regeneration and a compiler build. [NetworkError](../../stdlib/net/src/net/api.vo4)
+is ordinary package source. The compiler verifies its layout before lowering.
+
+The adapter returns an operation and OS code on failure. For begin-connect
+and accept, a successful value of one requests a wait. Zero means complete.
+The adapter borrows address bytes and staging memory only during the call.
+A fresh owner exists before opening or accepting a descriptor. Even setup
+failure leaves the published descriptor with that owner for cleanup.
+Windows arms the connect watch before starting. POSIX waits for writability
+and checks the pending error. All retries share one absolute deadline.
+
+The runtime owns registration, wakeup, cancellation, accounting and cleanup.
+Write staging snapshots the requested range. Reads stage at most 64 KiB and
+revalidate the destination before copying. Close invalidates the owner
+immediately. An active watch retains the original descriptor until unregister,
+then releases it once. Late notifications carry only operation IDs.
+
+The two strong-local owner types and their initialization and suspension
+rules still require compiler support. Ordinary borrowed C parameters cannot
+span suspension or authorize a later write into a managed buffer. A renamed
+third-party package cannot acquire these privileges by copying the adapter.
+Revisit the fixed binding in 8.8 if a general readiness contract can preserve
+these guarantees. Child pipes continue to use timed polls independently.
+
+## R1 mixed native providers
+
+A module with both inline C and separately linked functions must identify
+the linked functions in `vo4.toml`. The list contains the exact external
+function names from the package entry module, including declarations split
+across multiple Vo4 files.
+
+```toml
+[native]
+source = "native/adapter.h"
+headers = ["native/{target}/answer.h"]
+libraries = ["native/{target}/answer.a"]
+linked_symbols = ["package_answer"]
+```
+
+The archive above illustrates a Windows COFF or Linux archive. Use a
+supported library for the target, such as a macOS dynamic library.
+
+```vo4
+extern "C" int64 inline_value();
+extern "C" int64 package_answer();
+
+public int64 total() {
+    unsafe { return inline_value() + package_answer(); }
+}
+```
+
+Here `inline_value` is defined by the self-contained adapter.
+`package_answer` uses the normal linked header, signature and provider
+checks. Existing ownership annotations, borrow duration, transfers,
+cleanup and suspension checks apply to both. Listing a symbol grants
+no safety exemption. The compiler stores a flag on the current function
+and retains no manifest pointers.
+
+| Inputs | Rule |
+| --- | --- |
+| Source only | Omit `linked_symbols`. The adapter defines the entry module's externs. |
+| Headers without source | Omit `linked_symbols`. Normal linked validation applies. |
+| Both source and headers | Supply a nonempty `linked_symbols` array. The remaining entry module externs use the adapter. |
+
+The new field is required even for existing manifests combining source
+and headers. A header used only for types cannot be represented by an
+empty list in this mode. Duplicate, missing, non-external and cross-module
+names are errors. Other modules and dependencies keep their own bindings.
+Do not list a provider that only exists in a transitive dependency.
+No runtime allocation, language syntax or C ABI change is needed.

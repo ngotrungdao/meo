@@ -1,21 +1,26 @@
-import std.console { print }; void main() {
-    print(("0".tryParseInt64() ?? 1) == 0);
-    print(("-0".tryParseInt64() ?? 1) == 0);
-    print(("+00042".tryParseInt64() ?? 0) == 42);
-    print(("-123".tryParseInt64() ?? 0) == -123);
-    print(("9223372036854775807".tryParseInt64() ?? 0) == 9223372036854775807);
-    print(("-9223372036854775808".tryParseInt64() ?? 0) == (-9223372036854775807 - 1));
-    print(("0009223372036854775807".tryParseInt64() ?? 0) == 9223372036854775807);
-    print("9223372036854775808".tryParseInt64() == null);
-    print("-9223372036854775809".tryParseInt64() == null);
-    print("999999999999999999999999999999".tryParseInt64() == null);
-    print("".tryParseInt64() == null);
-    print("+".tryParseInt64() == null && "-".tryParseInt64() == null);
-    print(" 12".tryParseInt64() == null && "12 ".tryParseInt64() == null);
-    print("1 2".tryParseInt64() == null && "--1".tryParseInt64() == null);
-    print("12x".tryParseInt64() == null && "1.0".tryParseInt64() == null);
-    print("0x10".tryParseInt64() == null && "1_0".tryParseInt64() == null);
-    print("１２".tryParseInt64() == null);
+exception CheckFailed {}
+void check(bool v_ok) {
+    if (!v_ok) { throw CheckFailed(); }
+}
+
+void main() {
+    check(("0".tryParseInt64() ?? 1) == 0);
+    check(("-0".tryParseInt64() ?? 1) == 0);
+    check(("+00042".tryParseInt64() ?? 0) == 42);
+    check(("-123".tryParseInt64() ?? 0) == -123);
+    check(("9223372036854775807".tryParseInt64() ?? 0) == 9223372036854775807);
+    check(("-9223372036854775808".tryParseInt64() ?? 0) == (-9223372036854775807 - 1));
+    check(("0009223372036854775807".tryParseInt64() ?? 0) == 9223372036854775807);
+    check("9223372036854775808".tryParseInt64() == null);
+    check("-9223372036854775809".tryParseInt64() == null);
+    check("999999999999999999999999999999".tryParseInt64() == null);
+    check("".tryParseInt64() == null);
+    check("+".tryParseInt64() == null && "-".tryParseInt64() == null);
+    check(" 12".tryParseInt64() == null && "12 ".tryParseInt64() == null);
+    check("1 2".tryParseInt64() == null && "--1".tryParseInt64() == null);
+    check("12x".tryParseInt64() == null && "1.0".tryParseInt64() == null);
+    check("0x10".tryParseInt64() == null && "1_0".tryParseInt64() == null);
+    check("１２".tryParseInt64() == null);
     int64? v_result = "42".tryParseInt64();
-    print(v_result != null && (v_result ?? 0) == 42);
+    check(v_result != null && (v_result ?? 0) == 42);
 }

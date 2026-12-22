@@ -1,0 +1,1168 @@
+#ifndef VO4_STD_PROCESS_H
+#define VO4_STD_PROCESS_H
+#include <stdint.h>
+#include <string.h>
+#include <errno.h>
+#define VO4_HOST_STARTUP 1
+static void vo_process_set_exit_code(uint32_t code);
+static void vo4ProcessExit(uint32_t code) { vo_process_set_exit_code(code); }
+
+#ifdef _WIN32
+#include <windows.h>
+typedef LPWSTR *(WINAPI *VoCommandLineToArgv)(LPCWSTR, int *);
+static DWORD vo_arg_error_code(void) {
+    DWORD code = GetLastError(); return code ? code : ERROR_GEN_FAILURE;
+}
+static WCHAR **vo_arg_arguments(DWORD *error, int *count) {
+    HMODULE library = LoadLibraryExW(L"shell32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) { *error = vo_arg_error_code(); return NULL; }
+    VoCommandLineToArgv parse = (VoCommandLineToArgv)GetProcAddress(library, "CommandLineToArgvW");
+    if (!parse) {
+        *error = vo_arg_error_code();
+        FreeLibrary(library); return NULL;
+    }
+    WCHAR **arguments = parse(GetCommandLineW(), count);
+    DWORD code = arguments ? 0 : vo_arg_error_code();
+    if (!FreeLibrary(library) && !code) code = vo_arg_error_code();
+    if (arguments && *count < 1 && !code) code = ERROR_INVALID_DATA;
+    if (code) {
+        if (arguments) LocalFree(arguments);
+        *error = code; return NULL;
+    }
+    return arguments;
+}
+#elif defined(__linux__) || (defined(__APPLE__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && !defined(VO4_IOS_APP))
+#define VO4_STD_PROCESS_POSIX 1
+static int vo4HostArgc(void);
+static char *const *vo4HostArgv(void);
+#endif
+
+/* Index -1 counts user arguments. Otherwise return bytes including NUL,
+   zero for absence or a negative platform error. Never retain output. */
+static int64_t vo4ProcessArgument(int64_t index, void *output, int64_t capacity) {
+#ifdef _WIN32
+    int count = 0;
+    DWORD error = 0;
+    WCHAR **args = vo_arg_arguments(&error, &count);
+    if (!args) return -(int64_t)error;
+    int64_t result = 0;
+    if (index == -1) result = count - 1;
+    else if (index >= 0 && index < count - 1) {
+        result = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, args[index + 1], -1,
+                                     output, (int)capacity, NULL, NULL);
+        if (!result) error = vo_arg_error_code();
+    }
+    if (LocalFree(args)) error = vo_arg_error_code();
+    return error ? -(int64_t)error : result;
+#elif defined(VO4_STD_PROCESS_POSIX)
+    int count = vo4HostArgc();
+    if (index == -1) return count > 0 ? count - 1 : 0;
+    if (index < 0 || index >= count - 1) return 0;
+    const char *arg = vo4HostArgv()[index + 1];
+    size_t size = strlen(arg) + 1;
+    if (capacity && size <= (uint64_t)capacity) memcpy(output, arg, size);
+    return (int64_t)size;
+#else
+    (void)index; (void)output; (void)capacity;
+    return -4294967296LL;
+#endif
+}
+static int64_t vo4ProcessCount(void) {
+    return vo4ProcessArgument(-1, NULL, 0);
+}
+static int64_t vo4ProcessEncodingError(void) {
+#ifdef _WIN32
+    return ERROR_NO_UNICODE_TRANSLATION;
+#else
+    return EILSEQ;
+#endif
+}
+
+/* Child streams use package-owned storage. Host callbacks carry no managed
+   references and are only used for exhaustion and cleanup diagnostics. */
+#include <stdlib.h>
+#include <limits.h>
+#include <stdio.h>
+static void vo4HostAllocationFailure(void);
+static void vo4HostReleaseError(const char *, int64_t);
+typedef struct { const char *bytes; size_t length; } VoChildArg;
+typedef struct { unsigned char *bytes; size_t length; } VoChildBytes;
+#if defined(VO4_STD_PROCESS_POSIX)
+#define VO4_CHILD_POSIX 1
+#endif
+typedef struct VoProcessResult {
+    const char *operation;
+    int64_t code, count;
+    int present;
+} VoProcessResult;
+
+#ifdef _WIN32
+#include <windows.h>
+#include <wchar.h>
+#ifndef WC_ERR_INVALID_CHARS
+#define WC_ERR_INVALID_CHARS 0x80
+#endif
+static DWORD vo_process_error_code(void) {
+    DWORD code = GetLastError(); return code ? code : ERROR_GEN_FAILURE;
+}
+#ifndef PIPE_REJECT_REMOTE_CLIENTS
+#define PIPE_REJECT_REMOTE_CLIENTS 0x8
+#endif
+static int vo_process_command_push(WCHAR *command, size_t *length, WCHAR value) {
+    if (*length >= 32766) return 0;
+    command[(*length)++] = value; return 1;
+}
+static WCHAR *vo_process_command_line(const VoChildArg *arguments, size_t count, VoProcessResult *result) {
+    size_t units = 0, longest = 0, capacity, length = 0;
+    if (!count || count > 10922 || !arguments[0].length || arguments[0].length > INT_MAX ||
+        memchr(arguments[0].bytes, '"', arguments[0].length)) {
+        result->operation = "arguments"; result->code = ERROR_INVALID_PARAMETER; return NULL;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        VoChildArg text = arguments[i];
+        if (text.length > INT_MAX || (text.length && memchr(text.bytes, 0, text.length))) {
+            result->operation = "arguments"; result->code = ERROR_INVALID_PARAMETER; return NULL;
+        }
+        int wide = text.length ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.bytes,
+                                                    (int)text.length, NULL, 0) : 0;
+        if (text.length && !wide) {
+            result->operation = "encoding"; result->code = vo_process_error_code(); return NULL;
+        }
+        if ((size_t)wide > 32766 - units) {
+            result->operation = "arguments"; result->code = ERROR_FILENAME_EXCED_RANGE; return NULL;
+        }
+        units += (size_t)wide;
+        if ((size_t)wide > longest) longest = (size_t)wide;
+    }
+    capacity = units * 2 + count * 3 + 1;
+    if (capacity > 32767) capacity = 32767;
+    WCHAR *command = malloc((capacity + longest) * sizeof(*command));
+    if (!command) vo4HostAllocationFailure();
+    WCHAR *wide = command + capacity;
+    for (size_t i = 0; i < count; ++i) {
+        VoChildArg text = arguments[i];
+        int n = text.length ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.bytes,
+                                                 (int)text.length, wide, (int)longest) : 0;
+        if (text.length && !n) {
+            result->operation = "encoding"; result->code = vo_process_error_code(); free(command); return NULL;
+        }
+        if (i && !vo_process_command_push(command, &length, L' ')) goto too_long;
+        if (!vo_process_command_push(command, &length, L'"')) goto too_long;
+        for (int j = 0; j < n;) {
+            int slashes = 0;
+            while (j < n && wide[j] == L'\\') { ++slashes; ++j; }
+            int copies = slashes;
+            if (i && (j == n || wide[j] == L'"')) copies = slashes * 2 + (j < n);
+            while (copies--) if (!vo_process_command_push(command, &length, L'\\')) goto too_long;
+            if (j < n && !vo_process_command_push(command, &length, wide[j++])) goto too_long;
+        }
+        if (!vo_process_command_push(command, &length, L'"')) goto too_long;
+    }
+    command[length] = 0; return command;
+too_long:
+    free(command); result->operation = "arguments"; result->code = ERROR_FILENAME_EXCED_RANGE; return NULL;
+}
+typedef struct VoChildPipe {
+    HANDLE parent, child, connect_event;
+    int direction;
+    HANDLE io_event;
+    OVERLAPPED operation;
+    unsigned char buffer[4096];
+    size_t length, position;
+    DWORD error;
+    int state;
+} VoChildPipe;
+typedef int (WINAPI *VoCancelIo)(HANDLE, LPOVERLAPPED);
+typedef uint64_t (WINAPI *VoTickCount64)(void);
+typedef int (WINAPI *VoAttributeInit)(void *, DWORD, DWORD, SIZE_T *);
+typedef int (WINAPI *VoAttributeUpdate)(void *, DWORD, DWORD_PTR, void *, SIZE_T, void *, SIZE_T *);
+typedef void (WINAPI *VoAttributeDelete)(void *);
+typedef struct VoStartupInfoEx { STARTUPINFOW startup; void *attributes; } VoStartupInfoEx;
+typedef struct VoChildProcess {
+    VoChildArg *launch_arguments;
+    HANDLE process, thread;
+    WCHAR *application, *command, *search_path, *resolved_application;
+    VoChildPipe pipes[3];
+    void *attributes;
+    VoAttributeDelete delete_attributes;
+    int attributes_initialized;
+    VoCancelIo cancel_io;
+    VoTickCount64 tick_count;
+} VoChildProcess;
+static void vo_child_stream_cleanup(VoChildProcess *child);
+typedef LONG (WINAPI *VoProcessRandom)(void *, unsigned char *, unsigned long, unsigned long);
+typedef int (WINAPI *VoProcessSecurity)(LPCWSTR, DWORD, PSECURITY_DESCRIPTOR *, PULONG);
+static PSECURITY_DESCRIPTOR vo_child_pipe_security(VoProcessResult *result) {
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    HMODULE library = LoadLibraryExW(L"advapi32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) { result->operation = "pipeSecurity"; result->code = vo_process_error_code(); return NULL; }
+    VoProcessSecurity convert = (VoProcessSecurity)GetProcAddress(library, "ConvertStringSecurityDescriptorToSecurityDescriptorW");
+    if (!convert || !convert(L"D:P(A;;GA;;;OW)(A;;GA;;;SY)", 1, &descriptor, NULL)) {
+        result->operation = "pipeSecurity"; result->code = vo_process_error_code();
+    }
+    if (!result->operation && !descriptor) { result->operation = "pipeSecurity"; result->code = ERROR_INVALID_DATA; }
+    if (!FreeLibrary(library)) {
+        DWORD code = vo_process_error_code();
+        if (!result->operation) { result->operation = "pipeSecurity"; result->code = code; }
+        else vo4HostReleaseError("VO4 child cleanup: security library close failed (code ", (unsigned long)code);
+    }
+    if (result->operation && descriptor) {
+        if (LocalFree(descriptor))
+            vo4HostReleaseError("VO4 child cleanup: security descriptor free failed (code ", (unsigned long)vo_process_error_code());
+        return NULL;
+    }
+    return descriptor;
+}
+static VoProcessResult vo_child_pipe_create(VoChildPipe *pipe, int input) {
+    VoProcessResult result = {0}; unsigned char random[16];
+    if (pipe->parent || pipe->child || pipe->connect_event || (input != 0 && input != 1)) {
+        result.operation = "pipe"; result.code = ERROR_INVALID_PARAMETER; return result;
+    }
+    HMODULE library = LoadLibraryExW(L"bcrypt.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) { result.operation = "random"; result.code = vo_process_error_code(); return result; }
+    VoProcessRandom generate = (VoProcessRandom)GetProcAddress(library, "BCryptGenRandom");
+    if (!generate) { result.operation = "random"; result.code = vo_process_error_code(); }
+    else {
+        LONG status = generate(NULL, random, sizeof(random), 2);
+        if (status < 0) { result.operation = "random"; result.code = (uint32_t)status; }
+    }
+    if (!FreeLibrary(library)) {
+        DWORD code = vo_process_error_code();
+        if (!result.operation) { result.operation = "random"; result.code = code; }
+        else vo4HostReleaseError("VO4 child cleanup: random library close failed (code ", (unsigned long)code);
+    }
+    if (result.operation) return result;
+    const WCHAR prefix[] = L"\\\\.\\pipe\\vo4-";
+    const WCHAR digits[] = L"0123456789abcdef";
+    WCHAR name[sizeof(prefix) / sizeof(prefix[0]) + 32]; size_t position = 0;
+    for (size_t i = 0; prefix[i]; ++i) name[position++] = prefix[i];
+    for (size_t i = 0; i < sizeof(random); ++i) {
+        name[position++] = digits[random[i] >> 4]; name[position++] = digits[random[i] & 15];
+    }
+    name[position] = 0;
+    PSECURITY_DESCRIPTOR descriptor = vo_child_pipe_security(&result);
+    if (!descriptor) return result;
+    SECURITY_ATTRIBUTES server_security = {sizeof(server_security), descriptor, FALSE};
+    HANDLE server = CreateNamedPipeW(name, (input ? PIPE_ACCESS_OUTBOUND : PIPE_ACCESS_INBOUND) |
+                                     FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                     1, 4096, 4096, 0, &server_security);
+    if (server == INVALID_HANDLE_VALUE) { result.operation = "pipe"; result.code = vo_process_error_code(); }
+    else pipe->parent = server;
+    if (LocalFree(descriptor)) {
+        DWORD code = vo_process_error_code();
+        if (!result.operation) { result.operation = "pipeSecurity"; result.code = code; }
+        else vo4HostReleaseError("VO4 child cleanup: security descriptor free failed (code ", (unsigned long)code);
+    }
+    if (result.operation) return result;
+    SECURITY_ATTRIBUTES security = {sizeof(security), NULL, TRUE};
+    HANDLE client = CreateFileW(name, input ? GENERIC_READ : GENERIC_WRITE, 0, &security,
+                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (client == INVALID_HANDLE_VALUE) {
+        result.operation = "pipe"; result.code = vo_process_error_code(); return result;
+    }
+    pipe->child = client;
+    pipe->connect_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!pipe->connect_event) {
+        result.operation = "pipe"; result.code = vo_process_error_code(); return result;
+    }
+    OVERLAPPED connect = {0}; connect.hEvent = pipe->connect_event;
+    if (!ConnectNamedPipe(server, &connect)) {
+        DWORD code = vo_process_error_code();
+        if (code == ERROR_IO_PENDING) {
+            DWORD transferred = 0;
+            if (!GetOverlappedResult(server, &connect, &transferred, TRUE)) code = vo_process_error_code();
+            else code = 0;
+        }
+        if (code && code != ERROR_PIPE_CONNECTED) {
+            result.operation = "pipe"; result.code = code; return result;
+        }
+    }
+    HANDLE event = pipe->connect_event; pipe->connect_event = NULL;
+    if (!CloseHandle(event)) { result.operation = "close"; result.code = vo_process_error_code(); }
+    if (!result.operation) pipe->direction = input ? 1 : 2;
+    return result;
+}
+static void vo_child_pipe_release(VoChildPipe *pipe) {
+    HANDLE handles[] = {pipe->connect_event, pipe->child, pipe->parent};
+    for (size_t i = 0; i < 3; ++i)
+        if (handles[i] && !CloseHandle(handles[i]))
+            vo4HostReleaseError("VO4 child cleanup: pipe close failed (code ", (unsigned long)vo_process_error_code());
+}
+static void vo_child_release(void *object) {
+    VoChildProcess *child = (VoChildProcess *)object;
+    free(child->application); free(child->command); free(child->search_path); free(child->resolved_application);
+    free(child->launch_arguments);
+    if (child->attributes_initialized) child->delete_attributes(child->attributes);
+    free(child->attributes);
+    if (child->process) {
+        DWORD state = WaitForSingleObject(child->process, 0);
+        if (state != WAIT_OBJECT_0) {
+            if (state == WAIT_FAILED)
+                vo4HostReleaseError("VO4 child cleanup: wait failed (code ", (unsigned long)vo_process_error_code());
+            if (TerminateProcess(child->process, 1)) {
+                if (WaitForSingleObject(child->process, INFINITE) != WAIT_OBJECT_0)
+                    vo4HostReleaseError("VO4 child cleanup: termination wait failed (code ", (unsigned long)vo_process_error_code());
+            } else {
+                DWORD code = vo_process_error_code();
+                /* An exiting process can reject termination before its handle is signaled. */
+                DWORD state = WaitForSingleObject(child->process, code == ERROR_ACCESS_DENIED ? 250 : 0);
+                if (state == WAIT_FAILED)
+                    vo4HostReleaseError("VO4 child cleanup: exit confirmation wait failed (code ", (unsigned long)vo_process_error_code());
+                if (state != WAIT_OBJECT_0)
+                    vo4HostReleaseError("VO4 child cleanup: termination failed (code ", (unsigned long)code);
+            }
+        }
+    }
+    vo_child_stream_cleanup(child);
+    if (child->thread && !CloseHandle(child->thread))
+        vo4HostReleaseError("VO4 child cleanup: thread close failed (code ", (unsigned long)vo_process_error_code());
+    if (child->process && !CloseHandle(child->process))
+        vo4HostReleaseError("VO4 child cleanup: process close failed (code ", (unsigned long)vo_process_error_code());
+    for (size_t i = 0; i < 3; ++i) vo_child_pipe_release(&child->pipes[i]);
+}
+static int vo_child_resolve_name(VoChildProcess *child, VoProcessResult *result) {
+    SetLastError(ERROR_SUCCESS);
+    DWORD capacity = GetEnvironmentVariableW(L"PATH", NULL, 0);
+    if (!capacity) {
+        DWORD code = GetLastError(); result->operation = "path";
+        result->code = !code || code == ERROR_ENVVAR_NOT_FOUND ? ERROR_FILE_NOT_FOUND : code; return 0;
+    }
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        child->search_path = malloc((size_t)capacity * sizeof(WCHAR));
+        if (!child->search_path) vo4HostAllocationFailure();
+        SetLastError(ERROR_SUCCESS);
+        DWORD length = GetEnvironmentVariableW(L"PATH", child->search_path, capacity);
+        if (!length) {
+            DWORD code = GetLastError(); result->operation = "path";
+            result->code = !code || code == ERROR_ENVVAR_NOT_FOUND ? ERROR_FILE_NOT_FOUND : code; return 0;
+        }
+        if (length < capacity) break;
+        free(child->search_path); child->search_path = NULL; capacity = length;
+    }
+    if (!child->search_path) { result->operation = "path"; result->code = ERROR_RETRY; return 0; }
+    DWORD size = SearchPathW(child->search_path, child->application, L".exe", 0, NULL, NULL);
+    if (!size) { result->operation = "path"; result->code = vo_process_error_code(); return 0; }
+    child->resolved_application = malloc((size_t)size * sizeof(WCHAR));
+    if (!child->resolved_application) vo4HostAllocationFailure();
+    DWORD length = SearchPathW(child->search_path, child->application, L".exe", size, child->resolved_application, NULL);
+    if (!length || length >= size) {
+        result->operation = "path"; result->code = length ? ERROR_INSUFFICIENT_BUFFER : vo_process_error_code(); return 0;
+    }
+    return 1;
+}
+static VoProcessResult vo_child_start(VoChildProcess *child, const VoChildArg *arguments, size_t count) {
+    VoProcessResult result = {0};
+    if (child->process || child->thread || child->application || child->command) {
+        result.operation = "start"; result.code = ERROR_INVALID_PARAMETER; return result;
+    }
+    child->command = vo_process_command_line(arguments, count, &result);
+    if (!child->command) return result;
+    VoChildArg executable = arguments[0];
+    int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, executable.bytes,
+                                     (int)executable.length, NULL, 0);
+    if (!length) { result.operation = "encoding"; result.code = vo_process_error_code(); goto done; }
+    child->application = malloc(((size_t)length + 1) * sizeof(*child->application));
+    if (!child->application) vo4HostAllocationFailure();
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, executable.bytes,
+                             (int)executable.length, child->application, length)) {
+        result.operation = "encoding"; result.code = vo_process_error_code(); goto done;
+    }
+    child->application[length] = 0;
+    int absolute = (length >= 3 && child->application[1] == L':' &&
+          (child->application[2] == L'\\' || child->application[2] == L'/')) ||
+          (length >= 2 && child->application[0] == L'\\' && child->application[1] == L'\\');
+    if (!absolute) {
+        if (wcschr(child->application, L'\\') || wcschr(child->application, L'/') || wcschr(child->application, L':')) {
+            result.operation = "path"; result.code = ERROR_INVALID_NAME; goto done;
+        }
+        if (!vo_child_resolve_name(child, &result)) goto done;
+    }
+    VoStartupInfoEx startup = {0}; PROCESS_INFORMATION info = {0};
+    int redirected = child->pipes[0].parent || child->pipes[1].parent || child->pipes[2].parent;
+    HANDLE inherited[3] = {NULL, NULL, NULL};
+    DWORD flags = 0;
+    startup.startup.cb = sizeof(startup.startup);
+    if (redirected) {
+        for (size_t i = 0; i < 3; ++i) {
+            if (!child->pipes[i].parent || !child->pipes[i].child || child->pipes[i].connect_event ||
+                child->pipes[i].direction != (i == 0 ? 1 : 2)) {
+                result.operation = "pipe"; result.code = ERROR_INVALID_PARAMETER; goto done;
+            }
+            inherited[i] = child->pipes[i].child;
+        }
+        HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+        VoAttributeInit init = kernel ? (VoAttributeInit)GetProcAddress(kernel, "InitializeProcThreadAttributeList") : NULL;
+        VoAttributeUpdate update = kernel ? (VoAttributeUpdate)GetProcAddress(kernel, "UpdateProcThreadAttribute") : NULL;
+        child->delete_attributes = kernel ? (VoAttributeDelete)GetProcAddress(kernel, "DeleteProcThreadAttributeList") : NULL;
+        if (!init || !update || !child->delete_attributes) {
+            result.operation = "platform"; result.code = vo_process_error_code(); goto done;
+        }
+        SIZE_T size = 0;
+        int sized = init(NULL, 1, 0, &size);
+        if ((!sized && GetLastError() != ERROR_INSUFFICIENT_BUFFER) || !size) {
+            result.operation = "start"; result.code = vo_process_error_code(); goto done;
+        }
+        child->attributes = malloc(size);
+        if (!child->attributes) vo4HostAllocationFailure();
+        if (!init(child->attributes, 1, 0, &size)) {
+            result.operation = "start"; result.code = vo_process_error_code(); goto done;
+        }
+        child->attributes_initialized = 1;
+        if (!update(child->attributes, 0, (DWORD_PTR)0x20002, inherited, sizeof(inherited), NULL, NULL)) {
+            result.operation = "start"; result.code = vo_process_error_code(); goto done;
+        }
+        startup.attributes = child->attributes;
+        startup.startup.cb = sizeof(startup);
+        startup.startup.dwFlags = STARTF_USESTDHANDLES;
+        startup.startup.hStdInput = inherited[0]; startup.startup.hStdOutput = inherited[1];
+        startup.startup.hStdError = inherited[2];
+        flags = 0x00080000;
+    }
+    if (!CreateProcessW(child->resolved_application ? child->resolved_application : child->application,
+                        child->command, NULL, NULL, redirected, flags,
+                        NULL, NULL, &startup.startup, &info)) {
+        result.operation = "start"; result.code = vo_process_error_code(); goto done;
+    }
+    child->process = info.hProcess; child->thread = info.hThread;
+    if (redirected) for (size_t i = 0; i < 3; ++i) {
+        HANDLE handle = child->pipes[i].child; child->pipes[i].child = NULL;
+        if (!CloseHandle(handle)) {
+            DWORD code = vo_process_error_code();
+            if (!result.operation) { result.operation = "close"; result.code = code; }
+            else vo4HostReleaseError("VO4 child cleanup: pipe close failed (code ", (unsigned long)code);
+        }
+    }
+done:
+    if (child->attributes_initialized) child->delete_attributes(child->attributes);
+    child->attributes_initialized = 0;
+    free(child->attributes); child->attributes = NULL;
+    free(child->application); child->application = NULL;
+    free(child->command); child->command = NULL;
+    free(child->search_path); child->search_path = NULL;
+    free(child->resolved_application); child->resolved_application = NULL;
+    return result;
+}
+#elif defined(VO4_CHILD_POSIX)
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+typedef struct VoChildProcess {
+    VoChildArg *launch_arguments;
+    pid_t pid;
+    int fds[6];
+    int exited, status;
+    char **arguments;
+    char *argument_bytes;
+} VoChildProcess;
+#else
+typedef struct VoChildProcess { int unused; } VoChildProcess;
+static void vo_child_release(void *child) { (void)child; }
+#endif
+
+#ifdef _WIN32
+enum { VO_CHILD_IDLE, VO_CHILD_PENDING, VO_CHILD_READY, VO_CHILD_EOF, VO_CHILD_ERROR };
+enum { VO_CHILD_STDOUT = 1, VO_CHILD_STDERR = 2, VO_CHILD_STDIN = 4, VO_CHILD_EXIT = 8 };
+static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *values, size_t count) {
+    VoProcessResult result = {0};
+    for (size_t i = 0; i < 3; ++i) {
+        result = vo_child_pipe_create(&child->pipes[i], i == 0);
+        if (result.operation) return result;
+    }
+    return vo_child_start(child, values, count);
+}
+static VoProcessResult vo_child_stream_error(const char *operation, DWORD code) {
+    VoProcessResult result = {0}; result.operation = operation; result.code = code; return result;
+}
+static VoProcessResult vo_child_stream_init(VoChildProcess *child) {
+    if (!child->process) return vo_child_stream_error("stream", ERROR_INVALID_HANDLE);
+    for (size_t i = 0; i < 3; ++i)
+        if ((!child->pipes[i].parent && !(i == 0 && child->pipes[i].state == VO_CHILD_EOF)) ||
+            child->pipes[i].direction != (i == 0 ? 1 : 2) || child->pipes[i].child)
+            return vo_child_stream_error("stream", ERROR_INVALID_HANDLE);
+    if (!child->cancel_io || !child->tick_count) {
+        HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+        if (!kernel) return vo_child_stream_error("platform", vo_process_error_code());
+        child->cancel_io = (VoCancelIo)GetProcAddress(kernel, "CancelIoEx");
+        if (!child->cancel_io) return vo_child_stream_error("platform", vo_process_error_code());
+        child->tick_count = (VoTickCount64)GetProcAddress(kernel, "GetTickCount64");
+        if (!child->tick_count) return vo_child_stream_error("platform", vo_process_error_code());
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        if (!child->pipes[i].io_event) {
+            child->pipes[i].io_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+            if (!child->pipes[i].io_event) return vo_child_stream_error("stream", vo_process_error_code());
+        }
+    }
+    return (VoProcessResult){0};
+}
+static void vo_child_stream_failure(VoChildPipe *pipe, DWORD code) {
+    if (pipe->direction == 2 && (code == ERROR_BROKEN_PIPE || code == ERROR_PIPE_NOT_CONNECTED))
+        pipe->state = VO_CHILD_EOF;
+    else { pipe->state = VO_CHILD_ERROR; pipe->error = code ? code : ERROR_GEN_FAILURE; }
+}
+static void vo_child_stream_complete(VoChildPipe *pipe) {
+    if (pipe->state != VO_CHILD_PENDING) return;
+    DWORD count = 0;
+    if (!GetOverlappedResult(pipe->parent, &pipe->operation, &count, FALSE)) {
+        DWORD code = vo_process_error_code();
+        if (code != ERROR_IO_INCOMPLETE) vo_child_stream_failure(pipe, code);
+        return;
+    }
+    if (pipe->direction == 2) {
+        if (count > sizeof(pipe->buffer)) { vo_child_stream_failure(pipe, ERROR_INVALID_DATA); return; }
+        pipe->length = count; pipe->position = 0; pipe->state = VO_CHILD_READY;
+    } else {
+        if (!count || count > pipe->length - pipe->position) {
+            vo_child_stream_failure(pipe, ERROR_WRITE_FAULT); return;
+        }
+        pipe->position += count;
+        pipe->state = VO_CHILD_IDLE;
+        if (pipe->position == pipe->length) pipe->length = pipe->position = 0;
+    }
+}
+static void vo_child_stream_submit(VoChildPipe *pipe) {
+    if (!ResetEvent(pipe->io_event)) { vo_child_stream_failure(pipe, vo_process_error_code()); return; }
+    memset(&pipe->operation, 0, sizeof(pipe->operation)); pipe->operation.hEvent = pipe->io_event;
+    int ok = pipe->direction == 2 ?
+        ReadFile(pipe->parent, pipe->buffer, sizeof(pipe->buffer), NULL, &pipe->operation) :
+        WriteFile(pipe->parent, pipe->buffer + pipe->position, (DWORD)(pipe->length - pipe->position), NULL, &pipe->operation);
+    if (!ok) {
+        DWORD code = vo_process_error_code();
+        if (code != ERROR_IO_PENDING) { vo_child_stream_failure(pipe, code); return; }
+    }
+    pipe->state = VO_CHILD_PENDING; vo_child_stream_complete(pipe);
+}
+static VoProcessResult vo_child_stream_pump(VoChildProcess *child) {
+    VoProcessResult result = vo_child_stream_init(child);
+    if (result.operation) return result;
+    for (size_t i = 0; i < 3; ++i) {
+        VoChildPipe *pipe = &child->pipes[i];
+        vo_child_stream_complete(pipe);
+        while (pipe->state == VO_CHILD_IDLE && pipe->parent &&
+               (i != 0 || pipe->position < pipe->length))
+            vo_child_stream_submit(pipe);
+    }
+    return result;
+}
+static VoProcessResult vo_child_stream_write(VoChildProcess *child, VoChildBytes *buffer,
+                                              int64_t offset, int64_t length) {
+    if (offset < 0 || length <= 0 || (uint64_t)offset > buffer->length ||
+        (uint64_t)length > buffer->length - (size_t)offset)
+        return vo_child_stream_error("range", ERROR_INVALID_PARAMETER);
+    VoProcessResult result = vo_child_stream_pump(child);
+    if (result.operation) return result;
+    VoChildPipe *pipe = &child->pipes[0];
+    if (pipe->state == VO_CHILD_ERROR) return vo_child_stream_error("write", pipe->error);
+    if (!pipe->parent || pipe->state == VO_CHILD_EOF)
+        return vo_child_stream_error("write", ERROR_BROKEN_PIPE);
+    if (pipe->state != VO_CHILD_IDLE || pipe->length) return result;
+    size_t count = (uint64_t)length > sizeof(pipe->buffer) ? sizeof(pipe->buffer) : (size_t)length;
+    memcpy(pipe->buffer, buffer->bytes + (size_t)offset, count);
+    pipe->position = 0; pipe->length = count;
+    result = vo_child_stream_pump(child);
+    if (!result.operation && pipe->state == VO_CHILD_ERROR) return vo_child_stream_error("write", pipe->error);
+    if (!result.operation) result.count = (int64_t)count;
+    return result;
+}
+static VoProcessResult vo_child_stream_read(VoChildProcess *child, int stream, VoChildBytes *buffer,
+                                             int64_t offset, int64_t length) {
+    if ((stream != 1 && stream != 2) || offset < 0 || length <= 0 ||
+        (uint64_t)offset > buffer->length || (uint64_t)length > buffer->length - (size_t)offset)
+        return vo_child_stream_error("range", ERROR_INVALID_PARAMETER);
+    VoProcessResult result = vo_child_stream_pump(child);
+    if (result.operation) return result;
+    VoChildPipe *pipe = &child->pipes[stream];
+    if (pipe->state == VO_CHILD_ERROR) return vo_child_stream_error("read", pipe->error);
+    if (pipe->state == VO_CHILD_EOF) { result.present = 1; return result; }
+    if (pipe->state != VO_CHILD_READY) return result;
+    size_t available = pipe->length - pipe->position;
+    size_t count = (uint64_t)length < available ? (size_t)length : available;
+    if (count) memcpy(buffer->bytes + (size_t)offset, pipe->buffer + pipe->position, count);
+    pipe->position += count; result.count = (int64_t)count;
+    if (pipe->position == pipe->length) {
+        pipe->position = pipe->length = 0; pipe->state = VO_CHILD_IDLE;
+    }
+    return result;
+}
+static VoProcessResult vo_child_stream_close_input(VoChildProcess *child) {
+    VoProcessResult result = vo_child_stream_pump(child);
+    if (result.operation) return result;
+    VoChildPipe *pipe = &child->pipes[0];
+    if (!pipe->parent) return result;
+    if (pipe->state == VO_CHILD_ERROR) return vo_child_stream_error("write", pipe->error);
+    if (pipe->state != VO_CHILD_IDLE || pipe->length)
+        return vo_child_stream_error("write", ERROR_BUSY);
+    HANDLE handle = pipe->parent;
+    pipe->parent = NULL; pipe->state = VO_CHILD_EOF;
+    if (!CloseHandle(handle)) return vo_child_stream_error("close", vo_process_error_code());
+    return result;
+}
+static VoProcessResult vo_child_stream_try_close(VoChildProcess *child) {
+    VoProcessResult result = vo_child_stream_close_input(child);
+    if (result.operation && result.code == ERROR_BUSY && !strcmp(result.operation, "write"))
+        return (VoProcessResult){0};
+    if (!result.operation) result.count = 1;
+    return result;
+}
+static VoProcessResult vo_child_stream_exit(VoChildProcess *child) {
+    VoProcessResult result = {0};
+    DWORD state = WaitForSingleObject(child->process, 0);
+    if (state == WAIT_TIMEOUT) return result;
+    if (state != WAIT_OBJECT_0) return vo_child_stream_error("wait", vo_process_error_code());
+    DWORD code = 0;
+    if (!GetExitCodeProcess(child->process, &code)) return vo_child_stream_error("wait", vo_process_error_code());
+    result.present = 1; result.count = (int64_t)code; return result;
+}
+static VoProcessResult vo_child_stream_wait(VoChildProcess *child, int interests, int64_t timeout) {
+    if (!interests || (interests & ~15) || timeout < -1 || (timeout != -1 && (uint64_t)timeout > UINT32_MAX - 1u))
+        return vo_child_stream_error("range", ERROR_INVALID_PARAMETER);
+    VoProcessResult result = vo_child_stream_init(child);
+    if (result.operation) return result;
+    uint64_t start = child->tick_count();
+    for (;;) {
+        result = vo_child_stream_pump(child);
+        if (result.operation) return result;
+        for (size_t i = 0; i < 3; ++i) {
+            int interest = i == 0 ? VO_CHILD_STDIN : i == 1 ? VO_CHILD_STDOUT : VO_CHILD_STDERR;
+            if ((interests & interest) && child->pipes[i].state == VO_CHILD_ERROR)
+                return vo_child_stream_error(i == 0 ? "write" : "read", child->pipes[i].error);
+        }
+        if ((interests & VO_CHILD_STDIN) && !child->pipes[0].parent)
+            return vo_child_stream_error("write", ERROR_BROKEN_PIPE);
+        int ready = 0;
+        if ((interests & VO_CHILD_STDIN) && child->pipes[0].parent &&
+            child->pipes[0].state == VO_CHILD_IDLE && !child->pipes[0].length) ready |= VO_CHILD_STDIN;
+        if ((interests & VO_CHILD_STDOUT) && (child->pipes[1].state == VO_CHILD_READY || child->pipes[1].state == VO_CHILD_EOF)) ready |= VO_CHILD_STDOUT;
+        if ((interests & VO_CHILD_STDERR) && (child->pipes[2].state == VO_CHILD_READY || child->pipes[2].state == VO_CHILD_EOF)) ready |= VO_CHILD_STDERR;
+        if (interests & VO_CHILD_EXIT) {
+            DWORD state = WaitForSingleObject(child->process, 0);
+            if (state == WAIT_OBJECT_0) ready |= VO_CHILD_EXIT;
+            else if (state != WAIT_TIMEOUT) return vo_child_stream_error("wait", vo_process_error_code());
+        }
+        if (ready) { result.count = ready; return result; }
+        DWORD delay = INFINITE;
+        if (timeout >= 0) {
+            uint64_t elapsed = child->tick_count() - start;
+            if (elapsed >= (uint64_t)timeout) return result;
+            delay = (DWORD)((uint64_t)timeout - elapsed);
+        }
+        HANDLE events[4]; DWORD count = 0;
+        for (size_t i = 0; i < 3; ++i)
+            if (child->pipes[i].state == VO_CHILD_PENDING) events[count++] = child->pipes[i].io_event;
+        if (interests & VO_CHILD_EXIT) events[count++] = child->process;
+        if (!count) return vo_child_stream_error("wait", ERROR_INVALID_PARAMETER);
+        DWORD state = WaitForMultipleObjects(count, events, FALSE, delay);
+        if (state == WAIT_TIMEOUT) return result;
+        if (state < WAIT_OBJECT_0 || state >= WAIT_OBJECT_0 + count)
+            return vo_child_stream_error("wait", vo_process_error_code());
+    }
+}
+static void vo_child_stream_cleanup(VoChildProcess *child) {
+    for (size_t i = 0; i < 3; ++i) {
+        VoChildPipe *pipe = &child->pipes[i];
+        if (pipe->state == VO_CHILD_PENDING) {
+            if (!child->cancel_io) { fputs("VO4 child cleanup: cancellation unavailable\n", stderr); abort(); }
+            if (!child->cancel_io(pipe->parent, &pipe->operation)) {
+                DWORD code = vo_process_error_code();
+                if (code != ERROR_NOT_FOUND)
+                    vo4HostReleaseError("VO4 child cleanup: cancellation failed (code ", (unsigned long)code);
+            }
+            if (WaitForSingleObject(pipe->io_event, INFINITE) != WAIT_OBJECT_0) {
+                vo4HostReleaseError("VO4 child cleanup: I/O wait failed (code ", (unsigned long)vo_process_error_code());
+                abort();
+            }
+            DWORD count = 0;
+            if (!GetOverlappedResult(pipe->parent, &pipe->operation, &count, FALSE)) {
+                DWORD code = vo_process_error_code();
+                if (code == ERROR_IO_INCOMPLETE) { fputs("VO4 child cleanup: I/O is still pending\n", stderr); abort(); }
+                if (code != ERROR_OPERATION_ABORTED && code != ERROR_BROKEN_PIPE && code != ERROR_PIPE_NOT_CONNECTED)
+                    vo4HostReleaseError("VO4 child cleanup: I/O completion failed (code ", (unsigned long)code);
+            }
+            pipe->state = VO_CHILD_IDLE;
+        }
+        if (pipe->io_event && !CloseHandle(pipe->io_event))
+            vo4HostReleaseError("VO4 child cleanup: I/O event close failed (code ", (unsigned long)vo_process_error_code());
+    }
+}
+#endif
+
+#ifdef VO4_CHILD_POSIX
+#ifdef __APPLE__
+#include <crt_externs.h>
+#else
+extern char **environ;
+extern int pipe2(int [2], int);
+#ifdef __ANDROID__
+#include <linux/close_range.h>
+#include <paths.h>
+#include <pthread.h>
+#include <sys/syscall.h>
+extern long syscall(long, ...);
+#else
+extern int posix_spawn_file_actions_addclosefrom_np(posix_spawn_file_actions_t *, int) __attribute__((weak));
+#endif
+#endif
+enum { VO_CHILD_STDOUT = 1, VO_CHILD_STDERR = 2, VO_CHILD_STDIN = 4, VO_CHILD_EXIT = 8 };
+static VoProcessResult vo_child_error(const char *operation, int code) {
+    VoProcessResult result = {0}; result.operation = operation; result.code = code; return result;
+}
+static int vo_child_close(int *slot) {
+    int fd = *slot; *slot = -1;
+    if (fd < 0 || !close(fd)) return 0;
+    return errno;
+}
+static VoProcessResult vo_child_stream_exit(VoChildProcess *child) {
+    VoProcessResult result = {0};
+    if (!child->exited) {
+        int status; pid_t waited;
+        do { waited = waitpid(child->pid, &status, WNOHANG); } while (waited < 0 && errno == EINTR);
+        if (waited < 0) return vo_child_error("wait", errno);
+        if (!waited) return result;
+        child->exited = 1; child->status = status;
+    }
+    result.present = 1;
+    result.count = WIFEXITED(child->status) ? WEXITSTATUS(child->status) :
+                   WIFSIGNALED(child->status) ? 128 + WTERMSIG(child->status) : 1;
+    return result;
+}
+static void vo_child_release(void *object) {
+    VoChildProcess *child = (VoChildProcess *)object;
+    free(child->launch_arguments);
+    free(child->arguments); free(child->argument_bytes);
+    if (child->pid > 0 && !child->exited) {
+        int status; pid_t waited;
+        do { waited = waitpid(child->pid, &status, WNOHANG); } while (waited < 0 && errno == EINTR);
+        if (!waited) {
+            if (kill(child->pid, SIGKILL) && errno != ESRCH)
+                vo4HostReleaseError("VO4 child cleanup: termination failed (code ", errno);
+            else {
+                do { waited = waitpid(child->pid, &status, 0); } while (waited < 0 && errno == EINTR);
+                if (waited < 0) vo4HostReleaseError("VO4 child cleanup: wait failed (code ", errno);
+            }
+        } else if (waited < 0) vo4HostReleaseError("VO4 child cleanup: wait failed (code ", errno);
+    }
+    for (size_t i = 0; i < 6; ++i) {
+        int error = vo_child_close(&child->fds[i]);
+        if (error) vo4HostReleaseError("VO4 child cleanup: pipe close failed (code ", error);
+    }
+}
+static int vo_child_pipe(VoChildProcess *child, size_t parent, size_t other, int input) {
+    int fds[2];
+#ifdef __APPLE__
+    if (pipe(fds)) return errno;
+#else
+    if (pipe2(fds, O_CLOEXEC)) return errno;
+#endif
+    child->fds[input ? other : parent] = fds[0]; child->fds[input ? parent : other] = fds[1];
+    for (size_t i = 0; i < 2; ++i) {
+        int *slot = &child->fds[i ? other : parent];
+#ifdef __APPLE__
+        if (fcntl(*slot, F_SETFD, FD_CLOEXEC) < 0) return errno;
+#endif
+        if (*slot < 3) {
+            int duplicate = fcntl(*slot, F_DUPFD_CLOEXEC, 3);
+            if (duplicate < 0) return errno;
+            int error = vo_child_close(slot); *slot = duplicate;
+            if (error) return error;
+        }
+    }
+#ifdef __APPLE__
+    if (input && fcntl(child->fds[parent], F_SETNOSIGPIPE, 1) < 0) return errno;
+#endif
+    int flags = fcntl(child->fds[parent], F_GETFL);
+    if (flags < 0 || fcntl(child->fds[parent], F_SETFL, flags | O_NONBLOCK) < 0) return errno;
+    return 0;
+}
+#ifdef __ANDROID__
+static void vo_child_android_fail(int fd, int error) {
+    const char *bytes = (const char *)&error; size_t offset = 0;
+    while (offset < sizeof(error)) {
+        ssize_t count = write(fd, bytes + offset, sizeof(error) - offset);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) break;
+        offset += (size_t)count;
+    }
+    _exit(127);
+}
+/* Avoid allocation and locks between fork and exec; the report pipe closes on exec. */
+static void vo_child_android_exec(VoChildProcess *child, int report, const sigset_t *old,
+                                  const char *path, char *candidate) {
+    for (int signal = 1; signal < _NSIG; ++signal) {
+        struct sigaction current;
+        if (sigaction(signal, NULL, &current)) {
+            if (errno == EINVAL) continue;
+            vo_child_android_fail(report, errno);
+        }
+        if (current.sa_handler != SIG_DFL && current.sa_handler != SIG_IGN) {
+            struct sigaction action = {0}; action.sa_handler = SIG_DFL;
+            if (sigemptyset(&action.sa_mask) || sigaction(signal, &action, NULL))
+                vo_child_android_fail(report, errno);
+        }
+    }
+    if (syscall(__NR_close_range, 3u, ~0u, CLOSE_RANGE_CLOEXEC))
+        vo_child_android_fail(report, errno);
+    for (int i = 0; i < 3; ++i)
+        if (dup2(child->fds[i + 3], i) < 0) vo_child_android_fail(report, errno);
+    if (sigprocmask(SIG_SETMASK, old, NULL)) vo_child_android_fail(report, errno);
+    if (!path) {
+        execve(child->arguments[0], child->arguments, environ);
+        vo_child_android_fail(report, errno);
+    }
+    int denied = 0;
+    for (const char *part = path;;) {
+        const char *end = strchr(part, ':');
+        size_t length = end ? (size_t)(end - part) : strlen(part);
+        if (length) { memcpy(candidate, part, length); candidate[length++] = '/'; }
+        strcpy(candidate + length, child->arguments[0]);
+        execve(candidate, child->arguments, environ);
+        int error = errno;
+        if (error == EACCES) denied = 1;
+        else if (error != ENOENT && error != ENOTDIR) vo_child_android_fail(report, error);
+        if (!end) break;
+        part = end + 1;
+    }
+    vo_child_android_fail(report, denied ? EACCES : ENOENT);
+}
+static int vo_child_android_spawn(VoChildProcess *child, const char *path, char *candidate) {
+    int report[2] = {-1, -1}, error = 0;
+    if (pipe2(report, O_CLOEXEC)) return errno;
+    for (int i = 0; i < 2 && !error; ++i) {
+        if (report[i] < 3) {
+            int duplicate = fcntl(report[i], F_DUPFD_CLOEXEC, 3);
+            if (duplicate < 0) error = errno;
+            else { error = vo_child_close(&report[i]); report[i] = duplicate; }
+        }
+    }
+    sigset_t all, old;
+    if (!error && sigfillset(&all)) error = errno;
+    if (!error) error = pthread_sigmask(SIG_BLOCK, &all, &old);
+    if (!error) {
+        pid_t pid = fork();
+        if (!pid) vo_child_android_exec(child, report[1], &old, path, candidate);
+        if (pid < 0) error = errno;
+        else child->pid = pid;
+        int restore_error = pthread_sigmask(SIG_SETMASK, &old, NULL);
+        if (!error) error = restore_error;
+        else if (restore_error) vo4HostReleaseError("VO4 child cleanup: signal mask restore failed (code ", restore_error);
+    }
+    int close_error = vo_child_close(&report[1]);
+    if (!error) error = close_error;
+    else if (close_error) vo4HostReleaseError("VO4 child cleanup: report pipe close failed (code ", close_error);
+    if (!error) {
+        int child_error = 0; size_t offset = 0;
+        while (offset < sizeof(child_error)) {
+            ssize_t count = read(report[0], (char *)&child_error + offset, sizeof(child_error) - offset);
+            if (count < 0 && errno == EINTR) continue;
+            if (count < 0) { error = errno; break; }
+            if (!count) { if (offset) error = EIO; break; }
+            offset += (size_t)count;
+        }
+        if (!error && offset == sizeof(child_error)) error = child_error ? child_error : EIO;
+    }
+    close_error = vo_child_close(&report[0]);
+    if (!error) error = close_error;
+    else if (close_error) vo4HostReleaseError("VO4 child cleanup: report pipe close failed (code ", close_error);
+    return error;
+}
+#endif
+static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *values, size_t count) {
+    VoChildArg executable = values[0];
+    if (!executable.length) return vo_child_error("arguments", EINVAL);
+#if !defined(__ANDROID__) && !defined(__APPLE__)
+    if (!posix_spawn_file_actions_addclosefrom_np) return vo_child_error("platform", ENOSYS);
+#endif
+    if (count > SIZE_MAX / sizeof(char *) - 1) return vo_child_error("arguments", E2BIG);
+    size_t total = 0;
+    for (size_t i = 0; i < count; ++i) {
+        VoChildArg text = values[i];
+        if ((text.length && memchr(text.bytes, 0, text.length)) || text.length >= SIZE_MAX - total)
+            return vo_child_error("arguments", EINVAL);
+        total += text.length + 1;
+    }
+#ifdef __ANDROID__
+    const char *search = NULL; size_t search_length = 0, allocation = total;
+    if (!memchr(executable.bytes, '/', executable.length)) {
+        search = getenv("PATH"); if (!search) search = _PATH_DEFPATH;
+        search_length = strlen(search);
+        if (search_length >= SIZE_MAX - total) return vo_child_error("arguments", E2BIG);
+        size_t path_end = total + search_length + 1;
+        if (path_end > SIZE_MAX - 2 || search_length > SIZE_MAX - path_end - 2 ||
+            executable.length > SIZE_MAX - path_end - search_length - 2)
+            return vo_child_error("arguments", E2BIG);
+        allocation = path_end + search_length + executable.length + 2;
+    }
+#else
+    size_t allocation = total;
+#endif
+    child->arguments = malloc((count + 1) * sizeof(char *));
+    if (!child->arguments) vo4HostAllocationFailure();
+    child->argument_bytes = malloc(allocation);
+    if (!child->argument_bytes) vo4HostAllocationFailure();
+    size_t offset = 0;
+    for (size_t i = 0; i < count; ++i) {
+        VoChildArg text = values[i];
+        child->arguments[i] = child->argument_bytes + offset;
+        if (text.length) memcpy(child->arguments[i], text.bytes, text.length);
+        offset += text.length; child->argument_bytes[offset++] = 0;
+    }
+    child->arguments[count] = NULL;
+#ifdef __ANDROID__
+    char *candidate = NULL;
+    if (search) {
+        memcpy(child->argument_bytes + total, search, search_length + 1);
+        search = child->argument_bytes + total; candidate = child->argument_bytes + total + search_length + 1;
+    }
+#endif
+    for (size_t i = 0; i < 3; ++i) {
+        int error = vo_child_pipe(child, i, i + 3, i == 0);
+        if (error) return vo_child_error("pipe", error);
+    }
+#ifdef __ANDROID__
+    int error = vo_child_android_spawn(child, search, candidate);
+#else
+    posix_spawn_file_actions_t actions;
+    int error = posix_spawn_file_actions_init(&actions);
+    if (error) return vo_child_error("start", error);
+    for (int i = 0; i < 3 && !error; ++i)
+        error = posix_spawn_file_actions_adddup2(&actions, child->fds[i + 3], i);
+#ifdef __APPLE__
+    posix_spawnattr_t attr;
+    int initialized = 0;
+    if (!error) {
+        error = posix_spawnattr_init(&attr);
+        initialized = !error;
+    }
+    if (!error) error = posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+    if (!error) {
+        pid_t pid;
+        error = posix_spawnp(&pid, child->arguments[0], &actions, &attr, child->arguments, *_NSGetEnviron());
+        if (!error) child->pid = pid;
+    }
+    if (initialized) {
+        int code = posix_spawnattr_destroy(&attr);
+        if (!error) error = code;
+    }
+#else
+    if (!error) error = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+    if (!error) {
+        pid_t pid = 0;
+        error = posix_spawnp(&pid, child->arguments[0], &actions, NULL, child->arguments, environ);
+        if (!error) child->pid = pid;
+    }
+#endif
+    int destroy_error = posix_spawn_file_actions_destroy(&actions);
+    if (!error) error = destroy_error;
+    else if (destroy_error) vo4HostReleaseError("VO4 child cleanup: spawn actions failed (code ", destroy_error);
+#endif
+    if (error) return vo_child_error("start", error);
+    for (size_t i = 3; i < 6; ++i) {
+        error = vo_child_close(&child->fds[i]);
+        if (error) return vo_child_error("close", error);
+    }
+    free(child->arguments); child->arguments = NULL;
+    free(child->argument_bytes); child->argument_bytes = NULL;
+    return (VoProcessResult){0};
+}
+static VoProcessResult vo_child_stream_read(VoChildProcess *child, int stream, VoChildBytes *buffer, int64_t offset, int64_t length) {
+    if ((stream != 1 && stream != 2) || offset < 0 || length <= 0 ||
+        (uint64_t)offset > buffer->length || (uint64_t)length > buffer->length - (size_t)offset)
+        return vo_child_error("range", EINVAL);
+    size_t request = (uint64_t)length > 4096 ? 4096 : (size_t)length;
+    ssize_t count;
+    do { count = read(child->fds[stream], buffer->bytes + (size_t)offset, request); } while (count < 0 && errno == EINTR);
+    if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return (VoProcessResult){0};
+    if (count < 0) return vo_child_error("read", errno);
+    VoProcessResult result = {0}; result.count = count; result.present = count == 0; return result;
+}
+static VoProcessResult vo_child_stream_write(VoChildProcess *child, VoChildBytes *buffer, int64_t offset, int64_t length) {
+    if (offset < 0 || length <= 0 || (uint64_t)offset > buffer->length ||
+        (uint64_t)length > buffer->length - (size_t)offset) return vo_child_error("range", EINVAL);
+    if (child->fds[0] < 0) return vo_child_error("write", EPIPE);
+#ifdef __APPLE__
+    ssize_t count;
+    size_t request = length > 4096 ? 4096 : (size_t)length;
+    do { count = write(child->fds[0], buffer->bytes + (size_t)offset, request); } while (count < 0 && errno == EINTR);
+    int error = count < 0 ? errno : 0;
+#else
+    sigset_t set, old, pending;
+    if (sigemptyset(&set) || sigaddset(&set, SIGPIPE)) return vo_child_error("write", errno);
+    if (sigprocmask(SIG_BLOCK, &set, &old)) return vo_child_error("write", errno);
+    int error = 0, already_pending = 0; ssize_t count = -1;
+    if (sigpending(&pending)) error = errno;
+    else {
+        already_pending = sigismember(&pending, SIGPIPE);
+        if (already_pending < 0) error = errno;
+        else {
+            size_t request = (uint64_t)length > 4096 ? 4096 : (size_t)length;
+            do { count = write(child->fds[0], buffer->bytes + (size_t)offset, request); } while (count < 0 && errno == EINTR);
+            if (count < 0) error = errno;
+            if (error == EPIPE && !already_pending) {
+                struct timespec zero = {0, 0}; int signal;
+                do { signal = sigtimedwait(&set, NULL, &zero); } while (signal < 0 && errno == EINTR);
+                if (signal < 0 && errno != EAGAIN) error = errno;
+            }
+        }
+    }
+    if (sigprocmask(SIG_SETMASK, &old, NULL)) return vo_child_error("write", errno);
+#endif
+    if (error == EAGAIN || error == EWOULDBLOCK) return (VoProcessResult){0};
+    if (error) return vo_child_error("write", error);
+    if (!count) return vo_child_error("write", EIO);
+    VoProcessResult result = {0}; result.count = count; return result;
+}
+static VoProcessResult vo_child_stream_try_close(VoChildProcess *child) {
+    int error = vo_child_close(&child->fds[0]);
+    if (error) return vo_child_error("close", error);
+    VoProcessResult result = {0}; result.count = 1; return result;
+}
+static VoProcessResult vo_child_stream_wait(VoChildProcess *child, int interests, int64_t timeout) {
+    if (!interests || (interests & ~15) || timeout < -1 || (timeout != -1 && (uint64_t)timeout > UINT32_MAX - 1u))
+        return vo_child_error("range", EINVAL);
+    struct timespec start, now;
+    if (clock_gettime(CLOCK_MONOTONIC, &start)) return vo_child_error("wait", errno);
+    for (;;) {
+        int ready = 0; struct pollfd fds[3]; nfds_t count = 0;
+        if (interests & VO_CHILD_EXIT) {
+            VoProcessResult state = vo_child_stream_exit(child);
+            if (state.operation) return state;
+            if (state.present) ready |= VO_CHILD_EXIT;
+        }
+        if ((interests & VO_CHILD_STDIN) && child->fds[0] < 0) return vo_child_error("write", EPIPE);
+        for (int i = 0; i < 3; ++i) {
+            int bit = i == 0 ? VO_CHILD_STDIN : i == 1 ? VO_CHILD_STDOUT : VO_CHILD_STDERR;
+            if (interests & bit) fds[count++] = (struct pollfd){child->fds[i], i ? POLLIN : POLLOUT, 0};
+        }
+        int delay = 0;
+        if (!ready && timeout != 0) {
+            if (timeout < 0) delay = (interests & VO_CHILD_EXIT) ? 20 : -1;
+            else {
+                if (clock_gettime(CLOCK_MONOTONIC, &now)) return vo_child_error("wait", errno);
+                int64_t elapsed = (now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000;
+                int64_t remaining = timeout - elapsed;
+                if (remaining <= 0) return (VoProcessResult){0};
+                delay = remaining > INT_MAX ? INT_MAX : (int)remaining;
+                if ((interests & VO_CHILD_EXIT) && delay > 20) delay = 20;
+            }
+        }
+        int status = poll(fds, count, delay);
+        if (status < 0 && errno == EINTR) continue;
+        if (status < 0) return vo_child_error("wait", errno);
+        for (nfds_t i = 0; i < count; ++i) {
+            if (fds[i].revents & POLLNVAL) return vo_child_error("wait", EBADF);
+            if (fds[i].fd == child->fds[0] && (fds[i].revents & (POLLERR | POLLHUP))) return vo_child_error("write", EPIPE);
+            if (fds[i].revents & (POLLIN | POLLOUT | POLLHUP | POLLERR))
+                ready |= fds[i].fd == child->fds[0] ? VO_CHILD_STDIN : fds[i].fd == child->fds[1] ? VO_CHILD_STDOUT : VO_CHILD_STDERR;
+        }
+        if (ready) { VoProcessResult result = {0}; result.count = ready; return result; }
+        if (!timeout) return (VoProcessResult){0};
+    }
+}
+#endif
+
+
+/* -1 is EOF or no exit status. Errors carry an operation and a uint32 code. */
+static int64_t vo_child_result(VoProcessResult result) {
+    if (!result.operation) return result.count;
+    static const char *const names[] = {"arguments", "close", "encoding", "path", "pipe", "pipeSecurity", "platform", "random", "range", "read", "start", "stream", "wait", "write", "unsupported"};
+    size_t i = 0;
+    while (i < sizeof names / sizeof *names && strcmp(names[i], result.operation)) ++i;
+    return -((int64_t)(i + 1) * 4294967296LL + (uint32_t)result.code);
+}
+
+/* A synchronous caller can use the operating system wait directly. */
+static int64_t vo4ChildClock(void) {
+#if !defined(VO4_TASKS)
+    return -1;
+#elif defined(_WIN32)
+    return (int64_t)GetTickCount64();
+#elif defined(VO4_CHILD_POSIX)
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now)) return -2;
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+#else
+    return -1;
+#endif
+}
+
+static uint8_t *vo4ChildCreate(void) {
+    VoChildProcess *child = calloc(1, sizeof *child);
+    if (!child) vo4HostAllocationFailure();
+#ifdef VO4_CHILD_POSIX
+    for (size_t i = 0; i < 6; ++i) child->fds[i] = -1;
+#endif
+    return (uint8_t *)child;
+}
+
+static void vo4ChildDrop(uint8_t *handle) {
+    if (!handle) return;
+    vo_child_release(handle);
+    free(handle);
+}
+
+#if (defined(_WIN32) || defined(VO4_CHILD_POSIX)) && !defined(VO4_NO_CHILDREN)
+static int64_t vo4ChildStart(void *handle, const void *data, int64_t size, int64_t count) {
+    VoChildProcess *child = handle;
+    const char *bytes = data;
+    if (!data || count < 1 || size < count || (uint64_t)size > SIZE_MAX ||
+        (uint64_t)count > SIZE_MAX / sizeof(VoChildArg))
+        return vo_child_result((VoProcessResult){"arguments", EINVAL});
+#ifdef _WIN32
+    if (count > 10922) return vo_child_result((VoProcessResult){"arguments", ERROR_INVALID_PARAMETER});
+#endif
+    VoChildArg *args = malloc((size_t)count * sizeof *args);
+    if (!args) vo4HostAllocationFailure();
+    child->launch_arguments = args;
+    size_t pos = 0, n = 0;
+    while (n < (size_t)count && pos < (size_t)size) {
+        const char *end = memchr(bytes + pos, 0, (size_t)size - pos);
+        if (!end) break;
+        size_t length = (size_t)(end - (bytes + pos));
+        args[n++] = (VoChildArg){bytes + pos, length};
+        pos += length + 1;
+    }
+#ifdef _WIN32
+    VoProcessResult result = {"arguments", ERROR_INVALID_PARAMETER};
+#else
+    VoProcessResult result = {"arguments", EINVAL};
+#endif
+    if (pos == (size_t)size && n == (size_t)count)
+        result = vo_child_stream_start(child, args, n);
+    free(args);
+    child->launch_arguments = NULL;
+    return vo_child_result(result);
+}
+static int64_t vo4ChildRead(void *child, int64_t stream, void *out, int64_t size, int64_t offset, int64_t length) {
+    VoChildBytes buffer = {out, (size_t)size};
+    VoProcessResult r = vo_child_stream_read(child, (int)stream, &buffer, offset, length);
+    return !r.operation && r.present ? -1 : vo_child_result(r);
+}
+static int64_t vo4ChildWrite(void *child, const void *data, int64_t size, int64_t offset, int64_t length) {
+    VoChildBytes buffer = {(unsigned char *)data, (size_t)size};
+    return vo_child_result(vo_child_stream_write(child, &buffer, offset, length));
+}
+static int64_t vo4ChildCloseInput(void *child) {
+    return vo_child_result(vo_child_stream_try_close(child));
+}
+static int64_t vo4ChildExit(void *child) {
+    VoProcessResult r = vo_child_stream_exit(child);
+    return !r.operation && !r.present ? -1 : vo_child_result(r);
+}
+static int64_t vo4ChildWait(void *child, int64_t mask, int64_t timeout) {
+    return vo_child_result(vo_child_stream_wait(child, (int)mask, timeout));
+}
+#else
+#define VO4_CHILD_UNSUPPORTED vo_child_result((VoProcessResult){"unsupported", 0})
+static int64_t vo4ChildStart(void *p, const void *d, int64_t n, int64_t c) { return VO4_CHILD_UNSUPPORTED; }
+static int64_t vo4ChildRead(void *p, int64_t s, void *d, int64_t n, int64_t o, int64_t l) { return VO4_CHILD_UNSUPPORTED; }
+static int64_t vo4ChildWrite(void *p, const void *d, int64_t n, int64_t o, int64_t l) { return VO4_CHILD_UNSUPPORTED; }
+static int64_t vo4ChildCloseInput(void *p) { return VO4_CHILD_UNSUPPORTED; }
+static int64_t vo4ChildExit(void *p) { return VO4_CHILD_UNSUPPORTED; }
+static int64_t vo4ChildWait(void *p, int64_t m, int64_t t) { return VO4_CHILD_UNSUPPORTED; }
+#endif
+#endif

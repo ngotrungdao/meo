@@ -254,10 +254,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                     if (module) {
                         field->token.qualified = module;
                         field->left = NULL;
-                    } else if (equal(field->token.text, "copyUtf8Z") || equal(field->token.text, "writeUtf8")) {
-                        Token builtin = field->token;
-                        builtin.text = "native";
-                        module_builtin(builtin);
+                    } else {
+                        note_native_conversion(field->token);
                     }
                     parser_arguments(p, field, depth);
                 } else if (module) {

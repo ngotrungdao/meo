@@ -51,7 +51,7 @@
                       "Source":  "class Holder { static NativeBuffer s_buffer = new NativeBuffer(1); } void main() {}"
                   },
                   {
-                      "Error":  "only as a strong local",
+                      "Error":  "NativeBuffer parameter requires an s_ name",
                       "Source":  "void f(NativeBuffer w_buffer) {} void main() {}"
                   },
                   {

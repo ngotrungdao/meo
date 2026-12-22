@@ -1,6 +1,6 @@
 module native_demo;
 import std.console { print };
-import builtin.native as native;
+import std.native as native;
 
 extern "C" NativePtr native_message();
 extern "C" void native_release(NativePtr v_pointer);

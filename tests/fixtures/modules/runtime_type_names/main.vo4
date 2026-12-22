@@ -1,5 +1,5 @@
 module runtime_type_names; import std.console { print };
-import builtin.native as codec;
+import std.native as codec;
 
 class ChildProcess { int64 value() { return 1; } }
 class Utf8Decoder { int64 value() { return 2; } }

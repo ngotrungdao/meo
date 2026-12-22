@@ -1,1 +1,55 @@
 module native;
+
+extern "C" atomic_safe int64 vo4StreamPrefix(const nativebuffer v_data, int64 v_size, int64 v_start, int64 v_length);
+extern "C" atomic_safe void vo4StreamAppend(nativebuffer v_out, int64 v_size, const nativebuffer v_in, int64 v_start, int64 v_length);
+
+struct StreamTail {
+    int64 v_count;
+    int64 v_first;
+    int64 v_second;
+    int64 v_third;
+}
+
+public class Utf8Decoder {
+    StreamTail _v_tail;
+
+    string _decode(const NativeBuffer s_data, int64 v_start, int64 v_length) {
+        int64 v_prefix = 0;
+        unsafe { v_prefix = vo4StreamPrefix(s_data, s_data.count(), v_start, v_length); }
+        if (v_prefix < 0 || v_prefix > v_length || v_length - v_prefix > 3) {
+            throw NativeStringError("range", -1);
+        }
+        string v_text = s_data.readUtf8(v_start, v_prefix);
+        int64 v_tail = v_start + v_prefix;
+        StreamTail v_tailBytes;
+        v_tailBytes.v_count = v_length - v_prefix;
+        if (v_tailBytes.v_count > 0) { v_tailBytes.v_first = s_data[v_tail]; }
+        if (v_tailBytes.v_count > 1) { v_tailBytes.v_second = s_data[v_tail + 1]; }
+        if (v_tailBytes.v_count > 2) { v_tailBytes.v_third = s_data[v_tail + 2]; }
+        this?._v_tail = v_tailBytes;
+        return v_text;
+    }
+
+    string decode(const NativeBuffer s_data, int64 v_offset, int64 v_length) {
+        StreamTail v_empty;
+        StreamTail v_tailBytes = this?._v_tail ?? v_empty;
+        if (v_offset < 0 || v_length < 0 || v_offset > s_data.count() ||
+            v_length > s_data.count() - v_offset || v_length > 9223372036854775807 - v_tailBytes.v_count) {
+            throw NativeStringError("range", -1);
+        }
+        if (v_length == 0) { return ""; }
+        if (v_tailBytes.v_count == 0) { return this?._decode(s_data, v_offset, v_length) ?? ""; }
+        NativeBuffer s_joined = new NativeBuffer(v_tailBytes.v_count + v_length);
+        s_joined[0] = v_tailBytes.v_first;
+        if (v_tailBytes.v_count > 1) { s_joined[1] = v_tailBytes.v_second; }
+        if (v_tailBytes.v_count > 2) { s_joined[2] = v_tailBytes.v_third; }
+        unsafe { vo4StreamAppend(s_joined, s_joined.count(), s_data, v_offset, v_length); }
+        return this?._decode(s_joined, 0, s_joined.count()) ?? "";
+    }
+
+    void finish() {
+        StreamTail v_empty;
+        StreamTail v_pending = this?._v_tail ?? v_empty;
+        if (v_pending.v_count != 0) { throw NativeStringError("utf8", 0); }
+    }
+}

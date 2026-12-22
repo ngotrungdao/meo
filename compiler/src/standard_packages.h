@@ -4,12 +4,12 @@
 #include <string.h>
 
 /* Bump together with every installed manifest on an incompatible change. */
-#define VO4_STDLIB_REVISION 4
+#define VO4_STDLIB_REVISION 16
 
 /* The canonical leaf is the package directory, manifest name and public
    module name. IDs are internal indices, never serialized or used as paths. */
 typedef enum {
-    STD_FILESYSTEM, STD_NATIVE, STD_CONSOLE, STD_PROCESS, STD_NET,
+    STD_FILESYSTEM, STD_NATIVE, STD_CONSOLE, STD_PROCESS, STD_NET, STD_TEXT,
     STD_PACKAGE_COUNT
 } StandardPackage;
 
@@ -19,6 +19,7 @@ static const char *const standard_package_names[STD_PACKAGE_COUNT] = {
     [STD_CONSOLE] = "console",
     [STD_PROCESS] = "process",
     [STD_NET] = "net",
+    [STD_TEXT] = "text",
 };
 
 /* Internal resolver result for an ordinary import that resolves to a

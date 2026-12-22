@@ -26,6 +26,11 @@ static int validate_native(void *context, FILE *generated, FILE *declarations, F
 
 static Graph *active;
 
+int package_load_source(void *context, const void *owner, const char *module, const char **source,
+                        Vo4MarkLinked mark_linked, void *binding) {
+    return 0;
+}
+
 const void *package_resolve_module(void *context, const void *requester, const char *name) {
     return NULL;
 }

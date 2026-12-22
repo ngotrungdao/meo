@@ -1,4 +1,6 @@
 module console;
+import std.native;
+import std.text;
 
 public exception ConsoleError {
     string v_operation;
@@ -6,21 +8,65 @@ public exception ConsoleError {
     int64 v_offset;
 }
 
-string? _readLine();
-void _write(string v_text, bool v_error);
+extern "C" atomic_safe int64 vo4ConsoleRead(nativebuffer v_bytes, int64 v_start, int64 v_size, nativebuffer v_state);
+extern "C" atomic_safe int64 vo4ConsoleWrite(const nativebuffer v_bytes, int64 v_size, int64 v_stream);
+
+class ConsoleInput {
+    static int64 v_skipLf = 0;
+    static int64 v_ended = 0;
+}
 
 public string? readLine() {
-    return _readLine();
+    NativeBuffer s_bytes = new NativeBuffer(256);
+    NativeBuffer s_state = new NativeBuffer(3);
+    s_state[1] = ConsoleInput.v_skipLf;
+    s_state[2] = ConsoleInput.v_ended;
+    int64 v_count = 0;
+    while (true) {
+        int64 v_capacity = s_bytes.count();
+        unsafe { v_count = vo4ConsoleRead(s_bytes, v_count, v_capacity, s_state); }
+        int64 v_status = s_state[0];
+        // Negative results carry errno or a Windows DWORD. Status 3 needs
+        // another buffer only when a four-byte scalar might not fit.
+        if (v_count > v_capacity || v_count < -4294967295 || v_status > 3 ||
+            s_state[1] > 1 || s_state[2] > 1 ||
+            (v_count >= 0 && v_status == 3 && v_capacity - v_count >= 4)) {
+            throw ConsoleError("read", 0, -1);
+        }
+        ConsoleInput.v_skipLf = s_state[1];
+        ConsoleInput.v_ended = s_state[2];
+        if (v_count < 0) { throw ConsoleError("read", 0 - v_count, -1); }
+        if (v_status == 1 && v_count == 0) { return null; }
+        if (v_status == 2) { throw ConsoleError("encoding", 0, v_count); }
+        if (v_status == 0 || v_status == 1) { break; }
+        if (v_capacity > 9223372036854775807 - v_capacity) {
+            throw ConsoleError("read", 0, -1);
+        }
+        s_bytes.resize(v_capacity + v_capacity);
+    }
+    try {
+        return text.decodeUtf8(s_bytes, 0, v_count);
+    } catch (native.NativeStringError v_error) {
+        throw ConsoleError("encoding", 0, v_error.v_offset);
+    }
+}
+
+void _send(string v_text, int64 v_stream, string v_operation) {
+    NativeBuffer s_bytes = new NativeBuffer(v_text.byteLength());
+    int64 v_count = text.encodeUtf8(v_text, s_bytes, 0);
+    int64 v_status = 0;
+    unsafe { v_status = vo4ConsoleWrite(s_bytes, v_count, v_stream); }
+    if (v_status != 0) { throw ConsoleError(v_operation, v_status, -1); }
 }
 
 public void write(string v_text) {
-    _write(v_text, false);
+    _send(v_text, 0, "write");
 }
 
 public void writeError(string v_text) {
-    _write(v_text, true);
+    _send(v_text, 1, "writeError");
 }
 
 public void print<T : value>(T? v_value) {
-    _write(`${v_value}\n`, false);
+    write(`${v_value}\n`);
 }

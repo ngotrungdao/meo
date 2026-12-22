@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import tempfile
 
 from test_support import build_windows_coff_archive, find_archiver, run_command
@@ -21,7 +22,7 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
-    ar = find_archiver(cc) if os.name != "nt" else None
+    mac = sys.platform == "darwin"
     data = json.loads((FIXTURES / "native_string_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="native-string-tests-") as directory:
         root = Path(directory)
@@ -29,7 +30,8 @@ def main():
         app.mkdir()
         source, output = app / "main.vo4", root / "program.c"
         header, provider = root / "api.h", root / "api.c"
-        obj, archive, marker = root / "api.o", root / "api.a", root / "native_string_events"
+        obj, archive, marker = root / "api.o", root / ("api.dylib" if mac else "api.a"), root / "native_string_events"
+        suffix = ".exe" if os.name == "nt" else ""
         probe_index = 0
 
         def require(command, cwd=root):
@@ -69,14 +71,16 @@ def main():
         shutil.copyfile(FIXTURES / "native_string_fixture.c", provider)
         if os.name == "nt":
             build_windows_coff_archive(compiler, provider, archive, root)
+        elif mac:
+            require([cc, "-dynamiclib", provider, "-o", archive])
         else:
-            require([cc, "-c", "-o", obj, provider])
-            require([ar, "rcs", archive, obj])
+            require([cc, "-fPIC", "-c", "-o", obj, provider])
+            require([find_archiver(cc), "rcs", archive, obj])
         user_native, user_builtin = root / "native", root / "builtin"
         user_native.mkdir()
         user_builtin.mkdir()
         (user_native / "main.vo4").write_text(
-            "module native; import builtin.native as built; public exception NativeStringError { int64 v_code; } public int64 value() { return 42; }",
+            "module native; import std.native as built; public exception NativeStringError { int64 v_code; } public int64 value() { return 42; }",
             encoding="utf-8"
         )
         (user_builtin / "main.vo4").write_text(
@@ -88,21 +92,21 @@ def main():
         if status or text != data["expected"] or len(events) != 40:
             raise RuntimeError(f"Native string probe failed: {text}; events: {events}")
         require([compiler, "--c-header", header, "--native-lib", archive, source])
-        status, text = run_command([app / "main.exe"], root)
+        status, text = run_command([app / ("main" + suffix)], root)
         events = balanced()
         if status or text != data["expected"] or len(events) != 40:
             raise RuntimeError(f"Native string executable failed: {text}; events: {events}")
 
         probe = build(data["success"])
         seen_null = seen_string = False
-        for failure in range(1, 33):
+        for failure in range(1, 65):
             status, text = run_command([probe, failure], root)
             events = balanced()
             if status == 0 and text == "abc":
                 break
             if status == 0 and text == "null":
                 seen_null = True
-            elif status == 1 and re.search(r"VO4 (object allocation|string allocation) failed", text):
+            elif status == 1 and re.search(r"VO4 (native buffer allocation|object allocation|string allocation) failed", text):
                 seen_string |= "VO4 string allocation failed" in text
             else:
                 raise RuntimeError(f"Native string allocation failure {failure} leaked or failed incorrectly: {text}; {events}")
@@ -113,14 +117,14 @@ def main():
 
         probe = build(data["errorProgram"])
         exception_failures = 0
-        for failure in range(1, 33):
+        for failure in range(1, 65):
             status, text = run_command([probe, failure], root)
             events = balanced()
             if status == 0 and text == "utf8\ntrue":
                 break
             if status == 0 and text == "null":
                 continue
-            if status != 1 or not re.search(r"VO4 (object allocation|exception storage) failed", text):
+            if status != 1 or not re.search(r"VO4 (native buffer allocation|object allocation|string allocation|exception storage) failed", text):
                 raise RuntimeError(f"Native string exception allocation failure {failure} was not cleaned up: {text}; {events}")
             if "VO4 exception storage failed" in text:
                 exception_failures += 1
@@ -140,14 +144,14 @@ def main():
         for path in (package_app, package_native, package_lib):
             path.mkdir(parents=True)
         (package / "vo4.toml").write_text(
-            "[package]\nname = 'app'\nkind = 'application'\n[native]\nheaders = ['native/api.h']\nlibraries = ['native/api.a']\n",
+            f"[package]\nname = 'app'\nkind = 'application'\n[native]\nheaders = ['native/api.h']\nlibraries = ['native/{archive.name}']\n",
             encoding="utf-8"
         )
         shutil.copyfile(header, package_lib / "api.h")
-        shutil.copyfile(archive, package_lib / "api.a")
+        shutil.copyfile(archive, package_lib / archive.name)
         shutil.copyfile(user_native / "main.vo4", package_native / "main.vo4")
         (package_app / "main.vo4").write_text("""\
-module app; import std.console { print }; import builtin.native { NativeStringError }; import native as user;
+module app; import std.console { print }; import std.native { NativeStringError }; import native as user;
 extern "C" NativePtr native_get(int64 v_mode);
 extern "C" void native_release(NativePtr v_pointer);
 void main() {
@@ -160,12 +164,12 @@ void main() {
 }
 """, encoding="utf-8")
         require([compiler, "build"], package)
-        status, text = run_command([package / "build" / "app.exe"], root)
+        status, text = run_command([package / "build" / ("app" + suffix)], root)
         events = balanced()
         if status or text != "42\nabc":
             raise RuntimeError(f"Native string package failed: {text}; {events}")
         for case in data["cases"]:
-            bad = ("module app; import builtin.native as nt;" + data["declarations"] +
+            bad = ("module app; import std.native as nt;" + data["declarations"] +
                    "void main() { unsafe { NativeResource s_text = new NativeResource(native_get(1), native_release); " +
                    case["Call"] + "; } }")
             source.write_text(bad, encoding="utf-8")

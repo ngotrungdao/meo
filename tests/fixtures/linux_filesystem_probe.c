@@ -1,6 +1,8 @@
 /* Include the POSIX signal declarations used by the embedded release reporter
    before any system header selects the strict C99 feature set. */
-#ifndef _POSIX_C_SOURCE
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#elif !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include <dirent.h>
@@ -14,9 +16,11 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#ifdef __linux__
 extern int ftruncate(int, off_t);
 extern int mkstemp(char *);
 extern long syscall(long, ...);
+#endif
 
 static int live_file = -1;
 static DIR *live_directory;
@@ -88,6 +92,16 @@ static int probe_rename(const char *source, const char *destination) {
     return rename(source, destination);
 }
 
+#ifdef __APPLE__
+static int probe_renamex_np(const char *source, const char *destination, unsigned flags) {
+    if (fault("rename-unsupported")) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return renamex_np(source, destination, flags);
+}
+#define renamex_np probe_renamex_np
+#else
 static long probe_syscall(long number, ...) {
     va_list arguments;
     va_start(arguments, number);
@@ -103,6 +117,8 @@ static long probe_syscall(long number, ...) {
     }
     return syscall(number, from_dir, source, to_dir, destination, flags);
 }
+#define syscall probe_syscall
+#endif
 
 static int probe_unlink(const char *path) {
     if (fault("save-rename-cleanup") && strstr(path, ".vo4save-")) {
@@ -133,6 +149,11 @@ static struct dirent *probe_readdir(DIR *directory) {
     if ((fault("list-next") || fault("list-next-close")) && directory_reads++ >= 3) {
         errno = EIO;
         return NULL;
+    }
+    if (fault("invalid-name") && !directory_reads++) {
+        static struct dirent invalid;
+        invalid.d_name[0] = (char)0xff;
+        return &invalid;
     }
     return readdir(directory);
 }
@@ -220,7 +241,6 @@ static int probe_close(int file) {
 #define ftruncate probe_ftruncate
 #define mkstemp probe_mkstemp
 #define rename probe_rename
-#define syscall probe_syscall
 #define unlink probe_unlink
 #define opendir probe_opendir
 #define readdir probe_readdir
@@ -229,29 +249,14 @@ static int probe_close(int file) {
 #define main sample_main
 #include "program.c"
 #undef main
-
+#include "filesystem_path_probe.h"
 int main(void) {
     const char malformed[] = {(char)0xc0, (char)0xaf};
     const char nul[] = {'a', 0, 'b'};
     VoString paths[] = {{malformed, sizeof(malformed), 0}, {nul, sizeof(nul), 0}, {"", 0, 0}};
-    VoNativeBuffer buffer = {0};
-    VoEmbeddedList names = {0};
     for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i) {
         VoString path = paths[i];
-        VoFileResult results[] = {
-            vo_file_read_text(path, 10).file, vo_file_write_text(path, (VoString){0}),
-            vo_file_read_at(path, &buffer, 0), vo_file_write_at(path, &buffer, 0, 0),
-            vo_file_create(path), vo_file_truncate(path, 0), vo_file_info(path),
-            vo_file_save_text(path, (VoString){0}), vo_directory_create(path),
-            vo_path_remove(path, 0), vo_path_remove(path, 1),
-            vo_path_rename(path, vo_string_literal("destination")),
-            vo_path_rename(vo_string_literal("source"), path),
-            vo_directory_list(path, &names, 1, 1)
-        };
-        for (size_t j = 0; j < sizeof(results) / sizeof(results[0]); ++j)
-            if (!results[j].operation || strcmp(results[j].operation, "path") ||
-                results[j].code != (unsigned long)(i ? EINVAL : EILSEQ))
-                return 1;
+        if (!rejects_path(path.bytes, path.length, i ? EINVAL : EILSEQ)) return 1;
     }
     return 0;
 }

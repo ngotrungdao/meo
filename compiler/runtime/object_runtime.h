@@ -1,14 +1,16 @@
 #ifndef VO4_OBJECT_RUNTIME_H
 #define VO4_OBJECT_RUNTIME_H
 
-static const char vo4_object_runtime[] =
+static const char vo4_runtime_headers[] =
     "#if defined(__linux__) && !defined(_POSIX_C_SOURCE)\n"
     "#define _POSIX_C_SOURCE 200809L\n"
     "#endif\n"
     "#include <stdint.h>\n"
     "#include <stdio.h>\n"
     "#include <stdlib.h>\n\n"
-    "#include <setjmp.h>\n\n"
+    "#include <setjmp.h>\n\n";
+
+static const char vo4_object_runtime[] =
     "typedef struct VoObject VoObject;\n"
     "typedef struct VoString VoString;\n"
     "typedef struct VoWeakControl VoWeakControl;\n"
@@ -128,8 +130,6 @@ static const char vo4_object_runtime[] =
     "    uint32_t process_exit_code;\n"
     "    int process_argc;\n"
     "    char **process_argv;\n"
-    "    uint16_t console_pending_unit;\n"
-    "    int console_has_pending_unit, console_end_seen;\n"
     "#ifdef VO4_INTERNAL_COROUTINE_STATE\n"
     "    VoCoroutineState *running_coroutine;\n"
     "    int coroutine_fatal;\n"
@@ -207,9 +207,6 @@ static const char vo4_object_runtime[] =
     "#define vo_process_exit_code (vo_active_runtime->process_exit_code)\n"
     "#define vo_process_argc (vo_active_runtime->process_argc)\n"
     "#define vo_process_argv (vo_active_runtime->process_argv)\n"
-    "#define vo_console_pending_unit (vo_active_runtime->console_pending_unit)\n"
-    "#define vo_console_has_pending_unit (vo_active_runtime->console_has_pending_unit)\n"
-    "#define vo_console_end_seen (vo_active_runtime->console_end_seen)\n"
     "#ifdef VO4_RUNTIME_VALIDATE\n"
     "#define vo_debug_suspended_owner_stacks (vo_active_runtime->debug_suspended_owner_stacks)\n"
     "#define vo_debug_allocations (vo_active_runtime->debug_allocations)\n"

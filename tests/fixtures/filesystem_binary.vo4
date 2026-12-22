@@ -1,0 +1,26 @@
+module app;
+import std.console { print };
+import std.filesystem as fs;
+import builtin.filesystem as old;
+
+void main() {
+    NativeBuffer s_bytes = new NativeBuffer(2);
+    fs.writeText("binary-loop.dat", "ab");
+    int64 v_i = 0;
+    while (v_i < 32) {
+        s_bytes[0] = 255;
+        old.writeAt("binary-loop.dat", s_bytes, 1, 1);
+        s_bytes[0] = 0;
+        fs.readAt("binary-loop.dat", s_bytes, 1);
+        v_i = v_i + 1;
+    }
+    print(s_bytes[0]);
+    try { fs.writeAt("binary-loop.dat", s_bytes, 3, 0); }
+    catch (old.FileError v_length) { print(v_length.v_operation); }
+    try { old.readAt("", s_bytes, 0); }
+    catch (fs.FileError v_path) { print(v_path.v_operation); }
+    s_bytes.resize(4);
+    print(old.readAt("binary-loop.dat", s_bytes, 0));
+    print(s_bytes[1]);
+    fs.removeFile("binary-loop.dat");
+}

@@ -86,7 +86,7 @@ def main():
         app.mkdir()
         source = app / "main.vo4"
         source.write_text("""\
-module app; import std.console { print }; import builtin.process as p;
+module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     try {
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
                 ROOT / "tests" / "fixtures" / "linux_process_probe.c", "-lm")
             run(clang, target, "-std=c99", launcher, "-o", root / arch / "high_fd")
         source.write_text("""\
-module app; import std.console { print }; import builtin.process as p;
+module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");

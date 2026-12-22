@@ -83,7 +83,7 @@ static const char *atomic_region(EmitCContext *ctx) {
     return ctx->static_initializer ? "static initialization" : "atomic blocks";
 }
 
-void emit_c_note_resource_borrow(EmitCContext *ctx) {
+void emit_c_note_scoped_borrow(EmitCContext *ctx) {
     Node *n = current_node(ctx);
     n->has_restricted_calls = ctx->check_restricted_calls = 1;
 }
@@ -106,6 +106,7 @@ static void emit_c_note_atomic_restriction(EmitCContext *ctx, const char *operat
 }
 
 void emit_c_note_native(EmitCContext *ctx, Function *function) {
+    emit_c_reference(ctx, function);
     if (function && !function->atomic_safe)
         emit_c_note_atomic_restriction(ctx, emit_c_format("native call '%s' without atomic_safe", function->name.text));
 }
@@ -131,6 +132,7 @@ void emit_c_note_call(EmitCContext *ctx, Function *function, CallArgument *argum
         emit_c_note_native(ctx, function);
         return;
     }
+    emit_c_reference(ctx, function);
     if (!ctx->current_function) return;
     Call *call = record_call(ctx, function->name.text);
     call->direct = function;
@@ -151,6 +153,7 @@ void emit_c_note_callable_call(EmitCContext *ctx, StructType *signature, Express
 }
 
 void emit_c_note_task(EmitCContext *ctx, Function *body) {
+    emit_c_reference(ctx, body);
     if (!ctx->current_function) return;
     if (body->isolate_body)
         emit_c_note_atomic_restriction(ctx, "isolate creation");
@@ -595,10 +598,11 @@ void emit_c_check_suspension(EmitCContext *ctx) {
             instance(&a, n->function, unknown_inputs(n->function));
     solve(&a);
     for (Node *n = ctx->effect_functions; n; n = n->next)
-        if (n->function->borrows_resource)
+        if (n->function->scoped_borrow)
             for (Instance *i = n->instances; i; i = i->next)
                 if (i->operation) {
                     locate(n->function->name);
-                    fail("resource borrow in '%s' may suspend via '%s'", n->function->name.text, i->operation);
+                    fail("%s borrow in '%s' may suspend via '%s'", n->function->scoped_borrow,
+                         n->function->name.text, i->operation);
                 }
 }

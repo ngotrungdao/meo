@@ -102,6 +102,15 @@ static void check_cleanup(void) {
 #define SearchPathW tracked_search
 #define main generated_main
 #include "program.c"
+
+static VoChildArg probe_arg(const char *s) { return (VoChildArg){s, strlen(s)}; }
+
+static void drop_probe_child(void *handle) { vo4ChildDrop(handle); }
+static VoChildProcess *vo_child_new(VoOwner *owner) {
+    VoChildProcess *child = (VoChildProcess *)vo4ChildCreate();
+    vo_track_value(owner, child, drop_probe_child, NULL);
+    return child;
+}
 #undef main
 #undef SearchPathW
 #undef GetEnvironmentVariableW
@@ -137,14 +146,14 @@ int main(int argc, char **argv) {
     require(WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1,
                                 executable, sizeof(executable), NULL, NULL) > 0,
             "could not encode probe path");
-    VoString arguments[] = {
-        vo_string_literal(executable), vo_string_literal("child"), vo_string_literal("exit"),
-        vo_string_literal("two words"), vo_string_literal("quote\"here"), vo_string_literal("tail\\")
+    VoChildArg arguments[] = {
+        probe_arg(executable), probe_arg("child"), probe_arg("exit"),
+        probe_arg("two words"), probe_arg("quote\"here"), probe_arg("tail\\")
     };
     VoOwner owner;
     VoChildProcess *child = vo_child_new(&owner);
     if (argc > 1 && (!strcmp(argv[1], "exit-race") || !strcmp(argv[1], "exit-race-wait-failure"))) {
-        arguments[2] = vo_string_literal("hold");
+        arguments[2] = probe_arg("hold");
         VoProcessResult race_result = vo_child_start(child, arguments, 3);
         require(!race_result.operation && child->process, "could not start race-test child");
         HANDLE observer = NULL;
@@ -167,8 +176,8 @@ int main(int argc, char **argv) {
         snprintf(event_name, sizeof(event_name), "vo4-exit-race-%lu", (unsigned long)GetCurrentProcessId());
         HANDLE event = CreateEventA(NULL, TRUE, FALSE, event_name);
         require(event != NULL, "could not create race event");
-        arguments[2] = vo_string_literal("race");
-        arguments[3] = vo_string_literal(event_name);
+        arguments[2] = probe_arg("race");
+        arguments[3] = probe_arg(event_name);
         for (int i = 0; i < 64; ++i) {
             require(ResetEvent(event), "could not reset race event");
             VoProcessResult race_result = vo_child_start(child, arguments, 4);
@@ -196,7 +205,7 @@ int main(int argc, char **argv) {
         require(separator && name, "lookup failure setup failed");
         *separator = 0;
         require(SetEnvironmentVariableW(L"PATH", wide), "could not set failure-test PATH");
-        arguments[0] = vo_string_literal(name + 1);
+        arguments[0] = probe_arg(name + 1);
         VoProcessResult failure_result = vo_child_start(child, arguments, 6);
         require(failure_result.operation && !strcmp(failure_result.operation, "path") &&
                 failure_result.code == (fail_lookup == 4 ? ERROR_INSUFFICIENT_BUFFER : ERROR_ACCESS_DENIED),
@@ -206,7 +215,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (argc > 1 && (!strcmp(argv[1], "terminate-failure") || !strcmp(argv[1], "terminate-other-failure") || !strcmp(argv[1], "close-failure"))) {
-        arguments[2] = vo_string_literal("hold");
+        arguments[2] = probe_arg("hold");
         VoProcessResult failure_result = vo_child_start(child, arguments, 3);
         require(!failure_result.operation && child->process, "could not start failure-test child");
         HANDLE observer = NULL;
@@ -243,7 +252,7 @@ int main(int argc, char **argv) {
     require(!child_process && !child_thread, "completed child handles leaked");
 
     child = vo_child_new(&owner);
-    arguments[2] = vo_string_literal("hold");
+    arguments[2] = probe_arg("hold");
     result = vo_child_start(child, arguments, 3);
     require(!result.operation && child->process, "could not start long-running child");
     HANDLE observer = NULL;
@@ -269,14 +278,14 @@ int main(int argc, char **argv) {
     strcpy(missing, executable);
     strcat(missing, ".missing");
     child = vo_child_new(&owner);
-    arguments[0] = vo_string_literal(missing);
+    arguments[0] = probe_arg(missing);
     result = vo_child_start(child, arguments, 3);
     require(result.operation && !strcmp(result.operation, "start") &&
             result.code != 0 && !child_process && !child_thread, "missing executable not reported");
     vo_release_owner();
 
     child = vo_child_new(&owner);
-    arguments[0] = vo_string_literal(".\\relative.exe");
+    arguments[0] = probe_arg(".\\relative.exe");
     result = vo_child_start(child, arguments, 3);
     require(result.operation && !strcmp(result.operation, "path") &&
             result.code == ERROR_INVALID_NAME, "relative executable accepted");
@@ -300,8 +309,8 @@ int main(int argc, char **argv) {
     strcpy(bare_name, name + 1);
     require(!strcmp(bare_name + strlen(bare_name) - 4, ".exe"), "unexpected probe extension");
     bare_name[strlen(bare_name) - 4] = 0;
-    arguments[0] = vo_string_literal(bare_name);
-    arguments[2] = vo_string_literal("exit");
+    arguments[0] = probe_arg(bare_name);
+    arguments[2] = probe_arg("exit");
     child = vo_child_new(&owner);
     result = vo_child_start(child, arguments, 6);
     require(!result.operation && child->process, "PATH executable lookup failed");
@@ -309,7 +318,7 @@ int main(int argc, char **argv) {
             GetExitCodeProcess(child->process, &code) && code == 17, "PATH child arguments or status incorrect");
     vo_release_owner();
 
-    arguments[0] = vo_string_literal(name + 1);
+    arguments[0] = probe_arg(name + 1);
     child = vo_child_new(&owner);
     result = vo_child_start(child, arguments, 6);
     require(!result.operation && child->process, "PATH lookup with extension failed");

@@ -198,7 +198,7 @@ void main() {
                 f"[package]\nname = '{name}'\nkind = '{kind}'\n"
                 f"[native]\nheaders = ['api.h']\nlibraries = ['{native_library.name}']\n", encoding="utf-8")
             if kind == "application":
-                program = ("module app; import builtin.process as process;\n" +
+                program = ("module app; import std.process as process;\n" +
                            source.read_text(encoding="utf-8").replace(
                                "void main() {", "void main() { print(process.argumentCount());", 1))
             else:

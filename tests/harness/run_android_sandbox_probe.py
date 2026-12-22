@@ -114,7 +114,7 @@ JNIEXPORT jint JNICALL {jni_symbol}(JNIEnv *env, jclass type, jstring directory)
         app.mkdir()
         fixture = app / "main.vo4"
         fixture.write_text("""\
-module app; import builtin.filesystem as fs; import builtin.process as p;
+module app; import std.filesystem as fs; import std.process as p;
 void main() {
     fs.writeText("vo4-write-text-example.txt", "Hello, Vo4!");
     try {

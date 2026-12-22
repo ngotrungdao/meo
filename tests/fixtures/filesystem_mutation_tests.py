@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, sweep_file_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -45,7 +45,7 @@ def main():
             if status:
                 raise RuntimeError(f"Filesystem mutation emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -64,17 +64,7 @@ def main():
             raise RuntimeError(f"Filesystem mutation probe failed: {text}")
         if any(path.stat().st_size != 0 for path in (existing, created, unicode)):
             raise RuntimeError("Filesystem mutation produced unexpected file sizes")
-        for failure in range(1, 129):
-            reset()
-            status, text = run_command([probe, failure], root, env)
-            if status == 0 and text == data["expected"]:
-                break
-            if status != 1 or not re.search(
-                r"VO4 (object allocation|native buffer allocation|string allocation|exception storage) failed", text
-            ):
-                raise RuntimeError(f"Filesystem mutation allocation failure {failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError("Filesystem mutation allocation sweep exceeded its limit")
+        sweep_file_allocations(probe, root, env, reset)
         status, text = run_command([compiler, source], root, env)
         if status:
             raise RuntimeError(f"Filesystem mutation executable build failed: {text}")
@@ -89,15 +79,7 @@ def main():
             if status or text != fault["Output"]:
                 raise RuntimeError(f"Filesystem {fault['Name']} mutation failure was incorrect: {text}")
             check_existing(fault["File"])
-        for failure in range(1, 65):
-            reset()
-            status, text = run_command([probe, failure], root, dict(env, VO4_FS_FAULT="truncate-close"))
-            if status == 0 and text == "truncate\n5\ntrue\n6":
-                break
-            if status != 1 or not re.search(r"VO4 (string allocation|exception storage) failed", text):
-                raise RuntimeError(f"Filesystem mutation error allocation failure {failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError("Filesystem mutation error allocation sweep exceeded its limit")
+        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="truncate-close"), reset)
         probe = build(data["createFault"])
         for fault, expected, is_created in (
             ("open", "open\n5\nfalse\n0", False), ("type", "type\n5\nfalse\n0", True),
@@ -114,7 +96,7 @@ def main():
         package_app.mkdir(parents=True)
         (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package_app / "main.vo4").write_text("""\
-module app; import std.console { print }; import builtin.filesystem { createFile, truncateFile, FileError };
+module app; import std.console { print }; import std.filesystem { createFile, truncateFile, FileError };
 void main() {
     try { createFile("created.bin"); truncateFile("created.bin", 2); print("ok"); }
     catch (FileError v_error) { print(v_error.v_operation); }
@@ -129,7 +111,7 @@ void main() {
             raise RuntimeError(f"Filesystem mutation package failed: {text}")
         for case in data["rejections"]:
             source.write_text(
-                "module app; import builtin.filesystem as fs; void main() { " + case["Call"] + "; }",
+                "module app; import std.filesystem as fs; void main() { " + case["Call"] + "; }",
                 encoding="utf-8"
             )
             status, text = run_command([compiler, "--emit-c", source, output], root, env)

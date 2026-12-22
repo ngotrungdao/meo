@@ -6,6 +6,9 @@ tracks review work. The initial baseline follows 7.8.10. The
 [Windows verification record](#windows-verification-at-7910) defines the scope
 of the final checks.
 
+See the [Phase 8 compatibility baseline](v1-library-baseline.md) for
+standard imports, compiler-only hosts, migration and measured costs.
+
 ## Which rule governs?
 
 1. Start with the [foundational decisions](master-specification.md#0-the-foundational-decisions--read-these-first)

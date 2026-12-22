@@ -1322,8 +1322,8 @@ Place imports after the module declaration. Unnamed files can begin with explici
 | `import geometry;` | Public declarations qualified by `geometry`, such as `geometry.Point`. |
 | `import geometry as geo;` | Public declarations qualified by `geo`, such as `geo.Point`. The original qualifier requires its own import. |
 | `import geometry { Point, rectangle_area };` | The selected public declarations under their original names, such as `Point` and `rectangle_area(...)`. |
-| `import builtin.filesystem as fs;` | The built-in filesystem declarations qualified by `fs`. |
-| `import builtin.console as console;` | The built-in console declarations qualified by `console`. |
+| `import std.filesystem as fs;` | The built-in filesystem declarations qualified by `fs`. |
+| `import std.console as console;` | The built-in console declarations qualified by `console`. |
 
 Command-line builds accept `std.*` and the [legacy `builtin.*` spellings](core-packages.md#legacy-imports-in-828) for the same installed standard modules.
 
@@ -1379,7 +1379,7 @@ See [79_process_arguments](../../examples/79_process_arguments/app/main.vo4) for
 
 #### Streaming child processes
 
-On Windows and experimental Linux, `builtin.process` also supports owned children with separate arguments and binary streaming:
+On Windows and experimental Linux, `std.process` also supports owned children with separate arguments and binary streaming:
 
 ```dart
 List<string> s_arguments = new List<string>();
@@ -1388,7 +1388,10 @@ process.ChildProcess s_child = new process.ChildProcess("program", s_arguments);
 NativeBuffer s_bytes = new NativeBuffer(4096);
 ```
 
-`ChildProcess` is a strong local and cannot be copied, returned, captured, or stored in fields or collections. The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. Executable and argument strings must be UTF-8 and contain no NUL.
+`ChildProcess` is an ordinary owning class. A fresh strong local or an
+embedded field owns its private native resource. A weak reference does
+not keep the child alive. Owners cannot be copied or captured by a closure.
+The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. macOS uses `posix_spawnp` with close-on-exec by default. Executable and argument strings must be UTF-8 and contain no NUL.
 
 For Android feasibility testing, generated C uses a separate child-launch path
 that requires kernel and sandbox support for `close_range` with
@@ -1402,11 +1405,20 @@ status. This does not yet make Android a supported compiler target.
 | `writeStdin(buffer, offset, length)` | Bytes accepted into bounded runtime storage, or `0` if busy. Acceptance does not guarantee delivery; a later operation can report a write failure. |
 | `closeStdin()` | `true` when closed (including an already-closed stdin), or `false` while a write is pending. |
 | `wait(interests, timeoutMs)` | A `process.StreamReady` flags value with the requested ready streams and/or `Exit`; `none` on timeout. |
+| `waitAsync(interests, timeoutMs)` | Same readiness result as `wait`. Suspends a scheduled task between polls. Cannot run inside atomic blocks or cleanup. |
 | `exitCode()` | `int64?`: `null` while running, otherwise the exit status. Windows returns the unsigned 32-bit status; Linux returns `128 + signal` for signal termination. |
+
+`yield()` gives the next runnable task a turn. `yield(delayMs)` accepts
+one positional `int64`. A positive delay parks a scheduled task on the
+monotonic deadline queue. A nonpositive value acts like `yield()`.
+Without a task scheduler both forms evaluate arguments and continue
+immediately. Neither form is a wall-clock sleep guarantee.
+[Child readiness](console-process-audit.md#child-ownership-and-readiness)
+uses timed yields only when a scheduler is present.
 
 Read and write operations require a strong local `NativeBuffer`, a nonnegative buffer offset, and a positive length within the buffer. Transfers can be partial; callers must retain unsent data and retry. The runtime does not retain the caller's buffer after a method returns. `StreamReady` flags are `Stdout`, `Stderr`, `Stdin`, and `Exit`. A timeout of `-1` waits indefinitely; `0` polls; finite timeouts are milliseconds through `4294967294`. EOF counts as read readiness. Wait only reports requested interests, so omit stdin when waiting only for output. Service both output streams and stdin as needed: an ignored full output pipe can block the child, including when waiting for exit.
 
-Failures throw `process.ProcessError` with an operation and OS error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. Other backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Windows cancels pending I/O and observes completion before freeing its storage. Linux uses nonblocking pipes, reports bytes actually written without retaining a pending write, and polls child exit at up to 20 ms intervals. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
+Failures throw `process.ProcessError` with an operation and OS error code. If stdin has failed or been closed, waiting for stdin readiness reports an error; unrelated stdout and stderr can still be drained. Other backends report `unsupported`. Scope exit, return, exception, and fatal cleanup terminate a still-running direct child and release owned handles. Descendants and external side effects are not undone. Windows cancels pending I/O and observes completion before freeing its storage. Linux and macOS use nonblocking pipes, report bytes actually written without retaining a pending write, and poll child exit at up to 20 ms intervals. Cleanup failures are reported, but the OS may refuse termination or handle release. Tests cover full-duplex binary pressure, timeouts, EOF, launch errors, exceptions, and allocation and handle cleanup; they are not a formal leak-freedom proof.
 
 On Windows, if terminating a child fails with access denied, cleanup waits up to 250 ms for its process handle to signal: the child may already be exiting. If exit is not confirmed, cleanup reports the termination failure; a failed confirmation wait is also reported. A slowly exiting child can therefore still produce a warning, and a genuine OS refusal cannot be guaranteed to stop the child.
 
@@ -1416,14 +1428,14 @@ See [80_cli_status](../../examples/80_cli_status/app/main.vo4) for stderr and ex
 
 ### Built-in TCP
 
-Desktop executables can open TCP connections using `builtin.net`. This
+Desktop executables can open TCP connections using `std.net`. This
 example binds an ephemeral loopback port, connects a client, and sends one
 byte to the accepted stream:
 
 ```vo4
 module example;
 import std.console { print };
-import builtin.net as net;
+import std.net as net;
 
 void main() {
     try {
@@ -1488,7 +1500,7 @@ The Windows x64 compiler and experimental Linux driver provide synchronous, pote
 ```vo4
 module app;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(1024);
@@ -1502,9 +1514,9 @@ void main() {
 }
 ```
 
-`builtin.filesystem` is distinct from user modules, including a module named `filesystem` or `builtin`. The default qualifier is `filesystem`; aliases and selective imports also work. Imports still require a named module.
+`std.filesystem` is distinct from user modules, including a module named `filesystem` or `builtin`. The default qualifier is `filesystem`; aliases and selective imports also work. Standalone source files can also use `std.*` imports.
 
-`readAt` takes a UTF-8 `string` path, a strong local `NativeBuffer`, and a nonnegative `int64` byte offset. Arguments are evaluated left to right. It opens the file, seeks, reads at most the buffer capacity, and closes the handle before returning the `int64` byte count. Reads may be short; only the returned bytes are valid. A zero-capacity read returns zero on success, but does not establish EOF and still validates, opens, seeks, and closes the file. Concurrent changes are not a snapshot.
+`readAt` takes a UTF-8 `string` path, a mutable local or scoped `NativeBuffer`, and a nonnegative `int64` byte offset. Arguments are evaluated left to right. It opens the file, seeks, reads at most the buffer capacity, and closes the handle before returning the `int64` byte count. Reads may be short; only the returned bytes are valid. A zero-capacity read returns zero on success, but does not establish EOF and still validates, opens, seeks, and closes the file. Concurrent changes are not a snapshot.
 
 Invalid UTF-8 or embedded NUL in paths, empty paths, invalid UTF-8 when reading text, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string v_operation`, `int64 v_code`, `bool v_closeFailed`, and `int64 v_closeCode`. The operation is `platform`, `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, `busy`, `worker`, or `close`; codes are native OS error codes: Windows codes on Windows and `errno` values on Linux. For example, invalid lengths use `length` with `ERROR_INVALID_PARAMETER` on Windows or `EINVAL` on Linux; an offset-plus-length overflow uses `range` with `ERROR_ARITHMETIC_OVERFLOW` or `EOVERFLOW`, respectively. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; an OS close failure is reported but may not guarantee that the OS released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
 
@@ -1515,7 +1527,7 @@ Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry na
 ```vo4
 module app;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     try {
@@ -1554,7 +1566,7 @@ ASCII is a subset of UTF-8, so the text APIs can read and write ASCII files:
 ```vo4
 module app;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     try {
@@ -1577,7 +1589,7 @@ Use `NativeBuffer` for arbitrary bytes, including values that are not valid UTF-
 ```vo4
 module app;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     try {
@@ -1626,7 +1638,7 @@ try {
 }
 ```
 
-`fs.readText(path)` reads the entire file without a caller-specified size limit. `fs.readText(path, maxBytes)` provides an optional safety limit. Both return an independently owned string containing the file as strict UTF-8, including any embedded NUL or byte-order mark. The nonnegative `int64` limit counts file bytes, not characters: an empty file succeeds with a zero limit, and a file exactly at the limit succeeds. A negative limit reports `length`; exceeding the limit reports `limit`; malformed or truncated UTF-8 reports `encoding`. On Windows these use `ERROR_INVALID_PARAMETER`, `ERROR_INSUFFICIENT_BUFFER`, and `ERROR_NO_UNICODE_TRANSLATION`, respectively; on Linux they use `EINVAL`, `EFBIG`, and `EILSEQ`. No partial string is returned.
+`fs.readText(path)` reads the entire file without a caller-specified size limit. `fs.readText(path, maxBytes)` provides an optional safety limit. Both return an independently owned string containing the file as strict UTF-8, including any embedded NUL or byte-order mark. The nonnegative `int64` limit counts file bytes, not characters: an empty file succeeds with a zero limit, and a file exactly at the limit succeeds. A negative limit reports `length`; exceeding the limit reports `limit`; malformed or truncated UTF-8 reports `encoding`. On Windows these use `ERROR_INVALID_PARAMETER`, `ERROR_INSUFFICIENT_BUFFER`, and `ERROR_NO_UNICODE_TRANSLATION`, respectively; on Linux and macOS they use `EINVAL`, `EFBIG`, and `EILSEQ`. No partial string is returned.
 
 Arguments are evaluated left to right. Both overloads read incrementally and continue after short reads until EOF, rather than relying on file size metadata. The bounded overload probes for one additional byte at its limit. The overload without a caller-specified limit is still constrained by the maximum `int64` byte length and available memory; exceeding the representable byte limit reports `limit`, while managed allocation failure raises `OutOfMemoryException`. The completed string and its growing buffer must fit in memory.
 
@@ -1645,14 +1657,14 @@ try {
 
 `fs.writeText(path, text)` returns `void`. It creates a missing file or truncates and replaces an existing file, without creating parent directories. The string's UTF-8 bytes are written exactly, including embedded NUL or a byte-order mark; no terminator or newline is added. An empty string creates or truncates the file to zero bytes. Arguments are evaluated left to right before opening the file.
 
-The operation retries short writes until all bytes are written; a successful write that makes no progress reports `write` with `ERROR_WRITE_FAULT` on Windows or `EIO` on Linux. Open, type, write and close failures use the `FileError` contract, including secondary close errors. Creation or truncation happens before writing, so even a later write or close failure can leave the file empty or partially written. The operation is not atomic, does not isolate concurrent changes, follows host path and link semantics, and does not guarantee durable storage. There is no fallible allocation while the file handle is live.
+The operation retries short writes until all bytes are written; a successful write that makes no progress reports `write` with `ERROR_WRITE_FAULT` on Windows or `EIO` on Linux and macOS. Open, type, write and close failures use the `FileError` contract, including secondary close errors. Creation or truncation happens before writing, so even a later write or close failure can leave the file empty or partially written. The operation is not atomic, does not isolate concurrent changes, follows host path and link semantics, and does not guarantee durable storage. There is no fallible allocation while the file handle is live.
 
 #### Staged text saves
 
 ```vo4
 module app;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     try {
@@ -1672,7 +1684,7 @@ Replacement behavior and atomic visibility depend on the host filesystem and its
 
 #### Bounded writes
 
-`fs.writeAt(path, buffer, length, offset)` writes up to `length` bytes from a strong local `NativeBuffer` at a nonnegative byte offset. The length must be nonnegative and no greater than the buffer capacity; the offset plus length must fit in `int64`. Arguments are evaluated left to right. Invalid paths or ranges are catchable `fs.FileError`s and do not modify the file.
+`fs.writeAt(path, buffer, length, offset)` writes up to `length` bytes from a local or scoped `NativeBuffer` (including a read-only parameter) at a nonnegative byte offset. The length must be nonnegative and no greater than the buffer capacity; the offset plus length must fit in `int64`. Arguments are evaluated left to right. Invalid paths or ranges are catchable `fs.FileError`s and do not modify the file.
 
 The operation opens an **existing** file only, without creating or truncating it. It may extend the file; the contents of any gap created by writing beyond EOF are not guaranteed. The result is the number of bytes written, which can be less than requested. A zero-length write still validates, opens, seeks and closes the file, but does not establish that a nonzero write would succeed.
 
@@ -1694,7 +1706,7 @@ Both operations validate the opened handle's type and close it before returning 
 
 `fs.listDirectory(path, s_names, maxEntries, maxBytes)` returns `void` and replaces the contents of a strong local `List<string>` only after successful enumeration and close. It lists immediate entry names, excluding `.` and `..`; order is unspecified and concurrent changes are not a snapshot. Both limits are nonnegative `int64` values; `maxEntries` bounds the number of names and `maxBytes` bounds their combined UTF-8 byte lengths, excluding terminators. Exceeding either limit reports `limit`; a failure leaves the destination unchanged. The destination must not be actively iterated. Arguments are evaluated left to right, and path and search handles are cleaned up on allocation failure as well as normal error paths.
 
-`fs.removeFile(path)` removes a file, and `fs.removeDirectory(path)` removes an empty directory without recursive deletion. `fs.rename(source, destination)` moves or renames a file or directory without replacing an existing destination or copying across filesystems. On Linux this requires `renameat2` with `RENAME_NOREPLACE` support from the kernel and filesystem; unsupported systems report a `rename` error without falling back to a race-prone replacement. Missing sources and OS errors are reported as `FileError`; paths are evaluated left to right. These operations are synchronous and subject to host filesystem link, sharing, and concurrency semantics.
+`fs.removeFile(path)` removes a file, and `fs.removeDirectory(path)` removes an empty directory without recursive deletion. `fs.rename(source, destination)` moves or renames a file or directory without replacing an existing destination or copying across filesystems. On Linux this requires `renameat2` with `RENAME_NOREPLACE` support from the kernel and filesystem. macOS uses `renamex_np` with `RENAME_EXCL`. Unsupported systems report a `rename` error without falling back to a race-prone replacement. Missing sources and OS errors are reported as `FileError`; paths are evaluated left to right. These operations are synchronous and subject to host filesystem link, sharing, and concurrency semantics.
 
 ### Package/build milestone
 
@@ -2834,8 +2846,8 @@ print(s_view[19]);     // last byte in the view
 Views use the existing explicit strong-local `new` construction syntax, rather
 than introducing owner-returning `.view()` expressions. A view owns its small
 descriptor, **not** the backing storage. Its first argument must be a strong
-`NativeBuffer` or `NativeResource` local (including a supported buffer export
-parameter). All three arguments are positional. Offsets and counts are
+`NativeBuffer` or `NativeResource` local, a scoped buffer parameter or a supported buffer export
+parameter. All three arguments are positional. Offsets and counts are
 nonnegative `int64` byte quantities; their sum must fit both `int64` and
 `size_t`. Buffer ranges must lie within the current buffer length. Empty views
 are allowed, including at the end of a buffer, but have no valid index.
@@ -2906,10 +2918,11 @@ release-status policies or general owner-move support.
 
 `NativePtr` and `NativeConstPtr` provide `copyToBuffer(buffer, bufferOffset,
 nativeOffset, nativeBound, count)`. `copyToBuffer` copies from native memory
-into the supplied strong `NativeBuffer`; `NativePtr` additionally provides
+into the supplied writable `NativeBuffer`; `NativePtr` additionally provides
 `copyFromBuffer` with the same arguments to copy buffer bytes into native
 memory. Both methods require `unsafe`, exactly five positional arguments, and
-a strong `NativeBuffer` local. `NativeConstPtr` cannot be the receiver of
+a local or scoped `NativeBuffer`. Only `copyFromBuffer` accepts a read-only buffer.
+`NativeConstPtr` cannot be the receiver of
 `copyFromBuffer`.
 
 All offsets, bound, and count are `int64` byte quantities and must be
@@ -2944,7 +2957,7 @@ the call. It may return a compatible pointee only for the immediate
 this contract, so such calls remain `unsafe`. A `cstring` result has a different, borrowed contract described
 [below](#borrowed-native-strings).
 
-`NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed resize raises `OutOfMemoryException` and leaves the old buffer intact. Invalid sizes, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot currently be returned, captured, stored in fields or collections, passed to ordinary Vo4 function parameters, or iterated. Imported C declarations can borrow them through the native pointer forms described below.
+`NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed resize raises `OutOfMemoryException` and leaves the old buffer intact. Invalid sizes, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot be returned, captured, stored in fields or collections, or iterated. Ordinary functions and concrete methods can accept [scoped buffer parameters](#scoped-buffer-parameters). Imported C declarations can borrow them through the native pointer forms described below.
 
 ```vo4
 NativeBuffer s_data = new NativeBuffer(1);
@@ -2954,7 +2967,55 @@ print(s_data[0]); // 42
 print(s_data[2]); // 0
 ```
 
-`nativebuffer` and `const nativebuffer` are external parameter types only. Both accept a strong `NativeBuffer` local and pass its address without copying for that synchronous unsafe call; lengths must be passed separately. The former maps to C `void *`; the latter maps to C `const void *` and native code must not modify the buffer during the call, including through another alias. A zero-length buffer still supplies a non-null address, but no bytes may be accessed. Native code must not free, retain or return either address, use it after the call, or access outside the buffer. Resizing may change the address and must not overlap native access. Calls are currently synchronous and callbacks into Vo4 are not supported. These rules cannot be enforced inside native code. Custom alignment, asynchronous access and ownership transfer remain future work.
+#### Scoped list parameters
+
+A top-level Vo4 function may take a value list such as `List<string> s_names`
+as a scoped mutable parameter. Pass a matching strong local. The caller
+keeps ownership. The borrow cannot alias another output, escape through a
+capture or cross suspension. `s_names.swapContents(s_staged)` exchanges
+storage between matching value lists while preserving both owner identities.
+Active iteration prevents replacement. The staged local releases the old
+contents on scope exit.
+
+See [streaming workers](native-packages.md#scoped-outputs-and-streaming-workers)
+for the three-argument native adapter accepted by `NativeBuffer.runAsync`.
+
+#### Scoped buffer parameters
+
+An ordinary `NativeBuffer s_data` parameter gives the callee mutable access
+to the caller's bytes until return or unwinding. `const NativeBuffer s_data`
+permits shared reads. The `s_` spelling follows the existing filesystem API.
+The caller remains the sole owner. Passing a parameter does not allocate
+a second owner, copy the bytes or install a second destructor.
+
+```vo4
+int64 first(const NativeBuffer s_data) {
+    if (s_data.count() == 0) { return -1; }
+    return s_data[0];
+}
+
+void putFirst(NativeBuffer s_data, int64 v_byte) {
+    if (s_data.count() > 0) { s_data[0] = v_byte; }
+}
+```
+
+Pass a local buffer or another compatible parameter. Multiple parameters
+may name the same buffer only when all are read-only. A mutable parameter
+may be forwarded for reading. A read-only parameter cannot be forwarded
+for writing, including through a native pointer, filesystem read or local
+`NativeView`. Views inherit the backing parameter's access and still check
+their byte ranges. A call may modify bytes before throwing. Callers that
+need all-or-nothing updates must stage their output.
+
+Neither form permits replacement, resize, capture, escape, `runAsync` or
+direct or indirect suspension. Use a concrete method or function. Virtual
+and interface contracts do not carry scoped buffer parameters. A C export
+still receives a separate mutable copy from its C caller. Do not forward a
+scoped parameter into an export that could resize it.
+
+#### Synchronous native buffer arguments
+
+`nativebuffer` and `const nativebuffer` are external parameter types only. Both accept a compatible scoped parameter or a strong `NativeBuffer` local and pass its address without copying for that synchronous unsafe call; lengths must be passed separately. The former maps to C `void *`; the latter maps to C `const void *` and native code must not modify the buffer during the call, including through another alias. A zero-length buffer still supplies a non-null address, but no bytes may be accessed. Native code must not free, retain or return either address, use it after the call, or access outside the buffer. Resizing may change the address and must not overlap native access. Calls are currently synchronous and callbacks into Vo4 are not supported. These rules cannot be enforced inside native code. Custom alignment, asynchronous access and ownership transfer remain future work.
 
 #### Typed byte-array pointers
 
@@ -2965,7 +3026,7 @@ unsigned integers (`int8` through `uint64`), `float32`, `float64`, `char4`,
 header-backed native C structs (including nested native structs). `char4`
 uses `uint32_t`, `bool` uses C `_Bool`, and each C alias uses its exact C
 type. The supplied header must match the element type and pointer constness.
-`uint8[]` also accepts a strong `NativeBuffer`; all other typed arrays require
+`uint8[]` also accepts a local or compatible scoped `NativeBuffer`; all other typed arrays require
 a strong `List<T>` local of the matching element type. C integer aliases are
 not Vo4 element types: use `List<int64>` for signed aliases and
 `List<uint64>` for unsigned aliases, as specified in the alias table.
@@ -3051,9 +3112,43 @@ void send_rows(const struct vo4_utf8_view_2 *rows, size_t count);
   temporary storage after the call or on failure. Unlike `c_array_out`
   results from an exported library, these require no C release function.
 
+### Counted UTF-8 conversion
+
+`NativeBuffer.readUtf8(offset, length)` reads a complete UTF-8 byte
+range and returns an independent `string`. Both arguments are positional
+`int64` byte counts. Local buffers and scoped parameters, including
+`const NativeBuffer`, support this synchronous operation. No import or
+`unsafe` block is required for conversion. Import `std.native` to name
+`NativeStringError` in a catch clause.
+
+```vo4
+NativeBuffer s_bytes = new NativeBuffer(8);
+int64 v_written = s_bytes.writeUtf8("café", 0, 1);
+string v_text = s_bytes.readUtf8(1, v_written);
+s_bytes.resize(0);
+print(v_text); // café
+```
+
+Use the initialized count returned by a producer. Capacity can include
+unwritten bytes. Embedded NUL is data. There is no terminator scan.
+The buffer remains owned by the caller, and changing or releasing it
+does not affect the result. An empty range at the end is valid.
+
+| Failure | `v_reason` | `v_offset` |
+| --- | --- | --- |
+| Negative offset or length, or range outside the current buffer | `range` | `-1` |
+| Invalid lead, overlong scalar, surrogate or value above U+10FFFF | `utf8` | Lead byte within the selected range |
+| Invalid continuation | `utf8` | Offending byte within the range |
+| Incomplete trailing scalar | `utf8` | Start of that scalar within the range |
+
+All offsets are zero-based. A failed conversion publishes no partial
+string. `writeUtf8` remains the reverse operation and may split a scalar
+when space runs out. For arbitrary chunks use the streaming decoder.
+For a borrowed NUL-terminated pointer use the bounded `copyUtf8Z` API.
+
 ### Streaming UTF-8
 
-For explicitly UTF-8 byte streams, `import builtin.native as native;` provides a reusable `native.Utf8Decoder`. It is a strong local and cannot be returned, aliased, captured, stored, or passed as a normal parameter.
+For UTF-8 byte streams, `import std.native as native;` provides a reusable `native.Utf8Decoder`. The legacy `builtin.native` spelling selects the same class. Ordinary class rules apply. An `s_` local or an `e_` field can own a decoder. A `w_` reference shares its stream state without extending its lifetime.
 
 ```vo4
 native.Utf8Decoder s_decoder = new native.Utf8Decoder();
@@ -3062,7 +3157,7 @@ string v_part = s_decoder.decode(s_buffer, v_offset, v_count);
 s_decoder.finish();
 ```
 
-`decode` accepts a strong local `NativeBuffer` and a nonnegative byte offset and length within it, including a zero-length slice. It returns an independently owned string containing all complete UTF-8 scalars, including embedded NUL. The decoder retains at most three trailing bytes, never a buffer reference; use separate decoders for independent streams. `finish()` returns void and rejects an incomplete final sequence. It does not close the decoder: after a failed finish, additional bytes can complete the sequence. Each result allocation is bounded by the current slice plus at most three pending bytes, not the total stream length.
+`decode` accepts a local or scoped `NativeBuffer` and a nonnegative byte offset and length within it, including a zero-length slice. It returns an independently owned string containing all complete UTF-8 scalars, including embedded NUL. The decoder retains at most three trailing bytes, never a buffer reference; use separate decoders for independent streams. `finish()` returns void and rejects an incomplete final sequence. It does not close the decoder: after a failed finish, additional bytes can complete the sequence. Each result allocation is bounded by the current slice plus at most three pending bytes, not the total stream length.
 
 Malformed input, including overlong sequences, surrogates and out-of-range scalars, throws `native.NativeStringError` with reason `utf8`. Its byte offset is relative to the pending bytes followed by the current slice; a bad continuation may be identified rather than its lead byte. For an incomplete sequence at `finish`, the offset is zero. Invalid ranges throw the same exception with reason `range` and offset `-1`. On either error, decoder state is unchanged and no partial result is returned. Allocation failure is fatal with normal owner cleanup.
 
@@ -3592,7 +3687,7 @@ The owned operation covers NUL-terminated UTF-8 data owned by a `NativeResource`
 
 The operation searches no further than the supplied bound for the first NUL, strictly validates the preceding bytes as UTF-8, and returns a separately owned immutable Vo4 `string`. An initial NUL produces the empty string; a terminator at the final byte of the bound is valid. The result does not alias native storage and remains valid after the resource is closed. No native pointer escapes into the result.
 
-Conversion failures are catchable through `builtin.native.NativeStringError`, imported explicitly to avoid global naming conflicts. The import is only required when naming the exception type. It has `string v_reason` and `int64 v_offset`:
+Conversion failures are catchable through `std.native.NativeStringError`, imported explicitly to avoid global naming conflicts. The import is only required when naming the exception type. It has `string v_reason` and `int64 v_offset`:
 
 | Reason | Meaning | Offset |
 | --- | --- | --- |
@@ -3608,7 +3703,7 @@ For example, `native_capacity` must return the actual readable extent of the ret
 ```vo4
 module app;
 import std.console { print };
-import builtin.native as native;
+import std.native as native;
 
 extern "C" NativePtr native_result();
 extern "C" void native_release(NativePtr v_pointer);
@@ -3651,7 +3746,7 @@ result remains valid independently. Invalid pointers, incorrect bounds or
 concurrent mutation can crash or corrupt memory; the runtime cannot verify
 the native contract. The operation neither retains nor frees the pointer.
 
-`builtin.native.NativeStringError` reports `null` with offset `-1` for a null
+`std.native.NativeStringError` reports `null` with offset `-1` for a null
 pointer, `bound` with `-1` for a nonpositive or unrepresentable bound,
 `unterminated` with the supplied bound when no NUL is found, and `utf8` with
 the byte offset of the invalid sequence for malformed UTF-8. Null is checked
@@ -3663,7 +3758,7 @@ string is not supported.
 
 ```vo4
 import std.console { print };
-import builtin.native as native;
+import std.native as native;
 extern "C" cstring native_text();
 
 void main() {

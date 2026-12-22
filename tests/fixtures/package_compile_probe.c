@@ -45,6 +45,11 @@ static int probe_close(FILE *file) {
 #include "common/package_compile.c"
 #undef fclose
 
+int package_load_source(void *context, const void *owner, const char *module, const char **source,
+                        Vo4MarkLinked mark_linked, void *binding) {
+    return 0;
+}
+
 const void *package_resolve_module(void *context, const void *requester, const char *name) {
     (void)context;
     (void)requester;

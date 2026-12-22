@@ -22,6 +22,7 @@ struct Package {
     char *manifest_path;
     Vo4Manifest manifest;
     ModuleDir *modules;
+    char *native_source;
     Package **deps;
     size_t dep_count;
     /* Borrowed from Graph. These imports never enter ordinary lookup or locks. */
@@ -29,7 +30,7 @@ struct Package {
     size_t import_count;
     size_t lock_id;
     size_t native_index;
-    int loading, standard, standard_entry;
+    int loading, standard, standard_entry, omit_native;
     Package *next;
 };
 typedef struct {
@@ -48,6 +49,12 @@ static inline Package *package_native_dependency(Package *p, size_t index) {
         return p->deps[index];
     index -= p->dep_count;
     return index < p->import_count ? p->imports[index] : NULL;
+}
+
+static inline void package_select_native_paths(Graph *graph, const Vo4SourceBuild *build) {
+    if (build->needs_native)
+        for (Package *p = graph->packages; p; p = p->next)
+            p->omit_native = !build->needs_native(p);
 }
 
 typedef struct PackageBuild PackageBuild;
@@ -86,6 +93,8 @@ Package *package_prepare_build(Graph *graph, const PackagePath *root, int update
 int package_run_build(PackageBuild *build);
 void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);
+int package_load_source(void *context, const void *owner, const char *module, const char **source,
+                        Vo4MarkLinked mark_linked, void *binding);
 int package_load_module(void *context, const void *owner, const char *name,
                         const Vo4Source **files, size_t *count);
 int package_entry_sources(Graph *graph, Package *package,

@@ -125,6 +125,16 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     if (map_or_set_tag(binding->list_type))
         return emit_c_lowering_map_operation(ctx, e, binding, NULL, method);
     BuiltinOperation op = method.operation;
+    if (op == COLLECTION_SWAP) {
+        Expression *arg = e->arguments;
+        Binding *other = arg && arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
+        if (!value_list(binding->list_type) || binding->type != OBJECT || e->left->kind != VARIABLE ||
+            e->weak_access || !other || arg->next || other->type != OBJECT || other->list_type != binding->list_type)
+            fail("swapContents requires two matching strong local value lists");
+        fprintf(ctx->output, "    vo_list_swap_values(%s, %s);\n",
+                emit_c_name("vo_v_", binding->name), emit_c_name("vo_v_", other->name));
+        return (Value){"(void)0", VOID};
+    }
     if (op == COLLECTION_COUNT || op == COLLECTION_CAPACITY || op == COLLECTION_EMPTY ||
         op == COLLECTION_CLEAR || op == COLLECTION_RESERVE)
         return lower_common_list_method(ctx, e, binding, method);

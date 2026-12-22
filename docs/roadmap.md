@@ -257,7 +257,7 @@ Each specialization has a concrete signature. The closure captures `v_prefix` by
 - **iOS feasibility:** The experimental macOS source driver now has an arm64 iOS Simulator target that links against the iPhone Simulator SDK, packages an unsigned app bundle with an iOS 15.0 deployment floor, bridges UIKit lifecycle events to optional top-level Vo4 hooks, and links user-provided Objective-C `.m` shims through validated C headers. The smoke test passed on a local Apple Silicon Mac and the committed macOS workflow. Direct Objective-C method syntax, general native callbacks, package builds, device targets, device signing, and production iOS support remain future work. See [platform support](implementation/platform-support.md#experimental-macos-clang-backend).
 - **Compiler and tooling:** Build and test tooling now uses Python to prepare for cross-platform support. Continue validating Clang-based source and package builds, executable generation, module and path handling, and build/test workflows. Python entry points alone do not provide non-Windows compiler or runtime support.
 - **Linux validation:** An experimental Clang/LLD driver supports source files, local application packages and lockfiles, local modules, process arguments, exit status, child streams, and executable generation on Linux x86-64 Ubuntu WSL2. Source and local package builds validate native headers and link indexed static archives and ELF shared objects using sealed snapshots. Static providers receive final origin verification; shared providers use standard loader search and interposition rather than a runtime identity guarantee. Clang/LLD native linking and failure cleanup have passed the Linux WSL regression suites. Unsupported ELF relocation formats remain unsupported. Git dependencies and targeted updates are not available; this does not establish full Linux platform support.
-- **Filesystem:** Linux x86-64 on Ubuntu WSL2 has exercised file and directory operations, value-signature callables, staged saves, UTF-8 paths, and allocation and descriptor cleanup. No-replace rename requires kernel and filesystem support for `renameat2`; other non-Windows backends remain future work. Validate additional Linux environments and account for platform-specific path and filesystem semantics.
+- **Filesystem.** Linux WSL and macOS share synchronous file and directory operations, staged saves and descriptor cleanup. Exclusive rename requires filesystem support for `renameat2` on Linux or `renamex_np` on macOS.
 - **Process:** Linux supports argument access, exit status, and child streams on tested Ubuntu WSL2. Validate other Linux configurations and implement process support on additional platforms. Preserve bounded stdin, stdout, and stderr I/O, readiness, EOF, error reporting, and deterministic cleanup of child processes, pending I/O, buffers, and OS handles.
 - **Native interoperability:** Experimental Apple Silicon macOS source, application package, and standalone library package builds validate headers and dylib providers. The linker binds deferred imports to inspected provider ordinals without staging dylib snapshots; it signs and verifies the resulting Mach-O. The vulnerable snapshot path has been removed; its old flag warns and uses deferred linking. This does not pin runtime dylib identity or protect all other build files against same-user modification. Intel macOS and additional library forms remain future work. Support and validate each platform's C ABI, native library discovery and inspection, linking, headers, and resource cleanup.
   - Continue validating deferred native binding and its failure paths across supported Apple linkers and OS versions.
@@ -1656,7 +1656,7 @@ ownership rules and compatibility checks to each Phase 8 milestone.
 ### Phase 8 — Compiler and standard library separation
 
 The [type classification audit and shared query](design/type-classification.md)
-cover 8.1.1 through 8.1.12. Next is 8.4.1. The [library boundary](design/core-library-boundary.md)
+cover 8.1.1 through 8.1.12. Console package separation and dependency verification are complete through 8.3.14.12. The [urgent refactor checklist](../urgent_refactor.md) sets the active work order, with the section 10 [V1 baseline](design/v1-library-baseline.md) recorded. The [library boundary](design/core-library-boundary.md)
 defines which guarantees stay in the language and runtime.
 
 Use compiler revision `2b9180b` as the 8.9.1 pre-extraction baseline. Compare each
@@ -1739,7 +1739,7 @@ supports `std.*` in package builds. Standalone sources still use `builtin.*`.
 - [x] 8.3.1 Audit console and basic process behavior ([contracts and extraction decisions](design/console-process-audit.md))
 - [x] 8.3.2 Define minimal console and process runtime primitives ([private contracts](design/console-process-audit.md#832-private-runtime-primitives))
 - [x] 8.3.3 Implement console declarations and exceptions in Vo4 ([provider contract](design/core-packages.md#console-declarations-in-833))
-- [x] 8.3.4 Extract console input and output operations ([Vo4 wrappers and private operations](design/core-packages.md#console-operations-in-834))
+- [x] 8.3.4 Extract console input and output operations ([Vo4 wrappers and private operations](design/core-packages.md#console-operations-in-834-and-8313))
 - [x] 8.3.5 Extract process argument and exit-code operations ([Vo4 process functions](design/core-packages.md#process-arguments-and-exit-status-in-835))
 - [x] 8.3.6 Preserve Unicode, EOF, error and flushing behavior ([Windows compatibility checks](design/core-packages.md#console-compatibility-in-836))
 - [x] 8.3.7 Preserve function references and callable compatibility ([signatures and ownership](design/core-packages.md#function-references-in-837))
@@ -1753,39 +1753,100 @@ supports `std.*` in package builds. Standalone sources still use `builtin.*`.
     participate in the allocation-failure sweep.
 - [x] 8.3.9 Remove redundant compiler declarations and lowering
   - [Compiler integration](design/core-packages.md#compiler-integration-in-839) shares provider sources and call cleanup with the standard compilation path.
-- [x] 8.3.10 Verify compatibility, allocation failures and cleanup
+- [x] 8.3.10 Verify compatibility, allocation failures and cleanup ([rechecked after package separation](design/console-process-audit.md#8310-verification-after-package-separation))
+- [x] 8.3.11 Move [console platform I/O](design/console-process-audit.md#8311-native-implementation-and-ownership) into package-owned C and verify cleanup
+- [x] 8.3.12 Resolve [standalone C and managed string interop](design/console-process-audit.md#8312-standalone-c-and-managed-strings) and remove compiler-specific console bindings
+- [x] 8.3.13 [Independent console package](design/console-process-audit.md#8313-independent-console-package) using ordinary C interop and `vo4.toml`.
   - [Windows verification](design/console-process-audit.md#windows-verification) includes single and persistent allocation failures, error traces, package isolation and child handle cleanup.
+
+#### 8.3.14 — Independent native package architecture
+
+- [x] 8.3.14.1 [Audit installed package dependencies, native calls and remaining compiler bindings](design/native-package-audit.md)
+- [x] 8.3.14.2 [Define compiler, runtime and package boundaries](design/native-packages.md)
+- [x] 8.3.14.3 [Define the common manifest, source, native and test layout](design/native-packages.md#83143-common-package-layout)
+- [x] 8.3.14.4 [Evaluate multiple native sources against the single-source baseline](design/native-packages.md#83144-multiple-native-sources).
+- [x] 8.3.14.5 [Evaluate platform selection](design/native-packages.md#83145-platform-selection)
+- [x] 8.3.14.6 [Define borrowed string and buffer lifetimes](design/native-packages.md#83146-borrowed-string-and-buffer-lifetimes).
+- [x] 8.3.14.7 [Native resource acquisition and release](design/native-packages.md#83147-native-resource-acquisition-and-release)
+- [x] 8.3.14.8 [Asynchronous completion and acknowledgement](design/native-packages.md#83148-asynchronous-completion-and-acknowledgement)
+- [x] 8.3.14.9 [Error translation and remaining gaps](design/native-packages.md#83149-error-translation-and-remaining-gaps)
+
+Sections 1 and 2 cover the common design and dependency verification.
+
+- [x] 8.3.14.10 Verify [dependency rules](design/native-packages.md#831410-dependency-resolution) and transitive native inputs for standalone, application and library builds
+- [x] 8.3.14.11 Establish reusable [replacement and isolation tests](design/native-packages.md#831411-package-independence) with dependencies and legacy imports
+
+- [x] Checklist item 3 — [C interoperability and independent `std.native`](design/c-interop-plan.md).
+  The decoder and exception live in the package. Core conversions retain the checked exception layout.
+  - [x] 3.1 [Audit the C interoperability contract](design/c-interop-audit.md) across Windows, Linux WSL and macOS
+  - [x] 3.2 Generalize [scoped buffer parameters](design/syntax.md#scoped-buffer-parameters) with shared reads, exclusive writes and unchanged ABI v2 exports
+  - [x] 3.3 Bridge [counted bytes and managed strings](design/syntax.md#counted-utf-8-conversion) with checked reads and independent storage
+  - [x] 3.4 Standardize native results and error translation
+  - [x] 3.5 Verify persistent state and resource ownership
+  - [x] 3.6 Define asynchronous completion and final access
+  - [x] 3.7 Verify [ABI compatibility and cleanup](design/native-results.md#37-verification) on Windows, Linux WSL and macOS
+  - [x] 3.8 Physically extract [`std.native`](design/native-packages.md#streaming-decoder-extraction-in-38) with ordinary class ownership and a package C adapter
+  - [x] 3.9 Prove [independent replacement](design/c-interop-plan.md#39-prove-independent-replacement) with a fixed compiler on Windows, Linux WSL and macOS
+- [x] Checklist item 4 — [`std.text` shared UTF-8 utilities](design/core-packages.md#shared-utf-8-conversions).
+  Revision 10 adds whole-string encoding and complete-range decoding in Vo4.
+  Console uses both operations. `std.native` retains the decoder and conversion error.
+  The remaining text work stays in 8.6.
+- [x] 8.3.14.12 [Verify console dependencies, replacement and cleanup](design/console-process-audit.md#831412-console-dependency-review) on Windows, Linux WSL and macOS.
+- [x] Checklist item 6 — Move [binary I/O, creation, truncation and metadata](design/filesystem-adapters.md#package-entry-points) into `std.filesystem` with package-owned platform paths and ordinary C interop.
+  Revision 11 removes five compiler bindings. Windows, Linux WSL and macOS
+  passed [replacement and cleanup checks](../urgent_refactor.md#6-filesystem-platform-extraction).
 
 #### 8.4 — Extract filesystem functionality
 
-- [ ] 8.4.1 Audit filesystem APIs and failure guarantees
-- [ ] 8.4.2 Define minimal filesystem native adapters
-- [ ] 8.4.3 Extract FileError, FileInfo and PathKind
-- [ ] 8.4.4 Extract binary read and write operations
-- [ ] 8.4.5 Extract file creation, truncation and metadata
-- [ ] 8.4.6 Extract text reading, writing and saving
-- [ ] 8.4.7 Extract directory creation and listing
-- [ ] 8.4.8 Extract removal and rename operations
-- [ ] 8.4.9 Extract asynchronous file reading
-- [ ] 8.4.10 Preserve callable, suspension and cleanup semantics
-- [ ] 8.4.11 Remove filesystem-specific compiler logic
-- [ ] 8.4.12 Verify handle accounting, allocation failures and compatibility
+- [x] 8.4.1 Audit [filesystem APIs and failure guarantees](design/filesystem-audit.md)
+- [x] 8.4.2 Define [minimal filesystem native adapters](design/filesystem-adapters.md)
+- [x] 8.4.2.1 Support synchronous filesystem operations on macOS
+- [x] 8.4.3 Extract [FileError, FileInfo and PathKind](design/filesystem-adapters.md#843-public-types)
+- [x] 8.4.4 Extract [binary read and write operations](design/filesystem-adapters.md#844-binary-operations)
+- [x] 8.4.5 Extract [file creation, truncation and metadata](design/filesystem-adapters.md#845-creation-truncation-and-metadata)
+- [x] 8.4.6 Extract [text reading, writing and saving](design/filesystem-adapters.md#846-synchronous-text-files)
+  into `std.filesystem`. Revision 12 removes both synchronous read overloads and
+  both text writers from the compiler. [Verification](../urgent_refactor.md#846-synchronous-text-files)
+  covers Windows, Linux WSL and macOS.
+- [x] 8.4.7 Extract directory creation and listing
+- [x] 8.4.8 Extract removal and rename operations
+- [x] 8.4.9 Extract asynchronous file reading
+- [x] 8.4.10 Preserve callable, suspension and cleanup semantics
+- [x] 8.4.11 Remove filesystem-specific compiler logic
+- [x] 8.4.12 Verify handle accounting, allocation failures and compatibility
+
+Revision 13 completes [filesystem extraction](design/filesystem-adapters.md).
+Scoped list replacement and bounded worker output support ordinary packages.
+See [verification and limits](../urgent_refactor.md#847-through-8412).
 
 #### 8.5 — Extract TCP and asynchronous I/O APIs
 
-- [ ] 8.5.1 Audit TCP, child process and asynchronous runtime dependencies
-- [ ] 8.5.2 Identify missing capabilities in the package-facing async interface
-- [ ] 8.5.3 Define minimal asynchronous readiness and completion adapters
-- [ ] 8.5.4 Extract NetworkError and network declarations
-- [ ] 8.5.5 Implement TCP listener ownership using existing resource mechanisms
-- [ ] 8.5.6 Implement TCP stream ownership using existing resource mechanisms
-- [ ] 8.5.7 Extract asynchronous connect and accept
-- [ ] 8.5.8 Extract asynchronous read and write
-- [ ] 8.5.9 Preserve deadlines, cancellation and backpressure
-- [ ] 8.5.10 Preserve logical close and deferred physical release
-- [ ] 8.5.11 Extract child process and stream management
-- [ ] 8.5.12 Remove redundant TCP and process compiler special cases
-- [ ] 8.5.13 Stress concurrent shutdown, cancellation and resource accounting
+After `std.process` extraction, [review blocking console calls, partial output and unused native code](design/improvements.md#console-review-after-stdprocess-extraction).
+
+- [x] Section 7 [basic process extraction](design/console-process-audit.md#section-7-process-startup)
+  moves arguments, exit validation and `StreamReady` to revision 14.
+  Revision 15 completes the process work below.
+- [x] [Console follow-up](design/console-process-audit.md#console-follow-up-after-basic-process-extraction)
+  removes terminal CR lookahead, checks output failures and avoids a
+  temporary argument-count buffer during cleanup. Track host readiness
+  in 8.5 and general unused code removal in 8.8.
+- [x] 8.5.1 Audit TCP, child process and asynchronous runtime dependencies
+- [x] 8.5.2 Identify missing capabilities in the package-facing async interface
+- [x] 8.5.3 Define minimal asynchronous readiness and completion adapters
+- [x] 8.5.4 Extract NetworkError and network declarations
+- [x] 8.5.5 Implement TCP listener ownership using existing resource mechanisms
+- [x] 8.5.6 Implement TCP stream ownership using existing resource mechanisms
+- [x] 8.5.7 Extract asynchronous connect and accept
+- [x] 8.5.8 Extract asynchronous read and write
+- [x] 8.5.9 Preserve deadlines, cancellation and backpressure
+- [x] 8.5.10 Preserve logical close and deferred physical release
+- [x] 8.5.11 Extract [child process and stream management](design/console-process-audit.md#child-ownership-and-readiness)
+  through one typed resource and call-scoped transfers. `waitAsync` uses
+  timed yields and nonblocking readiness polls.
+- [x] 8.5.12 Remove redundant TCP and process compiler special cases
+  - [x] Remove the child runtime tag, constructor, receiver, error layout and platform emitters.
+  - [x] Remove duplicate factory, receiver and error declarations. Keep the [fixed endpoint contract](design/native-packages.md#network-readiness) for strong owners and suspended buffers.
+- [x] 8.5.13 Stress concurrent shutdown, cancellation and resource accounting
 
 #### 8.6 — Extract text and conversion utilities
 
@@ -1803,46 +1864,64 @@ supports `std.*` in package builds. Standalone sources still use `builtin.*`.
 
 #### 8.7 — Evaluate collection API extraction
 
-- [ ] 8.7.1 Audit List, Map, Set and fixed-array operations
-- [ ] 8.7.2 Classify ownership-sensitive and ordinary collection operations
-- [ ] 8.7.3 Define essential collection runtime primitives
-- [ ] 8.7.4 Evaluate List utility extraction
-- [ ] 8.7.5 Evaluate Map utility extraction
-- [ ] 8.7.6 Evaluate Set operations and algebra extraction
-- [ ] 8.7.7 Evaluate binary data and endian utility extraction
-- [ ] 8.7.8 Reuse user-defined iteration and indexing where appropriate
-- [ ] 8.7.9 Verify embedded identities, weak expiration and mutation safety
-- [ ] 8.7.10 Measure compiler complexity and runtime performance
-- [ ] 8.7.11 Finalize which collection operations remain intrinsic
+The [collection review](design/collection-extraction.md) retains existing methods and uses ordinary Vo4 for new algorithms that only require public access.
+
+- [x] 8.7.1 Audit List, Map, Set and fixed-array operations
+- [x] 8.7.2 Classify ownership-sensitive and ordinary collection operations
+- [x] 8.7.3 Define essential collection runtime primitives
+- [x] 8.7.4 Evaluate List utility extraction
+- [x] 8.7.5 Evaluate Map utility extraction
+- [x] 8.7.6 Evaluate Set operations and algebra extraction
+- [x] 8.7.7 Evaluate binary data and endian utility extraction
+- [x] 8.7.8 Reuse user-defined iteration and indexing where appropriate
+- [x] 8.7.9 Verify embedded identities, weak expiration and mutation safety
+- [x] 8.7.10 Measure compiler complexity and runtime performance
+- [x] 8.7.11 Finalize which collection operations remain intrinsic
 
 #### 8.8 — Remove redundant compiler special cases
 
-- [ ] 8.8.1 Audit remaining compiler-specific library knowledge
-- [ ] 8.8.2 Remove obsolete built-in module declarations
-- [ ] 8.8.3 Remove obsolete parser type recognition
-- [ ] 8.8.4 Remove redundant semantic type checks
-- [ ] 8.8.5 Consolidate callable and method resolution
-- [ ] 8.8.6 Consolidate ownership and suspension checks
-- [ ] 8.8.7 Remove obsolete operation-specific C generation
-- [ ] 8.8.8 Consolidate runtime dependency selection
-- [ ] 8.8.9 Remove unused runtime fragments and internal helpers
-- [ ] 8.8.10 Audit compiler complexity, generated C size and build performance
-- [ ] 8.8.11 Verify behavior and compatibility after consolidation
+The [runtime selection audit](design/v1-library-baseline.md#compiler-boundary-after-88)
+distinguishes obsolete bindings from the two live exception layouts and
+the fixed readiness contract. Whole-package dead code elimination remains
+a separate optimization.
+
+- [x] 8.8.1 Audit remaining compiler-specific library knowledge
+- [x] 8.8.2 Remove obsolete built-in module declarations
+- [x] 8.8.3 Remove obsolete parser type recognition
+- [x] 8.8.4 Remove redundant semantic type checks
+- [x] 8.8.5 Consolidate callable and method resolution
+- [x] 8.8.6 Consolidate ownership and suspension checks
+- [x] 8.8.7 Remove obsolete operation-specific C generation
+- [x] 8.8.8 Consolidate runtime dependency selection
+- [x] 8.8.9 Remove unused runtime fragments and internal helpers
+- [x] 8.8.10 Audit compiler complexity, generated C size and build performance
+- [x] 8.8.11 Verify behavior and compatibility after consolidation
 
 #### 8.9 — V1 compatibility and verification baseline
 
-- [ ] 8.9.1 Establish the pre-extraction compatibility baseline
-- [ ] 8.9.2 Verify existing source programs and examples
-- [ ] 8.9.3 Verify built-in and standard library import compatibility
-- [ ] 8.9.4 Verify ownership, weak references and escape diagnostics
-- [ ] 8.9.5 Verify generic compatibility and specialization
-- [ ] 8.9.6 Verify exceptions, cancellation and fatal cleanup
-- [ ] 8.9.7 Run allocation-failure injection across extracted APIs
-- [ ] 8.9.8 Verify native handle and asynchronous resource accounting
-- [ ] 8.9.9 Verify C and C++ ABI compatibility
-- [ ] 8.9.10 Run sanitizer and leak detection suites
-- [ ] 8.9.11 Compare compiler performance, executable size and generated C size
-- [ ] 8.9.12 Finalize standard library specifications and migration documentation
+See the [migration guide, measurements and verification scope](design/v1-library-baseline.md).
+The baseline records the larger printing binaries as well as the reduction
+in generated C for programs without Unicode case operations.
+
+- [x] 8.9.1 Establish the pre-extraction compatibility baseline
+- [x] 8.9.2 Verify existing source programs and examples
+- [x] 8.9.3 Verify built-in and standard library import compatibility
+- [x] 8.9.4 Verify ownership, weak references and escape diagnostics
+- [x] 8.9.5 Verify generic compatibility and specialization
+- [x] 8.9.6 Verify exceptions, cancellation and fatal cleanup
+- [x] 8.9.7 Run allocation-failure injection across extracted APIs
+- [x] 8.9.8 Verify native handle and asynchronous resource accounting
+- [x] 8.9.9 Verify C and C++ ABI compatibility
+- [x] 8.9.10 Run sanitizer and leak detection suites
+- [x] 8.9.11 Compare compiler performance, executable size and generated C size
+- [x] 8.9.12 Finalize standard library specifications and migration documentation
+
+#### Post-extraction repairs
+
+The [repair queue](../urgent_refactor.md#repair-queue-after-section-10)
+tracks 17 limitations in R1–R9. R1 completed [mixed inline and linked
+functions](design/native-packages.md#r1-mixed-native-providers). R2 covers
+unused functions and native dependencies.
 
 #### Moving I/O built-ins into standard library packages
 

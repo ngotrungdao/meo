@@ -1,7 +1,7 @@
 # Core packages in Vo4
 
 **Package and standalone builds support standard imports.** You can
-use `std.console`, `std.process`, `std.filesystem`, `std.net` and `std.native`.
+use `std.console`, `std.process`, `std.filesystem`, `std.net`, `std.native` and `std.text`.
 Existing `builtin.*` imports remain supported. [Printing](#printing-after-838)
 requires an explicit import from `std.console`.
 
@@ -49,36 +49,16 @@ including on failure, before saving output or linking.
 `write` and `writeError`. Both CLI import spellings resolve to this source.
 Read returns `string?` and transfers present text to the caller. Each
 writer accepts one positional string for the duration of the call.
-The [private runtime operations](console-process-audit.md#832-private-runtime-primitives)
-still implement I/O. No new owner, native export or unsafe call is needed.
 
-### Console operations in 8.3.4
+### Console operations in 8.3.4 and 8.3.13
 
-The public functions now have ordinary Vo4 bodies. Their callers and
-function references use normal function lowering. Only two private
-declarations in the resolved console provider may omit their bodies.
-
-| Private operation | Contract |
-| --- | --- |
-| `string? _readLine()` | Transfer present text to the caller. Return null at EOF. |
-| `void _write(string v_text, bool v_error)` | Borrow text during the host write. Vo4 selects stdout with false and stderr with true. |
-
-The compiler validates these private signatures and the exact `ConsoleError`
-layout. The host runtime handles terminal conversion, redirected streams,
-flushing and OS errors. The binding raises `ConsoleError` at the primitive
-call in the Vo4 wrapper. Traces can therefore include the provider frame.
-Normal string value semantics can copy dynamic writer arguments. These
-temporaries have scoped cleanup on return and failure. The read wrapper
-moves its nullable result without retaining the line.
-
-Revision 3 introduced these private operations. Compiler-only
-legacy imports parse equivalent embedded Vo4 bodies. Neither import spelling
-makes the private operations accessible outside the provider.
-
-Use `import std.console;` or the compatibility spelling `import builtin.console;`.
-The shipped source can no longer be compiled as an ordinary application
-path dependency because ordinary functions require bodies. Local modules
-named `console` retain ordinary lookup and may implement their own functions.
+The package implements `print`, `write`, `writeError` and `readLine` in
+Vo4. Its [manifest](../../stdlib/console/vo4.toml) supplies ordinary C
+source for the two private `extern "C"` functions. See the
+[buffer and lifetime contract](console-process-audit.md#8313-independent-console-package).
+Changing the implementation requires rebuilding the application only.
+See the [dependency and failure review](console-process-audit.md#831412-console-dependency-review)
+for the shared text and native providers.
 
 ### Process arguments and exit status in 8.3.5
 
@@ -86,8 +66,9 @@ named `console` retain ordinary lookup and may implement their own functions.
 `ProcessError`, `argumentCount()`, `argumentAt(int64)` and `setExitCode(int64)`.
 Import `std.process` or the compatible `builtin.process`. Both spellings share
 one exception identity, including errors raised by child operations.
-`ChildProcess` and `StreamReady` remain compiler supplied. As with console,
-a copied provider cannot acquire private bindings as an ordinary dependency.
+`StreamReady` and [`ChildProcess`](console-process-audit.md#child-ownership-and-readiness) are declared in Vo4.
+The [argument adapter](../../stdlib/process/native/process.h) works in a
+renamed ordinary dependency with the same host startup handoff.
 
 | Private operation | Contract |
 | --- | --- |
@@ -97,15 +78,11 @@ a copied provider cannot acquire private bindings as an ordinary dependency.
 
 Vo4 checks `v_code.tryToUInt32() ?? throw ProcessError("exitCode", 0)`
 before calling the setter. Failure preserves the last valid status. A
-finally block can still replace it. Host argument decoding and final status
-propagation stay in the runtime. No argument cache or new strong root is
-needed. Direct calls and references both execute the public Vo4 bodies.
-
-Revision 4 requires these declarations and the checked setter. The
-[shared signature table](../../compiler/src/compiler_modules.c) binds
-the five private console and process operations by provider identity
-and verifies the exception layouts before lowering. The compiler-only
-legacy path includes equivalent Vo4 functions for embedders.
+finally block can still replace it. The package decodes arguments into owned strings.
+The runtime captures POSIX startup inputs and hands back the final status.
+Revision 14 removes the private signature table and special call lowering.
+The package translates child errors in Vo4. See the
+[handoff contract](console-process-audit.md#section-7-process-startup).
 
 ### Console compatibility in 8.3.6
 
@@ -125,9 +102,9 @@ terminals can normalize or make difficult to reproduce.
   A successful write reporting zero progress uses `ERROR_WRITE_FAULT`.
   Retry short writes. Flush redirected output before returning and make
   prompts visible before reading. Failure can leave a partial write.
-- Track the line buffer during growth. Transfer it on success and unwind
-  to the same owner boundary on success, EOF and error. The Windows input
-  path uses the shared char4 encoder after validating surrogate pairs.
+- Track the line buffer during growth and release it on success, EOF
+  and error. The returned string owns a copy. The Windows adapter uses
+  `WideCharToMultiByte` to convert UTF-16 input to UTF-8.
 
 The process tests retain independent checks for malformed Windows arguments,
 Unicode and quoting. This step leaves the public API and library revision
@@ -229,15 +206,15 @@ and `io.print(value)` for standard output. No application TOML edit is needed.
 The [console](../../stdlib/console/src/console/api.vo4) and
 [process](../../stdlib/process/src/process/api.vo4) sources define the public
 API for both the installed library and legacy compiler-only imports. After
-editing either file, run `python scripts/embed_basic.py` to refresh the
+editing any embedded standard provider, run `python scripts/embed_basic.py` to refresh the
 [embedded copy](../../compiler/src/embedded_basic.h). The distribution test
-checks that both sources match. The checked-in copy lets C embedders build
-without Python or an installed standard library.
+checks that the snapshots match the package sources. The checked-in copy lets C embedders build
+without Python. When compiling generated C from these resolver-free hosts,
+add the distribution directory to the include path (`-I stdlib`) for native sources.
 
 Direct calls to private operations use ordinary argument evaluation, temporary
-cleanup and returned-string ownership. Direct calls and callable wrappers
-share the [runtime mapping and error conversion](../../compiler/src/codegen/c/emit_c_builtin.c).
-The compiler still validates private signatures and exception layouts by
+cleanup and returned-string ownership. Console calls and references use ordinary function lowering. Process calls and references also use ordinary lowering.
+For process the compiler still validates private signatures and exception layouts by
 provider identity. Child-process support, including `StreamReady`, stays
 separate from argument access and exit status.
 
@@ -343,21 +320,55 @@ For example, a project with its own `console` module may write both
 `import console as ui;` and `import std.console as terminal;`. Using the
 same local qualifier twice remains an error.
 
+## Shared UTF-8 conversions
+
+Import `std.text` for complete byte ranges. This [pure Vo4 library](../../stdlib/text/src/text/api.vo4)
+uses `std.native` for error identity. No extra manifest entry or C adapter is
+needed. The following module encodes and decodes six bytes.
+
+```vo4
+module app;
+import std.text as text;
+
+void main() {
+    string v_source = "é🙂";
+    NativeBuffer s_bytes = new NativeBuffer(v_source.byteLength());
+    int64 v_written = text.encodeUtf8(v_source, s_bytes, 0);
+    string v_copy = text.decodeUtf8(s_bytes, 0, v_written);
+}
+```
+
+- `encodeUtf8(string, NativeBuffer, int64)` writes the entire string at
+  a byte offset and returns the byte count. It checks capacity before
+  writing, so an invalid range or short buffer leaves all bytes unchanged.
+  The lower-level `writeUtf8` still supports partial byte transfers.
+- `decodeUtf8(const NativeBuffer, int64, int64)` reads a byte offset and
+  byte count. It returns an independent managed string. Empty ranges at
+  the end are valid. Embedded zero bytes are data. Neither call retains
+  an address or resizes the borrowed buffer.
+
+Catch `std.native`'s `NativeStringError` for invalid ranges (`range`, offset
+`-1`) or invalid UTF-8 (`utf8`, byte offset within the slice). Use a separate
+`native.Utf8Decoder` for each stream with potentially split scalars.
+Console translates decoding failures into its existing `ConsoleError`.
+The standard package owns the whole-string policy. Core retains managed
+storage, lifetime checks, byte bounds and UTF-8 validation.
+
 ## What ships with Vo4
 
 | Surface | Destination | Compatibility condition |
 | --- | --- | --- |
 | Fundamental types, existing collection operations, concurrency and ownership | Available without imports | Preserve existing source behavior. |
 | Console input, output, `print` and errors | `std.console` | Apply the 8.3.8 import migration. Preserve nullable EOF, Unicode handling and existing console error types. |
-| Arguments, exit status, child processes and streams | `std.process` | Move basic functions first. Keep child lifetime and readiness behavior until 8.5 parity. |
-| File and directory APIs | `std.filesystem` | Preserve overloads, byte limits, save guarantees, error fields and async behavior. |
+| Arguments, exit status, child processes and streams | `std.process` | The package owns the child and pipes. The runtime owns startup, final status and scheduling. |
+| File and directory APIs | `std.filesystem` | Use the [internal filesystem adapters](filesystem-adapters.md). Preserve overloads, byte limits, save guarantees, error fields and async behavior. |
 | Listener, stream and network errors | `std.net` | Preserve typed owners, cancellation, deadlines and deferred close. |
-| Native conversion errors and streaming UTF-8 decoder | `std.native` initially | Keep existing qualified type identities. Evaluate codec implementation in 8.6. |
+| Native conversion errors and streaming UTF-8 decoder | `std.native` | Keep existing qualified type identities and copied pending bytes. |
+| Complete UTF-8 ranges and whole-string encoding | [`std.text`](#shared-utf-8-conversions) | Keep scoped buffers and typed range errors. |
 | `NativeResource`, `NativeBuffer`, `NativeView`, `NativeCallback` | Existing language-visible names | Keep their storage, transfer and unsafe restrictions. |
-| Additional text or collection utilities | Evaluate `std.text` and `std.collections` | Existing methods must keep working without new imports. Decide each extraction separately. |
+| Additional text or collection utilities | Evaluate under 8.6 and 8.7 | Existing methods must keep working without new imports. Decide each extraction separately. |
 
-Only the five existing built-in module names need a migration path. Future
-library names and new methods require separate decisions. The
+Use `std.*` in new code. The catalog also accepts `builtin.*` for compatibility. The
 [type classification audit](type-classification.md) and
 [library boundary](core-library-boundary.md) define the limits of extraction.
 
@@ -379,13 +390,14 @@ For example, `std.console` names package `console`, declared as
 | `std.filesystem` | `stdlib/filesystem/vo4.toml` | `src/filesystem/*.vo4` |
 | `std.net` | `stdlib/net/vo4.toml` | `src/net/*.vo4` |
 | `std.native` | `stdlib/native/vo4.toml` | `src/native/*.vo4` |
+| `std.text` | `stdlib/text/vo4.toml` | `src/text/*.vo4` |
 
 ### Distribution directory in 8.2.2
 
 The toolchain root is the directory containing the installed compiler.
 The [build script](../../scripts/build.py) stages the repository's
 [standard packages](../../stdlib/) beside the compiler. For example,
-the Windows installation includes these files among the five packages.
+the Windows installation includes these files among the six packages.
 
 ```text
 vo4/
@@ -396,7 +408,8 @@ vo4/
       src/console/console.vo4
     filesystem/
       vo4.toml
-      src/filesystem/filesystem.vo4
+      src/filesystem/api.vo4
+      native/filesystem.h
 ```
 
 Build from a clean checkout or rebuild with the existing toolchain.
@@ -444,7 +457,7 @@ the minimum manifest is
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 4
+stdlib_revision = 16
 ```
 
 Library manifests omit `package.entry`. Keep helper modules in their own
@@ -461,6 +474,22 @@ Ordinary packages retain their existing naming rules. Neither a local
 The catalog contains immutable names. Its indices select compiler providers
 and must never appear in a lockfile or public ABI. A provider change must
 preserve package identity across aliases and both import spellings.
+
+### Package-owned C source in 8.3.13
+
+```toml
+[native]
+source = "native/console.h"
+```
+
+Any package can supply one self-contained C implementation for the
+`extern "C"` declarations in its same-named module. The driver reads it
+inside the package root and includes its contents in generated C. Use
+unique C names, static definitions and system includes. Clang checks the
+definitions against generated declarations. These functions use the usual
+unsafe call and borrowing rules. The source is trusted native code and
+shares the generated translation unit. Keep archive-backed declarations
+in a separate module. Existing `headers` and `libraries` remain available.
 
 ### Native adapters in 8.2.6
 
@@ -490,8 +519,9 @@ A missing adapter fails the build before publication. C emission validates
 the inputs but does not embed a native archive in generated C.
 
 The [Windows tests](../../tests/fixtures/standard_package_tests.py) use a
-temporary provider. The five shipped modules still use their existing
-installers. Both explicit import spellings load any declared adapter.
+temporary archive provider. The driver loads the [console C implementation](console-process-audit.md#8313-independent-console-package)
+from the installed package when compiling an importing application. Both
+import spellings share one copy.
 
 Omit `[native]` for a pure Vo4 package. The provider owns its platform
 adapter declarations. Consumers supply no paths for that adapter. A library
@@ -506,8 +536,8 @@ distribution for reproducibility.
 ### Compiler compatibility in 8.2.7
 
 The compiler and installed standard library share a positive integer
-revision. The current revision is **4**. Every installed provider and
-its library dependencies must declare `stdlib_revision = 4` under
+revision. Revision **16** supplies the [network adapter](native-packages.md#network-readiness) through `std.net`. Every installed provider and
+its library dependencies must declare `stdlib_revision = 16` under
 `[package]`. The compiler checks for an exact match when it loads each
 manifest, before reading that package's sources or preparing native inputs.
 A missing, malformed, older or newer revision fails the import. Restore the
@@ -533,7 +563,7 @@ claim and cannot detect edited sources with an unchanged declaration.
 ### Legacy imports in 8.2.8
 
 In command-line builds, `builtin.console`, `builtin.process`,
-`builtin.filesystem`, `builtin.net` and `builtin.native` resolve to the
+`builtin.filesystem`, `builtin.net`, `builtin.native` and `builtin.text` resolve to the
 corresponding `std.*` provider. Existing source files can keep their
 imports. Use `std.*` for new code. The following two imports share one
 provider and one set of types, declarations and native inputs.
@@ -554,10 +584,17 @@ checks and require the same installed revision. Missing or incompatible
 providers fail the build, even if a local module has the same name.
 No migration warning or automatic source rewrite is introduced.
 
+Standard library source files use `std.*` for every package dependency.
+The distribution check rejects legacy imports in those files.
+
 The public compiler C API preserves compiler-supplied `builtin.*` declarations
 for hosts with no installed library or their own resolver. Compiler-internal
 requests for runtime support also retain their existing behavior. They
 share the provider identity without adding an import to the user's file.
+Dependencies of embedded providers resolve within the same snapshot.
+Each embedded file has a distinct source path. A source-only host without a package
+resolver uses the same embedded snapshot for `std.*` and `builtin.*`.
+A configured resolver that rejects a standard import still fails the build.
 
 ### Application and library dependencies in 8.2.9
 
@@ -598,7 +635,7 @@ live blocks and invalid frees, and compares Windows process handle counts
 before and after each sweep. The probe also compiles valid input again
 after a rejected selection and after a native validation callback fails.
 
-The 8.3.5 Windows run covered 1,210 allocation points for compatible packages and
+The 8.3.12 Windows run covered 1,953 allocation points for compatible packages and
 152 for a revision mismatch. The probe discovers those counts at runtime.
 Validation and publication callbacks are test doubles in this probe.
 Separate integration tests link and run an application and an external
@@ -611,8 +648,8 @@ The following observations describe the code before extraction.
 | Current code | Consequence for the design |
 | --- | --- |
 | [Import parser](../../compiler/src/frontend/parser_headers.c) recognizes `builtin.` and binds the last name, an alias or selected symbols. | Reuse the binding logic. Add the import origin to resolution. Preserve the distinction between `std` and `std.name`. |
-| [Module registry](../../compiler/src/compiler_modules.c) keys modules by package identity and name. The five built-ins have distinct registry addresses, installers and platform gates. | Resolve both spellings to one canonical identity before loading. Do not create a second exception type or static owner for an alias. |
-| [Built-in declarations](../../compiler/src/compiler_builtins.c) install synthetic types and operation metadata. [Generic parsing](../../compiler/src/frontend/parser_generics.c) and [expression parsing](../../compiler/src/frontend/parser_expressions.c) can request native support implicitly. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
+| [Module registry](../../compiler/src/compiler_modules.c) keys modules by package identity and name. Each catalog entry has a distinct registry address. Installers and platform gates are optional. | Resolve both spellings to one canonical identity before loading. Do not create a second exception type or static owner for an alias. |
+| [Provider resolution](../../compiler/src/compiler_modules.c) loads package declarations and validates required layouts. [Generic parsing](../../compiler/src/frontend/parser_generics.c) and [expression parsing](../../compiler/src/frontend/parser_expressions.c) can request native support implicitly. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
 | [Manifest parser](../../compiler/src/driver/common/package_manifest.c) validates package, dependency and native tables. [Package graph](../../compiler/src/driver/common/package_graph.c) resolves the current package and direct dependencies and rejects visible name collisions. | Use a separate lookup origin for standard imports. Adding all standard packages as ordinary dependencies would break valid user module names. |
 | [Package compilation](../../compiler/src/driver/common/package_compile.c) collects native paths and prepares the build before the compiler discovers source imports. [Native path ordering](../../compiler/src/driver/common/package_native.c) walks dependencies from the root. | Loading a standard module during parsing alone would discover its native files too late. Integrate reachable providers before native preparation and preserve dependency order. |
 | [Standalone compilation](../../compiler/src/driver/common/source_build.c) retains its local loader. | Both paths share standard discovery. Test executable builds and C emission separately. |

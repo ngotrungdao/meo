@@ -1,5 +1,7 @@
-module app; import std.console { print };
-import builtin.filesystem { FileInfo, FileError, PathKind, createFile, createDirectory, truncateFile,
+module app;
+import std.console { print };
+import builtin.filesystem { FileError };
+import std.filesystem { FileInfo, PathKind, createFile, createDirectory, truncateFile,
     info, readText, writeText, saveText, rename, removeFile, removeDirectory };
 
 alias PathAction = void Function(string);

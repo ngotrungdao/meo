@@ -120,23 +120,26 @@ def main():
 
         require([compiler, "--emit-c", source, generated], "Text copy example emission failed")
         copy_probe = root / "copy-probe.exe"
-        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", copy_probe,
+        require([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-DVO4_REPORT_SAVE_COMMIT", "-o", copy_probe,
                  FIXTURES / "filesystem_probe.c"], "Text copy cleanup probe build failed")
         for failure in range(1, 129):
             probe_input = f"{failure}-source.txt"
             (root / probe_input).write_bytes(contents)
             destination.write_text("old", encoding="utf-8")
             status, stdout, stderr = run(copy_probe, [probe_input, destination.name])
-            if (status, stdout, stderr) == (0, "Text copied.\r\n", ""):
-                if destination.read_bytes() != contents:
-                    raise RuntimeError("Text copy probe produced incorrect contents")
-                break
-            if (status != 1 or not re.search(r"VO4 (string allocation|object allocation|exception storage) failed", stderr)
-                    or re.search(r"live allocation at exit|allocation accounting mismatch|filesystem handle leaked", stderr)
-                    or destination.read_text(encoding="utf-8") != "old"):
-                raise RuntimeError(f"Text copy allocation failure {failure} was not cleaned up: {status} {stdout} {stderr}")
+            # An allocation for the confirmation can fail after the rename.
+            committed = stderr.startswith("save committed\r\n")
+            if committed:
+                stderr = stderr[len("save committed\r\n"):]
+            if destination.read_bytes() != (contents if committed else b"old"):
+                raise RuntimeError(f"Incorrect destination at allocation {failure}, committed={committed}")
             if list(root.glob(".vo4save-*.tmp")):
                 raise RuntimeError(f"Text copy allocation failure {failure} left a temporary file")
+            if committed and (status, stdout, stderr) == (0, "Text copied.\r\n", ""):
+                break
+            if status != 1 or stdout or not re.fullmatch(
+                    r"VO4 (string allocation|object allocation|native buffer allocation|exception storage) failed\r?\n", stderr):
+                raise RuntimeError(f"Text copy allocation failure {failure} was not cleaned up: {status} {stdout} {stderr}")
         else:
             raise RuntimeError("Text copy allocation failure sweep failed")
         if failure == 1:

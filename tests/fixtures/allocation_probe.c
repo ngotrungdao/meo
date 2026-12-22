@@ -20,7 +20,8 @@
 #endif
 
 #ifdef COMPILER_PROBE
-static void *live[8192];
+/* A source-only project may load all six embedded providers together. */
+static void *live[32768];
 #else
 static void *live[2048];
 #endif
@@ -212,9 +213,9 @@ static void locked_free(void *ptr) {
 #include "compiler.c"
 #ifdef GENERIC_CONTRACT_PROBE
 #undef emit_program
-void emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *library_header);
+void emit_program(Vo4SourceBuild *build);
 
-void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *library_header) {
+void probe_emit_program(Vo4SourceBuild *build) {
     Token name = {NAME, "ContractProbe", 1, NULL};
     Class *owner = find_class(name);
     if (!owner)
@@ -231,7 +232,7 @@ void probe_emit_program(FILE *destination, FILE *declarations, FILE *symbols, FI
         generic_method_constraints_relation(dependent, wider) != GENERIC_CONSTRAINTS_COMPATIBLE ||
         generic_method_constraints_relation(dependent, reader) != GENERIC_CONSTRAINTS_COMPATIBLE)
         fail("generic contract probe mismatch");
-    emit_program(destination, declarations, symbols, library_header);
+    emit_program(build);
 }
 #endif
 #else

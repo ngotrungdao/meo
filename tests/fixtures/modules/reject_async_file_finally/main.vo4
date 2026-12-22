@@ -1,5 +1,5 @@
 module reject_async_file_finally; import std.console { print };
-import builtin.filesystem { readTextAsync };
+import std.filesystem { readTextAsync };
 
 void main() {
     try { print("try"); }

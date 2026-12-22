@@ -1,4 +1,9 @@
-import std.console { print }; struct Pair {
+exception CheckFailed {}
+void check(bool v_ok) {
+    if (!v_ok) { throw CheckFailed(); }
+}
+
+struct Pair {
     Point v_left;
     Point v_right;
 }
@@ -17,17 +22,17 @@ Pair copy_with_shift(Pair v_pair) {
 
 void main() {
     Pair v_default;
-    print(v_default == Pair(Point(0, null, 0.0), Point(0, null, -0.0)));
+    check(v_default == Pair(Point(0, null, 0.0), Point(0, null, -0.0)));
     Pair v_input = Pair(Point(4, null, 2.5), Point(5, 0, 3.5));
     Pair v_alias = v_input;
     Pair v_output = copy_with_shift(v_alias);
-    print(v_alias == v_input);
-    print(v_output != v_input);
-    print(v_output.v_left.v_x);
-    print(v_input.v_left.v_x);
-    print(v_input.v_right.v_y == 0);
-    print(v_output.v_right.v_y == null);
+    check(v_alias == v_input);
+    check(v_output != v_input);
+    check(v_output.v_left.v_x == 7);
+    check(v_input.v_left.v_x == 4);
+    check(v_input.v_right.v_y == 0);
+    check(v_output.v_right.v_y == null);
     v_alias = v_output;
-    print(v_alias == v_output);
-    print(Point(1, null, 0.0).v_x);
+    check(v_alias == v_output);
+    check(Point(1, null, 0.0).v_x == 1);
 }

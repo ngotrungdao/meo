@@ -25,6 +25,9 @@ enum {
     VO4_DISABLE_PROCESS_CHILDREN = 32u
 };
 
+/* Without a package resolver, std.* and builtin.* share the embedded
+   provider snapshot. Compile generated C with the matching stdlib include
+   directory for packages that supply a native header. */
 int vo4_generate(const char *path, const char *source, FILE *output, int require_main);
 int vo4_generate_sources(const Vo4Source *sources, size_t count, FILE *output, int require_main);
 int vo4_generate_project(const Vo4Source *sources, size_t count, FILE *output, int require_main,

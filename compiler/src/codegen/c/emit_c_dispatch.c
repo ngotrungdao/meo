@@ -15,9 +15,7 @@ int emit_c_is_entry(Function *function) {
 }
 
 const char *emit_c_entry_return(void) {
-    if (emit_c_uses_process())
-        return "    return vo_process_return_status();\n";
-    return "    return 0;\n";
+    return "    return vo_process_return_status();\n";
 }
 
 const char *emit_c_parameter_name(Binding *parameter) {
@@ -57,12 +55,8 @@ void emit_c_inout_copyback(FILE *output, Function *function) {
 
 static void named_signature(FILE *output, Function *function, const char *name, int inout) {
     if (emit_c_is_entry(function)) {
-        if (emit_c_uses_process()) {
-            fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\nint VO4_ENTRY(int vo_argc, char **vo_argv)\n"
+        fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\nint VO4_ENTRY(int vo_argc, char **vo_argv)\n"
                   "#else\nint VO4_ENTRY(void)\n#endif\n", output);
-            return;
-        }
-        fputs("int VO4_ENTRY(void)", output);
         return;
     }
     Type result = function->external ? function->external_result : function->type;
@@ -140,6 +134,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         }
         StructType *native_struct = function->external ? struct_for_type(parameter->type) : NULL;
         const char *type = native_struct ? emit_c_format("struct %s", native_struct->name.text) :
+                           parameter->type == OBJECT && parameter->list_type ? "VoEmbeddedList *" :
                            parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER ?
                            "VoNativeBuffer *" : function->external && parameter->type == BOOL ?
                            "_Bool" : emit_c_type(parameter->type);
@@ -193,6 +188,7 @@ void emit_c_virtual_dispatch(FILE *output, Function *root) {
             continue;
         }
         emit_c_note_dispatch_target(root, method);
+        emit_c_edge(root, method);
         fprintf(output, "        if (type == &%s_type) {\n",
                 emit_c_symbol("vo_class_", class_type->name));
         fprintf(output, "            %s%s(%s);\n",

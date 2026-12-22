@@ -74,7 +74,7 @@ static void check_socket_retirement(void) {
         assert(socket);
         socket->fd = pair[0];
         socket->isolate = &owner;
-        assert(!vo_tcp_setup(socket).operation);
+        assert(!vo_tcp_setup(&socket->fd).operation);
         VoOwner guard, other;
         VoTcpWatch watch, rejected;
         vo_isolate = &foreign;

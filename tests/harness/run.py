@@ -72,8 +72,11 @@ def main():
 
         if not focused:
             python(FIXTURES / "windows_clang_backend_tests.py", "--compiler", compiler)
-            python(HARNESS / "stdlib_distribution.py", "--compiler", compiler)
+            python(HARNESS / "stdlib_distribution.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "standard_package_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "package_independence_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "scoped_buffer_tests.py", "--compiler", compiler, "--cc", cc)
+            python(FIXTURES / "native_contract_tests.py", "--compiler", compiler, "--cc", cc)
             manifest = scratch / "package-manifest-probe.exe"
             checked([cc, "-std=c99", *includes, "-o", manifest, FIXTURES / "package_manifest_probe.c",
                      ROOT / "compiler" / "src" / "driver" / "common" / "package_manifest.c",
@@ -86,7 +89,7 @@ def main():
             scoped_exe = scratch / "package-scope.exe"
             checked([cc, "-std=c99", *includes, "-o", scope, FIXTURES / "package_scope_probe.c", *units])
             checked([scope, "package-scope.c"], "")
-            checked([cc, "-std=c99", "-o", scoped_exe, "package-scope.c"])
+            checked([cc, "-std=c99", "-I", ROOT / "stdlib", "-o", scoped_exe, "package-scope.c"])
             checked([scoped_exe], "42")
             status, text = run_command([scope, "package-scope.c", "missing"], scratch)
             if status != 1 or "could not resolve module 'b'" not in text:

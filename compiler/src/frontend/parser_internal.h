@@ -13,6 +13,14 @@ static inline void check_runtime_storage(RuntimeType runtime, int has_contract) 
         fail("%s is currently supported only as a strong local", traits.name);
 }
 
+/* Generic bodies are scanned before their expressions are specialized. */
+static inline void note_native_conversion(Token token) {
+    if (equal(token.text, "copyUtf8Z") || equal(token.text, "writeUtf8") || equal(token.text, "readUtf8")) {
+        token.text = "native";
+        module_builtin(token);
+    }
+}
+
 static inline int take(Parser *p, const char *text) {
     if (!equal(p->token.text, text))
         return 0;
@@ -56,7 +64,7 @@ void parser_arguments(Parser *p, Expression *call, int depth);
 int parser_starts_lambda(Parser *p);
 void parser_function_body(Parser *p, Function *function, int abstract_method);
 int parser_has_prefix(const char *name, char prefix);
-void parser_binding(Parser *p, Binding *binding, int allow_embedded);
+void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_scoped_list);
 Statement *parser_statement(Parser *p, int depth);
 Statement *parser_block(Parser *p, int depth);
 SwitchArm *parser_switch_arms(Parser *p, int expression, int depth);

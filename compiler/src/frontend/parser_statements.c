@@ -28,7 +28,7 @@ int parser_has_prefix(const char *name, char prefix) {
     return name[0] == prefix && name[1] == '_' && name[2];
 }
 
-void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
+void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_scoped_list) {
     TypeArgument *argument = parser_current_type_argument(p);
     if (argument && argument->type == OBJECT) {
         Token type_name = p->token;
@@ -102,7 +102,10 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
             fail("only value types can be marked nullable");
         else if (allow_embedded && parser_has_prefix(binding->name, 'e'))
             binding->type = EMBEDDED;
-        else if (!parser_has_prefix(binding->name, 'w'))
+        else if (allow_scoped_list && value_list(binding->list_type) && parser_has_prefix(binding->name, 's')) {
+            binding->type = OBJECT;
+            binding->buffer_mode = BUFFER_MUT;
+        } else if (!parser_has_prefix(binding->name, 'w'))
             fail("object %s '%s' requires %s", allow_embedded ? "field" : "parameter",
                  binding->name, allow_embedded ? "w_ or e_" : "w_");
     }

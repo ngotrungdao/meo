@@ -1,4 +1,5 @@
 #include "compiler_internal.h"
+#include "../../driver/common/source_build.h"
 #include "emit_c_callable.h"
 #include "emit_c_class.h"
 #include "emit_c_dispatch.h"
@@ -15,30 +16,31 @@
 #include "isolate_runtime.h"
 #include "async_operation_runtime.h"
 #include "retained_callback_runtime.h"
-#include "async_file_runtime.h"
+#include "async_stream_runtime.h"
 #include "async_library_runtime.h"
 #include "tcp_runtime.h"
 #include "channel_runtime.h"
 #include <string.h>
 
+static const struct {
+    const char *function_name;
+    const char *bridge_name;
+} ios_callbacks[] = {
+    {"application_did_become_active", "vo4_ios_application_did_become_active"},
+    {"application_will_resign_active", "vo4_ios_application_will_resign_active"},
+    {"application_did_enter_background", "vo4_ios_application_did_enter_background"},
+    {"application_will_enter_foreground", "vo4_ios_application_will_enter_foreground"},
+    {"application_will_terminate", "vo4_ios_application_will_terminate"}
+};
+
 static void emit_ios_application_callbacks(FILE *output) {
-    static const struct {
-        const char *function_name;
-        const char *bridge_name;
-    } callbacks[] = {
-        {"application_did_become_active", "vo4_ios_application_did_become_active"},
-        {"application_will_resign_active", "vo4_ios_application_will_resign_active"},
-        {"application_did_enter_background", "vo4_ios_application_did_enter_background"},
-        {"application_will_enter_foreground", "vo4_ios_application_will_enter_foreground"},
-        {"application_will_terminate", "vo4_ios_application_will_terminate"}
-    };
     fputs("\n#ifdef VO4_IOS_APP\n", output);
-    for (size_t i = 0; i < sizeof(callbacks) / sizeof(callbacks[0]); ++i) {
-        fprintf(output, "void %s(void) {\n", callbacks[i].bridge_name);
+    for (size_t i = 0; i < sizeof(ios_callbacks) / sizeof(ios_callbacks[0]); ++i) {
+        fprintf(output, "void %s(void) {\n", ios_callbacks[i].bridge_name);
         for (Function *function = functions; function; function = function->next)
             if (!function->external && !function->owner && !function->struct_owner &&
                 token_module(function->name) == entry_module &&
-                equal(function->name.text, callbacks[i].function_name))
+                equal(function->name.text, ios_callbacks[i].function_name))
                 fprintf(output, "    %s();\n", emit_c_function_name(function));
         fputs("}\n", output);
     }
@@ -2250,7 +2252,105 @@ static void emit_native_string_arrays(FILE *out, int vectors, int depth) {
     }
 }
 
-void emit_program(FILE *destination, FILE *external_declarations, FILE *external_symbols, FILE *library_header) {
+/* References come from resolved operations, including implicit native
+   releases and escaped function values. The compiler arena owns the graph. */
+void emit_c_edge(Function *caller, Function *target) {
+    if (caller->references && caller->references->target == target) return;
+    EmitReference *ref = allocate(sizeof(*ref));
+    *ref = (EmitReference){target, caller->references};
+    caller->references = ref;
+}
+
+static void enqueue(EmitCContext *ctx, Function *fn) {
+    if (fn->reachable) return;
+    fn->reachable = 1;
+    fn->pending = ctx->pending;
+    ctx->pending = fn;
+}
+
+void emit_c_reference(EmitCContext *ctx, Function *target) {
+    if (!target || target == ctx->current_function) return;
+    if (!ctx->current_function || ctx->static_initializer)
+        enqueue(ctx, target);
+    else
+        emit_c_edge(ctx->current_function, target);
+}
+
+static void record_dispatch(EmitCContext *ctx, Function *root) {
+    EmitBody *body = allocate(sizeof(*body));
+    *body = (EmitBody){.function = root, .begin = ftell(ctx->output), .next = ctx->bodies};
+    ctx->bodies = body;
+    emit_c_virtual_dispatch(ctx->output, root);
+    body->end = ftell(ctx->output);
+    if (body->begin < 0 || body->end < body->begin)
+        fail("cannot measure virtual dispatch");
+}
+
+static void select_functions(EmitCContext *ctx) {
+    int rooted = 0;
+    for (Function *fn = functions; fn; fn = fn->next) {
+        if (fn->external) continue;
+        if (emit_c_is_entry(fn) || library_export(fn)) {
+            enqueue(ctx, fn);
+            rooted = 1;
+        }
+        if (!fn->owner && !fn->struct_owner && token_module(fn->name) == entry_module)
+            for (size_t i = 0; i < sizeof(ios_callbacks) / sizeof(ios_callbacks[0]); i++)
+                if (equal(fn->name.text, ios_callbacks[i].function_name)) enqueue(ctx, fn);
+    }
+    /* A C fragment without entry points can be called by its host. */
+    if (!rooted) {
+        for (EmitBody *b = ctx->bodies; b; b = b->next) enqueue(ctx, b->function);
+        for (Function *fn = functions; fn; fn = fn->next) enqueue(ctx, fn);
+    }
+    while (ctx->pending) {
+        Function *fn = ctx->pending;
+        ctx->pending = fn->pending;
+        if (fn->virtual_root) enqueue(ctx, fn->virtual_root);
+        for (EmitReference *ref = fn->references; ref; ref = ref->next)
+            enqueue(ctx, ref->target);
+        if (source_external(fn)) token_module(fn->name)->native_used = 1;
+    }
+    for (EmitBody *b = ctx->bodies; b; b = b->next)
+        if (b->function->reachable) ctx->features |= b->features;
+    if (ctx->features & USE_TCP)
+        for (Module *m = first_module(); m; m = m->next)
+            if (is_builtin_net_module(m)) m->native_used = 1;
+}
+
+static void copy_range(FILE *bodies, FILE *output, long begin, long end) {
+    if (begin == end) return;
+    if (begin > end || fseek(bodies, begin, SEEK_SET))
+        fail("could not read temporary C output");
+    char buffer[8192];
+    while (begin < end) {
+        size_t size = end - begin > (long)sizeof(buffer) ? sizeof(buffer) : (size_t)(end - begin);
+        if (fread(buffer, 1, size, bodies) != size || fwrite(buffer, 1, size, output) != size)
+            fail("could not copy generated C function bodies");
+        begin += (long)size;
+    }
+}
+
+static const void *provider(Token name) {
+    Module *m = token_module(name);
+    return m ? (m->standard_source ? m->standard_source : m->package) : NULL;
+}
+
+/* Keep explicit host ABI checks and imported C layouts. Only package-owned
+   declarations can drop their corresponding package link inputs. */
+static int needs_declaration(Function *fn) {
+    return fn->external && !source_external(fn) && (fn->reachable || !provider(fn->name));
+}
+
+static int needs_native_paths(const void *owner) {
+    for (Function *fn = functions; fn; fn = fn->next)
+        if (needs_declaration(fn) && provider(fn->name) == owner) return 1;
+    for (StructType *s = structs; s; s = s->next)
+        if (s->native_struct && provider(s->name) == owner) return 1;
+    return 0;
+}
+
+void emit_program(Vo4SourceBuild *build) {
     EmitCContext context = {0};
     EmitCContext *ctx = &context;
     /* Lowering discovers closure classes and callback adapters
@@ -2261,9 +2361,28 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     bodies = open_function_output();
     ctx->output = bodies;
     emit_c_lower_program_functions(ctx);
+    body_size = ftell(bodies);
+    EmitBody *functions_start = ctx->bodies;
+    for (Class *class_type = classes; class_type; class_type = class_type->next)
+        for (Function *method = class_type->methods; method; method = method->next)
+            if (method->virtual_root == method && !method->generic_template)
+                record_dispatch(ctx, method);
+    for (Function *function = functions; function; function = function->next)
+        if (function->abstract_method && function->generic_origin && function->owner &&
+            function->owner->interface_type)
+            record_dispatch(ctx, function);
+    /* All virtual targets are known before effects and reachability are finalized. */
+    emit_c_check_suspension(ctx);
+    emit_c_check_static_cycles();
+    select_functions(ctx);
+    build->needs_native = needs_native_paths;
+    if (build->prepare && !build->prepare(build, build->prepare_context))
+        fail("cannot prepare native build inputs");
+    FILE *destination = build->generated, *external_declarations = build->declarations;
+    FILE *external_symbols = build->symbols, *library_header = build->library_header;
     int string_depth = 0, string_vectors = 0;
     for (Function *function = functions; function; function = function->next)
-        if (function->external)
+        if (function->external && (function->reachable || needs_declaration(function)))
             for (Binding *p = function->parameters; p; p = p->next) {
                 if (p->native_string_depth > string_depth)
                     string_depth = p->native_string_depth;
@@ -2286,11 +2405,12 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             fprintf(external_declarations, "struct %s;\n", structure->name.text);
         }
     for (Function *function = functions; function; function = function->next) {
-        if (function->external && !external_declarations) {
+        if (!needs_declaration(function)) continue;
+        if (!external_declarations) {
             locate(function->name);
             fail("external functions are not available until C header and library validation is implemented");
         }
-        if (function->external) {
+        {
             ctx->output = external_declarations;
             fputs("extern ", ctx->output);
             emit_c_signature(ctx->output, function);
@@ -2300,7 +2420,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
                 fputs(";\n", ctx->output);
             }
             fprintf(external_symbols, "%s %u %d\n", function->name.text,
-                    parameter_count(function), function->external_called);
+                    parameter_count(function), function->reachable && function->external_called);
         }
     }
     if (external_declarations)
@@ -2360,12 +2480,10 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (external_declarations && (fflush(external_declarations) || ferror(external_declarations) ||
                                   fflush(external_symbols) || ferror(external_symbols)))
         fail("could not write external declarations");
-    ctx->output = bodies;
-    body_size = ftell(bodies);
     if (body_size < 0 || fflush(bodies) || ferror(bodies))
         fail("could not write temporary C output");
     ctx->output = destination;
-    int tasks = 0, isolates = 0, channels = 0, process_args = emit_c_uses_process();
+    int tasks = 0, isolates = 0, channels = 0;
     for (Class *type = classes; type; type = type->next) {
         if (type->task_result) tasks = 1;
         if (type->isolate) isolates = 1;
@@ -2377,32 +2495,34 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         tasks = isolates = 1;
         fputs("#define VO4_CHANNELS 1\n", destination);
     }
-    if (ctx->async_library || ctx->async_files || ctx->tcp || ctx->callbacks) {
+    int stream = ctx->features & USE_STREAM;
+    int async_ops = (ctx->features & USE_LIBRARY) || stream || (ctx->features & USE_TCP) || (ctx->features & USE_CALLBACKS) || (tasks && (ctx->features & USE_TIMER));
+    if (async_ops) {
         tasks = isolates = 1;
         fputs("#define VO4_ASYNC_OPERATIONS 1\n", destination);
-        if (ctx->callbacks)
+        if ((ctx->features & USE_CALLBACKS))
             fputs("#define VO4_RETAINED_CALLBACKS 1\n", destination);
-        if (ctx->async_library)
+        if ((ctx->features & USE_LIBRARY))
             fputs("#define VO4_ASYNC_LIBRARY 1\n", destination);
-        if (ctx->async_files)
-            fputs("#define VO4_ASYNC_FILES 1\n", destination);
-        if (ctx->tcp)
+        if (stream)
+            fputs("#define VO4_ASYNC_STREAM 1\n", destination);
+        if ((ctx->features & USE_TCP))
             fputs("#define VO4_TCP 1\n#ifdef _WIN32\n#include <winsock2.h>\n#include <ws2tcpip.h>\n"
                   "#elif defined(__linux__) && !defined(_GNU_SOURCE)\n#define _GNU_SOURCE 1\n#endif\n", destination);
     }
     if (isolates)
         fputs("#define VO4_ISOLATES 1\n", destination);
+    fputs("#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)\n#define _DARWIN_C_SOURCE 1\n#endif\n", destination);
     if (tasks) {
         if (library_header)
             fail("tasks require an executable scheduler");
         fputs("#define VO4_TASKS 1\n#define VO4_INTERNAL_COROUTINE_STATE 1\n"
-              "#ifndef _DEFAULT_SOURCE\n#define _DEFAULT_SOURCE 1\n#endif\n"
-              "#ifdef __APPLE__\n#define _DARWIN_C_SOURCE 1\n#endif\n", destination);
+              "#ifndef _DEFAULT_SOURCE\n#define _DEFAULT_SOURCE 1\n#endif\n", destination);
     }
     fputs("#ifdef VO4_IOS_APP\n#define main vo4_program_main\n#endif\n", ctx->output);
     if (isolates)
         fputs(vo4_isolate_heap, destination);
-    emit_c_runtime_prefix(ctx->output);
+    emit_c_runtime_prefix(ctx->output, (ctx->features & USE_CASE));
     emit_native_transfer_literal_checks(ctx->output, 0);
     fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
           "#else\n#define VO4_INTERNAL\n#endif\n", ctx->output);
@@ -2419,7 +2539,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     fprintf(ctx->output, "typedef struct { uint8_t present; uint32_t value; } %s;\n\n",
             emit_c_type(NULL_CHAR4));
     fputc('\n', ctx->output);
-    emit_c_runtime_after_types(ctx->output, ctx->process_children);
+    emit_c_runtime_after_types(ctx->output);
     if (tasks)
         fputs(vo4_task_runtime, ctx->output);
     if (channels)
@@ -2433,6 +2553,7 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         if (structure->exception_type)
             emit_c_exception_type(ctx->output, structure);
     }
+    /* Managed results need their generated layout before the package bridge. */
     for (MapType *type = map_types; type; type = type->next)
         emit_c_map_type(ctx->output, &ctx->temporary_id, type);
     emit_c_struct_collection_copies(ctx->output);
@@ -2443,12 +2564,13 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
     if (isolates) {
         fputs(vo4_isolate_runtime, ctx->output);
         fputs(vo4_async_operation_runtime, ctx->output);
+        /* Native probes can enable callbacks independently of Vo4 declarations. */
         fputs(vo4_retained_callback_runtime, ctx->output);
-        if (ctx->tcp)
+        if ((ctx->features & USE_TCP))
             fputs(vo4_tcp_runtime, ctx->output);
-        if (ctx->async_files)
-            fputs(vo4_async_file_runtime, ctx->output);
-        if (ctx->async_library)
+        if (stream)
+            fputs(vo4_async_stream_runtime, ctx->output);
+        if ((ctx->features & USE_LIBRARY))
             fputs(vo4_async_library_runtime, ctx->output);
         fputs(vo4_isolate_scheduler, ctx->output);
     }
@@ -2456,12 +2578,13 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
         fputs(vo4_channel_runtime, ctx->output);
     fputs(tasks ? "#define VO4_ENTRY vo_task_main\n" : "#define VO4_ENTRY main\n", ctx->output);
     for (Function *function = functions; function; function = function->next) {
-        if (function->builtin_file || function->basic_primitive || function->abstract_method)
+        if (!function->reachable || function->abstract_method)
             continue;
         emit_c_signature(ctx->output, function);
         fputs(";\n", ctx->output);
     }
     for (Function *function = functions; function; function = function->next) {
+        if (!function->reachable) continue;
         if (function->native_async_thunk)
             fprintf(ctx->output, "static int64_t vo_async_thunk_%d(void *handle, uint8_t *data, int64_t length) "
                     "{ (void)handle; return %s(data, length%s); }\n",
@@ -2487,24 +2610,24 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
                     emit_c_function_name(function), parameter->native_pointer == 1 ? "const " : "", type);
     }
     for (StructType *structure = structs; structure; structure = structure->next) {
-        if (structure->constructor) {
+        if (structure->constructor && structure->constructor->reachable) {
             emit_c_signature(ctx->output, structure->constructor);
             fputs(";\n", ctx->output);
         }
         for (Function *method = structure->methods; method; method = method->next) {
-            if (method->generic_template)
+            if (!method->reachable || method->generic_template)
                 continue;
             emit_c_signature(ctx->output, method);
             fputs(";\n", ctx->output);
         }
     }
     for (Class *class_type = classes; class_type; class_type = class_type->next) {
-        if (class_type->constructor) {
+        if (class_type->constructor && class_type->constructor->reachable) {
             emit_c_signature(ctx->output, class_type->constructor);
             fputs(";\n", ctx->output);
         }
         for (Function *method = class_type->methods; method; method = method->next) {
-            if (method->abstract_method || method->generic_template)
+            if (!method->reachable || method->abstract_method || method->generic_template)
                 continue;
             emit_c_signature(ctx->output, method);
             fputs(";\n", ctx->output);
@@ -2517,37 +2640,23 @@ void emit_program(FILE *destination, FILE *external_declarations, FILE *external
             }
         }
     }
-    for (Class *class_type = classes; class_type; class_type = class_type->next)
-        for (Function *method = class_type->methods; method; method = method->next)
-            if (method->virtual_root == method && !method->generic_template)
-                emit_c_virtual_dispatch(ctx->output, method);
-    for (Function *function = functions; function; function = function->next)
-        if (function->abstract_method && function->generic_origin && function->owner &&
-            function->owner->interface_type)
-            emit_c_virtual_dispatch(ctx->output, function);
-    /* Virtual dispatch emission has now registered every concrete target. */
-    emit_c_check_suspension(ctx);
-    emit_c_check_static_cycles();
     emit_c_callable_wrappers(ctx->output, ctx->callable_wrappers);
     fputc('\n', ctx->output);
-    if (fseek(bodies, 0, SEEK_SET))
-        fail("could not read temporary C output");
-    char buffer[8192];
-    while (body_size) {
-        size_t size = body_size > (long)sizeof(buffer) ? sizeof(buffer) : (size_t)body_size;
-        if (fread(buffer, 1, size, bodies) != size || fwrite(buffer, 1, size, ctx->output) != size)
-            fail("could not copy generated C function bodies");
-        body_size -= (long)size;
-    }
+    for (EmitBody *b = ctx->bodies; b != functions_start; b = b->next)
+        if (b->function->reachable) copy_range(bodies, destination, b->begin, b->end);
+    long start = 0;
+    for (EmitBody *b = functions_start; b; b = b->next)
+        if (!b->function->reachable) {
+            copy_range(bodies, destination, start, b->begin);
+            start = b->end;
+        }
+    copy_range(bodies, destination, start, body_size);
     if (tasks) {
         fputs("static void vo_main_body(VoObject *env, void *out) { *(int *)out = vo_task_main(); }\n", destination);
-        if (process_args)
-            fputs("#ifdef VO4_PROCESS_ARGV\n"
+        fputs("#ifdef VO4_PROCESS_ARGV\n"
                   "int main(int argc, char **argv) {\n"
                   "    vo_process_init(argc, argv);\n"
                   "#else\nint main(void) {\n#endif\n", destination);
-        else
-            fputs("int main(void) {\n", destination);
         fputs("    return vo_task_schedule(vo_main_body);\n}\n", destination);
     }
     emit_ios_application_callbacks(ctx->output);

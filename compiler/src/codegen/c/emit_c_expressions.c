@@ -255,12 +255,12 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         e->exact_receiver = receiver && emit_c_exact_receiver(e, receiver);
         if (method->static_method)
             return (Value){emit_c_format("(%s){.target = NULL, .invoke = %s}", emit_c_type(callable->type),
-                                         emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, method)),
+                                         emit_c_register_callable_wrapper(ctx, callable, method)),
                            callable->type};
         Value target = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, receiver->class_type, 0), WEAK});
         Value value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s){.target = %s, .invoke = %s ? %s : NULL}",
                                                emit_c_type(callable->type), target.code, target.code,
-                                               emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, method)),
+                                               emit_c_register_callable_wrapper(ctx, callable, method)),
                                        callable->type});
         return emit_c_lowering_owned_result(ctx, value, NULL);
     }
@@ -309,7 +309,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                 Function *function = resolve_callable_reference(e, callable, NULL);
                 return (Value){emit_c_format("(%s){.target = NULL, .invoke = %s}",
                                       emit_c_type(callable->type),
-                                      emit_c_register_callable_wrapper(&ctx->callable_wrappers, callable, function)),
+                                      emit_c_register_callable_wrapper(ctx, callable, function)),
                                callable->type};
             }
             fail("unknown variable '%s'", text);
@@ -323,10 +323,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         return read;
     }
     case CALL: {
-        if (is_builtin_net_module(e->token.qualified) &&
-            (equal(text, "listen") || equal(text, "connectAsync")))
-            fail("%s requires a strong %s local initializer", text,
-                 equal(text, "listen") ? "TcpListener" : "TcpStream");
+        RuntimeType factory = endpoint_factory(e->token);
+        if (factory)
+            fail("%s requires a strong %s local initializer", text, runtime_traits(factory).name);
         Binding *callee_binding = e->left && e->left->kind == VARIABLE ?
                                   find_local(e->left->token.text) : NULL;
         StructType *callee_type = struct_for_type(callee_binding ? callee_binding->type :
@@ -351,11 +350,6 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         }
         if (function->native_result_release.text)
             fail("NativeResource result requires an explicit transfer");
-        if (function->basic_primitive && e->weak_access)
-            fail("%s %s must be called directly", is_console_primitive(function->basic_primitive) ?
-                 "console" : "process", function->name.text);
-        if (function->builtin_file)
-            return emit_c_builtin_file(ctx, e, function);
         if (function->external) {
             if (function->external_owned_result)
                 fail("owned C pointer result requires a NativeResource constructor");
@@ -366,10 +360,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows);
-        const char *call = function->basic_primitive ?
-            emit_c_basic_primitive(ctx->output, function, e->token,
-                                   emit_c_format("vo_result_%d", ++ctx->temporary_id), arguments) :
-            emit_c_commit_native_transfer(ctx, e->arguments, function,
+        const char *call = emit_c_commit_native_transfer(ctx, e->arguments, function,
                 emit_c_format("%s(%s)", emit_c_function_name(function), arguments));
         int owned_outputs = 0;
         for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)

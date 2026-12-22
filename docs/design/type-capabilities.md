@@ -48,7 +48,7 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 | Category | Local binding | Class instance field | Ordinary struct field | Class static |
 |---|---|---|---|---|
 | Scalars, enums, flags, strings, eligible structs and nullable values | `v_` | Value | Value | Value |
-| Concrete class | `s_` or `w_` | `e_` or `w_` | Weak only | Fresh `s_` or weak |
+| Concrete class, including `native.Utf8Decoder` and `process.ChildProcess` | `s_` or `w_` | `e_` or `w_` | Weak only | Fresh `s_` or weak |
 | Interface | Weak | Weak | Weak | Weak |
 | Abstract class | Weak or concrete subtype owner | Weak, no direct construction | Weak | Weak or fresh concrete subtype |
 | List, map, set | `s_` or `w_` | Embedded or weak | Weak or copyable embedded collection | Fresh strong or weak |
@@ -56,7 +56,7 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 | Callable handle, including bound method | Value or weak handle | Value handle | Value handle | Value handle |
 | NativeResource | Strong | Embedded with exact typed contract | No | No |
 | NativeBuffer, NativeView, NativeCallback | Strong local | No | No | No |
-| TCP listener/stream, ChildProcess, Utf8Decoder | Strong local | No | No | No |
+| TCP listener/stream | Strong local | No | No | No |
 | NativePtr, NativeConstPtr | Opaque address value | No | No | No |
 | Task, Isolate | Strong or weak | Embedded or weak | Weak only | No owner |
 | Channel | Strong only | No | No | No |
@@ -137,7 +137,8 @@ Runtime-backed collection tags still require separate classification in
 | Collection | Weak with matching shape and ownership | No general collection result |
 | Callable | Handle | Handle, never a capturing environment owner |
 | NativeResource | Synchronous weak access under a concrete contract | Explicit transfer under a matching contract |
-| NativeBuffer, NativeView, NativeCallback, I/O owner | No ordinary owner parameter | No owner result |
+| NativeBuffer | [Scoped read-only or mutable access](syntax.md#scoped-buffer-parameters) | No owner result |
+| NativeView, NativeCallback, I/O owner | No ordinary owner parameter | No owner result |
 | NativePtr, NativeConstPtr | Address value | Address value |
 | Task, Isolate | Weak | No owner result |
 | Channel | Pass an endpoint | No owner result |

@@ -92,11 +92,21 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             if (s->value->kind == CALL && equal(s->value->token.text, "yield") &&
                 !s->value->token.qualified && !find_function(s->value->token) && !find_local("yield")) {
-                if (s->value->arguments)
-                    fail("yield expects no arguments");
+                Expression *delay = s->value->arguments;
+                if (delay && (delay->next || delay->argument_label))
+                    fail("yield expects at most one positional delay in milliseconds");
                 emit_c_note_suspension(ctx, "yield");
                 current_this_live = 0;
-                fputs("#ifdef VO4_TASKS\n    vo_task_yield();\n#endif\n", ctx->output);
+                if (delay) {
+                    ctx->features |= USE_TIMER;
+                    Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, delay, INTEGER));
+                    emit_c_lowering_cleanup_to(ctx, boundary);
+                    fprintf(ctx->output, "#ifdef VO4_TASKS\n"
+                            "    if (%s > 0) vo_io_wait_ready(0, vo_deadline_after((uint64_t)%s));\n"
+                            "    else vo_task_yield();\n#endif\n", ms.code, ms.code);
+                } else {
+                    fputs("#ifdef VO4_TASKS\n    vo_task_yield();\n#endif\n", ctx->output);
+                }
                 break;
             }
             if (s->value->kind == METHOD || s->value->kind == AWAIT) {

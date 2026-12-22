@@ -1,6 +1,6 @@
 module errors;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     NativeBuffer s_empty = new NativeBuffer(0);

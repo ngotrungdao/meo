@@ -1,8 +1,13 @@
-import std.console { print }; void main() {
+exception CheckFailed {}
+void check(bool v_ok) {
+    if (!v_ok) { throw CheckFailed(); }
+}
+
+void main() {
     string v_text = "Bình";
-    print(v_text.contains("ì"));
-    print(v_text.startsWith("B"));
-    print(v_text.endsWith("nh"));
-    print(v_text.byteLength());
-    print(v_text.codePointCount());
+    check(v_text.contains("ì"));
+    check(v_text.startsWith("B"));
+    check(v_text.endsWith("nh"));
+    check(v_text.byteLength() == 5);
+    check(v_text.codePointCount() == 4);
 }

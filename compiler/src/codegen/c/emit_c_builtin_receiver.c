@@ -4,14 +4,12 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-static void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) {
+void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) {
     Token module_name = token;
     module_name.text = "native";
     Module *module = module_builtin(module_name);
-    Token name = {NAME, "NativeStringError", 0, NULL, NULL, module};
-    StructType *error = find_struct(name);
-    if (!error || !error->exception_type)
-        fail("missing built-in NativeStringError type");
+    StructType *error = module->runtime_error;
+    if (!error) fail("missing runtime exception for std.%s", module->name);
     fprintf(ctx->output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
             result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
             result, result, emit_c_quoted_source_path(token.path), token.line);
@@ -43,6 +41,20 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
     Expression *timeout = adapter->next;
     const char *handle = "NULL";
     Binding *p = length->next;
+    /* An opaque final context selects growable output. It is supplied
+       by the worker runtime, never borrowed from a managed object. */
+    if (p && p->type == NATIVE_PTR && !p->native_pointer && !p->next && !timeout->next) {
+        if (p->native_erased_pointer || p->native_nullable || p->native_take_policy)
+            fail("stream worker requires a plain NativePtr context");
+        ctx->current_function->stream_wait = 1;
+        ctx->features |= USE_STREAM;
+        fn->external_called = 1;
+        emit_c_note_native(ctx, fn);
+        Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER));
+        current_this_live = 0;
+        return emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("vo_stream_wait(%s, %s, %s)", buffer, emit_c_function_name(fn), ms.code), INTEGER});
+    }
     if (p) {
         Binding *owner = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
         if (!resource_owner(owner) || owner->native_resource_contract.text || !timeout->next)
@@ -55,7 +67,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
     }
     if (timeout->next)
         fail("runAsync expects one positional timeout");
-    ctx->async_library = 1;
+    ctx->features |= USE_LIBRARY;
     fn->external_called = 1;
     emit_c_note_native(ctx, fn);
     if (!fn->native_async_thunk) fn->native_async_thunk = ++ctx->temporary_id;
@@ -74,10 +86,8 @@ static const char *tcp_timeout(EmitCContext *ctx, Expression *call, Expression *
 }
 
 static const char *tcp_result(EmitCContext *ctx, Token token, Module *module, const char *call) {
-    Token name = {NAME, "NetworkError", 0, NULL, NULL, module};
-    StructType *error = find_struct(name);
-    if (!error || !error->exception_type)
-        fail("missing built-in NetworkError type");
+    StructType *error = module->runtime_error;
+    if (!error) fail("missing runtime exception for std.%s", module->name);
     const char *result = emit_c_format("vo_tcp_result_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    VoTcpResult %s = %s;\n"
             "    if (%s.operation) %s((%s){vo_string_literal(%s.operation), %s.code}, %s, %d);\n",
@@ -102,7 +112,7 @@ void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
     const char *owner = emit_c_name("vo_owner_", s->token.text);
     const char *out = emit_c_name("vo_v_", s->token.text);
     require_positional_arguments(e);
-    ctx->tcp = 1;
+    ctx->features |= USE_TCP;
     fprintf(ctx->output, "    VoOwner %s;\n    VoTcp *%s = vo_tcp_new(&%s);\n", owner, out, owner);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *call = NULL;
@@ -110,8 +120,7 @@ void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
         (e->kind == CALL && e->left && (e->left->kind != VARIABLE || e->left->type_arguments ||
                                          find_local(e->left->token.text))))
         fail("%s requires a direct initializer", s->class_name.text);
-    if (e->kind == CALL && e->token.qualified == module &&
-        equal(e->token.text, listener ? "listen" : "connectAsync")) {
+    if (e->kind == CALL && endpoint_factory(e->token) == s->runtime_type) {
         Expression *address = e->arguments;
         Expression *port = address ? address->next : NULL;
         if (!port || (listener && port->next))
@@ -119,13 +128,14 @@ void emit_c_tcp_local(EmitCContext *ctx, Statement *s) {
         Value host = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, address, TEXT));
         Value number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, port, INTEGER));
         if (listener)
-            call = emit_c_format("vo_tcp_listen(%s, %s, %s)", out, host.code, number.code);
+            call = emit_c_format("vo_endpoint_listen(%s, %s, %s)", out, host.code, number.code);
         else {
             emit_c_note_suspension(ctx, e->token.text);
             const char *timeout = tcp_timeout(ctx, e, port->next);
-            call = emit_c_format("vo_tcp_connect(%s, %s, %s, %s)", out, host.code, number.code, timeout);
+            call = emit_c_format("vo_endpoint_connect(%s, %s, %s, %s)", out, host.code, number.code, timeout);
         }
-    } else if (!listener && e->kind == METHOD && equal(e->token.text, "acceptAsync")) {
+    } else if (!listener && e->kind == METHOD &&
+               endpoint_method(RT_TCP_LISTENER, e->token.text).operation == RUNTIME_WAIT) {
         Binding *server = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
         if (!server || server->type != OBJECT || server->runtime_type != RT_TCP_LISTENER)
             fail("acceptAsync requires a strong TcpListener local");
@@ -146,39 +156,37 @@ typedef struct {
 } BufferRange;
 
 /* Callers validate arity. Evaluate offset and length once in source order. */
-static BufferRange buffer_range(EmitCContext *ctx, Expression *first, const char *prefix, const char *method) {
+static BufferRange buffer_range(EmitCContext *ctx, Expression *first, const char *method, int writes) {
     Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
     if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
-        fail("%s%s requires a strong NativeBuffer local", prefix, method);
+        fail("%s requires a strong NativeBuffer local", method);
+    if (writes) require_buffer_write(buffer);
     Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
     Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
     return (BufferRange){emit_c_name("vo_v_", buffer->name), offset.code, length.code};
 }
 
-static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding) {
+static Value tcp_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {
     if (e->kind != METHOD || e->weak_access || e->left->kind != VARIABLE || binding->type != OBJECT)
         fail("%s requires a direct call on a strong local", e->token.text);
     const char *socket = emit_c_name("vo_v_", binding->name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *method = e->token.text;
-    int close = equal(method, "close");
-    int listener = binding->runtime_type == RT_TCP_LISTENER;
+    int close = resolved.result == VOID;
     const char *call = NULL;
-    if (listener && equal(method, "acceptAsync"))
+    if (resolved.result == INVALID)
         fail("acceptAsync requires a strong TcpStream local initializer");
-    if (close || (listener && equal(method, "localPort"))) {
+    if (resolved.operation == RUNTIME_METHOD) {
         if (e->arguments) fail("%s expects no arguments", method);
-        call = emit_c_format("vo_tcp_%s(%s)", close ? "close" : "port", socket);
-    } else if (!listener && (equal(method, "readAsync") || equal(method, "writeAsync"))) {
+        call = emit_c_format("%s(%s)", close ? "vo_tcp_close" : "vo_endpoint_port", socket);
+    } else {
         Expression *first = e->arguments;
         if (!first || !first->next || !first->next->next)
             fail("%s expects a buffer, offset, length and optional timeout", method);
-        BufferRange range = buffer_range(ctx, first, "", method);
+        BufferRange range = buffer_range(ctx, first, method, resolved.writes_buffer);
         const char *timeout = tcp_timeout(ctx, e, first->next->next->next);
-        call = emit_c_format("vo_tcp_%s(%s, %s, %s, %s, %s)", equal(method, "readAsync") ? "read" : "write",
+        call = emit_c_format("vo_tcp_%s(%s, %s, %s, %s, %s)", resolved.writes_buffer ? "read" : "write",
                              socket, range.buffer, range.offset, range.length, timeout);
-    } else {
-        fail("unknown %s method '%s'", binding->class_name.text, method);
     }
     const char *result = tcp_result(ctx, e->token, token_module(binding->class_name), call);
     emit_c_lowering_cleanup_to(ctx, boundary);
@@ -205,7 +213,7 @@ Value emit_c_runtime_index(EmitCContext *ctx, Expression *e, Binding *binding, E
     return (Value){NULL, VOID};
 }
 
-Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, Type result_type) {
+Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {
     if (binding->runtime_type == RT_NATIVE_CALLBACK) {
         const char *method = e->token.text;
         if (e->kind != METHOD || e->weak_access || e->type_arguments ||
@@ -222,91 +230,15 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         }
         if (equal(method, "isOpen"))
             return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_is_open(%s)", owner), BOOL});
-        if (!equal(method, "dispatchAsync"))
-            fail("unknown NativeCallback method '%s'", method);
         current_this_live = 0;
         return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
     }
     if (tcp_type(binding->runtime_type))
-        return tcp_method(ctx, e, binding);
+        return tcp_method(ctx, e, binding, resolved);
     if (binding->runtime_type == RT_NATIVE_VIEW) {
         if (e->arguments) fail("NativeView supports only count() and indexed byte access");
         const char *view = emit_c_name("vo_v_", binding->name);
         return (Value){emit_c_format("(int64_t)%s->length", view), INTEGER};
-    }
-    if (binding->runtime_type == RT_UTF8_DECODER) {
-        const char *decoder = emit_c_name("vo_v_", binding->name);
-        const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        const char *result = emit_c_format("vo_utf8_result_%d", ++ctx->temporary_id);
-        if (equal(e->token.text, "finish")) {
-            if (e->arguments) fail("Utf8Decoder.finish expects no arguments");
-            fprintf(ctx->output, "    VoUtf8Result %s = vo_utf8_finish(%s);\n", result, decoder);
-        } else if (equal(e->token.text, "decode")) {
-            Expression *first = e->arguments;
-            if (!first || !first->next || !first->next->next || first->next->next->next)
-                fail("Utf8Decoder.decode expects a buffer, offset, and length");
-            BufferRange range = buffer_range(ctx, first, "", "Utf8Decoder.decode");
-            fprintf(ctx->output, "    VoUtf8Result %s = vo_utf8_decode(%s, %s, %s, %s);\n",
-                    result, decoder, range.buffer, range.offset, range.length);
-        } else {
-            fail("unknown Utf8Decoder method '%s'", e->token.text);
-        }
-        emit_utf8_error(ctx, e->token, result);
-        emit_c_lowering_cleanup_to(ctx, boundary);
-        current_this_live = 0;
-        if (equal(e->token.text, "finish")) return (Value){"(void)0", VOID};
-        return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
-    }
-    if (binding->runtime_type == RT_CHILD_PROCESS) {
-        ctx->process_children = 1;
-        const char *child = emit_c_name("vo_v_", binding->name);
-        const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        const char *result = emit_c_format("vo_child_result_%d", ++ctx->temporary_id);
-        Expression *first = e->arguments;
-        if (equal(e->token.text, "closeStdin") || equal(e->token.text, "exitCode")) {
-            if (first) fail("ChildProcess.%s expects no arguments", e->token.text);
-            fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_%s(%s);\n", result,
-                    equal(e->token.text, "closeStdin") ? "try_close" : "exit", child);
-        } else if (equal(e->token.text, "wait")) {
-            if (!first || !first->next || first->next->next)
-                fail("ChildProcess.wait expects readiness flags and a timeout");
-            if (!result_type) fail("missing built-in StreamReady type");
-            Value interests = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, result_type));
-            Value timeout = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
-            fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_wait(%s, (int)%s, %s);\n",
-                    result, child, interests.code, timeout.code);
-        } else if (equal(e->token.text, "readStdout") || equal(e->token.text, "readStderr") ||
-                   equal(e->token.text, "writeStdin")) {
-            if (!first || !first->next || !first->next->next || first->next->next->next)
-                fail("ChildProcess.%s expects a buffer, offset, and length", e->token.text);
-            BufferRange range = buffer_range(ctx, first, "ChildProcess.", e->token.text);
-            if (equal(e->token.text, "writeStdin"))
-                fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_write(%s, %s, %s, %s);\n",
-                        result, child, range.buffer, range.offset, range.length);
-            else
-                fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_read(%s, %d, %s, %s, %s);\n",
-                        result, child, equal(e->token.text, "readStdout") ? 1 : 2,
-                        range.buffer, range.offset, range.length);
-        } else {
-            fail("unknown ChildProcess method '%s'", e->token.text);
-        }
-        emit_c_builtin_process_error(ctx->output, e->token, token_module(binding->class_name), result);
-        Value value;
-        if (equal(e->token.text, "closeStdin"))
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s.count != 0)", result), BOOL});
-        else if (equal(e->token.text, "exitCode"))
-            value = emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
-                emit_c_format("(%s){.present = (uint8_t)%s.present, .value = %s.count}",
-                       emit_c_type(NULL_INTEGER), result, result), NULL_INTEGER}), NULL);
-        else if (equal(e->token.text, "wait")) {
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s)%s.count", emit_c_type(result_type), result), result_type});
-        } else if (equal(e->token.text, "readStdout") || equal(e->token.text, "readStderr"))
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("(%s.present ? -1 : %s.count)", result, result), INTEGER});
-        else
-            value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
-        emit_c_lowering_cleanup_to(ctx, boundary);
-        current_this_live = 0;
-        return value;
     }
     if (binding->runtime_type == RT_NATIVE_RESOURCE) {
         const char *resource;
@@ -346,16 +278,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
                 fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_copy_utf8z(%s, %s);\n",
                         result, resource, bound.code);
             }
-            Token module_name = e->token;
-            module_name.text = "native";
-            Module *module = module_builtin(module_name);
-            Token error_name = {NAME, "NativeStringError", 0, NULL, NULL, module};
-            StructType *error = find_struct(error_name);
-            if (!error || !error->exception_type)
-                fail("missing built-in NativeStringError type");
-            fprintf(ctx->output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
-                    result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
-                    result, result, emit_c_quoted_source_path(e->token.path), e->token.line);
+            emit_utf8_error(ctx, e->token, result);
             current_this_live = 0;
             return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), present);
         }
@@ -382,24 +305,33 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
     }
     if (binding->runtime_type == RT_NATIVE_BUFFER) {
         const char *buffer = emit_c_name("vo_v_", e->left->token.text);
-        if (equal(e->token.text, "runAsync"))
+        if (resolved.operation == RUNTIME_WAIT)
             return emit_buffer_async(ctx, e, binding, buffer);
-        if (equal(e->token.text, "writeUtf8")) {
+        int read = equal(e->token.text, "readUtf8");
+        if (read || equal(e->token.text, "writeUtf8")) {
             Expression *first = e->arguments;
-            if (!first || !first->next || !first->next->next || first->next->next->next)
-                fail("NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");
+            Expression *start = read ? first : first ? first->next : NULL;
+            if (!start || !start->next || start->next->next || first->argument_label ||
+                start->argument_label || start->next->argument_label)
+                fail(read ? "NativeBuffer.readUtf8 expects offset and length" :
+                            "NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-            Value text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, TEXT));
-            Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
-            Value destination = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
+            const char *args = buffer;
+            if (!read) {
+                Value text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, TEXT));
+                args = emit_c_format("%s, %s", buffer, text.code);
+            }
+            Value a = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, start, INTEGER));
+            Value b = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, start->next, INTEGER));
             const char *result = emit_c_format("vo_utf8_result_%d", ++ctx->temporary_id);
-            fprintf(ctx->output, "    VoUtf8Result %s = vo_utf8_encode(%s, %s, %s, %s);\n",
-                    result, buffer, text.code, source.code, destination.code);
+            fprintf(ctx->output, "    VoUtf8Result %s = %s(%s, %s, %s);\n",
+                    result, read ? "vo_utf8_read" : "vo_utf8_encode", args, a.code, b.code);
             emit_utf8_error(ctx, e->token, result);
-            Value count = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
             emit_c_lowering_cleanup_to(ctx, boundary);
             current_this_live = 0;
-            return count;
+            if (read)
+                return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
+            return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
         }
         if (equal(e->token.text, "resize")) {
             if (!e->arguments || e->arguments->next)

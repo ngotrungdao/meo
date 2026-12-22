@@ -1,8 +1,8 @@
 module app;
 import std.console { print };
-import builtin.console as console;
-import builtin.native as native;
-import builtin.process as process;
+import std.console as console;
+import std.native as native;
+import std.process as process;
 
 void main() {
     try {

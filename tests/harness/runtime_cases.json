@@ -265,10 +265,8 @@
         "Sources": ["modules\\async_file\\main.vo4"],
         "Workers": 1,
         "Output": "hello\ntrue\nlimit\nlength\nencoding\nopen\ntype\npath\nhello\n8195\n8192\ntrue\nlimit\ntrue\nhello",
-        "AllocationLimit": 96,
         "Status": 0,
-        "RuntimeValidation": true,
-        "SweepFaults": true
+        "RuntimeValidation": true
     },
     {
         "Name": "async_library",
@@ -282,6 +280,7 @@
     },
     {
         "Name": "collection_capabilities",
+        "AllocationLimit": 256,
         "Output": "second\ntrue\ntrue\nfalse\ntrue\ntrue\n0",
         "Status": 0,
         "RuntimeValidation": true
@@ -611,7 +610,7 @@
     },
     {
         "Name": "oom_explicit",
-        "Output": "explicit",
+        "Output": "",
         "NoAllocations": true,
         "Status": 0,
         "RuntimeValidation": true
@@ -880,7 +879,7 @@
         "AllocationLimit":  128
     },
     {
-        "Output":  "true\ntrue",
+        "Output": "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "object_type_test_noalloc",
@@ -986,7 +985,7 @@
     },
     {
         "Name": "iteration_enum_noalloc",
-        "Output": "5\n8",
+        "Output": "",
         "Status": 0,
         "RuntimeValidation": true,
         "NoAllocations": true
@@ -1375,6 +1374,7 @@
     },
     {
         "Name": "indexed_iteration_switch",
+        "AllocationLimit": 256,
         "Output": "source\n1\nitem 1\n2\nitem 2\n3\nitem 3\nabsent",
         "Status": 0,
         "RuntimeValidation": true
@@ -1897,6 +1897,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "AllocationLimit": 256,
         "Name":  "list_join"
     },
     {
@@ -2004,6 +2005,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "AllocationLimit": 256,
         "Name":  "list_identity_search"
     },
     {
@@ -2034,6 +2036,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "AllocationLimit": 256,
         "Name":  "list_remove_all"
     },
     {
@@ -2106,7 +2109,7 @@
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
         "Name":  "value_maps",
-        "AllocationLimit":  128
+        "AllocationLimit":  256
     },
     {
         "Output":  "VO4 duplicate map key",
@@ -2391,6 +2394,7 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "AllocationLimit": 256,
         "Name":  "weak_expiration_nested_iteration",
         "RuntimeValidation":  true
     },
@@ -2897,8 +2901,14 @@
                         "47_generic_structs\\main.vo4"
                     ],
         "FixtureRoot":  "examples",
-        "NoAllocations":  true,
+        "AllocationLimit":  128,
         "Status":  0
+    },
+    {
+        "Name": "generic_struct_copy_noalloc",
+        "Output": "",
+        "NoAllocations": true,
+        "Status": 0
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue",
@@ -3083,7 +3093,7 @@
         "Output":  "true\ntrue\ntrue\ntrue",
         "Status":  0,
         "Name":  "set_stress_union_aliases",
-        "AllocationLimit":  128
+        "AllocationLimit":  256
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue",
@@ -3123,13 +3133,13 @@
         "Name":  "string_operations"
     },
     {
-        "Output":  "true\ntrue\ntrue\n5\n4",
+        "Output": "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "string_queries"
     },
     {
-        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Output": "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "string_parse_int64"
@@ -3140,7 +3150,7 @@
         "Name":  "string_parse_int64_temporary"
     },
     {
-        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Output": "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "numeric_conversions"
@@ -3156,7 +3166,7 @@
         "Name":  "conversion_matrix"
     },
     {
-        "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Output": "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "conversion_parse_noalloc"
@@ -3179,10 +3189,11 @@
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
+        "AllocationLimit":  512,
         "Name":  "unicode_case"
     },
     {
-        "Output":  "true\ntrue\ntrue",
+        "Output":  "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "unicode_case_queries"
@@ -3270,7 +3281,7 @@
         "Name":  "nullable_string_fault"
     },
     {
-        "Output":  "true\ntrue\ntrue\n7\n4\ntrue\ntrue\ntrue\n1",
+        "Output": "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "struct_values"
@@ -3281,10 +3292,16 @@
         "Name":  "struct_class_field"
     },
     {
-        "Output":  "0\n12\n10\n12\ntrue\n7",
+        "Output": "",
         "Status":  0,
         "NoAllocations":  true,
         "Name":  "struct_methods"
+    },
+    {
+        "Name": "struct_method_template",
+        "Output": "1\n1",
+        "Status": 0,
+        "RuntimeValidation": true
     },
     {
         "Output":  "6\n52",

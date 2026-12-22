@@ -692,12 +692,20 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             Value copy = emit_c_lowering_text_temporary(ctx, emit_c_format("vo_native_cstring(%s)", source.code), NULL);
             values[bound[order].index] = emit_c_format("%s.bytes", copy.code);
             continue;
+        } else if (parameter->type == OBJECT && parameter->list_type) {
+            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+            if (!local || local->type != OBJECT || local->list_type != parameter->list_type)
+                fail("list parameter requires a matching strong local List");
+            for (unsigned i = 0; i < order; ++i)
+                if (bound[i].parameter->type == OBJECT && bound[i].parameter->list_type &&
+                    equal(bound[i].input->token.text, local->name))
+                    fail("overlapping list outputs");
+            values[bound[order].index] = emit_c_name("vo_v_", local->name);
+            continue;
         } else if ((parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER) ||
                    parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG ||
                    parameter->type == NATIVE_BYTE_ARRAY_ARG || parameter->type == NATIVE_CONST_BYTE_ARRAY_ARG) {
-            Binding *buffer = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
-                fail("%s argument requires a strong NativeBuffer local", type_name(parameter->type));
+            Binding *buffer = buffer_argument_binding(bound, order);
             /* Dereference only at the eventual call, after all argument evaluation:
                a later argument may resize this same buffer. */
             values[bound[order].index] = parameter->type == OBJECT ?
@@ -775,7 +783,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
     for (NativeBorrow *borrow = *borrows; borrow; borrow = borrow->next) {
         if (!borrow->owned_out || !borrow->local->native_resource_code)
             continue;
-        Function *release = borrow->local->native_resource_release;
+        Function *release = emit_c_resource_contract(ctx, borrow->local->native_resource_release);
         const char *callback = emit_c_resource_callback(release);
         int status = release->parameters->native_release_nonzero;
         fprintf(ctx->output, "    vo_native_resource_prepare_field((VoObject *)%s, &%s, %s, %s);\n",

@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from test_support import build_windows_coff_archive, find_archiver, run_command
+from test_support import build_windows_coff_archive, find_archiver, run_command, sweep_io_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -64,16 +64,25 @@ def main():
 
         def failure_sweep(exe, arguments, expected, limit, error_pattern, leak_pattern, label,
                           baseline=False):
-            if baseline:
+            measured = limit is None
+            if measured:
+                status, output, error = run(exe, arguments("count"))
+                report = re.fullmatch(r"allocation attempts (\d+)\r?\n", error)
+                if status or output != expected.replace("\n", newline) or not report or not int(report[1]):
+                    raise RuntimeError(f"{label} invalid baseline: {status} {output!r} {error!r}")
+                limit = int(report[1])
+            elif baseline:
                 check(exe, arguments(0), expected)
             for failure in range(1, limit + 1):
                 status, output, error = run(exe, arguments(failure))
-                if status == 0 and output == expected.replace("\n", newline) and not error:
+                if not measured and status == 0 and output == expected.replace("\n", newline) and not error:
                     if failure == 1:
                         raise RuntimeError(f"{label} did not exercise an allocation failure")
                     return failure - 1
                 if status != 1 or not re.search(error_pattern, error) or re.search(leak_pattern, error):
                     raise RuntimeError(f"{label} {failure} was not cleaned up: {status} {output!r} {error!r}")
+            if measured:
+                return limit
             raise RuntimeError(f"{label} exceeded its limit")
 
         build_source(data["programs"]["scheduled"])
@@ -128,12 +137,10 @@ def main():
         check(native_app / "main.exe", ["hello"], "1\n42\n")
 
         build_source(data["programs"]["allocation"])
-        probe = build_probe("allocation", "allocation_probe.c")
-        argument_failures = failure_sweep(probe, lambda n: [n, "payload"], "true\n", 32,
-                                          r"VO4 string allocation failed",
-                                          r"live allocation at exit|allocation accounting mismatch",
-                                          "Process allocation failure")
-        # Native probes below require the child runtime, omitted for argument-only programs.
+        probe = build_probe("allocation", "allocation_probe.c",
+                            ["-DVO4_COUNT_ATTEMPTS", "-DPROCESS_ARGUMENT_PROBE"])
+        sweep_io_allocations(probe, b"", b"true\r\n", "Process argument copy and print")
+        # Exercise the package adapter directly as well as through its Vo4 owner.
         build_source(data["programs"]["import"])
         command = build_probe("command-line-probe", "process_commandline_probe.c")
         check(command, output="PASS Windows child argument quoting and cleanup\n")
@@ -173,7 +180,7 @@ def main():
         print("PASS child streaming and cleanup", flush=True)
         check(pipe, [0], "PASS owned overlapped pipe pairs\n")
         status, output, error = run(pipe, [1])
-        if status != 1 or "VO4 object allocation failed" not in error or re.search(r"pipe (allocation|handle|library) leaked", error):
+        if status != 1 or "VO4 string allocation failed" not in error or re.search(r"pipe (allocation|handle|library) leaked", error):
             raise RuntimeError(f"Pipe allocation failure was not cleaned up: {status} {output} {error}")
         for fault in range(2, 13):
             check(pipe, [fault], "PASS pipe failure cleanup\n")
@@ -213,13 +220,13 @@ def main():
 
         build_source((FIXTURES / "process_streams.vo4").read_text(encoding="utf-8"))
         stream = build_probe("stream-probe", "process_pipe_probe.c")
-        count = failure_sweep(stream, lambda n: [f"run-generated-{n}", pipe], "true\n" * 9, 96,
+        count = failure_sweep(stream, lambda n: [f"run-generated-{n}", pipe], "true\n" * 9, None,
                               r"VO4 ((object|string|native buffer|embedded list|exception storage).*failed|weak handle acquisition failed)",
                               r"pipe (allocation|handle|library|security descriptor|arguments) leaked|untracked",
-                              "Public streaming failure", baseline=True)
+                              "Public streaming failure")
         print(f"PASS public streaming example and cleanup ({count} allocation failures)", flush=True)
         for code, expected_error in data["rejections"]:
-            source.write_text("module app; import builtin.process as process; " + code, encoding="utf-8")
+            source.write_text("module app; import std.process as process; " + code, encoding="utf-8")
             generated.write_text("preserved", encoding="utf-8")
             status, output, error = run(compiler, ["--emit-c", source, generated])
             if status == 0 or expected_error not in error or generated.read_text(encoding="utf-8") != "preserved":
@@ -231,7 +238,7 @@ def main():
             if status or not re.fullmatch(r"[A-Za-z]+\r\ntrue\r\n", output) or error:
                 raise RuntimeError(f"Public streaming system failure {fault} was not reported and cleaned up: {status} {output} {error}")
         build_source(data["programs"]["import"])
-        print(f"PASS process arguments, Unicode, example, and {argument_failures} allocation failures", flush=True)
+        print("PASS process arguments, Unicode and example", flush=True)
 
 
 if __name__ == "__main__":

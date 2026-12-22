@@ -1,0 +1,633 @@
+#!/usr/bin/env python3
+"""Exercise standard imports, transitive native inputs and ordinary replacements."""
+
+import argparse
+import hashlib
+from contextlib import ExitStack, contextmanager
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, sweep_utf8_allocations
+
+WINDOWS = os.name == "nt"
+MAC = sys.platform == "darwin"
+
+
+def run(cwd, *args, error=None, expected=None):
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=120)
+    if error is not None:
+        if result.returncode != 1 or error not in result.stderr:
+            raise AssertionError(f"Expected {error!r}: {result}")
+    elif result.returncode or (expected is not None and (result.stdout.strip() != expected or result.stderr)):
+        raise AssertionError(result)
+    return result.stdout.strip()
+
+
+@contextmanager
+def patch_file(path, text):
+    saved = path.read_bytes()
+    try:
+        path.write_text(text, encoding="utf-8")
+        yield
+    finally:
+        path.write_bytes(saved)
+
+
+def package(root, name, body, dependencies=(), kind="library"):
+    folder = root / name
+    entry = folder / "src" / name / "main.vo4"
+    entry.parent.mkdir(parents=True)
+    entry.write_text(f"module {name}; {body}\n", encoding="utf-8")
+    manifest = f'[package]\nname="{name}"\nkind="{kind}"\n'
+    if dependencies:
+        manifest += "[dependencies]\n" + "".join(
+            f'{dep}={{path="../{dep}"}}\n' for dep in dependencies)
+    (folder / "vo4.toml").write_text(manifest, encoding="utf-8")
+    return folder
+
+
+def copy_provider(provider, destination, manifest_tail):
+    """Rename a package's entry module while keeping its imports and native inputs."""
+    shutil.copytree(provider, destination)
+    module = destination / "src" / destination.name
+    (destination / "src" / provider.name).rename(module)
+    for path in module.glob("*.vo4"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(f"module {provider.name};", f"module {destination.name};", 1),
+                        encoding="utf-8")
+    (destination / "vo4.toml").write_text(
+        f'[package]\nname="{destination.name}"\nkind="library"\n' + manifest_tail, encoding="utf-8")
+
+
+def native_leaf(compiler, cc, provider):
+    target = ("windows-x86_64" if WINDOWS else "macos-arm64" if MAC else
+              "linux-arm64" if platform.machine() in ("aarch64", "arm64") else "linux-x86_64")
+    folder = provider / "native" / target
+    folder.mkdir(parents=True)
+    header = folder / "answer.h"
+    header.write_text("#include <stdint.h>\nint64_t package_answer(void);\n")
+    code = folder / "answer.c"
+    code.write_text('#include "answer.h"\nint64_t package_answer(void) { return 42; }\n')
+    lib = folder / ("answer.dylib" if MAC else "answer.a")
+    if WINDOWS:
+        build_windows_coff_archive(compiler, code, lib, folder)
+    elif MAC:
+        run(folder, cc, "-dynamiclib", code, "-o", lib)
+    else:
+        run(folder, cc, "-fPIC", "-c", code, "-o", "answer.o")
+        run(folder, find_archiver(cc), "rcs", lib, "answer.o")
+    # Keep the installed process adapter and call both providers in one module.
+    manifest = provider / "vo4.toml"
+    with manifest.open("a") as out:
+        out.write('\nlinked_symbols=["package_answer"]\nheaders=["native/{target}/answer.h"]\n'
+                  'libraries=["native/{target}/' + lib.name + '"]\n')
+    (provider / "src/process/process.vo4").write_text(
+        'module process; extern "C" int64 package_answer(); '
+        'public int64 answer() { unsafe { if (vo4ProcessEncodingError() == 0) { return -1; } return package_answer(); } }')
+    return header, lib
+
+
+def consume(root, compiler, cc, bundle, expected=84):
+    library = bundle / ("bridge.dll" if WINDOWS else "libbridge.dylib" if MAC else "libbridge.so")
+    source = root / "consumer.c"
+    source.write_text("""#include "bridge.h"
+int main(void) {
+    vo4_context *context = 0;
+    int64_t value = 0;
+    if (vo4_p6_bridge_context_create(&context)) return 1;
+    int failed = vo4_p6_bridge_total(context, &value) || value != EXPECTED;
+    return vo4_p6_bridge_context_destroy(context) || failed;
+}
+""".replace("EXPECTED", str(expected)))
+    client = bundle / ("consumer.exe" if WINDOWS else "consumer")
+    if WINDOWS:
+        build_windows_executable(compiler, client, [source, library], root, include_dirs=[bundle])
+    else:
+        run(root, cc, "-I", bundle, source, library, f"-Wl,-rpath,{bundle}", "-o", client)
+    run(bundle, client, expected="")
+    return library, bundle / "bridge.h"
+
+
+def check_decoder(root, compiler, cc, provider, local):
+    root.mkdir()
+    local = shutil.copytree(local, root / "mynative")
+    # Both packages can share one generated C file. Namespace the ordinary
+    # copy once, before taking the baseline, including its include guard.
+    adapter = local / "native/stream.h"
+    for path in (adapter, local / "src/mynative/native.vo4"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("vo4Stream", "myStream").replace(
+            "VO4_NATIVE_STREAM_H", "MY_STREAM_H"), encoding="utf-8")
+
+    def replacement(path):
+        body = path.read_text(encoding="utf-8")
+        # Change only the joined two-byte scalar from cent to pound.
+        marker = "    /* The wrapper checked"
+        assert body.count(marker) == 1
+        return body.replace(marker, """    if (size == 2 && length == 1 && ((uint8_t *)out)[0] == 194 &&
+            ((const uint8_t *)in)[start] == 162) {
+        ((uint8_t *)out)[1] = 163;
+        return;
+    }
+""" + marker)
+
+    decode = """
+        int64 decoded() {
+            codec.Utf8Decoder s_d = new codec.Utf8Decoder();
+            NativeBuffer s_bytes = new NativeBuffer(2);
+            s_bytes[0] = 194;
+            if (s_d.decode(s_bytes, 0, 1) != "") { return -1; }
+            try { s_d.finish(); return -2; }
+            catch (codec.NativeStringError v_error) {
+                if (v_error.v_reason != "utf8" || v_error.v_offset != 0) { return -3; }
+            }
+            s_bytes[0] = 0;
+            s_bytes[1] = 162;
+            string v_text = s_d.decode(s_bytes, 1, 1);
+            s_d.finish();
+            if (v_text == "¢") { return 84; }
+            if (v_text == "£") { return 85; }
+            return -4;
+        }
+    """
+    standalone = root / "single/main.vo4"
+    standalone.parent.mkdir()
+    standalone.write_text("module single; import std.native as codec; import builtin.native as old; "
+                          "import std.console { print }; " + decode.replace("new codec.", "new old.") +
+                          "void main() { print(decoded()); }", encoding="utf-8")
+    body = "import mynative as codec; " + decode
+    app = package(root, "app", "import std.native as installed; import std.console { print }; " +
+                  body + decode.replace("codec.", "installed.").replace("decoded()", "standard()") +
+                  "void main() { print(decoded()); print(standard()); }", ["mynative"], "application")
+    bridge = package(root, "bridge", body + 'export "C" int64 total() { return decoded(); }', ["mynative"])
+    for folder in (app, bridge):
+        run(folder, compiler, "update")
+    installed = provider / "native/stream.h"
+    fixed = [compiler, standalone, app / "vo4.lock", bridge / "vo4.lock"]
+    for folder in (app, bridge, local, provider):
+        fixed.extend([folder / "vo4.toml", *folder.glob("src/*/*.vo4")])
+    baseline = {path: hashlib.sha256(path.read_bytes()).digest() for path in fixed}
+    originals = {path: path.read_bytes() for path in (installed, adapter)}
+
+    def verify(local_result, standard_result):
+        output = root / "program.c"
+        run(root, compiler, "--emit-c", standalone, output)
+        code = output.read_bytes()
+        if code.count(b"static int64_t vo4StreamPrefix(") != 1 or b"myStreamPrefix" in code:
+            raise AssertionError("Standalone decoder identity or isolation failed")
+        if standard_result == 85:
+            probe = root / "replacement-probe.exe"
+            run(root, cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+                "-I", root, Path(__file__).resolve().with_name("allocation_probe.c"), "-o", probe)
+            run(root, probe, expected=str(standard_result))
+            sweep_utf8_allocations(probe, root, "replacement decoder")
+        run(root, compiler, standalone)
+        run(root, standalone.with_suffix(".exe" if WINDOWS else ""), expected=str(standard_result))
+        exe = run(app, compiler, "build", "--locked")
+        run(app, exe, expected=f"{local_result}\n{standard_result}")
+        consume(root, compiler, cc, Path(run(bridge, compiler, "build", "--locked")), local_result)
+        for path, digest in baseline.items():
+            if hashlib.sha256(path.read_bytes()).digest() != digest:
+                raise AssertionError(f"Replacement changed fixed input {path}")
+
+    verify(84, 84)
+    with patch_file(adapter, replacement(adapter)):
+        verify(85, 84)
+        assert installed.read_bytes() == originals[installed]
+    # This is the temporary distribution, never the user's installation.
+    with patch_file(installed, replacement(installed)):
+        verify(84, 85)
+        assert adapter.read_bytes() == originals[adapter]
+    verify(84, 84)
+    assert all(path.read_bytes() == data for path, data in originals.items())
+    print("PASS decoder replacement, isolation and restoration with fixed compiler and locks", flush=True)
+
+
+def check_text(root, compiler, cc, provider):
+    root.mkdir()
+    local = root / "mytext"
+    copy_provider(provider, local, "")
+    # Both the renamed and installed packages share native's error identity.
+    body = """
+        import mytext as local;
+        import std.native as codec;
+        int64 roundTrip() {
+            NativeBuffer s_data = new NativeBuffer(1);
+            try { int64 v_n = local.encodeUtf8("AB", s_data, 0); return -1; }
+            catch (codec.NativeStringError v_error) {
+                if (v_error.v_reason != "range" || s_data[0] != 0) { return -2; }
+            }
+            if (local.encodeUtf8("T", s_data, 0) != 1) { return -3; }
+            string v_result = local.decodeUtf8(s_data, 0, 1);
+            if (v_result == "T") { return 84; }
+            if (v_result == "U") { return 85; }
+            return -4;
+        }
+    """
+    app = package(root, "app", "import std.console { print }; import std.text as text; " + body + """
+        void main() {
+            NativeBuffer s_data = new NativeBuffer(1);
+            print(roundTrip());
+            print(text.encodeUtf8("T", s_data, 0));
+            print(text.decodeUtf8(s_data, 0, 1));
+        }
+    """, ["mytext"], "application")
+    bridge = package(root, "bridge", body + 'export "C" int64 total() { return roundTrip(); }', ["mytext"])
+    for folder in (app, bridge):
+        run(folder, compiler, "update")
+
+    def verify(expected):
+        run(app, run(app, compiler, "build", "--locked"), expected=f"{expected}\n1\nT")
+        consume(root, compiler, cc, Path(run(bridge, compiler, "build", "--locked")), expected)
+
+    verify(84)
+    api = local / "src/mytext/api.vo4"
+    # This package is pure Vo4, so swap its source without changing the native adapter.
+    with patch_file(api, api.read_text().replace("return s_bytes.readUtf8(v_offset, v_length);", 'return "U";')):
+        verify(85)
+    verify(84)
+    print("PASS ordinary text package, shared error type, replacement and restoration", flush=True)
+
+
+def check_native(root, compiler, cc, provider):
+    # Exercise implicit discovery before a later, transitive explicit import.
+    app = root / "conversion"
+    app.mkdir()
+    source = app / "main.vo4"
+    output = root / "conversion.c"
+    emit = (compiler, "--emit-c", source, output)
+    generic = """int64 encode<T : value>(T v_item) {
+        NativeBuffer s_bytes = new NativeBuffer(1);
+        return s_bytes.writeUtf8("x", 0, 0);
+    }"""
+    source.write_text("module conversion; " + generic + " void main() { encode(1); }")
+    run(root, *emit)
+    source.write_text("""module conversion;
+        string copy<T : value>(T v_item) {
+            NativeConstPtr v_pointer = null;
+            unsafe { return v_pointer.copyUtf8Z(1); }
+        }
+        void main() { copy(1); }""")
+    run(root, *emit)
+    source.write_text("module conversion; import std.console as io; " + generic +
+                      " void main() { io.print(encode(1)); }")
+    run(root, *emit)
+    saved = output.read_bytes()
+    api = provider / "src/native/api.vo4"
+    with patch_file(api, api.read_text().replace("int64 v_offset;", "bool v_offset;")):
+        run(root, *emit, error="invalid std.native.NativeStringError layout")
+        assert output.read_bytes() == saved
+
+    local = root / "mynative"
+    copy_provider(provider, local, '[native]\nsource = "native/stream.h"\n')
+    client = package(root, "conversionapp", """
+        import mynative as local;
+        import std.native as n;
+        import builtin.native as old;
+        import std.console { print };
+        void main() {
+            NativeBuffer s_bytes = new NativeBuffer(1);
+            try { s_bytes.writeUtf8("x", 2, 0); }
+            catch (local.NativeStringError v_wrong) { print("wrong"); }
+            catch (old.NativeStringError v_error) { print(v_error.v_reason); }
+            try { throw n.NativeStringError("shared", 0); }
+            catch (old.NativeStringError v_shared) { print(v_shared.v_reason); }
+            try { throw local.NativeStringError("local", 0); }
+            catch (local.NativeStringError v_local) { print(v_local.v_reason); }
+        }
+    """, ["mynative"], "application")
+    run(client, compiler, "update")
+    exe = run(client, compiler, "build", "--locked")
+    run(client, exe, expected="range\nshared\nlocal")
+    print("PASS implicit conversion, provider layout, legacy and renamed error identities", flush=True)
+    check_decoder(root / "replacement", compiler, cc, provider, local)
+
+
+def check_net(root, compiler, provider):
+    app = root / "netproof"
+    app.mkdir()
+    source = app / "main.vo4"
+    source.write_text("""module netproof;
+import std.net { TcpListener, listen };
+import std.console { print };
+void main() {
+    TcpListener s_server = listen("127.0.0.1", 0);
+    print(s_server.localPort() > 0);
+}
+""")
+    header = provider / "native/net.h"
+    api = provider / "src/net/api.vo4"
+    before = hashlib.sha256(compiler.read_bytes()).digest()
+
+    def verify(expected):
+        run(app, compiler, source)
+        run(app, app / ("main.exe" if WINDOWS else "main"), expected=expected)
+
+    verify("true")
+    with patch_file(header, header.read_text().replace(".value = ntohs(port)", ".value = 0")):
+        verify("false")
+    with patch_file(api, api.read_text().replace("int64 v_code;", "bool v_code;")):
+        run(app, compiler, "--emit-c", source, app / "bad.c", error="invalid std.net.NetworkError layout")
+    verify("true")
+    assert before == hashlib.sha256(compiler.read_bytes()).digest()
+    print("PASS std.net adapter replacement and error layout")
+
+
+def check_process(root, compiler, provider):
+    local = root / "myargs"
+    copy_provider(provider, local, '[native]\nsource="native/process.h"\n')
+    app = package(root, "argapp", """
+        import myargs as cli;
+        import std.console { print };
+        void main() {
+            print(cli.argumentAt(0) ?? "missing");
+            cli.setExitCode(cli.argumentCount());
+        }
+    """, ["myargs"], "application")
+    run(app, compiler, "update")
+
+    def verify(status):
+        exe = run(app, compiler, "build", "--locked")
+        result = subprocess.run([exe, "two words"], cwd=app, capture_output=True, text=True, timeout=30)
+        if result.returncode != status or result.stdout != "two words\n" or result.stderr:
+            raise AssertionError(result)
+
+    verify(1)
+    header = local / "native/process.h"
+    with patch_file(header, header.read_text().replace("vo_process_set_exit_code(code);",
+                                                       "vo_process_set_exit_code(code + 6);")):
+        verify(7)
+    verify(1)
+    print("PASS ordinary process package, startup, exit replacement and restoration", flush=True)
+    # The same self-spawning program must work with a renamed provider.
+    scenario = Path(__file__).with_name("process_async.vo4").read_text()
+    source = app / "src/argapp/main.vo4"
+    source.write_text(scenario.replace("module app;", "module argapp;")
+                      .replace("import std.process as p;", "import myargs as p;"))
+    child = run(app, compiler, "build", "--locked")
+    run(app, child, child, expected="scheduled\ntrue\n2\ntrue\n1\n65\n1\n69\n7\ntrue\ncancelled")
+    print("PASS ordinary child owner, timed readiness, streams, cancellation and exit", flush=True)
+
+
+def check_filesystem(root, compiler, provider):
+    local = root / "myfiles"
+    copy_provider(provider, local, '[native]\nsource="native/filesystem.h"\n')
+    app = package(root, "fileapp", """
+        import myfiles as fs;
+        import std.console { print };
+        void main() {
+            string v_path = "café-水.dat";
+            NativeBuffer s_bytes = new NativeBuffer(1);
+            if (!fs.info(v_path).v_exists) { fs.createFile(v_path); }
+            s_bytes[0] = 201;
+            print(fs.writeAt(v_path, s_bytes, 1, 0));
+            s_bytes[0] = 0;
+            print(fs.readAt(v_path, s_bytes, 0));
+            print(s_bytes[0]);
+            fs.truncateFile(v_path, 4);
+            print(fs.info(v_path).v_size);
+            fs.writeText("direct", "café");
+            print(fs.readText("direct", 5) == "café");
+            fs.saveText("direct", "saved");
+            print(fs.readText("direct") == "saved");
+            try { fs.readText("direct", 4); }
+            catch (fs.FileError v_limit) { print(v_limit.v_operation); }
+            fs.createDirectory("folder");
+            fs.writeText("folder/entry", "ok");
+            List<string> s_names = new List<string>();
+            s_names.add("old");
+            try { fs.listDirectory("folder", s_names, 0, 0); }
+            catch (fs.FileError v_full) { print(s_names.contains("old")); }
+            fs.listDirectory("folder", s_names, 1, 5);
+            print(s_names.count() == 1 && s_names.contains("entry"));
+            fs.rename("folder/entry", "folder/new");
+            print(fs.readTextAsync("folder/new", 2));
+            fs.removeFile("folder/new");
+            fs.removeDirectory("folder");
+            try { fs.createFile(v_path); }
+            catch (fs.FileError v_error) { print(v_error.v_operation); }
+        }
+    """, ["myfiles"], "application")
+    run(app, compiler, "update")
+    run(app, run(app, compiler, "build", "--locked"), expected="1\n1\n201\n4\ntrue\ntrue\nlimit\ntrue\ntrue\nok\nopen")
+    header = local / "native/filesystem.h"
+    replacement = header.read_text().replace("return result.operation ?", "if (result.kind == 1) return 42; return result.operation ?")
+    # Change only the native staged writer. The direct write must still round-trip.
+    before, marker, save = replacement.partition("static int64_t vo4FsSaveText(")
+    assert marker
+    replacement = before + marker + save.replace("fs_write_all(file, bytes, size,", 'fs_write_all(file, "other", 5,')
+    with patch_file(header, replacement):
+        run(app, run(app, compiler, "build", "--locked"), expected="1\n1\n201\n42\ntrue\nfalse\nlimit\ntrue\ntrue\nok\nopen")
+    print("PASS renamed filesystem package and native replacement", flush=True)
+
+
+def check_console_dependencies(root, compiler, packages):
+    # Check the real import graph before adding the synthetic process dependency.
+    project = package(root, "echo", """
+        import std.console as io;
+        void main() { io.write(io.readLine() ?? "EOF"); }
+    """, kind="application")
+    run(project, compiler, "update")
+    lock = project / "vo4.lock"
+    original = lock.read_bytes()
+
+    def verify(expected):
+        exe = Path(run(project, compiler, "build", "--locked"))
+        result = subprocess.run([exe], input=b"A\n", capture_output=True, cwd=project, timeout=30)
+        if (result.returncode, result.stdout, result.stderr) != (0, expected, b""):
+            raise AssertionError(result)
+        if lock.read_bytes() != original:
+            raise AssertionError("Provider change modified application lock")
+        return exe
+
+    verify(b"A")
+    api = packages / "text/src/text/api.vo4"
+    # Seeing C requires both the decoder and the encoder to be called.
+    changed = api.read_text().replace("return s_bytes.readUtf8(v_offset, v_length);", 'return "B";')
+    changed = changed.replace("return s_bytes.writeUtf8(v_text, 0, v_offset);",
+                              'if (v_text == "B") { s_bytes[0] = 67; return 1; } return 0;')
+    with patch_file(api, changed):
+        verify(b"C")
+    exe = verify(b"A")
+    previous = exe.read_bytes()
+    manifest = packages / "text/vo4.toml"
+    with patch_file(manifest, re.sub(r"stdlib_revision\s*=\s*\d+", "stdlib_revision = 999", manifest.read_text())):
+        run(project, compiler, "build", "--locked", error="incompatible standard library revision")
+    if exe.read_bytes() != previous or lock.read_bytes() != original:
+        raise AssertionError("Failed text dependency changed the application or lock")
+    print("PASS console-only consumer, text dependency replacement and failed build preservation", flush=True)
+
+
+def check(root, compiler, cc):
+    packages = compiler.parent / "stdlib"
+    console, process = packages / "console", packages / "process"
+    check_net(root, compiler, packages / "net")
+    check_process(root, compiler, process)
+    check_filesystem(root, compiler, packages / "filesystem")
+    check_console_dependencies(root, compiler, packages)
+    check_text(root / "text-proof", compiler, cc, packages / "text")
+    check_native(root, compiler, cc, packages / "native")
+    header, lib = native_leaf(compiler, cc, process)
+    entry = console / "src/console/console.vo4"
+    entry.write_text("module console; import std.process as dep; "
+                     "int64 hidden() { return dep.answer(); } "
+                     "public int64 indirect() { return hidden(); } "
+                     'public void signalError() { throw ConsoleError("probe", 42, -1); }')
+    manifest = console / "vo4.toml"
+    original = manifest.read_text()
+    explicit = original + '\n[dependencies]\nprocess={path="../process"}\n'
+    project = root / "standalone"
+    project.mkdir()
+    source = project / "main.vo4"
+    generated = root / "out.c"
+    source.write_text("module standalone; import std.console as io; import builtin.console as old; "
+                      "void main() { try { old.signalError(); } "
+                      "catch (io.ConsoleError v_error) { io.print(old.indirect() + v_error.v_code); } }")
+    emit = (compiler, "--emit-c", source, generated)
+    run(root, *emit)
+    program = generated.read_bytes()
+    adapters = (b"static int64_t vo4ConsoleWrite(", b"static int64_t vo4ConsoleRead(")
+    if b"vo4StreamPrefix(" in program:
+        raise AssertionError("Console output pulled in the streaming decoder")
+    if any(program.count(symbol) != 1 for symbol in adapters) or b"package_answer(" not in program:
+        raise AssertionError("Missing transitive call or duplicate provider")
+    run(root, compiler, source)
+    standalone = source.with_suffix(".exe" if WINDOWS else "")
+    run(root, standalone, expected="84")
+    dead = ("module standalone; import std.console as io; "
+            "void unused() { io.print(io.indirect()); unused(); } void main() {}")
+    with patch_file(source, dead):
+        run(root, *emit)
+        unused = generated.read_bytes()
+        if any(symbol in unused for symbol in (*adapters, b"package_answer(", b"vo4ChildDrop(",
+                                               b"vo4StreamPrefix(", b"unused_0(")):
+            raise AssertionError("Unused provider emitted")
+    print("PASS standalone implicit provider, alias deduplication and unused code", flush=True)
+
+    # Exercise an ordinary copy with its own transitive standard dependency.
+    local = root / "myconsole"
+    copy_provider(console, local, '[native]\nsource="native/console.h"\n')
+    client = package(root, "client", "import myconsole as io; void main() { io.print(io.indirect()); }",
+                     ["myconsole"], "application")
+
+    def build(folder, error=None):
+        return Path(run(folder, compiler, "build", "--locked", error=error))
+
+    run(client, compiler, "update")
+    run(client, build(client), expected="42")
+    native = local / "native/console.h"
+    changed = native.read_text().replace("const char *bytes = data;",
+                                         'const char *bytes = "replacement"; count = 11;')
+    with patch_file(native, changed):
+        run(client, build(client), expected="replacement")
+        run(root, compiler, source)
+        run(root, standalone, expected="84")
+    run(client, build(client), expected="42")
+    print("PASS renamed package, native replacement, isolation and restoration", flush=True)
+
+    # The same provider now has a declared edge as well as an import edge.
+    manifest.write_text(explicit)
+    package(root, "left", "import std.console as io; public int64 value() { return io.indirect(); }")
+    package(root, "right", "import builtin.console as io; public int64 value() { return io.indirect(); }")
+    imports = "import left; import right; "
+    deps = ("left", "right")
+    app = package(root, "demo", imports + "import std.console { print }; "
+                  "void main() { print(left.value() + right.value()); }", deps, "application")
+    bridge = package(root, "bridge", imports +
+                     'export "C" int64 total() { return left.value() + right.value(); }', deps)
+    locks = {}
+    for folder in (app, bridge):
+        run(folder, compiler, "update")
+        lock = folder / "vo4.lock"
+        locks[lock] = lock.read_bytes()
+        if any(name in locks[lock] for name in (b"console", b"process", b"stdlib")):
+            raise AssertionError(f"Standard provider leaked into {lock}")
+    exe = build(app)
+    run(app, exe, expected="84")
+    library, api = consume(root, compiler, cc, build(bridge))
+    print("PASS locked diamond dependency, application and C library consumer", flush=True)
+
+    run(root, *emit)
+    saved = {p: p.read_bytes() for p in (exe, library, api, generated, standalone)}
+    for path, message in ((header, "native.headers path"), (lib, "native.libraries path")):
+        hidden = path.rename(path.with_suffix(".absent"))
+        try:
+            with patch_file(source, dead):
+                run(root, compiler, "--emit-c", source, root / "dead.c")
+            run(root, *emit, error=message)
+            build(app, message)
+            build(bridge, message)
+        finally:
+            hidden.rename(path)
+    for body, error in [
+        ("import std.console { hidden }; void main() {}", "private to module"),
+        ("import std.console { answer }; void main() {}", "has no declaration"),
+        ("import left; import process; void main() {}", "could not resolve module"),
+    ]:
+        with patch_file(app / "src/demo/main.vo4", "module demo; " + body):
+            build(app, error)
+    process_manifest = process / "vo4.toml"
+    mixed = process_manifest.read_text()
+    for replacement, diagnostic in [
+        ("", "requires native.linked_symbols"),
+        ('linked_symbols="package_answer"', "native.linked_symbols requires"),
+        ('linked_symbols=[]', "native.linked_symbols requires"),
+        ('linked_symbols=[42]', "native.linked_symbols expects"),
+        ('linked_symbols=["package_answer", "package_answer"]', "duplicate native.linked_symbols"),
+        ('linked_symbols=["answer"]', "is not an external function"),
+        ('linked_symbols=["vo4ConsoleWrite"]', "is not an external function"),
+    ]:
+        with patch_file(process_manifest, mixed.replace('linked_symbols=["package_answer"]', replacement)):
+            run(root, *emit, error=diagnostic)
+            build(app, diagnostic)
+    with patch_file(header, header.read_text().replace("int64_t package_answer", "void package_answer")):
+        result = subprocess.run([compiler, source], cwd=root, capture_output=True, text=True, timeout=90)
+        if result.returncode != 1 or not result.stderr.strip():
+            raise AssertionError(f"Mixed provider header mismatch was not diagnosed: {result}")
+    print("PASS mixed provider declarations, module identity and header validation", flush=True)
+    mismatch = re.sub(r"stdlib_revision\s*=\s*\d+", "stdlib_revision = 999", process_manifest.read_text())
+    with patch_file(process_manifest, mismatch):
+        for folder in (app, bridge):
+            build(folder, "incompatible standard library revision")
+        run(root, *emit, error="incompatible standard library revision")
+    with patch_file(process_manifest, process_manifest.read_text() +
+                    '\n[dependencies]\nconsole={path="../console"}\n'):
+        build(app, "dependency cycle")
+    with patch_file(process / "src/process/process.vo4", "module process; import builtin.console;"):
+        build(app, "circular import")
+    with patch_file(manifest, original + '\n[dependencies]\ndemo={path="../../../demo"}\n'):
+        build(app, "standard package escapes the installed standard library")
+    for path, data in {**locks, **saved}.items():
+        if path.read_bytes() != data:
+            raise AssertionError(f"Failed build changed {path}")
+    print("PASS missing inputs, visibility, cycles, distribution isolation and preserved outputs", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    args = parser.parse_args()
+    installed = args.compiler.resolve()
+    with tempfile.TemporaryDirectory(prefix="vo4 independence ") as directory, ExitStack() as stack:
+        root = Path(directory)
+        tools = root / "tools"
+        tools.mkdir()
+        compiler = Path(shutil.copy2(installed, tools / installed.name))
+        shutil.copytree(installed.parent / "stdlib", tools / "stdlib")
+        if WINDOWS:
+            from package_build_tests import junction
+            for name in ("llvm", "mingw"):
+                stack.enter_context(junction(tools / name, installed.parent / name))
+        check(root, compiler, args.cc.resolve())
+
+
+if __name__ == "__main__":
+    main()
+

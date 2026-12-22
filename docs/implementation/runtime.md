@@ -308,26 +308,18 @@ can keep shutdown waiting indefinitely.
 
 ### Bounded file workers
 
-`readTextAsync` enables the scheduler and embeds the operation and file
-runtime in the generated C. The process starts file threads on demand,
-separate from the pinned isolate workers. Generated-C defaults are
-`VO4_FILE_WORKERS=2`, `VO4_FILE_REQUESTS=64` and `VO4_FILE_BYTES=16777216`.
-The request cap includes queued, running and completed but uncollected
-reads. The byte cap charges the terminated native path at admission and
-each retained chunk (header plus actual payload) as data arrives. Neither
-overload reserves the caller's maximum. Operation metadata, temporary
-path conversion and the returned string also count against heap limits.
-Admission or growth beyond the shared cap reports `busy` (`ERROR_BUSY` or `EAGAIN`).
+`readTextAsync` uses the generic stream pool. The package maps
+`VO4_FILE_WORKERS`, `VO4_FILE_REQUESTS` and `VO4_FILE_BYTES` to its limits.
+The defaults are two workers, 64 requests and 16 MiB. The request cap
+includes queued, running and completed but uncollected work. Admission
+charges the copied request and each result chunk charges its header and
+payload. The [filesystem contract](../design/filesystem-adapters.md#849-asynchronous-reads)
+describes exact sizes and error handling.
 
-File workers read up to 4096 bytes at a time, carrying up to three
-incomplete UTF-8 bytes across reads. They check an optional limit before
-retaining each chunk. The final read can probe one byte past that limit
-to distinguish an exact fit from overflow.
-They publish the result under the pool lock. The owning isolate copies the
-chunks into one owned string under a cleanup guard. Cancelling a queued read
-removes it; a running read retains its reservation until native access
-ends. Shutdown joins the file threads and checks both budgets and the
-registry. If a native read stays blocked, shutdown warns once after
+The initiating isolate validates the destination and commits output after
+acknowledgement. Cancellation removes queued work. Running work retains
+storage through terminal publication. Shutdown joins workers and checks
+the registry. If a native call blocks, the runtime warns after
 `VO4_SHUTDOWN_WARNING_MS` and continues waiting.
 
 ### Internal TCP loopback

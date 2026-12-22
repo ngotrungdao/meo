@@ -1,8 +1,11 @@
-import std.console { print }; enum Stage : int8 { First = 5, Skip = 1, Last = 8 }
+exception WrongOrder {}
+enum Stage : int8 { First = 5, Skip = 1, Last = 8 }
 void main() {
+    int64 v_order = 0;
     for (Stage v_stage in Stage) {
         if (v_stage == Stage.Skip) { continue; }
-        print(v_stage.toInt64());
+        v_order = v_order x 10 + v_stage.toInt64();
         if (v_stage == Stage.Last) { break; }
     }
+    if (v_order != 58) { throw WrongOrder(); }
 }

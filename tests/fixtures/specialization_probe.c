@@ -5,11 +5,8 @@
 
 static int completed;
 
-void emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *header) {
-    (void)destination;
-    (void)declarations;
-    (void)symbols;
-    (void)header;
+void emit_program(struct Vo4SourceBuild *build) {
+    (void)build;
     unsigned values = 0, objects = 0, calls = 0;
     for (StructType *s = structs; s; s = s->next)
         values += s->generic_instance != NULL;

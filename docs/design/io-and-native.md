@@ -2,7 +2,7 @@
 
 **Scope:** console, filesystem, process arguments and child streams, and
 native C interoperability. Linux and macOS executables share process argument access.
-Filesystem and child streams also have experimental Linux backends. Linux x86-64 supports native
+Linux and macOS share the synchronous filesystem backend. Child streams also have an experimental Linux backend. Linux x86-64 supports native
 header and native provider validation and executable linking. Desktop
 executables support [bounded asynchronous UTF-8 reads](syntax.md#asynchronous-text-reads)
 and [TCP clients and servers](syntax.md#built-in-tcp).
@@ -22,10 +22,10 @@ and [TCP clients and servers](syntax.md#built-in-tcp).
 
 ## Implementation and evidence
 
-- Runtime: [console](../../compiler/runtime/console_runtime.h),
-  [filesystem](../../compiler/runtime/file_runtime.h),
+- Runtime: [console adapter](../../stdlib/console/native/console.h),
+  [filesystem](../../stdlib/filesystem/native/filesystem.h),
   [process](../../compiler/runtime/process_runtime.h), and
-  [process streams](../../compiler/runtime/process_stream_runtime.h).
+  [process streams](../../stdlib/process/native/process.h).
 - Tests: [filesystem](../../tests/fixtures/filesystem_tests.py),
   [console](../../tests/fixtures/console_input_tests.py),
   [process](../../tests/fixtures/process_arguments_tests.py), and
@@ -47,7 +47,7 @@ and [TCP clients and servers](syntax.md#built-in-tcp).
 - Events runtime-supported library, event owns subscription records, callbacks weak, auto unlink on either destruction, manual unsubscribe, registration order, synchronous default, explicit task for async, isolate-local. Dual linked lists proposed. During emission removal skips, new excluded, destruction stops, recursion independent bounded cursors; callbacks may suspend, revalidate, exception stops/propagates, cleanup all exits, no full copy. Registration high-water mark and safe cursor updates; cursor cost/exhaustion pending.
 - Timers single-owner function-local strong or embedded, one-shot/repeating, monotonic clock, fixed delay default, fixed rate skips missed ticks, no overlap/unbounded queue, callbacks owning isolate may suspend. Nonowning registration, auto stop callback destruction, idempotent stop/restart, generation guards stale events, prompt removal, no dedicated thread, indexed min heap proposed. Running callback safe completion; exact cancellation/exception API pending.
 - Async I/O suspends current coroutine, OS epoll/IOCP/kqueue etc and bounded blocking worker pool. Limits/backpressure for pending ops/buffers/network. Outgoing snapshot, incoming native buffer, no native pointer into managed heap across async. Revalidate destination/bounds, discard expired, no suspension final commit, cancel prevents later mutation, native buffers reclaimed only when access ends. No zero-copy V1 or suspending I/O in atomic.
-- Implemented initial filesystem milestone: Windows x64 and experimental Linux support UTF-8 `readText` with an optional byte limit, create-or-replace `writeText`, staged `saveText`, bounded `readAt` and existing-file `writeAt`, exclusive `createFile`, existing-file `truncateFile`, metadata, directory creation and bounded listing, file and empty-directory removal, and rename without replacement. The module-qualified `FileError` reports the primary operation and OS code, plus any close failure. Linux no-replace rename requires `renameat2` support. See the [filesystem syntax and cleanup contract](syntax.md#built-in-filesystem). Other encodings, additional platform backends, async writes, flushing and persistent handles remain future work.
+- Implemented initial filesystem milestone: Windows x64, Linux and macOS support UTF-8 `readText` with an optional byte limit, create-or-replace `writeText`, staged `saveText`, bounded `readAt` and existing-file `writeAt`, exclusive `createFile`, existing-file `truncateFile`, metadata, directory creation and bounded listing, file and empty-directory removal, and rename without replacement. The module-qualified `FileError` reports the primary operation and OS code, plus any close failure. Exclusive rename uses `renameat2` on Linux and `renamex_np` on macOS. See the [filesystem syntax and cleanup contract](syntax.md#built-in-filesystem). Other encodings, additional platform backends, async writes, flushing and persistent handles remain future work.
 - Initial Windows and experimental Linux child-process streaming is implemented: a strong child local starts a program with separate arguments, performs bounded `NativeBuffer` I/O for stdin, stdout, and stderr, and terminates a still-running direct child during scope cleanup. Readiness flags allow multiplexing. Windows waits for pending I/O to complete before reclamation; Linux uses nonblocking pipes without retaining pending I/O. Other backends and Windows relative executable paths are future work. See the [streaming contract](syntax.md#streaming-child-processes).
 - External resources single owner, automatic runtime cleanup, idempotent explicit close, immediate logical invalidation and tracked deferred physical release, no cross-isolate/native handles exposed in safe code, no guaranteed flush on destruction.
 

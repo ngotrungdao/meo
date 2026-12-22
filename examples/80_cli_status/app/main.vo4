@@ -1,7 +1,7 @@
 module app;
 import std.console { print };
-import builtin.console as console;
-import builtin.process as process;
+import std.console as console;
+import std.process as process;
 
 void main() {
     try {

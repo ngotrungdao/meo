@@ -1,4 +1,9 @@
-import std.console { print }; struct Point {
+exception CheckFailed {}
+void check(bool v_ok) {
+    if (!v_ok) { throw CheckFailed(); }
+}
+
+struct Point {
     int64 _v_x;
     int64? v_y;
 
@@ -20,22 +25,18 @@ struct Segment {
     constructor(int64 v_x) { this.v_start = Point(v_x); }
 
     void move() {
-        this._move_through_template();
-    }
-
-    void _move_through_template() {
-        print(`${this.v_start.shift(2)}`);
+        check(this.v_start.shift(2) == 12);
     }
 }
 
 void main() {
     Point v_default;
-    print(v_default.read());
+    check(v_default.read() == 0);
     Segment v_original = Segment(10);
     Segment v_copy = v_original;
     v_copy.move();
-    print(v_original.v_start.read());
-    print(v_copy.v_start.read());
-    print(v_copy.v_start.v_y == null);
-    print(Point(7).read());
+    check(v_original.v_start.read() == 10);
+    check(v_copy.v_start.read() == 12);
+    check(v_copy.v_start.v_y == null);
+    check(Point(7).read() == 7);
 }

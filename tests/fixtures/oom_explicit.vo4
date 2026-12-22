@@ -1,8 +1,9 @@
-import std.console { print }; void main() {
+void main() {
     try {
         try { throw OutOfMemoryException(); }
         catch (OutOfMemoryException v_error) { throw v_error; }
     } catch (OutOfMemoryException v_again) {
-        print("explicit");
+        return;
     }
+    throw OutOfMemoryException();
 }

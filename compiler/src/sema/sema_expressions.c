@@ -92,10 +92,10 @@ const StringOperation *string_operation(Token method) {
         {"replace", "vo_string_replace_matches", TEXT, {TEXT, TEXT, INTEGER}},
         {"replaceAll", "vo_string_replace_all", TEXT, {TEXT, TEXT}},
         {"repeat", "vo_string_repeat", TEXT, {INTEGER}},
-        {"toLower", "vo_string_to_lower", TEXT, {0}},
-        {"toUpper", "vo_string_to_upper", TEXT, {0}},
-        {"toTitle", "vo_string_to_title", TEXT, {0}},
-        {"equalFold", "vo_string_equal_fold", BOOL, {TEXT}},
+        {"toLower", "vo_string_to_lower", TEXT, {0}, 1},
+        {"toUpper", "vo_string_to_upper", TEXT, {0}, 1},
+        {"toTitle", "vo_string_to_title", TEXT, {0}, 1},
+        {"equalFold", "vo_string_equal_fold", BOOL, {TEXT}, 1},
         {"compare", "vo_string_compare", INTEGER, {TEXT}}
     };
     for (size_t i = 0; i < sizeof operations / sizeof operations[0]; ++i)
@@ -134,21 +134,21 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
     const char *name = e->token.text;
     switch (receiver->runtime_type) {
     case RT_NATIVE_BUFFER:
+        if (receiver->buffer_mode && (equal(name, "resize") || equal(name, "runAsync")))
+            fail("scoped NativeBuffer cannot use %s", name);
+        if (equal(name, "readUtf8")) return runtime_result(TEXT);
+        if (equal(name, "writeUtf8")) require_buffer_write(receiver);
         if (equal(name, "runAsync")) return (BuiltinMethod){RUNTIME_WAIT, INTEGER};
         if (equal(name, "resize")) return runtime_result(VOID);
         if (equal(name, "count") || equal(name, "writeUtf8")) return runtime_result(INTEGER);
         locate(e->token);
-        fail("NativeBuffer supports only count(), resize(), writeUtf8(), runAsync() and indexed byte access");
+        fail("NativeBuffer supports only count(), resize(), readUtf8(), writeUtf8(), runAsync() and indexed byte access");
         return runtime_result(INVALID);
     case RT_NATIVE_VIEW:
         if (equal(name, "count")) return runtime_result(INTEGER);
         locate(e->token);
         fail("NativeView supports only count() and indexed byte access");
         return runtime_result(INVALID);
-    case RT_UTF8_DECODER:
-        if (equal(name, "decode")) return runtime_result(TEXT);
-        if (equal(name, "finish")) return runtime_result(VOID);
-        break;
     case RT_NATIVE_RESOURCE:
         if (equal(name, "isOpen")) return runtime_result(e->weak_access ? NULL_BOOL : BOOL);
         if (equal(name, "copyUtf8Z")) return runtime_result(e->weak_access ? NULL_TEXT : TEXT);
@@ -164,27 +164,11 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
         if (equal(name, "isOpen")) return runtime_result(BOOL);
         break;
     case RT_TCP_LISTENER:
-        if (equal(name, "localPort")) return runtime_result(INTEGER);
-        if (equal(name, "acceptAsync")) return (BuiltinMethod){RUNTIME_WAIT, INVALID}; /* TcpStream initializer only. */
-        if (equal(name, "close")) return runtime_result(VOID);
+    case RT_TCP_STREAM: {
+        BuiltinMethod method = endpoint_method(receiver->runtime_type, name);
+        if (method.operation) return method;
         break;
-    case RT_TCP_STREAM:
-        if (equal(name, "readAsync") || equal(name, "writeAsync"))
-            return (BuiltinMethod){RUNTIME_WAIT, INTEGER};
-        if (equal(name, "close")) return runtime_result(VOID);
-        break;
-    case RT_CHILD_PROCESS:
-        if (equal(name, "closeStdin")) return runtime_result(BOOL);
-        if (equal(name, "exitCode")) return runtime_result(NULL_INTEGER);
-        if (equal(name, "wait")) {
-            Token ready = receiver->class_name;
-            ready.text = "StreamReady";
-            StructType *type = find_struct(ready);
-            return runtime_result(type && type->flags_type ? type->type : INVALID);
-        }
-        if (equal(name, "readStdout") || equal(name, "readStderr") || equal(name, "writeStdin"))
-            return runtime_result(INTEGER);
-        break;
+    }
     default:
         fail("expected a runtime receiver");
     }
@@ -216,6 +200,7 @@ BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, Referen
         {"replace",       MAP,        {COLLECTION_REPLACE, VOID}},
         {"removeExpired", LIST | MAP, {COLLECTION_PRUNE, INTEGER}},
         {"capacity",      LIST,       {COLLECTION_CAPACITY, INTEGER}},
+        {"swapContents",  LIST,       {COLLECTION_SWAP, VOID}},
         {"reserve",       LIST,       {COLLECTION_RESERVE, VOID}},
         {"insertAt",      LIST,       {COLLECTION_INSERT, VOID}},
         {"replaceAt",     LIST,       {COLLECTION_REPLACE, VOID}},

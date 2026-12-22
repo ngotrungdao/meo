@@ -19,6 +19,37 @@ records the shared rules for traversal and indexing.
 | [7.8.9 · Native package work](async-runtime.md#package-operations-789) | `runAsync` copies a nonempty buffer and permits one optional read-only handle. Native code must return to acknowledge cancellation. | Measure pool contention. Evaluate readiness adapters only with an enforceable acknowledgement and ownership contract. |
 | [7.8.7 · Shared capacity](../implementation/runtime.md#asynchronous-operation-limits) | One isolate can occupy all shared slots or bytes. Worker ceilings apply separately to each blocking pool. | Measure contention before adding per-isolate reservations or a process-wide worker cap. Keep rejection immediate and cancelled work charged until final access. |
 
+### Console review after std.process extraction
+
+The [follow-up](console-process-audit.md#console-follow-up-after-basic-process-extraction)
+removed Windows CR lookahead and hardened write failures. Two broader
+changes depend on later compiler and runtime work.
+
+- **Blocking calls, 8.5.** Keep current calls synchronous. Evaluate a
+  separately suspending API with shared readiness, cancellation and final
+  access acknowledgement. A worker can still block in a host call. Do
+  not retain a borrowed pointer or close a host-owned standard stream.
+- **Partial output.** Continue only after confirmed terminal progress.
+  A failed flush or stdio write cannot establish how much reached the
+  receiver. Preserve offset -1 and never automatically repeat the message.
+- **Unused code after 8.8.** Unicode case tables now follow emitted
+  operations. Whole-package elimination remains open. Example 78 imports only console. Windows generated
+  C and unoptimized LLVM IR still contain `vo4StreamPrefix` and
+  `vo4StreamAppend` calls from emitted decoder methods. Omitting their
+  adapter alone would break linking. Evaluate general reachability from
+  entry points, exports, initializers, cleanup, indirect calls, virtual
+  dispatch and callbacks before removing functions and their native inputs.
+  Preserve semantic checks for unused bodies and shared exception identity.
+
+### Event-driven child readiness
+
+The [package implementation](console-process-audit.md#child-ownership-and-readiness)
+uses one-millisecond scheduler waits between readiness polls. Measure
+idle wakeups with many children. Evaluate a shared event subscription
+with explicit withdrawal and acknowledgement before replacing polling.
+Do not retain an isolate's buffer or a weak receiver in a callback.
+The current synchronous `wait` remains available.
+
 ## Iteration proposals
 
 These ideas need a concrete use case before expanding core. See the
@@ -63,3 +94,16 @@ and [iteration resolver](../../compiler/src/sema/sema_iteration.c).
 When a boundary changes, update its row with the decision and a regression
 test or design link. Move approved work into the roadmap and remove
 resolved limitations from this register.
+
+## Mixed inline and linked native functions
+
+Resolved under [R1](native-packages.md#r1-mixed-native-providers).
+The module now identifies separately linked functions with
+`native.linked_symbols`. The Windows object check handles an empty list
+of called symbols. The earlier failure is recorded below for context.
+
+Revision 14 process verification exposed a limitation in `source_external`.
+It classified all external functions in a module by the presence of an
+inline adapter. A test adding a linked answer function to that same module
+failed to link on macOS and the Windows compiler exited abnormally.
+Linux linked the original test.

@@ -33,8 +33,10 @@ struct Module {
     Token first_use;
     const void *package;
     const void *standard_source;
+    const char *native_source, *native_include;
     unsigned scope_id;
-    int loaded, resolved, installed;
+    int loaded, resolved, installed, native_used;
+    struct StructType *runtime_error;
     Module *next;
 };
 struct SourceUnit {
@@ -173,6 +175,7 @@ typedef struct {
     const char *runtime;
     Type result;
     Type parameters[3];
+    int unicode_case;
 } StringOperation;
 typedef struct CallableParameter {
     Type type;
@@ -184,7 +187,7 @@ typedef struct CallableParameter {
    qualifier adds LIST_WEAK without changing the child's own qualifiers. */
 enum { LIST_NONE, LIST_EMBED, LIST_WEAK = 1 << 20, LIST_VALUE_BASE = 2 * LIST_WEAK };
 typedef enum {
-    RT_NONE, RT_NATIVE_BUFFER, RT_NATIVE_RESOURCE, RT_CHILD_PROCESS, RT_UTF8_DECODER,
+    RT_NONE, RT_NATIVE_BUFFER, RT_NATIVE_RESOURCE,
     RT_NATIVE_VIEW, RT_TCP_LISTENER, RT_TCP_STREAM, RT_NATIVE_CALLBACK
 } RuntimeType;
 static inline int tcp_type(RuntimeType type) { return type == RT_TCP_LISTENER || type == RT_TCP_STREAM; }
@@ -342,6 +345,7 @@ typedef struct Binding {
     int native_struct_array;
     int native_string_depth; /* -1: cstring vector; positive: UTF-8 view dimensions */
     int native_nullable;
+    enum { BUFFER_LOCAL, BUFFER_READ, BUFFER_MUT } buffer_mode;
     int native_resource_const;
     Type native_resource_pointee;
     struct Function *native_resource_release;
@@ -503,7 +507,7 @@ typedef struct Function {
     /* Explicit internal NativeResource return contract, naming its release. */
     Token native_result_release;
     struct Function *result_release;
-    int borrows_resource;
+    const char *scoped_borrow; /* Diagnostic kind for non-suspending calls. */
     Binding *parameters;
     Statement *body;
     Class *owner;
@@ -524,11 +528,12 @@ typedef struct Function {
     StructType *closure_signature;
     Binding *captures;
     int exported;
-    int external;
+    int external, linked_external;
     int atomic_safe;
     int c_export;
-    int builtin_file;
-    int basic_primitive;
+    int stream_wait, reachable;
+    struct Function *pending;
+    struct EmitReference *references;
     int generic_template;
     Type external_result;
     /* 1: borrowed mutable scalar pointer result; 2: borrowed const pointer. */
@@ -568,21 +573,11 @@ Specialization *set_specialization_context(Specialization *entry);
 static inline int callback_start(Function *function) {
     return function->external && function->parameters && function->parameters->type == C_CALLBACK_INT64;
 }
-enum { BUILTIN_FILE_NONE, BUILTIN_FILE_READ, BUILTIN_FILE_WRITE,
-       BUILTIN_FILE_CREATE, BUILTIN_FILE_TRUNCATE, BUILTIN_FILE_INFO,
-       BUILTIN_DIRECTORY_CREATE, BUILTIN_DIRECTORY_LIST,
-       BUILTIN_FILE_REMOVE, BUILTIN_DIRECTORY_REMOVE, BUILTIN_PATH_RENAME,
-       BUILTIN_FILE_READ_TEXT, BUILTIN_FILE_READ_TEXT_ALL, BUILTIN_FILE_READ_TEXT_ASYNC,
-       BUILTIN_FILE_READ_TEXT_ASYNC_ALL, BUILTIN_FILE_WRITE_TEXT,
-       BUILTIN_FILE_SAVE_TEXT };
-
-static inline int file_operation_suspends(int op) {
-    return op == BUILTIN_FILE_READ_TEXT_ASYNC || op == BUILTIN_FILE_READ_TEXT_ASYNC_ALL;
-}
-
-enum { BASIC_NONE, BUILTIN_CONSOLE_READ_LINE, BUILTIN_CONSOLE_WRITE,
-       BUILTIN_PROCESS_ARGUMENT_COUNT, BUILTIN_PROCESS_ARGUMENT_AT, BUILTIN_PROCESS_SET_EXIT_CODE };
-int is_console_primitive(int op);
+typedef struct {
+    const char *name;
+    Type type;
+} ProviderField;
+Module *first_module(void);
 typedef struct GenericSignature {
     Function function;
     unsigned type_count, result_parameter;
@@ -619,17 +614,20 @@ void fail(const char *format, ...);
 void locate(Token token);
 void *allocate(size_t bytes);
 int equal(const char *a, const char *b);
+int is_builtin_net_module(Module *module);
 Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
 Module *module_standard(Token name, int legacy);
-int basic_primitive_named(Token name);
-int is_builtin_net_module(Module *module);
 RuntimeType runtime_type_named(const char *name, Module *module);
 ReferenceTraits runtime_traits(RuntimeType type);
 Module *imported_module(SourceUnit *unit, const char *name);
 Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);
+static inline int source_external(Function *fn) {
+    Module *m = token_module(fn->name);
+    return fn->external && !fn->linked_external && m && (m->native_source || m->native_include);
+}
 static inline int same_declaration_name(Token a, Token b) {
     return token_module(a) == token_module(b) && equal(a.text, b.text);
 }
@@ -749,7 +747,7 @@ Binding *object_binding(Expression *e);
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type);
 typedef enum {
     COLLECTION_INDEX, COLLECTION_COUNT, COLLECTION_CAPACITY, COLLECTION_EMPTY, COLLECTION_CLEAR,
-    COLLECTION_RESERVE, COLLECTION_ADD, COLLECTION_INSERT, COLLECTION_REPLACE, COLLECTION_REMOVE_AT,
+    COLLECTION_RESERVE, COLLECTION_SWAP, COLLECTION_ADD, COLLECTION_INSERT, COLLECTION_REPLACE, COLLECTION_REMOVE_AT,
     COLLECTION_REMOVE, COLLECTION_CONTAINS, COLLECTION_INDEX_OF, COLLECTION_LAST_INDEX_OF,
     COLLECTION_REMOVE_ALL, COLLECTION_PRUNE, COLLECTION_JOIN, COLLECTION_UNION,
     COLLECTION_INTERSECTION, COLLECTION_DIFFERENCE, RUNTIME_METHOD, RUNTIME_WAIT
@@ -757,7 +755,10 @@ typedef enum {
 typedef struct {
     BuiltinOperation operation;
     Type result;
+    int writes_buffer;
 } BuiltinMethod;
+RuntimeType endpoint_factory(Token name);
+BuiltinMethod endpoint_method(RuntimeType receiver, const char *name);
 ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write);
 BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
 Type hint(Expression *e);
@@ -799,6 +800,8 @@ typedef struct {
     unsigned index;
 } CallArgument;
 
+void require_buffer_write(const Binding *buffer);
+Binding *buffer_argument_binding(CallArgument *bound, unsigned order);
 Binding *resource_argument_binding(CallArgument *bound, unsigned order);
 
 void require_positional_arguments(Expression *call);
@@ -829,6 +832,7 @@ Class *resolve_generic_class(GenericTypeUse *use);
 void validate_late_generic_classes(void);
 void validate_selective_imports(SourceUnit *units);
 
-void emit_program(FILE *destination, FILE *external_declarations, FILE *external_symbols, FILE *library_header);
+struct Vo4SourceBuild;
+void emit_program(struct Vo4SourceBuild *build);
 
 #endif

@@ -165,7 +165,7 @@ static void emit_exception_frame_type(FILE *output, Function *function,
     fprintf(output, "    } %s;\n", state_type);
 }
 
-static void lower_function(EmitCContext *ctx, Function *function) {
+static void lower_body(EmitCContext *ctx, Function *function) {
     int returned;
     int exception_frame = mark_exception_frame_storage(function);
     int constructing = function->owner && function == function->owner->constructor;
@@ -183,8 +183,8 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     current_class = function->owner;
     current_struct = function->struct_owner;
     ctx->current_function = function;
-    if (function->borrows_resource)
-        emit_c_note_resource_borrow(ctx);
+    if (function->scoped_borrow)
+        emit_c_note_scoped_borrow(ctx);
     current_this_live = function->owner && !constructing && !function->static_method;
     if (emit_c_has_library_inout(function))
         emit_c_inout_signature(ctx->output, function);
@@ -206,9 +206,7 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     if (emit_c_is_entry(function)) {
         fputs("#ifndef VO4_TASKS\n    if (!vo_configure_traces(vo_active_runtime)) return EXIT_FAILURE;\n#endif\n",
               ctx->output);
-        if (emit_c_uses_process()) {
-            fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\n    vo_process_init(vo_argc, vo_argv);\n#endif\n", ctx->output);
-        }
+        fputs("#if defined(VO4_PROCESS_ARGV) && !defined(VO4_TASKS)\n    vo_process_init(vo_argc, vo_argv);\n#endif\n", ctx->output);
         fputs("    if (atexit(vo_cleanup_statics) != 0) {\n"
               "        fputs(\"VO4 could not register static cleanup\\n\", stderr);\n"
               "        vo_cleanup_and_exit();\n"
@@ -387,6 +385,25 @@ static void lower_function(EmitCContext *ctx, Function *function) {
     }
 }
 
+/* Lower even dead bodies for diagnostics. Keep ranges in emission order so
+   static initializers between them survive without parsing generated C. */
+static void lower_function(EmitCContext *ctx, Function *function) {
+    EmitBody *body = allocate(sizeof(*body));
+    *body = (EmitBody){.function = function, .begin = ftell(ctx->output)};
+    if (ctx->last_body) ctx->last_body->next = body;
+    else ctx->bodies = body;
+    ctx->last_body = body;
+    unsigned saved = ctx->features;
+    ctx->features = 0;
+    lower_body(ctx, function);
+    body->features = ctx->features;
+    ctx->features = saved;
+    body->end = ftell(ctx->output);
+    if (body->begin < 0 || body->end < body->begin)
+        fail("cannot measure temporary C output");
+    ctx->current_function = NULL;
+}
+
 void emit_c_lower_program_functions(EmitCContext *ctx) {
     StructType **next_struct = &struct_layouts;
     Class **next_class = &classes;
@@ -411,7 +428,7 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
         if (!*next_class) {
             Function *function = *next_function;
             locate(function->name);
-            if (!function->external && !function->builtin_file && !function->basic_primitive &&
+            if (!function->external &&
                 !function->abstract_method)
                 lower_function(ctx, function);
             next_function = &function->next;
@@ -422,11 +439,6 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
         current_struct = NULL;
         ctx->current_function = NULL;
         reset_bindings();
-        for (Binding *field = class_type->fields; field; field = field->next) {
-            if (!field->native_resource_contract.text)
-                continue;
-            emit_c_resource_contract(ctx, field->native_resource_release);
-        }
         for (Binding *field = class_type->static_fields; field; field = field->next) {
             locate(field->class_name.text ? field->class_name : class_type->name);
             emit_c_static_initializer(ctx, field);

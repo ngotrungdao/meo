@@ -30,9 +30,10 @@ void parser_function_parameters(Parser *p, Function *function) {
             Parser pattern = *p;
             Parser mode = *p;
             int readonly = take(&mode, "const");
-            int resource = take_runtime(&mode, RT_NATIVE_RESOURCE) && equal(mode.token.text, "<");
+            int buffer = take_runtime(&mode, RT_NATIVE_BUFFER);
+            int resource = !buffer && take_runtime(&mode, RT_NATIVE_RESOURCE) && equal(mode.token.text, "<");
             /* A release function is a fixed contract, never inference evidence. */
-            if (p->generic_signature_probe && !resource) {
+            if (p->generic_signature_probe && !resource && !buffer) {
                 (*parameter)->type_pattern = parser_type_pattern(&pattern, 0);
                 TypePattern *type = (*parameter)->type_pattern;
                 if (equal(type->name.text, "List") || equal(type->name.text, "Map") ||
@@ -60,12 +61,19 @@ void parser_function_parameters(Parser *p, Function *function) {
                     fail("resource parameter requires a w_ name");
                 b->type = WEAK;
                 b->runtime_type = RT_NATIVE_RESOURCE;
-            } else if (function->c_export && take_runtime(p, RT_NATIVE_BUFFER)) {
-                (*parameter)->type = OBJECT;
-                (*parameter)->runtime_type = RT_NATIVE_BUFFER;
-                (*parameter)->name = parser_name(p, 0).text;
-                if (!parser_has_prefix((*parameter)->name, 's'))
-                    fail("NativeBuffer export parameter requires an s_ name");
+            } else if (buffer) {
+                Binding *b = *parameter;
+                if (function->c_export && readonly)
+                    fail("NativeBuffer export parameters require a mutable copy");
+                *p = mode;
+                b->type = OBJECT;
+                b->runtime_type = RT_NATIVE_BUFFER;
+                if (!function->c_export)
+                    b->buffer_mode = readonly ? BUFFER_READ : BUFFER_MUT;
+                b->name = parser_name(p, 0).text;
+                if (!parser_has_prefix(b->name, 's'))
+                    fail(function->c_export ? "NativeBuffer export parameter requires an s_ name" :
+                         "NativeBuffer parameter requires an s_ name");
             } else if (collection_pattern) {
                 TypePattern *type = (*parameter)->type_pattern;
                 if (type->arguments->ownership == WEAK &&
@@ -80,7 +88,8 @@ void parser_function_parameters(Parser *p, Function *function) {
                 if (!parser_has_prefix((*parameter)->name, 'w'))
                     fail("object parameter '%s' requires w_", (*parameter)->name);
             } else {
-                parser_binding(p, *parameter, 0);
+                parser_binding(p, *parameter, 0, !function->c_export && !function->external &&
+                               !function->owner && !function->struct_owner && !function->closure_invoke);
             }
             (*parameter)->named_parameter = named;
             parameter = &(*parameter)->next;
@@ -147,13 +156,8 @@ Function *parser_function(Parser *p, Class *owner, int constructor, int abstract
 
 Function *parser_top_level_function(Parser *p) {
     Function *function = function_header(p, NULL, 0, 0);
-    function->basic_primitive = basic_primitive_named(function->name);
-    if (function->basic_primitive) {
-        parser_function_parameters(p, function);
-        require(p, ";");
-    } else {
-        parser_function_body(p, function, 0);
-    }
+    parser_function_parameters(p, function);
+    function->body = parser_block(p, 0);
     return function;
 }
 
@@ -294,7 +298,7 @@ void parser_class_body(Parser *p, Class *class_type) {
                 }
             }
         } else {
-            parser_binding(p, field, 1);
+            parser_binding(p, field, 1, 0);
             if (take(p, "dependsOn")) {
                 if (!field->native_resource_contract.text)
                     fail("dependsOn requires a NativeResource field");
@@ -366,7 +370,7 @@ void parser_struct_body(Parser *p, StructType *structure) {
             continue;
         }
         Binding *field = allocate(sizeof(*field));
-        parser_binding(p, field, 1);
+        parser_binding(p, field, 1, 0);
         if (field->native_resource_contract.text)
             fail("NativeResource fields require a class");
         for (Binding *previous = structure->fields; previous; previous = previous->next)
@@ -392,7 +396,7 @@ void parser_exception(Parser *p, int exported) {
     require(p, "{");
     while (!take(p, "}")) {
         Binding *field = allocate(sizeof(*field));
-        parser_binding(p, field, 0);
+        parser_binding(p, field, 0, 0);
         Type field_type = base_value_type(field->type);
         if (field_type < INTEGER || (field_type > TEXT && field_type != CHAR4 && field_type < FIRST_STRUCT)) {
             locate(name);

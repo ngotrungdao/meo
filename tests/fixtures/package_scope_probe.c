@@ -9,6 +9,9 @@ static const Vo4Source entry[] = {
      "import builtin.console as terminal; import builtin.net; import builtin.native; "
      "import builtin.filesystem; import builtin.process; "
      "void main() { process.setExitCode(1); "
+     "filesystem.FileInfo v_info = filesystem.info(\".\"); "
+     "if (v_info.v_kind != filesystem.PathKind.Directory) { return; } "
+     "try { filesystem.readText(\"\"); return; } catch (filesystem.FileError v_fileError) {} "
      "try { process.setExitCode(-1); } catch (process.ProcessError v_error) { "
      "if (process.argumentAt(-1) == null) { process.setExitCode(0); } } "
      "terminal.print(a.value() + b.value() + std.zero() + console.zero() + process.argumentCount()); }"}

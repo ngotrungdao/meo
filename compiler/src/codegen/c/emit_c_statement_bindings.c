@@ -154,13 +154,13 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
         fail("NativeCallback requires an external stop function with signature void (NativePtr)");
     if (!handler || handler->external || handler->generic_template || handler->closure_invoke ||
         handler->owner || handler->struct_owner || handler->type != VOID ||
-        handler->parameters->type != INTEGER || handler->parameters->named_parameter ||
-        handler->basic_primitive || handler->builtin_file)
+        handler->parameters->type != INTEGER || handler->parameters->named_parameter)
         fail("NativeCallback requires a named non-generic Vo4 handler with signature void (int64)");
+    emit_c_reference(ctx, handler);
     start->external_called = stop->external_called = 1;
     emit_c_note_native(ctx, start);
     emit_c_note_native(ctx, stop);
-    ctx->callbacks = 1;
+    ctx->features |= USE_CALLBACKS;
     const char *owner = emit_c_name("vo_owner_", s->token.text);
     fprintf(ctx->output, "    VoOwner %s;\n    VoNativeCallback *%s = vo_callback_new(&%s, %s, %s, %s);\n",
             owner, emit_c_name("vo_v_", s->token.text), owner, emit_c_function_name(start),
@@ -278,6 +278,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             !(backing && backing->type == OBJECT && backing->runtime_type == RT_NATIVE_BUFFER))
             fail("NativeView requires a strong NativeBuffer or NativeResource local");
         int resource = backing->runtime_type == RT_NATIVE_RESOURCE;
+        int readonly = resource ? backing->native_resource_const : backing->buffer_mode == BUFFER_READ;
         if (resource && !s->value->unsafe_context)
             fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
         Value start = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, offset, INTEGER));
@@ -287,9 +288,9 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                 "    VoNativeView *%s = vo_native_view_new(&%s, (VoObject *)%s, %d, %d, %s, %s);\n",
                 owner, emit_c_name("vo_v_", name), owner,
                 resource_borrowed(backing) ? backing->native_resource_code : emit_c_name("vo_v_", backing->name),
-                resource, resource && backing->native_resource_const, start.code, length.code);
+                resource, readonly, start.code, length.code);
         bind_declaration(s, OBJECT, NULL);
-        locals->native_resource_const = resource && backing->native_resource_const;
+        locals->native_resource_const = readonly;
         return;
     }
     StructType *owned_type = struct_for_type(s->type);
@@ -299,49 +300,6 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         emit_c_lower_lambda(ctx, s->value, s->type, name, NULL, NULL);
         bind_token(&s->token, s->type);
         locals->closure_owner = 1;
-        return;
-    }
-    if (s->runtime_type == RT_UTF8_DECODER) {
-        if (s->runtime_constructor != RT_UTF8_DECODER ||
-            token_module(s->constructor) != token_module(s->class_name) || s->value->arguments)
-            fail("Utf8Decoder constructor expects no arguments");
-        const char *owner = emit_c_name("vo_owner_", name);
-        fprintf(ctx->output, "    VoOwner %s;\n    VoUtf8Decoder *%s = vo_utf8_decoder_new(&%s);\n",
-                owner, emit_c_name("vo_v_", name), owner);
-        bind_declaration(s, OBJECT, NULL);
-        return;
-    }
-    if (s->runtime_type == RT_CHILD_PROCESS) {
-        ctx->process_children = 1;
-        if (vo4_disabled_features & VO4_DISABLE_PROCESS_CHILDREN)
-            fail("child processes are not supported by the Linux driver yet");
-        Expression *executable = s->value->arguments;
-        Expression *arguments = executable ? executable->next : NULL;
-        if (s->runtime_constructor != RT_CHILD_PROCESS ||
-            token_module(s->constructor) != token_module(s->class_name) ||
-            !executable || !arguments || arguments->next ||
-            executable->argument_label || arguments->argument_label)
-            fail("ChildProcess constructor expects an executable and a local List<string>");
-        Binding *list = arguments->kind == VARIABLE ? find_local(arguments->token.text) : NULL;
-        if (!list || (list->type != OBJECT && list->type != WEAK) ||
-            list->list_type != value_list_type(TEXT))
-            fail("ChildProcess constructor requires a local List<string>");
-        const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        Value command = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, executable, TEXT));
-        const char *owner = emit_c_name("vo_owner_", name);
-        const char *child = emit_c_name("vo_v_", name);
-        const char *result = emit_c_format("vo_child_result_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    VoOwner %s;\n    VoChildProcess *%s = vo_child_new(&%s);\n",
-                owner, child, owner);
-        const char *list_code = emit_c_name("vo_v_", list->name);
-        if (list->type == WEAK)
-            list_code = emit_c_format("(VoEmbeddedList *)vo_weak_target(%s)", list_code);
-        fprintf(ctx->output, "    VoProcessResult %s = vo_child_stream_start(%s, %s, %s);\n",
-                result, child, command.code, list_code);
-        emit_c_builtin_process_error(ctx->output, s->token, token_module(s->class_name), result);
-        finish_owner(ctx, boundary, owner, child);
-        bind_declaration(s, OBJECT, NULL);
-        current_this_live = 0;
         return;
     }
     if (s->runtime_type == RT_NATIVE_RESOURCE) {

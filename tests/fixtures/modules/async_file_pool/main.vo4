@@ -1,5 +1,5 @@
 module async_file_pool; import std.console { print };
-import builtin.filesystem { FileError, readTextAsync };
+import std.filesystem { FileError, readTextAsync };
 
 extern "C" void vo_probe_file_started();
 extern "C" void vo_probe_file_release();

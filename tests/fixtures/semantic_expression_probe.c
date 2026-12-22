@@ -27,6 +27,8 @@ static void check_reference_traits(const MapType *map) {
         reference_list_type(EMBEDDED, LIST_NONE) != LIST_EMBED)
         fail("incorrect list qualifier encoding");
     Module *process = module_builtin((Token){.text = "process"});
+    if (runtime_type_named("ChildProcess", process))
+        fail("ordinary ChildProcess class still classified as a runtime type");
     Module *native = module_builtin((Token){.text = "native"});
     Module *net = module_builtin((Token){.text = "net"});
     Module user = {.name = "net"};
@@ -50,8 +52,6 @@ static void check_reference_traits(const MapType *map) {
         {LIST_NONE, REF_RUNTIME, "NativeView", indexed, 0, RT_NATIVE_VIEW},
         {LIST_NONE, REF_RUNTIME, "NativeResource", REF_RESOURCE_FIELD, 0, RT_NATIVE_RESOURCE},
         {LIST_NONE, REF_RUNTIME, "NativeCallback", 0, 0, RT_NATIVE_CALLBACK},
-        {LIST_NONE, REF_RUNTIME, "ChildProcess", 0, 0, RT_CHILD_PROCESS, process},
-        {LIST_NONE, REF_RUNTIME, "Utf8Decoder", 0, 0, RT_UTF8_DECODER, native},
         {LIST_NONE, REF_RUNTIME, "TcpListener", 0, 0, RT_TCP_LISTENER, net},
         {LIST_NONE, REF_RUNTIME, "TcpStream", 0, 0, RT_TCP_STREAM, net},
     };
@@ -187,11 +187,8 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
     reset_bindings();
 }
 
-void emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *header) {
-    (void)destination;
-    (void)declarations;
-    (void)symbols;
-    (void)header;
+void emit_program(struct Vo4SourceBuild *build) {
+    (void)build;
     reset_bindings();
     Function *entry = functions;
     while (entry && !equal(entry->name.text, "main"))
@@ -270,7 +267,8 @@ void emit_program(FILE *destination, FILE *declarations, FILE *symbols, FILE *he
     while (read && !(read->generic_origin && equal(read->name.text, "observeResource")))
         read = read->next;
     Binding *resource = read ? read->parameters : NULL;
-    if (!resource || !read->borrows_resource || !resource->native_resource_const ||
+    if (!resource || !read->scoped_borrow || !equal(read->scoped_borrow, "resource") ||
+        !resource->native_resource_const ||
         !resource->native_resource_release || !equal(resource->native_resource_release->name.text, "drop") ||
         resource->native_resource_release->native_release_thunk)
         fail("resource contract must resolve before lowering");

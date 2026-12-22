@@ -4,7 +4,8 @@
 #include <string.h>
 #include <wchar.h>
 
-static void *live_allocations[16];
+enum { allocation_slots = 64 };
+static void *live_allocations[allocation_slots];
 static HANDLE handles[16];
 static HMODULE libraries[4];
 static int fault;
@@ -25,7 +26,7 @@ static BOOL (WINAPI *attribute_update)(void *, DWORD, DWORD_PTR, void *, SIZE_T,
 
 static void *track_allocation(void *pointer) {
     if (!pointer) return NULL;
-    for (size_t i = 0; i < 16; ++i)
+    for (size_t i = 0; i < allocation_slots; ++i)
         if (!live_allocations[i]) { live_allocations[i] = pointer; return pointer; }
     fputs("allocation tracker full\n", stderr); fflush(stderr); ExitProcess(97);
 }
@@ -39,7 +40,7 @@ static void *tracked_calloc(size_t count, size_t size) {
 }
 static void tracked_free(void *pointer) {
     if (!pointer) return;
-    for (size_t i = 0; i < 16; ++i)
+    for (size_t i = 0; i < allocation_slots; ++i)
         if (live_allocations[i] == pointer) { live_allocations[i] = NULL; free(pointer); return; }
     fputs("untracked allocation\n", stderr); fflush(stderr); ExitProcess(97);
 }
@@ -213,7 +214,7 @@ static HLOCAL WINAPI tracked_local_free(HLOCAL memory) {
     return result;
 }
 static void check_cleanup(void) {
-    for (size_t i = 0; i < 16; ++i)
+    for (size_t i = 0; i < allocation_slots; ++i)
         if (live_allocations[i]) { fputs("pipe allocation leaked\n", stderr); ExitProcess(98); }
     for (size_t i = 0; i < 16; ++i)
         if (handles[i]) { fputs("pipe handle leaked\n", stderr); ExitProcess(98); }
@@ -240,6 +241,15 @@ static void check_cleanup(void) {
 #define LocalFree tracked_local_free
 #define main generated_main
 #include "program.c"
+
+static VoChildArg probe_arg(const char *s) { return (VoChildArg){s, strlen(s)}; }
+
+static void drop_probe_child(void *handle) { vo4ChildDrop(handle); }
+static VoChildProcess *vo_child_new(VoOwner *owner) {
+    VoChildProcess *child = (VoChildProcess *)vo4ChildCreate();
+    vo_track_value(owner, child, drop_probe_child, NULL);
+    return child;
+}
 #undef main
 #undef LocalFree
 #undef GetProcAddress
@@ -319,7 +329,7 @@ static int stream_child(void) {
 static VoChildProcess *start_stream_child(VoOwner *owner, const char *mode) {
     char executable[MAX_PATH * 4];
     executable_path(executable, sizeof(executable));
-    VoString arguments[] = {vo_string_literal(executable), vo_string_literal(mode)};
+    VoChildArg arguments[] = {probe_arg(executable), probe_arg(mode)};
     VoChildProcess *child = vo_child_new(owner);
     for (int i = 0; i < 3; ++i) {
         VoProcessResult result = vo_child_pipe_create(&child->pipes[i], i == 0);
@@ -335,7 +345,7 @@ static void test_stream_pressure(void) {
     VoOwner owner;
     VoChildProcess *child = start_stream_child(&owner, "stream-child");
     unsigned char input[7000], output[1103];
-    VoNativeBuffer source = {0}, destination = {0};
+    VoChildBytes source = {0}, destination = {0};
     source.bytes = input; source.length = sizeof(input);
     destination.bytes = output; destination.length = sizeof(output);
     VoProcessResult invalid = vo_child_stream_write(child, &source, -1, 1);
@@ -408,7 +418,7 @@ static void test_stream_pending_cleanup(int exception, int race) {
     if (!setjmp(frame.target)) {
         VoChildProcess *child = start_stream_child(&owner, "stream-hold");
         unsigned char bytes[4096] = {0};
-        VoNativeBuffer buffer = {0};
+        VoChildBytes buffer = {0};
         buffer.bytes = bytes; buffer.length = sizeof(bytes);
         DWORD start = GetTickCount();
         VoProcessResult result = vo_child_stream_wait(child, VO_CHILD_STDOUT, 40);
@@ -450,7 +460,7 @@ static void test_stream_failure_isolation(void) {
     VoChildProcess *child = start_stream_child(&owner, "stream-no-input");
     require(WaitForSingleObject(child->process, 5000) == WAIT_OBJECT_0, "input-closing child did not exit");
     unsigned char bytes[16] = {0};
-    VoNativeBuffer buffer = {0};
+    VoChildBytes buffer = {0};
     buffer.bytes = bytes; buffer.length = sizeof(bytes);
     VoProcessResult result = vo_child_stream_write(child, &buffer, 0, 1);
     require(result.operation && !strcmp(result.operation, "write"), "broken stdin was not reported");
@@ -534,7 +544,10 @@ int main(int argc, char **argv) {
     }
     if (argc > 1 && !strncmp(argv[1], "run-generated-", 14)) {
         fail_allocation = (unsigned)strtoul(argv[1] + 14, NULL, 10);
-        return generated_main();
+        int status = generated_main();
+        if (!strcmp(argv[1], "run-generated-count"))
+            fprintf(stderr, "allocation attempts %u\n", allocation_count);
+        return status;
     }
     if (argc > 1 && !strcmp(argv[1], "stream")) {
         VoOwner input_owner;
@@ -568,7 +581,7 @@ int main(int argc, char **argv) {
         }
         char path[MAX_PATH * 4];
         executable_path(path, sizeof(path));
-        VoString args[] = {vo_string_literal(path), vo_string_literal("pipe-child")};
+        VoChildArg args[] = {probe_arg(path), probe_arg("pipe-child")};
         VoProcessResult launch = vo_child_start(child, args, 2);
         require(launch.operation && launch.code &&
                 ((fault <= 15 && !strcmp(launch.operation, "platform")) ||
@@ -648,8 +661,8 @@ int main(int argc, char **argv) {
     require(sentinel != NULL, "sentinel event creation failed");
     char sentinel_value[32];
     sprintf(sentinel_value, "%llu", (unsigned long long)(uintptr_t)sentinel);
-    VoString arguments[] = {vo_string_literal(executable), vo_string_literal("pipe-child"),
-                            vo_string_literal(sentinel_value)};
+    VoChildArg arguments[] = {probe_arg(executable), probe_arg("pipe-child"),
+                            probe_arg(sentinel_value)};
     child = vo_child_new(&owner);
     for (int i = 0; i < 3; ++i) {
         result = vo_child_pipe_create(&child->pipes[i], i == 0);

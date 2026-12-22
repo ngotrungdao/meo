@@ -1,5 +1,5 @@
 module tcp; import std.console { print };
-import builtin.net as net;
+import std.net as net;
 
 void exchange(string v_address) {
     net.TcpListener s_server = net.listen(v_address + "", 0);

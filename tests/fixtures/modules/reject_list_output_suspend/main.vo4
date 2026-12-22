@@ -1,0 +1,3 @@
+module reject_list_output_suspend;
+void update(List<string> s_names) { yield(); }
+void main() {}

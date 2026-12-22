@@ -1,6 +1,6 @@
 module async_mixed; import std.console { print };
-import builtin.net as net;
-import builtin.filesystem { FileError, readTextAsync };
+import std.net as net;
+import std.filesystem { FileError, readTextAsync };
 
 extern "C" NativePtr test_idle(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
 extern "C" void test_unsubscribe(NativePtr v_handle);

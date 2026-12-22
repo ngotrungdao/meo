@@ -34,6 +34,9 @@ def main():
     subprocess.run([sys.executable, "-B", str(ROOT / "tests" / "fixtures" / "library_stage_tests.py"),
                     "--compiler", str(compiler), "--cc", str(cc)],
                    check=True, timeout=300)
+    for suite in ("package_independence", "scoped_buffer", "utf8_streaming"):
+        subprocess.run([sys.executable, "-B", ROOT / f"tests/fixtures/{suite}_tests.py",
+                        "--compiler", compiler, "--cc", clang], check=True, timeout=300)
     with tempfile.TemporaryDirectory(prefix="vo4-macos-package-", dir="/tmp") as directory:
         root = Path(directory)
         project = root / "project café;$(touch injected)"

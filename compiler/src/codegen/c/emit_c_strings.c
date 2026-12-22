@@ -27,6 +27,7 @@ void emit_c_conversion_failure(EmitCContext *ctx, Expression *e, const char *pre
 
 Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
     const StringOperation *operation = string_operation(e->token);
+    if (operation->unicode_case) ctx->features |= USE_CASE;
     if (e->weak_access)
         fail("string methods use '.' on a non-null string");
     unsigned count = 0;

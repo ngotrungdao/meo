@@ -15,14 +15,49 @@ def run_command(command, cwd, env=None):
     return result.returncode, result.stdout.rstrip("\r\n")
 
 
-def allocation_sites(probe, root):
+def allocation_sites(probe, root, env=None):
     # A recovered fault can produce normal output. Measure the entire
     # successful path before injecting failures instead of stopping early.
-    status, result = run_command([probe, "count"], root)
+    status, result = run_command([probe, "count"], root, env)
     match = re.search(r"^allocation attempts (\d+)$", result, re.MULTILINE)
     if status or not match or not int(match[1]):
         raise RuntimeError(f"missing allocation count: {status} {result}")
     return range(1, int(match[1]) + 1)
+
+
+def sweep_file_allocations(probe, root, env, reset=None, verify=None):
+    """Recreate the same initial files before counting and each fault."""
+    if reset:
+        reset()
+    sites = allocation_sites(probe, root, env)
+    if verify:
+        verify()
+    for mode in ("once", "repeat"):
+        for failure in sites:
+            if reset:
+                reset()
+            status, text = run_command([probe, failure, mode], root, env)
+            if status != 1 or not re.search(
+                r"VO4 (object allocation|native buffer allocation|string allocation|embedded list allocation|exception storage) failed", text
+            ):
+                raise RuntimeError(f"Filesystem {mode} allocation failure {failure} was not cleaned up: {text}")
+            if verify:
+                verify()
+    print(f"PASS {len(sites)} single and persistent filesystem allocation failures", flush=True)
+
+
+def sweep_utf8_allocations(probe, root, label):
+    sites = allocation_sites(probe, root)
+    diagnostics = set()
+    for site in sites:
+        for mode in ("once", "repeat"):
+            status, text = run_command([probe, site, mode], root)
+            match = re.search(r"VO4 ([a-z ]+ allocation|exception storage|weak handle acquisition) failed", text)
+            if status != 1 or not match or re.search(r"live allocation|Sanitizer|runtime error:", text):
+                raise RuntimeError(f"{label} fault {site} {mode}: {status} {text}")
+            diagnostics.add(match[1])
+    print(f"PASS {label}, {len(sites)} allocation sites twice")
+    return diagnostics
 
 
 def sweep_io_allocations(exe, data, expected, message, status=0, stderr=b"", *, arguments=(), env=None):

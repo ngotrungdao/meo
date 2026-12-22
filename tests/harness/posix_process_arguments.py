@@ -6,9 +6,14 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
+from test_support import sweep_io_allocations
 
 
 def check_process_arguments(compiler, cc, env):
@@ -48,22 +53,10 @@ def check_process_arguments(compiler, cc, env):
         source.write_text(process_cases["programs"]["allocation"], encoding="utf-8")
         run([compiler, "--emit-c", source, root / "program.c"])
         probe = root / "process-allocation"
-        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE",
+        run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DPROCESS_ARGUMENT_PROBE", "-DVO4_COUNT_ATTEMPTS",
              "-I", root, "-o", probe, ROOT / "tests" / "fixtures" / "allocation_probe.c"])
-        for failure in range(1, 33):
-            result = subprocess.run([str(probe), str(failure), "payload"], cwd=root, env=env,
-                                    capture_output=True, text=True, timeout=30)
-            if result.returncode == 0 and result.stdout == "true\n" and not result.stderr:
-                if failure == 1:
-                    raise RuntimeError("Process argument allocation sweep exercised no failures")
-                break
-            if (result.returncode != 1 or "VO4 string allocation failed" not in result.stderr or
-                    "live allocation at exit" in result.stderr or "allocation accounting mismatch" in result.stderr):
-                raise RuntimeError(f"Process argument allocation failure {failure} leaked: {result.stderr}")
-        else:
-            raise RuntimeError("Process argument allocation sweep exceeded its limit")
-        print(f"PASS process arguments, scheduled access, UTF-8 and {failure - 1} allocation failures")
-        source.write_text("module app; import std.console { print }; import builtin.process as p; void main() { "
+        sweep_io_allocations(probe, b"", b"true\n", "Process argument copy and print", env=env)
+        source.write_text("module app; import std.console { print }; import std.process as p; void main() { "
                           "p.setExitCode(41); try { p.setExitCode(-1); } "
                           "catch (p.ProcessError v_error) { print(v_error.v_operation); } "
                           "p.setExitCode(300); }", encoding="utf-8")

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise Linux filesystem operations and allocation/descriptor cleanup."""
+"""Exercise POSIX filesystem operations and allocation/descriptor cleanup."""
 
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
@@ -21,8 +22,10 @@ def main():
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     args = parser.parse_args()
     compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
+    # Printing either result can allocate a console NativeBuffer.
+    allocation_error = r"VO4 (string allocation|object allocation|native buffer allocation|exception storage) failed"
     data = json.loads((FIXTURES / "filesystem_read_cases.json").read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-filesystem-") as directory:
+    with tempfile.TemporaryDirectory(prefix="vo4-posix-filesystem-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
@@ -44,9 +47,11 @@ def main():
         def build(program):
             source.write_text(program, encoding="utf-8")
             run([compiler, "--emit-c", source, output])
-            run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
+            run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", root, "-o", probe,
                  FIXTURES / "linux_filesystem_probe.c", "-lm"])
 
+        build((FIXTURES / "filesystem_binary.vo4").read_text(encoding="utf-8"))
+        run([probe], "255\nlength\npath\n2\n255")
         for name, contents in (
             ("data.txt", b"abcde"), ("café.txt", b"z"), ("empty.txt", b""),
             ("utf8.txt", b"caf\xc3\xa9!"), ("utf8-edge.txt", b"x" * 4095 + b"\xf0\x9f\x98\x80"),
@@ -66,7 +71,7 @@ def main():
         run([compiler, source])
         run([source.with_suffix("")], "hello\nhello\n2\nsaved\nopen")
         build("""\
-module app; import std.console { print }; import builtin.filesystem { readText, FileError };
+module app; import std.console { print }; import std.filesystem { readText, FileError };
 alias Read = string Function(string);
 void main() {
     Read v_read = readText;
@@ -88,8 +93,7 @@ void main() {
                 if failure == 1:
                     raise RuntimeError("Callable allocation sweep exercised no failures")
                 break
-            if result.returncode != 1 or not re.search(
-                    r"VO4 (string allocation|object allocation|exception storage) failed", result.stderr):
+            if result.returncode != 1 or not re.search(allocation_error, result.stderr):
                 raise RuntimeError(f"Callable allocation failure {failure} leaked or failed unexpectedly:\n"
                                    f"{result.stdout}{result.stderr}")
         else:
@@ -107,7 +111,7 @@ void main() {
         run([direct], "")
 
         build("""\
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     fs.createFile("binary.dat");
     NativeBuffer s_bytes = new NativeBuffer(3);
@@ -133,7 +137,7 @@ void main() {
             raise RuntimeError("Binary write or truncation produced incorrect bytes")
 
         build("""\
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { print(fs.readText("large.txt").byteLength()); }
     catch (fs.FileError v_error) {
@@ -153,8 +157,7 @@ void main() {
                 if failure == 1:
                     raise RuntimeError("Filesystem allocation sweep exercised no failures")
                 break
-            if result.returncode != 1 or not re.search(
-                    r"VO4 (string allocation|object allocation|exception storage) failed", result.stderr):
+            if result.returncode != 1 or not re.search(allocation_error, result.stderr):
                 raise RuntimeError(f"Allocation failure {failure} leaked or failed unexpectedly:\n"
                                    f"{result.stdout}{result.stderr}")
         else:
@@ -162,7 +165,7 @@ void main() {
         failure_count = failure - 1
 
         build("""\
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { fs.writeText("written.txt", "abc"); print("ok"); }
     catch (fs.FileError v_error) {
@@ -188,7 +191,7 @@ void main() {
         os.mkfifo(root / "fifo")
         (root / "dangling").symlink_to(root / "does-not-exist")
         build("""\
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(1);
     try { fs.readAt("fifo", s_bytes, 0); }
@@ -239,7 +242,7 @@ void main() {
                 break
             if result.returncode != 1 or not re.search(r"VO4 .*(allocation|storage).*failed", result.stderr):
                 raise RuntimeError(f"Directory failure cleanup {failure} failed:\n{result.stdout}{result.stderr}")
-            saw_close_error |= "VO4 directory close failed: 5" in result.stderr
+            saw_close_error |= "VO4 native resource release failed" in result.stderr
         else:
             raise RuntimeError("Directory error allocation sweep exceeded its limit")
         if not saw_close_error:
@@ -255,10 +258,18 @@ void main() {
 
         invalid_dir = root / "invalid-names"
         invalid_dir.mkdir()
-        fd = os.open(os.fsencode(invalid_dir) + b"/\xff", os.O_CREAT | os.O_WRONLY, 0o600)
-        os.close(fd)
+        name_fault = None
+        try:
+            fd = os.open(os.fsencode(invalid_dir) + b"/\xff", os.O_CREAT | os.O_WRONLY, 0o600)
+        except OSError as error:
+            if error.errno != errno.EILSEQ:
+                raise
+            # APFS rejects malformed names before enumeration.
+            name_fault = "invalid-name"
+        else:
+            os.close(fd)
         build("""\
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     List<string> s_names = new List<string>(); s_names.add("old");
     try { fs.listDirectory("invalid-names", s_names, 10, 100); }
@@ -266,10 +277,10 @@ void main() {
     print(s_names.count()); print(s_names.contains("old"));
 }
 """)
-        run([probe], "encoding\n1\ntrue")
+        run([probe], "encoding\n1\ntrue", fault=name_fault)
 
         build("""\
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     fs.createDirectory("moves");
     fs.writeText("moves/source", "source");
@@ -298,7 +309,7 @@ void main() {
             race_source = root / f"race-project-{label}" / "app" / "main.vo4"
             race_source.parent.mkdir(parents=True)
             race_source.write_text(
-                'module app; import std.console { print }; import builtin.filesystem as fs; void main() { '
+                'module app; import std.console { print }; import std.filesystem as fs; void main() { '
                 f'try {{ fs.rename("race-{label}", "race-result"); print("won"); }} '
                 'catch (fs.FileError v_error) { print("lost"); } }', encoding="utf-8")
             run([compiler, race_source])
@@ -338,7 +349,7 @@ void main() {
             raise RuntimeError(f"Concurrent no-replace renames produced incorrect results: {results}")
 
         build("""\
-module app; import std.console { print }; import builtin.filesystem as fs;
+module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     fs.writeText("atomic-source", "keep");
     try { fs.rename("atomic-source", "atomic-destination"); }
@@ -360,29 +371,25 @@ void main() {
                 raise RuntimeError(f"Staged save left temporary files: {temporary}")
 
         build(saves["program"].replace("\\\\", "/"))
-        run([probe], saves["expected"])
+        measured = run([probe, "count"], saves["expected"])
+        attempts = re.search(r"^allocation attempts ([1-9][0-9]*)$", measured.stderr, re.MULTILINE)
+        if not attempts:
+            raise RuntimeError("Missing save allocation count")
+        save_failures = int(attempts[1])
         no_save_temps()
         if ((root / "nul-copy.txt").read_bytes() != b"a\x00b" or
                 (root / "bom-copy.txt").read_bytes() != b"\xef\xbb\xbfa" or
                 (root / "wrong.txt").exists()):
             raise RuntimeError("Staged save did not preserve its input bytes or captured path")
-        for failure in range(1, 161):
+        for failure in range(1, save_failures + 1):
             result = subprocess.run([str(probe), str(failure)], cwd=root, env=sweep_env,
                                     capture_output=True, text=True, timeout=30)
             no_save_temps()
-            if result.returncode == 0 and result.stdout.rstrip("\r\n") == saves["expected"]:
-                if failure == 1:
-                    raise RuntimeError("Save allocation sweep exercised no failures")
-                break
-            if result.returncode != 1 or not re.search(
-                    r"VO4 (string allocation|exception storage) failed", result.stderr):
+            if result.returncode != 1 or not re.search(allocation_error, result.stderr):
                 raise RuntimeError(f"Save allocation failure {failure} leaked:\n{result.stdout}{result.stderr}")
-        else:
-            raise RuntimeError("Save allocation sweep exceeded its limit")
-        save_failures = failure - 1
         name_limit = os.pathconf(root, "PC_NAME_MAX")
         long_name = "n" * min(250, name_limit if name_limit > 0 else 250)
-        build(f'module app; import builtin.filesystem as fs; void main() {{ fs.saveText("{long_name}", "ok"); }}')
+        build(f'module app; import std.filesystem as fs; void main() {{ fs.saveText("{long_name}", "ok"); }}')
         run([probe], "")
         no_save_temps()
         if (root / long_name).read_text(encoding="utf-8") != "ok":
@@ -430,14 +437,13 @@ void main() {
                 raise RuntimeError("Staged save failure changed the destination")
             if result.returncode == 0 and result.stdout.rstrip("\r\n") == "rename\n5\nfalse\n0":
                 break
-            if result.returncode != 1 or not re.search(
-                    r"VO4 (string allocation|exception storage) failed", result.stderr):
+            if result.returncode != 1 or not re.search(allocation_error, result.stderr):
                 raise RuntimeError(f"Save error allocation failure {failure} leaked:\n{result.stdout}{result.stderr}")
         else:
             raise RuntimeError("Save error allocation sweep exceeded its limit")
-        print(f"PASS Linux filesystem directories and saves: {directory_failures} directory and "
+        print(f"PASS POSIX filesystem directories and saves: {directory_failures} directory and "
               f"{save_failures} save allocation failures")
-        print(f"PASS Linux filesystem reads, writes, metadata, errors, and {failure_count} allocation failures")
+        print(f"PASS POSIX filesystem reads, writes, metadata, errors, and {failure_count} allocation failures")
 
 
 if __name__ == "__main__":

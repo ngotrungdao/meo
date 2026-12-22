@@ -39,6 +39,8 @@ static void check_cleanup(void) {
 #define MultiByteToWideChar tracked_convert
 #define main generated_main
 #include "program.c"
+
+static VoChildArg probe_arg(const char *s) { return (VoChildArg){s, strlen(s)}; }
 #undef main
 #undef MultiByteToWideChar
 #undef free
@@ -50,14 +52,14 @@ static void require(int condition, const char *message) {
 
 int main(int argc, char **argv) {
     if (atexit(check_cleanup)) return 99;
-    VoString arguments[] = {
-        vo_string_literal("C:\\Program Files\\app.exe"),
-        vo_string_literal(""),
-        vo_string_literal("two words"),
-        vo_string_literal("quote\"inside"),
-        vo_string_literal("backslash\\\"quote"),
-        vo_string_literal("tail\\\\"),
-        vo_string_literal("\xc3\xa9\xf0\x9f\x99\x82")
+    VoChildArg arguments[] = {
+        probe_arg("C:\\Program Files\\app.exe"),
+        probe_arg(""),
+        probe_arg("two words"),
+        probe_arg("quote\"inside"),
+        probe_arg("backslash\\\"quote"),
+        probe_arg("tail\\\\"),
+        probe_arg("\xc3\xa9\xf0\x9f\x99\x82")
     };
     VoProcessResult result = {0};
     if (argc > 1 && !strcmp(argv[1], "allocation")) {
@@ -86,7 +88,7 @@ int main(int argc, char **argv) {
 
     char boundary[32762];
     memset(boundary, 'x', sizeof(boundary));
-    VoString maximum[] = { vo_string_literal("a"), { boundary, 32760, 0 } };
+    VoChildArg maximum[] = { probe_arg("a"), { boundary, 32760 } };
     result = (VoProcessResult){0};
     command = vo_process_command_line(maximum, 2, &result);
     require(command && wcslen(command) == 32766, "maximum command line rejected");
@@ -97,15 +99,15 @@ int main(int argc, char **argv) {
     require(!command && result.operation && result.code == ERROR_FILENAME_EXCED_RANGE && !live,
             "oversized command line accepted or leaked");
 
-    VoString invalid[] = { vo_string_literal("app.exe"), { "a\0b", 3, 0 } };
+    VoChildArg invalid[] = { probe_arg("app.exe"), { "a\0b", 3 } };
     result = (VoProcessResult){0};
     require(!vo_process_command_line(invalid, 2, &result) && result.operation &&
             result.code == ERROR_INVALID_PARAMETER && !live, "embedded NUL accepted");
-    invalid[1] = (VoString){ "\xff", 1, 0 };
+    invalid[1] = (VoChildArg){ "\xff", 1 };
     result = (VoProcessResult){0};
     require(!vo_process_command_line(invalid, 2, &result) && result.operation &&
             result.code == ERROR_NO_UNICODE_TRANSLATION && !live, "invalid UTF-8 accepted");
-    invalid[0] = vo_string_literal("bad\"name");
+    invalid[0] = probe_arg("bad\"name");
     result = (VoProcessResult){0};
     require(!vo_process_command_line(invalid, 2, &result) && result.operation &&
             result.code == ERROR_INVALID_PARAMETER && !live, "invalid executable accepted");

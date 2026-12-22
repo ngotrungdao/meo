@@ -3,13 +3,10 @@
 
 #include "emit_c_lowering.h"
 
-Value emit_c_builtin_file(EmitCContext *ctx, Expression *call, Function *function);
-const char *emit_c_basic_primitive(FILE *output, Function *function, Token token,
-                                   const char *result, const char *arguments);
+void emit_utf8_error(EmitCContext *ctx, Token token, const char *result);
 Value emit_c_runtime_index(EmitCContext *ctx, Expression *e, Binding *binding, Expression *assignment);
 BuiltinMethod emit_c_resolve_builtin_method(EmitCContext *ctx, Expression *e, Binding *receiver);
-Value emit_c_runtime_method(EmitCContext *ctx, Expression *expression, Binding *binding, Type result_type);
+Value emit_c_runtime_method(EmitCContext *ctx, Expression *expression, Binding *binding, BuiltinMethod resolved);
 void emit_c_tcp_local(EmitCContext *ctx, Statement *statement);
-void emit_c_builtin_process_error(FILE *output, Token token, Module *module, const char *result);
 
 #endif

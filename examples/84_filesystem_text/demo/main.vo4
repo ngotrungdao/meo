@@ -1,6 +1,6 @@
 module demo;
 import std.console { print };
-import builtin.filesystem as fs;
+import std.filesystem as fs;
 
 void main() {
     try {

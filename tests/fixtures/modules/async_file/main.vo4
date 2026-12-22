@@ -1,5 +1,5 @@
 module async_file; import std.console { print };
-import builtin.filesystem { FileError, readTextAsync };
+import std.filesystem { FileError, readTextAsync };
 
 void check(string v_path, int64 v_limit) {
     try {

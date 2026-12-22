@@ -18,13 +18,13 @@ ROWS = {
     "value message": "Mixed",
     "value unmanaged hashable": "Sender<int64> Receiver<int64> Record",
     "value": "Action WithAction",
-    "object": "Base Child Box<int64>",
+    "object": "Base Child Box<int64> native.Utf8Decoder process.ChildProcess",
     "": ("Face List<int64> Map<string,int64> Set<int64> NativeResource NativeBuffer NativeView "
          "NativeCallback Task<void> Isolate<void> Channel<int64> NativePtr NativeConstPtr "
-         "Opaque Address Nested Nested? Failure void net.TcpStream net.TcpListener process.ChildProcess native.Utf8Decoder"),
+         "Opaque Address Nested Nested? Failure void net.TcpStream net.TcpListener"),
 }
 OWNERS = set("List Map Set NativeResource NativeBuffer NativeView NativeCallback Task Isolate "
-             "Channel TcpStream TcpListener ChildProcess Utf8Decoder".split())
+             "Channel TcpStream TcpListener".split())
 PRELUDE = """
 enum Mode : int8 { Low = 0, High = 1 }
 flags Bits : uint8 { First, Second }
@@ -126,7 +126,7 @@ def programs(site):
                            "void main() {}\n")
                 yield f"{given} implies {required}", program, required in allowed.split(), None
         return
-    imports = "module main;\nimport builtin.net as net;\nimport builtin.process as process;\nimport builtin.native as native;\n"
+    imports = "module main;\nimport std.net as net;\nimport std.process as process;\nimport std.native as native;\n"
     if site == "function":
         yield "built-in imports", imports + "void main() {}\n", True, None
     decl, use = SITES[site]

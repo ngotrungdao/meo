@@ -1,5 +1,5 @@
 module tcp_async; import std.console { print };
-import builtin.net as net;
+import std.net as net;
 
 void main() {
     try {

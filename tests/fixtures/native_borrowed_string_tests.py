@@ -39,7 +39,7 @@ DECLARATIONS = ("import std.console { print }; " 'extern "C" cstring get_text(in
                 'extern "C" NativeConstPtr identity_const(NativeConstPtr v_p); '
                 'extern "C" void mutate_ptr(NativePtr v_p); ')
 PROGRAM = r"""
-module app; import builtin.native as nt;
+module app; import std.native as nt;
 """ + DECLARATIONS + r"""
 void check(int64 v_mode, int64 v_bound) {
     unsafe {
@@ -117,11 +117,11 @@ def main():
         if require([probe]) != EXPECTED:
             raise RuntimeError("Borrowed string output mismatch")
         seen_string = seen_exception = False
-        for failure in range(1, 65):
+        for failure in range(1, 257):
             status, text = run_command([probe, failure], root)
             if status == 0 and text == EXPECTED:
                 break
-            if status != 1 or not re.search(r"VO4 (string allocation|exception storage|object allocation) failed", text):
+            if status != 1 or not re.search(r"VO4 (string allocation|exception storage|native buffer allocation|object allocation) failed", text):
                 raise RuntimeError(f"Allocation failure {failure} leaked or failed incorrectly: {text}")
             seen_string |= "string allocation failed" in text
             seen_exception |= "exception storage failed" in text

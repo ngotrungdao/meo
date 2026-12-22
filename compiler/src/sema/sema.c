@@ -30,9 +30,7 @@ void validate_selective_imports(SourceUnit *units) {
                 name.qualified = entry->module;
                 Class *class_type = find_class(name);
                 StructType *structure = find_struct(name);
-                int builtin = runtime_type_named(name.text, entry->module) ||
-                              (is_builtin_net_module(entry->module) &&
-                               (equal(name.text, "listen") || equal(name.text, "connectAsync")));
+                int builtin = runtime_type_named(name.text, entry->module) || endpoint_factory(name);
                 int found = builtin || class_type || (structure && structure->defined);
                 int exported = builtin || (class_type && class_type->exported) ||
                                (structure && structure->defined && structure->exported);
@@ -139,10 +137,11 @@ void bind_resource_contract(Binding *binding, Function *release) {
 /* A specialized signature needs concrete referents before its first call.
    Ordinary declarations use the same rules after all names are available. */
 void resolve_parameter(Function *function, Binding *parameter) {
+    if (parameter->buffer_mode) function->scoped_borrow = parameter->list_type ? "list" : "buffer";
     if (parameter->type == VOID)
         fail("parameter '%s' cannot have type void", parameter->name);
     if (parameter->resource_mode) {
-        function->borrows_resource = 1;
+        function->scoped_borrow = "resource";
         if (!parameter->native_resource_release) {
             Function *release = resolve_resource_release(parameter->native_resource_contract, RESOURCE_NAMED, NULL);
             bind_resource_contract(parameter, release);
@@ -176,6 +175,46 @@ void require_resource_transfer(const Binding *source, const char *diagnostic) {
         fail("%s", diagnostic);
 }
 
+void require_buffer_write(const Binding *buffer) {
+    if (buffer->buffer_mode == BUFFER_READ)
+        fail("cannot write through a read-only NativeBuffer");
+}
+
+static int buffer_access(const Binding *parameter) {
+    if (parameter->runtime_type == RT_NATIVE_BUFFER)
+        return parameter->buffer_mode ? parameter->buffer_mode : BUFFER_MUT;
+    switch (parameter->type) {
+    case NATIVE_CONST_BUFFER_ARG: case NATIVE_CONST_BYTE_ARRAY_ARG: return BUFFER_READ;
+    case NATIVE_BUFFER_ARG: case NATIVE_BYTE_ARRAY_ARG: return BUFFER_MUT;
+    default: return BUFFER_LOCAL;
+    }
+}
+
+Binding *buffer_argument_binding(CallArgument *bound, unsigned order) {
+    Binding *param = bound[order].parameter;
+    Expression *input = bound[order].input;
+    Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+    if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_BUFFER)
+        fail("%s argument requires a strong NativeBuffer local", type_name(param->type));
+    if (local->buffer_mode && param->runtime_type == RT_NATIVE_BUFFER && !param->buffer_mode)
+        fail("cannot forward a scoped buffer to a C export");
+    int access = buffer_access(param);
+    if (access == BUFFER_MUT) require_buffer_write(local);
+    /* Existing unsafe C calls on owned locals permit explicit pointer aliases.
+       Scoped forwarding must still enforce the Vo4 parameter contract. */
+    if (!local->buffer_mode && !param->buffer_mode) return local;
+    /* A scoped alias can only come from a direct binding. Every forwarding
+       call enforces exclusivity, so distinct parameters cannot hide a writer. */
+    for (unsigned i = 0; i < order; ++i) {
+        int prior = buffer_access(bound[i].parameter);
+        Expression *arg = bound[i].input;
+        if (prior && (access == BUFFER_MUT || prior == BUFFER_MUT) &&
+            arg->kind == VARIABLE && find_local(arg->token.text) == local)
+            fail("conflicting buffer arguments for '%s'", local->name);
+    }
+    return local;
+}
+
 Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
     Binding *parameter = bound[order].parameter;
     Expression *input = bound[order].input;
@@ -204,10 +243,11 @@ Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
 void validate_parameters(Function *function) {
     if (function->generic_template)
         return;
-    int unsupported_resource = function->struct_owner || function->c_export ||
+    int unsupported_borrow = function->c_export ||
         function->external || function->closure_invoke || function->abstract_method ||
         function->declares_virtual || function->declares_override ||
         (function->owner && function->owner->interface_type);
+    int unsupported_resource = unsupported_borrow || function->struct_owner;
     if (function->native_result_release.text && unsupported_resource)
         fail("NativeResource returns require an internal top-level function or concrete class method");
     if (function->native_result_release.text)
@@ -222,6 +262,8 @@ void validate_parameters(Function *function) {
         fail("functions cannot return exception values");
     }
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+        if (parameter->buffer_mode && unsupported_borrow)
+            fail("buffer parameters require an internal function or concrete method");
         if (parameter->resource_mode && unsupported_resource)
             fail("resource parameters require an internal function or concrete class method");
         resolve_parameter(function, parameter);

@@ -25,10 +25,10 @@ sometimes completes immediately.
 | Operation registry | [Operation runtime](../../compiler/runtime/async_operation_runtime.h) assigns non-reused IDs. `vo_io_finish` publishes under the scheduler lock. `vo_io_receive` unlinks and copies on the owning isolate. | Keep one registry and one decision about who can consume a result. Separate notification from result storage. |
 | Scheduling | [Task cancellation](../../compiler/runtime/task_runtime.h) unlinks parked waits. [Isolate turns](../../compiler/runtime/isolate_runtime.h) collect completions and drain deferred releases. | Retain pinned workers and the existing deadline list. Centralize the guard and wait sequence. |
 | Native handles | [Resource cleanup](../../compiler/runtime/embedded_runtime.h) invalidates views and defers release through `VoIoLifetime`. [The probe](../../tests/fixtures/async_operation_probe.h) exercises `vo_native_resource_begin_io`. | Keep the per-generation count and owner-side release. The private helper is not a public C borrowing API. |
-| Files | [File workers](../../compiler/runtime/async_file_runtime.h) reserve paths and chunks, remove queued jobs and assemble strings directly. File fields, dequeue logic and budget refunds also live in the common operation runtime. | Move queue links, file errors, chunks and their cleanup into file-owned state. Keep common admission, completion and retirement. |
+| Files | The [package](filesystem-adapters.md) provides file operations and encoding policy. | The [stream runtime](../../compiler/runtime/async_stream_runtime.h) handles admission, staging, cancellation and retirement. |
 | TCP | [TCP watches](../../compiler/runtime/tcp_runtime.h) use an ID to signal readiness. The owner retries the socket call, checks buffer epochs and commits bytes. | A ready watch allows a retry. It does not establish a transfer count. Keep platform polling and retries in the adapter. |
 | Retained callbacks | [Registration runtime](../../compiler/runtime/retained_callback_runtime.h) queues copied messages, wakes an individual wait and requires provider acknowledgement after stop. | Finishing one wait leaves the registration alive. Only the provider's final acknowledgement permits reclaiming its context. |
-| Compiler | [Runtime selection](../../compiler/src/codegen/c/emit_c.c) depends on file, TCP and callback flags. [File calls](../../compiler/src/codegen/c/emit_c_builtin_filesystem.c) and [receiver calls](../../compiler/src/codegen/c/emit_c_builtin_receiver.c) recognize specific operations. | Introduce one compiler-visible suspension boundary for package adapters. Preserve existing calls during migration. |
+| Compiler | [Receiver calls](../../compiler/src/codegen/c/emit_c_builtin_receiver.c) recognize scoped workers. | Suspension analysis follows package calls to `runAsync`. |
 
 ## Unified operation lifecycle (7.8.2)
 
@@ -123,7 +123,7 @@ The [independent adapters](../../tests/fixtures/async_backend_probe.h)
 exercise admission failure, inline completion, an acknowledgement inside
 cancellation, wrong-provider notices, queue saturation, queued removal,
 running cancellation and a timeout acknowledged during drain. The
-[file pool](../../compiler/runtime/async_file_runtime.h) shares the queue,
+[stream pool](../../compiler/runtime/async_stream_runtime.h) shares the queue,
 worker startup and join implementation. Files retain their own result
 format and budgets. See [package operations](#package-operations-789) for the Vo4 interface.
 
@@ -277,7 +277,7 @@ also checks exact diagnostics and outputs.
 |---|---|---|
 | Completion and deadlines | `async_operation`, `async_backend` | Early and parked completion, rejection, stale IDs, expiry, cancellation and delayed acknowledgement. |
 | Handle lifetime | `async_operation`, `async_library` | Generation changes, busy transfer rejection, release on the owner and final native handle balance. |
-| Files | `async_file`, `async_file_pool` | Chunk growth and disposal, capacity recovery, queued cancellation and running shutdown. |
+| Files | The [package](filesystem-adapters.md) provides file operations and encoding policy. | The [stream runtime](../../compiler/runtime/async_stream_runtime.h) handles admission, staging, cancellation and retirement. |
 | Readiness | `async_socket`, `tcp`, `tcp_async`, `tcp_flow` | Destination lifetime, deadlines, partial writes, backpressure and cancellation. |
 | Callbacks | `retained_callback`, `callback_int64` | Bounded queues, handler failure, close and provider acknowledgement. |
 | Composition | `async_mixed` | Callback and TCP reservations compete with file work. Cancellation restores capacity. |

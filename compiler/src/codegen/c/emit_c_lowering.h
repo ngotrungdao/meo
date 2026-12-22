@@ -4,14 +4,26 @@
 #include "emit_c_callable.h"
 #include "emit_c_dispatch.h"
 
+typedef struct EmitReference {
+    Function *target;
+    struct EmitReference *next;
+} EmitReference;
+
+typedef struct EmitBody {
+    Function *function;
+    long begin, end;
+    unsigned features;
+    struct EmitBody *next;
+} EmitBody;
+
+enum { USE_CASE = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_TCP = 8, USE_CALLBACKS = 16, USE_STREAM = 32 };
+
 typedef struct EmitCContext {
     FILE *output;
     int temporary_id;
-    int async_files;
-    int async_library;
-    int tcp;
-    int process_children;
-    int callbacks;
+    unsigned features;
+    EmitBody *bodies, *last_body;
+    Function *pending;
     Function *current_function;
     Statement *current_statement;
     struct SuspensionNode *effect_functions;
@@ -23,7 +35,10 @@ typedef struct EmitCContext {
     int static_initializer;
 } EmitCContext;
 
-void emit_c_note_resource_borrow(EmitCContext *ctx);
+void emit_c_reference(EmitCContext *ctx, Function *target);
+void emit_c_edge(Function *caller, Function *target);
+
+void emit_c_note_scoped_borrow(EmitCContext *ctx);
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation);
 void emit_c_note_native(EmitCContext *ctx, Function *function);
 int emit_c_exact_receiver(Expression *expression, Binding *receiver);

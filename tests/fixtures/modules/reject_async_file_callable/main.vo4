@@ -1,5 +1,5 @@
 module reject_async_file_callable;
-import builtin.filesystem { readTextAsync };
+import std.filesystem { readTextAsync };
 
 alias ReadLimit = string Function(string, int64);
 

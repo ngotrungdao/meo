@@ -1,6 +1,11 @@
-import std.console { print }; class Dog {}
+exception CheckFailed {}
+void check(bool v_ok) {
+    if (!v_ok) { throw CheckFailed(); }
+}
+
+class Dog {}
 void main() {
     Dog w_dog;
-    print((w_dog is Dog) == false);
-    print((null is Dog) == false);
+    check((w_dog is Dog) == false);
+    check((null is Dog) == false);
 }

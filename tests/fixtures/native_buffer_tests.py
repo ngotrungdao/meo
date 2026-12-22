@@ -9,7 +9,7 @@ import re
 import sys
 import tempfile
 
-from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
+from test_support import allocation_sites, build_windows_coff_archive, build_windows_executable, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -40,6 +40,28 @@ def main():
         def cc_command(arguments):
             require([cc, *arguments], "C compiler buffer fixture failed")
 
+        def build_probe():
+            flags = ["-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS"]
+            sources = [FIXTURES / "allocation_probe.c", archive]
+            if os.name == "nt":
+                build_windows_executable(compiler, probe, sources, root, include_dirs=[root], extra_flags=flags)
+            else:
+                cc_command([*flags, "-I", root, "-o", probe, *sources])
+
+        counts = []
+
+        def sweep():
+            sites = allocation_sites(probe, root)
+            for site in sites:
+                status, text = run_command([probe, site], root)
+                if status != 1 or not re.search(
+                    r"^VO4 (object allocation|embedded list allocation|native array allocation|"
+                    r"native buffer allocation|weak handle acquisition|exception storage|string allocation) failed$",
+                    text, re.MULTILINE
+                ):
+                    raise RuntimeError(f"Buffer sweep {len(counts) + 1} at allocation {site}: {status} {text}")
+            counts.append(len(sites))
+
         def build_provider():
             if os.name == "nt":
                 build_windows_coff_archive(compiler, provider, archive, root)
@@ -60,25 +82,11 @@ def main():
         if text != data["expected"]:
             raise RuntimeError(f"Buffer executable returned unexpected output: {text}")
         require([compiler, "--emit-c", "--c-header", header, source, output], "Buffer C emission failed")
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-        else:
-            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                         FIXTURES / "allocation_probe.c", archive])
+        build_probe()
         text = require([probe], "Buffer allocation probe failed")
         if text != data["expected"]:
             raise RuntimeError(f"Buffer allocation probe failed: {text}")
-        for failure in range(1, 129):
-            status, text = run_command([probe, failure], root)
-            if status == 0 and text == data["expected"]:
-                break
-            if status != 1 or not re.search(
-                r"^VO4 (object allocation|native buffer allocation|exception storage|string allocation) failed$", text, re.MULTILINE
-            ):
-                raise RuntimeError(f"Buffer allocation failure {failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError("Buffer allocation failure sweep exceeded its limit")
+        sweep()
 
         source.write_text("import std.console { print }; int64 const() { return 5; } void main() { print(const()); }", encoding="utf-8")
         require([compiler, source], "Contextual const identifier failed to compile")
@@ -174,24 +182,10 @@ def main():
             raise RuntimeError("Typed buffer executable returned unexpected output")
         require([compiler, "--emit-c", "--c-header", header, source, output],
                 "Typed buffer emission failed")
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-        else:
-            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                        FIXTURES / "allocation_probe.c", archive])
+        build_probe()
         if require([probe], "Typed buffer allocation probe failed") != expected:
             raise RuntimeError("Typed buffer returned unexpected output")
-        for typed_failure in range(1, 129):
-            status, text = run_command([probe, typed_failure], root)
-            if status == 0 and text == expected:
-                break
-            if status != 1 or not re.search(
-                r"^VO4 (object allocation|native buffer allocation|exception storage|string allocation) failed$", text, re.MULTILINE
-            ):
-                raise RuntimeError(f"Typed buffer allocation failure {typed_failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError("Typed buffer allocation failure sweep exceeded its limit")
+        sweep()
 
         # Persistent C provider checks presence, identity, and alignment without
         # reading the uninitialized slot supplied for zero-length borrows.
@@ -270,24 +264,12 @@ def main():
             source.write_text(program, encoding="utf-8")
             require([compiler, "--emit-c", "--c-header", header, source, output],
                     "String array emission failed")
-            if os.name == "nt":
-                build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive],
-                                         root, include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-            else:
-                cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                            FIXTURES / "allocation_probe.c", archive])
+            build_probe()
 
         string_probe(strings)
-        for failure in range(1, 128):
-            status, text = run_command([probe, failure], root)
-            if status == 0 and text == "true":
-                break
-            if status != 1 or not re.search(
-                    r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|"
-                    r"exception storage|string allocation) failed$", text, re.MULTILINE):
-                raise RuntimeError(f"Native string array allocation failure {failure}: {text}")
-        else:
-            raise RuntimeError("Native string array fault sweep exceeded its limit")
+        if require([probe], "String array probe failed") != "true":
+            raise RuntimeError("String array probe returned unexpected output")
+        sweep()
         string_probe(strings.replace('s_words.add("one");', 's_words.add(`${v_nul}`);'))
         status, text = run_command([probe], root)
         if status != 1 or text != "VO4 C string contains NUL":
@@ -358,25 +340,10 @@ def main():
             raise RuntimeError("Int32 array executable returned unexpected output")
         require([compiler, "--emit-c", "--c-header", header, source, output],
                 "Int32 array emission failed")
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-        else:
-            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                        FIXTURES / "allocation_probe.c", archive])
+        build_probe()
         if require([probe], "Int32 array allocation probe failed") != expected:
             raise RuntimeError("Int32 array allocation probe returned unexpected output")
-        for array_failure in range(1, 257):
-            status, text = run_command([probe, array_failure], root)
-            if status == 0 and text == expected:
-                break
-            if status != 1 or not re.search(
-                r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|exception storage|string allocation) failed$",
-                text, re.MULTILINE
-            ):
-                raise RuntimeError(f"Int32 array allocation failure {array_failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError("Int32 array allocation failure sweep exceeded its limit")
+        sweep()
         # Late reserve must not disable the existing structural-mutation guard.
         source.write_text(
             declarations +
@@ -502,25 +469,10 @@ def main():
             raise RuntimeError(f"Scalar array roundtrip failed: {text}")
         require([compiler, "--emit-c", "--c-header", header, source, output],
                 "Scalar array emission failed")
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-        else:
-            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                        FIXTURES / "allocation_probe.c", archive])
+        build_probe()
         if require([probe], "Scalar array allocation probe failed") != expected:
             raise RuntimeError("Scalar array allocation probe returned unexpected output")
-        for scalar_failure in range(1, 512):
-            status, text = run_command([probe, scalar_failure], root)
-            if status == 0 and text == expected:
-                break
-            if status != 1 or not re.search(
-                r"^VO4 (object allocation|embedded list allocation|weak handle acquisition|exception storage|string allocation) failed$",
-                text, re.MULTILINE
-            ):
-                raise RuntimeError(f"Scalar array allocation failure {scalar_failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError("Scalar array allocation failure sweep exceeded its limit")
+        sweep()
         # Staged representations must use exact native C types, share pointers
         # for aliases, and copy values back into the corresponding Vo4 slots.
         staged = (
@@ -603,25 +555,10 @@ def main():
         if text != expected:
             raise RuntimeError(f"Staged array roundtrip failed: {text}")
         require([compiler, "--emit-c", "--c-header", header, source, output], "Staged array emission failed")
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-        else:
-            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                        FIXTURES / "allocation_probe.c", archive])
+        build_probe()
         if require([probe], "Staged array allocation probe failed") != expected:
             raise RuntimeError("Staged array allocation probe returned unexpected output")
-        for staged_failure in range(1, 512):
-            status, text = run_command([probe, staged_failure], root)
-            if status == 0 and text == expected:
-                break
-            if status != 1 or not re.search(
-                r"^VO4 (object allocation|embedded list allocation|native array allocation|weak handle acquisition|exception storage|string allocation) failed$",
-                text, re.MULTILINE
-            ):
-                raise RuntimeError(f"Staged array allocation failure {staged_failure} was not cleaned up: {text}")
-        else:
-            raise RuntimeError("Staged array allocation failure sweep exceeded its limit")
+        sweep()
         for declaration, values, error in (
             ("c_signed_char", "-129", "c_signed_char argument out of range"),
             ("c_signed_char", "128", "c_signed_char argument out of range"),
@@ -634,12 +571,7 @@ def main():
                 f'void main() {{ List<{stored}> s_data = new List<{stored}>(); s_data.add({values}); '
                 f'unsafe {{ staged_{declaration}(s_data, s_data, 1); }} }}', encoding="utf-8")
             require([compiler, "--emit-c", "--c-header", header, source, output], "Range fixture emission failed")
-            if os.name == "nt":
-                build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                         include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-            else:
-                cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                            FIXTURES / "allocation_probe.c", archive])
+            build_probe()
             status, text = run_command([probe], root)
             if status != 1 or error not in text:
                 raise RuntimeError(f"Staged input range failure missing ({declaration}): {text}")
@@ -648,12 +580,7 @@ def main():
             'void main() { List<int64> s_data = new List<int64>(); s_data.add(1); '
             'unsafe { invalid_result(s_data); } }', encoding="utf-8")
         require([compiler, "--emit-c", "--c-header", header, source, output], "Invalid result emission failed")
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-        else:
-            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                        FIXTURES / "allocation_probe.c", archive])
+        build_probe()
         status, text = run_command([probe], root)
         if status != 1 or "invalid Unicode scalar" not in text:
             raise RuntimeError(f"Invalid native result did not clean up staged storage: {text}")
@@ -665,12 +592,7 @@ def main():
             "unsafe { NativeResource s_resource = new NativeResource(bad_factory(s_a, s_b), release_factory); } }",
             encoding="utf-8")
         require([compiler, "--emit-c", "--c-header", header, source, output], "Factory failure emission failed")
-        if os.name == "nt":
-            build_windows_executable(compiler, probe, [FIXTURES / "allocation_probe.c", archive], root,
-                                     include_dirs=[root], extra_flags=["-DVO4_RUNTIME_VALIDATE"])
-        else:
-            cc_command(["-DVO4_RUNTIME_VALIDATE", "-I", root, "-o", probe,
-                        FIXTURES / "allocation_probe.c", archive])
+        build_probe()
         status, text = run_command([probe], root)
         if status != 1 or "invalid Unicode scalar" not in text or "released" not in text:
             raise RuntimeError(f"Invalid factory output did not release its resource and staging: {text}")
@@ -727,8 +649,7 @@ def main():
         status, text = run_command([compiler, "--emit-c", source, output], root)
         if status == 0 or "C array pointer parameter cannot be nullable" not in text:
             raise RuntimeError(f"Nullable array declaration accepted: {text}")
-        print(f"PASS native buffers (including {failure - 1}, {typed_failure - 1}, "
-              f"{array_failure - 1}, {scalar_failure - 1}, and {staged_failure - 1} allocation failures)")
+        print(f"PASS native buffers ({sum(counts)} allocation failures across {len(counts)} sweeps)")
 
 
 if __name__ == "__main__":

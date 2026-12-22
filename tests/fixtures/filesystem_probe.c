@@ -119,7 +119,11 @@ static BOOL WINAPI probe_set_file_information(HANDLE file, int kind, void *infor
     ProbeSetFileInformation real = (ProbeSetFileInformation)GetProcAddress(
         GetModuleHandleW(L"kernel32.dll"), "SetFileInformationByHandle");
     if (!real) ExitProcess(99);
-    return real(file, kind, information, size);
+    BOOL ok = real(file, kind, information, size);
+#ifdef VO4_REPORT_SAVE_COMMIT
+    if (ok && kind == 3) fputs("save committed\n", stderr);
+#endif
+    return ok;
 }
 
 static FARPROC WINAPI probe_get_proc_address(HMODULE module, LPCSTR name) {
@@ -276,44 +280,13 @@ static BOOL WINAPI probe_close(HANDLE handle) {
 #define main generated_main
 #include "program.c"
 #undef main
+#include "filesystem_path_probe.h"
 int main(void) {
-    unsigned char storage[1];
-    VoNativeBuffer buffer = {0};
-    buffer.bytes = storage;
-    buffer.length = sizeof(storage);
     const char nul_path[] = {'a', 0, 'b'};
     const char invalid_utf8[] = {(char)0xc0, (char)0xaf};
-    VoFileResult nul = vo_file_read_at((VoString){nul_path, sizeof(nul_path), 0}, &buffer, 0);
-    VoFileResult invalid = vo_file_read_at((VoString){invalid_utf8, sizeof(invalid_utf8), 0}, &buffer, 0);
-    VoFileResult empty = vo_file_read_at((VoString){"", 0, 0}, &buffer, 0);
-    VoFileResult write_nul = vo_file_write_at((VoString){nul_path, sizeof(nul_path), 0}, &buffer, 1, 0);
-    VoFileResult write_invalid = vo_file_write_at((VoString){invalid_utf8, sizeof(invalid_utf8), 0}, &buffer, 1, 0);
-    VoFileResult write_empty = vo_file_write_at((VoString){"", 0, 0}, &buffer, 0, 0);
-    VoFileResult text_nul = vo_file_write_text((VoString){nul_path, sizeof(nul_path), 0}, (VoString){0});
-    VoFileResult text_invalid = vo_file_write_text((VoString){invalid_utf8, sizeof(invalid_utf8), 0}, (VoString){0});
-    VoFileResult text_empty = vo_file_write_text((VoString){"", 0, 0}, (VoString){0});
-    VoFileResult create_nul = vo_file_create((VoString){nul_path, sizeof(nul_path), 0});
-    VoFileResult create_invalid = vo_file_create((VoString){invalid_utf8, sizeof(invalid_utf8), 0});
-    VoFileResult create_empty = vo_file_create((VoString){"", 0, 0});
-    VoFileResult truncate_nul = vo_file_truncate((VoString){nul_path, sizeof(nul_path), 0}, 0);
-    VoFileResult truncate_invalid = vo_file_truncate((VoString){invalid_utf8, sizeof(invalid_utf8), 0}, 0);
-    VoFileResult truncate_empty = vo_file_truncate((VoString){"", 0, 0}, 0);
-    if (!nul.operation || strcmp(nul.operation, "path") || nul.code != ERROR_INVALID_NAME ||
-        !invalid.operation || strcmp(invalid.operation, "path") || invalid.code != ERROR_NO_UNICODE_TRANSLATION ||
-        !empty.operation || strcmp(empty.operation, "path") || empty.code != ERROR_INVALID_NAME ||
-        !write_nul.operation || strcmp(write_nul.operation, "path") || write_nul.code != ERROR_INVALID_NAME ||
-        !write_invalid.operation || strcmp(write_invalid.operation, "path") ||
-            write_invalid.code != ERROR_NO_UNICODE_TRANSLATION ||
-        !write_empty.operation || strcmp(write_empty.operation, "path") || write_empty.code != ERROR_INVALID_NAME ||
-        !text_nul.operation || strcmp(text_nul.operation, "path") || text_nul.code != ERROR_INVALID_NAME ||
-        !text_invalid.operation || strcmp(text_invalid.operation, "path") || text_invalid.code != ERROR_NO_UNICODE_TRANSLATION ||
-        !text_empty.operation || strcmp(text_empty.operation, "path") || text_empty.code != ERROR_INVALID_NAME ||
-        !create_nul.operation || strcmp(create_nul.operation, "path") || create_nul.code != ERROR_INVALID_NAME ||
-        !create_invalid.operation || strcmp(create_invalid.operation, "path") || create_invalid.code != ERROR_NO_UNICODE_TRANSLATION ||
-        !create_empty.operation || strcmp(create_empty.operation, "path") || create_empty.code != ERROR_INVALID_NAME ||
-        !truncate_nul.operation || strcmp(truncate_nul.operation, "path") || truncate_nul.code != ERROR_INVALID_NAME ||
-        !truncate_invalid.operation || strcmp(truncate_invalid.operation, "path") || truncate_invalid.code != ERROR_NO_UNICODE_TRANSLATION ||
-        !truncate_empty.operation || strcmp(truncate_empty.operation, "path") || truncate_empty.code != ERROR_INVALID_NAME)
+    if (!rejects_path(nul_path, sizeof nul_path, ERROR_INVALID_NAME) ||
+        !rejects_path(invalid_utf8, sizeof invalid_utf8, ERROR_NO_UNICODE_TRANSLATION) ||
+        !rejects_path("", 0, ERROR_INVALID_NAME))
         return 1;
     return 0;
 }

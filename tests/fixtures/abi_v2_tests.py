@@ -265,3 +265,27 @@ def check_versions(root, cc, library, env, platform):
         subprocess.run([str(cc), *flags, str(source), "-o", str(stub)], env=env,
                        check=True, capture_output=True, timeout=120)
         check(stub, expected)
+
+
+if __name__ == "__main__":
+    import argparse
+    import tempfile
+    from package_independence_tests import MAC, WINDOWS, run
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    args = parser.parse_args()
+    cc = args.cc.resolve()
+    platform = "windows" if WINDOWS else "macos" if MAC else "linux"
+    with tempfile.TemporaryDirectory(prefix="abi-v2-") as tmp:
+        root = Path(tmp)
+        objects = compile_clients(root, cc, cc, os.environ)
+        source = root / "src/exports/main.vo4"
+        source.parent.mkdir(parents=True)
+        shutil.copyfile(BASELINE / "exports.vo4", source)
+        (root / "vo4.toml").write_text('[package]\nname="exports"\nkind="library"\n')
+        bundle = Path(run(root, args.compiler.resolve(), "build"))
+        library = "exports.dll" if WINDOWS else "libexports.dylib" if MAC else "libexports.so"
+        run_clients(root, objects, bundle / library, os.environ, platform)
+        print("PASS frozen C and C++ clients")

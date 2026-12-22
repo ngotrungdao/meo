@@ -5,10 +5,9 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 
-from test_support import run_command
+from test_support import run_command, sweep_file_allocations
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -45,7 +44,7 @@ def main():
             if status:
                 raise RuntimeError(f"Filesystem write emission failed: {text}")
             status, text = run_command(
-                [cc, "-DVO4_RUNTIME_VALIDATE", "-I", include, "-o", probe,
+                [cc, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS", "-I", include, "-o", probe,
                  FIXTURES / "filesystem_probe.c"], root, env
             )
             if status:
@@ -62,21 +61,6 @@ def main():
             if len(contents) != 11 or contents[:7] != b"aXYdeXY" or contents[10] != 88:
                 raise RuntimeError("Filesystem extension did not preserve the prefix and requested byte")
 
-        def sweep(probe, expected, limit, expression, fault=None, reset_files=False):
-            child_env = dict(env)
-            if fault:
-                child_env["VO4_FS_FAULT"] = fault
-            for failure in range(1, limit + 1):
-                if reset_files:
-                    reset()
-                status, text = run_command([probe, failure], root, child_env)
-                if status == 0 and text == expected:
-                    break
-                if status != 1 or not re.search(expression, text):
-                    raise RuntimeError(f"Filesystem write allocation failure {failure} was not cleaned up: {text}")
-            else:
-                raise RuntimeError("Filesystem write allocation sweep exceeded its limit")
-
         output, probe = build(cases["program"])
         reset()
         status, text = run_command([probe], root, env)
@@ -85,8 +69,7 @@ def main():
         check_extended()
         if unicode.read_text(encoding="utf-8") != "X" or (root / "missing-write.bin").exists():
             raise RuntimeError("Filesystem write changed the wrong file or created a missing file")
-        allocation_error = r"VO4 (object allocation|native buffer allocation|string allocation|exception storage) failed"
-        sweep(probe, cases["expected"], 128, allocation_error, reset_files=True)
+        sweep_file_allocations(probe, root, env, reset)
         status, text = run_command([compiler, source], root, env)
         if status:
             raise RuntimeError(f"Filesystem source executable build failed: {text}")
@@ -100,7 +83,7 @@ def main():
         package_app.mkdir(parents=True)
         (package / "vo4.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package_app / "main.vo4").write_text("""\
-module app; import std.console { print }; import builtin.filesystem { writeAt, FileError };
+module app; import std.console { print }; import std.filesystem { writeAt, FileError };
 void main() {
     NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[0] = 88;
     try { print(writeAt("write.bin", s_buffer, 1, 0)); }
@@ -122,7 +105,7 @@ void main() {
             if status or text != fault["Output"]:
                 raise RuntimeError(f"Filesystem {fault['Name']} failure was incorrect: {text}")
             check_file(fault["File"])
-        sweep(probe, "write\n5\ntrue\n6\n88", 64, allocation_error, "write-close", True)
+        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="write-close"), reset)
         output, probe = build(cases["zeroProgram"])
         for fault, expected in (("write", "0"), ("open", "open"), ("seek", "seek"), ("close", "close")):
             reset()
@@ -132,7 +115,7 @@ void main() {
             check_file("abcde")
         for case in cases["rejections"]:
             source.write_text(
-                "module app; import builtin.filesystem as fs; void main() { NativeBuffer s_buffer = new NativeBuffer(1); "
+                "module app; import std.filesystem as fs; void main() { NativeBuffer s_buffer = new NativeBuffer(1); "
                 + case["Call"] + "; }", encoding="utf-8"
             )
             status, text = run_command([compiler, "--emit-c", source, output], root, env)
@@ -150,7 +133,7 @@ void main() {
                 or unicode.read_bytes() != "caf\u00e9!".encode("utf-8")
                 or (root / "wrong.txt").exists()):
             raise RuntimeError("Filesystem text write did not preserve the bytes or evaluated path")
-        sweep(probe, cases["expectedText"], 128, r"VO4 (string allocation|exception storage) failed")
+        sweep_file_allocations(probe, root, env)
         output, probe = build(cases["textFaultProgram"])
         for fault, expected, contents in (
             ("open", "open\n5\nfalse\n0", "abcde"), ("type-close", "type\n5\ntrue\n6", ""),
@@ -163,7 +146,7 @@ void main() {
             if status or text != expected:
                 raise RuntimeError(f"Filesystem text write {fault} failure was incorrect: {text}")
             check_file(contents)
-        sweep(probe, "write\n5\ntrue\n6", 64, r"VO4 (string allocation|exception storage) failed", "write-close", True)
+        sweep_file_allocations(probe, root, dict(env, VO4_FS_FAULT="write-close"), reset)
         output, probe = build(cases["emptyTextProgram"])
         for fault, expected, contents in (
             ("write", "ok", ""), ("open", "open", "abcde"), ("close", "close", ""),
@@ -178,7 +161,7 @@ void main() {
             ('fs.writeText("write.bin")', "too few arguments"),
             ('fs.writeText("write.bin", "text", 1)', "too many arguments"),
         ):
-            source.write_text("module app; import builtin.filesystem as fs; void main() { " + call + "; }",
+            source.write_text("module app; import std.filesystem as fs; void main() { " + call + "; }",
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, output], root, env)
             if status == 0 or error not in text:

@@ -3,8 +3,7 @@
 
 #include <stdio.h>
 
-void emit_c_runtime_prefix(FILE *output);
-int emit_c_uses_process(void);
-void emit_c_runtime_after_types(FILE *output, int process_children);
+void emit_c_runtime_prefix(FILE *output, int unicode_case);
+void emit_c_runtime_after_types(FILE *output);
 
 #endif

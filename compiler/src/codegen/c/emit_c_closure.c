@@ -107,6 +107,7 @@ Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expect
                           const char **environment_out,
                           const char **owner_entry_out) {
     StructType *callable = struct_for_type(base_value_type(expected));
+    emit_c_reference(ctx, expression->lambda);
     if (expression->lambda->isolate_body)
         fail("isolate requires a strong or embedded Isolate<T> owner");
     if (expression->lambda->task_body)

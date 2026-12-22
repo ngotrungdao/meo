@@ -1,0 +1,17 @@
+/* Fixed readiness ABI. Factories produce fresh owners, never copyable values. */
+#define VO_LISTENER_NAME "TcpListener"
+#define VO_STREAM_NAME "TcpStream"
+#define VO_LISTEN_NAME "listen"
+#define VO_CONNECT_NAME "connectAsync"
+static const struct {
+    RuntimeType receiver;
+    const char *name;
+    BuiltinMethod method;
+} endpoint_methods[] = {
+    {RT_TCP_LISTENER, "localPort",   {RUNTIME_METHOD, INTEGER}},
+    {RT_TCP_LISTENER, "acceptAsync", {RUNTIME_WAIT, INVALID}},
+    {RT_TCP_LISTENER, "close",       {RUNTIME_METHOD, VOID}},
+    {RT_TCP_STREAM,   "close",       {RUNTIME_METHOD, VOID}},
+    {RT_TCP_STREAM,   "readAsync",   {RUNTIME_WAIT, INTEGER, 1}},
+    {RT_TCP_STREAM,   "writeAsync",  {RUNTIME_WAIT, INTEGER}},
+};

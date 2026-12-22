@@ -21,6 +21,9 @@ def main():
     args = parser.parse_args()
     compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
     env = dict(os.environ, VO4_CLANG=str(clang))
+    for suite in ("package_independence", "scoped_buffer", "utf8_streaming"):
+        subprocess.run([sys.executable, "-B", ROOT / f"tests/fixtures/{suite}_tests.py",
+                        "--compiler", compiler, "--cc", clang], check=True, timeout=300)
     with tempfile.TemporaryDirectory(prefix="vo4-linux-package-") as directory:
         root = Path(directory)
         temporary = root / "temp"

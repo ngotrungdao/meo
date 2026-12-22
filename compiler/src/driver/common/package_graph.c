@@ -263,6 +263,30 @@ Package *package_prepare_build(Graph *graph, const PackagePath *root, int update
     return package;
 }
 
+int package_load_source(void *context, const void *owner, const char *module, const char **source,
+                        Vo4MarkLinked mark_linked, void *binding) {
+    Graph *graph = context;
+    for (Package *p = graph->packages; p; p = p->next) {
+        if (p != owner || !p->manifest.native_source || strcmp(module, p->manifest.name)) continue;
+        if (!p->native_source) {
+            PackagePath *candidate = package_join_utf8(p->root, p->manifest.native_source);
+            PackagePath *path = candidate ? package_canonical(candidate, 0) : NULL;
+            if (path && package_inside(p->root, path))
+                p->native_source = package_read_file(path, NULL);
+            free(path);
+            free(candidate);
+        }
+        *source = p->native_source;
+        if (!*source || !**source) return 0;
+        toml_datum_t linked = p->manifest.native_linked_symbols;
+        if (linked.type == TOML_ARRAY)
+            for (int i = 0; i < linked.u.arr.size; ++i)
+                mark_linked(binding, linked.u.arr.elem[i].u.str.ptr);
+        return 1;
+    }
+    return 1;
+}
+
 void package_free_graph(Graph *g) {
     while (g->packages) {
         Package *p = g->packages;
@@ -279,6 +303,7 @@ void package_free_graph(Graph *g) {
             free(m->path);
             free(m);
         }
+        free(p->native_source);
         free(p->deps);
         vo4_free_manifest(&p->manifest);
         free(p->manifest_path);

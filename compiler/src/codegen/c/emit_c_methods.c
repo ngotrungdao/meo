@@ -337,6 +337,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             Binding *buffer = args[0]->kind == VARIABLE ? find_local(args[0]->token.text) : NULL;
             if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
                 fail("%s requires a strong NativeBuffer local", e->token.text);
+            if (!write) require_buffer_write(buffer);
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
             Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[1], INTEGER));
@@ -361,16 +362,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         const char *result = emit_c_format("vo_native_string_result_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_pointer_copy_utf8z(%s, %s);\n",
                 result, pointer.code, bound.code);
-        Token module_name = e->token;
-        module_name.text = "native";
-        Module *module = module_builtin(module_name);
-        Token error_name = {NAME, "NativeStringError", 0, NULL, NULL, module};
-        StructType *error = find_struct(error_name);
-        if (!error || !error->exception_type)
-            fail("missing built-in NativeStringError type");
-        fprintf(ctx->output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
-                result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
-                result, result, emit_c_quoted_source_path(e->token.path), e->token.line);
+        emit_utf8_error(ctx, e->token, result);
         current_this_live = 0;
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
@@ -529,6 +521,6 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         return lower_method(ctx, e, receiver);
     BuiltinMethod method = emit_c_resolve_builtin_method(ctx, e, receiver);
     if (receiver->runtime_type)
-        return emit_c_runtime_method(ctx, e, receiver, method.result);
+        return emit_c_runtime_method(ctx, e, receiver, method);
     return emit_c_lowering_collection_operation(ctx, e, receiver, method);
 }

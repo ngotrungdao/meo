@@ -123,6 +123,7 @@ void bind_parameter(Binding *parameter) {
     locals->class_type = parameter->class_type;
     locals->list_type = parameter->list_type;
     locals->runtime_type = parameter->runtime_type;
+    locals->buffer_mode = parameter->buffer_mode;
     locals->exception_value = parameter->exception_value;
     if (parameter->resource_mode) {
         locals->resource_mode = parameter->resource_mode;
@@ -560,6 +561,7 @@ ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write) {
         fail("%s does not support indexing", traits.name);
     }
     check_receiver_syntax(e, receiver, traits);
+    if (write && receiver->runtime_type == RT_NATIVE_BUFFER) require_buffer_write(receiver);
     if (write && receiver->runtime_type == RT_NATIVE_VIEW && receiver->native_resource_const)
         fail("cannot write through a read-only NativeView");
     return traits.kind;

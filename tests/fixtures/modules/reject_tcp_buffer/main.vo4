@@ -1,5 +1,5 @@
 module reject_tcp_buffer;
-import builtin.net as net;
+import std.net as net;
 
 void main() {
     net.TcpStream s_client = net.connectAsync("127.0.0.1", 8000);

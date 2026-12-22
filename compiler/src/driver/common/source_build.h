@@ -10,6 +10,7 @@ typedef char PackagePath;
 #endif
 
 typedef struct Vo4SourceBuild Vo4SourceBuild;
+typedef void (*Vo4MarkLinked)(void *module, const char *name);
 struct Vo4SourceBuild {
     const Vo4Source *sources;
     size_t count;
@@ -28,12 +29,14 @@ struct Vo4SourceBuild {
     const void *entry_package;
     int (*prepare)(Vo4SourceBuild *, void *);
     void *prepare_context;
+    int (*needs_native)(const void *owner);
     FILE *library_header;
     const PackagePath ***headers, ***libraries;
     size_t *header_count, *library_count;
     const char *target;
     Vo4ValidateNative adapter_validator;
-    int installed_providers;
+    /* The package graph owns the source through code generation. */
+    int (*load_source)(void *, const void *, const char *, const char **, Vo4MarkLinked, void *);
 };
 
 int compiler_generate_source_build(const Vo4SourceBuild *build, Vo4ResolvePackage resolve,

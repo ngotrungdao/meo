@@ -1,0 +1,37 @@
+module app;
+import std.text as text;
+import builtin.text { encodeUtf8 };
+import std.native as native;
+import std.console { print };
+
+bool unchanged(NativeBuffer s_bytes, int64 v_offset) {
+    try { int64 v_written = encodeUtf8("🙂", s_bytes, v_offset); return false; }
+    catch (native.NativeStringError v_error) {
+        return v_error.v_reason == "range" && v_error.v_offset == -1 &&
+               s_bytes[0] == 1 && s_bytes[1] == 2 && s_bytes[2] == 3;
+    }
+}
+
+string decode<T : value>(const NativeBuffer s_input, T v_tag) {
+    return text.decodeUtf8(s_input, 1, 7);
+}
+
+void main() {
+    NativeBuffer s_data = new NativeBuffer(3);
+    s_data[0] = 1; s_data[1] = 2; s_data[2] = 3;
+    print(unchanged(s_data, 0) && unchanged(s_data, -1) &&
+          unchanged(s_data, 9223372036854775807));
+    print(encodeUtf8("", s_data, 3) == 0 && text.decodeUtf8(s_data, 3, 0) == "");
+    s_data.resize(9);
+    s_data[8] = 42;
+    string v_text = "é" + text.decodeUtf8(s_data, 4, 1) + "🙂";
+    print(encodeUtf8(v_text, s_data, 1) == 7 && s_data[0] == 1 && s_data[8] == 42);
+    string v_saved = decode(s_data, 1);
+    s_data[2] = 65;
+    try { v_saved = text.decodeUtf8(s_data, 1, 7); }
+    catch (native.NativeStringError v_bad) {
+        print(v_bad.v_reason == "utf8" && v_bad.v_offset == 1);
+    }
+    s_data.resize(0);
+    print(v_saved == v_text && v_saved.byteLength() == 7 && encodeUtf8("", s_data, 0) == 0);
+}

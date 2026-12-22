@@ -44,7 +44,7 @@ static int accepts(const char *text, int expected) {
 
 static int standard_packages(const char *root) {
     const char *unknown[] = {"", "std", "Console", "std.console", "builtin.net",
-                             "net.extra", "../net", "text", "collections"};
+                             "net.extra", "../net", "Text", "collections"};
     for (size_t i = 0; i < sizeof unknown / sizeof *unknown; ++i)
         if (standard_package_named(unknown[i]) != STD_PACKAGE_COUNT)
             return 0;
