@@ -10,6 +10,8 @@
                     "reject_runtime_generic": "generic type argument 'Utf8Decoder' must be a defined value type",
                     "reject_async_library_pointee": "runAsync resource does not match the adapter pointer",
                     "reject_async_library_moved": "was transferred and is closed",
+                    "reject_async_library_alias": "requires a distinct strong local NativeBuffer",
+                    "reject_async_library_duplicate": "requires distinct resource owners",
                     "reject_async_library_closed": "NativeResource 's_owner' is closed",
                     "reject_async_library_resource": "runAsync requires a strong local NativeResource",
                     "reject_async_library_signature": "runAsync requires an extern C int64 adapter",

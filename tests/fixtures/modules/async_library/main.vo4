@@ -5,7 +5,24 @@ extern "C" int64 reject_data(c_inout uint8 v_data, int64 v_length);
 extern "C" int64 prefix(c_inout uint8 v_data, int64 v_length);
 extern "C" int64 oversized(c_inout uint8 v_data, int64 v_length);
 
+extern "C" int64 empty_step(c_inout uint8 v_data, int64 v_size);
+
+extern "C" int64 tiny_stream(c_inout uint8 v_state, int64 v_size, NativePtr v_sink);
+
 void main() {
+    NativeBuffer s_stream = new NativeBuffer(1);
+    NativeBuffer s_error = new NativeBuffer(4);
+    s_stream[0] = 1;
+    unsafe { print(s_stream.runAsync(tiny_stream, s_error, -1)); }
+    print(s_stream.count());
+    print(s_stream[0]);
+    s_stream[0] = 0;
+    unsafe { print(s_stream.runAsync(tiny_stream, s_error, -1)); }
+    print(s_stream[0]);
+    print(s_stream[65]);
+    NativeBuffer s_empty = new NativeBuffer(0);
+    unsafe { print(s_empty.runAsync(empty_step, -1)); }
+    byteops.pair();
     print(byteops.nextByte(41));
     print(byteops.advance(41, -1));
     NativeBuffer s_data = new NativeBuffer(1);

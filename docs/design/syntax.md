@@ -1480,7 +1480,7 @@ create its socket inside that block.
 Use a strong `NativeBuffer` local with a nonnegative byte offset and a
 positive length within its bounds. Both transfers return an `int64` count.
 A read returns available bytes, possibly fewer than requested, or zero at
-EOF. Only the returned range changes. A write snapshots the range and
+EOF. Only the returned range changes. A write borrows the stable range for each send and
 returns its full length once accepted by the local TCP stack. This is not
 confirmation of receipt. A failed or timed-out write may already have sent
 a prefix; retrying the whole message can duplicate bytes.
@@ -1488,9 +1488,9 @@ a prefix; retrying the whole message can duplicate bytes.
 Catch `net.NetworkError` for invalid input, timeout, resource limits and OS
 failures. `string v_operation` identifies the step (`address`, `port`,
 `range`, `timeout`, `startup`, `socket`, `bind`, `listen`, `localPort`,
-`connect`, `accept`, `watch`, `busy`, `read`, `write` or `close`). `int64 v_code`
+`connect`, `accept`, `watch`, `read`, `write` or `close`). `int64 v_code`
 is platform-specific. Exhausting [shared capacity](../implementation/runtime.md#asynchronous-operation-limits)
-reports `busy` for staging bytes or `watch` for a watch slot. Out-of-memory remains fatal with cleanup. See the
+reports `watch` when a watch slot is unavailable. Out-of-memory remains fatal with cleanup. See the
 [runtime limits and cancellation rules](../implementation/runtime.md#public-tcp).
 
 ### Built-in filesystem
@@ -3161,9 +3161,12 @@ s_decoder.finish();
 
 Malformed input, including overlong sequences, surrogates and out-of-range scalars, throws `native.NativeStringError` with reason `utf8`. Its byte offset is relative to the pending bytes followed by the current slice; a bad continuation may be identified rather than its lead byte. For an incomplete sequence at `finish`, the offset is zero. Invalid ranges throw the same exception with reason `range` and offset `-1`. On either error, decoder state is unchanged and no partial result is returned. Allocation failure is fatal with normal owner cleanup.
 
-Inside `unsafe`, `s_buffer.runAsync(adapter, v_ms)` or
-`s_buffer.runAsync(adapter, s_owner, v_ms)` runs a native adapter on a
-bounded worker pool. It returns an `int64` prefix count or a negative status.
+Inside `unsafe`, `s_buffer.runAsync(adapter, v_ms)` runs a native adapter on
+a bounded worker pool. Insert any matching read-only resource owners and
+then an optional error buffer before the timeout, for example
+`s_buffer.runAsync(adapter, s_left, s_right, s_errors, v_ms)`.
+All owners must be distinct strong locals. The primary buffer may be empty.
+The result is an `int64` byte count or a negative status.
 The compiler treats the call as a suspension point. See the
 [adapter signature and status table](async-runtime.md#package-operations-789).
 

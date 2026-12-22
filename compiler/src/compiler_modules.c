@@ -110,24 +110,6 @@ Module *module_standard(Token name, int legacy) {
 
 Module *first_module(void) { return modules; }
 
-static void bind_runtime_error(Module *module, const char *name, const ProviderField *expected) {
-    StructType *type = find_struct((Token){NAME, name, 0, NULL, NULL, module});
-    locate(type && type->defined ? type->name : module->first_use);
-    if (!type || !type->defined || !type->exported || type->module != module ||
-        type->native_struct || type->callable_type || type->flags_type ||
-        !type->exception_type || type->enum_type)
-        fail("expected public exception std.%s.%s", module->name, name);
-    /* The native result depends on the exact field order and types. */
-    Binding *field = type->fields;
-    while (field && expected->name && equal(field->name, expected->name) && field->type == expected->type) {
-        field = field->next;
-        ++expected;
-    }
-    if (field || expected->name)
-        fail("invalid std.%s.%s layout", type->module->name, type->name.text);
-    module->runtime_error = type;
-}
-
 int is_builtin_net_module(Module *module) {
     return module && module->package == &builtins[STD_NET];
 }
@@ -350,12 +332,28 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
             compiler_parse_source(files[i], module, 1, owner);
     }
     check_import_cycles();
-    for (Module *module = modules; module; module = module->next)
-        if (module->package == &builtins[STD_NATIVE])
-            bind_runtime_error(module, "NativeStringError",
-                            (ProviderField[]){{"v_reason", TEXT}, {"v_offset", INTEGER}, {0}});
-        else if (is_builtin_net_module(module))
-            bind_runtime_error(module, "NetworkError",
-                            (ProviderField[]){{"v_operation", TEXT}, {"v_code", INTEGER}, {0}});
+    for (Module *module = modules; module; module = module->next) {
+        if (module->package != &builtins[STD_NATIVE] && !is_builtin_net_module(module)) continue;
+        Token name = {.kind = NAME, .text = "raiseRuntimeError", .qualified = module};
+        Function *fn = find_function_with_arity(name, 2);
+        if (!fn || fn->exported || fn->external || fn->generic_template || fn->type != VOID ||
+            fn->parameters->type != TEXT || fn->parameters->next->type != INTEGER ||
+            !fn->body || fn->body->kind != THROW || fn->body->next) {
+            locate(fn ? fn->name : module->first_use);
+            fail("expected private void std.%s.raiseRuntimeError(string, int64) with a single throw", module->name);
+        }
+        /* Error construction must never reenter a provider or suspend. */
+        Expression *payload = fn->body->value;
+        if (payload->kind != CALL)
+            fail("runtime error adapter must throw an exception constructor");
+        for (Expression *arg = payload->arguments; arg; arg = arg->next) {
+            if (arg->kind == LITERAL) continue;
+            if (arg->kind == VARIABLE && (equal(arg->token.text, fn->parameters->name) ||
+                equal(arg->token.text, fn->parameters->next->name))) continue;
+            locate(arg->token);
+            fail("runtime error adapter expects only parameters or literals");
+        }
+        module->raise_error = fn;
+    }
     return units;
 }

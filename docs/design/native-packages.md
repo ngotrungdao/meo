@@ -80,7 +80,7 @@ Do not expose a raw managed layout or add a package-name exception.
 
 Use the existing [package operation contract](async-runtime.md#package-operations-789)
 first. `NativeBuffer.runAsync` supports scoped blocking work on staged bytes
-with an optional matching local resource. It suspends through wrappers,
+with optional read-only local resources and separate error storage. It suspends through wrappers,
 so it cannot be reached from atomic blocks or cleanup. The existing
 [byteops example](../../tests/fixtures/modules/byteops/byteops.vo4) is a
 reference for this path.
@@ -193,7 +193,7 @@ The following is the [shipped console manifest](../../stdlib/console/vo4.toml).
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 16
+stdlib_revision = 17
 
 [native]
 source = "native/console.h"
@@ -547,7 +547,7 @@ borrow for each call.
 
 A synchronous pointer cannot cross a suspension point. For
 [scoped blocking work](async-runtime.md#package-operations-789), use a
-nonempty local buffer. The [library backend](../../compiler/runtime/async_library_runtime.h)
+strong local buffer, which may be empty. The [library backend](../../compiler/runtime/async_library_runtime.h)
 copies the input into staging before submission. Only a valid completed
 prefix may be copied back, after destination identity, epoch and bounds
 checks. An oversized result is invalid. A lost destination cannot receive
@@ -643,10 +643,10 @@ access and disposal of any unclaimed result.
 ### Ordinary package path
 
 Use [scoped package operations](async-runtime.md#package-operations-789)
-for bounded blocking work. A strong local, nonempty `NativeBuffer` supplies
+for bounded blocking work. A strong local `NativeBuffer` supplies
 the request. The direct C adapter takes `c_inout uint8` and `int64` length
-and returns `int64`. The resource form adds a matching `c_in T` argument.
-The caller supplies a live strong local owner in the same isolate. The
+and returns `int64`. Each `c_in T` argument requires a distinct
+live strong local owner in the same isolate. The
 current resource path excludes dependency-linked handles and concurrent
 reuse. The call requires `unsafe` and may suspend through wrappers.
 Never reach it from atomic blocks or cleanup.
@@ -728,8 +728,9 @@ without submission and positive values are cooperative milliseconds.
 
 The adapter must not return `-1` through `-5` as package codes. The
 runtime maps those adapter returns to `-4`. A negative result does not
-copy staged bytes back. A wrapper cannot retrieve extra failure fields
-from that buffer. Task cancellation unwinds the caller independently
+copy the primary buffer back. A separate error buffer receives package
+failure bytes or a worker creation code as specified in the
+[worker contract](async-runtime.md#package-operations-789). Task cancellation unwinds the caller independently
 of this status table.
 
 ### Scoped outputs and streaming workers
@@ -739,7 +740,8 @@ and `swapContents` to commit staged names. A streaming `runAsync` adapter
 accepts a third `void *sink` argument. Its first slot holds a callback of
 type `int (*)(void *, const void *, size_t)`. Pass the sink as the first
 argument. The callback copies one charged chunk and returns zero on failure.
-Neither request nor sink may escape the call. Return zero to publish the
+Use `append(sink, NULL, 0)` to check whether the request is still active
+between bounded calls. Stop on zero. Neither request nor sink may escape the call. Return zero to publish the
 updated request prefix and streamed bytes together. The prefix can carry
 both primary and close errors. The isolate receives the appended length.
 No managed layout or change to the exported C ABI is required.
@@ -829,9 +831,8 @@ import. Generic bodies request conversion support before specialization.
 Load an explicitly imported provider, including a transitive one, before
 using the generated fallback from the same API. This avoids declaring
 the exception twice when an implicit use is encountered first.
-The compiler validates the public exception layout because intrinsic
-conversions still construct it. A single emitter handles failures for
-buffers, resources and pointers.
+The [package error adapter](#package-error-adapters-r4) constructs
+the exception for buffer, resource and pointer failures.
 
 ### Streaming decoder extraction in 3.8
 
@@ -904,19 +905,19 @@ owner names, factories and receiver methods. `scripts/embed_basic.py`
 snapshots this fixed contract into the compiler for type resolution,
 selective imports, suspension and lowering. Changing that contract requires
 regeneration and a compiler build. [NetworkError](../../stdlib/net/src/net/api.vo4)
-is ordinary package source. The compiler verifies its layout before lowering.
+is constructed by the same [package contract](#package-error-adapters-r4).
 
 The adapter returns an operation and OS code on failure. For begin-connect
 and accept, a successful value of one requests a wait. Zero means complete.
-The adapter borrows address bytes and staging memory only during the call.
+The adapter borrows address and payload bytes only during the call.
 A fresh owner exists before opening or accepting a descriptor. Even setup
 failure leaves the published descriptor with that owner for cleanup.
 Windows arms the connect watch before starting. POSIX waits for writability
 and checks the pending error. All retries share one absolute deadline.
 
 The runtime owns registration, wakeup, cancellation, accounting and cleanup.
-Write staging snapshots the requested range. Reads stage at most 64 KiB and
-revalidate the destination before copying. Close invalidates the owner
+Each send or receive uses a [scoped lease](async-runtime.md#exclusive-buffer-leases-r32)
+after range and identity checks. Reads commit at most 64 KiB per call. Close invalidates the owner
 immediately. An active watch retains the original descriptor until unregister,
 then releases it once. Late notifications carry only operation IDs.
 
@@ -973,3 +974,42 @@ empty list in this mode. Duplicate, missing, non-external and cross-module
 names are errors. Other modules and dependencies keep their own bindings.
 Do not list a provider that only exists in a transitive dependency.
 No runtime allocation, language syntax or C ABI change is needed.
+
+## Package error adapters (R4)
+
+Revision 17 requires a private Vo4 function in the API source of
+[std.native](../../stdlib/native/src/native/api.vo4) and
+[std.net](../../stdlib/net/src/net/api.vo4). Both receive a string and
+an int64 from their intrinsic failure path. For example, std.net defines
+
+```vo4
+void raiseRuntimeError(string v_label, int64 v_detail) {
+    throw NetworkError(v_label, v_detail);
+}
+```
+
+The body is one direct throw with parameters or literal arguments.
+This prevents reentry and suspension during error translation. The
+ordinary constructor checker enforces the package's field types.
+The compiler knows neither field names nor their positions. Preserve
+public exception names and fields for source compatibility. Only test
+providers should change them without a separate migration plan.
+
+The [shared emitter](../../compiler/src/codegen/c/emit_c_builtin_receiver.c)
+records an ordinary call edge and calls the function only on failure.
+The package receives a literal label with no owned backing allocation.
+Normal Vo4 string copies, throw storage and unwinding govern the payload.
+The private adapter is skipped in the trace so the user sees the failing
+intrinsic and its line. The external C ABI is unchanged.
+
+### UTF-8 lowering review
+
+Keep `readUtf8` and `writeUtf8` as bounded operations on runtime storage.
+A read must materialize independent managed text before the mutable
+buffer changes. A write copies only the available byte prefix.
+`copyUtf8Z` retains unsafe pointer checks, the resource open check,
+the caller's scan bound and an independent copy before native release.
+All three use the same package adapter for errors. A shared UTF-8 scan
+reports the start of a malformed scalar for bounded C strings and the
+offending continuation byte for counted spans. Streaming decoding and
+text policy remain package code. No managed layout crosses the C ABI.

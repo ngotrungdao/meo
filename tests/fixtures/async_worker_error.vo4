@@ -1,0 +1,10 @@
+import std.console { print };
+import std.filesystem { FileError, readTextAsync };
+
+void main() {
+    try { print(readTextAsync("never-opened")); }
+    catch (FileError v_error) {
+        print(v_error.v_operation);
+        print(v_error.v_code);
+    }
+}

@@ -34,7 +34,7 @@ ALLOCATION_FAILURE = re.compile(
 
 ASYNC_CASES = {
     "async_operation", "async_backend", "async_socket", "async_file", "async_file_pool",
-    "async_library", "async_mixed", "tcp", "tcp_async", "tcp_flow", "callback_int64", "retained_callback",
+    "async_library", "async_worker_error", "async_mixed", "tcp", "tcp_async", "tcp_flow", "callback_int64", "retained_callback",
 }
 
 
@@ -148,6 +148,13 @@ def main():
             if text:
                 print(text, flush=True)
 
+            if name == "async_file":
+                for mode, flags in (("native", []), ("blocking", ["-DVO4_FS_BLOCKING_READS"])):
+                    reader = scratch / f"file-read-{mode}.exe"
+                    subprocess.run([backend, *backend_flags, *flags, FIXTURES / "file_cancel_probe.c",
+                                    "-o", reader, *libraries], cwd=scratch, env=backend_env, check=True)
+                    subprocess.run([reader], cwd=scratch, check=True, timeout=30)
+
             defines = []
             if name == "builtin_identity" and (sys.platform.startswith("linux") or sys.platform == "darwin"):
                 defines.append("-DPROCESS_ARGUMENT_PROBE")
@@ -167,6 +174,9 @@ def main():
                 shutil.copy(FIXTURES / "retained_callback_probe.h", scratch)
             if name in ("tcp", "tcp_async", "tcp_flow", "async_mixed"):
                 defines.append("-DVO4_TCP_PROBE")
+            if name == "tcp_flow":
+                # 8 MiB send and 64 KiB receives must need no payload staging.
+                defines.append("-DVO4_IO_BYTES=1")
             if name == "async_socket":
                 defines.append("-DVO4_SOCKET_PROBE")
                 shutil.copy(ROOT / "compiler" / "runtime" / "socket_pilot.h", scratch)
@@ -178,12 +188,17 @@ def main():
                 (scratch / "async-large.txt").write_bytes(b"a" * 4095 + b"\xf0\x9f\x98\x80" + b"z" * 4096)
                 (scratch / "async-empty.txt").write_bytes(b"")
                 (scratch / "async-bad.txt").write_bytes(b"\xc3")
+            if name == "async_worker_error":
+                defines.append("-DVO4_WORKER_ERROR_PROBE")
+            if name == "async_library":
+                defines.extend(["-DVO4_IO_ISOLATE_REQUESTS=4", "-DVO4_IO_ISOLATE_BYTES=128"])
             if name == "async_file_pool":
                 defines.extend(["-DVO4_FILE_POOL_PROBE", "-DVO4_FILE_WORKERS=1",
                                 "-DVO4_FILE_REQUESTS=2", "-DVO4_FILE_BYTES=8192"])
             if name == "async_backend":
                 defines.extend(["-DVO4_SHUTDOWN_WARNING_MS=150", "-DVO4_IO_LIMIT_PROBE",
-                                "-DVO4_IO_REQUESTS=2", "-DVO4_IO_BYTES=4", "-DVO4_IO_WORKERS=1"])
+                                "-DVO4_IO_REQUESTS=4", "-DVO4_IO_BYTES=8", "-DVO4_IO_WORKERS=1",
+                                "-DVO4_IO_ISOLATE_REQUESTS=2", "-DVO4_IO_ISOLATE_BYTES=4"])
             if name in ("async_operation", "async_backend"):
                 defines.append(f"-D{name.upper()}_PROBE")
                 shutil.copy(FIXTURES / f"{name}_probe.h", scratch)
@@ -389,6 +404,10 @@ def main():
                             continue
                         raise RuntimeError(f"Unexpected socket fault {failure} ({status}): {text}")
                     if name in ("async_library", "ownership_interactions"):
+                        # The final print can itself fail during cancellation.
+                        if (name == "async_library" and status == 0 and text == expected.replace(
+                                "cancelled", "VO4 secondary exception in finally: OutOfMemoryException")):
+                            continue
                         if status == 0 and text == expected.replace("cancelled", "OutOfMemoryException\ncancelled"):
                             continue
                         if status == 0 and text == expected:

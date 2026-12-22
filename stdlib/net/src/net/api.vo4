@@ -4,3 +4,7 @@ public exception NetworkError {
     string v_operation;
     int64 v_code;
 }
+
+void raiseRuntimeError(string v_label, int64 v_detail) {
+    throw NetworkError(v_label, v_detail);
+}

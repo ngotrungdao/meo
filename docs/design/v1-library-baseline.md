@@ -2,7 +2,7 @@
 
 ## Moving an application
 
-Install the compiler with its matching revision 16 `stdlib`. Standard modules
+Install the compiler with its matching revision 17 `stdlib`. Standard modules
 need no entries in the application manifest or lockfile. Keep existing
 third-party dependencies in `vo4.toml`. Each file imports the names it uses.
 
@@ -34,15 +34,14 @@ void main() {
 | Area | Decision |
 | --- | --- |
 | Declarations and parsing | Keep the package catalog, platform switches, compiler-only snapshot and implicit native conversion dependency. The former built-in installer and per-package parser types for extracted classes are gone. |
-| Resolution | Ordinary functions, callables and wrappers use normal resolution. Bind the two required exception layouts once per module. Lowering uses those checked declarations. The fixed network catalog remains necessary for direct strong initializers and staged async buffers. |
+| Resolution | Ordinary functions, callables and wrappers use normal resolution. Revision 17 uses private Vo4 error adapters. The fixed network catalog remains necessary for direct strong initializers and scoped TCP transfers. |
 | Ownership and suspension | Continue to reject escaped or suspended scoped buffers. Method resolution supplies the wait effect for buffer operations. The scheduler owns waits, cancellation and release acknowledgement. The [collection review](collection-extraction.md) covers identity and weak expiration. |
 | Generated C | Include the case tables only for emitted lower, upper, title or folded comparison operations. Keep the fallback for unused stream bodies only when such bodies exist. Keep guarded async and callback fragments for native registrations that are invisible to Vo4 calls. |
 
-This is selective runtime emission. It does not remove arbitrary uncalled
-package bodies. Importing a provider can still include its native source,
-including child support for argument-only process users. Removing a header
-while emitted methods still use its symbols would break linking. Track
-general reachability in [improvements](improvements.md).
+At this baseline the compiler still emitted uncalled package bodies.
+[R2](../../urgent_refactor.md#r2-verification) subsequently added function
+reachability and native provider selection. Argument-only process users
+can still include child support from the same C source.
 
 ## Measurement
 

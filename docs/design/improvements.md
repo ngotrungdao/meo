@@ -16,8 +16,8 @@ records the shared rules for traversal and indexing.
 | [7.8.4 · Cooperative deadlines](async-runtime.md#scheduler-and-deadlines-784) | A native call that blocks a scheduler worker can indefinitely delay timeout handling, cancellation and cleanup for every isolate pinned to that worker. A completion published before the worker checks an expired deadline still wins over timeout. | Test stalled calls alongside timers on the same worker. Consider routing blocking work through the bounded worker pool and reporting overdue operations. Keep buffers and handles alive until native access ends. |
 | [7.8.5 · Backend shutdown](async-runtime.md#cancellation-and-shutdown-785) | Shutdown reports outstanding operations but can wait indefinitely for a provider that never acknowledges final access. | Explore isolation for uncooperative native providers. Preserve charges and live handles until access provably ends. |
 | [7.8.6 · Staging costs](async-runtime.md#buffers-and-resource-transfers-786) | Outgoing snapshots and read staging temporarily consume additional memory. A read can also allocate a weak control block. | Measure peak charges under concurrent package transfers. Preserve weak identity checks and keep managed storage out of backend requests. |
-| [7.8.9 · Native package work](async-runtime.md#package-operations-789) | `runAsync` copies a nonempty buffer and permits one optional read-only handle. Native code must return to acknowledge cancellation. | Measure pool contention. Evaluate readiness adapters only with an enforceable acknowledgement and ownership contract. |
-| [7.8.7 · Shared capacity](../implementation/runtime.md#asynchronous-operation-limits) | One isolate can occupy all shared slots or bytes. Worker ceilings apply separately to each blocking pool. | Measure contention before adding per-isolate reservations or a process-wide worker cap. Keep rejection immediate and cancelled work charged until final access. |
+| [7.8.9 · Native package work](async-runtime.md#package-operations-789) | `runAsync` stages bytes and supports multiple read-only handles and cooperative polling. Native code must return to acknowledge cancellation. | Measure pool contention. Evaluate readiness adapters only with an enforceable acknowledgement and ownership contract. |
+| [7.8.7 · Shared capacity](../implementation/runtime.md#asynchronous-operation-limits) | Per-isolate slot and byte ceilings default to the process limits. Worker ceilings apply separately to each blocking pool. | Measure contention before adding per-isolate reservations or a process-wide worker cap. Keep rejection immediate and cancelled work charged until final access. |
 
 ### Console review after std.process extraction
 
@@ -32,14 +32,11 @@ changes depend on later compiler and runtime work.
 - **Partial output.** Continue only after confirmed terminal progress.
   A failed flush or stdio write cannot establish how much reached the
   receiver. Preserve offset -1 and never automatically repeat the message.
-- **Unused code after 8.8.** Unicode case tables now follow emitted
-  operations. Whole-package elimination remains open. Example 78 imports only console. Windows generated
-  C and unoptimized LLVM IR still contain `vo4StreamPrefix` and
-  `vo4StreamAppend` calls from emitted decoder methods. Omitting their
-  adapter alone would break linking. Evaluate general reachability from
-  entry points, exports, initializers, cleanup, indirect calls, virtual
-  dispatch and callbacks before removing functions and their native inputs.
-  Preserve semantic checks for unused bodies and shared exception identity.
+- **Native source granularity after [R2](../../urgent_refactor.md#r2-verification).**
+  Console output no longer pulls in the streaming decoder. A live adapter
+  still contributes its entire C source. Consider splitting independent
+  operations such as argument access and child management under R8.
+  Keep shared exception identity and validate unused Vo4 bodies.
 
 ### Event-driven child readiness
 

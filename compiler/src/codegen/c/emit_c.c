@@ -2585,11 +2585,22 @@ void emit_program(Vo4SourceBuild *build) {
     }
     for (Function *function = functions; function; function = function->next) {
         if (!function->reachable) continue;
-        if (function->native_async_thunk)
-            fprintf(ctx->output, "static int64_t vo_async_thunk_%d(void *handle, uint8_t *data, int64_t length) "
-                    "{ (void)handle; return %s(data, length%s); }\n",
-                    function->native_async_thunk, emit_c_function_name(function),
-                    function->parameters->next->next ? ", handle" : "");
+        if (function->native_async_thunk) {
+            fprintf(ctx->output, "static int64_t vo_async_thunk_%d(VoLibraryJob *job, uint8_t *data) "
+                    "{ return %s(data, job->length", function->native_async_thunk, emit_c_function_name(function));
+            unsigned i = 0;
+            for (Binding *p = function->parameters->next->next; p; p = p->next) {
+                if (p->native_pointer == 2) {
+                    fputs(", data + job->length, job->error_size", ctx->output);
+                    p = p->next;
+                } else if (p->type == NATIVE_PTR && !p->native_pointer) {
+                    fputs(", &job->poll", ctx->output);
+                } else {
+                    fprintf(ctx->output, ", job->leases[%u].handle", i++);
+                }
+            }
+            fputs("); }\n", ctx->output);
+        }
         if (!function->native_release_thunk)
             continue;
         Binding *parameter = function->parameters;

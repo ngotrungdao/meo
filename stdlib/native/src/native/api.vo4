@@ -4,3 +4,7 @@ public exception NativeStringError {
     string v_reason;
     int64 v_offset;
 }
+
+void raiseRuntimeError(string v_label, int64 v_detail) {
+    throw NativeStringError(v_label, v_detail);
+}

@@ -280,9 +280,32 @@ def check_native(root, compiler, cc, provider):
     run(root, *emit)
     saved = output.read_bytes()
     api = provider / "src/native/api.vo4"
-    with patch_file(api, api.read_text().replace("int64 v_offset;", "bool v_offset;")):
-        run(root, *emit, error="invalid std.native.NativeStringError layout")
+    with patch_file(api, api.read_text().replace("raiseRuntimeError", "missingAdapter")):
+        run(root, *emit, error="expected private void std.native.raiseRuntimeError")
         assert output.read_bytes() == saved
+    with patch_file(api, api.read_text().replace("v_reason", "v_category")), patch_file(source, """
+        module conversion;
+        import std.native as native;
+        import std.console { print };
+        void main() {
+            NativeBuffer s_bytes = new NativeBuffer(1);
+            try { s_bytes.readUtf8(2, 1); }
+            catch (native.NativeStringError v_error) { print(v_error.v_category); }
+        }
+    """):
+        run(app, compiler, source)
+        run(app, app / ("main.exe" if WINDOWS else "main"), expected="range")
+
+    # Intrinsic failures must point at the user call.
+    with patch_file(source, """module conversion;
+        void main() {
+            NativeBuffer s_bytes = new NativeBuffer(1);
+            s_bytes.readUtf8(2, 1);
+        }
+    """):
+        run(app, compiler, source)
+        run(app, app / ("main.exe" if WINDOWS else "main"),
+            error=f"uncaught exception 'NativeStringError' at {source.resolve().as_posix()}:4")
 
     local = root / "mynative"
     copy_provider(provider, local, '[native]\nsource = "native/stream.h"\n')
@@ -305,7 +328,7 @@ def check_native(root, compiler, cc, provider):
     run(client, compiler, "update")
     exe = run(client, compiler, "build", "--locked")
     run(client, exe, expected="range\nshared\nlocal")
-    print("PASS implicit conversion, provider layout, legacy and renamed error identities", flush=True)
+    print("PASS implicit conversion, package-owned fields, legacy and renamed error identities", flush=True)
     check_decoder(root / "replacement", compiler, cc, provider, local)
 
 
@@ -332,11 +355,24 @@ void main() {
     verify("true")
     with patch_file(header, header.read_text().replace(".value = ntohs(port)", ".value = 0")):
         verify("false")
-    with patch_file(api, api.read_text().replace("int64 v_code;", "bool v_code;")):
-        run(app, compiler, "--emit-c", source, app / "bad.c", error="invalid std.net.NetworkError layout")
+    with patch_file(api, api.read_text().replace("int64 v_detail", "bool v_detail")):
+        run(app, compiler, "--emit-c", source, app / "bad.c",
+            error="expected private void std.net.raiseRuntimeError")
+    changed = api.read_text().replace("string v_operation;","int64 v_status;").replace(
+        "int64 v_code;", "string v_action;").replace("v_label, v_detail", "v_detail, v_label")
+    with patch_file(api, changed), patch_file(source, """
+        module netproof;
+        import std.net as n;
+        import std.console { print };
+        void main() {
+            try { n.TcpListener s_bad = n.listen("invalid", 0); }
+            catch (n.NetworkError v_error) { print(v_error.v_action); print(v_error.v_status != 0); }
+        }
+    """):
+        verify("address\ntrue")
     verify("true")
     assert before == hashlib.sha256(compiler.read_bytes()).digest()
-    print("PASS std.net adapter replacement and error layout")
+    print("PASS std.net adapter replacement and reordered exception fields")
 
 
 def check_process(root, compiler, provider):

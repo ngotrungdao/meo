@@ -4,15 +4,21 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
+/* A provider owns its exception constructor. Keep the intrinsic site in
+   diagnostics and follow the ordinary call graph for retention and effects. */
+static void emit_provider_error(EmitCContext *ctx, Token token, Module *module,
+                                const char *result, const char *label, const char *detail) {
+    Function *raise = module->raise_error;
+    if (!raise) fail("missing error adapter for std.%s", module->name);
+    emit_c_note_call(ctx, raise, NULL, NULL);
+    fprintf(ctx->output, "    if (%s.%s) { vo_source_line = %d; %s(vo_string_literal(%s.%s), %s.%s); }\n",
+            result, label, token.line, emit_c_function_name(raise), result, label, result, detail);
+}
+
 void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) {
-    Token module_name = token;
-    module_name.text = "native";
-    Module *module = module_builtin(module_name);
-    StructType *error = module->runtime_error;
-    if (!error) fail("missing runtime exception for std.%s", module->name);
-    fprintf(ctx->output, "    if (%s.reason) %s((%s){vo_string_literal(%s.reason), %s.offset}, %s, %d);\n",
-            result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
-            result, result, emit_c_quoted_source_path(token.path), token.line);
+    Token name = token;
+    name.text = "native";
+    emit_provider_error(ctx, token, module_builtin(name), result, "reason", "offset");
 }
 
 static int async_pointer(Binding *p) {
@@ -29,7 +35,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
     Expression *adapter = call->arguments;
     if (!adapter || adapter->kind != VARIABLE || !adapter->next || call->type_arguments ||
         find_local(adapter->token.text))
-        fail("runAsync expects a native adapter, optional resource and timeout");
+        fail("runAsync expects a native adapter, optional resources, optional error buffer and timeout");
     Function *fn = find_function(adapter->token);
     Binding *bytes = fn && fn->external ? fn->parameters : NULL;
     Binding *length = bytes ? bytes->next : NULL;
@@ -39,43 +45,63 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
         fn->external_owned_result || fn->external_borrowed_result)
         fail("runAsync requires an extern C int64 adapter with c_inout uint8 and int64 parameters");
     Expression *timeout = adapter->next;
-    const char *handle = "NULL";
+    const char *handles = "", *errors = "NULL";
+    unsigned count = 0;
     Binding *p = length->next;
-    /* An opaque final context selects growable output. It is supplied
-       by the worker runtime, never borrowed from a managed object. */
-    if (p && p->type == NATIVE_PTR && !p->native_pointer && !p->next && !timeout->next) {
-        if (p->native_erased_pointer || p->native_nullable || p->native_take_policy)
-            fail("stream worker requires a plain NativePtr context");
-        ctx->current_function->stream_wait = 1;
-        ctx->features |= USE_STREAM;
-        fn->external_called = 1;
-        emit_c_note_native(ctx, fn);
-        Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER));
-        current_this_live = 0;
-        return emit_c_lowering_temporary(ctx, (Value){
-            emit_c_format("vo_stream_wait(%s, %s, %s)", buffer, emit_c_function_name(fn), ms.code), INTEGER});
-    }
-    if (p) {
+    /* A lone NativePtr retains the streaming ABI. After handles or
+       diagnostics it supplies a cancellation probe for fixed output. */
+    int stream = p && p->type == NATIVE_PTR && !p->native_pointer;
+    for (; p && p->native_pointer == 1; p = p->next) {
         Binding *owner = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
         if (!resource_owner(owner) || owner->native_resource_contract.text || !timeout->next)
             fail("runAsync requires a strong local NativeResource");
-        if (!async_pointer(p) || p->native_pointer != 1 || p->next || owner->native_resource_pointee != p->type)
+        if (!async_pointer(p) || owner->native_resource_pointee != p->type)
             fail("runAsync resource does not match the adapter pointer");
+        for (Expression *arg = adapter->next; arg != timeout; arg = arg->next)
+            if (equal(arg->token.text, timeout->token.text))
+                fail("runAsync requires distinct resource owners");
         timeout->resource_parameter = p;
-        handle = emit_c_name("vo_v_", timeout->token.text);
+        handles = emit_c_format("%s%s%s", handles, count ? ", " : "", emit_c_name("vo_v_", timeout->token.text));
+        ++count;
+        timeout = timeout->next;
+    }
+    int diagnostics = p && p->native_pointer == 2;
+    if (diagnostics) {
+        Binding *size = p->next;
+        if (!async_pointer(p) || p->type != TYPE_UINT8 || !size || size->type != INTEGER ||
+            size->native_pointer || size->native_erased_pointer)
+            fail("runAsync expects c_inout uint8 and int64 for error data");
+        p = size->next;
+    }
+    if (p && (p->type != NATIVE_PTR || p->native_pointer || p->next ||
+              p->native_erased_pointer || p->native_nullable || p->native_take_policy))
+        fail("runAsync requires a plain final NativePtr context");
+    if (diagnostics || (stream && timeout->next)) {
+        Binding *out = timeout->kind == VARIABLE ? find_local(timeout->token.text) : NULL;
+        if (!out || out == binding || out->type != OBJECT || out->runtime_type != RT_NATIVE_BUFFER ||
+            out->buffer_mode || !timeout->next)
+            fail("runAsync requires a distinct strong local NativeBuffer for errors");
+        errors = emit_c_name("vo_v_", timeout->token.text);
         timeout = timeout->next;
     }
     if (timeout->next)
         fail("runAsync expects one positional timeout");
-    ctx->features |= USE_LIBRARY;
     fn->external_called = 1;
     emit_c_note_native(ctx, fn);
-    if (!fn->native_async_thunk) fn->native_async_thunk = ++ctx->temporary_id;
     Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER));
     current_this_live = 0;
+    if (stream) {
+        ctx->current_function->stream_wait = 1;
+        ctx->features |= USE_STREAM;
+        return emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("vo_stream_wait(%s, %s, %s, %s)", buffer, emit_c_function_name(fn), errors, ms.code), INTEGER});
+    }
+    ctx->features |= USE_LIBRARY;
+    if (!fn->native_async_thunk) fn->native_async_thunk = ++ctx->temporary_id;
     return emit_c_lowering_temporary(ctx, (Value){
-        emit_c_format("vo_library_wait(%s, vo_async_thunk_%d, %s, %d, %s)", buffer,
-                      fn->native_async_thunk, handle, p != NULL, ms.code), INTEGER});
+        emit_c_format("vo_library_wait(%s, vo_async_thunk_%d, %s, %u, %s, %s)", buffer,
+                      fn->native_async_thunk, count ? emit_c_format("(VoNativeResource *[]){%s}", handles) : "NULL",
+                      count, errors, ms.code), INTEGER});
 }
 
 static const char *tcp_timeout(EmitCContext *ctx, Expression *call, Expression *timeout) {
@@ -86,13 +112,9 @@ static const char *tcp_timeout(EmitCContext *ctx, Expression *call, Expression *
 }
 
 static const char *tcp_result(EmitCContext *ctx, Token token, Module *module, const char *call) {
-    StructType *error = module->runtime_error;
-    if (!error) fail("missing runtime exception for std.%s", module->name);
     const char *result = emit_c_format("vo_tcp_result_%d", ++ctx->temporary_id);
-    fprintf(ctx->output, "    VoTcpResult %s = %s;\n"
-            "    if (%s.operation) %s((%s){vo_string_literal(%s.operation), %s.code}, %s, %d);\n",
-            result, call, result, emit_c_symbol("vo_throw_", error->name), emit_c_type(error->type),
-            result, result, emit_c_quoted_source_path(token.path), token.line);
+    fprintf(ctx->output, "    VoTcpResult %s = %s;\n", result, call);
+    emit_provider_error(ctx, token, module, result, "operation", "code");
     current_this_live = 0;
     return result;
 }

@@ -1,4 +1,4 @@
 [package]
 name = "text"
 kind = "library"
-stdlib_revision = 16
+stdlib_revision = 17

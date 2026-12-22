@@ -245,6 +245,17 @@ static void vo_probe_socket_shutdown(void);
 #ifdef VO4_FILE_POOL_PROBE
 static void vo_file_probe_before_read(void);
 #endif
+/* Fail only native pool startup. Scheduler threads must still run. */
+#ifdef VO4_WORKER_ERROR_PROBE
+#ifdef _WIN32
+#define CreateThread(a,b,fn,d,e,f) (!strcmp(#fn, "vo_io_worker") ? \
+    (SetLastError(0x12345678), (HANDLE)NULL) : CreateThread(a,b,fn,d,e,f))
+#else
+#include <pthread.h>
+#define pthread_create(a,b,fn,d) (!strcmp(#fn, "vo_io_worker") ? \
+    0x12345678 : pthread_create(a,b,fn,d))
+#endif
+#endif
 #define main sample_main
 #include "program.c"
 #undef main

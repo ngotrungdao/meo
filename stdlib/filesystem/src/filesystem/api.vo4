@@ -279,14 +279,17 @@ void _request(string v_path, NativeBuffer s_state, int64 v_limit) {
     _check(s_state, v_status, 0);
 }
 
-string _response(const NativeBuffer s_state, int64 v_size, int64 v_count) {
+string _response(const NativeBuffer s_state, int64 v_size, int64 v_count, const NativeBuffer s_error) {
     int64 v_close = 0;
     unsafe {
         if (v_count == -1) {
             int64 v_busy = vo4FsBusyCode();
             throw FileError("busy", v_busy, false, 0);
         }
-        if (v_count < 0) { throw FileError("worker", 0, false, 0); }
+        if (v_count < 0) {
+            int64 v_code = s_error[0] + 256 x (s_error[1] + 256 x (s_error[2] + 256 x s_error[3]));
+            throw FileError("worker", v_code, false, 0);
+        }
         int64 v_status = vo4FsField(s_state, 2);
         _check(s_state, v_status, 0);
         v_close = vo4FsField(s_state, 1);
@@ -295,12 +298,7 @@ string _response(const NativeBuffer s_state, int64 v_size, int64 v_count) {
 }
 
 public string readTextAsync(string v_path) {
-    int64 v_size = _capacity(v_path.byteLength());
-    NativeBuffer s_state = new NativeBuffer(v_size);
-    _request(v_path, s_state, 9223372036854775807);
-    int64 v_count = 0;
-    unsafe { v_count = s_state.runAsync(vo4FsWorker, -1); }
-    return _response(s_state, v_size, v_count);
+    return readTextAsync(v_path, 9223372036854775807);
 }
 
 public string readTextAsync(string v_path, int64 v_maxBytes) {
@@ -308,6 +306,7 @@ public string readTextAsync(string v_path, int64 v_maxBytes) {
     NativeBuffer s_state = new NativeBuffer(v_size);
     _request(v_path, s_state, v_maxBytes);
     int64 v_count = 0;
-    unsafe { v_count = s_state.runAsync(vo4FsWorker, -1); }
-    return _response(s_state, v_size, v_count);
+    NativeBuffer s_error = new NativeBuffer(4);
+    unsafe { v_count = s_state.runAsync(vo4FsWorker, s_error, -1); }
+    return _response(s_state, v_size, v_count, s_error);
 }

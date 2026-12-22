@@ -1,9 +1,37 @@
-module byteops;
+module byteops; import std.console { print };
 
 extern "C" int64 increment(c_inout uint8 v_data, int64 v_length);
 extern "C" c_owned uint8 make_step();
 extern "C" void drop_step(c_inout uint8 v_step);
 extern "C" int64 add_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_step);
+
+extern "C" int64 pair_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_a, c_in uint8 v_b,
+                         c_inout uint8 v_errors, int64 v_size, NativePtr v_poll);
+
+public void pair() {
+    NativeBuffer s_data = new NativeBuffer(1);
+    NativeBuffer s_error = new NativeBuffer(4);
+    unsafe {
+        NativeResource s_first = new NativeResource(make_step(), drop_step);
+        NativeResource s_second = new NativeResource(make_step(), drop_step);
+        s_data[0] = 38;
+        s_error[0] = 9;
+        print(s_data.runAsync(pair_step, s_first, s_second, s_error, -1));
+        print(s_data[0]);
+        print(s_error[0]);
+        print(s_data.runAsync(pair_step, s_first, s_second, s_error, -1));
+        print(s_data[0]);
+        print(s_error[0]);
+        print(s_error[3]);
+        s_error.resize(3);
+        print(s_data.runAsync(pair_step, s_first, s_second, s_error, -1));
+        s_error.resize(4);
+        s_data[0] = 99;
+        s_error[0] = 8;
+        print(s_data.runAsync(pair_step, s_first, s_second, s_error, 1));
+        print(s_error[0]);
+    }
+}
 
 public int64 nextByte(int64 v_value) {
     NativeBuffer s_data = new NativeBuffer(1);

@@ -243,10 +243,11 @@ runtime. Existing C imports and public library headers are unchanged.
 
 The [package interface](../design/async-runtime.md#package-operations-789)
 uses one shared blocking pool for all package adapters. Its two lazy worker
-slots respect `VO4_IO_WORKERS`. One request reserves the buffer length once
-and reuses its snapshot for output. The compiler emits a typed forwarding
+slots respect `VO4_IO_WORKERS`. A fixed request reserves the input length,
+one native lease record per handle and any diagnostic capacity. It reuses
+the snapshot for output. The compiler emits a typed forwarding
 function per adapter. The job holds only that function, native bytes, length,
-result and optional native token alongside the common operation record.
+result, optional cancellation probe and native leases alongside the operation record.
 Publication acknowledges final native access. Only the waiting isolate can
 claim the result and resolve the weak destination.
 
@@ -267,7 +268,18 @@ C. They apply only to executables with asynchronous operations.
 | --- | ---: | --- |
 | `VO4_IO_REQUESTS` | 1024 | Outstanding request slots across the process |
 | `VO4_IO_BYTES` | 67108864 (64 MiB) | Shared native staging and queue storage in bytes |
+| `VO4_IO_ISOLATE_REQUESTS` | `VO4_IO_REQUESTS` | Outstanding slots for one isolate |
+| `VO4_IO_ISOLATE_BYTES` | `VO4_IO_BYTES` | Staging and queue bytes for one isolate |
 | `VO4_IO_WORKERS` | 8 | Worker ceiling per blocking pool, including the file pool |
+
+Per-isolate ceilings cannot exceed process limits. Lower either to keep one
+isolate from consuming that entire resource. These ceilings do not reserve
+capacity for any particular peer. Accepted blocking jobs use
+[round-robin worker admission](../design/async-runtime.md#fair-worker-admission-r33)
+per pool, including when isolate ceilings equal process limits. The
+defaults require no separate accounting allocation. With a lower ceiling,
+a native counter record belongs to the isolate until shutdown. Outstanding
+work retains it until the last refund, even after the isolate is gone.
 
 Each pool uses the smaller of its configured size and the worker ceiling.
 An adapter can impose a lower pending limit. The scheduler worker count
@@ -276,13 +288,13 @@ and native threads managed independently by a provider are separate.
 A request occupies a slot until disposal, even when its result is unread
 or cancelled. A retained callback reserves one slot and its fixed queue
 until final acknowledgement. Its sole dispatch waiter reuses that slot.
-TCP stages bytes on the owner and charges a slot when it registers a watch.
+TCP borrows bytes on the owner and charges a slot when it registers a watch.
 File paths and chunk allocations count against both shared and file limits.
 Operation headers, allocator metadata, task stacks and final managed results
 remain governed by their existing heap or stack limits.
 
 Saturation returns immediately. A file request reports `busy`. TCP reports
-`busy` for staging or `watch` for watch exhaustion with `ENOBUFS` or
+`watch` for watch exhaustion with `ENOBUFS` or
 `WSAENOBUFS`. Callback registration leaves a closed owner without invoking
 the provider. The queue's full and closed return codes are unchanged.
 The [failure contract](../design/async-runtime.md#operation-limits-and-failure-semantics-787)
@@ -362,13 +374,10 @@ watch before socket cleanup. An already dequeued ID cannot notify a later
 operation. Shutdown signals and joins the reactor before tearing down the
 operation registry. Runtime validation checks the live socket count.
 
-Outgoing snapshots and read staging are charged to the owning heap and
-released on all exits. Reads stage at most 64 KiB per call. TCP and the
-socket pilot share the [destination checks](../design/async-runtime.md#buffers-and-resource-transfers-786).
-A scoped weak control block identifies the strong local buffer across
-suspension. On return the owner checks liveness, epoch and range before
-copying the received prefix. The weak guard unwinds even if allocating
-the staging buffer fails.
+TCP uses [exclusive buffer leases](../design/async-runtime.md#exclusive-buffer-leases-r32).
+A scoped weak guard survives suspension. Only the owner resolves the range,
+and each raw pointer expires before a readiness wait. TCP uses no payload
+staging. The socket pilot still stages data for asynchronous submission.
 See [public TCP syntax](../design/syntax.md#built-in-tcp).
 
 ### Retained callback pilot

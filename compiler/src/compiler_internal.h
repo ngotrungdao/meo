@@ -36,7 +36,7 @@ struct Module {
     const char *native_source, *native_include;
     unsigned scope_id;
     int loaded, resolved, installed, native_used;
-    struct StructType *runtime_error;
+    struct Function *raise_error;
     Module *next;
 };
 struct SourceUnit {
@@ -573,10 +573,6 @@ Specialization *set_specialization_context(Specialization *entry);
 static inline int callback_start(Function *function) {
     return function->external && function->parameters && function->parameters->type == C_CALLBACK_INT64;
 }
-typedef struct {
-    const char *name;
-    Type type;
-} ProviderField;
 Module *first_module(void);
 typedef struct GenericSignature {
     Function function;

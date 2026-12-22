@@ -270,14 +270,16 @@ termination of arbitrary native work is outside this design.
 ## Verification matrix
 
 The [runtime harness](../../tests/harness/run_runtime_cases.py) selects
-all twelve cases below with `--async-audit`. The normal regression suite
+all thirteen cases below with `--async-audit`. The normal regression suite
 also checks exact diagnostics and outputs.
 
 | Area | Fixtures | Checks |
 |---|---|---|
 | Completion and deadlines | `async_operation`, `async_backend` | Early and parked completion, rejection, stale IDs, expiry, cancellation and delayed acknowledgement. |
 | Handle lifetime | `async_operation`, `async_library` | Generation changes, busy transfer rejection, release on the owner and final native handle balance. |
-| Files | The [package](filesystem-adapters.md) provides file operations and encoding policy. | The [stream runtime](../../compiler/runtime/async_stream_runtime.h) handles admission, staging, cancellation and retirement. |
+| Worker scheduling | `async_backend` | Three synthetic isolate identities, 256 rounds under continuous backlog, queue withdrawal and slot and byte charges during a real worker timeout. |
+| Files | `async_file`, `async_file_pool`, `async_worker_error` | Native and fallback reads, worker startup failure, cancellation, rollback, limits and slot reuse. |
+| Staging memory | `tcp_flow`, `async_library` | 8 MiB TCP transfer with a one-byte staging budget and 65 small appends under a 128-byte isolate ceiling. |
 | Readiness | `async_socket`, `tcp`, `tcp_async`, `tcp_flow` | Destination lifetime, deadlines, partial writes, backpressure and cancellation. |
 | Callbacks | `retained_callback`, `callback_int64` | Bounded queues, handler failure, close and provider acknowledgement. |
 | Composition | `async_mixed` | Callback and TCP reservations compete with file work. Cancellation restores capacity. |
@@ -345,13 +347,84 @@ to clear before removing a registration. A scheduler worker remains
 available to report a stuck drain without allocating during shutdown.
 The warning does not authorize forced cleanup.
 
+### Native cancellation contract (R3.1.2)
+
+The publication lock decides delivery. A terminal result already published
+when the scheduler checks expiry wins over that deadline. Explicit task
+cancellation or owner loss can still revoke an unclaimed result. Once the
+owner claims a result, validation and commit run without suspension. A
+withdrawn operation cannot become deliverable again.
+
+| Race | Required action |
+| --- | --- |
+| Cancel before dispatch | Remove queued work under lock. If a worker already took it, the worker owns final acknowledgement. |
+| Cancel during setup or submission | Check liveness before a new read. A request accepted during that race must still be drained. |
+| Cancel while waiting | Withdraw delivery immediately. Request native cancellation at most once per outstanding read. A failed or late cancellation request leaves the original completion obligation intact. |
+| Completion during cancellation | Consume the original terminal result even if the read succeeded. Drain any separately submitted cancellation completion too. Discard revoked output. |
+| Submission unavailable | Fall back only after proving that the request never started. Never repeat accepted work through another backend. |
+| Shutdown or owner destruction | Preserve handles, storage and charges through final access. Close package resources before the worker returns. Retire the runtime record exactly once. |
+
+The [filesystem adapter](filesystem-adapters.md#native-read-cancellation-r3134)
+owns platform state within the existing bounded worker call. OS completion
+allows that worker to reuse a chunk. Only its subsequent return acknowledges
+the whole job to the scheduler. No native callback retains a managed
+pointer. An operation ID is never reassigned to another runtime request.
+
+## Fair worker admission (R3.3)
+
+Capacity checks still happen at submission. A full backend, process or
+isolate returns the existing busy result immediately. No caller waits
+for a reservation. Once accepted, blocking operations can wait for a
+worker. Each backend pool gives each nonempty isolate one dispatch per
+turn. Multiple workers take turns under the same scheduler lock.
+
+Each isolate has a FIFO. A newly active isolate joins the back. After a
+dispatch, an isolate with more jobs moves to the back. A cancellation
+removes the job without consuming a turn. An empty queue disappears.
+Consequently, if there are N active isolates when a job reaches the
+front of its FIFO, at most N−1 other dispatches can precede its turn.
+New arrivals cannot overtake it. This requires workers to keep taking
+jobs. It gives no deadline, completion order, equal CPU time or reserved
+capacity to callers that have yet to secure a slot.
+
+The FIFO head stores the tail and next isolate links in the existing
+operation record. Queues allocate no additional objects and introduce
+no owner. Each queued job holds its existing slot, bytes and resource
+leases. Withdrawal unlinks before clearing the owner. A job already
+taken must acknowledge final access before disposal. Readiness watches,
+completion callbacks and task scheduling keep their existing policies.
+
 ## Buffers and resource transfers (7.8.6)
 
 The [operation runtime](../../compiler/runtime/async_operation_runtime.h)
-checks allocation arithmetic and makes bounded copies. Outgoing data is
-snapshotted before the first handoff. A retry uses the same native bytes
-and advances by the accepted prefix. Neither cancellation nor a later
+checks allocation arithmetic and makes bounded copies for workers.
+A retry advances by the accepted prefix. Neither cancellation nor a later
 error can undo bytes the peer has already received.
+
+### Exclusive buffer leases (R3.2)
+
+TCP runs each nonblocking step synchronously on the owning task. A
+strong local cannot escape into a field, closure or message. Scoped
+arguments cannot be retained. The caller and any local views cannot
+execute concurrently with that step. The owner checks the full range,
+weak identity, isolate and resize epoch on every attempt. A send borrows
+immutable input. A receive borrows writable storage for at most 64 KiB.
+The adapter must respect the count, change only a successful prefix,
+leave bytes unchanged on error or EOF, and never retain a pointer or
+reenter Vo4. The cancellation checkpoint precedes the step. A successful
+receive commits immediately, so later cancellation cannot undo it.
+The lease ends before waiting, and the weak guard unwinds on every exit.
+Only watch IDs reach the reactor.
+
+A worker may continue after the owner returns. It always uses private
+staging until final acknowledgement. Stream jobs pack repeated small
+appends into blocks of up to 64 bytes, charging headers and spare bytes
+against backend, process and isolate budgets. They retry exact capacity
+when the preferred block would exceed a limit. The complete result must
+fit before delivery. Resizing the destination may temporarily require
+both the staged output and the final buffer.
+
+### Staged delivery
 
 The owner records the destination as a scoped weak identity, isolate,
 resize epoch, offset and requested length. Only native staging storage
@@ -375,8 +448,8 @@ defers physical release until final access. See [resource ownership](ownership.m
 ## Operation limits and failure semantics (7.8.7)
 
 The [runtime settings](../implementation/runtime.md#asynchronous-operation-limits)
-apply across isolates. The scheduler checks shared reservations and the
-provider's request limit together under the pool lock. A caller never waits
+include process limits and optional per-isolate ceilings. The scheduler
+checks both and the provider limit together under the pool lock. A caller never waits
 for capacity while holding another reservation. It can retry after work
 retires. Failed allocation or rejection unwinds any partial reservations.
 
@@ -432,7 +505,7 @@ checks both outstanding records and retained bytes.
 
 ## Package operations (7.8.9)
 
-An ordinary module defines the public types, encodes its input in a nonempty
+An ordinary module defines the public types, encodes its input in a strong
 local `NativeBuffer` and decodes the completed prefix. See the
 [byteops package](../../tests/fixtures/modules/byteops/byteops.vo4) and its
 [native provider](../../tests/fixtures/async_library_provider.c). Neither
@@ -452,13 +525,38 @@ public int64 nextByte(int64 v_value) {
 }
 ```
 
-The receiver must be a strong local. Name a direct `extern "C"` adapter
-with the exact signature above. An optional third native parameter `c_in T`
-requires `s_data.runAsync(adapter, s_owner, v_ms)` with a strong local
-`NativeResource` of matching pointee type. An outstanding operation excludes
-reuse until acknowledgement. Close defers physical release. A synchronous
-native borrow while busy fails the runtime idle check. Dependency and
-isolate restrictions apply.
+The receiver must be a strong local and can be empty. The first two
+parameters of a direct `extern "C"` adapter are the staged bytes and their
+length. Never dereference a zero-length range. Fixed-output adapters can
+then take, in order,
+
+1. Zero or more `c_in T` handles. Supply one distinct strong local
+   `NativeResource` per handle with the matching pointee type. Each must
+   be open, independent, idle and owned by this isolate. Each remains
+   unavailable to synchronous borrows and moves until final access ends.
+2. An optional `c_inout uint8` and `int64` pair for error bytes and capacity.
+   Supply one distinct strong local `NativeBuffer` of at least four bytes.
+   The worker receives a zeroed staging area. Only a package failure
+   (`-6` or lower) commits it, after identity, epoch and bounds checks.
+3. After handles or error storage, an optional final `NativePtr` supplies
+   a runtime cancellation probe. In C, read the first slot as
+   `typedef int (*Poll)(void *);` and call `(*(Poll *)context)(context)`.
+   Zero means stop work, release provider temporaries and return. Neither
+   the context nor its callback may escape. The runtime supplies this
+   parameter automatically.
+
+For example, the [pair fixture](../../tests/fixtures/modules/byteops/byteops.vo4)
+uses `s_data.runAsync(pair_step, s_first, s_second, s_error, v_ms)`.
+The timeout is always last. Failed admission unwinds any handles already
+attached. A close revokes delivery and defers physical release of each
+handle independently. Cancellation never releases storage under a worker.
+
+A lone third `NativePtr` preserves the [streaming contract](native-packages.md#scoped-outputs-and-streaming-workers).
+It accepts an optional local error buffer before the timeout for worker
+startup errors only. Both forms write a failed worker creation code as
+four little-endian bytes and clear any remaining error bytes. The runtime
+does this before any suspension. Success, timeout, cancellation, admission
+failure and invalid adapter counts leave the error buffer unchanged.
 
 This call is a suspension point, including through wrappers. Atomic blocks
 and cleanup cannot reach it. Use `-1` to wait indefinitely, zero to expire
@@ -475,10 +573,10 @@ Task cancellation unwinds the caller and revokes delivery.
 | -5 | Worker submission failed. |
 | -6 or lower | Package-defined native failure. |
 
-Errors leave the buffer unchanged. Allocation failure uses the existing
+Errors leave the primary buffer unchanged. Allocation failure uses the existing
 `OutOfMemoryException` path. The unsafe adapter must respect the byte
 bound, retain no pointers, never reenter Vo4 and return only after all
-native access ends. The optional handle must support off-thread reads.
+native access ends. All handles must support off-thread reads.
 Timeout cannot undo native effects. A provider that never returns can
 delay shutdown indefinitely. Readiness and external completion registration
 remain private. See the [7.8 checklist](../roadmap.md#phase-78--general-asynchronous-runtime-interface).

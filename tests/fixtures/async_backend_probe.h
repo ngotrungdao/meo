@@ -73,9 +73,19 @@ static int blocking_work(void *context, VoIoRequest request, size_t *written) {
     return 1;
 }
 
+/* The gated worker and its queued peer each reserve one byte and one
+   slot. Check all accounting layers before the worker can acknowledge. */
+static void check_blocking_charges_locked(size_t count) {
+    if (blocking.pending != count || blocking.bytes != count ||
+        vo_io_requests != count || vo_io_buffer_bytes != count) abort();
+    VoIoBudget *budget = vo_isolate->io_budget;
+    if (budget && (budget->slots != count || budget->bytes != count)) abort();
+}
+
 static void wake_cancelled(void *context, uint64_t id) {
     vo_lock();
     if (context != &blocking || id != running_id || wake_worker) abort();
+    check_blocking_charges_locked(1);
     wake_worker = 1;
     vo_signal();
     vo_unlock();
@@ -139,7 +149,55 @@ void vo_probe_backend_park(void) {
     abort();
 }
 
+/* Exercise the actual locked scheduler without relying on worker timing.
+   The three identities are opaque and never submitted to a provider. */
+static void probe_fair_dispatch(void) {
+    VoIoPool pool = {0};
+    VoIoOperation jobs[10] = {0};
+    static VoIsolate owners[3];
+    int owner[] = {0,0,0,0,1,1,2,2,0,1};
+    int order[] = {0,5,6,2,9,7,8};
+    vo_lock();
+    for (int i = 0; i < 10; ++i) {
+        jobs[i].owner = &owners[owner[i]];
+        if (i < 8) vo_io_enqueue_locked(&pool, &jobs[i]);
+    }
+    /* Cancel a middle job, a tail and another isolate's first job. */
+    if (!vo_io_remove_locked(&pool, &jobs[1], 0) ||
+        !vo_io_remove_locked(&pool, &jobs[3], 0) ||
+        !vo_io_remove_locked(&pool, &jobs[4], 0)) abort();
+    for (size_t i = 0; i < sizeof order / sizeof *order; ++i) {
+        VoIoOperation *op = &jobs[order[i]];
+        if (pool.head != op || !vo_io_remove_locked(&pool, op, 1) ||
+            op->queued_next || op->queue_tail || op->next_owner ||
+            vo_io_remove_locked(&pool, op, 0)) abort();
+        if (!i) {
+            vo_io_enqueue_locked(&pool, &jobs[8]);
+            vo_io_enqueue_locked(&pool, &jobs[9]);
+        }
+    }
+    if (pool.head || pool.tail) abort();
+
+    /* Keep one isolate saturated while peers repeatedly empty and rejoin.
+       Reuse only detached records. No peer may lose a turn to the backlog. */
+    for (int i = 0; i < 4; ++i) vo_io_enqueue_locked(&pool, &jobs[i]);
+    for (int round = 0; round < 256; ++round) {
+        vo_io_enqueue_locked(&pool, &jobs[4]);
+        vo_io_enqueue_locked(&pool, &jobs[6]);
+        VoIoOperation *turns[] = {&jobs[round % 4], &jobs[4], &jobs[6]};
+        for (int i = 0; i < 3; ++i) {
+            if (pool.head != turns[i] || !vo_io_remove_locked(&pool, turns[i], 1)) abort();
+            if (!i) vo_io_enqueue_locked(&pool, turns[i]);
+        }
+    }
+    for (int i = 0; i < 4; ++i)
+        if (pool.head != &jobs[i] || !vo_io_remove_locked(&pool, &jobs[i], 0)) abort();
+    if (pool.head || pool.tail) abort();
+    vo_unlock();
+}
+
 void vo_probe_backend_cases(void) {
+    probe_fair_dispatch();
     /* Owner loss must request cancellation before the child unwinds. */
     if (inline_acks != 1 || deferred.id || immediate.pending) abort();
     VoOwner guard, queued, excess;
@@ -211,10 +269,18 @@ void vo_probe_backend_cases(void) {
     vo_unlock();
     if (probe_submit(&blocking, 8, &next, &queued) != VO_IO_ACCEPTED ||
         probe_submit(&blocking, 9, &rejected, &excess) != VO_IO_BUSY || rejected) abort();
-    if (blocking.pool.started != 1) abort();
+    vo_lock();
+    check_blocking_charges_locked(2);
+    if (blocking.pool.started != 1 || !blocking.pool.head ||
+        blocking.pool.head->id != next || blocking.pool.head != blocking.pool.tail) abort();
+    vo_unlock();
     if (vo_io_await(next, vo_deadline_after(0), &out, 1, &written) != VO_IO_TIMEOUT ||
         vo_io_complete(&blocking, next, 0, 0) != VO_IO_STALE) abort();
-    vo_release_owner(); /* Queued timeout already removed the unstarted job. */
+    vo_release_owner();
+    vo_lock();
+    check_blocking_charges_locked(1);
+    if (blocking.pool.head || blocking.pool.tail || work_calls != 3) abort();
+    vo_unlock();
     if (vo_io_await(id, vo_deadline_after(0), &out, 1, &written) != VO_IO_TIMEOUT ||
         !wake_worker || vo_io_receive(id, &out, 1, &written) != VO_IO_GONE) abort();
     vo_release_owner(); /* Only the worker may acknowledge running work. */

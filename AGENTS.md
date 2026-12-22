@@ -27,6 +27,10 @@ Step	Milestone
 R1	Fix mixed inline and linked C interoperability.
 R2	Implement unused function and native dependency elimination.
 R3	Generalize the asynchronous native interface.
+R3.1	Cancellable native operations.
+R3.2	Reduce staging memory.
+R3.3	Fair scheduling.
+R3.4	Verify ownership, cancellation races, memory use, fairness and cleanup on all three platforms.
 R4	Remove compiler-specific exception layouts.
 R5	Complete std.net independence.
 R6	Replace child-process polling with event-driven readiness.
@@ -35,7 +39,7 @@ R8	Improve native package structure and platform selection.
 R9	Reverify performance, ownership and memory safety.
 
 Phase 8 progress
-8.1 through 8.4.12 are complete. Basic process extraction is complete. Console follow-up complete. Section 7 child extraction is complete. Section 8 network extraction is complete with a fixed endpoint ABI. Section 9 [collection review](docs/design/collection-extraction.md) is complete. Section 10 (8.8–8.9) has a [V1 baseline](docs/design/v1-library-baseline.md). R1 mixed providers verified. Continue with R2 under [urgent_refactor.md](urgent_refactor.md). Read it at the start of each Phase 8 task, work in checklist order, and tick verified items with evidence until complete.
+8.1 through 8.4.12 are complete. Basic process extraction is complete. Console follow-up complete. Section 7 child extraction is complete. Section 8 network extraction is complete with a fixed endpoint ABI. Section 9 [collection review](docs/design/collection-extraction.md) is complete. Section 10 (8.8–8.9) has a [V1 baseline](docs/design/v1-library-baseline.md). R1 mixed providers, R2 dependency selection and [R3 scoped workers and capacity](urgent_refactor.md#r3-verification) verified. [R3.1 cancellable reads and blocking fallback](urgent_refactor.md#r31-verification) verified on all three hosts. [R3.2 scoped TCP leases and bounded stream staging](urgent_refactor.md#r32-verification) verified on all three hosts. [R3.3 fair worker admission](urgent_refactor.md#r33-verification) verified on all three hosts. [R3.4 verification](urgent_refactor.md#r34-verification) passed all 13 async cases on Windows, WSL and macOS. [R4 package-owned exceptions](urgent_refactor.md#r4-verification) verified with standard library revision 17. Continue with R5 under [urgent_refactor.md](urgent_refactor.md). Read it at the start of each Phase 8 task, work in checklist order, and tick verified items with evidence until complete.
 Keep docs/design/filesystem-adapters.md as the runtime contract during extraction.
 Use docs/design/filesystem-audit.md for filesystem failure guarantees. Follow docs/design/core-packages.md
 for standard package names and layout. Keep ordinary std and console modules
@@ -44,6 +48,26 @@ for the audit and docs/design/core-library-boundary.md for extraction decisions.
 Use 2b9180b as the pre-extraction compiler baseline for 8.9.1. Preserve single
 ownership, deterministic cleanup, source compatibility and the public C ABI.
 
+
+R3 follow-up before R4
+
+| Step | Work | Status |
+| --- | --- | --- |
+| R3.1 | Cancellable native operations | Complete |
+| R3.1.1 | Audit native cancellation capabilities on Windows, Linux WSL and macOS | [Audited](docs/design/native-cancellation-audit.md) |
+| R3.1.2 | Define cancellation, completion races and final-access acknowledgement | Complete |
+| R3.1.3 | Implement and verify cancellable backends for supported operations | Complete |
+| R3.1.4 | Preserve a safe bounded blocking fallback without replaying submitted work | Complete |
+| R3.2 | Reduce staging memory | Complete |
+| R3.2.1 | Define exclusive buffer leases and prevent conflicting access and escape | Complete |
+| R3.2.2 | Implement immutable input leases where ownership permits | Complete |
+| R3.2.3 | Implement writable leases where failure guarantees permit | Complete |
+| R3.2.4 | Bound staging and streaming memory while preserving rollback guarantees | Complete |
+| R3.3 | Fair scheduling | Complete |
+| R3.3.1 | Define admission fairness and preserve immediate rejection for existing callers | Complete |
+| R3.3.2 | Implement per-isolate queues and round-robin admission for waitable work | Complete |
+| R3.3.3 | Prevent starvation and bound queued resource retention | Complete |
+| R3.4 | Verify ownership, cancellation races, memory use, fairness and cleanup on all three platforms | Complete |
 
 8.6 — Extract text and conversion utilities
 Step	Task	Status

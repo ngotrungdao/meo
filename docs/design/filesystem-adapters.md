@@ -144,7 +144,10 @@ Both `readTextAsync` overloads submit one scoped `NativeBuffer.runAsync`
 operation. The [generic stream worker](../../compiler/runtime/async_stream_runtime.h)
 copies the request, reserves output chunks, checks cancellation and
 refunds all charges on retirement. The worker receives a private byte
-copy and an opaque append callback. It cannot retain either. File opening,
+copy and an opaque append callback. It checks cancellation between reads.
+A separate four-byte local buffer carries the native worker creation code
+to `FileError("worker", ...)` when startup fails. The worker cannot retain the
+request or callback. File opening,
 bounded reads, close and error translation belong to the package.
 The owning isolate validates the destination before growing its buffer
 and decodes UTF-8 only after the worker acknowledges completion.
@@ -156,6 +159,34 @@ The default pool has two workers, 64 requests and 16 MiB of staged data.
 The package maps the existing `VO4_FILE_WORKERS`, `VO4_FILE_REQUESTS` and
 `VO4_FILE_BYTES` overrides to the shared stream pool. The caller's full
 read limit is never reserved up front. A blocked OS read can delay shutdown.
+
+### Native read cancellation (R3.1.3–4)
+
+The [host audit](native-cancellation-audit.md) motivated three package
+backends. They use the [same delivery contract](async-runtime.md#native-cancellation-contract-r312).
+One worker owns the file and issues at most one read at a time. It checks
+the stream sink before reading and while waiting for pending I/O. The
+five-millisecond wait interval is a polling interval, not a latency bound.
+
+| Platform | Request and terminal acknowledgement |
+| --- | --- |
+| Windows | Open the worker handle for overlapped reads. Use one manual-reset event per reader. On withdrawal target the pending request with `CancelIoEx` and wait for [GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult). Immediate success and EOF require no queued completion. |
+| Linux | Probe a private two-entry io_uring for single mapping, read and asynchronous cancellation. Submit one explicit-offset read. After withdrawal, consume the original completion and any accepted [cancellation completion](https://man7.org/linux/man-pages/man3/io_uring_prep_cancel.3.html) in either order before reusing the ring. Release both mappings and close the ring on every exit. |
+| macOS | Use POSIX AIO with no signal delivery. Check `aio_error`, request `aio_cancel` on withdrawal and call [aio_return](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/aio_return.2.html) once after each accepted request becomes terminal. |
+
+Define `VO4_FS_BLOCKING_READS` when compiling generated C to force the
+portable blocking path. Missing platform support or failed setup also
+selects it. A rejected first read can switch only where the provider
+proves no submission and the sequential file position is still at zero.
+A later submission failure or terminal read error propagates instead.
+All paths use the same short-read loop, 4 KiB maximum request, one-byte
+limit probe, size checks and close-error reporting.
+
+Platform resources are bounded by the number of active stream workers.
+Kernel ring storage, mappings and event handles are additional OS
+resources outside the staged-byte quota. Opens, closes, fallback reads
+and native acknowledgement can still block. The runtime never kills a
+worker or reclaims its storage to satisfy a deadline.
 
 ## 8.4.10–12 compatibility and verification
 

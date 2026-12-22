@@ -269,11 +269,18 @@
         "RuntimeValidation": true
     },
     {
+        "Name": "async_worker_error",
+        "Workers": 1,
+        "Output": "worker\n305419896",
+        "Status": 0,
+        "RuntimeValidation": true
+    },
+    {
         "Name": "async_library",
         "Sources": ["modules\\async_library\\main.vo4"],
         "Workers": 1,
-        "Output": "42\n43\n-6\n-4\n-2\n41\n1\n42\n7\n-2\ncancelled",
-        "AllocationLimit": 128,
+        "Output": "-6\n1\n1\n65\n77\n65\n0\n1\n42\n9\n-7\n42\n73\n4\n-4\n-2\n8\n42\n43\n-6\n-4\n-2\n41\n1\n42\n7\n-2\ncancelled",
+        "AllocationLimit": 384,
         "Status": 0,
         "SweepFaults": true,
         "RuntimeValidation": true

@@ -214,8 +214,7 @@ add the distribution directory to the include path (`-I stdlib`) for native sour
 
 Direct calls to private operations use ordinary argument evaluation, temporary
 cleanup and returned-string ownership. Console calls and references use ordinary function lowering. Process calls and references also use ordinary lowering.
-For process the compiler still validates private signatures and exception layouts by
-provider identity. Child-process support, including `StreamReady`, stays
+Process exceptions use ordinary Vo4 declarations. Child-process support, including `StreamReady`, stays
 separate from argument access and exit status.
 
 ### Application package
@@ -457,7 +456,7 @@ the minimum manifest is
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 16
+stdlib_revision = 17
 ```
 
 Library manifests omit `package.entry`. Keep helper modules in their own
@@ -536,8 +535,8 @@ distribution for reproducibility.
 ### Compiler compatibility in 8.2.7
 
 The compiler and installed standard library share a positive integer
-revision. Revision **16** supplies the [network adapter](native-packages.md#network-readiness) through `std.net`. Every installed provider and
-its library dependencies must declare `stdlib_revision = 16` under
+revision. Revision **17** requires the [package error adapters](native-packages.md#package-error-adapters-r4) in `std.net` and `std.native`. Every installed provider and
+its library dependencies must declare `stdlib_revision = 17` under
 `[package]`. The compiler checks for an exact match when it loads each
 manifest, before reading that package's sources or preparing native inputs.
 A missing, malformed, older or newer revision fails the import. Restore the
@@ -649,7 +648,7 @@ The following observations describe the code before extraction.
 | --- | --- |
 | [Import parser](../../compiler/src/frontend/parser_headers.c) recognizes `builtin.` and binds the last name, an alias or selected symbols. | Reuse the binding logic. Add the import origin to resolution. Preserve the distinction between `std` and `std.name`. |
 | [Module registry](../../compiler/src/compiler_modules.c) keys modules by package identity and name. Each catalog entry has a distinct registry address. Installers and platform gates are optional. | Resolve both spellings to one canonical identity before loading. Do not create a second exception type or static owner for an alias. |
-| [Provider resolution](../../compiler/src/compiler_modules.c) loads package declarations and validates required layouts. [Generic parsing](../../compiler/src/frontend/parser_generics.c) and [expression parsing](../../compiler/src/frontend/parser_expressions.c) can request native support implicitly. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
+| [Provider resolution](../../compiler/src/compiler_modules.c) loads package declarations and checks private error adapter signatures. [Generic parsing](../../compiler/src/frontend/parser_generics.c) and [expression parsing](../../compiler/src/frontend/parser_expressions.c) can request native support implicitly. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
 | [Manifest parser](../../compiler/src/driver/common/package_manifest.c) validates package, dependency and native tables. [Package graph](../../compiler/src/driver/common/package_graph.c) resolves the current package and direct dependencies and rejects visible name collisions. | Use a separate lookup origin for standard imports. Adding all standard packages as ordinary dependencies would break valid user module names. |
 | [Package compilation](../../compiler/src/driver/common/package_compile.c) collects native paths and prepares the build before the compiler discovers source imports. [Native path ordering](../../compiler/src/driver/common/package_native.c) walks dependencies from the root. | Loading a standard module during parsing alone would discover its native files too late. Integrate reachable providers before native preparation and preserve dependency order. |
 | [Standalone compilation](../../compiler/src/driver/common/source_build.c) retains its local loader. | Both paths share standard discovery. Test executable builds and C emission separately. |

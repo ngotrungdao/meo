@@ -1920,8 +1920,45 @@ in generated C for programs without Unicode case operations.
 
 The [repair queue](../urgent_refactor.md#repair-queue-after-section-10)
 tracks 17 limitations in R1–R9. R1 completed [mixed inline and linked
-functions](design/native-packages.md#r1-mixed-native-providers). R2 covers
-unused functions and native dependencies.
+functions](design/native-packages.md#r1-mixed-native-providers).
+[R2](../urgent_refactor.md#r2-verification) now selects reachable functions
+and native dependencies after checking all bodies.
+[R3](../urgent_refactor.md#r3-verification) added multi-resource scoped
+workers, staged diagnostics, cooperative cancellation probes and optional
+per-isolate limits. [R3.1](../urgent_refactor.md#r31-verification) verified
+native cancellation and fallback for asynchronous filesystem reads on
+all three hosts. [R3.2](../urgent_refactor.md#r32-verification) verified direct
+owner-side TCP transfers and bounded worker staging on all three hosts.
+[R3.3](../urgent_refactor.md#r33-verification) verified round-robin worker
+admission, immediate rejection and cancellation on all three hosts.
+[R3.4](../urgent_refactor.md#r34-verification) passed the complete async
+audit on Windows, Linux WSL and macOS, including cancellation accounting
+and repeated queue rotation.
+[R4](../urgent_refactor.md#r4-verification) moved exception construction
+to private Vo4 adapters in `std.native` and `std.net`. Revision 17 shares
+UTF-8 validation while retaining checked native memory operations.
+R5 network package independence is next.
+
+| Step | Work | Status |
+| --- | --- | --- |
+| R3.1 | Cancellable native operations | Complete |
+| R3.1.1 | Audit native cancellation capabilities on Windows, Linux WSL and macOS | [Audited](design/native-cancellation-audit.md) |
+| R3.1.2 | Define cancellation, completion races and final-access acknowledgement | Complete |
+| R3.1.3 | Implement and verify cancellable backends for supported operations | Complete |
+| R3.1.4 | Preserve a safe bounded blocking fallback without replaying submitted work | Complete |
+| R3.2 | Reduce staging memory | Complete |
+| R3.2.1 | Define exclusive buffer leases and prevent conflicting access and escape | Complete |
+| R3.2.2 | Implement immutable input leases where ownership permits | Complete |
+| R3.2.3 | Implement writable leases where failure guarantees permit | Complete |
+| R3.2.4 | Bound staging and streaming memory while preserving rollback guarantees | Complete |
+| R3.3 | Fair scheduling | Complete |
+| R3.3.1 | Define admission fairness and preserve immediate rejection for existing callers | Complete |
+| R3.3.2 | Implement per-isolate queues and round-robin admission for waitable work | Complete |
+| R3.3.3 | Prevent starvation and bound queued resource retention | Complete |
+| R3.4 | Verify ownership, cancellation races, memory use, fairness and cleanup on all three platforms | Complete |
+
+Keep storage and handles charged until native access ends. A cancelled wait
+can finish earlier. Preserve single ownership and the public C ABI.
 
 #### Moving I/O built-ins into standard library packages
 

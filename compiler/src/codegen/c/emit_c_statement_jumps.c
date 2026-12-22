@@ -46,10 +46,20 @@ void emit_c_throw(EmitCContext *ctx, Expression *payload, const char *path, int 
     StructType *exception = struct_for_type(value.type);
     if (!exception || !exception->exception_type)
         fail("throw requires an exception value");
-    fprintf(ctx->output, "    %s(%s, %s, %d);\n",
+    const char *site = emit_c_format("%s, %d", emit_c_quoted_source_path(path), line);
+    Function *fn = ctx->current_function;
+    Module *module = fn ? token_module(fn->name) : NULL;
+    if (module && module->raise_error == fn) {
+        /* Skip intervening try frames and report the failing intrinsic. */
+        fputs("    VoExceptionFrame *vo_site = vo_function_exception.previous;\n"
+              "    while (vo_site && !vo_site->function) vo_site = vo_site->previous;\n"
+              "    vo_function_exception.function = NULL;\n", ctx->output);
+        site = emit_c_format("vo_site ? vo_site->function->path : %s, vo_site ? *vo_site->line : %d",
+                             emit_c_quoted_source_path(path), line);
+    }
+    fprintf(ctx->output, "    %s(%s, %s);\n",
             emit_c_symbol("vo_throw_", exception->name),
-            emit_c_lowering_storage_code(value, exception->type, 1),
-            emit_c_quoted_source_path(path), line);
+            emit_c_lowering_storage_code(value, exception->type, 1), site);
     emit_c_lowering_cleanup_to(ctx, boundary);
     current_this_live = 0;
 }

@@ -58,9 +58,9 @@ static void fs_check_disk(HANDLE file, FsResult *result) {
     }
 }
 
-static HANDLE fs_open_wide(const wchar_t *wide, DWORD access, DWORD creation, FsResult *result) {
+static HANDLE fs_open_wide(const wchar_t *wide, DWORD access, DWORD creation, DWORD flags, FsResult *result) {
     HANDLE file = CreateFileW(wide, access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                              NULL, creation, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+                              NULL, creation, FILE_FLAG_BACKUP_SEMANTICS | flags, NULL);
     if (file == INVALID_HANDLE_VALUE) {
         result->operation = FS_ERR_OPEN; result->code = GetLastError(); return file;
     }
@@ -71,7 +71,7 @@ static HANDLE fs_open_wide(const wchar_t *wide, DWORD access, DWORD creation, Fs
 static HANDLE fs_open(FsPath path, DWORD access, DWORD creation, FsResult *result) {
     wchar_t *wide = fs_wide_path(path, result);
     if (!wide) return INVALID_HANDLE_VALUE;
-    return fs_open_wide(wide, access, creation, result);
+    return fs_open_wide(wide, access, creation, 0, result);
 }
 static void fs_close(HANDLE file, FsResult *result) {
     if (!CloseHandle(file)) {
@@ -361,15 +361,271 @@ static int64_t vo4FsInfo(void *scratch, int64_t n) {
     return fs_finish(scratch, fs_info((FsPath){scratch, n}));
 }
 
+/* One worker owns one file, with at most one read in flight. No native
+   request may outlive its stack buffer, including after delivery expires. */
+typedef int (*FsAppend)(void *, const void *, size_t);
+#if defined(VO4_ASYNC_STREAM) && !defined(VO4_FS_BLOCKING_READS)
+#if defined(_WIN32)
+#define FS_OVERLAPPED_READ 1
+#elif defined(__APPLE__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
+#include <aio.h>
+#include <time.h>
+#define FS_AIO_READ 1
+#elif defined(__linux__) && defined(__has_include)
+#if __has_include(<linux/io_uring.h>) && __has_include(<linux/version.h>)
+#include <linux/version.h>
+#include <sys/syscall.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0) && defined(SYS_io_uring_setup) && defined(SYS_io_uring_enter) && defined(SYS_io_uring_register)
+#include <linux/io_uring.h>
+#include <sys/mman.h>
+#include <poll.h>
+extern long syscall(long, ...);
+#define FS_RING_READ 1
+#endif
+#endif
+#endif
+#endif
+
+#ifdef FS_RING_READ
+/* A private two-entry ring needs no shared dispatcher or retained user
+   pointers. A read and its cancellation have distinct completion tags. */
+typedef struct {
+    int fd;
+    struct io_uring_params params;
+    unsigned char *map;
+    struct io_uring_sqe *entries;
+    size_t map_size, entries_size;
+} FsRing;
+
+static void fs_ring_close(FsRing *r) {
+    if (r->entries && r->entries != MAP_FAILED) munmap(r->entries, r->entries_size);
+    if (r->map && r->map != MAP_FAILED) munmap(r->map, r->map_size);
+    if (r->fd >= 0) close(r->fd);
+    r->fd = -1;
+}
+
+static int fs_ring_open(FsRing *r) {
+    struct io_uring_params *p = &r->params;
+    r->fd = (int)syscall(SYS_io_uring_setup, 2u, p);
+    if (r->fd < 0) return 0;
+    if (!(p->features & IORING_FEAT_SINGLE_MMAP)) goto unavailable;
+    enum { count = IORING_OP_READ + 1 };
+    union {
+        struct io_uring_probe probe;
+        unsigned char bytes[sizeof(struct io_uring_probe) + count * sizeof(struct io_uring_probe_op)];
+    } caps;
+    memset(&caps, 0, sizeof caps);
+    if (syscall(SYS_io_uring_register, r->fd, IORING_REGISTER_PROBE, &caps, count) ||
+        caps.probe.ops_len < count ||
+        !(caps.probe.ops[IORING_OP_READ].flags & IO_URING_OP_SUPPORTED) ||
+        !(caps.probe.ops[IORING_OP_ASYNC_CANCEL].flags & IO_URING_OP_SUPPORTED)) goto unavailable;
+    r->map_size = p->cq_off.cqes + p->cq_entries * sizeof(struct io_uring_cqe);
+    size_t sq_size = p->sq_off.array + p->sq_entries * sizeof(unsigned);
+    if (sq_size > r->map_size) r->map_size = sq_size;
+    r->entries_size = p->sq_entries * sizeof(*r->entries);
+    r->map = mmap(NULL, r->map_size, PROT_READ | PROT_WRITE, MAP_SHARED, r->fd, IORING_OFF_SQ_RING);
+    if (r->map == MAP_FAILED) goto unavailable;
+    r->entries = mmap(NULL, r->entries_size, PROT_READ | PROT_WRITE, MAP_SHARED, r->fd, IORING_OFF_SQES);
+    if (r->entries != MAP_FAILED) return 1;
+unavailable:
+    fs_ring_close(r);
+    return 0;
+}
+
+static int fs_ring_submit(FsRing *r, struct io_uring_sqe entry) {
+    struct io_sqring_offsets *sq = &r->params.sq_off;
+    unsigned *tail = (unsigned *)(r->map + sq->tail);
+    unsigned pos = *tail, slot = pos & (r->params.sq_entries - 1);
+    r->entries[slot] = entry;
+    ((unsigned *)(r->map + sq->array))[slot] = slot;
+    __atomic_store_n(tail, pos + 1, __ATOMIC_RELEASE);
+    /* No SQPOLL. Only this worker can cause consumption of an entry. */
+    for (;;) {
+        long rc = syscall(SYS_io_uring_enter, r->fd, 1u, 0u, 0u, NULL, 0u);
+        if (rc == 1 || __atomic_load_n((unsigned *)(r->map + sq->head), __ATOMIC_ACQUIRE) == pos + 1)
+            return 1;
+        if (rc < 0 && errno == EINTR) continue;
+        __atomic_store_n(tail, pos, __ATOMIC_RELEASE);
+        return 0;
+    }
+}
+#endif
+
+typedef struct {
+    FsAppend append;
+    void *sink;
+    uint64_t offset;
+    int enabled;
+#ifdef FS_OVERLAPPED_READ
+    HANDLE event;
+#elif defined(FS_RING_READ)
+    FsRing ring;
+#endif
+} FsReader;
+
+static void fs_reader_init(FsReader *r) {
+#ifdef FS_OVERLAPPED_READ
+    r->event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    r->enabled = r->event != NULL;
+#elif defined(FS_RING_READ)
+    r->enabled = fs_ring_open(&r->ring);
+#elif defined(FS_AIO_READ)
+    r->enabled = 1;
+#else
+    (void)r;
+#endif
+}
+
+static void fs_reader_close(FsReader *r) {
+#ifdef FS_OVERLAPPED_READ
+    if (r->event) CloseHandle(r->event);
+#elif defined(FS_RING_READ)
+    if (r->enabled) fs_ring_close(&r->ring);
+#else
+    (void)r;
+#endif
+}
+
+static int fs_reader_active(FsReader *r) {
+    return r->append(r->sink, NULL, 0);
+}
+
+#if defined(__linux__) || defined(__APPLE__)
+static int fs_read_blocking(FsReader *r, int fd, char *dest, size_t size, unsigned long *error) {
+    ssize_t got;
+    do { got = read(fd, dest, size); }
+    while (got < 0 && errno == EINTR && (!r || fs_reader_active(r)));
+    if (got < 0) *error = errno;
+    return (int)got;
+}
+#endif
+
+/* Return a byte count or -1 with a native error. The owner may discard
+   a successful result if cancellation won the delivery race. */
+static int fs_read_some(FsReader *r, void *file, char *dest, size_t size, unsigned long *error) {
+#ifdef _WIN32
+    DWORD got = 0;
+#ifdef FS_OVERLAPPED_READ
+    if (r && r->enabled) {
+        OVERLAPPED io = {0};
+        io.Offset = (DWORD)r->offset;
+        io.OffsetHigh = (DWORD)(r->offset >> 32);
+        io.hEvent = r->event;
+        if (!ReadFile(file, dest, (DWORD)size, &got, &io)) {
+            DWORD code = GetLastError();
+            if (code == ERROR_HANDLE_EOF) return 0;
+            if (code != ERROR_IO_PENDING) { *error = code; return -1; }
+            while (WaitForSingleObject(io.hEvent, 5) == WAIT_TIMEOUT) {
+                if (fs_reader_active(r)) continue;
+                CancelIoEx(file, &io);
+                break;
+            }
+            if (!GetOverlappedResult(file, &io, &got, TRUE)) {
+                *error = GetLastError();
+                return *error == ERROR_HANDLE_EOF ? 0 : -1;
+            }
+        }
+        return (int)got;
+    }
+#endif
+    if (ReadFile(file, dest, (DWORD)size, &got, NULL)) return (int)got;
+    *error = GetLastError();
+    return -1;
+#elif defined(__linux__) || defined(__APPLE__)
+    int fd = (int)((uintptr_t)file - 1);
+#ifdef FS_AIO_READ
+    if (r && r->enabled) {
+        struct aiocb cb = {0};
+        cb.aio_fildes = fd;
+        cb.aio_offset = (off_t)r->offset;
+        cb.aio_buf = dest;
+        cb.aio_nbytes = size;
+        cb.aio_sigevent.sigev_notify = SIGEV_NONE;
+        if (!aio_read(&cb)) {
+            const struct aiocb *list[] = {&cb};
+            struct timespec interval = {0, 5000000};
+            int status, cancelled = 0;
+            while ((status = aio_error(&cb)) == EINPROGRESS) {
+                if (!cancelled && !fs_reader_active(r)) {
+                    aio_cancel(fd, &cb);
+                    cancelled = 1;
+                }
+                aio_suspend(list, 1, &interval);
+            }
+            ssize_t got = aio_return(&cb);
+            if (status || got < 0) { *error = status > 0 ? status : errno; return -1; }
+            return (int)got;
+        }
+        if (r->offset || (errno != EAGAIN && errno != ENOSYS && errno != ENOTSUP && errno != EINVAL)) {
+            *error = errno;
+            return -1;
+        }
+        r->enabled = 0;
+    }
+#elif defined(FS_RING_READ)
+    if (r && r->enabled) {
+        FsRing *ring = &r->ring;
+        struct io_uring_sqe request = {.opcode = IORING_OP_READ, .flags = IOSQE_ASYNC,
+            .fd = fd, .off = r->offset, .addr = (uintptr_t)dest, .len = (unsigned)size, .user_data = 1};
+        if (!fs_ring_submit(ring, request)) {
+            /* The SQ head never advanced. Only the first read can switch
+               to the sequential descriptor without losing its position. */
+            if (r->offset) { *error = errno ? errno : EIO; return -1; }
+            fs_ring_close(ring);
+            r->enabled = 0;
+            return fs_read_blocking(r, fd, dest, size, error);
+        }
+        struct io_cqring_offsets *cq = &ring->params.cq_off;
+        unsigned *head = (unsigned *)(ring->map + cq->head);
+        unsigned *tail = (unsigned *)(ring->map + cq->tail);
+        struct io_uring_cqe *entries = (void *)(ring->map + cq->cqes);
+        struct pollfd wait = {ring->fd, POLLIN, 0};
+        int pending = 1, cancelled = 0, result = -EIO;
+        while (pending) {
+            unsigned pos = *head;
+            if (pos != __atomic_load_n(tail, __ATOMIC_ACQUIRE)) {
+                struct io_uring_cqe event = entries[pos & (ring->params.cq_entries - 1)];
+                if (event.user_data == 1) result = event.res;
+                __atomic_store_n(head, pos + 1, __ATOMIC_RELEASE);
+                --pending;
+                continue;
+            }
+            if (!cancelled && !fs_reader_active(r)) {
+                struct io_uring_sqe cancel = {.opcode = IORING_OP_ASYNC_CANCEL,
+                    .fd = -1, .addr = 1, .user_data = 2};
+                pending += fs_ring_submit(ring, cancel);
+                cancelled = 1;
+            }
+            poll(&wait, 1, 5);
+        }
+        if (result < 0) { *error = (unsigned long)-result; return -1; }
+        return result;
+    }
+#endif
+    return fs_read_blocking(r, fd, dest, size, error);
+#else
+    *error = 50;
+    return -1;
+#endif
+}
+
 /* Ownership crosses the call only through the reader's NativeResource.
    Encode fd + 1 so a valid descriptor zero is distinct from null. */
-static void *vo4FsOpenText(void *scratch, int64_t n, int64_t limit) {
+static void *fs_open_text(void *scratch, int64_t n, int64_t limit, FsReader *reader) {
     FsResult result = {0};
     FsPath path = {scratch, n};
 #ifdef _WIN32
     if (limit < 0) { result.operation = FS_ERR_LENGTH; result.code = ERROR_INVALID_PARAMETER; }
     else {
-        HANDLE file = fs_open(path, GENERIC_READ, OPEN_EXISTING, &result);
+        wchar_t *wide = fs_wide_path(path, &result);
+        DWORD flags = reader && reader->enabled ? FILE_FLAG_OVERLAPPED : 0;
+        HANDLE file = wide ? fs_open_wide(wide, GENERIC_READ, OPEN_EXISTING, flags, &result) : INVALID_HANDLE_VALUE;
+        if (wide && flags && file == INVALID_HANDLE_VALUE &&
+            (result.code == ERROR_INVALID_PARAMETER || result.code == ERROR_NOT_SUPPORTED)) {
+            reader->enabled = 0;
+            result = (FsResult){0};
+            file = fs_open_wide(wide, GENERIC_READ, OPEN_EXISTING, 0, &result);
+        }
         if (!result.operation) return file;
         if (file != INVALID_HANDLE_VALUE) fs_close(file, &result);
     }
@@ -387,6 +643,10 @@ static void *vo4FsOpenText(void *scratch, int64_t n, int64_t limit) {
     result.kind = -result.operation;
     fs_finish(scratch, result);
     return NULL;
+}
+
+static void *vo4FsOpenText(void *scratch, int64_t n, int64_t limit) {
+    return fs_open_text(scratch, n, limit, NULL);
 }
 
 static int vo4FsCloseText(void *file) {
@@ -409,31 +669,30 @@ static int64_t vo4FsEncodingCode(void) {
 
 /* Short reads are not EOF. Probe one byte beyond the limit without
    publishing that byte or growing the caller's buffer. */
-static int64_t vo4FsFill(void *file, void *scratch, void *out, int64_t used, int64_t end, int64_t limit) {
+static int64_t fs_fill(FsReader *reader, void *file, void *scratch, void *out, int64_t used, int64_t end, int64_t limit) {
     FsResult result = {0};
     while (used < end || used == limit) {
         char probe;
         char *dest = used == limit ? &probe : (char *)out + used;
         size_t request = used == limit ? 1 : end - used > 4096 ? 4096 : (size_t)(end - used);
+        if (reader && !fs_reader_active(reader)) break;
+        int got = fs_read_some(reader, file, dest, request, &result.code);
+        if (got < 0) { result.operation = FS_ERR_READ; break; }
 #ifdef _WIN32
-        DWORD got = 0;
-        if (!ReadFile(file, dest, (DWORD)request, &got, NULL)) {
-            result.operation = FS_ERR_READ; result.code = GetLastError(); break;
-        }
         const unsigned long overflow = ERROR_INSUFFICIENT_BUFFER;
-#elif defined(__linux__) || defined(__APPLE__)
-        ssize_t got = read((int)((uintptr_t)file - 1), dest, request);
-        if (got < 0 && errno == EINTR) continue;
-        if (got < 0) { result.operation = FS_ERR_READ; result.code = errno; break; }
-        const unsigned long overflow = EFBIG;
 #else
-        return -FS_ERR_PLATFORM;
+        const unsigned long overflow = EFBIG;
 #endif
         if (!got) break;
         if (used == limit) { result.operation = FS_ERR_LIMIT; result.code = overflow; break; }
         used += got;
+        if (reader) reader->offset += (unsigned)got;
     }
     return result.operation ? fs_finish(scratch, result) : used;
+}
+
+static int64_t vo4FsFill(void *file, void *scratch, void *out, int64_t used, int64_t end, int64_t limit) {
+    return fs_fill(NULL, file, scratch, out, used, end, limit);
 }
 
 #ifdef _WIN32
@@ -838,31 +1097,33 @@ static int64_t vo4FsSetLimit(void *state, int64_t size, int64_t limit) {
 
 static int64_t vo4FsWorker(uint8_t *state, int64_t size, void *sink) {
     if (size < 32 || !sink) return -6;
-    typedef int (*Append)(void *, const void *, size_t);
-    Append append = *(Append *)sink;
+    FsReader reader = {.append = *(FsAppend *)sink, .sink = sink};
     int64_t limit;
     memcpy(&limit, state + size - sizeof limit, sizeof limit);
 #ifdef VO4_FILE_POOL_PROBE
     vo_file_probe_before_read();
 #endif
-    void *file = vo4FsOpenText(state, (size - 32) / 3, limit);
-    if (!file) return 0;
+    if (!fs_reader_active(&reader)) return 0;
+    fs_reader_init(&reader);
+    void *file = fs_open_text(state, (size - 32) / 3, limit, &reader);
+    if (!file) { fs_reader_close(&reader); return 0; }
     FsResult result = {0};
     for (;;) {
         unsigned char block[4096];
         int64_t capacity = limit < 4096 ? limit : 4096;
-        int64_t got = vo4FsFill(file, state, block, 0, capacity, limit);
+        int64_t got = fs_fill(&reader, file, state, block, 0, capacity, limit);
         if (got < 0) {
             result.operation = (int)-got;
             result.code = (unsigned long)vo4FsField(state, 0);
             break;
         }
-        if (got && !append(sink, block, (size_t)got)) {
+        if (got && !reader.append(sink, block, (size_t)got)) {
             result.operation = FS_ERR_BUSY; result.code = FS_BUSY; break;
         }
         if (got < capacity || got == limit) break;
         limit -= got;
     }
+    fs_reader_close(&reader);
     result.close_code = (uint32_t)vo4FsCloseText(file);
     result.close_failed = result.close_code != 0;
     result.kind = -result.operation;

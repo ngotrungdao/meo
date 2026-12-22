@@ -17,28 +17,43 @@ by design needs a documented guarantee, not a promise the OS cannot keep.
 | ID | Limitation found during extraction | Priority | Work |
 | --- | --- | --- | --- |
 | 1 | The compiler recognizes `TcpListener` and `TcpStream` specially. | High | R5 |
-| 2 | It validates the layouts of `NetworkError` and `NativeStringError`. | High | R4 |
-| 3 | Native UTF-8 conversion still has dedicated lowering. | Medium | R4 |
+| 2 | R4 moved construction of `NetworkError` and `NativeStringError` into their packages. | High | R4 |
+| 3 | R4 retained bounded UTF-8 storage operations and shared validation after review. | Medium | R4 |
 | 4 | Imports can emit unused package functions and native implementations. | High | R2 |
 | 5 | Changing the network endpoint declaration contract requires rebuilding the compiler. | High | R5 |
 | 6 | A module mixing inline and linked C functions could skip validation, fail to link or crash the Windows compiler. | Critical | R1 |
 | 7 | Only one self-contained `native.source` is supported per package. | Medium | R8 |
 | 8 | Library formats and target selection vary by host. | Medium | R8 |
 | 9 | C providers must respect bounds, pointer validity and ownership contracts. | By design | R8, R9 |
-| 10 | Blocking native calls can indefinitely delay deadlines, cancellation and cleanup. | High | R3 |
-| 11 | `runAsync` takes a nonempty staged buffer and at most one read-only handle. Failed operations cannot return extra staged error data. | High | R3 |
-| 12 | Read staging and write snapshots consume additional memory. | Medium | R3, R9 |
-| 13 | An isolate can exhaust shared async slots or bytes. | Medium | R3 |
+| 10 | Blocking native calls can indefinitely delay deadlines, cancellation and cleanup. | High | R3.1 |
+| 11 | R3 resolved the empty input, multiple handle and staged failure data restrictions. | High | [R3](#r3-verification) |
+| 12 | TCP borrows directly. Workers still need private storage for rollback and late completion. | Medium | R3.2, R9 |
+| 13 | Default ceilings allow one isolate to fill capacity. R3.3 rotates worker turns among accepted jobs. | Medium | R3.3 |
 | 14 | Synchronous console calls can block a scheduler worker. | High | R7 |
 | 15 | Failed writes and flushes may leave partial output with unknown progress. | By design | R7 |
 | 16 | Child readiness polls at one-millisecond intervals. Cleanup covers direct children only. | High | R6 |
-| 17 | Blocked OS reads can delay shutdown. Direct writes can be partial. Generic worker startup failures report code zero. | Medium | R3, R9 |
+| 17 | Blocked OS reads can delay shutdown. Direct writes can be partial. R3 preserves the worker startup code for filesystem reads. | Medium | R3.1, R9 |
 
 - [x] R1 Fix mixed inline and linked C interoperability. See [verification](#r1-verification).
-- [ ] R2 Remove unreachable functions and unused native dependencies. **Next.**
-- [ ] R3 Generalize asynchronous native operations and review shared capacity.
-- [ ] R4 Remove compiler-specific exception layouts and review UTF-8 lowering.
-- [ ] R5 Complete network package independence.
+- [x] R2 Remove unreachable functions and unused native dependencies. See [verification](#r2-verification).
+- [x] R3 Generalize asynchronous native operations and review shared capacity. See [verification](#r3-verification).
+- [x] R3.1 Cancellable native operations. See [verification](#r31-verification).
+  - [x] R3.1.1 Audit native cancellation capabilities on Windows, Linux WSL and macOS. See the [host audit](docs/design/native-cancellation-audit.md).
+  - [x] R3.1.2 Define cancellation, completion races and final-access acknowledgement.
+  - [x] R3.1.3 Implement and verify cancellable backends for supported operations.
+  - [x] R3.1.4 Preserve a safe bounded blocking fallback without replaying submitted work.
+- [x] R3.2 Reduce staging memory.
+  - [x] R3.2.1 Define exclusive buffer leases and prevent conflicting access and escape.
+  - [x] R3.2.2 Implement immutable input leases where ownership permits.
+  - [x] R3.2.3 Implement writable leases where failure guarantees permit.
+  - [x] R3.2.4 Bound staging and streaming memory while preserving rollback guarantees.
+- [x] R3.3 Fair scheduling.
+  - [x] R3.3.1 Define admission fairness and preserve immediate rejection for existing callers.
+  - [x] R3.3.2 Implement per-isolate queues and round-robin admission for waitable work.
+  - [x] R3.3.3 Prevent starvation and bound queued resource retention.
+- [x] R3.4 Verify ownership, cancellation races, memory use, fairness and cleanup on all three platforms.
+- [x] R4 Remove compiler-specific exception layouts and review UTF-8 lowering. See [verification](#r4-verification).
+- [ ] R5 Complete network package independence. **Next.**
 - [ ] R6 Replace child polling with event-driven readiness and document termination scope.
 - [ ] R7 Add asynchronous console operations and preserve partial-output reporting.
 - [ ] R8 Improve native package structure, target selection and C provider contracts.
@@ -555,7 +570,7 @@ native brings its whole adapter into generated C even for error-only use.
 
 [Adapter guarantees](docs/design/filesystem-adapters.md) include bounded
 staging. Request metadata counts toward the byte budget. A blocked OS read
-can delay shutdown. Generic worker startup errors report code zero.
+can delay shutdown. R3 subsequently added native startup error reporting.
 Broader Unicode policy stays in 8.6.
 
 ### Section 7 process startup
@@ -693,3 +708,213 @@ transfer is involved.
 - Compatibility change for packages combining source and headers
   requires a nonempty `native.linked_symbols` list. Single-mode
   packages and public C signatures are unchanged.
+
+### R2 verification
+
+The compiler checks every Vo4 body before selecting generated functions.
+Reachability starts at the program entry, C exports, iOS callbacks and
+static initialization. It follows calls, function values, closures, tasks,
+virtual targets and implicit resource releases. A host fragment with no
+entry or exports keeps all functions. The compiler arena owns the graph
+and body ranges. No new application roots or runtime allocations are needed.
+
+Package headers and libraries follow live linked declarations and C layouts.
+Explicit host inputs and declared dependencies of live archives remain
+available. Imports and manifests still undergo validation. An inline
+adapter is one unit, so a live process adapter can still include child
+support. R8 tracks finer source granularity.
+
+- Windows, macOS and Linux WSL passed runtime selection and package
+  independence tests. A recursive unused function no longer pulls in
+  console, process, decoder or Unicode case support. A live call still
+  requires its header and library. The locked diamond and C consumer passed.
+- Windows generated C for the list-and-print case fell from 293,553 to
+  229,954 bytes. Minimal output stayed at 189,946 bytes.
+- Windows passed 712 rejection cases, the example allocation sweeps and
+  retained callback, TCP and mixed async fault injection. WSL passed the
+  compiler and package checks with ASan, UBSan and leak detection enabled.
+- Windows standard package tests kept 52 handles across 4,589 allocation
+  failures and 171 revision failures. A mixed adapter worked without its
+  unused archive. A missing live header preserved the last successful build.
+- WSL passed `run_linux_core_tests.py --asan`, including C exports,
+  compiler arena failure sweeps, static state, fatal recovery and parallel
+  runtime contexts.
+
+### R3 verification
+
+[Scoped native workers](docs/design/async-runtime.md#package-operations-789)
+accept empty inputs, multiple distinct read-only resource owners and
+optional staged error data. Fixed-output workers can poll for cancellation
+after binding handles or diagnostics. Stream workers can poll between
+chunks. Filesystem reads use that check and preserve the native worker
+startup code. Existing adapter signatures and public C exports still work.
+
+The runtime reserves one job with space for the native leases, request
+and optional diagnostics. Failed setup retires the attached prefix. Each
+owner remains in its isolate. Only the owning isolate commits results or
+runs release callbacks. [Per-isolate limits](docs/implementation/runtime.md#asynchronous-operation-limits)
+cover requests, dynamic output and retained callbacks. R3.2 removes TCP staging.
+Cancelled work remains charged until final access. A detached native
+counter record can outlive the isolate until the last refund.
+
+- Windows, macOS and Linux WSL passed eight async audits covering fixed
+  workers, streams, forced worker startup failure, callbacks, TCP, mixed
+  usage, backend limits and operation retirement. Each platform exercised
+  952 single and 952 persistent allocation failure positions.
+- Windows passed 714 rejection cases, including duplicate owners and an
+  error buffer aliasing the request. Linux WSL passed ASan, UBSan and
+  leak checks for the fixed worker, startup failure and backend limits.
+  With eight slots and 128 KiB per isolate, sanitized callback, TCP and
+  stream tests passed another 465 positions in each failure mode. ASan
+  warns that its support for makecontext and swapcontext is incomplete.
+- Limits 10, 12, 13 and 17 retain boundaries. Native cancellation is
+  cooperative. An OS call can block between polls and writes may be
+  partial. Staging still costs memory. The default ceilings preserve
+  process-wide capacity behavior. R3.3 adds fairness after reservation. R9 should
+  remeasure shared usage and contention.
+
+### R3.1 verification
+
+- R3.1.2 defines [completion races and final acknowledgement](docs/design/async-runtime.md#native-cancellation-contract-r312).
+  A revoked waiter cannot receive a late result. The worker retains native
+  state through terminal completion, closes its file and returns before
+  the runtime retires storage and charges.
+- R3.1.3 adds [cancellable reads](docs/design/filesystem-adapters.md#native-read-cancellation-r3134)
+  inside `std.filesystem` using Windows overlapped I/O, Linux io_uring and
+  macOS POSIX AIO. TCP keeps the existing readiness path. No new language
+  owner, syntax, compiler binding or exported C signature was introduced.
+- R3.1.4 retains bounded blocking reads when unavailable or explicitly
+  selected with `VO4_FS_BLOCKING_READS`. Never replay accepted reads.
+  File opens, closes, OS acknowledgement and arbitrary foreign calls
+  can still delay shutdown. Cancellation cannot reverse external effects.
+- The [native regression](tests/fixtures/file_cancel_probe.c) ran both
+  modes on Windows, WSL and macOS. Windows reaped an aborted pipe read.
+  WSL consumed both completions and reused the ring. macOS reaped all
+  64 racing reads, including 12 normal completions in the final run.
+  Repeated reads, early withdrawal, limits, failed opens and handle reuse
+  passed. The split between cancellation and success can vary.
+- Each host passed `async_file`, `async_worker_error`, `async_mixed`,
+  `async_file_pool` and `async_operation` at 646 single and 646 persistent
+  fault positions. WSL also passed with ASan, UBSan and leak detection.
+  ASan has limited support for coroutine context switches. Windows
+  synchronous filesystem regressions passed 980 positions in each mode.
+
+### R3.2 verification
+
+- R3.2.1–3 use [exclusive leases](docs/design/async-runtime.md#exclusive-buffer-leases-r32)
+  on the owner. Scope and capture rules keep the buffer local. A guarded
+  weak identity survives waits. Each retry validates the isolate, resize
+  epoch and full range before borrowing. Sends only read. A successful
+  receive commits its prefix immediately after the pre-call checkpoint.
+  No pointer escapes the call. No new language owner or public ABI change.
+- With a one-byte I/O staging budget, `tcp_flow` transferred 8 MiB
+  through 64 KiB reads and verified the final byte. `tcp_async` checked
+  unchanged data on timeout, invalid ranges, EOF and closed sockets.
+- R3.2.4 keeps worker storage charged through acknowledgement. Packing
+  65 one-byte appends uses two chunks (97 charged output bytes with
+  16-byte headers, previously 1,105). `async_library` verified rollback
+  and successful retry under a 128-byte isolate ceiling. Large results
+  still require staging and final storage together during delivery.
+- Eight runtime cases passed single and persistent allocation failures
+  on Windows (1,282 positions per mode), WSL (1,286) and macOS (1,328).
+  TCP retries vary by run. The other five cases were `async_file`,
+  `async_file_pool`, `async_mixed`, `async_backend` and `async_operation`.
+  WSL enabled ASan, UBSan and leak detection. ASan has limited support
+  for coroutine context switches. Windows passed 714 rejection checks.
+
+### R3.3 verification
+
+- R3.3.1 separates [worker admission](docs/design/async-runtime.md#fair-worker-admission-r33)
+  from capacity reservation. Full limits still reject immediately. No
+  pre-admission waiting list holds uncharged buffers or resources.
+- R3.3.2 uses one FIFO per active isolate in each blocking pool. The
+  scheduler rotates after each dispatch. Each operation carries two
+  extra internal links. No new heap allocation, language owner or public
+  ABI change is required.
+- R3.3.3 puts new queues behind existing ones. With continued dispatch,
+  each head gets a turn before any isolate ahead takes a second turn.
+  Cancellation unlinks queued jobs without spending a turn. Running jobs
+  hold their charges through acknowledgement. Permanently blocked workers
+  can still prevent progress. Default limits reserve no peer capacity.
+- The [backend probe](tests/fixtures/async_backend_probe.h) checks three
+  synthetic isolate identities using the runtime queue functions under
+  lock. It verifies arrivals during rotation, FIFO order, cancellation of
+  head, middle and tail, repeated withdrawal and empty queue links.
+  The file pool fixture separately exercises real worker contention,
+  immediate rejection, cancellation, slot reuse and teardown.
+- Windows, Linux WSL and macOS each passed 1,001 single and 1,001
+  persistent allocation-failure positions across `async_backend`,
+  `async_operation`, `async_worker_error`, `async_library`, `async_file`,
+  `async_file_pool` and `async_mixed`. WSL passed ASan, UBSan and leak
+  detection with the usual coroutine context-switch coverage limitation.
+
+### R3.4 verification
+
+Run [the runtime harness](tests/harness/run_runtime_cases.py) with
+`--async-audit` and no case filter for the
+[13-case matrix](docs/design/async-runtime.md#verification-matrix).
+It measures each successful allocation trace and injects both single
+and persistent failures at every observed position.
+
+- **Ownership and cancellation.** The operation probe alternates waiting
+  and cancellation across 32 native completions. It checks stale IDs,
+  unchanged cancelled output, rejected local and field transfers, and
+  exactly-once release. The backend probe also delays final acknowledgement
+  past the shutdown warning and checks the outstanding operation count.
+- **Memory and cleanup.** With a running job gated and a second job
+  queued, the backend, process and isolate each account for two slots
+  and two bytes. Queued timeout drops each to one. The running request
+  remains charged in the cancellation callback before its last native
+  write. Shutdown checks empty wait and operation registries, zero
+  reservations and balanced tracked allocations. The TCP and streaming
+  fixtures exercise the R3.2 staging limits. These are allocation and
+  reservation checks. Process resident memory was outside this audit.
+- **Fairness.** The locked scheduler probe reuses records over 256 rounds
+  with three synthetic isolate identities. One FIFO stays backlogged
+  while two peers empty and rejoin. All 768 dispatches must match the
+  expected order. The final withdrawals must clear both pool links.
+  This checks scheduling order under continued dispatch. A blocked native
+  call can still delay progress and full capacity still rejects new jobs.
+
+All 13 cases passed in each run. TCP retries vary with timing.
+
+| Run | Single fault positions | Persistent fault positions |
+| --- | ---: | ---: |
+| Windows | 1,630 | 1,630 |
+| Linux WSL with ASan, UBSan and LeakSanitizer | 1,633 | 1,633 |
+| macOS | 1,662 | 1,662 |
+| macOS with ASan and UBSan | 1,654 | 1,654 |
+
+No allocation imbalance or sanitizer error was reported. All hosts used
+the allocation probe. Only WSL enabled LeakSanitizer. ASan coverage of
+coroutine stack switches is limited. Native file cancellation and the
+blocking fallback passed on all three hosts.
+
+### R4 verification
+
+- [Revision 17](docs/design/native-packages.md#package-error-adapters-r4)
+  binds a private two-parameter Vo4 error adapter in each provider.
+  The compiler no longer names either exception or checks the layout
+  of its payload. The packages retain their public constructors and
+  fields. Install matching compiler and standard library revisions.
+- The shared emitter keeps ordinary call dependencies and suspension
+  analysis. The throw uses the original intrinsic location and omits
+  the adapter frame. Ordinary managed exception cleanup applies.
+  There is no new owner, pointer lifetime or exported C ABI.
+- The UTF-8 review retained bounds checks, unsafe pointer access and
+  independent managed copies in the runtime. Counted bytes and bounded
+  C strings share validation with their respective error offsets.
+- [Replacement tests](tests/fixtures/package_independence_tests.py)
+  use a fixed compiler with renamed native fields and reordered network
+  fields. They check the original source line for uncaught conversion
+  errors, provider identity, missing adapters and bad signatures.
+  The embedded fallback comes from the same package API sources.
+- Windows, Linux WSL and macOS passed the provider changes, intrinsic
+  source location check, owned strings, borrowed C strings (230 allocation
+  failures), streaming and counted UTF-8, and TCP and worker cleanup tests.
+  The UTF-8 suite covered 254 positions in both single and persistent
+  failure modes per host. WSL and macOS also ran it with ASan and UBSan.
+  LeakSanitizer was enabled on WSL. No leak or sanitizer error was reported.
+- Windows passed 714 rejection checks and the distribution revision suite.
+  The package probe reported stable handle counts through 4,754 allocation
+  failures and 171 revision-mismatch failures.
