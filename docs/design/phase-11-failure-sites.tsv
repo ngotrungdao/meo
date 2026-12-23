@@ -1,0 +1,310 @@
+file	line	category	failure	owner_or_followup
+emit_c.c	885	target/ABI	fail("external declaration conflicts with a C collection descriptor or helper");	backend
+emit_c.c	1103	target/ABI	fail("function declaration conflicts with a managed struct result or release");	backend
+emit_c.c	1140	target/ABI	fail("standalone C libraries cannot define main");	backend
+emit_c.c	1150	target/ABI	fail("external declaration conflicts with a C library lifecycle export");	backend
+emit_c.c	1162	target/ABI	fail("C export '%s' conflicts with a nested array row descriptor", name);	backend
+emit_c.c	1167	target/ABI	fail("external declaration conflicts with a nested array row descriptor");	backend
+emit_c.c	1174	target/ABI	fail("C export '%s' conflicts with a typed array descriptor", name);	backend
+emit_c.c	1179	target/ABI	fail("external declaration conflicts with a typed array descriptor");	backend
+emit_c.c	1184	target/ABI	fail("C export '%s' conflicts with a typed array release export", name);	backend
+emit_c.c	1189	target/ABI	fail("external declaration conflicts with a typed array release export");	backend
+emit_c.c	1197	target/ABI	fail("duplicate C export '%s'", name);	backend
+emit_c.c	1202	target/ABI	fail("C export '%s' conflicts with an external declaration", name);	backend
+emit_c.c	1305	operational	fail("could not write C library header");	backend
+emit_c.c	2287	operational	fail("cannot measure virtual dispatch");	backend
+emit_c.c	2326	target/ABI	fail("native.readiness provider '%s' requires an inline native source", m->ready_provider);	backend
+emit_c.c	2332	target/ABI	fail("conflicting native.readiness provider '%s'", m->ready_provider);	backend
+emit_c.c	2343	operational	fail("could not read temporary C output");	backend
+emit_c.c	2348	operational	fail("could not copy generated C function bodies");	backend
+emit_c.c	2430	operational	fail("cannot prepare native build inputs");	backend
+emit_c.c	2451	target/ABI	fail("C structs require native header validation");	backend
+emit_c.c	2461	target/ABI	fail("external functions are not available until C header and library validation is implemented");	backend
+emit_c.c	2539	operational	fail("could not write external declarations");	backend
+emit_c.c	2541	operational	fail("could not write temporary C output");	backend
+emit_c.c	2575	target/ABI	fail("tasks require an executable scheduler");	backend
+emit_c.c	2748	operational	fail("could not write generated C");	backend
+emit_c_assignment.c	27	language	fail("conditional assignment requires a nullable variable or field");	require_conditional_target
+emit_c_assignment.c	50	language	fail("exception fields are immutable");	require_field_write
+emit_c_assignment.c	69	language	fail("unknown variable '%s'", s->token.text);	require_variable
+emit_c_assignment.c	71	language	fail("cannot reassign 'this'");	assignment_local
+emit_c_assignment.c	72	language	fail("cannot replace a weak resource parameter");	assignment_local
+emit_c_assignment.c	74	language	fail("conditional assignment cannot replace a strong owner");	assignment_local
+emit_c_assignment.c	88	language	fail("NativeResource release contracts do not match");	11.10
+emit_c_assignment.c	104	language	fail("cannot transfer a NativeResource to itself");	11.10
+emit_c_assignment.c	106	language	fail("NativeResource release contracts do not match");	11.10
+emit_c_assignment.c	118	language	fail("exception values are immutable");	require_local_write
+emit_c_assignment.c	127	language	fail("conditional assignment requires a nullable variable or field");	require_conditional_target
+emit_c_assignment.c	147	language	fail("cannot transfer a NativeResource to itself");	11.10
+emit_c_assignment.c	152	language	fail("NativeResource release contracts do not match");	11.10
+emit_c_assignment.c	167	language	fail("NativeResource release contracts do not match");	11.10
+emit_c_assignment.c	185	language	fail("embedded tasks require a class owner");	11.10
+emit_c_assignment.c	200	language	fail("embedded field '%s' requires new %s() or null", binding->name, emit_c_lowering_reference_type_name(class_type, binding->list_type));	11.10
+emit_c_builtin_receiver.c	12	invariant	fail("missing error adapter for std.%s", module->name);	backend
+emit_c_builtin_receiver.c	36	language	fail("NativeBuffer.runAsync requires an unsafe block");	11.12-11.13
+emit_c_builtin_receiver.c	38	language	fail("runAsync requires a strong local NativeBuffer");	11.10
+emit_c_builtin_receiver.c	42	language	fail("runAsync expects a native adapter, optional resources, optional error buffer and timeout");	11.10
+emit_c_builtin_receiver.c	48	target/ABI	fail("runAsync requires an extern C int64 adapter with c_inout uint8 and int64 parameters");	backend
+emit_c_builtin_receiver.c	59	language	fail("runAsync requires a strong local NativeResource");	11.10
+emit_c_builtin_receiver.c	61	target/ABI	fail("runAsync resource does not match the adapter pointer");	backend
+emit_c_builtin_receiver.c	64	language	fail("runAsync requires distinct resource owners");	11.10
+emit_c_builtin_receiver.c	75	target/ABI	fail("runAsync expects c_inout uint8 and int64 for error data");	backend
+emit_c_builtin_receiver.c	80	target/ABI	fail("runAsync requires a plain final NativePtr context");	backend
+emit_c_builtin_receiver.c	85	language	fail("runAsync requires a distinct strong local NativeBuffer for errors");	11.10
+emit_c_builtin_receiver.c	90	language	fail("runAsync expects one positional timeout");	11.12-11.13
+emit_c_builtin_receiver.c	112	language	fail("%s expects at most one positional timeout", call->token.text);	11.12-11.13
+emit_c_builtin_receiver.c	141	language	fail("%s requires %u factory arguments", op->name, op->arity);	11.12-11.13
+emit_c_builtin_receiver.c	164	language	fail("%s requires a direct initializer", s->class_name.text);	11.12-11.13
+emit_c_builtin_receiver.c	170	language	fail("%s requires a direct factory initializer", s->class_name.text);	11.12-11.13
+emit_c_builtin_receiver.c	183	language	fail("%s expects %u factory arguments", op->name, op->arity);	11.12-11.13
+emit_c_builtin_receiver.c	187	language	fail("%s expects a string and int64%s", op->name, wait ? " and optional timeout" : "");	11.12-11.13
+emit_c_builtin_receiver.c	209	language	fail("%s requires a strong NativeBuffer local", method);	11.10
+emit_c_builtin_receiver.c	218	language	fail("%s requires a direct call on a strong local", e->token.text);	11.10
+emit_c_builtin_receiver.c	227	language	fail("%s requires a strong local initializer", method);	11.10
+emit_c_builtin_receiver.c	229	language	fail("%s expects no arguments", method);	11.12-11.13
+emit_c_builtin_receiver.c	235	language	fail("%s expects a buffer, offset, length and optional timeout", method);	11.12-11.13
+emit_c_builtin_receiver.c	271	language	fail("%s requires a direct call on a strong NativeCallback local", method);	11.10
+emit_c_builtin_receiver.c	273	language	fail("%s expects no arguments", method);	11.12-11.13
+emit_c_builtin_receiver.c	289	language	fail("NativeView supports only count() and indexed byte access");	11.12-11.13
+emit_c_builtin_receiver.c	309	language	fail("waitReady requires an unsafe block and a strong local uint8 NativeResource");	11.10
+emit_c_builtin_receiver.c	311	language	fail("waitReady requires a mutable NativeResource");	11.10
+emit_c_builtin_receiver.c	316	language	fail("waitReady expects a native adapter and timeout");	11.12-11.13
+emit_c_builtin_receiver.c	322	target/ABI	fail("waitReady requires an extern C int64 adapter with c_inout uint8 and uint64 parameters");	backend
+emit_c_builtin_receiver.c	333	language	fail("NativeResource.copyUtf8Z requires an unsafe block");	11.10
+emit_c_builtin_receiver.c	335	language	fail("NativeResource.copyUtf8Z expects one positional bound");	11.10
+emit_c_builtin_receiver.c	361	language	fail("NativeResource supports only isOpen(), close(), copyUtf8Z() and waitReady()");	11.10
+emit_c_builtin_receiver.c	370	language	fail("cannot close a weak resource parameter");	11.10
+emit_c_builtin_receiver.c	391	language	fail(read ? "NativeBuffer.readUtf8 expects offset and length" : "NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");	11.12-11.13
+emit_c_builtin_receiver.c	413	language	fail("NativeBuffer.resize expects one positional size");	11.12-11.13
+emit_c_builtin_receiver.c	419	language	fail("NativeBuffer supports only count(), resize(), and indexed byte access");	11.12-11.13
+emit_c_builtin_receiver.c	422	invariant	fail("invalid built-in receiver type");	backend
+emit_c_callable.c	55	language	fail("%s must be called directly", function->name.text);	11.12-11.13
+emit_c_callable.c	97	language	fail("callable arguments do not have names");	require_callable_slot
+emit_c_callable.c	109	language	fail("callable argument count does not match '%s'", callable->name.text);	require_callable_slot
+emit_c_callable.c	115	language	fail("weak callable result type '%s' cannot be represented as nullable", type_name(result_type));	11.10
+emit_c_closure.c	12	invariant	fail("invalid closure literal");	backend
+emit_c_closure.c	15	language	fail("closure literal is used with incompatible callable signatures");	11.10
+emit_c_closure.c	76	language	fail("Isolate<T> requires an isolate initializer");	11.10
+emit_c_closure.c	78	language	fail("Task<T> requires an async block and a strong or embedded owner");	11.10
+emit_c_closure.c	81	language	fail("isolate and async initializers cannot be interchanged");	11.10
+emit_c_closure.c	83	language	fail("isolate result must be a plain value or string");	11.10
+emit_c_closure.c	86	language	fail("task result must be a value without object references");	11.10
+emit_c_closure.c	112	language	fail("isolate requires a strong or embedded Isolate<T> owner");	11.10
+emit_c_closure.c	114	language	fail("async requires a strong or embedded Task<T> owner");	11.10
+emit_c_closure.c	116	language	fail("closure literal requires an expected callable type");	11.10
+emit_c_closure.c	133	language	fail("create requires an embedded callable field");	11.10
+emit_c_closure.c	136	language	fail("embedded callable create requires one closure literal");	11.10
+emit_c_closure.c	140	language	fail("embedded callable requires a managed object parent");	11.10
+emit_c_collections.c	11	language	fail("reserve expects one positional capacity argument");	require_collection_arguments
+emit_c_collections.c	40	language	fail("list method '%s' expects no arguments", e->token.text);	require_collection_arguments
+emit_c_collections.c	68	language	fail("%s expects one positional search value", e->token.text);	require_collection_arguments
+emit_c_collections.c	133	language	fail("swapContents requires two matching strong local value lists");	11.10
+emit_c_collections.c	159	language	fail("unknown list method '%s'", e->token.text);	11.12-11.13
+emit_c_collections.c	161	language	fail("removeAt expects an index");	11.12-11.13
+emit_c_collections.c	164	language	fail("embedded list %s expects an index and new %s(...)", e->token.text, child_name);	11.10
+emit_c_collections.c	170	language	fail("embedded list %s expects %snew %s(...)", e->token.text, indexed_creation ? "an index and " : "", child_name);	11.10
+emit_c_collections.c	173	language	fail("embedded list %s requires a constructor for '%s'", e->token.text, child_name);	11.10
+emit_c_construction.c	379	language	fail("transfer is only supported for a native transfer parameter");	11.10
+emit_c_construction.c	405	language	fail("callback start function '%s' is only usable by NativeCallback", function->name.text);	11.12-11.13
+emit_c_construction.c	407	language	fail("status release function is only usable by NativeResource");	11.10
+emit_c_construction.c	421	language	fail("native transfer requires explicit transfer of a strong NativeResource local");	11.10
+emit_c_construction.c	426	language	fail("native transfer owner cannot also be passed as another argument");	11.10
+emit_c_construction.c	427	language	fail("owned output owner cannot appear more than once in a call");	11.10
+emit_c_construction.c	454	target/ABI	fail("transfer requires identical native pointee type and constness");	backend
+emit_c_construction.c	460	language	fail("transfer is only supported for a native transfer parameter");	11.10
+emit_c_construction.c	463	language	fail("cannot replace a weak resource parameter");	11.10
+emit_c_construction.c	465	language	fail("owned output requires a strong NativeResource local");	11.10
+emit_c_construction.c	467	language	fail("NativeResource release function cannot acquire its owned resource");	11.10
+emit_c_construction.c	471	target/ABI	fail("owned output requires identical native pointee type and constness");	backend
+emit_c_construction.c	501	target/ABI	fail("C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local");	backend
+emit_c_construction.c	507	target/ABI	fail("C pointer-to-pointer aliases require identical native pointee types and constness");	backend
+emit_c_construction.c	548	target/ABI	fail("C string array requires a strong local with matching embedded List<string> dimensions");	backend
+emit_c_construction.c	555	target/ABI	fail("C %s array argument requires a strong List<%s> local", type_name(parameter->type), type_name(parameter->type));	backend
+emit_c_construction.c	588	language	fail("NativeResource release function cannot borrow its owned resource");	11.10
+emit_c_construction.c	590	target/ABI	fail("NativeResource C pointer argument requires an identical native pointee type");	backend
+emit_c_construction.c	592	target/ABI	fail("const NativeResource cannot be passed to mutable C pointer");	backend
+emit_c_construction.c	604	target/ABI	fail(parameter->native_nullable ? "nullable C pointer argument requires null or a matching local" : "C pointer argument requires a matching non-null local");	backend
+emit_c_construction.c	613	target/ABI	fail("C pointer arguments borrowing the same local require identical native pointee types");	backend
+emit_c_construction.c	651	target/ABI	fail("C uint8 array argument requires a strong NativeBuffer local or strong List<uint8> local");	backend
+emit_c_construction.c	652	target/ABI	fail("C %s array argument requires a strong List<%s> local", type_name(element), type_name(stored));	backend
+emit_c_construction.c	658	target/ABI	fail("C array arguments borrowing the same list require identical native element types");	backend
+emit_c_construction.c	700	language	fail("list parameter requires a matching strong local List");	11.10
+emit_c_construction.c	704	language	fail("overlapping list outputs");	11.12-11.13
+emit_c_construction.c	720	target/ABI	fail("nativeresource argument requires a strong NativeResource local");	backend
+emit_c_construction.c	722	target/ABI	fail("const NativeResource cannot be passed as mutable nativeresource");	backend
+emit_c_construction.c	724	language	fail("NativeResource release function cannot borrow its owned resource");	11.10
+emit_c_construction.c	993	language	fail("this constructor expects no arguments");	require_default_constructor
+emit_c_dispatch.c	210	invariant	fail("missing generic dispatch specialization for '%s'", root->name.text);	backend
+emit_c_exceptions.c	138	language	fail("catch type '%s' is not a defined exception", clause->type_name.text);	11.12-11.13
+emit_c_expressions.c	31	language	fail("expected non-null %s, got nullable %s", type_name(type), type_name(value.type));	require_value_type
+emit_c_expressions.c	33	language	fail("expected %s, got %s", type_name(type), type_name(value.type));	require_value_type
+emit_c_expressions.c	39	language	fail("opaque C struct '%s' cannot be constructed", structure->name.text);	require_constructible
+emit_c_expressions.c	56	language	fail("too few fields for '%s(...)'", structure->name.text);	require_field_argument
+emit_c_expressions.c	65	language	fail("embedded struct field '%s' requires a matching new collection or null", field->name);	11.10
+emit_c_expressions.c	79	language	fail("too many fields for '%s(...)'", structure->name.text);	require_field_argument
+emit_c_expressions.c	87	language	fail("too few fields for '%s(...)'", structure->name.text);	require_field_argument
+emit_c_expressions.c	111	language	fail("too many fields for '%s(...)'", structure->name.text);	require_field_argument
+emit_c_expressions.c	122	language	fail("cast source must be a class or interface reference");	11.12-11.13
+emit_c_expressions.c	137	invariant	fail("missing built-in InvalidCastException type");	backend
+emit_c_expressions.c	151	language	fail("type test source must be a class or interface reference");	11.12-11.13
+emit_c_expressions.c	168	language	fail("await requires a Task<T>");	11.12-11.13
+emit_c_expressions.c	243	language	fail("new requires a strong local or embedded field destination");	11.10
+emit_c_expressions.c	252	language	fail("type arguments require a generic method reference or call");	11.12-11.13
+emit_c_expressions.c	285	language	fail("float32 literal is out of range");	11.12-11.13
+emit_c_expressions.c	292	language	fail("float64 literal is out of range");	11.12-11.13
+emit_c_expressions.c	298	language	fail("%s literal is out of range", type_name(type));	11.12-11.13
+emit_c_expressions.c	302	language	fail("transfer is only supported for a native transfer parameter");	11.10
+emit_c_expressions.c	315	language	fail("unknown variable '%s'", text);	require_variable
+emit_c_expressions.c	328	language	fail("%s requires a strong %s local initializer", text, runtime_traits(factory->creates).name);	11.10
+emit_c_expressions.c	336	language	fail("variable '%s' is not callable", callee_binding->name);	require_callable_local
+emit_c_expressions.c	346	language	fail("unknown callable function '%s'", text);	require_function_target
+emit_c_expressions.c	352	language	fail("NativeResource result requires an explicit transfer");	11.10
+emit_c_expressions.c	355	language	fail("owned C pointer result requires a NativeResource constructor");	11.10
+emit_c_expressions.c	508	invariant	fail("invalid expression");	backend
+emit_c_fields.c	46	language	fail("expected a strong collection local or static property");	11.10
+emit_c_fields.c	117	language	fail("use a fallback before accessing a field of a nullable struct result");	11.12-11.13
+emit_c_fields.c	170	language	fail("cannot mutate the receiver of a read-only struct method");	11.12-11.13
+emit_c_fields.c	179	language	fail("use a fallback before accessing a field or method of a nullable struct");	11.12-11.13
+emit_c_fields.c	187	language	fail("struct field assignment requires a mutable local or a field reached without '?.'");	11.12-11.13
+emit_c_functions.c	256	language	fail("NativeResource returns currently require an internal top-level function");	11.10
+emit_c_functions.c	430	language	fail("derived constructor must call super(...) with arguments");	11.12-11.13
+emit_c_functions.c	445	language	fail("function '%s' must return %s", function->name.text, type_name(function->type));	11.12-11.13
+emit_c_functions.c	497	operational	fail("cannot measure temporary C output");	backend
+emit_c_list_stored.c	29	language	fail("'%s' expects one argument", e->token.text);	require_collection_arguments
+emit_c_list_stored.c	31	language	fail("removeExpired expects no arguments");	require_collection_arguments
+emit_c_list_stored.c	33	language	fail("join expects one positional string separator");	require_collection_arguments
+emit_c_list_stored.c	35	language	fail("%s expects one positional search value", e->token.text);	require_collection_arguments
+emit_c_list_stored.c	38	language	fail("%s expects an index and a value as positional arguments", e->token.text);	require_collection_arguments
+emit_c_list_stored.c	127	invariant	fail("missing string list operation '%s'", e->token.text);	backend
+emit_c_literals.c	18	language	fail("unsupported string escape");	11.12-11.13
+emit_c_map_construction.c	59	language	fail("embedded collection key expects new %s(...)", emit_c_lowering_reference_type_name(map->key_referent, map->key_collection));	11.10
+emit_c_map_operations.c	13	language	fail("%s expects a set and a destination set as positional arguments", e->token.text);	11.12-11.13
+emit_c_map_operations.c	23	language	fail("embedded set algebra requires a weak set destination with the same element type");	11.10
+emit_c_map_operations.c	82	language	fail("%s method '%s' expects %u argument(s)", kind, e->token.text, expected);	require_collection_arguments
+emit_c_map_operations.c	87	language	fail("embedded map %s expects a key and new %s(...)", e->token.text, emit_c_lowering_reference_type_name(map->referent, map->value_collection));	11.10
+emit_c_methods.c	17	language	fail("constructor 'this' cannot call instance methods");	11.12-11.13
+emit_c_methods.c	71	language	fail("enum count expects no arguments");	11.12-11.13
+emit_c_methods.c	79	language	fail("enum '%s' has no static method '%s'", enumeration->name.text, e->token.text);	11.12-11.13
+emit_c_methods.c	81	language	fail("enum conversion expects one positional int64 argument");	11.12-11.13
+emit_c_methods.c	90	invariant	fail("missing built-in EnumConversionError type");	backend
+emit_c_methods.c	113	language	fail("NativeResource result requires an explicit transfer");	11.10
+emit_c_methods.c	138	language	fail("NativeResource result requires an explicit transfer");	11.10
+emit_c_methods.c	226	language	fail("channel operations require an ordinary method call");	11.12-11.13
+emit_c_methods.c	229	language	fail("channel owner operations require a strong local and no arguments");	11.10
+emit_c_methods.c	233	language	fail("Channel<T> supports sender(), receiver() and close()");	11.12-11.13
+emit_c_methods.c	240	language	fail("invalid operation '%s' for %s endpoint", method, send ? "sender" : "receiver");	11.12-11.13
+emit_c_methods.c	242	language	fail("blocking channel operations are not allowed in finally");	11.12-11.13
+emit_c_methods.c	246	language	fail("%s requires one positional argument", method);	11.12-11.13
+emit_c_methods.c	262	language	fail("receive requires a mutable local of the exact message type");	11.12-11.13
+emit_c_methods.c	302	language	fail("method '%s' is not generic", e->token.text);	11.12-11.13
+emit_c_methods.c	313	language	fail("method '%s' is not generic", e->token.text);	11.12-11.13
+emit_c_methods.c	322	language	fail("%s.%s requires an ordinary method call", type_name(receiver_type), e->token.text);	11.12-11.13
+emit_c_methods.c	324	language	fail("%s.%s requires an unsafe block", type_name(receiver_type), e->token.text);	11.12-11.13
+emit_c_methods.c	326	language	fail("NativeConstPtr cannot copy into native memory");	11.12-11.13
+emit_c_methods.c	331	language	fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);	11.12-11.13
+emit_c_methods.c	336	language	fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);	11.12-11.13
+emit_c_methods.c	339	language	fail("%s requires a strong NativeBuffer local", e->token.text);	11.10
+emit_c_methods.c	355	language	fail("%s supports only copyUtf8Z()", type_name(receiver_type));	11.12-11.13
+emit_c_methods.c	357	language	fail("%s.copyUtf8Z requires an unsafe block", type_name(receiver_type));	11.12-11.13
+emit_c_methods.c	359	language	fail("%s.copyUtf8Z expects one positional bound", type_name(receiver_type));	11.12-11.13
+emit_c_methods.c	374	language	fail("method '%s' is not generic", e->token.text);	require_conversion_syntax
+emit_c_methods.c	376	language	fail("numeric conversion '%s' uses '.' and takes no arguments", e->token.text);	require_conversion_syntax
+emit_c_methods.c	380	language	fail("toString requires a non-null numeric, bool, or char4 value");	11.12-11.13
+emit_c_methods.c	444	language	fail("method '%s' is not generic", e->token.text);	11.12-11.13
+emit_c_methods.c	452	language	fail("flags has expects one positional flags argument");	11.12-11.13
+emit_c_methods.c	459	language	fail("enum value methods do not accept weak access or arguments");	11.10
+emit_c_methods.c	471	language	fail("flags values do not support name()");	11.12-11.13
+emit_c_methods.c	487	language	fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);	11.12-11.13
+emit_c_names.c	14	operational	fail("could not format generated code");	backend
+emit_c_operators.c	23	language	fail("operator '%s' requires flags operands", text);	11.12-11.13
+emit_c_operators.c	36	language	fail("'?" "?' requires a nullable value on the left");	11.12-11.13
+emit_c_operators.c	103	language	fail("null comparison requires a nullable value");	11.12-11.13
+emit_c_operators.c	119	language	fail("struct equality requires matching types '%s' and '%s'", type_name(left.type), type_name(right.type));	11.12-11.13
+emit_c_operators.c	132	language	fail("operator '%s' cannot compare %s", text, type_name(left.type));	11.12-11.13
+emit_c_operators.c	162	language	fail("uint64 literal is out of range");	11.12-11.13
+emit_c_operators.c	170	language	fail("%s literal is out of range", type_name(type));	11.12-11.13
+emit_c_operators.c	176	language	fail("arithmetic requires numeric operands");	11.12-11.13
+emit_c_operators.c	198	language	fail("modulo requires integer operands");	11.12-11.13
+emit_c_resource_flow.c	644	language	fail("NativeResource '%s%s%s' %s", p->owner, p->field ? "." : "", p->field ? p->field : "", bad->output ? "is already open; owned output requires a closed resource" : bad->states == MOVED ? "was transferred and is closed" : "is closed");	11.10
+emit_c_statement_bindings.c	48	language	fail("resource method requires a class receiver");	11.10
+emit_c_statement_bindings.c	56	language	fail("NativeResource transfer requires an internal resource-returning function");	11.10
+emit_c_statement_bindings.c	58	language	fail("NativeResource release contracts do not match");	11.10
+emit_c_statement_bindings.c	93	language	fail("cannot transfer dependent resource field '%s' out of its owner", field->name);	11.10
+emit_c_statement_bindings.c	99	language	fail("expected an owning NativeResource field");	11.10
+emit_c_statement_bindings.c	102	language	fail("expected an owning NativeResource field");	11.10
+emit_c_statement_bindings.c	119	language	fail("NativeResource field move requires a strong local class receiver");	11.10
+emit_c_statement_bindings.c	143	language	fail("NativeCallback construction requires an unsafe block");	11.12-11.13
+emit_c_statement_bindings.c	146	language	fail("NativeCallback constructor expects start, stop and handler functions");	11.12-11.13
+emit_c_statement_bindings.c	151	target/ABI	fail("NativeCallback requires an external start function with signature " "NativePtr (c_callback_int64, NativePtr, c_callback_done)");	backend
+emit_c_statement_bindings.c	154	target/ABI	fail("NativeCallback requires an external stop function with signature void (NativePtr)");	backend
+emit_c_statement_bindings.c	158	target/ABI	fail("NativeCallback requires a named non-generic Vo4 handler with signature void (int64)");	backend
+emit_c_statement_bindings.c	225	language	fail("NativeResource transfer requires an internal resource-returning function");	11.10
+emit_c_statement_bindings.c	275	language	fail("NativeView constructor expects a strong buffer/resource local, offset, and count");	11.10
+emit_c_statement_bindings.c	279	language	fail("NativeView requires a strong NativeBuffer or NativeResource local");	11.10
+emit_c_statement_bindings.c	283	language	fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");	11.10
+emit_c_statement_bindings.c	299	language	fail("strong callable local '%s' requires a closure literal", name);	11.10
+emit_c_statement_bindings.c	316	language	fail("constructor must match %s '%s'", s->list_type ? "list type" : "class", s->runtime_type ? reference_traits(0, s->runtime_type).name : emit_c_lowering_reference_type_name(class_type, s->list_type));	11.12-11.13
+emit_c_statement_bindings.c	327	language	fail("Channel<T> requires message and byte limits");	11.12-11.13
+emit_c_statement_bindings.c	334	language	fail("NativeBuffer constructor expects one positional size");	11.12-11.13
+emit_c_statement_bindings.c	403	language	fail("exception values can only be bound in a catch clause");	11.12-11.13
+emit_c_statement_bindings.c	406	language	fail("closure literal requires a callable type");	11.12-11.13
+emit_c_statement_bindings.c	408	language	fail("capturing closure local '%s' must be declared with s_ ownership", name);	11.10
+emit_c_statement_bindings.c	410	language	fail("variable '%s' cannot have type void", name);	11.12-11.13
+emit_c_statement_control.c	137	invariant	fatal_error("internal error: unresolved for-in source");	backend
+emit_c_statement_jumps.c	29	language	fail("break and continue cannot exit a finally block");	11.12-11.13
+emit_c_statement_jumps.c	31	language	fail("'%s' requires an enclosing %s", name, s->kind == CONTINUE ? "loop" : "loop or switch");	11.12-11.13
+emit_c_statement_jumps.c	48	language	fail("throw requires an exception value");	11.12-11.13
+emit_c_statement_jumps.c	73	language	fail("rethrow is only permitted inside a catch clause");	11.12-11.13
+emit_c_statement_jumps.c	80	language	fail("return is not permitted inside a finally block");	11.12-11.13
+emit_c_statement_jumps.c	85	language	fail("NativeResource return requires explicit transfer");	11.10
+emit_c_statement_jumps.c	91	language	fail("NativeResource release contracts do not match");	11.10
+emit_c_statement_jumps.c	103	language	fail("NativeResource release contracts do not match");	11.10
+emit_c_statement_jumps.c	113	language	fail("NativeResource return requires a local or direct resource call");	11.10
+emit_c_statement_jumps.c	150	language	fail("return does not match %s", type_name(function->type));	11.12-11.13
+emit_c_statements.c	33	language	fail("super(...) must be the first statement of a derived constructor");	11.12-11.13
+emit_c_statements.c	97	language	fail("yield expects at most one positional delay in milliseconds");	11.12-11.13
+emit_c_statements.c	118	language	fail(s->value->lambda->isolate_body ? "isolate requires a strong or embedded Isolate<T> owner" : "async requires a strong or embedded Task<T> owner");	11.10
+emit_c_statements.c	121	language	fail("expected an assignment or function call");	11.12-11.13
+emit_c_static_cycles.c	140	language	fail("circular static initialization: %s", chain);	11.11
+emit_c_statics.c	127	language	fail("this constructor expects no arguments");	require_default_constructor
+emit_c_statics.c	151	language	fail("this constructor expects no arguments");	require_default_constructor
+emit_c_strings.c	28	invariant	fail("missing built-in ConversionError type");	backend
+emit_c_strings.c	80	language	fail("interpolation nesting limit exceeded");	11.12-11.13
+emit_c_strings.c	103	language	fail("cannot print %s", type_name(value.type));	11.12-11.13
+emit_c_strings.c	123	invariant	fail("missing template operation '%s'", role);	backend
+emit_c_strings.c	135	language	fail("cannot interpolate %s", type_name(value.type));	11.12-11.13
+emit_c_strings.c	136	invariant	fail("missing scalar formatter for %s", type_name(value.type));	backend
+emit_c_suspension.c	93	language	fail("%s is not allowed in finally", operation);	11.11
+emit_c_suspension.c	95	language	fail("%s is not allowed in %s", operation, atomic_region(ctx));	11.11
+emit_c_suspension.c	103	language	fail("%s is not allowed in %s", operation, atomic_region(ctx));	11.11
+emit_c_suspension.c	387	language	fail("call to '%s' may suspend via '%s' and is not allowed in %s", call->name, operation, call->cleanup ? "finally" : call->atomic);	11.11
+emit_c_suspension.c	479	language	fail("call to '%s' reaches %s and is not allowed in %s", call->name, callee->atomic_restriction, call->atomic);	11.11
+emit_c_suspension.c	725	language	fail("%s borrow in '%s' may suspend via '%s'", n->function->scoped_borrow, n->function->name.text, i->operation);	11.11
+emit_c_switch.c	63	language	fail("switch case requires a literal or enum member");	11.12-11.13
+emit_c_switch.c	100	language	fail("struct pattern type does not match the switch value");	11.12-11.13
+emit_c_switch.c	113	language	fail("struct pattern binding '%s' requires a %c_ name or '_'", binding->name.text, reference ? 'w' : 'v');	11.12-11.13
+emit_c_switch.c	121	language	fail("struct pattern for '%s' must bind all %u field(s)", structure->name.text, field_count);	11.12-11.13
+emit_c_switch.c	135	language	fail("switch default arm must be last");	11.12-11.13
+emit_c_switch.c	142	language	fail("null pattern requires a nullable value or object reference");	11.12-11.13
+emit_c_switch.c	144	language	fail("duplicate null pattern");	11.12-11.13
+emit_c_switch.c	148	language	fail("runtime type pattern requires a class reference");	11.12-11.13
+emit_c_switch.c	152	language	fail("type pattern '%s' cannot match '%s'", matched->name.text, subject.class_type->name.text);	11.12-11.13
+emit_c_switch.c	158	language	fail("constant pattern cannot match an object reference");	11.12-11.13
+emit_c_switch.c	164	language	fail("unknown member '%s' of enum '%s'", pattern->constant->token.text, enumeration->name.text);	11.12-11.13
+emit_c_switch.c	166	language	fail("enum switch patterns must name members of '%s'", enumeration->name.text);	11.12-11.13
+emit_c_switch.c	180	language	fail("duplicate switch pattern");	11.12-11.13
+emit_c_switch.c	186	language	fail("flags switch requires a default arm");	11.12-11.13
+emit_c_switch.c	192	language	fail("non-exhaustive switch %s for enum '%s'", form, enumeration->name.text);	11.12-11.13
+emit_c_switch.c	195	language	fail("nullable enum switch %s must include 'case null'", form);	11.12-11.13
+emit_c_switch.c	198	language	fail("switch expression requires a default arm");	11.12-11.13
+emit_c_switch.c	200	language	fail("non-exhaustive bool switch expression");	11.12-11.13
+emit_c_switch.c	226	language	fail("switch requires a typed value or object reference");	11.12-11.13
+emit_c_switch.c	370	language	fail("switch expression arms must produce a value");	11.12-11.13
+emit_c_types.c	45	invariant	fatal_error("internal error: invalid character escape");	backend
+emit_c_types.c	72	invariant	fatal_error("internal error: integer bounds require an int64-representable type");	backend
+emit_c_types.c	80	invariant	fatal_error("internal error: integer bounds require an int64-representable type");	backend
+emit_c_types.c	110	invariant	fatal_error("internal error: invalid native C integer field type");	backend
+emit_c_types.c	134	invariant	fatal_error("internal error: invalid native C integer field type");	backend
+emit_c_types.c	145	language	fail("type '%s' cannot be marked nullable", optional->name.text);	11.12-11.13
+emit_c_types.c	183	invariant	fail("missing enum default value");	backend
+emit_c_values.c	218	language	fail("constructor 'this' cannot escape");	11.12-11.13

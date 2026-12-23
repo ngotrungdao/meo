@@ -123,8 +123,7 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
 
     if (field->type == OBJECT) {
         Expression *initial = field->initializer;
-        if (field->list_type && initial->arguments)
-            fail("this constructor expects no arguments");
+        if (field->list_type) require_default_constructor(initial->arguments);
         const char *object = emit_c_format("vo_static_object_%u", (unsigned)++ctx->temporary_id);
         fprintf(ctx->output, "    VoOwner vo_static_staged_owner;\n");
         if (map_or_set_tag(field->list_type)) {
@@ -147,8 +146,8 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
                 const char *arguments = emit_c_lowering_constructor_arguments(ctx, actual, 0, initial->arguments);
                 emit_c_lowering_call_constructor(ctx, actual, emit_c_format("(%s *)%s", emit_c_symbol("vo_class_", actual->name), object),
                                  arguments);
-            } else if (initial->arguments) {
-                fail("this constructor expects no arguments");
+            } else {
+                require_default_constructor(initial->arguments);
             }
         }
         /* Keep the object guarded while releasing constructor arguments.

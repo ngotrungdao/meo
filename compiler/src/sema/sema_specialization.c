@@ -97,6 +97,7 @@ static int needs_expression(Expression *e) {
 /* Commit effects only when skipping discovery. Otherwise visit in
    evaluation order, after arguments. Lambda bodies have their own scope. */
 static int needs_visit(Expression *e) {
+    if (vo4_context->report) return e != NULL;
     int live = vo4_context->current_this_live;
     if (scan_expression(e, &live)) return 1;
     vo4_context->current_this_live = live;
@@ -158,8 +159,31 @@ static int needs_block(Statement *body) {
 static FlowRoutes discover_block(Statement *body, Type result, Class *result_class);
 static void discover(Expression *e, Type expected, Class *weak);
 
+/* Check only resolved value positions. Contextual literals take their
+   width from the destination. Ownership and adapters have separate rules. */
+static void discover_value(Expression *e, Type expected, Class *weak) {
+    discover(e, expected, weak);
+    if (!vo4_context->report || !e || !expected || expected == VOID || expected == OBJECT ||
+        expected == WEAK || weak) return;
+    if (e->kind == VARIABLE && !find_local(e->token.text)) {
+        StructType *signature = struct_for_type(base_value_type(expected));
+        if (signature && signature->callable_type) return;
+        require_variable(NULL, e->token.text);
+    }
+    if (e->kind != VARIABLE && e->kind != FIELD && e->kind != LITERAL && e->kind != CALL &&
+        e->kind != METHOD) return;
+    if (e->kind == LITERAL && equal(e->token.text, "null") && e->token.kind == NAME) return;
+    Type base = base_value_type(expected);
+    Type actual = expression_value_type(e);
+    if (e->kind == LITERAL && e->token.kind == NUMBER &&
+        (is_float_type(base) || (is_integer_type(base) && !has_fractional_literal(e))))
+        actual = base;
+    if (actual && actual != WEAK && actual != OBJECT)
+        require_value_type(expected, base_value_type(actual), has_nullable_storage(actual));
+}
+
 static void arguments(Expression *args, Function *target, StructType *callable) {
-    if (!args)
+    if (!args && !vo4_context->report)
         return;
     if (target && !target->external) {
         unsigned count = parameter_count(target);
@@ -174,17 +198,19 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
                 if (!resource_accessible(local) || local->native_resource_release)
                     resource_argument_binding(bound, i);
             } else {
-                discover(bound[i].input, p->type, p->class_type);
+                discover_value(bound[i].input, p->type, p->class_type);
             }
         }
         return;
     }
     CallableParameter *parameter = callable ? callable->callable_parameters : NULL;
     for (Expression *arg = args; arg; arg = arg->next) {
-        discover(arg, parameter ? parameter->type : INVALID, parameter ? parameter->class_type : NULL);
+        if (vo4_context->report && callable) require_callable_slot(callable, parameter, arg);
+        discover_value(arg, parameter ? parameter->type : INVALID, parameter ? parameter->class_type : NULL);
         if (parameter)
             parameter = parameter->next;
     }
+    if (vo4_context->report && callable) require_callable_slot(callable, parameter, NULL);
 }
 
 /* Normalize custom access before sealing specializations. Use ordinary
@@ -205,7 +231,7 @@ static void discover_index(Expression *e, Statement *assignment) {
     e->right = NULL;
     if (assignment) {
         if (assignment->assign_if_absent)
-            fail("conditional assignment requires a nullable variable or field");
+            require_conditional_target(NULL);
         e->indexed_write = 1;
         e->arguments->next = assignment->value;
         assignment->kind = INVOKE;
@@ -217,9 +243,13 @@ static void discover_index(Expression *e, Statement *assignment) {
 }
 
 static int builtin_arguments(Expression *e) {
-    if (!e->arguments)
+    if (!e->arguments && !vo4_context->report)
         return 0;
     Type receiver_type = hint(e->left);
+    if (vo4_context->report && primitive_method_result(e, receiver_type)) {
+        require_conversion_syntax(e);
+        return 1;
+    }
     if (native_conversion_name(e->token.text)) {
         Binding *binding = (e->left->kind == VARIABLE || e->left->kind == FIELD)
                          ? lookup_binding(e->left) : NULL;
@@ -248,6 +278,10 @@ static int builtin_arguments(Expression *e) {
     int tag = receiver ? receiver->list_type : 0;
     if (!tag)
         return 0;
+    if (vo4_context->report) {
+        BuiltinMethod method = resolve_builtin_method(e, receiver);
+        require_collection_arguments(e, tag, method.operation);
+    }
     CollectionShape shape = collection_shape(tag, receiver->class_type);
     if (!shape.count)
         return 0;
@@ -300,24 +334,30 @@ static void discover(Expression *e, Type expected, Class *weak) {
         callable = callable_receiver(e, &local);
         if (callable)
             break;
+        if (vo4_context->report) require_callable_local(local);
         Token name = e->left && e->left->kind == VARIABLE ? e->left->token : e->token;
         StructType *structure = find_struct(name);
         if (!structure && !local)
             structure = infer_struct_constructor(e, expected, 1);
         if (structure) {
+            if (vo4_context->report) require_constructible(structure);
             target = structure->constructor;
             if (!target) {
+                if (vo4_context->report) require_positional_arguments(e);
                 Binding *field = structure->fields;
                 for (Expression *arg = e->arguments; arg; arg = arg->next) {
-                    discover(arg, field ? field->type : INVALID, field ? field->class_type : NULL);
+                    if (vo4_context->report) require_field_argument(structure, field, arg);
+                    discover_value(arg, field ? field->type : INVALID, field ? field->class_type : NULL);
                     if (field)
                         field = field->next;
                 }
+                if (vo4_context->report) require_field_argument(structure, field, NULL);
                 return;
             }
             break;
         }
         target = local ? find_function_call(e) : resolve_call_target(e, NULL, expected, weak, 1);
+        if (vo4_context->report) target = require_function_target(e, target);
         break;
     }
     case INDEX:
@@ -332,6 +372,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
                 return;
             }
         }
+        if (vo4_context->report) locate(e->token);
         if (builtin_arguments(e)) {
             vo4_context->current_this_live = 0;
             return;
@@ -355,8 +396,14 @@ static void discover(Expression *e, Type expected, Class *weak) {
                 same_declaration_name(name, e->token))
                 e->token = inferred_type_use(e->token, args);
         }
-        if (!e->list_type && !e->runtime_type)
-            target = require_class(e->token)->constructor;
+        if (!e->list_type && !e->runtime_type) {
+            Class *owner = require_class(e->token);
+            target = owner->constructor;
+            if (vo4_context->report && !target && !owner->channel_message && !owner->task_result)
+                require_default_constructor(e->arguments);
+        } else if (vo4_context->report && e->list_type) {
+            require_default_constructor(e->arguments);
+        }
         break;
     case SWITCH_EXPRESSION: {
         discover(e->left, INVALID, NULL);
@@ -424,8 +471,14 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
-            if (s->kind == OWN && s->constructor.text && needs_expression(s->value))
-                arguments(s->value->arguments, owner && !s->list_type ? owner->constructor : NULL, NULL);
+            if (s->kind == OWN && s->constructor.text && (vo4_context->report || needs_expression(s->value))) {
+                Function *ctor = owner && !s->list_type ? owner->constructor : NULL;
+                if (vo4_context->report && !ctor && !s->runtime_type &&
+                    !(owner && (owner->channel_message || owner->task_result)))
+                    require_default_constructor(s->value->arguments);
+                arguments(s->value->arguments, ctor, NULL);
+            } else if (s->kind == DECLARE)
+                discover_value(s->value, type, owner);
             else
                 discover(s->value, type, owner);
             Function *release = NULL;
@@ -449,10 +502,12 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         }
         case RETURN:
             validate_return_ownership(s->value);
-            discover(s->value, result, result_class);
+            discover_value(s->value, result, result_class);
             break;
         case ASSIGN: {
             Expression *dest = s->destination;
+            if (vo4_context->report && dest->kind == INDEX && s->assign_if_absent)
+                require_conditional_target(NULL);
             if (dest->kind == INDEX) {
                 discover_index(dest, s);
                 break;
@@ -462,8 +517,18 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             int visit = needs_visit(s->value);
             if (dest->kind == FIELD && (vo4_context->current_this_live || visit))
                 binding = resolve_field(dest);
+            if (vo4_context->report) {
+                if (dest->kind == FIELD)
+                    require_field_write(dest, binding);
+                else {
+                    binding = assignment_local(s);
+                    if (!(resource_owner(binding) && s->value->kind == TRANSFER))
+                        require_local_write(binding);
+                }
+                if (s->assign_if_absent) require_conditional_target(binding);
+            }
             if (visit)
-                discover(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
+                discover_value(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
             if (binding && binding->type == EMBEDDED)
                 vo4_context->current_this_live = 0;
             Type rhs = s->assign_if_absent && dest->kind == VARIABLE && binding &&
@@ -567,7 +632,7 @@ static void visit_function(Function *function) {
         return;
     if (function->generic_origin)
         validate_parameters(function);
-    if (!function->generic_origin && !needs_block(function->body))
+    if (!vo4_context->report && !function->generic_origin && !needs_block(function->body))
         return;
     reset_bindings();
     vo4_context->current_class = function->owner;
@@ -606,7 +671,7 @@ void discover_specializations(void) {
             reset_bindings();
             Specialization *previous = set_specialization_context(type->generic_instance);
             for (Binding *field = type->static_fields; field; field = field->next)
-                discover(field->initializer, field->type, field->class_type);
+                discover_value(field->initializer, field->type, field->class_type);
             set_specialization_context(previous);
             visit_function(type->constructor);
             for (Function *m = type->methods; m; m = m->next)

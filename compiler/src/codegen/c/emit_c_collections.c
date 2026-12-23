@@ -7,8 +7,6 @@
 #include "emit_c_values.h"
 
 static Value lower_list_reserve(EmitCContext *ctx, Expression *e, Binding *binding) {
-    if (!e->arguments || e->arguments->next)
-        fail("reserve expects one positional capacity argument");
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
     const char *held = NULL;
     const char *list = e->weak_access ? NULL : emit_c_lowering_strong_collection_receiver(ctx, e->left, binding);
@@ -36,8 +34,6 @@ static Value lower_common_list_method(EmitCContext *ctx, Expression *e, Binding 
     Type result = method.result;
     if (method.operation == COLLECTION_RESERVE)
         return lower_list_reserve(ctx, e, binding);
-    if (e->arguments)
-        fail("list method '%s' expects no arguments", e->token.text);
 
     const char *list;
     const char *present = NULL;
@@ -64,8 +60,6 @@ static Value lower_common_list_method(EmitCContext *ctx, Expression *e, Binding 
 
 static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinOperation op) {
     Expression *argument = e->arguments;
-    if (!argument || argument->next)
-        fail("%s expects one positional search value", e->token.text);
 
     const char *position = emit_c_format("vo_identity_position_%d", ++ctx->temporary_id);
     int remove_all = op == COLLECTION_REMOVE_ALL;
@@ -125,6 +119,7 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     if (map_or_set_tag(binding->list_type))
         return emit_c_lowering_map_operation(ctx, e, binding, NULL, method);
     BuiltinOperation op = method.operation;
+    require_collection_arguments(e, binding->list_type, op);
     if (op == COLLECTION_SWAP) {
         Expression *arg = e->arguments;
         Binding *other = arg && arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;

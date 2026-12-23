@@ -93,8 +93,7 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
     Expression *argument = e->arguments;
     unsigned index = 0;
     for (; parameter && argument; parameter = parameter->next, argument = argument->next, index++) {
-        if (argument->argument_label)
-            fail("callable arguments do not have names");
+        require_callable_slot(callable, parameter, argument);
         Value value;
         if (parameter->type == WEAK) {
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, argument, parameter->class_type, LIST_NONE), WEAK});
@@ -105,8 +104,7 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
         }
         arguments = emit_c_format("%s%s%s", arguments, index ? ", " : "", value.code);
     }
-    if (parameter || argument)
-        fail("callable argument count does not match '%s'", callable->name.text);
+    require_callable_slot(callable, parameter, argument);
 
     Type result_type = callable->callable_result;
     int may_skip = callable_may_skip(e, binding);

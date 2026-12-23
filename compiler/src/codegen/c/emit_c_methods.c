@@ -370,10 +370,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         return emit_c_lower_string_method(ctx, e);
     Type conversion = primitive_method_result(e, receiver_type);
     if (conversion) {
-        if (e->type_arguments)
-            fail("method '%s' is not generic", e->token.text);
-        if (e->weak_access || e->arguments)
-            fail("numeric conversion '%s' uses '.' and takes no arguments", e->token.text);
+        require_conversion_syntax(e);
         if (conversion == TEXT) {
             Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_lower(ctx, e->left, INVALID));
             if (emit_c_lowering_nullable(receiver) || !is_primitive_scalar(receiver.type))

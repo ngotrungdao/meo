@@ -24,7 +24,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     const char *target = NULL;
     const char *strong_receiver = NULL;
     if (s->assign_if_absent && destination->kind == INDEX)
-        fail("conditional assignment requires a nullable variable or field");
+        require_conditional_target(NULL);
     if (destination->kind == INDEX) {
         Binding *receiver = object_binding(destination->left);
         ReferenceKind kind = check_builtin_index(destination, receiver, 1);
@@ -39,15 +39,12 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     }
     if (destination->kind == FIELD) {
         binding = resolve_field(destination);
-        require_reassignable(binding);
+        require_field_write(destination, binding);
         if (binding->native_resource_contract.text) {
             slot = NULL; /* Resource moves stage their own receiver below. */
         } else if (binding->static_member) {
             slot = emit_c_static_place(ctx, destination, binding);
         } else if (!binding->declaring_class) {
-            StructType *structure = struct_for_type(hint(destination->left));
-            if (structure && structure->exception_type)
-                fail("exception fields are immutable");
             slot = emit_c_lowering_struct_place(ctx, destination, 0);
         } else if (destination->weak_access) {
             Binding *receiver = object_binding(destination->left);
@@ -64,14 +61,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             slot = emit_c_lowering_field_code(destination, receiver);
         }
     } else {
-        binding = find_local(s->token.text);
-        if (!binding)
-            fail("unknown variable '%s'", s->token.text);
-        if (equal(binding->name, "this"))
-            fail("cannot reassign 'this'");
-        if (resource_borrowed(binding)) fail("cannot replace a weak resource parameter");
-        if (s->assign_if_absent && binding->type == OBJECT)
-            fail("conditional assignment cannot replace a strong owner");
+        binding = assignment_local(s);
         if (resource_owner(binding) &&
             s->value->kind == TRANSFER) {
             Expression *input = s->value->left;
@@ -113,18 +103,14 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     emit_c_name("vo_v_", binding->name), dst);
             return;
         }
-        require_reassignable(binding);
-        if (binding->exception_value)
-            fail("exception values are immutable");
+        require_local_write(binding);
         slot = emit_c_name("vo_v_", binding->name);
     }
     /* Guard both evaluation and commit. A callback or suspension can
        populate the field or destroy its weak receiver during the RHS. */
     const char *absent = NULL;
     if (s->assign_if_absent) {
-        if (binding->native_resource_contract.text ||
-            (!has_nullable_storage(binding->type) && binding->type != WEAK))
-            fail("conditional assignment requires a nullable variable or field");
+        require_conditional_target(binding);
         if (held)
             fprintf(ctx->output, "    VoObject *%s = vo_weak_target(%s);\n", target, held);
         absent = binding->type == WEAK ? emit_c_format("!vo_weak_target(%s)", slot)

@@ -677,3 +677,13 @@ state compiler/src/compiler.c collect_error->vo4_context
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parse_object_type->value_list_type
 call compiler/src/sema/sema_types.c compiler/src/compiler.c value_list_type->fatal_error
 context compiler/src/sema/sema_lookup.c find_local_declaration->locals
+
+# 11.9 diagnostic-only traversal and function visibility
+call compiler/src/sema/sema_validation.c compiler/src/compiler_modules.c require_function_target->require_visible
+context compiler/src/sema/sema_specialization.c arguments->report
+context compiler/src/sema/sema_specialization.c builtin_arguments->report
+context compiler/src/sema/sema_specialization.c discover->report
+context compiler/src/sema/sema_specialization.c discover_sequence->report
+context compiler/src/sema/sema_specialization.c discover_value->report
+context compiler/src/sema/sema_specialization.c needs_visit->report
+context compiler/src/sema/sema_specialization.c visit_function->report

@@ -6,10 +6,11 @@ no memory leak
 ## Phase 11 — Clean House 1
 
 [11.1 complete](docs/design/phase-11-baseline.md) and [11.2 reviewed](docs/design/phase-11-rules.md) at `55811e5`.
-[11.3 complete](docs/design/phase-11-boundaries.md). [11.4 complete](docs/design/phase-11-context.md). [11.5 complete](docs/design/phase-11-source.md). [11.6 complete](docs/design/phase-11-diagnostics.md). [11.7 complete](docs/design/phase-11-frontend.md). [11.8 complete](docs/design/phase-11-capabilities.md). Next is [11.9](docs/clean_house_1.md#119--extract-user-facing-checks-from-c-generation). Keep the public compiler API stable and defer physical moves.
+[11.3 complete](docs/design/phase-11-boundaries.md). [11.4 complete](docs/design/phase-11-context.md). [11.5 complete](docs/design/phase-11-source.md). [11.6 complete](docs/design/phase-11-diagnostics.md). [11.7 complete](docs/design/phase-11-frontend.md). [11.8 complete](docs/design/phase-11-capabilities.md). [11.9 complete](docs/design/phase-11-validation.md). Next is [11.10](docs/clean_house_1.md#1110--consolidate-ownership-and-lifetime-analysis). Keep the public compiler API stable and defer physical moves.
 Update the [roadmap](docs/roadmap.md) and work order together. Follow the
 [V1 hierarchy](docs/design/v1-specification.md#which-rule-governs) and preserve ownership and ABI.
 
+- Keep [shared checks](compiler/src/sema/sema_validation.c) usable without C output. Follow the [11.9 inventory](docs/design/phase-11-failure-sites.tsv) for remaining decisions. Run [phase11_validation.py](tests/harness/phase11_validation.py) with --reference, --candidate, --probe from phase11_context.py and a fresh --save. Require first-error and C parity, preserved output and zero tracked bytes. Repeat with the sanitized probe on WSL.
 - Run Windows, Linux WSL and macOS sequentially. Keep timing separate from leak checks. No stress runs, live TCP or 10.10 rerun. Keep the Windows package guard single and stop on any alarm.
 - Use [phase11_baseline.py](tests/harness/phase11_baseline.py) with fresh output and separate matched installations. Verify both hashes in the [record](docs/design/phase-11-baseline.json). Both pairs say revision 49.
 - Require zero live allocations after each success and rejection. Keep the [closure regression](tests/fixtures/compiler_context_probe.c) and same-named package checks. Keep compilation serialized.

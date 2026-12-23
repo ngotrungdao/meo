@@ -52,7 +52,6 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     MapType *map = map_type(binding->list_type);
     BuiltinOperation op = method.operation;
     int indexed = op == COLLECTION_INDEX;
-    const char *kind = map->value == VOID ? "set" : "map";
     if (op == COLLECTION_UNION)
         return lower_set_combine(ctx, e, binding, "VO_SET_UNION");
     if (op == COLLECTION_INTERSECTION)
@@ -73,14 +72,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     int clearing = op == COLLECTION_CLEAR;
     int pruning = op == COLLECTION_PRUNE;
     Expression *key = indexed ? e->right : e->arguments;
-    if (!indexed) {
-        unsigned count = 0;
-        for (Expression *arg = key; arg; arg = arg->next)
-            ++count;
-        unsigned expected = storing ? 2 : removing || checking || adding ? 1 : 0;
-        if (count != expected)
-            fail("%s method '%s' expects %u argument(s)", kind, e->token.text, expected);
-    }
+    require_collection_arguments(e, binding->list_type, op);
     if (embedded && storing) {
         Expression *creation = key->next;
         if (!matches_embedded_constructor(creation, map->referent, map->value_collection))

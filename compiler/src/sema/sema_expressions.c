@@ -337,8 +337,7 @@ static Type expression_type(Expression *e, int exact) {
         if (!structure && !local && !e->specialization)
             structure = infer_struct_constructor(e, INVALID, 0);
         if (structure) {
-            if (structure->native_opaque)
-                fail("opaque C struct '%s' cannot be constructed", structure->name.text);
+            require_constructible(structure);
             require_visible(e->token, structure->exported);
             return structure->type;
         }

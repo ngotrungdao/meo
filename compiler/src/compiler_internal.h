@@ -894,6 +894,20 @@ static inline int is_null_literal(Expression *e) {
     return e->kind == LITERAL && equal(e->token.text, "null");
 }
 
+void require_conditional_target(const Binding *binding);
+void require_variable(const Binding *binding, const char *name);
+Binding *assignment_local(Statement *s);
+void require_local_write(Binding *binding);
+void require_field_write(Expression *dest, Binding *binding);
+void require_value_type(Type expected, Type actual, int optional);
+void require_conversion_syntax(Expression *e);
+void require_default_constructor(Expression *argument);
+void require_constructible(StructType *structure);
+void require_field_argument(StructType *structure, Binding *field, Expression *arg);
+void require_callable_local(Binding *local);
+Function *require_function_target(Expression *e, Function *target);
+void require_callable_slot(StructType *callable, CallableParameter *parameter, Expression *argument);
+void require_collection_arguments(Expression *e, int tag, BuiltinOperation op);
 void require_reassignable(Binding *binding);
 void require_value_binding(Binding *binding);
 Type expression_value_type(Expression *e);

@@ -17,7 +17,7 @@ GROUPS = {
         "parser_headers.c", "parser_names.c", "parser_statements.c", "parser_switch.c", "parser_types.c",
     ),
     "sema": (
-        "sema.c", "sema_callable.c", "sema_capabilities.c", "sema_classes.c", "sema_expressions.c", "sema_flow.c", "sema_inference.c", "sema_iteration.c", "sema_lookup.c", "sema_paths.c", "sema_specialization.c", "sema_structs.c", "sema_types.c",
+        "sema.c", "sema_callable.c", "sema_capabilities.c", "sema_classes.c", "sema_expressions.c", "sema_flow.c", "sema_inference.c", "sema_iteration.c", "sema_lookup.c", "sema_paths.c", "sema_specialization.c", "sema_structs.c", "sema_types.c", "sema_validation.c",
     ),
     "codegen": (
         "emit_c.c", "emit_c_assignment.c",

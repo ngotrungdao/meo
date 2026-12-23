@@ -100,7 +100,29 @@ static int failures(void) {
 #include "frontend_probe.h"
 #include "capabilities_probe.h"
 
-int main(void) {
+/* Test-only front end. A failed check must not create C or retain its graph. */
+static int check_file(const char *path) {
+    char text[8192];
+    FILE *file = fopen(path, "rb");
+    if (!file) return 90;
+    size_t n = fread(text, 1, sizeof text, file);
+    int bad = ferror(file) || n == sizeof text;
+    if (fclose(file) || bad) return 91;
+    text[n] = 0;
+    Vo4Source input = {path, text};
+    DiagnosticReport report;
+    int ok = compiler_check_sources(&input, 1, &report);
+    if (!clean() || ok != (report.count == 0)) return 92;
+    if (!ok) {
+        const Diagnostic *first = report.entries;
+        if (first->truncated || !first->primary.source_id || first->primary.end > n) return 93;
+        printf("%s:%d: %s\n", first->primary.path, first->legacy_line, first->message);
+    }
+    return ok ? 0 : 1;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--check")) return check_file(argv[2]);
     Project a = {{"helpers/main.vo4", "module helpers; public int64 number() { return 42; }"}};
     Project b = {{"helpers/main.vo4", "module helpers; public int64 number() { return 17; }"}};
     if (atexit(check_cleanup)) return 90;

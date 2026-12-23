@@ -989,8 +989,7 @@ const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *result, Exp
 const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list, Expression *argument) {
     if (!list && class_type->constructor)
         return emit_c_lowering_arguments(ctx, NULL, argument, class_type->constructor, "");
-    if (argument)
-        fail("this constructor expects no arguments");
+    require_default_constructor(argument);
     return "";
 }
 

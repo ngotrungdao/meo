@@ -102,7 +102,18 @@ Windows, WSL and macOS passed the 88-case matrix, nine paired CLI comparisons, f
 - [x] 11.8.3 Isolate nullable and collection encodings behind tested helpers. Preserve layout and representation until a change is justified.
 - [x] 11.8.4 Compare generic inference, explicit specialization, interface dispatch and ordinary calls using the same [capability tables](design/type-capabilities.md).
 
+## 11.9 — Extract user-facing checks from C generation
+
+**5 of 5 complete.** [Validation and host evidence](design/phase-11-validation.md) · [Failure inventory](design/phase-11-failure-sites.tsv) · [Measurements](design/phase-11-validation.json).
+Windows, WSL and macOS passed 35 paired checks and 88 compatibility cases each. Shared semantic checks replace 34 direct language failure sites. The inventory assigns the remaining 207 to 11.10–11.13.
+
+- [x] 11.9.1 Classify each code generation failure site as language validation, lowering invariant, target or ABI requirement, or operational failure.
+- [x] 11.9.2 For each family, identify the facts currently discovered while emitting C. Record those facts independently first.
+- [x] 11.9.3 Start with one assignment rule. Compare both implementations on accepted and rejected cases before removing the old decision.
+- [x] 11.9.4 Repeat for expression types, conversions, constructors, fields, calls, parameters and collection operations.
+- [x] 11.9.5 Keep genuine backend failures in place. Check diagnostic order, original locations and accepted output after every extraction.
+
 ## Next decision
 
-Start [11.9 — Extract user-facing checks from C generation](clean_house_1.md#119--extract-user-facing-checks-from-c-generation). Inventory failure sites and preserve the first diagnostic before moving assignment checks earlier.
+Start [11.10 — Consolidate ownership and lifetime analysis](clean_house_1.md#1110--consolidate-ownership-and-lifetime-analysis). Trace acquisition, partial construction and release before moving resource flow decisions.
 Keep builds serialized. Track Windows toolchain provisioning separately.

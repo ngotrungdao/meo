@@ -27,16 +27,12 @@ Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type) {
                        struct_for_type(base) && !struct_for_type(base)->enum_type ?
                        emit_c_format("(%s){0}", emit_c_type(base)) : "0", base, "0"};
     Value value = emit_c_lowering_lower(ctx, e, type);
-    if (!has_nullable_storage(type) && emit_c_lowering_nullable(value))
-        fail("expected non-null %s, got nullable %s", type_name(type), type_name(value.type));
-    if (value.type != base)
-        fail("expected %s, got %s", type_name(type), type_name(value.type));
+    require_value_type(type, value.type, emit_c_lowering_nullable(value));
     return value;
 }
 
 static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *structure) {
-    if (structure->native_opaque)
-        fail("opaque C struct '%s' cannot be constructed", structure->name.text);
+    require_constructible(structure);
     Expression *argument = e->arguments;
     if (!structure->constructor)
         require_positional_arguments(e);
@@ -52,8 +48,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
             fprintf(ctx->output, "    %s(%s);\n", emit_c_function_name(structure->constructor), args);
         } else {
             for (Binding *field = structure->fields; field; field = field->next) {
-                if (!argument)
-                    fail("too few fields for '%s(...)'", structure->name.text);
+                require_field_argument(structure, field, argument);
                 const char *member = emit_c_name("vo_field_", field->name);
                 if (field->type == WEAK) {
                     const char *weak = emit_c_lowering_acquire_weak(ctx, argument, field->class_type, field->list_type);
@@ -75,16 +70,14 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
                 }
                 argument = argument->next;
             }
-            if (argument)
-                fail("too many fields for '%s(...)'", structure->name.text);
+            require_field_argument(structure, NULL, argument);
         }
         emit_c_lowering_cleanup_to(ctx, scope);
         return (Value){slot, structure->type, NULL, structure->managed};
     }
     const char *values = "";
     for (Binding *field = structure->fields; field; field = field->next) {
-        if (!argument)
-            fail("too few fields for '%s(...)'", structure->name.text);
+        require_field_argument(structure, field, argument);
         int unsigned_native = structure->native_struct &&
                               emit_c_native_field_unsigned(field->native_field_type);
         Type inferred = unsigned_native ? hint(argument) : INVALID;
@@ -107,8 +100,7 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
             values = emit_c_format("%s%s%s", values, *values ? ", " : "", code);
         argument = argument->next;
     }
-    if (argument)
-        fail("too many fields for '%s(...)'", structure->name.text);
+    require_field_argument(structure, NULL, argument);
     return (Value){emit_c_format("(%s){%s}", emit_c_type(structure->type), *values ? values : "0"),
                    structure->type};
 }
@@ -312,7 +304,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                                       emit_c_register_callable_wrapper(ctx, callable, function)),
                                callable->type};
             }
-            fail("unknown variable '%s'", text);
+            require_variable(local, text);
         }
         if (emit_c_lowering_is_struct_this(e) && vo4_context->current_struct->enum_type)
             return emit_c_lowering_read_storage(ctx, vo4_context->current_struct->type, emit_c_lowering_struct_this_code(ctx));
@@ -332,8 +324,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                                                    e->left ? hint(e->left) : INVALID);
         if (callee_type && callee_type->callable_type)
             return emit_c_lower_callable_call(ctx, e, callee_type, callee_binding);
-        if (callee_binding)
-            fail("variable '%s' is not callable", callee_binding->name);
+        require_callable_local(callee_binding);
         Token constructor = e->left && e->left->kind == VARIABLE ?
                             e->left->token : e->token;
         StructType *structure = e->specialization ? NULL : find_struct(constructor);
@@ -341,13 +332,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             require_visible(e->token, structure->exported);
             return lower_struct_literal(ctx, e, structure);
         }
-        Function *function = find_function_call(e);
-        if (equal(text, "main") || (!function && !find_function(e->token)))
-            fail("unknown callable function '%s'", text);
-        if (!function) {
-            function = find_function(e->token);
-            require_visible(e->token, function->exported);
-        }
+        Function *function = require_function_target(e, find_function_call(e));
         if (function->native_result_release.text)
             fail("NativeResource result requires an explicit transfer");
         if (function->external) {

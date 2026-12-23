@@ -1,6 +1,6 @@
 # Clean House 1 — Phase 11 VO4 stabilization strategy
 
-**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md), [11.7](design/phase-11-frontend.md) and [11.8](design/phase-11-capabilities.md) complete. Next is 11.9 validation before C generation. Track accepted milestones in the [roadmap](roadmap.md).
+**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md), [11.7](design/phase-11-frontend.md), [11.8](design/phase-11-capabilities.md) and [11.9](design/phase-11-validation.md) complete. Next is 11.10 ownership and lifetime analysis. Track accepted milestones in the [roadmap](roadmap.md).
 
 Jump to [3. Proposed architecture after cleanup](#3-proposed-architecture-after-cleanup).
 
@@ -255,11 +255,14 @@ across direct and generic paths. Preserve intentional differences with fixtures.
 
 ### 11.9 — Extract user-facing checks from C generation
 
-- [ ] 11.9.1 Classify each code generation failure site as language validation, lowering invariant, target or ABI requirement, or operational failure.
-- [ ] 11.9.2 For each family, identify the facts currently discovered while emitting C. Record those facts independently first.
-- [ ] 11.9.3 Start with one assignment rule. Compare both implementations on accepted and rejected cases before removing the old decision.
-- [ ] 11.9.4 Repeat for expression types, conversions, constructors, fields, calls, parameters and collection operations.
-- [ ] 11.9.5 Keep genuine backend failures in place. Check diagnostic order, original locations and accepted output after every extraction.
+**5 of 5 complete.** [Validation and host evidence](design/phase-11-validation.md) · [Failure inventory](design/phase-11-failure-sites.tsv) · [Measurements](design/phase-11-validation.json).
+Windows, WSL and macOS passed 35 paired checks and 88 compatibility cases each. Shared semantic checks replace 34 direct language failure sites. The inventory assigns the remaining 207 to 11.10–11.13.
+
+- [x] 11.9.1 Classify each code generation failure site as language validation, lowering invariant, target or ABI requirement, or operational failure.
+- [x] 11.9.2 For each family, identify the facts currently discovered while emitting C. Record those facts independently first.
+- [x] 11.9.3 Start with one assignment rule. Compare both implementations on accepted and rejected cases before removing the old decision.
+- [x] 11.9.4 Repeat for expression types, conversions, constructors, fields, calls, parameters and collection operations.
+- [x] 11.9.5 Keep genuine backend failures in place. Check diagnostic order, original locations and accepted output after every extraction.
 
 **Exit condition.** Each migrated rule has one authoritative check. Its
 language diagnostic can be produced without writing C. Track any remaining

@@ -15,7 +15,6 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     int inserting = op == COLLECTION_INSERT;
     int replacing = op == COLLECTION_REPLACE;
     int removing = op == COLLECTION_REMOVE_AT;
-    int pruning = op == COLLECTION_PRUNE;
     int joining = op == COLLECTION_JOIN;
     int contains = op == COLLECTION_CONTAINS;
     int last_index = op == COLLECTION_LAST_INDEX_OF;
@@ -25,17 +24,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     int searching = contains || index_of || remove_match || remove_all;
     Expression *index = e->kind == INDEX ? e->right : removing || inserting || replacing ? e->arguments : NULL;
     Expression *input = adding ? e->arguments : replacement;
-    if ((adding || removing) && (!e->arguments || e->arguments->next))
-        fail("'%s' expects one argument", e->token.text);
-    if (pruning && e->arguments)
-        fail("removeExpired expects no arguments");
-    if (joining && (!e->arguments || e->arguments->next))
-        fail("join expects one positional string separator");
-    if (searching && (!e->arguments || e->arguments->next))
-        fail("%s expects one positional search value", e->token.text);
     if (inserting || replacing) {
-        if (!index || !index->next || index->next->next)
-            fail("%s expects an index and a value as positional arguments", e->token.text);
         input = index->next;
     }
 
