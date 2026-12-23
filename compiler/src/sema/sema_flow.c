@@ -177,8 +177,8 @@ static Outcome common(Outcome entry, Outcome a, Outcome b) {
                 forget(e->id);
                 continue;
             }
-            Binding *declared = find_local(left->name);
-            if (!declared || declared->id != e->id) continue;
+            Binding *declared = find_local_declaration(e->id);
+            if (!declared || find_local(declared->name) != declared) continue;
             forget(e->id);
             intersect_views(declared, left, right);
         }

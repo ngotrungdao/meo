@@ -139,12 +139,12 @@ const char *emit_c_type(Type type) {
     if (type >= NATIVE_C_ARRAY_BASE && type < FIRST_STRUCT)
         return emit_c_format("%s%s *", (type - NATIVE_C_ARRAY_BASE) % 2 ? "const " : "",
                              emit_c_type(native_array_element(type)));
-    if (type <= -FIRST_STRUCT && has_nullable_storage(type)) {
-        StructType *structure = struct_for_type(-type);
-        if (structure->exception_type || structure->callable_type)
-            fail("type '%s' cannot be marked nullable", structure->name.text);
-        return emit_c_format("vo_nullable_%s_%s", structure->enum_type ? "enum" : "struct",
-                             emit_c_symbol("", structure->name));
+    StructType *optional = nullable_structure(type);
+    if (optional) {
+        if (optional->exception_type || optional->callable_type)
+            fail("type '%s' cannot be marked nullable", optional->name.text);
+        return emit_c_format("vo_nullable_%s_%s", optional->enum_type ? "enum" : "struct",
+                             emit_c_symbol("", optional->name));
     }
     StructType *structure = struct_for_type(type);
     if (structure && structure->enum_type)
@@ -198,7 +198,7 @@ const char *emit_c_struct_default(StructType *structure) {
 }
 
 const char *emit_c_value_default(Type type) {
-    if (type <= -FIRST_STRUCT)
+    if (nullable_struct_tag(type))
         return NULL;
     StructType *structure = struct_for_type(type);
     if (!structure)

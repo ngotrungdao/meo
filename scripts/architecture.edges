@@ -42,10 +42,9 @@ call compiler/src/codegen/c/emit_c_statement_jumps.c compiler/src/compiler_modul
 call compiler/src/codegen/c/emit_c_strings.c compiler/src/compiler_modules.c emit_c_lower_template->compiler_default_binding
 call compiler/src/codegen/c/emit_c_strings.c compiler/src/compiler_modules.c template_operation->compiler_default_binding
 call compiler/src/codegen/c/emit_c_switch.c compiler/src/compiler_modules.c emit_c_validate_switch_patterns->require_visible
-call compiler/src/codegen/c/emit_c_switch.c compiler/src/compiler_modules.c pattern_covers->token_module
 call compiler/src/codegen/c/emit_c_switch.c compiler/src/compiler_modules.c validate_struct_pattern->require_visible
 call compiler/src/compiler.c compiler/src/codegen/c/emit_c.c generate_source->emit_program
-call compiler/src/compiler_internal.h compiler/src/compiler_modules.c same_declaration_name->token_module
+call compiler/src/compiler_internal.h compiler/src/compiler_modules.c declaration_name->token_module
 call compiler/src/compiler_internal.h compiler/src/compiler_modules.c source_external->token_module
 call compiler/src/compiler_internal.h compiler/src/sema/sema_types.c snapshot_value->base_value_type
 call compiler/src/driver/common/package_compile.c compiler/src/compiler.c package_run_build->compiler_generate_source_build
@@ -105,15 +104,15 @@ call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lo
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c validate_type_argument->find_class
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c validate_type_argument->reference_class
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_lookup.c validate_type_argument->require_class
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_structs.c validate_generic_layout->validate_generic_value_storage
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_structs.c validate_generic_layout->validate_message_argument
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_structs.c validate_type_argument->validate_generic_value_storage
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_structs.c validate_type_argument->validate_message_argument
+call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_generic_layout->validate_generic_value_storage
+call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_generic_layout->validate_message_argument
+call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->validate_generic_value_storage
+call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->validate_message_argument
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c satisfies_layout_bound->base_value_type
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c satisfies_layout_bound->map_key_supported
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->base_value_type
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->check_generic_reference
-call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->generic_value_candidate
+call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->check_generic_reference
+call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->value_type_candidate
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->intern_struct
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_types.c validate_type_argument->struct_for_type
 call compiler/src/frontend/generic_instances.c compiler/src/compiler_modules.c intern_generic_struct->token_module
@@ -179,15 +178,14 @@ call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->nullable_type
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->struct_for_type
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type->type_name
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type_list->check_generic_reference
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type_list->generic_value_candidate
-call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parser_type_list->reject_owner_argument
+call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->check_generic_reference
+call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->value_type_candidate
+call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->reject_owner_argument
 call compiler/src/sema/sema.c compiler/src/compiler_modules.c resolve_resource_release->require_visible
 call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_functions->token_module
 call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_selective_imports->ready_operation
 call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_selective_imports->require_visible
 call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_selective_imports->runtime_type_named
-call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_selective_imports->token_module
 call compiler/src/sema/sema.c compiler/src/compiler_modules.c validate_specialization_types->require_visible
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generic_validation.c validate_functions->validate_generic_constraints
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_functions->generic_function_export
@@ -262,7 +260,6 @@ call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_insta
 call compiler/src/sema/sema_structs.c compiler/src/compiler_modules.c validate_structs->require_visible
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generic_validation.c validate_structs->validate_generic_layout
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generics.c validate_structs->generic_class_export
-call compiler/src/sema/sema_types.c compiler/src/compiler_modules.c find_struct->token_module
 call compiler/src/sema/sema_types.c compiler/src/compiler_modules.c intern_struct->token_module
 call compiler/src/sema/sema_types.c compiler/src/compiler_modules.c reference_traits->runtime_traits
 call compiler/src/sema/sema_types.c compiler/src/frontend/parser_generics.c find_struct->generic_struct_export
@@ -491,7 +488,7 @@ context compiler/src/sema/sema_callable.c closure_captures->locals
 context compiler/src/sema/sema_classes.c order_classes->classes
 context compiler/src/sema/sema_classes.c validate_late_generic_classes->classes
 context compiler/src/sema/sema_expressions.c expression_type->structs
-context compiler/src/sema/sema_expressions.c require_value_binding->current_struct
+context compiler/src/sema/sema_capabilities.c require_value_binding->current_struct
 context compiler/src/sema/sema_flow.c arm_outcome->current_flow
 context compiler/src/sema/sema_flow.c arm_proofs->current_flow
 context compiler/src/sema/sema_flow.c common->current_flow
@@ -675,3 +672,8 @@ context compiler/src/compiler.c syntax_error->resources
 context compiler/src/compiler.c try_statement->resources
 context compiler/src/frontend/parser_statements.c parser_block->report
 state compiler/src/compiler.c collect_error->vo4_context
+
+# 11.8 checked list tags and declaration lookup in the current scope
+call compiler/src/frontend/parser_types.c compiler/src/sema/sema_types.c parse_object_type->value_list_type
+call compiler/src/sema/sema_types.c compiler/src/compiler.c value_list_type->fatal_error
+context compiler/src/sema/sema_lookup.c find_local_declaration->locals

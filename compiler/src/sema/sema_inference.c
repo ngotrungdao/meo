@@ -96,7 +96,7 @@ static void merge_inferred_type(Type *slot, Type type, Expression *call) {
     if (type == INVALID)
         return;
     locate(call->token);
-    if (!generic_value_candidate(type))
+    if (!value_type_candidate(type))
         fail("generic type arguments must be value types");
     if (*slot && *slot != type)
         fail("conflicting inferred types %s and %s for '%s'",

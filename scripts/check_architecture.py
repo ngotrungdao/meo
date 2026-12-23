@@ -50,7 +50,7 @@ def owner(path):
         return "runtime"
     if parts[1] == "src":
         if len(parts) == 3 and parts[2] in {"compiler.c", "compiler_modules.c", "compiler_internal.h",
-                                            "compiler_core_internal.h", "compiler_context.h",
+                                            "compiler_core_internal.h", "compiler_context.h", "type_storage.h",
                                             "standard_packages.h"}:
             return "model" if path.endswith(".h") else "core"
         if parts[2] in ("frontend", "sema", "driver"):

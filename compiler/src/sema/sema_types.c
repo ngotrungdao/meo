@@ -1,5 +1,6 @@
 #include "sema_internal.h"
 #include <string.h>
+#include <limits.h>
 
 
 typedef struct NestedList {
@@ -7,6 +8,15 @@ typedef struct NestedList {
     struct NestedList *next;
 } NestedList;
 
+
+/* Keep the sign in the low bit so nullable struct IDs remain distinct.
+   Check the widened result before narrowing to the V1 positive tag. */
+int value_list_type(Type type) {
+    int64_t magnitude = type < 0 ? -(int64_t)type : type;
+    int64_t tag = LIST_VALUE_BASE + 2 * magnitude + (type < 0);
+    if (tag > INT_MAX) fatal_error("internal error: list element type exceeds tag range");
+    return (int)tag;
+}
 
 static int intern_nested_list(int child) {
     for (NestedList *item = vo4_context->nested_lists; item; item = item->next)
@@ -116,31 +126,6 @@ CollectionShape collection_shape(int tag, Class *leaf) {
                                               nested_list_child(tag), leaf}}};
 }
 
-void reject_owner_argument(Token use, const char *name) {
-    locate(use);
-    fail("owner type '%s' cannot be used as a generic type argument", name);
-}
-
-/* Tasks and channels use synthetic classes. Only the iterable source
-   constraint admits collection shapes, always through a weak parameter. */
-void check_generic_reference(Token use, RuntimeType runtime, Class *leaf, int tag, int iterable) {
-    if (runtime || tag) {
-        if (runtime || !iterable)
-            reject_owner_argument(use, reference_traits(tag, runtime).name);
-        return;
-    }
-    if (leaf && leaf->task_result)
-        reject_owner_argument(use, leaf->isolate ? "Isolate" : "Task");
-    if (leaf && leaf->channel_message)
-        reject_owner_argument(use, "Channel");
-}
-
-/* Layout-dependent checks follow once the structure is defined. */
-int generic_value_candidate(Type type) {
-    Type base = base_value_type(type);
-    return is_primitive_scalar(base) || base == TEXT || struct_for_type(base) != NULL;
-}
-
 int map_key_supported(Type type) {
     if (has_nullable_storage(type))
         return map_key_supported(base_value_type(type));
@@ -178,11 +163,13 @@ _Static_assert(sizeof(vo_types) / sizeof(*vo_types) == NATIVE_C_ARRAY_BASE,
 StructType *find_struct(Token name) {
     if (name.generic_type)
         return generic_struct_export(name) < 0 ? NULL : intern_generic_struct(name.generic_type);
-    for (StructType *structure = vo4_context->structs; structure; structure = structure->next)
-        if ((structure->module == token_module(name) ||
-             (!structure->name.unit && !structure->name.qualified)) &&
-            equal(structure->name.text, name.text))
+    DeclarationName key = declaration_name(name);
+    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
+        /* Compiler-provided structures without a source are visible everywhere. */
+        Module *owner = structure->name.unit || structure->name.qualified ? structure->module : key.module;
+        if (same_name_key((DeclarationName){owner, structure->name.text}, key))
             return structure;
+    }
     return NULL;
 }
 
@@ -216,11 +203,11 @@ const char *type_name(Type type) {
         return "C integer array";
     if (type == NULL_CHAR4)
         return "char4?";
-    if (type <= -FIRST_STRUCT && has_nullable_storage(type)) {
-        StructType *structure = struct_for_type(-type);
-        size_t length = strlen(structure->name.text);
+    StructType *optional = nullable_structure(type);
+    if (optional) {
+        size_t length = strlen(optional->name.text);
         char *name = allocate(length + 2);
-        memcpy(name, structure->name.text, length);
+        memcpy(name, optional->name.text, length);
         name[length] = '?';
         name[length + 1] = 0;
         return name;
@@ -229,16 +216,12 @@ const char *type_name(Type type) {
     return structure ? structure->name.text : vo_types[type];
 }
 
+StructType *nullable_structure(Type type) {
+    return nullable_struct_tag(type) && type != INT_MIN ? struct_for_type(-type) : NULL;
+}
+
 int has_nullable_storage(Type type) {
-    if (type >= NULL_INTEGER && type <= NULL_TEXT)
-        return 1;
-    if (type == NULL_CHAR4)
-        return 1;
-    if (type <= -FIRST_STRUCT) {
-        StructType *structure = struct_for_type(-type);
-        return structure != NULL;
-    }
-    return 0;
+    return nullable_scalar(type) || type == NULL_TEXT || nullable_structure(type) != NULL;
 }
 
 Type base_value_type(Type type) {
@@ -246,7 +229,8 @@ Type base_value_type(Type type) {
         return type - NULL_INTEGER + INTEGER;
     if (type == NULL_CHAR4)
         return CHAR4;
-    return type <= -FIRST_STRUCT && has_nullable_storage(type) ? -type : type;
+    StructType *structure = nullable_structure(type);
+    return structure ? structure->type : type;
 }
 
 Type nullable_type(Type type) {

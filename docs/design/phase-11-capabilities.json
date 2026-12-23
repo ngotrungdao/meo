@@ -1,0 +1,390 @@
+{
+  "base": "55811e5f041e9418c7a7f61f5824cd96abbb6ac0",
+  "archive_sha256": "844accc2b34c3b87d75379353e39e1b3fa73c8b1863fffc85caee7844ebedeb9",
+  "graph_sha256": "d7e9d706b55b8de687d631ccdd67dda5c0d5a4c3cd411718e604f2ef5f5e4540",
+  "windows": {
+    "host": "Windows-11-10.0.26300-SP0",
+    "clang": [
+      "clang version 23.1.5 (https://github.com/llvm/llvm-project 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)",
+      "Target: x86_64-w64-windows-gnu"
+    ],
+    "python": "3.15.2",
+    "embedded": "d93d23e88c3bc36184d90b6d8c0cd1188ab8fbb42280fd3ece4f1a1ec31d319b",
+    "reference": {
+      "compiler": "f374a9b48a31fdab9f7dcdd32f0d9f59715f54d8d742e476dddc3d4464206071",
+      "library": "84fe96b3c4517a17f0b617e757886a12c14afd91c422f173bd94899503b65929",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 42.66,
+        "peak_KiB": 9460,
+        "link_ms": 789.55,
+        "run_ms": 660.34,
+        "c_bytes": 215928,
+        "exe_bytes": 56320,
+        "sha256": "f41b578884c17852ffa05e8929bc29b7a64de06502d19415db5b86b1f3b5e53c",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 42.4,
+        "peak_KiB": 9496,
+        "link_ms": 789.88,
+        "run_ms": 682.11,
+        "c_bytes": 230066,
+        "exe_bytes": 62464,
+        "sha256": "a897a40a4ce6bd9642374e749d2d0afe413346e8cc949c1a22b3e7a3c2385ae0",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1292800,
+      "stdlib_bytes": 658142,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "candidate": {
+      "compiler": "6b5cf5c1d6405185d56b21ae0006edcdcfde279f8cd19c916c8e53bc94ab96fb",
+      "library": "84fe96b3c4517a17f0b617e757886a12c14afd91c422f173bd94899503b65929",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 41.83,
+        "peak_KiB": 9464,
+        "link_ms": 786.62,
+        "run_ms": 521.31,
+        "c_bytes": 215960,
+        "exe_bytes": 56320,
+        "sha256": "ae0721afe437d07787a589b26447685e9fa716b6498129eebade53937e359fb7",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 44.7,
+        "peak_KiB": 9504,
+        "link_ms": 804.53,
+        "run_ms": 912.76,
+        "c_bytes": 230114,
+        "exe_bytes": 62464,
+        "sha256": "82aa9f770e4c56eb1f3a39c0cdff569f53693d8ddb86e7879cf47650e659bc6a",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1292800,
+      "stdlib_bytes": 658142,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "context_peak_bytes": 147456,
+    "context_final_bytes": 0,
+    "identical_same_path_c": true,
+    "rule_cases": 88,
+    "paired_rejections": 9,
+    "additional_runtime": {
+      "generic_shared_types": {
+        "attempts": 44,
+        "peak_bytes": 732,
+        "final_bytes": 0
+      },
+      "generic_interfaces": {
+        "attempts": 183,
+        "peak_bytes": 2727,
+        "final_bytes": 0
+      },
+      "generic_interface_methods": {
+        "attempts": 256,
+        "peak_bytes": 3380,
+        "final_bytes": 0
+      }
+    }
+  },
+  "linux": {
+    "host": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "clang": [
+      "Ubuntu clang version 21.1.8 (6ubuntu1)",
+      "Target: x86_64-pc-linux-gnu"
+    ],
+    "python": "3.14.4",
+    "embedded": "d93d23e88c3bc36184d90b6d8c0cd1188ab8fbb42280fd3ece4f1a1ec31d319b",
+    "reference": {
+      "compiler": "c1439fd723d1071b0ca6568ba35c4ce14a2a51c75f50e2e3e55117cc3eb4a657",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 9.87,
+        "peak_KiB": 4820,
+        "link_ms": 272.33,
+        "run_ms": 1.27,
+        "c_bytes": 215564,
+        "exe_bytes": 47200,
+        "sha256": "784b62eb90db1773b43f67ac91e5d6c7a2bf7092c2a8344a8b624cb0e9bac46a",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 8.0,
+        "peak_KiB": 4836,
+        "link_ms": 292.48,
+        "run_ms": 1.23,
+        "c_bytes": 229498,
+        "exe_bytes": 52328,
+        "sha256": "6083de3d9f76616fdd2e5944d00d6556e8ee046b73da8aeacc2b942fe2208086",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1291496,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "candidate": {
+      "compiler": "542c0a2d0d8802d59cc52a307cdaf6fd07c1640ca5987870c21d6a4c272c6a6e",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 7.88,
+        "peak_KiB": 4808,
+        "link_ms": 255.46,
+        "run_ms": 1.15,
+        "c_bytes": 215564,
+        "exe_bytes": 47200,
+        "sha256": "2680589cd4aa3275f378e44ccbe83789ba5dd37ee31a58354f85be8e96949ee9",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 8.37,
+        "peak_KiB": 4644,
+        "link_ms": 257.17,
+        "run_ms": 1.2,
+        "c_bytes": 229498,
+        "exe_bytes": 52328,
+        "sha256": "0886ba903149f7fe595e7aaea6c97f721bc4e55d0cfc810a2bdc837bb49c3ef0",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1291928,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "context_peak_bytes": 147456,
+    "context_final_bytes": 0,
+    "identical_same_path_c": true,
+    "rule_cases": 88,
+    "paired_rejections": 9,
+    "additional_runtime": {
+      "generic_shared_types": {
+        "attempts": 44,
+        "peak_bytes": 732,
+        "final_bytes": 0
+      },
+      "generic_interfaces": {
+        "attempts": 183,
+        "peak_bytes": 2727,
+        "final_bytes": 0
+      },
+      "generic_interface_methods": {
+        "attempts": 256,
+        "peak_bytes": 3380,
+        "final_bytes": 0
+      }
+    }
+  },
+  "mac": {
+    "host": "macOS-27.2.1-arm64-arm-64bit",
+    "clang": [
+      "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "Target: arm64-apple-darwin27.2.0"
+    ],
+    "python": "3.9.6",
+    "embedded": "d93d23e88c3bc36184d90b6d8c0cd1188ab8fbb42280fd3ece4f1a1ec31d319b",
+    "reference": {
+      "compiler": "661d94f98224c3222d717858996c48ca2caec706cf3b05eb45471d5602975187",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 5.92,
+        "peak_KiB": 4016,
+        "link_ms": 55.46,
+        "run_ms": 124.19,
+        "c_bytes": 215600,
+        "exe_bytes": 72472,
+        "sha256": "f39341c9101acc7e986ef948939814c09b03fbd9ada7840e4a63e170313cf37e",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 176,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 7.74,
+        "peak_KiB": 4112,
+        "link_ms": 62.51,
+        "run_ms": 94.54,
+        "c_bytes": 229554,
+        "exe_bytes": 73496,
+        "sha256": "922bcc646a7b40d271cb58a6a0d8065dca52a4629c9f2fb9cbc9c0b884682f84",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 208,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1169544,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 346,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "candidate": {
+      "compiler": "a151bd7cfdef538cae3b00cac40f07c621b7608db2558d39d71daed0aa9b4d2a",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 6.96,
+        "peak_KiB": 4032,
+        "link_ms": 58.75,
+        "run_ms": 95.41,
+        "c_bytes": 215600,
+        "exe_bytes": 72472,
+        "sha256": "7789c7590b32da6e0955e7533bd14ac34fb3bd1d4e86ccc6233f744b38c5d993",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 176,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 7.98,
+        "peak_KiB": 4112,
+        "link_ms": 63.31,
+        "run_ms": 95.73,
+        "c_bytes": 229554,
+        "exe_bytes": 73496,
+        "sha256": "5a6b192dbaf08e8c9a7c7ecd2da9c4482b2077ea565822e363da818fd21283db",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 208,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1169976,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 346,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "context_peak_bytes": 147456,
+    "context_final_bytes": 0,
+    "identical_same_path_c": true,
+    "rule_cases": 88,
+    "paired_rejections": 9,
+    "additional_runtime": {
+      "generic_shared_types": {
+        "attempts": 44,
+        "peak_bytes": 692,
+        "final_bytes": 0
+      },
+      "generic_interfaces": {
+        "attempts": 183,
+        "peak_bytes": 2623,
+        "final_bytes": 0
+      },
+      "generic_interface_methods": {
+        "attempts": 256,
+        "peak_bytes": 3204,
+        "final_bytes": 0
+      }
+    }
+  },
+  "reference_commit": "6bd9a01d83d19d92d502a447e698326ff9e57426"
+}

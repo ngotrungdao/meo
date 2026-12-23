@@ -35,7 +35,7 @@ void validate_selective_imports(SourceUnit *units) {
                 int exported = builtin || (class_type && class_type->exported) ||
                                (structure && structure->defined && structure->exported);
                 for (Function *function = vo4_context->functions; function; function = function->next) {
-                    if (token_module(function->name) == entry->module && equal(function->name.text, name.text)) {
+                    if (same_declaration_name(function->name, name)) {
                         found = 1;
                         exported |= function->exported;
                     }
@@ -169,28 +169,6 @@ void resolve_parameter(Function *function, Binding *parameter) {
     if (function->generic_origin && (parameter->type == EMBEDDED ||
         (parameter->type == WEAK && !parameter->class_type && !parameter->list_type && !parameter->runtime_type)))
         fail("generic parameter '%s' requires a value or weak reference", parameter->name);
-}
-
-void validate_return_ownership(Expression *value) {
-    if (value && value->kind == LAMBDA)
-        fail("capturing closures cannot be returned");
-    if (value && value->kind == VARIABLE) {
-        Binding *returned = find_local(value->token.text);
-        if (returned && returned->closure_owner)
-            fail("capturing closure owner '%s' cannot be returned", returned->name);
-    }
-}
-
-void require_resource_transfer(const Binding *source, const char *diagnostic) {
-    if (resource_borrowed(source))
-        fail("cannot transfer a weak resource parameter");
-    if (!resource_owner(source))
-        fail("%s", diagnostic);
-}
-
-void require_buffer_write(const Binding *buffer) {
-    if (buffer->buffer_mode == BUFFER_READ)
-        fail("cannot write through a read-only NativeBuffer");
 }
 
 static int buffer_access(const Binding *parameter) {
@@ -379,94 +357,6 @@ static void validate_native_result_policy(Function *function, int policy, int ow
     }
 }
 
-static int validate_export_collection(int tag, int mutable);
-
-static int library_abi_struct_supported(StructType *structure, int direct) {
-    if (!structure || !structure->defined || structure->native_struct ||
-        structure->native_opaque || structure->exception_type ||
-        structure->callable_type || (structure->managed && !direct))
-        return 0;
-    if (structure->enum_type)
-        return 1;
-    if (structure->library_depth < 0)
-        fail("recursive C export collection through struct '%s' requires a finite view type", structure->name.text);
-    if (structure->library_depth)
-        return 1;
-    if (!structure->fields)
-        return 0;
-    structure->library_depth = -1;
-    int depth = 1;
-    for (Binding *field = structure->fields; field; field = field->next) {
-        StructType *nested = struct_for_type(field->type);
-        if (direct && field->type == TEXT)
-            continue;
-        if ((field->type >= NULL_INTEGER && field->type <= NULL_BOOL) || field->type == NULL_CHAR4)
-            continue;
-        int child = 0;
-        if (direct && field->type == EMBEDDED && field->list_type) {
-            child = validate_export_collection(field->list_type, 0);
-        } else if (nested) {
-            if (!library_abi_struct_supported(nested, direct))
-                return 0;
-            child = nested->library_depth;
-        } else if (!(field->type >= INTEGER && field->type <= TYPE_UINT64) &&
-                   field->type != FLOAT && field->type != FLOAT32 &&
-                   field->type != BOOL && field->type != CHAR4) {
-            return 0;
-        }
-        if (child >= depth)
-            depth = child + 1;
-    }
-    structure->library_depth = depth;
-    return 1;
-}
-
-static void validate_library_abi_type(Type type, const char *role, int direct) {
-    StructType *structure = struct_for_type(type);
-    if (!structure)
-        return;
-    if (!library_abi_struct_supported(structure, direct))
-        fail("C export %s struct '%s' must be non-empty and contain only %s",
-             role, structure->name.text, direct ?
-             "supported values, strings, nested structs or owned value collections (no weak references)" :
-             "fixed-width numeric, bool, char4, or nested unmanaged struct fields");
-}
-
-static int validate_array_element(Type element, int allow_managed) {
-    element = base_value_type(element);
-    if (!allow_managed && element == TEXT)
-        fail("C export c_array_inout does not yet support string elements");
-    if (!is_integer_type(element) && element != CHAR4 && element != FLOAT &&
-        element != FLOAT32 && element != BOOL && element != TEXT &&
-        !struct_for_type(element))
-        fail("C export c_array elements must be fixed-width numeric, bool, char4, string, enum, flags, or a supported Vo4 struct");
-    validate_library_abi_type(element, "array element", allow_managed);
-    StructType *s = struct_for_type(element);
-    return s ? s->library_depth : 0;
-}
-
-static int validate_export_collection(int tag, int mutable) {
-    if (map_or_set_tag(tag)) {
-        MapType *map = map_type(tag);
-        if (map->key == WEAK || map->key == EMBEDDED)
-            fail("C array map keys and set elements must be hashable values");
-        int key = validate_array_element(map->key, !mutable);
-        int value = 0;
-        if (map->value_collection && map->value == EMBEDDED)
-            value = validate_export_collection(map->value_collection, mutable);
-        else if (map->value != VOID)
-            value = validate_array_element(map->value, !mutable);
-        return key > value ? key : value;
-    } else if (nested_list(tag) && !weak_list(tag)) {
-        return validate_export_collection(nested_list_child(tag), mutable);
-    } else if (value_list(tag)) {
-        return validate_array_element(list_element_type(tag), !mutable);
-    } else {
-        fail("C array annotations require a List<T> parameter with a value element type or an embedded collection of supported values");
-        return 0;
-    }
-}
-
 void validate_functions(int require_main) {
     validate_structs();
     validate_specialization_types();
@@ -590,7 +480,7 @@ void validate_functions(int require_main) {
                 !equal(function->name.text, other->name.text) ||
                 (!function->external && !other->external))
                 continue;
-            if (token_module(function->name) == token_module(other->name))
+            if (same_declaration_name(function->name, other->name))
                 fail("external function '%s' cannot be overloaded or redeclared in the same module",
                      function->name.text);
             if (function->external && other->external && !same_external_signature(function, other))

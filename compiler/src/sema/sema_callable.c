@@ -1,19 +1,6 @@
 #include "sema_internal.h"
 #include <string.h>
 
-int task_result_supported(StructType *structure, int isolate) {
-    if (!structure)
-        return 1;
-    if (structure->exception_type || structure->native_opaque || structure->callable_type ||
-        structure->endpoint_message || (isolate && structure->native_struct))
-        return 0;
-    for (Binding *field = structure->fields; field; field = field->next)
-        if (field->type == EMBEDDED || field->type == WEAK || is_native_pointer(field->type) ||
-            !task_result_supported(struct_for_type(base_value_type(field->type)), isolate))
-            return 0;
-    return 1;
-}
-
 typedef struct ClosureName {
     const char *text;
     struct ClosureName *next;
@@ -152,12 +139,6 @@ static void collect_closure_statement_references(Statement *statement,
     }
 }
 
-int isolate_value(Type type) {
-    StructType *structure = struct_for_type(base_value_type(type));
-    return type != WEAK && type != OBJECT && type != EMBEDDED && !is_native_pointer(type) &&
-           (!structure || (!structure->managed && task_result_supported(structure, 1)));
-}
-
 static Binding *closure_captures(Function *lambda) {
     ClosureName *declared = NULL, *references = NULL;
     for (Binding *parameter = lambda->parameters; parameter; parameter = parameter->next)
@@ -170,23 +151,7 @@ static Binding *closure_captures(Function *lambda) {
         if (!closure_name_contains(references, local->name) ||
             closure_name_contains(declared, local->name))
             continue;
-        StructType *captured = struct_for_type(local->type);
-        if (lambda->isolate_body && !(captured && captured->endpoint_message) &&
-            (!isolate_value(local->type) || local->exception_value))
-            fail("isolate capture '%s' must be a plain value or string", local->name);
-        if (local->buffer_mode) fail(local->list_type ? "cannot capture a scoped List" : "cannot capture a scoped NativeBuffer");
-        if (resource_borrowed(local)) fail("cannot capture a weak resource parameter");
-        if (local->type == OBJECT)
-            fail("closure cannot capture strong owner '%s'; capture a weak reference",
-                 local->name);
-        if (local->type == EMBEDDED)
-            fail("closure cannot capture embedded object '%s'; capture a weak reference",
-                 local->name);
-        require_value_binding(local);
-        if (is_native_pointer(local->type))
-            fail("closure cannot capture native pointer '%s'", local->name);
-        if (lambda->task_body && local->exception_value)
-            fail("async cannot capture an exception; copy its fields first");
+        require_capture(lambda, local);
         Binding *capture = allocate(sizeof(*capture));
         /* Preserve the declared contract, including native restrictions.
            A capture has its own identity, no owner link or flow proofs. */
@@ -220,8 +185,7 @@ void analyze_closure(Function *lambda, StructType *callable) {
             parameter->class_type = reference_class(parameter->class_name, LIST_NONE);
             require_visible(parameter->class_name, parameter->class_type->exported);
         }
-        if (parameter->type != expected->type ||
-            (parameter->type == WEAK && parameter->class_type != expected->class_type))
+        if (!same_signature_type(parameter->type, parameter->class_type, expected->type, expected->class_type))
             fail("closure parameter does not match callable '%s'", callable->name.text);
     }
     if (expected || parameter)
@@ -252,15 +216,14 @@ StructType *callable_receiver(Expression *e, Binding **local) {
 }
 
 static int callable_matches_function(StructType *callable, Function *function) {
-    if (callable->callable_result != function->type ||
-        (function->type == WEAK && callable->callable_result_class != function->result_class))
+    if (!same_signature_type(callable->callable_result, callable->callable_result_class,
+                             function->type, function->result_class))
         return 0;
     CallableParameter *signature = callable->callable_parameters;
     Binding *parameter = function->parameters;
     for (; signature && parameter; signature = signature->next, parameter = parameter->next) {
-        if (parameter->named_parameter || parameter->resource_mode || signature->type != parameter->type)
-            return 0;
-        if (signature->type == WEAK && signature->class_type != parameter->class_type)
+        if (parameter->named_parameter || parameter->resource_mode ||
+            !same_signature_type(signature->type, signature->class_type, parameter->type, parameter->class_type))
             return 0;
     }
     return !signature && !parameter;

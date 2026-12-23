@@ -83,8 +83,7 @@ static int pattern_covers(SwitchPlan *prior, SwitchPlan *current, StructType *st
     if (left->kind == SWITCH_NULL)
         return 1;
     if (left->kind == SWITCH_TYPE)
-        return token_module(left->type_name) == token_module(right->type_name) &&
-               equal(left->type_name.text, right->type_name.text);
+        return same_declaration_name(left->type_name, right->type_name);
     if (left->kind == SWITCH_STRUCT) {
         StructType *a = find_struct(left->type_name);
         StructType *b = find_struct(right->type_name);

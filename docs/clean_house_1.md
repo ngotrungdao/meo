@@ -1,6 +1,6 @@
 # Clean House 1 — Phase 11 VO4 stabilization strategy
 
-**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md) and [11.7](design/phase-11-frontend.md) complete. Next is 11.8 symbols and type capabilities. Track accepted milestones in the [roadmap](roadmap.md).
+**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md), [11.7](design/phase-11-frontend.md) and [11.8](design/phase-11-capabilities.md) complete. Next is 11.9 validation before C generation. Track accepted milestones in the [roadmap](roadmap.md).
 
 Jump to [3. Proposed architecture after cleanup](#3-proposed-architecture-after-cleanup).
 
@@ -243,10 +243,12 @@ acceptance change has an explicit decision and migration note.
 
 ### 11.8 — Consolidate symbols and type capabilities
 
-- [ ] 11.8.1 Give declarations a consistent identity across aliases, imports, nested scopes and package boundaries.
-- [ ] 11.8.2 Centralize decisions about copying, assigning, embedding, borrowing, capturing, returning and crossing isolate or ABI boundaries.
-- [ ] 11.8.3 Isolate nullable and collection encodings behind tested helpers. Preserve layout and representation until a change is justified.
-- [ ] 11.8.4 Compare generic inference, explicit specialization, interface dispatch and ordinary calls using the same [capability tables](design/type-capabilities.md).
+See the [identity and capability decisions, measurements and rollback](design/phase-11-capabilities.md).
+
+- [x] 11.8.1 Give declarations a consistent identity across aliases, imports, nested scopes and package boundaries.
+- [x] 11.8.2 Centralize decisions about copying, assigning, embedding, borrowing, capturing, returning and crossing isolate or ABI boundaries.
+- [x] 11.8.3 Isolate nullable and collection encodings behind tested helpers. Preserve layout and representation until a change is justified.
+- [x] 11.8.4 Compare generic inference, explicit specialization, interface dispatch and ordinary calls using the same [capability tables](design/type-capabilities.md).
 
 **Exit condition.** Equivalent type questions produce equivalent decisions
 across direct and generic paths. Preserve intentional differences with fixtures.

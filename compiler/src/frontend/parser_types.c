@@ -460,7 +460,7 @@ TypeArgument *parser_type_list(Parser *p, int call) {
         }
         if (equal(p->token.text, "?"))
             fail("only value types can be marked nullable");
-        if (argument->type && argument->type != OBJECT && !generic_value_candidate(argument->type)) {
+        if (argument->type && argument->type != OBJECT && !value_type_candidate(argument->type)) {
             locate(name);
             if (is_native_pointer(argument->type))
                 fail("native pointers cannot be used as generic type arguments");

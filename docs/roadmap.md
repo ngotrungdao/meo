@@ -92,7 +92,17 @@ All three hosts passed the 88-case matrix, nine unchanged CLI rejections, four c
 - [x] 11.7.3 Document syntax-tree ownership and distinguish written syntax from synthesized nodes.
 - [x] 11.7.4 Separate generic declaration parsing from specialization bookkeeping without changing expansion limits or diagnostic chains.
 
+## 11.8 — Consolidate symbols and type capabilities
+
+**4 of 4 complete.** [Identity and operation checks](design/phase-11-capabilities.md) · [Host measurements](design/phase-11-capabilities.json).
+Windows, WSL and macOS passed the 88-case matrix, nine paired CLI comparisons, four compiler probes, five call paths and three additional generic programs. Tracked memory returned to zero. The V1 storage representation and public ABI are unchanged.
+
+- [x] 11.8.1 Give declarations a consistent identity across aliases, imports, nested scopes and package boundaries.
+- [x] 11.8.2 Centralize decisions about copying, assigning, embedding, borrowing, capturing, returning and crossing isolate or ABI boundaries.
+- [x] 11.8.3 Isolate nullable and collection encodings behind tested helpers. Preserve layout and representation until a change is justified.
+- [x] 11.8.4 Compare generic inference, explicit specialization, interface dispatch and ordinary calls using the same [capability tables](design/type-capabilities.md).
+
 ## Next decision
 
-Start [11.8 — Consolidate symbols and type capabilities](clean_house_1.md#118--consolidate-symbols-and-type-capabilities). Preserve declaration identity across aliases and package boundaries.
+Start [11.9 — Extract user-facing checks from C generation](clean_house_1.md#119--extract-user-facing-checks-from-c-generation). Inventory failure sites and preserve the first diagnostic before moving assignment checks earlier.
 Keep builds serialized. Track Windows toolchain provisioning separately.

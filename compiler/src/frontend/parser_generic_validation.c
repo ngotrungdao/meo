@@ -94,7 +94,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
         argument->type = value->type;
     }
     Type type = argument->type;
-    if (!generic_value_candidate(type))
+    if (!value_type_candidate(type))
         reject_argument(use, parameter, first);
     StructType *structure = struct_for_type(base_value_type(type));
     if (structure) {

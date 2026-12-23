@@ -6,7 +6,7 @@ no memory leak
 ## Phase 11 — Clean House 1
 
 [11.1 complete](docs/design/phase-11-baseline.md) and [11.2 reviewed](docs/design/phase-11-rules.md) at `55811e5`.
-[11.3 complete](docs/design/phase-11-boundaries.md). [11.4 complete](docs/design/phase-11-context.md). [11.5 complete](docs/design/phase-11-source.md). [11.6 complete](docs/design/phase-11-diagnostics.md). [11.7 complete](docs/design/phase-11-frontend.md). Next is [11.8](docs/clean_house_1.md#118--consolidate-symbols-and-type-capabilities). Keep the public compiler API stable and defer physical moves.
+[11.3 complete](docs/design/phase-11-boundaries.md). [11.4 complete](docs/design/phase-11-context.md). [11.5 complete](docs/design/phase-11-source.md). [11.6 complete](docs/design/phase-11-diagnostics.md). [11.7 complete](docs/design/phase-11-frontend.md). [11.8 complete](docs/design/phase-11-capabilities.md). Next is [11.9](docs/clean_house_1.md#119--extract-user-facing-checks-from-c-generation). Keep the public compiler API stable and defer physical moves.
 Update the [roadmap](docs/roadmap.md) and work order together. Follow the
 [V1 hierarchy](docs/design/v1-specification.md#which-rule-governs) and preserve ownership and ABI.
 
@@ -25,3 +25,5 @@ Update the [roadmap](docs/roadmap.md) and work order together. Follow the
 - Keep detailed reports caller-owned and bounded to 16 copied diagnostics. Only recover explicit syntax mismatches at statement boundaries. Fatal errors bypass recovery. Never emit a recovered tree or treat a front-end-only check as a full build.
 - Run [phase11_diagnostics.py](tests/harness/phase11_diagnostics.py) with --reference, --candidate and fresh --save alongside phase11_context.py. Preserve exact first-error text, exit status and prior output. See [11.6 hashes and results](docs/design/phase-11-diagnostics.json).
 - Keep [generic declarations](compiler/src/frontend/parser_generics.c) separate from [instance queues, budgets and replay](compiler/src/frontend/generic_instances.c). Run the [frontend probe](tests/fixtures/frontend_probe.h) via phase11_context.py. Check the [11.7 measurements](docs/design/phase-11-frontend.json) and preserve the expansion chain.
+- Use resolved module identity and spelling for declarations, BindingId for scoped locals and exact collection shapes for generic substitution. Keep [operation checks](compiler/src/sema/sema_capabilities.c) separate from [storage tags](compiler/src/type_storage.h). Preserve the [capability tables](docs/design/type-capabilities.md).
+- Run [phase11_capabilities.py](tests/harness/phase11_capabilities.py) with --reference, --candidate and fresh --save alongside the context, rules and CLI comparisons. Compare all five call paths and preserve output after rejection. See [11.8 results](docs/design/phase-11-capabilities.json).

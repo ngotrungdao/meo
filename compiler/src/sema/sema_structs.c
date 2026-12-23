@@ -2,60 +2,6 @@
 #include <string.h>
 
 
-static void require_copyable_collection(int tag) {
-    CollectionShape shape = collection_shape(tag, NULL);
-    if (!shape.count)
-        fail("struct fields cannot own class instances; use a weak reference instead");
-    for (unsigned i = 0; i < shape.count; ++i)
-        if (shape.members[i].type == EMBEDDED)
-            require_copyable_collection(shape.members[i].child);
-}
-
-static void check_message(Type type, int tag, unsigned depth) {
-    if (depth > 128)
-        fail("channel message nesting is recursive or too deep");
-    if (type == EMBEDDED) {
-        CollectionShape shape = collection_shape(tag, NULL);
-        if (!shape.count || weak_list(tag))
-            fail("channel messages cannot contain object references");
-        for (unsigned i = 0; i < shape.count; ++i)
-            check_message(shape.members[i].type, shape.members[i].child, depth + 1);
-        return;
-    }
-    StructType *s = struct_for_type(base_value_type(type));
-    if (type == WEAK || type == OBJECT || is_native_pointer(type) ||
-        (s && (s->native_struct || s->native_opaque || s->exception_type || s->callable_type || s->endpoint_message)))
-        fail("channel messages require values without references, handles or endpoints");
-    if (s)
-        for (Binding *field = s->fields; field; field = field->next)
-            check_message(field->type, field->list_type, depth + 1);
-}
-
-void validate_message_argument(Type type, Token use) {
-    StructType *structure = struct_for_type(base_value_type(type));
-    if (structure && !structure->ordered) {
-        if (!structure->message_use.text)
-            structure->message_use = use;
-        return;
-    }
-    locate(use);
-    check_message(type, 0, 0);
-}
-
-/* Explicit specializations can precede layout. Inferred ones may arrive
-   afterwards. Check the same by-value storage in both cases. */
-void validate_generic_value_storage(StructType *structure, Token use) {
-    if (!structure->ordered) {
-        if (!structure->generic_value_use.text)
-            structure->generic_value_use = use;
-        return;
-    }
-    if (structure->contains_native_pointer) {
-        locate(use);
-        fail("native pointers cannot be used as generic type arguments");
-    }
-}
-
 void validate_structs(void) {
     StructType **tail = &vo4_context->struct_layouts;
     size_t remaining = 0;
@@ -135,7 +81,7 @@ void validate_structs(void) {
                 fail("exception field '%s' must be a primitive, string, or enum value", field->name);
             if (!structure->exception_type && field_type && field_type->exception_type)
                 fail("exception values cannot be stored in fields");
-            if ((type < INTEGER || (type > TEXT && type != CHAR4 && type < FIRST_STRUCT)) &&
+            if (!field_value_candidate(type) &&
                 !(structure->native_struct && is_native_pointer(type)))
                 fail("struct field '%s' requires a primitive, string, supported nullable, or struct value",
                      field->name);

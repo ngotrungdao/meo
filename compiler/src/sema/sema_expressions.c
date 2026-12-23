@@ -85,13 +85,6 @@ const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver)
     return resolved;
 }
 
-void require_value_binding(Binding *binding) {
-    if (vo4_context->current_struct && !vo4_context->current_struct->enum_type && equal(binding->name, "this"))
-        fail("struct 'this' cannot escape; use a field or method on it");
-    if (binding->type == OBJECT)
-        fail("strong owner '%s' can only be used for field access", binding->name);
-}
-
 /* Contextual hints leave literals open and unwrap optional storage.
    Inference needs the full result before any target conversion. */
 static Type storage_type(Type type, int exact) {

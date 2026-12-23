@@ -55,6 +55,15 @@ Binding *find_local(const char *name) {
     return NULL;
 }
 
+/* A flow view or a replayed finally binding is not the declaration.
+   Match only the original identity within the currently active scope. */
+Binding *find_local_declaration(BindingId id) {
+    if (!id) return NULL;
+    for (Binding *local = vo4_context->locals; local; local = local->next)
+        if (local->id == id) return local;
+    return NULL;
+}
+
 static void bind_local(BindingId id, const char *name, Type type) {
     Binding *local;
     if (type == VOID)
@@ -228,8 +237,9 @@ Function *function_bucket(const char *name) {
 }
 
 static Function *lookup_function(Token name, const unsigned *arity) {
-    for (Function *function = function_bucket(name.text); function; function = function->next_in_bucket)
-        if (!function->generic_instance && same_declaration_name(function->name, name) &&
+    DeclarationName key = declaration_name(name);
+    for (Function *function = function_bucket(key.name); function; function = function->next_in_bucket)
+        if (!function->generic_instance && same_name_key(declaration_name(function->name), key) &&
             (!arity || parameter_count(function) == *arity))
             return function;
     return NULL;
@@ -491,14 +501,6 @@ Binding *object_binding_expected(Expression *e, Class *expected) {
 
 Binding *object_binding(Expression *e) {
     return object_binding_expected(e, NULL);
-}
-
-/* Mutable collection storage is invariant. Only ordinary class references
-   can use a subtype, interface or a proven flow view. */
-int weak_source_compatible(Binding *source, Class *expected, int tag) {
-    if (source->runtime_type || source->list_type != tag)
-        return 0;
-    return tag ? source->class_type == expected : binding_assignable(source, expected);
 }
 
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type) {

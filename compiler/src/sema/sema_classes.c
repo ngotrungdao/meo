@@ -34,12 +34,11 @@ void order_classes(void) {
 
 int same_function_signature(Function *method, Function *inherited) {
     Binding *left = method->parameters, *right = inherited->parameters;
-    if (method->type != inherited->type ||
-        (method->type == WEAK && method->result_class != inherited->result_class))
+    if (!same_signature_type(method->type, method->result_class, inherited->type, inherited->result_class))
         return 0;
     for (; left && right; left = left->next, right = right->next)
-        if (left->type != right->type || left->class_type != right->class_type ||
-            left->list_type != right->list_type || left->runtime_type != right->runtime_type ||
+        if (left->type != right->type || left->runtime_type != right->runtime_type ||
+            !same_reference_shape(left->class_type, left->list_type, right->class_type, right->list_type) ||
             left->named_parameter != right->named_parameter ||
             (left->named_parameter && !equal(left->name, right->name)))
             return 0;

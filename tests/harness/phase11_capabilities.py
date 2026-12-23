@@ -1,0 +1,88 @@
+"""Exercise equivalent value contracts through five call paths on matched builds."""
+import argparse
+import json
+import os
+from pathlib import Path
+
+from phase11_baseline import check, ledger, run
+
+ROOT = Path(__file__).resolve().parents[2]
+HEADER = """import std.console { print };
+interface Echo<T : value> { T echo(T v_input); }
+class Impl implements Echo<string> {
+    string echo(string v_input) { return v_input; }
+}
+alias Apply<T : value> = T Function(T);
+string direct(string v_input) { return v_input; }
+T keep<T : value>(T v_input) { return v_input; }
+void main() {
+    Impl s_impl = new Impl();
+    Echo<string> w_echo = s_impl;
+    Apply<string> v_apply = keep<string>;
+    string v_input = "saved";
+"""
+PATHS = {
+    "ordinary": "direct(v_input)",
+    "inferred": "keep(v_input)",
+    "explicit": "keep<string>(v_input)",
+    "interface": '(w_echo?.echo(v_input) ?? "expired")',
+    "alias": '(v_apply(v_input) ?? "expired")',
+}
+
+
+def library_trace(tool):
+    # The generated C quotes the absolute stdlib path as octal bytes.
+    path = (tool.resolve().parent / "stdlib").as_posix() + "/"
+    return "".join("\\%03o" % byte for byte in path.encode()).encode("ascii")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("reference", "candidate", "save"):
+        parser.add_argument("--" + key, type=Path, required=True)
+    args = parser.parse_args()
+    out = args.save.resolve()
+    out.mkdir(parents=True)
+    src, generated = out / "main.vo4", out / "program.c"
+    cc = ["/usr/bin/clang"]
+    if os.name == "nt":
+        tool = args.candidate.resolve().parent
+        bins = tool / "llvm/bin"
+        cc = [bins / "clang.exe", "--no-default-config", "--target=x86_64-w64-windows-gnu",
+              "--sysroot=" + str(tool / "mingw"), "--ld-path=" + str(bins / "ld.lld.exe"),
+              "-rtlib=libgcc", "-static"]
+    good = HEADER + "".join(f"    string v_{k} = {v};\n" for k, v in PATHS.items())
+    good += '    v_input = "changed";\n'
+    good += "".join(f"    print(v_{k});\n" for k in PATHS) + "}\n"
+    results = {}
+    for label in ("reference", "candidate"):
+        cmd = [getattr(args, label).resolve(), "--emit-c", src, generated]
+        src.write_bytes(good.encode())
+        run(cmd, out)
+        before = generated.read_bytes()
+        if label == "reference":
+            (out / "reference.c").write_bytes(before)
+        else:
+            previous = (out / "reference.c").read_bytes()
+            expected = previous.replace(library_trace(args.reference), library_trace(args.candidate))
+            check(before == expected, "C output changed beyond the installation path")
+        exe = out / (label + ".exe")
+        run([*cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+             "-DVO4_REPORT_LIVE_BYTES", "-I", out, ROOT / "tests/fixtures/allocation_probe.c",
+             "-lm", "-o", exe], out)
+        result = ledger(exe, out, "\n".join(["saved"] * len(PATHS)), ["count"])
+        result["errors"] = {}
+        for key, call in PATHS.items():
+            src.write_bytes((HEADER + "    int64 v_bad = " + call + ";\n}\n").encode())
+            p, _ = run(cmd, out, 1)
+            check("expected int64, got string" in p.stderr, (key, p.stderr))
+            check(generated.read_bytes() == before, key)
+            result["errors"][key] = p.stderr.split(src.name, 1)[1].strip()
+        results[label] = result
+    check(results["reference"] == results["candidate"], results)
+    (out / "results.json").write_text(json.dumps(results, indent=2), encoding="utf8")
+    print("PASS", len(PATHS), "call paths, rejection parity and counted runtime", result)
+
+
+if __name__ == "__main__":
+    main()

@@ -4,6 +4,11 @@
 #include "compiler_internal.h"
 #include "compiler.h"
 
+void require_capture(Function *lambda, Binding *local);
+void require_copyable_collection(int tag);
+void validate_library_abi_type(Type type, const char *role, int direct);
+int validate_export_collection(int tag, int mutable);
+
 Function *find_struct_method(StructType *structure, const char *name);
 Function *find_own_method(Class *owner, const char *name);
 Binding *find_field(Class *owner, const char *name);

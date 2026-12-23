@@ -17,6 +17,8 @@ extensions remain unavailable until implemented and verified.
 | What can outlive a call or cross an isolate boundary? | [Concurrency](#capture-suspension-and-communication) |
 | What needs compiler work? | [Findings and reproductions](#compiler-audit) |
 
+See [11.8 implementation and three-host checks](phase-11-capabilities.md) for declaration identity, shared capability decisions and storage encoding.
+
 ## Decision rule
 
 1. Resolve the concrete declaration, module, type arguments and nullability.
@@ -306,7 +308,7 @@ permits. Reject narrower or unprovable contracts.
   a callable alias and a list.
 
 **7.5.5 — Callable and method consistency.** The
-[signature and capture checks](../../compiler/src/sema/sema_callable.c)
+[signature checks](../../compiler/src/sema/sema_callable.c) and [capture checks](../../compiler/src/sema/sema_capabilities.c)
 select ordinary overloads by arity and validate full signature identity.
 Generic references use the [same inference rules](../../compiler/src/sema/sema_inference.c)
 as calls. A specialized method retains its enclosing type arguments.
@@ -411,12 +413,12 @@ exercise the generic and isolate boundaries alongside ordinary task results.
 | Table | Code checked | Current evidence |
 |---|---|---|
 | Storage and ownership | [Bindings](../../compiler/src/frontend/parser_statements.c), [declarations](../../compiler/src/frontend/parser_declarations.c), [class checks](../../compiler/src/sema/sema_classes.c) | Strong instance field rejected. Weak interface field accepted, embedded interface rejected. Static native owner rejected, static wrapper with embedded typed resource accepted. See A1. |
-| Copy, assignment and transfer | [Assignment](../../compiler/src/codegen/c/emit_c_assignment.c), [managed struct lowering](../../compiler/src/codegen/c/emit_c_struct.c), [return cleanup](../../compiler/src/codegen/c/emit_c_statement_jumps.c) | `require_reassignable` checks both object and closure ownership. Resource results use staging. The struct validator accepts weak fields and copyable embedded lists and rejects owned class fields. See [ownership tests](../../tests/fixtures/native_owner_returns_tests.py). |
+| Copy, assignment and transfer | [Assignment policy](../../compiler/src/sema/sema_capabilities.c), [assignment lowering](../../compiler/src/codegen/c/emit_c_assignment.c), [managed struct lowering](../../compiler/src/codegen/c/emit_c_struct.c), [return cleanup](../../compiler/src/codegen/c/emit_c_statement_jumps.c) | `require_reassignable` checks both object and closure ownership. Resource results use staging. The struct validator accepts weak fields and copyable embedded lists and rejects owned class fields. See [ownership tests](../../tests/fixtures/native_owner_returns_tests.py). |
 | Parameters and results | [Parameter parsing](../../compiler/src/frontend/parser_declarations.c), [specialization](../../compiler/src/frontend/generic_instances.c), [resource argument checks](../../compiler/src/sema/sema.c) | Weak class result and weak task/isolate parameters accepted. Weak list result rejected. Concrete typed resource parameter accepted. Capturing or suspending with it remains forbidden. See A2 and A7. |
 | Argument eligibility | [Type argument parsing](../../compiler/src/frontend/parser_types.c), [concrete validation](../../compiler/src/frontend/parser_generic_validation.c), [layout checks](../../compiler/src/sema/sema_structs.c) | Nullable integer accepted for unmanaged, rejected for numeric. A string-containing record satisfies value and hashable and fails unmanaged. A callable satisfies value only among these three. See A3 and A6. |
 | Implication and declarations | [Declaration gates](../../compiler/src/frontend/parser_generics.c), [constraint proofs](../../compiler/src/frontend/parser_constraints.c), [constraint kinds](../../compiler/src/frontend/parser_generic_internal.h) | Built-in implications are used for interface implementation checks. Declaration gates share the built-in proof rules. See A4 and A5. |
 | Collection elements | [Member syntax](../../compiler/src/frontend/parser_types.c), [map and set validation](../../compiler/src/sema/sema.c), [hashability](../../compiler/src/sema/sema_types.c), [referents](../../compiler/src/sema/sema_lookup.c) | Value keys recurse through nullable storage and record fields. Identity keys follow a separate path. List of callables accepted, set of callables rejected. See A3. |
-| Capture and communication | [Closure and result checks](../../compiler/src/sema/sema_callable.c), [message traversal](../../compiler/src/sema/sema_structs.c), [suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c) | A string-containing struct was accepted as channel payload and task result and rejected as isolate result. Endpoint payloads were rejected directly and inside a struct. A weak resource parameter plus yield was rejected. See A6. |
+| Capture and communication | [Closure construction](../../compiler/src/sema/sema_callable.c), [capture, result and message policy](../../compiler/src/sema/sema_capabilities.c), [suspension analysis](../../compiler/src/codegen/c/emit_c_suspension.c) | A string-containing struct was accepted as channel payload and task result and rejected as isolate result. Endpoint payloads were rejected directly and inside a struct. A weak resource parameter plus yield was rejected. See A6. |
 
 ### Findings and reproductions
 

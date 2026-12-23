@@ -200,8 +200,14 @@ struct TypeArgument {
     int list_type; /* Only a weak iterable source can carry a collection tag. */
 };
 /* Specialization keys are invariant, including a collection's leaf class. */
+static inline int same_signature_type(Type a, struct Class *a_class, Type b, struct Class *b_class) {
+    return a == b && (a != WEAK || a_class == b_class);
+}
+static inline int same_reference_shape(struct Class *a, int a_tag, struct Class *b, int b_tag) {
+    return a_tag == b_tag && a == b;
+}
 static inline int argument_matches(const TypeArgument *slot, Type type, struct Class *leaf, int tag) {
-    return slot->type == type && slot->class_type == leaf && slot->list_type == tag;
+    return slot->type == type && same_reference_shape(slot->class_type, slot->list_type, leaf, tag);
 }
 int generic_type_parts(Type type, struct Class *class_type, Token *name, TypeArgument **arguments);
 struct TypePattern {
@@ -222,9 +228,7 @@ typedef struct CallableParameter {
     struct Class *class_type;
     struct CallableParameter *next;
 } CallableParameter;
-/* Embedded and weak lists share interned child shapes. The outer weak
-   qualifier adds LIST_WEAK without changing the child's own qualifiers. */
-enum { LIST_NONE, LIST_EMBED, LIST_WEAK = 1 << 20, LIST_VALUE_BASE = 2 * LIST_WEAK };
+#include "type_storage.h"
 typedef enum {
     RT_NONE, RT_NATIVE_BUFFER, RT_NATIVE_RESOURCE,
     RT_NATIVE_VIEW, RT_NATIVE_CALLBACK
@@ -252,25 +256,6 @@ static inline int ready_waits(const ReadyOp *op) {
 int ready_declares(Module *module, const char *symbol);
 int ready_owner(RuntimeType type);
 ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name);
-/* Only the collection encoding uses numeric ranges. RuntimeType is a
-   separate identity and never participates in storage selection. */
-static inline int map_or_set_tag(int tag) { return tag < LIST_NONE; }
-static inline int list_tag(int tag) { return tag > LIST_NONE; }
-static inline int value_list(int tag) { return tag >= LIST_VALUE_BASE; }
-/* Weak references and values use stored slots rather than embedded children. */
-static inline int stored_list(int tag) { return tag >= LIST_WEAK; }
-static inline int weak_list(int tag) { return stored_list(tag) && !value_list(tag); }
-static inline int nested_list(int tag) { return tag > LIST_EMBED && !value_list(tag) && tag != LIST_WEAK; }
-int reference_list_type(Type member, int child);
-int nested_list_child(int tag);
-/* Value list tags must stay positive even when nullable types have negative IDs. */
-static inline int value_list_type(Type type) {
-    return LIST_VALUE_BASE + (type < 0 ? -type * 2 + 1 : type * 2);
-}
-static inline Type list_element_type(int list_type) {
-    int encoded = list_type - LIST_VALUE_BASE;
-    return encoded % 2 ? -(encoded / 2) : encoded / 2;
-}
 /* Negative tags identify interned maps and sets. */
 typedef struct MapType {
     int id;
@@ -701,8 +686,21 @@ static inline int source_external(Function *fn) {
     Module *m = token_module(fn->name);
     return fn->external && !fn->linked_external && m && m->native_source;
 }
+/* Resolve import aliases before comparing names. The canonical module
+   already includes package identity. Overloads and generic instances
+   further discriminate this key by arity and invariant arguments. */
+typedef struct {
+    Module *module;
+    const char *name;
+} DeclarationName;
+static inline DeclarationName declaration_name(Token token) {
+    return (DeclarationName){token_module(token), token.text};
+}
+static inline int same_name_key(DeclarationName a, DeclarationName b) {
+    return a.module == b.module && equal(a.name, b.name);
+}
 static inline int same_declaration_name(Token a, Token b) {
-    return token_module(a) == token_module(b) && equal(a.text, b.text);
+    return same_name_key(declaration_name(a), declaration_name(b));
 }
 void require_visible(Token use, int exported);
 
@@ -721,6 +719,10 @@ void validate_generic_value_storage(StructType *structure, Token use);
 StructType *intern_struct(Token name);
 EnumMember *find_enum_member(StructType *enumeration, const char *name);
 Type nullable_type(Type type);
+StructType *nullable_structure(Type type);
+static inline int field_value_candidate(Type base) {
+    return is_primitive_scalar(base) || base == TEXT || base >= FIRST_STRUCT;
+}
 Type base_value_type(Type type);
 static inline int snapshot_value(Type type) {
     Type base = base_value_type(type);
@@ -728,6 +730,7 @@ static inline int snapshot_value(Type type) {
 }
 int has_nullable_storage(Type type);
 Binding *find_local(const char *name);
+Binding *find_local_declaration(BindingId id);
 void bind_declaration(Statement *s, Type type, Class *owner);
 void bind_token(const Token *declaration, Type type);
 void bind_receiver(Function *function, Type type);
@@ -816,7 +819,7 @@ int matches_embedded_constructor(Expression *creation, Class *leaf, int tag);
 int weak_source_compatible(Binding *source, Class *expected, int tag);
 void reject_owner_argument(Token use, const char *name);
 void check_generic_reference(Token use, RuntimeType runtime, Class *leaf, int tag, int iterable);
-int generic_value_candidate(Type type);
+int value_type_candidate(Type type);
 int is_subclass(Class *actual, Class *expected);
 int reference_assignable(Class *actual, Class *expected);
 int implements_interface(Class *actual, Class *interface_type);
@@ -891,6 +894,7 @@ static inline int is_null_literal(Expression *e) {
     return e->kind == LITERAL && equal(e->token.text, "null");
 }
 
+void require_reassignable(Binding *binding);
 void require_value_binding(Binding *binding);
 Type expression_value_type(Expression *e);
 Function *resolve_callable_reference(Expression *expression, StructType *callable, Binding **receiver);

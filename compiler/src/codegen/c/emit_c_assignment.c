@@ -5,16 +5,6 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-/* A strong closure has callable value storage, but its environment is a
-   permanent root. Direct invocation relies on that root staying bound. */
-static void require_reassignable(Binding *binding) {
-    if (binding->type != OBJECT && !binding->closure_owner)
-        return;
-    if (binding->static_member)
-        fail("cannot reassign static strong property '%s'", binding->name);
-    fail("cannot reassign strong owner '%s'", binding->name);
-}
-
 /* Keep a call result registered independently until the callee and its
    finally blocks succeed. A skipped weak call leaves the staging root closed. */
 static const char *stage_resource_result(EmitCContext *ctx, Expression *call, Function *release) {

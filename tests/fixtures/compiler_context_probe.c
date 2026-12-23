@@ -98,12 +98,14 @@ static int failures(void) {
 #include "source_ranges_probe.h"
 #include "diagnostic_probe.h"
 #include "frontend_probe.h"
+#include "capabilities_probe.h"
 
 int main(void) {
     Project a = {{"helpers/main.vo4", "module helpers; public int64 number() { return 42; }"}};
     Project b = {{"helpers/main.vo4", "module helpers; public int64 number() { return 17; }"}};
     if (atexit(check_cleanup)) return 90;
     report_attempts = 1;
+    if (!check_capabilities()) return 15;
     if (!check_frontend()) return 14;
     if (!check_diagnostics()) return 13;
     if (!check_source_ranges()) return 12;
