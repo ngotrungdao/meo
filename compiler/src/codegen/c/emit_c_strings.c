@@ -1,4 +1,5 @@
 #include "emit_c_strings.h"
+#include "emit_c_callable.h"
 #include "emit_c_literals.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
@@ -37,40 +38,56 @@ const char *emit_c_text_helper(EmitCContext *ctx, const char *symbol) {
 }
 
 Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
-    const StringOperation *operation = string_operation(e);
-    int text = operation->provider != STRING_CORE;
-    if (text) emit_c_text_helper(ctx, operation->runtime);
-    if (operation->provider == STRING_CASE || operation->provider == STRING_CASE_WORKSPACE) ctx->features |= USE_CASE;
+    const ResolvedStringCall *resolved = resolve_string_call(e);
+    if (resolved->declaration && !resolved->runtime) {
+        Function *target = resolved->declaration;
+        Expression first = *e->left;
+        first.next = e->arguments;
+        first.argument_label = NULL;
+        const char *arguments = emit_c_lowering_arguments(ctx, e, &first, target, "");
+        emit_c_reference(ctx, target);
+        return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)",
+            emit_c_function_name(target), arguments), target->type});
+    }
+    int text = resolved->provider != STRING_CORE;
+    if (text) emit_c_text_helper(ctx, resolved->runtime);
+    if (resolved->provider == STRING_CASE || resolved->provider == STRING_CASE_WORKSPACE) ctx->features |= USE_CASE;
 
     const char *arguments = emit_c_string_operand(ctx, e->left).code;
     if (text) arguments = emit_c_format("vo_text_span(%s)", arguments);
     unsigned index = 0;
     for (Expression *argument = e->arguments; argument; argument = argument->next) {
-        Type type = operation->parameters[index++];
+        Type type = resolved->parameters[index++];
         Value value = type == TEXT ? emit_c_string_operand(ctx, argument) : emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, argument, type));
         arguments = emit_c_format(text && type == TEXT ? "%s, vo_text_span(%s)" : "%s, %s", arguments, value.code);
     }
-    if (operation->provider == STRING_CASE_WORKSPACE) {
+    if (resolved->provider == STRING_CASE_WORKSPACE) {
         Value scratch = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
         arguments = emit_c_format("%s, &%s", arguments, scratch.code);
     }
-    if (operation->result == TEXT) {
+    if (resolved->result == TEXT) {
         Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
-        fprintf(ctx->output, "    %s(&%s, %s);\n", operation->runtime, result.code, arguments);
+        if (resolved->result_sink) {
+            const char *sink = emit_c_format("vo_text_result_%d", ++ctx->temporary_id);
+            fprintf(ctx->output, "    VoTextResult %s = {&%s};\n", sink, result.code);
+            fprintf(ctx->output, "    %s(&%s, %s);\n", resolved->runtime, sink, arguments);
+        } else {
+            fprintf(ctx->output, "    %s(&%s, %s);\n", resolved->runtime, result.code, arguments);
+        }
         return result;
     }
-    if (operation->parses) {
+    if (resolved->parses) {
         const char *present = emit_c_format("vo_parse_present_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
-        Type type = base_value_type(operation->result);
+        Type type = base_value_type(resolved->result);
         Type initial = type == TYPE_UINT64 ? TYPE_UINT64 : is_integer_type(type) ? INTEGER : type;
-        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s, &%s)", operation->runtime, arguments, present), initial});
+        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s, &%s)", resolved->runtime, arguments, present), initial});
         if (initial != type)
             result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_integer_try_range(%s, INT64_C(%lld), INT64_C(%lld), &%s)",
                 result.code, (long long)emit_c_integer_min(type), (long long)emit_c_integer_max(type), present), type});
-        return emit_c_conversion_result(ctx, e, operation->result, result, present);
+        return emit_c_conversion_result(ctx, e, resolved->result, result, present);
     }
-    return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", operation->runtime, arguments), operation->result});
+    return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", resolved->runtime, arguments), resolved->result});
 }
 
 typedef struct TemplatePart {

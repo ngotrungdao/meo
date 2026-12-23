@@ -1,6 +1,7 @@
 """Check generated dependencies and measure a small cross-revision source baseline."""
 import argparse
 from pathlib import Path
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -171,8 +172,20 @@ def main():
                 raise RuntimeError(f"wrong output for {name}")
             if args.save_c:
                 (args.save_c / f"{name}.c").write_bytes(code)
+            probe_source = root / "program.c"
+            probe_source.write_bytes(code)
+            probe = root / "allocation_probe.exe"
+            subprocess.run([args.cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE",
+                            "-DVO4_COUNT_ATTEMPTS", "-I", root,
+                            Path(__file__).resolve().parents[1] / "fixtures/allocation_probe.c",
+                            "-lm", "-o", probe], check=True)
+            report = subprocess.check_output([probe, "count"], text=True,
+                                             stderr=subprocess.STDOUT, timeout=10)
+            allocation_line = report.strip().splitlines()[-1]
+            if not allocation_line.startswith("allocation attempts "):
+                raise RuntimeError(f"missing allocation count for {name}: {report}")
             print(name, len(code), exe.stat().st_size, round(statistics.median(samples[1:])*1000, 2),
-                  round(build*1000, 2))
+                  round(build*1000, 2), allocation_line)
 
 
 if __name__ == "__main__":

@@ -143,6 +143,7 @@ int compiler_generate_source_build(const Vo4SourceBuild *input, Vo4ResolvePackag
     source_path = build.count ? build.sources[0].path : "<input>";
     vo4_disabled_features = build.disabled_features;
     compiler_reset_modules(resolve, graph, build.load_source != NULL);
+    compiler_set_default_binding_loader(build.load_default_binding);
     compiler_readiness = build.readiness;
     line = 1;
     if (setjmp(recovery) != 0) {

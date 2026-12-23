@@ -389,8 +389,8 @@ static int builtin_method(Expression *e, Type *error, int *static_enum) {
               ? base_value_type(find_local(receiver->token.text)->type)
               : expression_value_type(receiver);
     if (type == TEXT) {
-        const StringOperation *op = string_operation(e);
-        if (op->parses && !has_nullable_storage(op->result))
+        const ResolvedStringCall *op = resolve_string_call(e);
+        if (op->strict_parse)
             *error = builtin_failure("ConversionError");
         return 1;
     }

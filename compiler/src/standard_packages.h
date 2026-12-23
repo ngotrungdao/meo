@@ -4,7 +4,7 @@
 #include <string.h>
 
 /* Bump together with every installed manifest on an incompatible change. */
-#define VO4_STDLIB_REVISION 30
+#define VO4_STDLIB_REVISION 31
 
 /* The canonical leaf is the package directory, manifest name and public
    module name. IDs are internal indices, never serialized or used as paths. */

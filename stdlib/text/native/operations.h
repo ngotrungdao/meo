@@ -169,8 +169,8 @@ static void vo_text_trim_edges(void *result, VoTextSpan text, const VoTextSpan *
     vo_text_append_range(result, text, trim_left ? first : 0, trim_right ? last : text.length);
 }
 
-static void vo_text_trim(void *result, VoTextSpan text) {
-    vo_text_trim_edges(result, text, NULL, 1, 1);
+static void vo_text_trim_into(VoTextResult *result, VoTextSpan text) {
+    vo_text_trim_edges(result->slot, text, NULL, 1, 1);
 }
 
 static void vo_text_trim_chars(void *result, VoTextSpan text, VoTextSpan chars) {

@@ -50,10 +50,11 @@ int callable_may_skip(Expression *call, Binding *binding) {
     {"tryParse" suffix, helper, optional, {0}, STRING_TEXT, 1}, \
     {"parse" suffix, helper, type, {0}, STRING_TEXT, 1}
 
-const StringOperation *string_operation(Expression *call) {
+const ResolvedStringCall *resolve_string_call(Expression *call) {
+    if (call->resolved_string.target)
+        return &call->resolved_string;
     Token method = call->token;
     static const StringOperation operations[] = {
-        {"contains", "vo_text_contains", BOOL, {TEXT}, STRING_TEXT},
         {"containsAny", "vo_text_contains_any", BOOL, {TEXT}, STRING_TEXT},
         {"containsRune", "vo_text_contains_rune", BOOL, {INTEGER}, STRING_TEXT},
         {"indexOf", "vo_text_index_of", INTEGER, {TEXT}, STRING_TEXT},
@@ -78,8 +79,6 @@ const StringOperation *string_operation(Expression *call) {
         PARSER("Float64", "vo_text_try_parse_float64", FLOAT, NULL_FLOAT),
         PARSER("Bool", "vo_text_try_parse_bool", BOOL, NULL_BOOL),
         PARSER("Char4", "vo_text_try_parse_char4", CHAR4, NULL_CHAR4),
-        {"trim", "vo_text_trim", TEXT, {0}, STRING_TEXT},
-        {"trimSpace", "vo_text_trim", TEXT, {0}, STRING_TEXT},
         {"trimChars", "vo_text_trim_chars", TEXT, {TEXT}, STRING_TEXT},
         {"trimLeft", "vo_text_trim_left", TEXT, {TEXT}, STRING_TEXT},
         {"trimRight", "vo_text_trim_right", TEXT, {TEXT}, STRING_TEXT},
@@ -108,6 +107,17 @@ const StringOperation *string_operation(Expression *call) {
             break;
         }
     }
+    const char *runtime = NULL;
+    Function *declaration = !op ? compiler_default_string_binding(method, &runtime) : NULL;
+    if (!op && declaration) {
+        StringOperation *dynamic = allocate(sizeof(*dynamic));
+        *dynamic = (StringOperation){.name = method.text, .runtime = runtime,
+            .result = declaration->type, .provider = runtime ? STRING_TEXT : STRING_CORE};
+        unsigned i = 0;
+        for (Binding *parameter = declaration->parameters->next; parameter; parameter = parameter->next)
+            dynamic->parameters[i++] = parameter->type;
+        op = dynamic;
+    }
     if (!op) {
         locate(method);
         fail("unknown string method '%s'", method.text);
@@ -131,7 +141,28 @@ const StringOperation *string_operation(Expression *call) {
         locate(method);
         fail("string method '%s' expects %u argument(s)", op->name, arity);
     }
-    return op;
+    ResolvedStringCall *resolved = &call->resolved_string;
+    resolved->target = op;
+    resolved->declaration = declaration;
+    resolved->source = method;
+    resolved->receiver = TEXT;
+    resolved->result = declaration ? declaration->type : op->result;
+    resolved->runtime = runtime ? runtime : op->runtime;
+    resolved->provider = op->provider;
+    resolved->parameter_count = arity;
+    resolved->parses = op->parses;
+    resolved->strict_parse = op->parses && !has_nullable_storage(op->result);
+    resolved->borrows_receiver = 1;
+    resolved->may_allocate = op->result == TEXT || op->provider == STRING_CASE_WORKSPACE;
+    resolved->result_sink = declaration && resolved->result == TEXT;
+    for (unsigned i = 0; i < arity; ++i) {
+        Binding *parameter = declaration ? declaration->parameters->next : NULL;
+        for (unsigned j = 0; j < i && parameter; ++j) parameter = parameter->next;
+        resolved->parameters[i] = parameter ? parameter->type : op->parameters[i];
+        if (resolved->parameters[i] == TEXT)
+            resolved->borrows_text_arguments = 1;
+    }
+    return resolved;
 }
 
 void require_value_binding(Binding *binding) {
@@ -335,7 +366,7 @@ static Type expression_type(Expression *e, int exact) {
             (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")))
             return VOID;
         if (receiver_type == TEXT)
-            return storage_type(string_operation(e)->result, exact);
+            return storage_type(resolve_string_call(e)->result, exact);
         Type primitive = primitive_method_result(e, receiver_type);
         if (primitive) return storage_type(primitive, exact);
         StructType *structure = struct_for_type(receiver_type);

@@ -1,7 +1,7 @@
 [package]
 name = "textcase"
 kind = "library"
-stdlib_revision = 30
+stdlib_revision = 31
 
 [native]
 sources = ["native/unicode_case_data.h", "native/unicode_case.h", "native/combining.h", "native/locale.h", "native/word_data.h", "native/words.h", "native/normalization_data.h", "native/normalization.h"]

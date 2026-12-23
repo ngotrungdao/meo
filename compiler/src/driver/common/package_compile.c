@@ -53,6 +53,7 @@ int package_run_build(PackageBuild *build) {
     source.disabled_features = build->disabled_features;
     source.readiness = package_readiness;
     source.load_source = package_load_source;
+    source.load_default_binding = package_load_default_binding;
     source.prepare = prepare_output;
     source.prepare_context = build;
     NativeUnits saved = vo4_link_units;

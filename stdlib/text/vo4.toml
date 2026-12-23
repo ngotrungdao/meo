@@ -1,7 +1,7 @@
 [package]
 name = "text"
 kind = "library"
-stdlib_revision = 30
+stdlib_revision = 31
 
 [dependencies]
 textcase = { path = "../textcase" }
@@ -26,7 +26,7 @@ sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native
     "vo_text_replace_matches",
     "vo_text_slice",
     "vo_text_starts_with",
-    "vo_text_trim",
+    "vo_text_trim_into",
     "vo_text_trim_chars",
     "vo_text_trim_left",
     "vo_text_trim_prefix",

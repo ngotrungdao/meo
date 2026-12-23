@@ -12,6 +12,79 @@ static SourceUnit *units;
 static Vo4ResolvePackage package_resolver;
 static void *package_context;
 static int use_installed_providers;
+static int (*default_binding_loader)(void *, const char *, const char *, Vo4Source *, const void **,
+                                     const char **);
+static Function *default_contains;
+static const char *default_contains_runtime;
+static const char embedded_binding_owner;
+
+void compiler_set_default_binding_loader(int (*load)(void *, const char *, const char *,
+                                                     Vo4Source *, const void **,
+                                                     const char **)) {
+    default_binding_loader = load;
+}
+
+Function *compiler_default_string_binding(Token method, const char **runtime) {
+    int is_contains = equal(method.text, "contains");
+    int is_trim = equal(method.text, "trim") || equal(method.text, "trimSpace");
+    int legacy = is_contains || is_trim;
+    if (is_contains && default_contains) {
+        *runtime = default_contains_runtime;
+        return default_contains;
+    }
+    if (!legacy && !default_binding_loader) return NULL;
+    Vo4Source source = {0};
+    const void *owner = NULL;
+    const char *selected_runtime = NULL;
+    int status = default_binding_loader ?
+        default_binding_loader(package_context, "string", method.text, &source, &owner,
+                               &selected_runtime) : 0;
+    if (status < 0) {
+        locate(method);
+        fail("cannot load default declaration for string.contains");
+    }
+    if (!status && legacy) {
+        source = is_contains ? embedded_contains_binding :
+            equal(method.text, "trim") ? embedded_trim_binding : embedded_trimSpace_binding;
+        owner = &embedded_binding_owner;
+        selected_runtime = is_contains ? embedded_contains_runtime :
+            equal(method.text, "trim") ? embedded_trim_runtime : embedded_trimSpace_runtime;
+    }
+    if (!status && !legacy) return NULL;
+    Module *module = compiler_parse_source(source, NULL, 0, owner);
+    Token name = {.kind = NAME, .text = method.text, .qualified = module};
+    Function *target = find_function(name);
+    unsigned parameters = target ? parameter_count(target) : 0;
+    if (!target || !target->exported || target->external || target->generic_template ||
+        target->type != (is_trim ? TEXT : BOOL) || target->atomic_safe || target->task_body || target->isolate_body ||
+        target->stream_wait || !target->body || parameters < 1 || parameters > 4 ||
+        target->parameters->type != TEXT ||
+        (is_contains && (parameters != 2 || target->parameters->next->type != TEXT)) ||
+        (is_trim && parameters != 1)) {
+        locate(target ? target->name : method);
+        fail("std.text string.%s requires its public typed function without unchecked effects", method.text);
+    }
+    if (!legacy && (parameters != 2 || target->parameters->next->type != TEXT ||
+        target->body->kind != RETURN || target->body->next || !target->body->value ||
+        target->body->value->kind != LITERAL || target->body->value->token.kind != NAME ||
+        !(equal(target->body->value->token.text, "true") ||
+          equal(target->body->value->token.text, "false")))) {
+        locate(target->name);
+        fail("pilot string binding '%s' requires a literal bool return", method.text);
+    }
+    for (Function *f = functions; f; f = f->next)
+        if (f != target && f->name.unit && f->name.unit->module == module &&
+            equal(f->name.text, method.text)) {
+            locate(f->name);
+            fail("conflicting std.text string.%s declaration", method.text);
+        }
+    if (is_contains) {
+        default_contains = target;
+        default_contains_runtime = selected_runtime;
+    }
+    *runtime = selected_runtime;
+    return target;
+}
 
 void compiler_select_sources(Vo4SourceBuild *build) {
     if (!build->load_source) return;
@@ -422,6 +495,9 @@ void compiler_reset_modules(Vo4ResolvePackage resolver, void *context, int insta
     package_resolver = resolver;
     package_context = context;
     use_installed_providers = installed_providers;
+    default_binding_loader = NULL;
+    default_contains = NULL;
+    default_contains_runtime = NULL;
     module_scope_count = 0;
     compiler_readiness = NULL;
     ready_types = NULL;

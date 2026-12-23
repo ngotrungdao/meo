@@ -1,6 +1,79 @@
 use linux wsl for testing
 use mac os: daongo@192.168.1.27 for testing
 
+## Phase 9 — Independent standard library APIs
+
+Continue with **9.5.1** in the [Phase 9 checklist](docs/roadmap.md#95--move-text-and-formatting-apis-into-stdtext). [9.4.1–9.4.3 owned trim results](docs/design/string-owned-results.md) passed on Windows, Linux WSL and macOS with compiler and standard library revision 31. `trim` and `trimSpace` share `vo_text_trim_into`; generated C tracks an empty result before the helper borrows the receiver and transfers the owned value once. Keep revision-30 compiler and stdlib pairs for exact diagnostic and output comparisons. The owned-result fixture, 58-method matrix, 73 rejections, six paired diagnostics, runtime selection and 3476 compiler allocation-failure sites passed on each host; WSL AddressSanitizer and LeakSanitizer passed the installed-provider and emitted-C paths. [9.4.4–9.4.7 final trim extraction](docs/design/string-owned-results.md#944-947-verification) is complete on Windows, Linux WSL and macOS. The two compiler rows and obsolete native helper are gone. Chaining, throwing receiver and argument, catch/finally and atomic calls passed. V1 and package builds each used 5 runtime allocations; single and persistent failure sweeps left no live allocations. Replacing and restoring the package helper changed both aliases with one compiler binary, while generated C kept one live implementation. The 58-method matrix, 73 diagnostics, six exact paired rejections, runtime selection and 3487 compiler allocation-failure sites passed after row removal on all three hosts. WSL AddressSanitizer and LeakSanitizer passed the final compiler and generated trim programs. [Phase 9.3 package declarations](docs/design/phase-9-package-bindings.md#935-through-938-verification) are complete on Windows, Linux WSL and macOS. The generated V1 `contains` signature supports dead calls without stdlib and resolver-free hosts. Installed methods use the package index and typed Vo4 declaration; the native helper name is package-owned data. A disposable `containsPilot` ordinary Vo4 method and qualified function changed true → false → true with one compiler binary. Preserve the pilot's literal-bool-body restriction for additional ordinary methods until general effect analysis is implemented. All three hosts passed 58 methods, 73 diagnostics, six byte-identical C comparisons, runtime selection, 354 general and 218 resolver-free contains compiler allocation failures; Linux LeakSanitizer passed installed-provider replacement and counted runtime cases.
+Use the [boundary audit](docs/design/remaining-stdlib-boundary.md) for the
+source inventory, experiments and design tradeoffs.
+Keep step status and verification evidence in the roadmap. Update this work
+order as milestones finish.
+
+[9.1.1 reference builds](docs/design/phase-9-baseline.md) are complete on
+Windows, Linux WSL and macOS. All three pairs passed the console and text
+smoke check with identical stdlib inputs. Preserve `tiny/phase9/9.1.1-7e8137e/`
+on Windows and WSL and `~/vo4-baselines/9.1.1-7e8137e/` on the Mac.
+Use separate directories for candidates and disposable package tests.
+9.1.2 expanded `tests/fixtures/string_method_tests.py` to 58 string methods.
+The isolated compilation, combined runtime validation and 65 diagnostic checks
+passed on Windows, Linux WSL and macOS with the 9.1.1 reference compilers.
+9.1.3 records each spelling's signature, return type and selected C helper in
+the same matrix. Each isolated generated C file compiles with implicit helper
+declarations treated as errors. The expected helper is defined and competing
+helpers are absent for all 58 methods on all three reference compilers.
+9.1.4 passed 73 rejection cases on Windows, Linux WSL and macOS. Compare
+the resolved file path and line for V1 diagnostics. V1 omits columns.
+Keep the last successful C output byte-identical after each failed emit.
+If the WindowsApps alias fails, use `C:\Users\darte\AppData\Local\Python\bin\python.exe`.
+9.1.5 adds a combined no-import program for a callable alias, same-named
+user method, generic inference, callbacks, dead functions, static
+initialization and throwing arguments. It passed on Windows, Linux WSL
+and macOS using the retained compilers, with 58 methods and 73 diagnostics
+on each host. Keep the dead normalization helper absent from generated C.
+9.1.6 ran `tests/harness/audit_std_boundary.py --cc` on all three hosts.
+The package-removal matrix and malformed API behavior matched across hosts.
+An added package function resolved as a qualified call, not a string method.
+The wrapper used 3 allocation attempts versus 1 for direct `byteLength()`
+with the same import graph and input. See the [9.1.6 evidence](docs/roadmap.md#91--establish-the-phase-9-baseline).
+9.1.7 passed runtime selection, selective package, Unicode and four executable
+benchmarks on all three hosts. The emitted C is retained under
+`tiny/phase9/9.1.7/`. See the [measurement table](docs/design/phase-9-baseline.md#917--runtime-selection-and-size-baseline)
+for allocation attempts, C and executable bytes, emission and compile/link
+time. Keep allocation probe builds outside the timing windows.
+9.1.8 publishes the [comparison inputs, commands, results and host limits](docs/design/remaining-stdlib-boundary.md#phase-91-comparison-record).
+The WSL and macOS emitted C copies matched host SHA-256 checksums. Preserve
+the retained 9.1.1 compiler pairs and the 9.1.7 C fixtures for Phase 9
+comparisons.
+9.2.1–9.2.8 are complete. The [resolved string call record and consumer
+trace](docs/design/string-call-resolution.md) retain V1 call validation,
+borrows, exception flow and C helper selection. Windows, Linux WSL and macOS
+passed 58 string methods, 73 diagnostics, six byte-identical C programs
+against the 9.1.1 reference, runtime selection and four allocation counts.
+The compiler probe recovered through 354 injected allocation failures and
+repeated builds on each host with no live arena allocations. Keep the retained
+reference and candidate pairs separate for 9.3.
+
+| Tasks | Milestone | Requires |
+| --- | --- | --- |
+| 9.1.1–9.1.8 | [Establish the Phase 9 baseline](docs/roadmap.md#91--establish-the-phase-9-baseline) | Start here |
+| 9.2.1–9.2.8 | [Unify method resolution](docs/roadmap.md#92--unify-method-resolution) | 9.1 |
+| 9.3.1–9.3.8 | [Prove package declarations with string.contains](docs/roadmap.md#93--prove-package-declarations-with-stringcontains) | 9.2 |
+| 9.4.1–9.4.7 | [Prove owned results with string.trim](docs/roadmap.md#94--prove-owned-results-with-stringtrim) | 9.3 |
+| 9.5.1–9.5.10 | [Move text and formatting APIs into std.text](docs/roadmap.md#95--move-text-and-formatting-apis-into-stdtext) | 9.4 |
+| 9.6.1–9.6.7 | [Resolve native conversions by type](docs/roadmap.md#96--resolve-native-conversions-by-type) | 9.4 |
+| 9.7.1–9.7.7 | [Separate collection algorithms from storage](docs/roadmap.md#97--separate-collection-algorithms-from-storage) | 9.4 |
+| 9.8.1–9.8.8 | [Make standard package discovery data driven](docs/roadmap.md#98--make-standard-package-discovery-data-driven) | 9.4 |
+| 9.9.1–9.9.8 | [Narrow host and readiness dependencies](docs/roadmap.md#99--narrow-host-and-readiness-dependencies) | 9.1 |
+| 9.10.1–9.10.10 | [Remove superseded paths and verify V1 compatibility](docs/roadmap.md#910--remove-superseded-paths-and-verify-v1-compatibility) | 9.5 through 9.9 |
+
+- Use `7e8137e` with stdlib revision 30 for Phase 9 comparisons. Keep `2b9180b` for Phase 8.9.1.
+- Preserve V1 calls without imports, package identity, legacy imports, single ownership, deterministic cleanup and the public C ABI. Keep weak receiver revalidation, suspension checks and final-access acknowledgement in core.
+- Prove counted inputs with `contains` and tracked output with `trim` and `trimSpace` before bulk migration. Test package additions, replacement and restoration with an unchanged compiler.
+- Check live and omitted native helpers. Retain shared cleanup. Update compiler and manifest revisions together for incompatible changes and regenerate the embedded snapshot.
+- Verify milestones on Windows, Linux WSL and the configured macOS host. Record commands, results and gaps. Keep L1–L36 stable and link evidence for changed limitations.
+
+## Earlier phases and verification history
+
 Phase 7 — Core language completion
 Step	Milestone
 7.1	Suspension semantics and analysis

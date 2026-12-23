@@ -1,0 +1,6 @@
+module text;
+
+// Typed default binding; native output is written through VoTextResult.
+public string trim(string v_receiver) {
+    return v_receiver.trim();
+}

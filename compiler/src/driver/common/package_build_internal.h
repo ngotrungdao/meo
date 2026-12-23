@@ -10,6 +10,11 @@
 
 typedef struct Package Package;
 typedef struct ModuleDir ModuleDir;
+typedef struct DefaultSource DefaultSource;
+struct DefaultSource {
+    char *name, *path, *text, *runtime;
+    DefaultSource *next;
+};
 struct ModuleDir {
     char *name;
     PackagePath **paths;
@@ -23,6 +28,7 @@ struct Package {
     Vo4Manifest manifest;
     ModuleDir *modules;
     char *native_source;
+    DefaultSource *bindings;
     Package **deps;
     size_t dep_count;
     /* Borrowed from Graph. These imports never enter ordinary lookup or locks. */
@@ -107,6 +113,8 @@ const void *package_resolve_module(void *context, const void *requester, const c
 const char *package_readiness(void *, const void *, const char *);
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
                         Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses);
+int package_load_default_binding(void *context, const char *receiver, const char *method,
+                                 Vo4Source *source, const void **owner, const char **runtime);
 int package_load_module(void *context, const void *owner, const char *name,
                         const Vo4Source **files, size_t *count);
 int package_entry_sources(Graph *graph, Package *package,

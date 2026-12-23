@@ -1656,7 +1656,7 @@ ownership rules and compatibility checks to each Phase 8 milestone.
 ### Phase 8 — Compiler and standard library separation
 
 The [type classification audit and shared query](design/type-classification.md)
-cover 8.1.1 through 8.1.12. Console package separation and dependency verification are complete through 8.3.14.12. The [urgent refactor checklist](../urgent_refactor.md) sets the active work order, with the section 10 [V1 baseline](design/v1-library-baseline.md) recorded. The [library boundary](design/core-library-boundary.md)
+cover 8.1.1 through 8.1.12. Console package separation and dependency verification are complete through 8.3.14.12. The [urgent refactor checklist](../urgent_refactor.md) records the completed repairs and the section 10 [V1 baseline](design/v1-library-baseline.md). The [library boundary](design/core-library-boundary.md)
 defines which guarantees stay in the language and runtime.
 
 Use compiler revision `2b9180b` as the 8.9.1 pre-extraction baseline. Compare each
@@ -2053,6 +2053,9 @@ can finish earlier. Preserve single ownership and the public C ABI.
 
 #### Moving I/O built-ins into standard library packages
 
+This historical plan predates the completed package migrations. Continue
+with [Phase 9](#phase-9--independent-standard-library-apis) for the remaining dependencies.
+
 Keep `builtin.net` as the working reference until ordinary Vo4 packages can
 provide the same ownership, cancellation and cleanup guarantees. Prefer
 writing the standard library in Vo4, with native adapters for platform APIs.
@@ -2066,6 +2069,170 @@ writing the standard library in Vo4, with native adapters for platform APIs.
 3. Retire each built-in and its compiler-specific lowering only after
    providing a migration path and verifying behavior, allocation failures,
    cancellation and shutdown against the existing fixtures.
+
+### Phase 9 — Independent standard library APIs
+
+Move library declarations, algorithms and provider selection into packages
+while preserving V1 source compatibility, single ownership, deterministic
+cleanup and the public C ABI. The [revision 30 audit](design/remaining-stdlib-boundary.md)
+records the starting behavior and proposed architecture. The checklists below
+track implementation. Continue with **9.5.1**.
+
+| Step | Milestone | Requires |
+| --- | --- | --- |
+| 9.1 | [Establish the Phase 9 baseline](#91--establish-the-phase-9-baseline) | Start here |
+| 9.2 | [Unify method resolution](#92--unify-method-resolution) | 9.1 |
+| 9.3 | [Prove package declarations with string.contains](#93--prove-package-declarations-with-stringcontains) | 9.2 |
+| 9.4 | [Prove owned results with string.trim](#94--prove-owned-results-with-stringtrim) | 9.3 |
+| 9.5 | [Move text and formatting APIs into std.text](#95--move-text-and-formatting-apis-into-stdtext) | 9.4 |
+| 9.6 | [Resolve native conversions by type](#96--resolve-native-conversions-by-type) | 9.4 |
+| 9.7 | [Separate collection algorithms from storage](#97--separate-collection-algorithms-from-storage) | 9.4 |
+| 9.8 | [Make standard package discovery data driven](#98--make-standard-package-discovery-data-driven) | 9.4 |
+| 9.9 | [Narrow host and readiness dependencies](#99--narrow-host-and-readiness-dependencies) | 9.1 |
+| 9.10 | [Remove superseded paths and verify V1 compatibility](#910--remove-superseded-paths-and-verify-v1-compatibility) | 9.5 through 9.9 |
+
+Use the numbered order by default. After both pilots, 9.5–9.8 can proceed
+independently. Coordinate changes to the declaration index, helper selection
+and snapshot generator across these milestones. Keep the shared text bridge
+until both formatting and list joining have migrated.
+
+For each step, record the change, comparison build, commands, host results
+and remaining gaps before checking it off. Preserve the Phase 8 and R1–R9
+history and stable L1–L36 IDs. If a distribution change is incompatible,
+update the compiler and all manifests together, regenerate the snapshot and
+keep the previous matched pair for rollback.
+
+#### 9.1 — Establish the Phase 9 baseline
+
+Compare unchanged V1 programs against a reproducible reference installation.
+
+- [x] 9.1.1 Build `7e8137e` with stdlib revision 30 on Windows, Linux WSL and macOS. [Retained pairs, toolchains, flags, input hashes and rollback instructions](design/phase-9-baseline.md). All three compiled and ran the smoke program with identical library inputs.
+- [x] 9.1.2 Extend [string_method_tests.py](../tests/fixtures/string_method_tests.py) with the two locale case conversions, two word title methods and four normalization methods from [unicode_extensions.vo4](../tests/fixtures/unicode_extensions.vo4). The 58 isolated method compilations, combined runtime validation and 65 diagnostics passed on Windows, Linux WSL and macOS with the [9.1.1 compilers](design/phase-9-baseline.md).
+- [x] 9.1.3 Check all 58 string spellings individually without imports. [The matrix records signatures and result types](../tests/fixtures/string_method_tests.py), checks the selected helper definition in each generated C file, and compiles each file with implicit declarations rejected. Unselected operation and Unicode helpers are absent. All 58 passed on Windows, Linux WSL and macOS using the [9.1.1 compilers](design/phase-9-baseline.md). The combined runtime check and 65 diagnostics passed on each host as well.
+- [x] 9.1.4 Capture rejected arity, named arguments, nullable access, generic misuse and wrong types under the [string rules](design/syntax.md#string-values). Windows, Linux WSL and macOS passed 58 isolated calls, combined runtime validation and 73 rejections each. Every rejection returned 1, matched the expected message fragment, resolved source path and line, and preserved the previous C output byte for byte. V1 omits columns. A multiline call checks the bad argument on line 4 separately from the method on line 3.
+  Run `python tests/fixtures/string_method_tests.py --compiler <reference> --cc <clang>` with the [9.1.1 pairs](design/phase-9-baseline.md). Use bundled `llvm/bin/clang.exe` on Windows and `python3` with `/usr/bin/clang` on WSL and macOS.
+- [x] 9.1.5 Add a [combined no-import program](../tests/fixtures/string_method_tests.py) for a generic callable alias, a user method named `parseInt64`, inferred generic string calls, a closure and callable invocation, an unused normalization function, static initialization, left-to-right argument evaluation and a throwing argument. It compiles and runs with runtime validation, and its generated C omits the dead normalization helper. The complete matrix passed 58 isolated methods and 73 diagnostics on Windows, Linux WSL and macOS using the retained 9.1.1 compilers.
+- [x] 9.1.6 Run [audit_std_boundary.py](../tests/harness/audit_std_boundary.py) with `--cc` using the [9.1.1 reference compilers](design/phase-9-baseline.md) on Windows, Linux WSL and macOS. All three hosts produced the same 13-case package-removal matrix: control 13/13, missing `text/native/operations.h` 12/13 (only `trim` fails), missing `textcase/native/unicode_case_data.h` 12/13 (only `uppercase` fails), missing `textcase` 7/13, missing `native` 11/13, missing `text` 7/13, and missing all installed packages 6/13. A malformed `std.text` API allowed implicit `trim` but rejected an unused explicit text import. A malformed `std.native` API allowed implicit `NativeBuffer` but rejected its explicit import. An added `t.probeLength("abc")` declaration emitted as a qualified function, while `"abc".probeLength()` was rejected as an unknown string method. With the same imported graph and repeated string input, direct `byteLength()` used 1 allocation attempt and `t.probeLength(v_s)` used 3 on each host. Run `python3 tests/harness/audit_std_boundary.py --compiler <reference> --cc <clang>`; use the direct Python installation and bundled `llvm/bin/clang.exe` on Windows. These are baseline observations for 9.2–9.4, including the extra wrapper allocations.
+- [x] 9.1.7 Run [runtime_selection.py](../tests/harness/runtime_selection.py) with `--save-c` on Windows, Linux WSL and macOS using the retained compilers. Its dependency, selective package and Unicode checks passed, and all four benchmark programs built and ran on every host. The [measurement table and retained C locations](design/phase-9-baseline.md#917--runtime-selection-and-size-baseline) record allocation attempts, C bytes, executable bytes, emission time and compile/link time separately. The allocation probe builds run after the timing windows.
+- [x] 9.1.8 Publish the [Phase 9.1 comparison record](design/remaining-stdlib-boundary.md#phase-91-comparison-record) alongside the boundary audit. It identifies the retained inputs, exact host commands, 9.1.2–9.1.7 results, emitted C locations, timing method and host limitations. The WSL and macOS retained C files matched their local copies by SHA-256; Windows C files were retained locally. The completed 9.1.5, 9.1.6 and 9.1.7 runs provide three-host execution evidence.
+
+#### 9.2 — Unify method resolution
+
+Keep accepted source and generated behavior stable while consolidating the compiler paths.
+
+- [x] 9.2.1 [Trace the five direct consumers](design/string-call-resolution.md#consumer-trace) and receiver facts through hints, generic discovery, flow and C emission. Helper selection follows reachable C lowering.
+- [x] 9.2.2 Define an AST-owned resolved string call with target identity, source, receiver, parameters, result, provider, helper, borrow and effect information. It adds no independent allocation.
+- [x] 9.2.3 Populate the record from the V1 table only after name and call-shape validation. Contextual argument typing remains in discovery and checking. Each specialization carries its own AST record.
+- [x] 9.2.4 Route hints and generic discovery through the resolved result and parameters. Preserve V1 positional, generic and nullable-access diagnostics.
+- [x] 9.2.5 Use the resolved strict-parse effect for exception flow. Resource and suspension walkers still inspect evaluated arguments and ordinary calls; a string operation has no resource target or intrinsic suspension. Preserve conservative allocation-failure edges and type probes without argument evaluation.
+- [x] 9.2.6 Use the resolved provider, helper, parameters, result and parse mode for C lowering and reachable helper selection. The [three-host comparison](design/string-call-resolution.md#verification) confirms unchanged argument order, temporary cleanup and static initialization paths.
+- [x] 9.2.7 Sweep 354 compiler allocation failures and repeated accepted and rejected builds in one process on Windows, Linux WSL and macOS. All runs ended with no live compiler arena allocations. Compare two packages with the same function name alongside the built-in string method.
+- [x] 9.2.8 Compare six byte-identical C programs, including exception and package-name cases, and 73 exact diagnostics against the 9.1.1 reference on all three hosts. The 58-method matrix and runtime-selection checks passed on all hosts. Executable allocation attempts remained 0, 11, 12 and 14. See the [verification record](design/string-call-resolution.md#verification).
+
+#### 9.3 — Prove package declarations with string.contains
+
+A package author can add a query and replace its implementation with the same compiler executable.
+
+- [x] 9.3.1 Specify typed package declarations, default scope and explicit imports. Resolve real members and primitives first. Define ambiguity diagnostics, qualified calls and the behavior of existing V1 spellings. See the [binding contract](design/phase-9-package-bindings.md#lookup-and-scope).
+- [x] 9.3.2 Document the minimum declaration format and compatibility rules. Resolve any new language mechanism or syntax through [section 17](#17-open-issues-and-approval-gates) before adoption. The [minimum package data](design/phase-9-package-bindings.md#minimum-package-data) uses metadata and existing Vo4 function declarations; it adds no Vo4 source syntax.
+- [x] 9.3.3 Add a [minimal distribution index](design/phase-9-package-bindings.md#933-distribution-index) for default declarations. It records only `string.contains → std.text` at revision 30, without a duplicate signature or private `textcase` entry. `tests/harness/check_default_bindings.py` passed on Windows, Linux WSL and macOS. Compiler loading starts in 9.3.4.
+- [x] 9.3.4 Load the `contains` signature from stdlib through the ordinary Vo4 parser and use its checked result and argument types. Reject conflicts, mismatched signatures and unchecked effect metadata. The [implementation and three-host evidence](design/phase-9-package-bindings.md#934-typed-declaration-loading) include 58 methods, 73 diagnostics, six byte-identical C comparisons, runtime selection, 354 compiler allocation failures and a Linux LeakSanitizer sweep. Existing C lowering remains for 9.3.5–9.3.6.
+- [x] 9.3.5 Generate the V1 compatibility signature from the package declaration. Dead calls without stdlib emit no helper; live calls fail without changing prior output. Resolver-free hosts passed 218 injected compiler allocation failures on each host. [Evidence](design/phase-9-package-bindings.md#935-through-938-verification).
+- [x] 9.3.6 Pass both counted UTF-8 inputs as synchronous borrows to the package algorithm. Embedded zero, multibyte, owned, temporary, evaluation-order and throwing-argument cases passed on Windows, Linux WSL and macOS. [Evidence](design/phase-9-package-bindings.md#935-through-938-verification).
+- [x] 9.3.7 Bind an ordinary Vo4 function as a pilot control. A disposable `std.text` adds `containsPilot`; true, false and restored true implementations passed as both method and qualified calls with one unchanged compiler on all three hosts. The extra ordinary binding is restricted to a literal bool return pending general effect analysis. [Evidence](design/phase-9-package-bindings.md#935-through-938-verification).
+- [x] 9.3.8 Check default and explicit lookup, same-named user function, missing native helper and unreachable calls. The handwritten string `contains` row and C helper name are gone; the helper name remains in package index data and its generated resolver-free snapshot. All three hosts passed 58 methods, 73 diagnostics, six byte-identical C comparisons, runtime selection and allocation probes. Linux LeakSanitizer passed. [Evidence](design/phase-9-package-bindings.md#935-through-938-verification).
+
+#### 9.4 — Prove owned results with string.trim
+
+A package transformation can return an independent managed value with the same failure behavior as V1.
+
+- [x] 9.4.1 Define a [result sink with one owner](design/string-owned-results.md). Generated C tracks an empty `VoString` before calling the package helper; `vo_text_append` invalidates views on growth, and normal return transfers the owned value once.
+- [x] 9.4.2 Bind `trim` and `trimSpace` to the same `std.text` helper in revision 31. Both package declarations return `string`; the generated V1 fallback remains available without a resolver. The [paired comparison](design/string-owned-results.md#verification) preserved six rejection diagnostics, source locations and existing C output on all three hosts.
+- [x] 9.4.3 Exercise empty, unchanged, multibyte and embedded-zero inputs, plus results outliving a temporary receiver and mutation of the original buffer. The [owned-result fixture and memory checks](design/string-owned-results.md#verification) passed on Windows, Linux WSL and macOS.
+- [x] 9.4.4 [Flow fixture](design/string-owned-results.md#944-947-verification) covers chained calls, a throwing receiver and argument, catch/finally, atomic and finally calls on Windows, Linux WSL and macOS.
+- [x] 9.4.5 [Runtime allocation probe](design/string-owned-results.md#944-947-verification) measured 5 attempts with both V1 and package compilers on each host. Single and persistent failures at all sites left no live allocations, including after a prior trim result.
+- [x] 9.4.6 [Adapter replacement](design/string-owned-results.md#944-947-verification) changed and restored both aliases with one compiler binary on each host. Emitted C had one selected implementation and no obsolete trim helper.
+- [x] 9.4.7 Removed the two compiler rows and obsolete helper. The [58-method matrix, 73 diagnostics, six exact paired rejections, runtime selection and 3487 compiler allocation-failure sites](design/string-owned-results.md#944-947-verification) passed on all three hosts; WSL sanitizer checks passed. The owned result keeps one tracked slot, copies borrowed text, and matches V1 runtime allocation count.
+
+#### 9.5 — Move text and formatting APIs into std.text
+
+Account for all 57 package-backed string spellings, including the three pilots. Keep `byteLength` intrinsic.
+
+- [ ] 9.5.1 Move the nine remaining queries from the [method inventory](design/remaining-stdlib-boundary.md#strings-and-scalars). Verify code point indices, empty patterns, nonoverlapping counts and comparison results.
+- [ ] 9.5.2 Move the nine remaining transformations. Preserve slice bounds, replacement limits, negative repetition failures and tracked cleanup.
+- [ ] 9.5.3 Move the 16 strict and nullable integer parsers. Reuse checked narrowing and verify signed and unsigned limits, zero, overflow and caller error locations.
+- [ ] 9.5.4 Move the four floating-point parsers. Check rounding boundaries, overflow, malformed exponents and allocation-free parsing.
+- [ ] 9.5.5 Move the four Boolean and Char4 parsers. Keep false distinct from absence and validate scalar boundaries.
+- [ ] 9.5.6 Bind scalar `toString` and numeric interpolation through shared package formatters. Preserve Boolean and null output without installed packages, operand order and single evaluation. Check for formatter recursion.
+- [ ] 9.5.7 Move the eight case, folding and title methods. Preserve explicit locales, scalar title behavior and Unicode 17 word boundaries.
+- [ ] 9.5.8 Move the four normalization methods using tracked scratch storage. Verify exact equality and hashing remain independent of normalization.
+- [ ] 9.5.9 Resolve private `textcase` inputs through the package graph and shared native selector. Validate declared dependencies while omitting unused tables, files and helper blocks.
+- [ ] 9.5.10 Run the 58-method matrix, `string_method_contract`, `conversion_parse_noalloc`, `unicode_temporary_cleanup`, [Unicode conformance](../tests/harness/run_unicode_conformance.py) and console formatting cases. Record each batch against 9.1.
+
+#### 9.6 — Resolve native conversions by type
+
+Only a resolved native operation can request its conversion service.
+
+- [ ] 9.6.1 Add controls for unrelated methods named `readUtf8`, `writeUtf8` and `copyUtf8Z`, including unused and specialized generic bodies.
+- [ ] 9.6.2 Identify native conversions from resolved buffer, resource and pointer operations. Arrange for their error declarations to be available before flow analysis.
+- [ ] 9.6.3 Preserve explicit and transitive `std.native` precedence, implicit compatibility, legacy imports, `NativeStringError` identity and the original call location.
+- [ ] 9.6.4 Bind conversion policy through the package while keeping bounds, mutability, unsafe access, leases, independent materialization and weak resource revalidation in core.
+- [ ] 9.6.5 Check partial `writeUtf8` transfers separately from all-or-nothing `std.text.encodeUtf8`. Cover invalid offsets, malformed input, split scalars and decoder recovery.
+- [ ] 9.6.6 Remove `note_native_conversion` and the parser and generic token scans once the typed path covers all callers. Verify unrelated spellings introduce no provider.
+- [ ] 9.6.7 Run `native_resource_flow_tests.py`, `native_owner_returns_tests.py`, `native_resource_alias_library_tests.py` and UTF-8 fixtures with failure injection. Cover closed handles, cancellation and late acknowledgement.
+
+#### 9.7 — Separate collection algorithms from storage
+
+Move each safe algorithm and document the guarantee behind every retained intrinsic.
+
+- [ ] 9.7.1 Reconcile the 24 table entries and 23 names with the [collection review](design/collection-extraction.md). Identify value, weak and embedded receiver behavior for each candidate.
+- [ ] 9.7.2 Bind `List<string>.join` through the package text path. Skip argument evaluation on absence, evaluate the separator once and revalidate before borrowing storage.
+- [ ] 9.7.3 Track join output before appending. Check empty lists, embedded zero bytes, receiver expiry, reentrant mutation and failure during growth.
+- [ ] 9.7.4 Compare `isEmpty` and value-list `contains`, `indexOf` and `lastIndexOf` against ordinary implementations using [collection_cost.py](../tests/harness/collection_cost.py). Measure costs separately from identity search.
+- [ ] 9.7.5 Move candidates that preserve complexity, equality, absence, iteration guards, allocation and rollback behavior. Record a measured reason for each retained operation.
+- [ ] 9.7.6 Verify weak expiry, staged mutation, alias-safe set algebra, stable embedded identities and partially initialized cursor cleanup.
+- [ ] 9.7.7 Run `list_join`, `list_identity_search`, `weak_expiration_nested_iteration`, `embedded_set_algebra_iteration_fault`, `iterator_guard_*` and `cursor_pair*`. Remove superseded helper selection after checking other consumers.
+
+#### 9.8 — Make standard package discovery data driven
+
+An installed distribution can add a public package while keeping its private siblings inaccessible.
+
+- [ ] 9.8.1 Generalize the pilot index to the six public providers. Define canonical paths, default declarations, aliases and target gates. Keep `textcase` private.
+- [ ] 9.8.2 Replace fixed package IDs, provider arrays and import slots with build-scoped identities and checked storage. Preserve deterministic native dependency order.
+- [ ] 9.8.3 Validate canonical containment, duplicates, collisions, cycles, entry modules and exact revision compatibility. Preserve lockfile behavior and lazy source reads.
+- [ ] 9.8.4 Resolve `std.*` and `builtin.*` according to each host contract. Test ordinary namesakes, scoped resolvers and resolver-free C callers.
+- [ ] 9.8.5 Generate embedded declarations, readiness data and native includes from the same package inputs. Remove text-specific generator branches and check snapshot freshness.
+- [ ] 9.8.6 Test missing, invalid and mismatched installed providers. Preserve explicit import diagnostics and prevent silent fallback after a failed resolution.
+- [ ] 9.8.7 Add, import and remove a public fixture package without rebuilding the installed compiler. Verify its private dependency stays private and a local namesake gains no privileges.
+- [ ] 9.8.8 Run distribution, package, mixed-provider and native selection suites. Compare graph cleanup, required and omitted symbols, and performance with the 9.1 baseline.
+
+#### 9.9 — Narrow host and readiness dependencies
+
+This work can proceed independently of text migration. Extend shared host services only where a concrete provider demonstrates a gap.
+
+- [ ] 9.9.1 Map each process, console, filesystem and network adapter to its host services. Document startup arguments, exit status, allocation failure, release reporting, readiness and event registration.
+- [ ] 9.9.2 Characterize the existing filesystem, process, child and callable feature flags on supported and unsupported targets. Preserve public flag values.
+- [ ] 9.9.3 Trace Windows executable and library link paths for empty, non-network and network programs. Distinguish a `-lws2_32` request from an actual linked dependency.
+- [ ] 9.9.4 Select system libraries from proven requirements where safe. Check direct source builds, package builds, mixed C providers, probes and library exports.
+- [ ] 9.9.5 Build a non-network readiness fixture with a factory signature outside the seven existing shapes. Record which checks or representations prevent it from working.
+- [ ] 9.9.6 Address demonstrated gaps through reusable typed operations. Preserve direct construction, suspension checks, deadlines, cancellation, disarm and final release.
+- [ ] 9.9.7 Run `tcp_flow`, `async_provider`, `async_capacity`, `async_stream`, `async_child`, `async_console` and `retained_callback`. Check worker joins and storage, handle and capacity accounting through final acknowledgement.
+- [ ] 9.9.8 Recheck process tree and reactor, console input and filesystem rollback fixtures on applicable targets. Document any remaining platform-specific requirements.
+
+#### 9.10 — Remove superseded paths and verify V1 compatibility
+
+Complete Phase 9 when a library maintainer can ship the three example additions with one installed compiler and unchanged V1 callers.
+
+- [ ] 9.10.1 Audit compiler sources, runtime fragments and generators for remaining package names, symbols and method tables. Link every retained intrinsic to a guarantee and regression case.
+- [ ] 9.10.2 Delete unused provider flags, dedicated text loading, direct helper selections and redundant compatibility branches after verifying their last callers have migrated.
+- [ ] 9.10.3 Repeat the independent author exercise with a new counted query, an owned transformation and an ordinary public package. Replace and restore each implementation without rebuilding the compiler.
+- [ ] 9.10.4 Verify empty and core-storage-only programs without stdlib. Repeat explicit import validation, unused dependency omission and snapshot parity with the final distribution.
+- [ ] 9.10.5 Run examples, rejection tests, generic matrices and the full [V1 compatibility suites](design/v1-library-baseline.md) against the retained reference. Investigate differences in source acceptance, diagnostics and output.
+- [ ] 9.10.6 Run counted allocation failures, compiler cleanup, cancellation races, native handle accounting, runtime validation, sanitizer and leak checks on supported hosts. Record coverage gaps.
+- [ ] 9.10.7 Run frozen C and C++ clients and embedding tests. Verify layouts, calling conventions, status codes, output ownership and release functions.
+- [ ] 9.10.8 Compare generated C size, compiler emission time, compile/link time, executable size and peak memory on each host. Keep timings separate from sanitizer runs.
+- [ ] 9.10.9 Update specifications, migration notes, distribution instructions, retained intrinsic decisions and the [limitation register](../urgent_refactor.md#limitations-after-8610). Record the final matched compiler and stdlib revisions and rollback procedure.
+- [ ] 9.10.10 Publish verification evidence for Windows, Linux WSL and macOS. Reconcile roadmap checkboxes and `AGENTS.md` with the results.
 
 ## 17. Open issues and approval gates
 

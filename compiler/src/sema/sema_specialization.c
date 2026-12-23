@@ -225,7 +225,7 @@ static int builtin_arguments(Expression *e) {
         return 1;
     }
     if (receiver_type == TEXT) {
-        const StringOperation *op = string_operation(e);
+        const ResolvedStringCall *op = resolve_string_call(e);
         unsigned i = 0;
         for (Expression *a = e->arguments; a; a = a->next, ++i)
             discover(a, op->parameters[i], NULL);

@@ -1,0 +1,39 @@
+import std.native;
+exception Wrong {}
+
+class Trace {
+    static int64 v_order = 0;
+    static string receiver(string v_text) {
+        Trace.v_order = Trace.v_order x 10 + 1;
+        return v_text;
+    }
+    static string pattern(string v_text) {
+        Trace.v_order = Trace.v_order x 10 + 2;
+        return v_text;
+    }
+    static string throwingPattern() {
+        Trace.v_order = Trace.v_order x 10 + 2;
+        throw Wrong();
+    }
+}
+
+void main() {
+    NativeBuffer s_bytes = new NativeBuffer(4);
+    s_bytes[0] = 65;
+    s_bytes[1] = 0;
+    s_bytes[2] = 195;
+    s_bytes[3] = 169;
+    string v_owned = s_bytes.readUtf8(0, 4);
+    string v_pattern = s_bytes.readUtf8(1, 3);
+    if (!v_owned.contains(v_pattern) || !v_owned.contains("") ||
+        !Trace.receiver(v_owned).contains(Trace.pattern(v_pattern)) ||
+        Trace.v_order != 12 || !"é🙂".contains("🙂") ||
+        !v_owned.slice(1, 3).contains(v_pattern)) {
+        throw Wrong();
+    }
+    Trace.v_order = 0;
+    bool v_caught = false;
+    try { Trace.receiver(v_owned).contains(Trace.throwingPattern()); }
+    catch (Wrong v_error) { v_caught = true; }
+    if (!v_caught || Trace.v_order != 12) { throw Wrong(); }
+}

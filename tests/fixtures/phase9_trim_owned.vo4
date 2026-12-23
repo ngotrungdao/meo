@@ -1,0 +1,40 @@
+import std.native;
+exception Wrong {}
+
+void check(bool v_ok) {
+    if (!v_ok) { throw Wrong(); }
+}
+
+string fromTemporary() {
+    NativeBuffer s_bytes = new NativeBuffer(6);
+    s_bytes[0] = 32;
+    s_bytes[1] = 65;
+    s_bytes[2] = 0;
+    s_bytes[3] = 195;
+    s_bytes[4] = 169;
+    s_bytes[5] = 32;
+    return s_bytes.readUtf8(0, 6).trim();
+}
+
+void main() {
+    check("".trim() == "" && "  ".trimSpace() == "");
+    check("abc".trim() == "abc" && "abc".trimSpace() == "abc");
+    check(" é🙂 ".trim() == "é🙂" && " é🙂 ".trimSpace() == "é🙂");
+    string v_result = fromTemporary();
+    check(v_result.byteLength() == 4 && v_result.containsRune(0) &&
+          v_result.indexOf("é") == 2 && v_result.startsWith("A") &&
+          v_result.endsWith("é"));
+    NativeBuffer s_input = new NativeBuffer(6);
+    s_input[0] = 32;
+    s_input[1] = 65;
+    s_input[2] = 0;
+    s_input[3] = 195;
+    s_input[4] = 169;
+    s_input[5] = 32;
+    string v_owned = s_input.readUtf8(0, 6);
+    string v_trim = v_owned.trim();
+    string v_alias = v_owned.trimSpace();
+    s_input[1] = 90;
+    s_input.resize(0);
+    check(v_trim == v_alias && v_trim == v_result);
+}

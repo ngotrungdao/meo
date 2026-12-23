@@ -146,6 +146,158 @@ static Package *resolve_standard(Graph *g, const char *name) {
     return p;
 }
 
+static int binding_table_keys(toml_datum_t table, const char *const *names, size_t count) {
+    if (table.type != TOML_TABLE || table.u.tab.size != (int)count) return 0;
+    for (int i = 0; i < table.u.tab.size; ++i) {
+        int found = 0;
+        for (size_t j = 0; j < count; ++j)
+            if (!strcmp(table.u.tab.key[i], names[j])) found = 1;
+        if (!found) return 0;
+    }
+    return 1;
+}
+
+static int binding_native_declared(const Package *p, const char *name) {
+    toml_datum_t select = p->manifest.native_select;
+    if (select.type != TOML_TABLE) return 0;
+    for (int i = 0; i < select.u.tab.size; ++i) {
+        toml_datum_t symbols = select.u.tab.value[i];
+        if (symbols.type != TOML_ARRAY) continue;
+        for (int j = 0; j < symbols.u.arr.size; ++j) {
+            toml_datum_t symbol = symbols.u.arr.elem[j];
+            if (symbol.type == TOML_STRING && !strcmp(symbol.u.str.ptr, name)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* The pilot index names a canonical provider, never an import alias or a
+   private dependency. Read it only when a default binding is requested. */
+int package_load_default_binding(void *context, const char *receiver, const char *method,
+                                 Vo4Source *source, const void **owner, const char **runtime) {
+    Graph *g = context;
+    if (strcmp(receiver, "string")) return 0;
+    size_t method_length = strlen(method);
+    if (!method_length || method_length > 128) return 0;
+    for (size_t i = 0; i < method_length; ++i)
+        if (!((method[i] >= 'a' && method[i] <= 'z') ||
+              (method[i] >= 'A' && method[i] <= 'Z') ||
+              (i && method[i] >= '0' && method[i] <= '9') || method[i] == '_')) return 0;
+    if (!g->stdlib_root) {
+        PackagePath *path = package_stdlib_path();
+        g->stdlib_root = path ? package_canonical(path, 1) : NULL;
+        free(path);
+        if (!g->stdlib_root) return 0;
+    }
+    PackagePath *index_path = package_join_utf8(g->stdlib_root, "default-bindings.toml");
+    int length = 0;
+    char *index_text = index_path ? package_read_inside(g->stdlib_root, index_path, &length) : NULL;
+    free(index_path);
+    if (!index_text) {
+        fputs("cannot read standard default binding index\n", stderr);
+        return -1;
+    }
+    toml_result_t document = toml_parse(index_text, length);
+    free(index_text);
+    toml_datum_t root = document.toptab;
+    toml_datum_t version = toml_get(root, "version");
+    toml_datum_t revision = toml_get(root, "stdlib_revision");
+    toml_datum_t defaults = toml_get(root, "default");
+    toml_datum_t strings = toml_get(defaults, "string");
+    toml_datum_t native = toml_get(root, "native");
+    toml_datum_t native_strings = toml_get(native, "string");
+    toml_datum_t helper = toml_get(native_strings, method);
+    toml_datum_t provider = toml_get(strings, method);
+    toml_datum_t contains = toml_get(strings, "contains");
+    toml_datum_t trim = toml_get(strings, "trim");
+    toml_datum_t trim_space = toml_get(strings, "trimSpace");
+    static const char *const root_keys[] = {"version", "stdlib_revision", "default", "native"};
+    static const char *const default_keys[] = {"string"};
+    static const char *const native_keys[] = {"string"};
+    static const char *const helper_keys[] = {"contains", "trim", "trimSpace"};
+    int valid = document.ok && binding_table_keys(root, root_keys, 4) &&
+                binding_table_keys(defaults, default_keys, 1) &&
+                strings.type == TOML_TABLE &&
+                binding_table_keys(native, native_keys, 1) &&
+                binding_table_keys(native_strings, helper_keys, 3) &&
+                version.type == TOML_INT64 && version.u.int64 == 1 &&
+                revision.type == TOML_INT64 && revision.u.int64 == VO4_STDLIB_REVISION &&
+                contains.type == TOML_STRING && contains.u.str.len == 8 &&
+                !memcmp(contains.u.str.ptr, "std.text", 8) &&
+                trim.type == TOML_STRING && trim.u.str.len == 8 &&
+                !memcmp(trim.u.str.ptr, "std.text", 8) &&
+                trim_space.type == TOML_STRING && trim_space.u.str.len == 8 &&
+                !memcmp(trim_space.u.str.ptr, "std.text", 8);
+    if (valid)
+        for (int i = 0; i < strings.u.tab.size; ++i) {
+            toml_datum_t value = strings.u.tab.value[i];
+            if (value.type != TOML_STRING || value.u.str.len != 8 ||
+                memcmp(value.u.str.ptr, "std.text", 8)) valid = 0;
+        }
+    int found = provider.type == TOML_STRING;
+    if (valid && (helper.type != TOML_UNKNOWN && helper.type != TOML_STRING)) valid = 0;
+    if (valid && helper.type == TOML_STRING && !helper.u.str.len) valid = 0;
+    if (valid && helper.type == TOML_STRING)
+        for (int i = 0; i < helper.u.str.len; ++i)
+            if (!((helper.u.str.ptr[i] >= 'a' && helper.u.str.ptr[i] <= 'z') ||
+                  (helper.u.str.ptr[i] >= 'A' && helper.u.str.ptr[i] <= 'Z') ||
+                  (i && helper.u.str.ptr[i] >= '0' && helper.u.str.ptr[i] <= '9') ||
+                  helper.u.str.ptr[i] == '_')) valid = 0;
+    char *runtime_copy = NULL;
+    if (valid && found && helper.type == TOML_STRING && helper.u.str.len) {
+        runtime_copy = malloc((size_t)helper.u.str.len + 1);
+        if (runtime_copy) memcpy(runtime_copy, helper.u.str.ptr, (size_t)helper.u.str.len + 1);
+        else valid = 0;
+    }
+    toml_free(document);
+    if (!valid) {
+        free(runtime_copy);
+        fputs("invalid standard default binding index for string.contains\n", stderr);
+        return -1;
+    }
+    if (!found) { free(runtime_copy); return 0; }
+    Package *p = resolve_standard(g, "text");
+    if (!p) { free(runtime_copy); return -1; }
+    if (runtime_copy && !binding_native_declared(p, runtime_copy)) {
+        fprintf(stderr, "std.text method '%s' requires missing native helper '%s'\n",
+                method, runtime_copy);
+        free(runtime_copy);
+        return -1;
+    }
+    DefaultSource *binding = p->bindings;
+    while (binding && strcmp(binding->name, method)) binding = binding->next;
+    if (binding) free(runtime_copy);
+    if (!binding) {
+        binding = calloc(1, sizeof(*binding));
+        if (!binding) { free(runtime_copy); return -1; }
+        binding->runtime = runtime_copy;
+        binding->name = malloc(method_length + 1);
+        if (!binding->name) { free(runtime_copy); free(binding); return -1; }
+        memcpy(binding->name, method, method_length + 1);
+        binding->next = p->bindings;
+        p->bindings = binding;
+        char *filename = malloc(method_length + sizeof(".vo4"));
+        if (!filename) return -1;
+        memcpy(filename, method, method_length);
+        memcpy(filename + method_length, ".vo4", sizeof(".vo4"));
+        PackagePath *folder = package_join_utf8(p->src, "text");
+        PackagePath *path = folder ? package_join_utf8(folder, filename) : NULL;
+        free(filename);
+        free(folder);
+        binding->path = path ? package_path_to_utf8(path) : NULL;
+        binding->text = path ? package_read_inside(p->src, path, NULL) : NULL;
+        free(path);
+        if (!binding->path || !binding->text) {
+            fprintf(stderr, "cannot read std.text %s declaration\n", method);
+            return -1;
+        }
+    }
+    *source = (Vo4Source){binding->path, binding->text};
+    *owner = p;
+    *runtime = binding->runtime;
+    return 1;
+}
+
 const void *package_resolve_module(void *context, const void *requester, const char *name) {
     if (!strncmp(name, "std.", 4)) {
         Package *provider = resolve_standard(context, name + 4);
@@ -396,6 +548,15 @@ void package_free_graph(Graph *g) {
             free_module_dir(m);
         }
         free(p->native_source);
+        while (p->bindings) {
+            DefaultSource *binding = p->bindings;
+            p->bindings = binding->next;
+            free(binding->name);
+            free(binding->path);
+            free(binding->text);
+            free(binding->runtime);
+            free(binding);
+        }
         free(p->deps);
         vo4_free_manifest(&p->manifest);
         free(p->manifest_path);

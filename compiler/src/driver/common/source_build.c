@@ -66,6 +66,7 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
     Vo4SourceBuild source = *build;
     source.readiness = package_readiness;
     source.load_source = package_load_source;
+    source.load_default_binding = package_load_default_binding;
     source.prepare = prepare_source;
     source.prepare_context = &inputs;
     NativePaths saved = {0};

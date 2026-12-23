@@ -1,0 +1,36 @@
+exception TrimStop {}
+
+string throwingReceiver() { throw TrimStop(); }
+string throwingArgument() { throw TrimStop(); }
+
+void check(bool v_ok) { if (!v_ok) { throw TrimStop(); } }
+
+void main() {
+    check(" 42 ".trim().trimSpace().parseInt64() == 42);
+    check(" é ".trimSpace().trim() == "é");
+    bool v_caught = false;
+    bool v_finally = false;
+    try {
+        string v_unreached = throwingReceiver().trim();
+        check(v_unreached == "");
+    } catch (TrimStop v_later_error) {
+        v_caught = true;
+    } finally {
+        v_finally = true;
+    }
+    check(v_caught && v_finally);
+    v_caught = false;
+    v_finally = false;
+    try {
+        string v_later = " x ".trimChars(throwingArgument()).trim();
+        check(v_later == "");
+    } catch (TrimStop v_error) {
+        v_caught = true;
+    } finally {
+        v_finally = true;
+    }
+    check(v_caught && v_finally);
+    atomic { check(" x ".trim() == "x" && " y ".trimSpace() == "y"); }
+    try { check(" z ".trim() == "z"); }
+    finally { check(" w ".trimSpace() == "w"); }
+}

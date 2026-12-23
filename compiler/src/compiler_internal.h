@@ -7,7 +7,11 @@
 typedef enum { END, NAME, NUMBER, STRING, CHARACTER, TEMPLATE, SYMBOL } Kind;
 typedef struct Module Module;
 typedef struct SourceUnit SourceUnit;
+struct Vo4Source;
 typedef struct GenericTypeUse GenericTypeUse;
+typedef enum {
+    STRING_CORE, STRING_CASE, STRING_TEXT, STRING_CASE_WORKSPACE
+} StringProvider;
 typedef struct {
     Kind kind;
     const char *text;
@@ -182,9 +186,28 @@ typedef struct {
     const char *runtime;
     Type result;
     Type parameters[3];
-    enum { STRING_CORE, STRING_CASE, STRING_TEXT, STRING_CASE_WORKSPACE } provider;
+    StringProvider provider;
     int parses;
 } StringOperation;
+/* Cached on the call AST and copied with a specialization. No separate
+   allocation or global target survives a compiler project reset. */
+typedef struct {
+    const StringOperation *target;
+    struct Function *declaration;
+    Token source;
+    Type receiver, result;
+    Type parameters[3];
+    const char *runtime;
+    StringProvider provider;
+    unsigned parameter_count;
+    unsigned parses : 1;
+    unsigned strict_parse : 1;
+    unsigned borrows_receiver : 1;
+    unsigned borrows_text_arguments : 1;
+    unsigned may_allocate : 1;
+    unsigned may_suspend : 1;
+    unsigned result_sink : 1;
+} ResolvedStringCall;
 typedef struct CallableParameter {
     Type type;
     Token class_name;
@@ -310,6 +333,7 @@ typedef struct Expression {
     struct ConditionCache *condition_cache;
     struct Binding *resource_argument; /* Reuse staged field through native copyback. */
     struct Binding *resource_parameter; /* Resolved resource or native argument contract. */
+    ResolvedStringCall resolved_string;
 } Expression;
 /* Opaque identity within one compilation. Points into the concrete AST,
    never at a name string or a pass-local lookup result. */
@@ -795,7 +819,11 @@ BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
 Type hint(Expression *e);
 Type primitive_method_result(Expression *call, Type source);
 int callable_may_skip(Expression *call, Binding *binding);
-const StringOperation *string_operation(Expression *call);
+const ResolvedStringCall *resolve_string_call(Expression *call);
+Function *compiler_default_string_binding(Token method, const char **runtime);
+void compiler_set_default_binding_loader(int (*load)(void *, const char *, const char *,
+                                                     struct Vo4Source *, const void **,
+                                                     const char **));
 int has_fractional_literal(Expression *e);
 typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
 

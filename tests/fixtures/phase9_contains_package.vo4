@@ -1,0 +1,13 @@
+import std.text as t;
+exception Wrong {}
+
+bool contains(string v_receiver, string v_pattern) { return false; }
+
+void main() {
+    bool v_direct = "ab".contains("b");
+    bool v_package = t.contains("ab", "b");
+    bool v_user = contains("ab", "b");
+    if (!v_direct || !v_package || v_user) {
+        throw Wrong();
+    }
+}

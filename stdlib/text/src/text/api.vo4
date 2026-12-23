@@ -1,6 +1,7 @@
 module text;
 import std.native;
 
+
 public string decodeUtf8(const NativeBuffer s_bytes, int64 v_offset, int64 v_length) {
     return s_bytes.readUtf8(v_offset, v_length);
 }

@@ -1,0 +1,13 @@
+# Phase 9.3 pilot index. Signatures are owned by package declarations.
+version = 1
+stdlib_revision = 31
+
+[default.string]
+contains = "std.text"
+trim = "std.text"
+trimSpace = "std.text"
+
+[native.string]
+contains = "vo_text_contains"
+trim = "vo_text_trim_into"
+trimSpace = "vo_text_trim_into"

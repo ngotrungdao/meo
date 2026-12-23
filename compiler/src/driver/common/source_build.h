@@ -50,6 +50,9 @@ struct Vo4SourceBuild {
     /* The package graph owns the source through code generation. */
     const char *(*readiness)(void *, const void *, const char *);
     int (*load_source)(void *, const void *, const char *, const char **, Vo4MarkLinked, void *, Vo4UsesSymbol);
+    /* Optional default method declaration, borrowed from the build graph. */
+    int (*load_default_binding)(void *, const char *, const char *, Vo4Source *, const void **,
+                                const char **);
 };
 
 int compiler_generate_source_build(const Vo4SourceBuild *build, Vo4ResolvePackage resolve,

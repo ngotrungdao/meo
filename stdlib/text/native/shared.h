@@ -8,6 +8,9 @@
    output slot. Append returns a fresh view and invalidates older views.
    Failure unwinds through the caller and never returns. */
 typedef struct { const char *bytes; size_t length; } VoTextSpan;
+/* Borrowed access to one compiler-tracked output slot. The sink owns no
+   storage of its own and cannot outlive the synchronous native call. */
+typedef struct { void *slot; } VoTextResult;
 static int vo_text_valid(VoTextSpan);
 static VoTextSpan vo_text_item(const void *, size_t);
 static size_t vo_text_decode(const char *, uint32_t *);

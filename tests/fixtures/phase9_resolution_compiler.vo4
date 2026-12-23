@@ -1,0 +1,7 @@
+T identity<T : value>(T v_item) { return v_item; }
+void main() {
+    string v_text = identity(" 42 ").trim();
+    int64 v_value = v_text.parseInt64();
+    int64? v_optional = v_text.tryParseInt64();
+    if (v_value != 42 || v_optional == null) { return; }
+}
