@@ -4,18 +4,21 @@
 #include <stdint.h>
 #include <string.h>
 
-/* Valid UTF-8, borrowed only for this call. The caller owns the empty
-   output slot. Append returns a fresh view and invalidates older views.
-   Failure unwinds through the caller and never returns. */
-typedef struct { const char *bytes; size_t length; } VoTextSpan;
-/* Borrowed access to one compiler-tracked output slot. The sink owns no
-   storage of its own and cannot outlive the synchronous native call. */
-typedef struct { void *slot; } VoTextResult;
-static int vo_text_valid(VoTextSpan);
-static VoTextSpan vo_text_item(const void *, size_t);
-static size_t vo_text_decode(const char *, uint32_t *);
-static void vo_text_fail(const char *);
-static void vo_text_reserve(void *, size_t);
-static VoTextSpan vo_text_append(void *, VoTextSpan);
+/* Counted UTF-8 spans are borrowed only for the current synchronous call. */
+typedef struct vo4_utf8_view VoTextSpan;
+static int vo_text_valid(VoTextSpan text) {
+    size_t bad;
+    return vo_string_valid_utf8(vo_string_view(text.bytes, text.length), &bad);
+}
+
+static size_t vo_text_decode(const char *bytes, uint32_t *scalar) {
+    return vo_string_decode(bytes, scalar);
+}
+
+static void vo_text_fail(const char *message) {
+    if (!message) vo_string_failure();
+    fputs(message, stderr);
+    vo_cleanup_and_exit();
+}
 
 #endif

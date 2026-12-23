@@ -1,0 +1,41 @@
+import std.console { print };
+
+class Holder {
+    List<string> e_words;
+    Map<int64, string> e_map;
+    Set<int64> e_set;
+    int64 v_calls;
+}
+
+string dropWords(Holder w_owner) {
+    if (w_owner != null) {
+        w_owner?.v_calls = (w_owner?.v_calls ?? 0) + 1;
+        w_owner?.e_words = null;
+    }
+    return "a" + "b";
+}
+
+void main() {
+    Holder s_owner = new Holder();
+    print(s_owner.e_words?.isEmpty() == null && s_owner.e_map?.isEmpty() == null &&
+          s_owner.e_set?.isEmpty() == null);
+    s_owner.e_words = new List<string>();
+    s_owner.e_map = new Map<int64, string>();
+    s_owner.e_set = new Set<int64>();
+    print((s_owner.e_words?.isEmpty() ?? false) && (s_owner.e_map?.isEmpty() ?? false) &&
+          (s_owner.e_set?.isEmpty() ?? false));
+    List<string> w_words = s_owner.e_words;
+    w_words?.add("ab");
+    w_words?.add("a" + "b");
+    s_owner.e_map?.insert(0, "x");
+    s_owner.e_set?.add(0);
+    print(!(w_words?.isEmpty() ?? true) && !(s_owner.e_map?.isEmpty() ?? true) &&
+          !(s_owner.e_set?.isEmpty() ?? true));
+    for (string v_word in w_words) {
+        print((w_words?.contains(v_word) ?? false) && w_words?.indexOf(v_word) == 0 &&
+              w_words?.lastIndexOf(v_word) == 1);
+    }
+    print(w_words?.contains(dropWords(s_owner)) == null && s_owner.v_calls == 1);
+    print(w_words?.indexOf(dropWords(s_owner)) == null &&
+          w_words?.lastIndexOf(dropWords(s_owner)) == null && s_owner.v_calls == 1);
+}

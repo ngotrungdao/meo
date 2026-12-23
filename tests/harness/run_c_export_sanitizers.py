@@ -48,7 +48,7 @@ def main():
     if windows and args.sanitizers:
         parser.error("Windows shared-library sanitizer lane not implemented; use the non-sanitized lane")
     cc = str(Path(args.cc).resolve())
-    base = [cc]
+    base = [cc, "-I", ROOT / "stdlib"]
     if windows:
         bundle = Path(cc).parent.parent.parent
         base += ["--no-default-config", "--target=x86_64-w64-windows-gnu",

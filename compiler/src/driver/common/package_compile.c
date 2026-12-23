@@ -52,6 +52,7 @@ int package_run_build(PackageBuild *build) {
     source.emit_only = !strcmp(build->package->manifest.kind, "library");
     source.disabled_features = build->disabled_features;
     source.readiness = package_readiness;
+    source.inline_provider = package_inline_provider;
     source.load_source = package_load_source;
     source.load_default_binding = package_load_default_binding;
     source.prepare = prepare_output;

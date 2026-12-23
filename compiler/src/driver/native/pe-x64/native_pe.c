@@ -189,6 +189,42 @@ int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSym
     return 1;
 }
 
+/* Match undefined externals against the GNU import archive's first linker
+   member. Return -1 for an unavailable or unfamiliar index. The final link
+   still performs all symbol and provider checks. */
+int native_coff_imports(const unsigned char *data, size_t size,
+                        const unsigned char *archive, size_t length) {
+    CoffObject object;
+    if (!coff_open(&object, data, size) || length < 72 ||
+        memcmp(archive, "!<arch>\n/ ", 10) || memcmp(archive + 66, "`\n", 2))
+        return -1;
+    size_t bytes = 0;
+    for (unsigned i = 56; i < 66 && archive[i] != ' '; ++i) {
+        if (archive[i] < '0' || archive[i] > '9') return -1;
+        bytes = bytes * 10 + archive[i] - '0';
+    }
+    const unsigned char *index = archive + 68;
+    size_t count = ((size_t)index[0] << 24) | ((size_t)index[1] << 16) |
+                   ((size_t)index[2] << 8) | index[3];
+    if (bytes < 4 || bytes > length - 68 || !count || count > (bytes - 4) / 4) return -1;
+    const char *first = (const char *)index + 4 + 4 * count;
+    const char *end = (const char *)index + bytes;
+    for (uint32_t i = 0; i < object.count;) {
+        CoffSymbol entry;
+        if (!coff_symbol(&object, i, &entry)) return -1;
+        i += 1 + entry.auxiliary;
+        if (entry.section || entry.value || entry.storage != 2) continue;
+        const char *name = first;
+        for (size_t j = 0; j < count; ++j) {
+            const char *next = memchr(name, 0, (size_t)(end - name));
+            if (!next) return -1;
+            if (!strcmp(entry.name, name)) return 1;
+            name = next + 1;
+        }
+    }
+    return 0;
+}
+
 int native_inspect_coff_generated_object(const unsigned char *data, size_t size, NativeSymbol *symbols,
                                          NativeSymbol *exports) {
     CoffObject object;

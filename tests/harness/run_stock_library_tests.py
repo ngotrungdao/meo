@@ -3,6 +3,7 @@
 
 import argparse
 import os
+import sys
 from pathlib import Path
 import shutil
 import subprocess
@@ -37,14 +38,15 @@ def main():
             return result.stdout.strip()
 
         bundle = Path(run([compiler, "build"]))
-        library = bundle / ("stock.dll" if os.name == "nt" else "libstock.so")
+        library = bundle / ("stock.dll" if os.name == "nt" else "libstock.dylib" if sys.platform == "darwin" else "libstock.so")
         executable = root / ("consumer.exe" if os.name == "nt" else "consumer")
         run([backend, "-std=c99", "-I", bundle, package / "consumer.c", library, "-o", executable])
         if os.name == "nt":
             shutil.copyfile(library, root / library.name)
         else:
-            environment["LD_LIBRARY_PATH"] = os.pathsep.join(
-                filter(None, (str(bundle), environment.get("LD_LIBRARY_PATH"))))
+            key = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+            environment[key] = os.pathsep.join(
+                filter(None, (str(bundle), environment.get(key))))
         if run([executable]) != "widget: 5":
             raise RuntimeError("Stock consumer produced unexpected output")
         print("PASS stock library example")

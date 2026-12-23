@@ -1,5 +1,6 @@
 #include "emit_c_strings.h"
 #include "emit_c_callable.h"
+#include "emit_c_dispatch.h"
 #include "emit_c_literals.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
@@ -31,68 +32,36 @@ Value emit_c_conversion_result(EmitCContext *ctx, Expression *e, Type target, Va
     return result;
 }
 
-const char *emit_c_text_helper(EmitCContext *ctx, const char *symbol) {
-    emit_c_use_helper(ctx, &ctx->text_uses, symbol);
-    ctx->features |= USE_TEXT;
-    return symbol;
-}
-
 Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
-    const ResolvedStringCall *resolved = resolve_string_call(e);
-    if (resolved->declaration && !resolved->runtime) {
-        Function *target = resolved->declaration;
-        Expression first = *e->left;
-        first.next = e->arguments;
-        first.argument_label = NULL;
-        const char *arguments = emit_c_lowering_arguments(ctx, e, &first, target, "");
-        emit_c_reference(ctx, target);
-        return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)",
-            emit_c_function_name(target), arguments), target->type});
+    Function *target = resolve_default_call(e, TEXT)->declaration;
+    if (!target) {
+        Value receiver = emit_c_string_operand(ctx, e->left);
+        return emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("vo_string_byte_length(%s)", receiver.code), INTEGER});
     }
-    int text = resolved->provider != STRING_CORE;
-    if (text) emit_c_text_helper(ctx, resolved->runtime);
-    if (resolved->provider == STRING_CASE || resolved->provider == STRING_CASE_WORKSPACE) ctx->features |= USE_CASE;
-
-    const char *arguments = emit_c_string_operand(ctx, e->left).code;
-    if (text) arguments = emit_c_format("vo_text_span(%s)", arguments);
-    unsigned index = 0;
-    for (Expression *argument = e->arguments; argument; argument = argument->next) {
-        Type type = resolved->parameters[index++];
-        Value value = type == TEXT ? emit_c_string_operand(ctx, argument) : emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, argument, type));
-        arguments = emit_c_format(text && type == TEXT ? "%s, vo_text_span(%s)" : "%s, %s", arguments, value.code);
-    }
-    if (resolved->provider == STRING_CASE_WORKSPACE) {
-        Value scratch = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
-        arguments = emit_c_format("%s, &%s", arguments, scratch.code);
-    }
-    if (resolved->result == TEXT) {
-        Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
-        if (resolved->result_sink) {
-            const char *sink = emit_c_format("vo_text_result_%d", ++ctx->temporary_id);
-            fprintf(ctx->output, "    VoTextResult %s = {&%s};\n", sink, result.code);
-            fprintf(ctx->output, "    %s(&%s, %s);\n", resolved->runtime, sink, arguments);
-        } else {
-            fprintf(ctx->output, "    %s(&%s, %s);\n", resolved->runtime, result.code, arguments);
-        }
-        return result;
-    }
-    if (resolved->parses) {
-        const char *present = emit_c_format("vo_parse_present_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
-        Type type = base_value_type(resolved->result);
-        Type initial = type == TYPE_UINT64 ? TYPE_UINT64 : is_integer_type(type) ? INTEGER : type;
-        Value result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s, &%s)", resolved->runtime, arguments, present), initial});
-        if (initial != type)
-            result = emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_integer_try_range(%s, INT64_C(%lld), INT64_C(%lld), &%s)",
-                result.code, (long long)emit_c_integer_min(type), (long long)emit_c_integer_max(type), present), type});
-        return emit_c_conversion_result(ctx, e, resolved->result, result, present);
-    }
-    return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", resolved->runtime, arguments), resolved->result});
+    /* Bound arguments remain reachable during later suspension analysis. */
+    Expression *first = allocate(sizeof(*first));
+    *first = *e->left;
+    first->next = e->arguments;
+    first->argument_label = NULL;
+    const char *boundary = target->type == TEXT ? emit_c_lowering_cleanup_mark(ctx) : NULL;
+    const char *arguments = emit_c_lowering_arguments(ctx, e, first, target, "");
+    emit_c_reference(ctx, target);
+    const char *name = emit_c_function_name(target);
+    const char *call = emit_c_has_call_site(target)
+        ? emit_c_format("%s_at(%s, %s, %d)", name, arguments,
+                        emit_c_quoted_source_path(e->token.path), e->token.line)
+        : emit_c_format("%s(%s)", name, arguments);
+    Value result = emit_c_lowering_temporary(ctx, (Value){call, target->type});
+    if (!boundary) return emit_c_unpack_storage(result, NULL);
+    emit_c_lowering_cleanup_to(ctx, boundary);
+    return emit_c_lowering_owned_result(ctx, result, NULL);
 }
 
 typedef struct TemplatePart {
     const char *start, *end;
     Value value;
+    int null_literal;
     struct TemplatePart *next;
 } TemplatePart;
 
@@ -132,53 +101,71 @@ static TemplatePart **prepare_template(EmitCContext *ctx, TemplatePart **tail, E
         Value value = emit_c_lowering_lower(ctx, e, INVALID);
         if (value.type == VOID || value.type == EMBEDDED || (value.type == WEAK && !emit_c_is_null(e)))
             fail("cannot print %s", type_name(value.type));
-        if (emit_c_is_null(e)) {
-            static const char null_text[] = "null";
-            return append_text(tail, null_text, null_text + 4);
-        }
         *tail = allocate(sizeof(**tail));
-        (*tail)->value = value.type == TEXT ? value : emit_c_lowering_temporary(ctx, value);
+        (*tail)->null_literal = emit_c_is_null(e);
+        if (!(*tail)->null_literal)
+            (*tail)->value = value.type == TEXT ? value : emit_c_lowering_temporary(ctx, value);
         return &(*tail)->next;
     }
 }
 
-void emit_c_append_value(EmitCContext *ctx, Value result, Value value) {
-    switch (value.type) {
-    case TEXT: fprintf(ctx->output, "    vo_string_append(&%s, %s);\n", result.code, value.code); break;
-    case CHAR4: fprintf(ctx->output, "    vo_string_append_char4(&%s, %s);\n", result.code, value.code); break;
-    case INTEGER: case TYPE_INT8: case TYPE_INT16: case TYPE_INT32: case TYPE_UINT8: case TYPE_UINT16: case TYPE_UINT32:
-    case TYPE_UINT64:
-        fprintf(ctx->output, "    %s(&%s, %s);\n",
-                emit_c_text_helper(ctx, value.type == TYPE_UINT64 ? "vo_text_append_uint" : "vo_text_append_int"),
-                result.code, value.code);
-        break;
-    case FLOAT: case FLOAT32:
-        fprintf(ctx->output, "    %s(&%s, %s, %d);\n", emit_c_text_helper(ctx, "vo_text_append_float"), result.code, value.code,
-                value.type == FLOAT32);
-        break;
-    case BOOL: fprintf(ctx->output, "    vo_string_append(&%s, vo_string_literal((%s) ? \"true\" : \"false\"));\n",
-                       result.code, value.code); break;
-    default: fail("cannot interpolate %s", type_name(value.type));
+static void emit_sink_call(EmitCContext *ctx, Value output, Function *target, const char *argument) {
+    target->external_called = 1;
+    emit_c_reference(ctx, target);
+    fprintf(ctx->output, "    VO4_SINK_CALL(&%s, %s(&vo_sink%s%s));\n",
+            output.code, emit_c_function_name(target), argument ? ", " : "", argument ? argument : "");
+}
+
+static void template_operation(EmitCContext *ctx, Value result, Token site,
+                               const char *role, const char *input) {
+    site.text = role;
+    Function *target = compiler_default_binding(VOID, site);
+    if (!target) fail("missing template operation '%s'", role);
+    if (!input) {
+        emit_sink_call(ctx, result, target, NULL);
+        return;
     }
+    target->external_called = 1;
+    emit_c_reference(ctx, target);
+    fprintf(ctx->output, "    VO4_INPUT_CALL(&%s, %s, %s(&vo_sink, vo_string_span(vo_call.input)));\n",
+            result.code, input, emit_c_function_name(target));
+}
+
+void emit_c_append_value(EmitCContext *ctx, Value result, Value value, Function *target) {
+    if (!is_primitive_scalar(value.type)) fail("cannot interpolate %s", type_name(value.type));
+    if (!target) fail("missing scalar formatter for %s", type_name(value.type));
+    emit_sink_call(ctx, result, target, value.code);
 }
 
 Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
     TemplatePart *parts = NULL;
     Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+    /* Evaluate first. A substitution may throw or suspend before any sink is open. */
     prepare_template(ctx, &parts, e, 0);
+    template_operation(ctx, result, e->token, "start", NULL);
     for (TemplatePart *part = parts; part; part = part->next) {
         Value value = part->value;
         if (part->start) {
-            fprintf(ctx->output, "    vo_string_append(&%s, vo_string_literal(%s));\n",
-                    result.code, emit_c_quoted_text(part->start, part->end));
+            const char *literal = emit_c_quoted_text(part->start, part->end);
+            template_operation(ctx, result, e->token, "literal", emit_c_format("vo_string_literal(%s)", literal));
             continue;
         }
-        if (value.present)
-            fprintf(ctx->output, "    if (!%s) vo_string_append(&%s, vo_string_literal(\"null\")); else {\n",
-                    value.present, result.code);
-        emit_c_append_value(ctx, result, value);
-        if (value.present)
-            fputs("    }\n", ctx->output);
+        if (part->null_literal || value.present) {
+            if (value.present) fprintf(ctx->output, "    if (!%s) {\n", value.present);
+            template_operation(ctx, result, e->token, "null", NULL);
+            if (part->null_literal) continue;
+            fputs("    } else {\n", ctx->output);
+        }
+        if (value.type == TEXT) {
+            template_operation(ctx, result, e->token, "text", value.code);
+        } else {
+            Token method = e->token;
+            method.text = "toString";
+            Function *target = is_primitive_scalar(value.type) ? compiler_default_binding(value.type, method) : NULL;
+            emit_c_append_value(ctx, result, value, target);
+        }
+        if (value.present) fputs("    }\n", ctx->output);
     }
+    template_operation(ctx, result, e->token, "finish", NULL);
     return result;
 }

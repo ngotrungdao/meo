@@ -49,10 +49,11 @@ struct Vo4SourceBuild {
     Vo4ValidateNative adapter_validator;
     /* The package graph owns the source through code generation. */
     const char *(*readiness)(void *, const void *, const char *);
+    /* Resolve a selected inline symbol in a provider or its direct dependencies. */
+    const void *(*inline_provider)(const void *, const char *, const char **);
     int (*load_source)(void *, const void *, const char *, const char **, Vo4MarkLinked, void *, Vo4UsesSymbol);
     /* Optional default method declaration, borrowed from the build graph. */
-    int (*load_default_binding)(void *, const char *, const char *, Vo4Source *, const void **,
-                                const char **);
+    int (*load_default_binding)(void *, const char *, const char *, Vo4Source *, const void **);
 };
 
 int compiler_generate_source_build(const Vo4SourceBuild *build, Vo4ResolvePackage resolve,

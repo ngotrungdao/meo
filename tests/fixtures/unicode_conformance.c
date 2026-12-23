@@ -19,7 +19,7 @@ int main(void) {
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
 #endif
-    void (*forms[])(void *, VoTextSpan, void *) = {vo_text_nfc, vo_text_nfd, vo_text_nfkc, vo_text_nfkd};
+    void (*forms[])(const struct vo4_string_sink *, VoTextSpan) = {vo_text_nfc, vo_text_nfd, vo_text_nfkc, vo_text_nfkd};
     char source[8192], expected[8192];
     int mode;
     unsigned count = 0;
@@ -37,7 +37,10 @@ int main(void) {
             if (k != want.length) goto fail;
         } else {
             VoString result = {0}, scratch = {0};
-            forms[mode](&result, t, &scratch);
+            VoSinkState state = {&result, &scratch, 0};
+            struct vo4_string_sink sink = vo_sink_open(&state);
+            forms[mode](&sink, t);
+            vo_sink_finish(&state);
             int ok = result.length == want.length && (!want.length || !memcmp(result.bytes, expected, want.length));
             vo_string_release(&scratch);
             vo_string_release(&result);

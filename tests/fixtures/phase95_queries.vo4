@@ -1,0 +1,13 @@
+exception Wrong {}
+void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+void main() {
+    check("é🙂x".codePointCount() == 3);
+    check("é🙂x".indexOf("🙂") == 1 && "é🙂x".lastIndexOf("x") == 2);
+    check("é🙂é".count("é") == 2 && "aaa".count("aa") == 1);
+    check("abc".indexOf("") == 0 && "abc".lastIndexOf("") == 3);
+    check("abc".count("") == 4 && "".count("") == 1);
+    check("é🙂".containsAny("x🙂") && !"é".containsAny("x"));
+    check("é🙂".containsRune(128578) && !"é".containsRune(55296));
+    check("abc".startsWith("") && "abc".endsWith("bc"));
+    check("a".compare("b") < 0 && "b".compare("a") > 0 && "é".compare("é") == 0);
+}

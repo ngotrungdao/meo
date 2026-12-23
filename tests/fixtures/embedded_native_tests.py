@@ -29,18 +29,45 @@ def check(cc):
             stub = root / "stdlib" / name
             stub.mkdir()
             (stub / "vo4.toml").write_text('[native]\nsources=["shared.h"]\n[native.select]\n"shared.h"=["sample"]\n')
+        with (root / "stdlib/text/vo4.toml").open("a") as manifest:
+            manifest.write('[dependencies]\ntextcase = {path="../textcase"}\n')
         saved = embed_basic.ROOT
+        native = root / "stdlib/native"
+        native.mkdir()
+        (root / "stdlib/providers.toml").write_text(
+            'version=1\nstdlib_revision=1\ndefaults="text"\nconversions="native"\n'
+            '[providers]\nsample="all"\ntext="all"\nnative="all"\n')
+        for name in ("sample", "text", "textcase", "native"):
+            folder = root / "stdlib" / name
+            with (folder / "vo4.toml").open("a") as manifest:
+                manifest.write(f'[package]\nname="{name}"\nkind="library"\nstdlib_revision=1\n')
+            entry = folder / "src" / name
+            entry.mkdir(parents=True)
+            (entry / (name + ".vo4")).write_text(f"module {name};")
+        (native / "conversions.toml").write_bytes((saved / "stdlib/native/conversions.toml").read_bytes())
+        bindings = embed_basic.tomllib.loads((saved / "stdlib/default-bindings.toml").read_text(encoding="utf-8"))
+        units = root / "stdlib/text/src/text"
+        units.mkdir(parents=True, exist_ok=True)
+        with (root / "stdlib/default-bindings.toml").open("w") as index:
+            index.write("version=1\nstdlib_revision=1\n[default.string]\n[source.string]\n")
+            for section in ("append", "template", "string_list"):
+                index.write(f"[{section}]\n")
+                for receiver, identity in bindings[section].items():
+                    index.write(f'{receiver} = "{identity}"\n')
+                    name = identity.split(".")[-1] + ".vo4"
+                    (units / name).write_bytes((saved / "stdlib/text/src/text" / name).read_bytes())
+
         try:
             embed_basic.ROOT = root
             snapshot = embed_basic.render()
         finally:
             embed_basic.ROOT = saved
-        prefix = '#include <stdio.h>\n#define STD_SAMPLE 0\n#define STD_PACKAGE_COUNT 1\ntypedef struct {const char *a,*b;} Vo4Source;\n'
+        prefix = '#include "compiler_internal.h"\n' + '#include <stdio.h>\ntypedef struct {const char *a,*b;} Vo4Source;\n'
         (root / "snapshot.c").write_text(prefix + snapshot +
-            'int main(void) {return fputs(embedded_includes[0],stdout)<0;}\n')
+            'int main(void) {return fputs(embedded_providers[0].includes,stdout)<0;}\n')
         exe = root / ("test.exe" if os.name == "nt" else "test")
         def compile_c(name):
-            subprocess.run([cc, "-std=c99", "-I", root / "stdlib", root / name, "-o", exe], check=True)
+            subprocess.run([cc, "-std=c99", "-I", root / "stdlib", "-I", saved / "compiler/src", root / name, "-o", exe], check=True)
         compile_c("snapshot.c")
         (root / "app.c").write_bytes(subprocess.check_output([exe]) +
             b'int main(void) {return result()!=42;}\n')

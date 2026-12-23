@@ -356,10 +356,29 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             validate_external_call(e);
             function->external_called = 1;
         }
+        /* The output survives argument cleanup. Scratch and temporary inputs
+           are above the mark and unwind together on every exit. */
+        Value output = {0};
+        if (string_sink_result(function))
+            output = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
         Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
         const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows);
+        if (string_sink_result(function)) {
+            Value scratch = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
+            int id = ++ctx->temporary_id;
+            fprintf(ctx->output,
+                    "    VoSinkState vo_state_%d = {&%s, &%s, 0};\n"
+                    "    const struct vo4_string_sink vo_sink_%d = vo_sink_open(&vo_state_%d);\n"
+                    "    %s(&vo_sink_%d%s%s);\n"
+                    "    vo_sink_finish(&vo_state_%d);\n",
+                    id, output.code, scratch.code, id, id, emit_c_function_name(function),
+                    id, *arguments ? ", " : "", arguments, id);
+            emit_c_lowering_cleanup_to(ctx, boundary);
+            current_this_live = 0;
+            return output;
+        }
         const char *call = emit_c_commit_native_transfer(ctx, e->arguments, function,
                 emit_c_format("%s(%s)", emit_c_function_name(function), arguments));
         int owned_outputs = 0;

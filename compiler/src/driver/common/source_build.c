@@ -65,6 +65,7 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
     inputs.graph.target = build->target;
     Vo4SourceBuild source = *build;
     source.readiness = package_readiness;
+    source.inline_provider = package_inline_provider;
     source.load_source = package_load_source;
     source.load_default_binding = package_load_default_binding;
     source.prepare = prepare_source;

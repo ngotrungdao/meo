@@ -1,4 +1,5 @@
 #include "emit_c_lowering.h"
+#include "emit_c_strings.h"
 #include "emit_c_names.h"
 #include "emit_c_types.h"
 #include "emit_c_values.h"
@@ -410,6 +411,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
     int *transfers = allocate(count * sizeof(*transfers));
+    int forward_views = !function->external && emit_c_forwards_string_views(function);
     for (unsigned i = 0; i < count; ++i) {
         Binding *p = bound[i].parameter;
         resources[bound[i].index] = NULL;
@@ -678,6 +680,14 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
                char4 list slots use emit_c_type(CHAR4), i.e. uint32_t. */
             values[bound[order].index] = staged_borrow(element) ? borrow->temporary :
                 emit_c_format("(%s *)(void *)%s->storage", emit_c_type(element), emit_c_name("vo_v_", list->name));
+            continue;
+        } else if (forward_views && parameter->type == TEXT) {
+            values[bound[order].index] = emit_c_string_operand(ctx, input).code;
+            continue;
+        } else if (function->external && parameter->type == TEXT) {
+            Value span = emit_c_string_operand(ctx, input);
+            values[bound[order].index] = emit_c_format(
+                "(struct vo4_utf8_view){%s.bytes, %s.length}", span.code, span.code);
             continue;
         } else if (parameter->type == CSTRING) {
             Value source = emit_c_lowering_expect(ctx, input, TEXT);

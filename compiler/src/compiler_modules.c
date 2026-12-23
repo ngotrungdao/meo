@@ -12,84 +12,193 @@ static SourceUnit *units;
 static Vo4ResolvePackage package_resolver;
 static void *package_context;
 static int use_installed_providers;
-static int (*default_binding_loader)(void *, const char *, const char *, Vo4Source *, const void **,
-                                     const char **);
-static Function *default_contains;
-static const char *default_contains_runtime;
+static int (*default_binding_loader)(void *, const char *, const char *, Vo4Source *, const void **);
+typedef struct DefaultBindingCache {
+    Type receiver;
+    const char *name;
+    Function *target;
+    struct DefaultBindingCache *next;
+} DefaultBindingCache;
+static DefaultBindingCache *default_bindings;
 static const char embedded_binding_owner;
 
 void compiler_set_default_binding_loader(int (*load)(void *, const char *, const char *,
-                                                     Vo4Source *, const void **,
-                                                     const char **)) {
+                                                     Vo4Source *, const void **)) {
     default_binding_loader = load;
 }
 
-Function *compiler_default_string_binding(Token method, const char **runtime) {
-    int is_contains = equal(method.text, "contains");
-    int is_trim = equal(method.text, "trim") || equal(method.text, "trimSpace");
-    int legacy = is_contains || is_trim;
-    if (is_contains && default_contains) {
-        *runtime = default_contains_runtime;
-        return default_contains;
+/* Source bytes live for one build. The arena owns the checked names. */
+enum { DEFAULT_COUNT = sizeof embedded_default_bindings / sizeof *embedded_default_bindings };
+typedef struct SinkUnit {
+    const char *text;
+    const char *symbols[DEFAULT_COUNT];
+    struct SinkUnit *next;
+} SinkUnit;
+static SinkUnit *sink_units;
+
+/* Private units can be loaded during lowering. Only synchronous sink
+   declarations are safe here. Package labels disambiguate equal signatures
+   without encoding C names in the index or relying on declaration order. */
+static const char *append_declaration(Vo4Source source, const EmbeddedDefaultBinding *wanted) {
+    Parser p = {.rest = source.text, .line = 1, .path = source.path};
+    size_t slot = (size_t)(wanted - embedded_default_bindings);
+    for (SinkUnit *unit = sink_units; unit; unit = unit->next) {
+        if (unit->text != source.text) continue;
+        if (!unit->symbols[slot]) fail("missing private binding declaration");
+        return unit->symbols[slot];
     }
-    if (!legacy && !default_binding_loader) return NULL;
+    SinkUnit *unit = allocate(sizeof(*unit));
+    unit->text = source.text;
+    advance(&p);
+    require(&p, "module");
+    require(&p, "text");
+    const char *after = p.rest;
+    require(&p, ";");
+    while (p.token.kind != END) {
+        if (!equal(p.token.text, "extern")) fail("expected private extern declaration");
+        const char *label = after + strspn(after, " \t\r\n");
+        const char prefix[] = "// vo4:binding ";
+        if (strncmp(label, prefix, sizeof prefix - 1))
+            fail("expected a private binding label");
+        label += sizeof prefix - 1;
+        size_t length = strcspn(label, " \t\r\n");
+        const char *end = label + length;
+        end += strspn(end, " \t");
+        const char *declaration = end + strspn(end, " \t\r\n");
+        if ((*end != '\r' && *end != '\n') || declaration != p.rest - strlen("extern"))
+            fail("expected a declaration immediately after private binding label");
+        const EmbeddedDefaultBinding *binding = NULL;
+        for (size_t i = 0; i < DEFAULT_COUNT; ++i) {
+            const EmbeddedDefaultBinding *candidate = &embedded_default_bindings[i];
+            if (candidate->receiver == TEXT) continue;
+            const char *role = candidate->receiver == VOID || candidate->receiver == EMBEDDED
+                ? candidate->name : type_name(candidate->receiver);
+            if (strlen(role) != length || strncmp(role, label, length)) continue;
+            if (unit->symbols[i]) fail("duplicate private binding label '%s'", role);
+            binding = candidate;
+            break;
+        }
+        if (!binding) fail("unknown private binding label");
+        require(&p, "extern");
+        require(&p, "\"C\"");
+        require(&p, "atomic_safe");
+        require(&p, "c_out");
+        require(&p, "string");
+        unit->symbols[binding - embedded_default_bindings] = parser_name(&p, 0).text;
+        require(&p, "(");
+        for (unsigned i = 0; i < binding->parameter_count; ++i) {
+            if (i) require(&p, ",");
+            Type input = binding->parameters[i];
+            if (input == TEXT) require(&p, "c_in");
+            require(&p, type_name(input));
+            parser_name(&p, 1);
+        }
+        require(&p, ")");
+        after = p.rest;
+        require(&p, ";");
+    }
+    if (!unit->symbols[slot]) fail("missing private binding declaration");
+    unit->next = sink_units;
+    sink_units = unit;
+    return unit->symbols[slot];
+}
+
+Function *compiler_default_binding(Type receiver, Token method) {
+    /* These private namespaces never participate in source method lookup. */
+    const char *scope = receiver == VOID ? "template" :
+                        receiver == EMBEDDED ? "string_list" : type_name(receiver);
+    for (DefaultBindingCache *cached = default_bindings; cached; cached = cached->next)
+        if (receiver == cached->receiver && equal(method.text, cached->name)) return cached->target;
+    const EmbeddedDefaultBinding *embedded = NULL;
+    for (size_t i = 0; i < sizeof embedded_default_bindings / sizeof embedded_default_bindings[0]; ++i)
+        if (receiver == embedded_default_bindings[i].receiver &&
+            equal(method.text, embedded_default_bindings[i].name)) {
+            embedded = &embedded_default_bindings[i];
+            break;
+        }
+    if (receiver != TEXT && !embedded) fail("unknown %s operation '%s'", scope, method.text);
+    if (!embedded && !default_binding_loader) return NULL;
     Vo4Source source = {0};
     const void *owner = NULL;
-    const char *selected_runtime = NULL;
     int status = default_binding_loader ?
-        default_binding_loader(package_context, "string", method.text, &source, &owner,
-                               &selected_runtime) : 0;
-    if (status < 0) {
+        default_binding_loader(package_context, scope, method.text, &source, &owner) : 0;
+    int unavailable = status == -2;
+    if (unavailable) status = 0;
+    else if (status < 0) {
         locate(method);
-        fail("cannot load default declaration for string.contains");
+        fail("cannot load default declaration for %s.%s", scope, method.text);
     }
-    if (!status && legacy) {
-        source = is_contains ? embedded_contains_binding :
-            equal(method.text, "trim") ? embedded_trim_binding : embedded_trimSpace_binding;
+    if (!status && embedded && default_binding_loader && !unavailable) {
+        locate(method);
+        fail("missing installed default declaration for %s.%s", scope, method.text);
+    }
+    if (!status && embedded) {
+        source = embedded->source;
         owner = &embedded_binding_owner;
-        selected_runtime = is_contains ? embedded_contains_runtime :
-            equal(method.text, "trim") ? embedded_trim_runtime : embedded_trimSpace_runtime;
     }
-    if (!status && !legacy) return NULL;
+    if (!status && !embedded) return NULL;
+    const char *symbol = receiver != TEXT ? append_declaration(source, embedded) : method.text;
     Module *module = compiler_parse_source(source, NULL, 0, owner);
-    Token name = {.kind = NAME, .text = method.text, .qualified = module};
+    module->default_provider = 1;
+    if (!module->native_source) module->native_source = "";
+    Token name = {.kind = NAME, .text = symbol, .qualified = module};
     Function *target = find_function(name);
     unsigned parameters = target ? parameter_count(target) : 0;
-    if (!target || !target->exported || target->external || target->generic_template ||
-        target->type != (is_trim ? TEXT : BOOL) || target->atomic_safe || target->task_body || target->isolate_body ||
+    if (receiver != TEXT) {
+        if (!target || !string_sink_result(target) || !target->atomic_safe ||
+            !source_external(target) || parameters != embedded->parameter_count ||
+            !target->name.unit || !equal(target->name.unit->path, source.path))
+            fail("invalid append declaration for %s.%s", scope, method.text);
+    } else if (!target || !target->exported || target->external || target->generic_template ||
+        (embedded && target->type != embedded->result) ||
+        target->atomic_safe || target->task_body || target->isolate_body ||
         target->stream_wait || !target->body || parameters < 1 || parameters > 4 ||
         target->parameters->type != TEXT ||
-        (is_contains && (parameters != 2 || target->parameters->next->type != TEXT)) ||
-        (is_trim && parameters != 1)) {
+        (embedded && parameters != embedded->parameter_count)) {
         locate(target ? target->name : method);
-        fail("std.text string.%s requires its public typed function without unchecked effects", method.text);
+        fail("std.%s string.%s requires its public typed function without unchecked effects", standard_defaults, method.text);
     }
-    if (!legacy && (parameters != 2 || target->parameters->next->type != TEXT ||
-        target->body->kind != RETURN || target->body->next || !target->body->value ||
-        target->body->value->kind != LITERAL || target->body->value->token.kind != NAME ||
-        !(equal(target->body->value->token.text, "true") ||
-          equal(target->body->value->token.text, "false")))) {
-        locate(target->name);
-        fail("pilot string binding '%s' requires a literal bool return", method.text);
+    if (embedded) {
+        Binding *parameter = target->parameters;
+        for (unsigned i = 0; i < embedded->parameter_count; ++i) {
+            if (!parameter || parameter->type != embedded->parameters[i]) {
+                locate(target->name);
+                fail("std.%s %s.%s has an incompatible parameter", standard_defaults, scope, method.text);
+            }
+            parameter = parameter->next;
+        }
+    }
+    /* New declarations have no frozen signature. Only plain values can
+       use this calling convention. Ownership stays with the normal call. */
+    if (!embedded) {
+        if (target->type != TEXT && !is_primitive_scalar(target->type)) {
+            locate(target->name);
+            fail("default method requires a scalar or string result");
+        }
+        for (Binding *p = target->parameters; p; p = p->next)
+            if (p->type != TEXT && !is_primitive_scalar(p->type)) {
+                locate(target->name);
+                fail("default method requires scalar or string parameters");
+            }
     }
     for (Function *f = functions; f; f = f->next)
         if (f != target && f->name.unit && f->name.unit->module == module &&
-            equal(f->name.text, method.text)) {
+            equal(f->name.text, symbol)) {
             locate(f->name);
-            fail("conflicting std.text string.%s declaration", method.text);
+            fail("conflicting std.%s %s.%s declaration", standard_defaults, type_name(receiver), method.text);
         }
-    if (is_contains) {
-        default_contains = target;
-        default_contains_runtime = selected_runtime;
-    }
-    *runtime = selected_runtime;
+    DefaultBindingCache *cached = allocate(sizeof(*cached));
+    *cached = (DefaultBindingCache){.receiver = receiver, .name = method.text, .target = target,
+        .next = default_bindings};
+    default_bindings = cached;
+    locate(method);
     return target;
 }
 
-void compiler_select_sources(Vo4SourceBuild *build) {
+static void select_module_sources(Vo4SourceBuild *build) {
     if (!build->load_source) return;
     for (Module *m = modules; m; m = m->next) {
-        if (!m->native_used || !m->native_source || *m->native_source) continue;
+        if (m->default_provider || !m->native_used || !m->native_source || *m->native_source) continue;
         const void *owner = m->standard_source ? m->standard_source : m->package;
         if (!build->load_source(package_context, owner, m->name, &m->native_source, NULL, (void *)owner, build->uses_symbol)) {
             locate(m->first_use);
@@ -104,22 +213,20 @@ int compiler_uses_helper(void *context, const char *name) {
     return 0;
 }
 
-/* Method syntax needs only the native implementation, without adding
-   an import, pulling in the Vo4 API or exposing any names to the user. */
 static void reject_linked_helper(void *context, const char *name) {
     (void)context;
-    fail("std.text requires an inline implementation for '%s'", name);
+    fail("std.%s requires an inline implementation for '%s'", standard_defaults, name);
 }
 
-static const char *text_adapter(Vo4SourceBuild *build, NativeUse *uses, const void *owner, const char *name) {
+static const char *inline_adapter(Vo4SourceBuild *build, NativeUse *uses, const void *owner, const char *name) {
     const char *source = NULL;
     if (!owner || !build->load_source(package_context, owner, name, &source,
                                      reject_linked_helper, uses, compiler_uses_helper) || !source)
-        fail("cannot load std.text native operations from package '%s'", name);
+        fail("cannot load std.%s native operations from package '%s'", standard_defaults, name);
     return source;
 }
 
-static const char *embedded_adapter(NativeUse *uses, const EmbeddedText *table, size_t count) {
+static const char *embedded_adapter(NativeUse *uses, const EmbeddedInput *table, size_t count) {
     size_t size = 1;
     for (size_t i = 0; i < count; ++i) size += strlen(table[i].source);
     char *result = allocate(size);
@@ -135,16 +242,54 @@ static const char *embedded_adapter(NativeUse *uses, const EmbeddedText *table, 
     return result;
 }
 
-const char *compiler_text_source(Vo4SourceBuild *build, NativeUse *uses, const char **case_source) {
-    if (!build->load_source) {
-        if (case_source) *case_source = embedded_adapter(uses, embedded_text_case, sizeof embedded_text_case / sizeof *embedded_text_case);
-        return embedded_adapter(uses, embedded_text, sizeof embedded_text / sizeof *embedded_text);
+/* Default declarations and explicit imports can share the same inline
+   provider. Select it once from live externs, after ordinary modules.
+   Its private inputs consume primitives defined by the string runtime. */
+const char *compiler_select_sources(Vo4SourceBuild *build) {
+    select_module_sources(build);
+    const void *owner = NULL;
+    NativeUse *uses = NULL;
+    for (Function *fn = functions; fn; fn = fn->next) {
+        if (!fn->reachable || !source_external(fn) || !token_module(fn->name)->default_provider) continue;
+        /* The loader already validated the package identity for this unit. */
+        const void *package = fn->name.unit->package;
+        if (build->load_source && owner && owner != package)
+            fail("inconsistent default provider identity");
+        owner = package;
+        NativeUse *entry = allocate(sizeof(*entry));
+        *entry = (NativeUse){fn, fn->name.text, uses};
+        uses = entry;
     }
-    const void *owner = package_resolver(package_context, NULL, "std.text");
-    const char *source = text_adapter(build, uses, owner, "text");
-    if (case_source) {
-        const void *dep = package_resolver(package_context, owner, "textcase");
-        *case_source = text_adapter(build, uses, dep, "textcase");
+    if (!uses) return NULL;
+    if (!build->load_source)
+        return embedded_adapter(uses, embedded_inputs, sizeof embedded_inputs / sizeof *embedded_inputs);
+    const char *source = inline_adapter(build, uses, owner, standard_defaults);
+    /* Resolve reachable externs through native.select. Several symbols may
+       select one private provider. Include its ordered sources only once. */
+    typedef struct Provider {
+        const void *owner;
+        struct Provider *next;
+    } Provider;
+    Provider *providers = NULL;
+    for (NativeUse *use = uses; build->inline_provider && use; use = use->next) {
+        const char *name = NULL;
+        const void *dep = build->inline_provider(owner, use->symbol, &name);
+        if (!dep) fail("std.%s requires missing native helper '%s'", standard_defaults, use->symbol);
+        if (dep == owner) continue;
+        Provider *seen = providers;
+        while (seen && seen->owner != dep) seen = seen->next;
+        if (seen) continue;
+        Provider *entry = allocate(sizeof(*entry));
+        *entry = (Provider){dep, providers};
+        providers = entry;
+        const char *extra = inline_adapter(build, uses, dep, name);
+        size_t n = strlen(source), m = strlen(extra);
+        if (n > SIZE_MAX - m - 2) fail("native sources too large");
+        char *combined = allocate(n + m + 2);
+        memcpy(combined, source, n);
+        combined[n] = '\n';
+        memcpy(combined + n + 1, extra, m + 1);
+        source = combined;
     }
     return source;
 }
@@ -161,15 +306,30 @@ static ReadyType *ready_types;
 static ReadyOp *ready_ops;
 static Module *load_readiness(Module *, const char *);
 
-/* Each entry's address is its package identity, distinct from user modules. */
-typedef struct {
-    unsigned disabled_by;
-} BuiltinModule;
+/* Source bytes are immutable. Provider identity belongs to this compilation. */
+typedef struct StandardIdentity {
+    const char *name;
+    const EmbeddedProvider *snapshot;
+    struct StandardIdentity *next;
+} StandardIdentity;
+static StandardIdentity *identities;
 
-static const BuiltinModule builtins[STD_PACKAGE_COUNT] = {
-    [STD_FILESYSTEM] = {VO4_DISABLE_FILESYSTEM},
-    [STD_PROCESS] = {VO4_DISABLE_PROCESS},
-};
+static const EmbeddedProvider *snapshot_named(const char *name) {
+    for (size_t i = 0; i < sizeof embedded_providers / sizeof *embedded_providers; ++i)
+        if (equal(name, embedded_providers[i].name)) return &embedded_providers[i];
+    return NULL;
+}
+
+const char *standard_feature_gate(const char *name) {
+    const EmbeddedProvider *entry = snapshot_named(name);
+    return entry ? entry->gate : "all";
+}
+
+static StandardIdentity *identity_for(const Module *module) {
+    for (StandardIdentity *id = identities; id; id = id->next)
+        if (module->package == id && equal(module->name, id->name)) return id;
+    return NULL;
+}
 
 static Module *module_in_package(Token name, const void *package) {
     for (Module *module = modules; module; module = module->next)
@@ -210,39 +370,49 @@ Module *module_import(Token name) {
         compiler_readiness(package_context, package, module->name) : NULL);
 }
 
-static Module *provider_module(Token name, StandardPackage id) {
-    if (id == STD_PACKAGE_COUNT) {
-        locate(name);
-        fail("unknown built-in module '%s'", name.text);
-        return NULL;
-    }
-    const BuiltinModule *package = &builtins[id];
-    if (vo4_disabled_features & package->disabled_by) {
+static Module *provider_module(Token name, const EmbeddedProvider *entry) {
+    const char *gate = standard_feature_gate(name.text);
+    unsigned disabled = equal(gate, "filesystem") ? VO4_DISABLE_FILESYSTEM :
+                        equal(gate, "process") ? VO4_DISABLE_PROCESS : 0;
+    if (vo4_disabled_features & disabled) {
         locate(name);
         fail("builtin.%s is not supported on this platform", name.text);
     }
-    return module_in_package(name, package);
+    StandardIdentity *id = identities;
+    while (id && !equal(name.text, id->name)) id = id->next;
+    if (!id) {
+        id = allocate(sizeof(*id));
+        *id = (StandardIdentity){name.text, entry, identities};
+        identities = id;
+    }
+    Module *module = module_in_package(name, id);
+    if (equal(name.text, standard_defaults)) module->default_provider = 1;
+    return module;
 }
 
 Module *module_builtin(Token name) {
-    return provider_module(name, standard_package_named(name.text));
+    const EmbeddedProvider *entry = snapshot_named(name.text);
+    if (!entry) {
+        locate(name);
+        fail("unknown built-in module '%s'", name.text);
+    }
+    return provider_module(name, entry);
 }
 
-/* CLI imports share the installed provider. Embedders with their own
-   resolver retain the compiler-only meaning of legacy imports. */
 Module *module_standard(Token name, int legacy) {
     locate(name);
-    StandardPackage id = standard_package_named(name.text);
-    if (id == STD_PACKAGE_COUNT && !legacy)
-        fail("unknown standard module 'std.%s'", name.text);
-    Module *module = provider_module(name, id);
-    /* A source-only host has one snapshot for both spellings. Never fall
-       back to it after a resolver or an installed provider fails. */
+    const EmbeddedProvider *entry = snapshot_named(name.text);
     Module *importer = name.unit->module;
-    if (!use_installed_providers &&
-        (!package_resolver || legacy || (importer->installed && !importer->standard_source))) {
-        module->native_source = embedded_includes[id];
-        return load_readiness(module, embedded_readiness[id]);
+    int embedded = !use_installed_providers &&
+        (!package_resolver || legacy || (importer->installed && !importer->standard_source));
+    if (!entry && embedded) {
+        if (legacy) fail("unknown built-in module '%s'", name.text);
+        fail("unknown standard module 'std.%s'", name.text);
+    }
+    Module *module = provider_module(name, entry);
+    if (embedded) {
+        module->native_source = entry->includes;
+        return load_readiness(module, entry->readiness);
     }
     if (!package_resolver)
         fail("import 'std.%s' requires a standard package resolver", name.text);
@@ -365,6 +535,24 @@ static Module *load_readiness(Module *module, const char *text) {
         if (ready_operation(module, op->receiver, op->name) ||
             (!op->receiver && runtime_type_named(op->name, module)))
             fail("duplicate native.readiness operation '%s'", op->name);
+        if (op->creates && take(p, "(")) {
+            op->typed = 1;
+            ReadyParameter **tail = &op->parameters;
+            if (!take(p, ")")) {
+                do {
+                    Type kind = take(p, "int64") ? INTEGER : take(p, "bool") ? BOOL :
+                                take(p, "string") ? TEXT : INVALID;
+                    if (kind == INVALID)
+                        fail("native.readiness factory expects int64, bool or string");
+                    if (op->arity == UINT_MAX) fail("too many readiness arguments");
+                    ++op->arity;
+                    *tail = allocate(sizeof **tail);
+                    (*tail)->type = kind;
+                    tail = &(*tail)->next;
+                } while (take(p, ","));
+                require(p, ")");
+            }
+        }
         if (i == READY_DERIVE) op->creates = ready_named(p, module);
         if (i != READY_CLOSE) op->symbol = ready_symbol(p);
         require(p, ";");
@@ -491,17 +679,73 @@ static void check_import_cycles(void) {
 
 void compiler_reset_modules(Vo4ResolvePackage resolver, void *context, int installed_providers) {
     modules = NULL;
+    identities = NULL;
     units = NULL;
     package_resolver = resolver;
     package_context = context;
     use_installed_providers = installed_providers;
     default_binding_loader = NULL;
-    default_contains = NULL;
-    default_contains_runtime = NULL;
+    default_bindings = NULL;
+    sink_units = NULL;
     module_scope_count = 0;
     compiler_readiness = NULL;
     ready_types = NULL;
     ready_ops = NULL;
+}
+
+static void bind_error_adapter(Module *module) {
+    Token name = {.kind = NAME, .text = "raiseRuntimeError", .qualified = module};
+    Function *fn = find_function_with_arity(name, 2);
+    if (!fn || fn->exported || fn->external || fn->generic_template || fn->type != VOID ||
+        fn->parameters->type != TEXT || fn->parameters->next->type != INTEGER ||
+        !fn->body || fn->body->kind != THROW || fn->body->next) {
+        locate(fn ? fn->name : module->first_use);
+        fail("expected private void %s%s.raiseRuntimeError(string, int64) with a single throw",
+             module->standard_source || module->native_source ? "std." : "", module->name);
+    }
+    /* Error construction must never reenter a provider or suspend. */
+    Expression *payload = fn->body->value;
+    if (payload->kind != CALL)
+        fail("runtime error adapter must throw an exception constructor");
+    for (Expression *arg = payload->arguments; arg; arg = arg->next) {
+        if (arg->kind == LITERAL) continue;
+        if (arg->kind == VARIABLE && (equal(arg->token.text, fn->parameters->name) ||
+            equal(arg->token.text, fn->parameters->next->name))) continue;
+        locate(arg->token);
+        fail("runtime error adapter expects only parameters or literals");
+    }
+    module->raise_error = fn;
+}
+
+NativeConversion native_conversion_name(const char *name) {
+    for (unsigned i = 1; i < sizeof conversion_names / sizeof *conversion_names; ++i)
+        if (equal(name, conversion_names[i])) return (NativeConversion)i;
+    return NATIVE_NO_CONVERSION;
+}
+
+NativeConversion resolve_native_conversion(Expression *e, RuntimeType runtime, Type type) {
+    if (e->conversion) return e->conversion;
+    NativeConversion op = native_conversion_name(e->token.text);
+    if (!op || (op == NATIVE_BOUNDED_COPY
+                ? runtime != RT_NATIVE_RESOURCE && !is_native_pointer(type)
+                : runtime != RT_NATIVE_BUFFER))
+        return NATIVE_NO_CONVERSION;
+
+    /* Explicit imports have finished loading. An implicit operation needs
+       only the private adapter and its exception, never the decoder. */
+    Token name = e->token;
+    name.text = standard_conversions;
+    Module *provider = module_builtin(name);
+    if (!provider->loaded) {
+        compiler_parse_source(snapshot_named(standard_conversions)->api, provider, 0, provider->package);
+        provider->installed = provider->loaded = provider->resolved = 1;
+        bind_error_adapter(provider);
+        validate_late_generic_structs();
+        locate(e->token);
+    }
+    e->conversion_provider = provider;
+    e->conversion = op;
+    return op;
 }
 
 SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
@@ -512,30 +756,23 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
                                              entry_package);
     entry_module->loaded = !entry_module->name[0] || (!load_module && !load_scoped);
     for (;;) {
-        /* An implicit conversion can precede a transitive std.native import.
-           Let explicit providers resolve before parsing the source-only fallback. */
-        Module *module = modules, *fallback = NULL;
-        for (; module; module = module->next) {
-            if (module->loaded) continue;
-            if (module->package != &builtins[STD_NATIVE] || module->standard_source)
-                break;
-            fallback = module;
-        }
-        if (!module) module = fallback;
+        Module *module = modules;
+        while (module && module->loaded) module = module->next;
         if (!module)
             break;
-        for (size_t i = 0; i < STD_PACKAGE_COUNT; ++i) {
-            if (module->package != &builtins[i])
-                continue;
-            if (!module->installed) {
-                module->installed = 1;
-                if (!module->standard_source && embedded_providers[i].text)
-                    compiler_parse_source(embedded_providers[i], module, 0, module->package);
-                if (!module->standard_source && module->native_source && embedded_implementations[i].text)
-                    compiler_parse_source(embedded_implementations[i], module, 0, module->package);
+        StandardIdentity *id = identity_for(module);
+        if (id) {
+            module->installed = 1;
+            if (!module->standard_source) {
+                const EmbeddedProvider *entry = id->snapshot;
+                if (!entry) fail("missing embedded module '%s'", module->name);
+                if (entry->api.text)
+                    compiler_parse_source(entry->api, module, 0, module->package);
+                if (module->native_source)
+                    for (const Vo4Source *unit = entry->units; unit->text; ++unit)
+                        compiler_parse_source(*unit, module, 0, module->package);
+                module->loaded = 1;
             }
-            module->loaded = !module->standard_source;
-            break;
         }
         if (module->loaded)
             continue;
@@ -567,28 +804,9 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
             fail("native.readiness factory '%s' conflicts with a declaration", op->name);
         }
     for (Module *module = modules; module; module = module->next) {
-        if (module->package != &builtins[STD_NATIVE] && !module->ready_provider) continue;
-        Token name = {.kind = NAME, .text = "raiseRuntimeError", .qualified = module};
-        Function *fn = find_function_with_arity(name, 2);
-        if (!fn || fn->exported || fn->external || fn->generic_template || fn->type != VOID ||
-            fn->parameters->type != TEXT || fn->parameters->next->type != INTEGER ||
-            !fn->body || fn->body->kind != THROW || fn->body->next) {
-            locate(fn ? fn->name : module->first_use);
-            fail("expected private void %s%s.raiseRuntimeError(string, int64) with a single throw",
-                 module->standard_source || module->native_source ? "std." : "", module->name);
-        }
-        /* Error construction must never reenter a provider or suspend. */
-        Expression *payload = fn->body->value;
-        if (payload->kind != CALL)
-            fail("runtime error adapter must throw an exception constructor");
-        for (Expression *arg = payload->arguments; arg; arg = arg->next) {
-            if (arg->kind == LITERAL) continue;
-            if (arg->kind == VARIABLE && (equal(arg->token.text, fn->parameters->name) ||
-                equal(arg->token.text, fn->parameters->next->name))) continue;
-            locate(arg->token);
-            fail("runtime error adapter expects only parameters or literals");
-        }
-        module->raise_error = fn;
+        StandardIdentity *id = identity_for(module);
+        if ((!id || !equal(id->name, standard_conversions)) && !module->ready_provider) continue;
+        bind_error_adapter(module);
     }
     return units;
 }

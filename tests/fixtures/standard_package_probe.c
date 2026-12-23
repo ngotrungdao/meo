@@ -48,9 +48,8 @@ static int check_graph(void) {
              p->import_count == 1 && other->import_count == 1 &&
              !p->deps && !other->deps && !package_resolve_module(&graph, p, "process");
     package_free_graph(&graph);
-    for (size_t i = 0; i < STD_PACKAGE_COUNT; i++)
-        if (graph.providers[i])
-            return 0;
+    if (graph.providers || graph.provider_count || graph.catalog.ok)
+        return 0;
     return ok && root_lookups == 1 && !graph.stdlib_root &&
            !graph.packages && !live && !invalid_free;
 }

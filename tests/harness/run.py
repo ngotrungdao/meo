@@ -71,7 +71,16 @@ def main():
         print("PASS allocation accounting detects intentional leaks", flush=True)
 
         if not focused:
+            python(FIXTURES / "windows_link_selection.py", "--compiler", compiler)
             python(FIXTURES / "windows_clang_backend_tests.py", "--compiler", compiler)
+            python(HARNESS / "check_default_bindings.py", "--stdlib", compiler.parent / "stdlib")
+            python(HARNESS / "check_text_boundary.py", "--compiler", compiler, "--cc", cc)
+            python(HARNESS / "check_phase9_package_replacement.py", "--compiler", compiler, "--cc", cc)
+            python(HARNESS / "check_join_binding.py", "--compiler", compiler, "--cc", cc)
+            python(HARNESS / "check_template_bindings.py", "--compiler", compiler, "--cc", cc)
+            python(HARNESS / "check_scalar_bindings.py", "--compiler", compiler, "--cc", cc)
+            python(HARNESS / "check_ready_factory.py", "--compiler", compiler, "--cc", cc)
+            python(HARNESS / "check_provider_catalog.py", "--compiler", compiler, "--cc", cc)
             python(HARNESS / "stdlib_distribution.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "standard_package_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "package_independence_tests.py", "--compiler", compiler, "--cc", cc)
@@ -135,7 +144,7 @@ def main():
             python(FIXTURES / "flags_tests.py", "--compiler", compiler)
             for name in ("filesystem", "console_input", "process_arguments", "cli_status"):
                 python(FIXTURES / (name + "_tests.py"), "--compiler", compiler, "--cc", cc)
-            checked([compiler, "--emit-c", FIXTURES / "conversion_parse_noalloc.vo4", "program.c"])
+            checked([compiler, "--emit-c", FIXTURES / "phase96_scalar.vo4", "program.c"])
             numeric = scratch / "numeric-conversion-probe.exe"
             checked([cc, "-std=c99", "-I", scratch, "-o", numeric, FIXTURES / "numeric_conversion_probe.c"])
             expected = "PASS numeric conversion boundaries and rounding modes"

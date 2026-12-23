@@ -49,7 +49,11 @@ void emit_c_throw(EmitCContext *ctx, Expression *payload, const char *path, int 
     const char *site = emit_c_format("%s, %d", emit_c_quoted_source_path(path), line);
     Function *fn = ctx->current_function;
     Module *module = fn ? token_module(fn->name) : NULL;
-    if (module && module->raise_error == fn) {
+    if (emit_c_has_call_site(fn)) {
+        fputs("    if (vo_call_path) vo_function_exception.function = NULL;\n", ctx->output);
+        site = emit_c_format("vo_call_path ? vo_call_path : %s, vo_call_path ? vo_call_line : %d",
+                             emit_c_quoted_source_path(path), line);
+    } else if (module && module->raise_error == fn) {
         /* Skip intervening try frames and report the failing intrinsic. */
         fputs("    VoExceptionFrame *vo_site = vo_function_exception.previous;\n"
               "    while (vo_site && !vo_site->function) vo_site = vo_site->previous;\n"

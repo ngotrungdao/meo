@@ -1,0 +1,10 @@
+// ab and bA collide in the declaration index. Keep lookup by name and arity.
+exception Wrong {}
+int64 ab() { return 41; }
+int64 bA() { return 2; }
+int64 ab(int64 v_x) { return v_x + 1; }
+T identity<T : value>(T v_item) { return v_item; }
+void main() {
+    if (identity(ab(ab())) != 42 || bA() != 2) { throw Wrong(); }
+    if ("abc".repeat(2).count("a") != bA()) { throw Wrong(); }
+}

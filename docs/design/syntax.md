@@ -3110,6 +3110,20 @@ enforced. Invalid mutable `char4` array elements cause fatal cleanup, or
 are not rolled back. No general arbitrary-pointer dereference or pointer
 arithmetic is provided.
 
+#### Synchronous UTF-8 inputs and managed string results
+
+`c_in string` passes a non-null scalar string as a borrowed
+`struct vo4_utf8_view` with `const char *bytes` and `size_t length`.
+The view permits embedded NUL and expires on return.
+
+`extern "C" c_out string` declares a function producing a non-null Vo4
+string. C returns void and receives a leading
+`const struct vo4_string_sink *` followed by the declared inputs.
+Use zero or more scalar inputs (fixed-width integers, Boolean, Char4,
+floating point) or `c_in string`. The usual unsafe direct call and
+atomic safety rules apply. See the [managed result contract](native-packages.md#managed-string-results)
+for buffer lifetime, overflow and UTF-8 validation.
+
 #### Read-only string arrays
 
 When Vo4 calls an external C function, use a strong `List<string>` local

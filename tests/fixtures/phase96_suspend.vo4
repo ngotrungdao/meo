@@ -1,0 +1,28 @@
+exception Wrong {}
+class Trace { static int64 v_order = 0; }
+class Owner { Task<void> e_child; }
+string first() { Trace.v_order = 1; return "first" + " part"; }
+int64 pause() {
+    yield();
+    if (Trace.v_order != 1) { throw Wrong(); }
+    Trace.v_order = 12;
+    return 2;
+}
+int64 last() { Trace.v_order = 123; return 3; }
+void main() {
+    string v_text = `${first()}${pause()}${last()}`;
+    if (v_text != "first part23" || Trace.v_order != 123) { throw Wrong(); }
+    Owner s_parent = new Owner();
+    Trace.v_order = 0;
+    s_parent.e_child = async {
+        try {
+            string v_unused = `${first()}${pause()}${last()}`;
+            throw Wrong();
+        } finally { Trace.v_order = Trace.v_order x 10 + 4; }
+    };
+    yield();
+    if (Trace.v_order != 1) { throw Wrong(); }
+    s_parent.e_child = null;
+    yield();
+    if (Trace.v_order != 14) { throw Wrong(); }
+}

@@ -3,7 +3,7 @@
 
 #include <stdio.h>
 
-void emit_c_runtime_prefix(FILE *output, const char *text_source, const char *case_source);
-void emit_c_runtime_after_types(FILE *output);
+void emit_c_runtime_prefix(FILE *output, const char *late_source, unsigned features);
+void emit_c_runtime_after_types(FILE *output, unsigned features);
 
 #endif

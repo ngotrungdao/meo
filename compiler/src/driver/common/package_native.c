@@ -405,7 +405,7 @@ int package_collect_native_paths(Graph *g, Package *root, NativePaths *paths) {
     if (root)
         native_preorder(root, order, &count);
     else
-        for (size_t i = 0; i < STD_PACKAGE_COUNT; i++)
+        for (size_t i = 0; i < g->provider_count; i++)
             if (g->providers[i])
                 native_preorder(g->providers[i], order, &count);
     Package *dep;

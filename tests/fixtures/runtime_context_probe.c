@@ -289,7 +289,7 @@ int main(void) {
             _exit(27);
         }
         int status;
-        if (waitpid(child, &status, 0) != child || !WIFSIGNALED(status) || WTERMSIG(status) != SIGABRT)
+        if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status) != 125)
             return 28;
 #endif
     }

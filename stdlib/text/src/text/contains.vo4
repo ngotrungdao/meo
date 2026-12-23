@@ -1,6 +1,0 @@
-module text;
-
-// Typed declaration for the default string.contains binding.
-public bool contains(string v_receiver, string v_pattern) {
-    return v_receiver.contains(v_pattern);
-}

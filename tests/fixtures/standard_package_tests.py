@@ -26,6 +26,8 @@ def main():
         repo = Path(__file__).resolve().parents[2]
         sys.path.insert(0, str(repo / "scripts"))
         from compiler_sources import sources
+        from embed_basic import tomllib
+        revision = tomllib.loads((library / "default-bindings.toml").read_text(encoding="utf-8"))["stdlib_revision"]
         units = [path for group in ("core", "frontend", "sema", "codegen") for path in sources(group)]
         probe = tools / "discovery.exe"
         subprocess.run([args.cc.resolve(), "-std=c99", "-I", repo / "compiler/include",
@@ -40,8 +42,8 @@ def main():
             text_operations(root, compiler, library)
             provider_contracts(root, compiler, library)
             compatibility(root, compiler, library)
-            adapters(root, compiler, library, probe)
-            check(root, compiler, library)
+            adapters(root, compiler, library, probe, revision)
+            check(root, compiler, library, revision)
 
 
 def text_operations(root, compiler, library):
@@ -70,8 +72,8 @@ def text_operations(root, compiler, library):
     finally:
         header.write_bytes(original)
     for name, statements in (
-        ("utilities", ('"true".parseBool()', '"x".tryParseChar4()',
-                       'List<string> s_words = new List<string>(); s_words.join(",")')),
+        ("utilities", ('"true".parseBool()', '"x".tryParseChar4()')),
+        ("join", ('List<string> s_words = new List<string>(); s_words.join(",")',)),
         ("integer", ('int32 v_i = "123".parseInt32()', 'string v_s = (42).toString()',
                      'string v_s = `${42}`')),
         ("floating", ('float32 v_f = "1.25".parseFloat32()', 'float64? v_f = "1".tryParseFloat64()',
@@ -277,7 +279,7 @@ int main(void) {
     print("PASS locked shared providers, transitive imports, C consumer and failure preservation")
 
 
-def adapters(root, compiler, library, probe):
+def adapters(root, compiler, library, probe, revision):
     provider = library / "process"
     manifest = provider / "vo4.toml"
     entry = provider / "src/process/process.vo4"
@@ -329,7 +331,7 @@ def adapters(root, compiler, library, probe):
         entry.write_text(active)
     print("PASS mixed provider with no linked calls")
     compatible = manifest.read_text()
-    manifest.write_text(compatible.replace("stdlib_revision = 30", "stdlib_revision = 3"))
+    manifest.write_text(compatible.replace(f"stdlib_revision = {revision}", "stdlib_revision = 3"))
     mismatch = subprocess.run([probe, "mismatch"], cwd=compiler.parent, capture_output=True, text=True)
     assert mismatch.returncode == 0 and "incompatible standard library revision" in mismatch.stderr
     print(mismatch.stdout.strip())
@@ -458,7 +460,7 @@ def dependency_identity(root, compiler, library):
     print("PASS standard dependency identity in both import orders")
 
 
-def check(root, compiler, library):
+def check(root, compiler, library, revision):
     app = root / "project"
     src = app / "src"
     for name in ("app", "std", "console"):
@@ -582,7 +584,8 @@ void main() {
     base = '[package]\nname="console"\nkind="library"\n'
     for field, error in [
         ("", "missing package.stdlib_revision"),
-        ("stdlib_revision=29", "incompatible standard library revision 29, compiler requires revision 30"),
+        (f"stdlib_revision={revision - 1}",
+         f"incompatible standard library revision {revision - 1}, compiler requires revision {revision}"),
         ("stdlib_revision=0", "positive integer"),
         ('stdlib_revision="1"', "positive integer"),
     ]:
@@ -597,7 +600,7 @@ void main() {
     original = exe.read_bytes()
     source.write_text("module app; import std.console; void main() {}")
     print("PASS standard revision checks, metadata independence, lazy discovery and locked output")
-    valid = base + "stdlib_revision=30\n"
+    valid = base + f"stdlib_revision={revision}\n"
     manifest.write_text(valid + '[dependencies]\napp={path="../../../project"}\n')
     build("--locked", error="standard package escapes the installed standard library")
     manifest.write_text(valid + '[dependencies]\nprocess={path="../process"}\n')

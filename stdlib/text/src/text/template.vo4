@@ -1,0 +1,16 @@
+module text;
+
+// vo4:binding start
+extern "C" atomic_safe c_out string vo_text_template_start();
+
+// vo4:binding literal
+extern "C" atomic_safe c_out string vo_text_template_literal(c_in string v_part);
+
+// vo4:binding text
+extern "C" atomic_safe c_out string vo_text_template_text(c_in string v_part);
+
+// vo4:binding null
+extern "C" atomic_safe c_out string vo_text_template_null();
+
+// vo4:binding finish
+extern "C" atomic_safe c_out string vo_text_template_finish();

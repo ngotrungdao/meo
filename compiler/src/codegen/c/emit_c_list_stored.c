@@ -121,8 +121,20 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         Value separator = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, TEXT));
         if (held)
             fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
-        fprintf(ctx->output, "    %s(&%s, %s->storage, %s->count, vo_text_span(%s));\n",
-                emit_c_text_helper(ctx, "vo_text_join"), result, list, list, separator.code);
+        /* No storage is borrowed while evaluating the separator. Output
+           ownership predates the borrow and survives its cleanup boundary. */
+        Function *target = compiler_default_binding(EMBEDDED, e->token);
+        if (!target) fail("missing string list operation '%s'", e->token.text);
+        target->external_called = 1;
+        emit_c_reference(ctx, target);
+        ctx->features |= USE_STRING_LIST_VIEW;
+        fprintf(ctx->output,
+                "    {\n"
+                "        VoOwner vo_view_owner;\n"
+                "        uint64_t vo_view = vo_string_list_begin(&vo_view_owner, %s);\n"
+                "        VO4_SINK_CALL(&%s, %s(&vo_sink, vo_view, vo_string_span(%s)));\n"
+                "        vo_cleanup_to(vo_view_owner.previous);\n"
+                "    }\n", list, result, emit_c_function_name(target), separator.code);
         if (present)
             fprintf(ctx->output, "    %s = 1;\n    }\n", present);
     } else if (searching) {

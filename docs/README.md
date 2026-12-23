@@ -16,7 +16,7 @@ specification, followed by or alongside links to syntax, code, and tests.
 | Classes, interfaces, generics, modules, and packages | [Classes and modules](design/classes-and-modules.md) |
 | Tasks, coroutines, isolates, and channels | [Concurrency](design/concurrency.md) |
 | Console, filesystem, process, and native interop | [I/O and native interop](design/io-and-native.md) |
-| Core language, runtime and standard library | [Phase 9 checklist](roadmap.md#phase-9--independent-standard-library-apis), [boundary audit](design/remaining-stdlib-boundary.md), [string call resolution](design/string-call-resolution.md) and [package binding pilot](design/phase-9-package-bindings.md) |
+| Core language, runtime and standard library | [Phase 9 checklist](roadmap.md#phase-9--independent-standard-library-apis), [boundary audit](design/remaining-stdlib-boundary.md), [string call resolution](design/string-call-resolution.md), [package binding pilot](design/phase-9-package-bindings.md) and [text migration](design/phase-9-text-migration.md) |
 | Compiler and tooling | [Compiler](implementation/compiler.md) |
 | Runtime, cleanup, and validation | [Runtime](implementation/runtime.md) |
 | Supported and planned platforms | [Platform support](implementation/platform-support.md) |

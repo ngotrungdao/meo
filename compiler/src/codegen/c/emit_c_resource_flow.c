@@ -554,7 +554,7 @@ static FlowPath expression(FlowAnalysis *a, FlowPath s, Expression *e, FlowPath 
             if (arg->resource_parameter) check(f, s, arg, 0);
     if (e->kind == METHOD && place(f, e->left)) {
         if (equal(e->token.text, "close")) set(f, s, e->left, CLOSED);
-        else if (equal(e->token.text, "copyUtf8Z")) {
+        else if (e->conversion == NATIVE_BOUNDED_COPY) {
             /* A closed copy raises a catchable NativeStringError. */
             flow_join(a, errors, s);
             set(f, s, e->left, OPEN);

@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     }
     expected = L"\"C:\\tool chain\\clang.exe\" --no-default-config --target=x86_64-w64-windows-gnu "
                L"--sysroot=\"C:\\tool chain\\mingw\" --ld-path=\"C:\\tool chain\\ld.lld.exe\" "
-               L"-rtlib=libgcc -static -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\" -lws2_32";
+               L"-rtlib=libgcc -static -std=c99 -Wl,--dynamicbase -o \"out.exe\" -x c \"in.c\"";
     length = wcslen(expected);
     if (!vo4_windows_clang_executable_command(&clang, command, length + 1, L"in.c", L"out.exe") ||
         wcscmp(command, expected) ||
@@ -100,14 +100,22 @@ int main(int argc, char **argv) {
                L"\"a lib.a\" \"b.a\" -lws2_32";
     length = wcslen(expected);
     if (!vo4_windows_clang_native_command(&clang, command, length + 1, L"input.o", L"witness.s",
-                                           libraries, 2, L"out.exe", 0) ||
+                                           libraries, 2, L"out.exe", 0, 1) ||
         wcscmp(command, expected) ||
         vo4_windows_clang_native_command(&clang, command, length, L"input.o", L"witness.s",
-                                          libraries, 2, L"out.exe", 0) ||
+                                          libraries, 2, L"out.exe", 0, 1) ||
         vo4_windows_clang_native_command(&clang, command, 512, L"input.o", NULL,
-                                          NULL, 1, L"out.exe", 0)) {
+                                          NULL, 1, L"out.exe", 0, 1)) {
         fputs("Clang native linker command or length check failed\n", stderr);
         return 1;
+    }
+    for (int dll = 0; dll <= 1; ++dll) {
+        for (int sockets = 0; sockets <= 1; ++sockets) {
+            if (!vo4_windows_clang_native_command(&clang, command, 512, L"input.o", NULL,
+                                                  NULL, 0, L"out", dll, sockets) ||
+                !!wcsstr(command, L"-lws2_32") != sockets || !!wcsstr(command, L"-shared") != dll)
+                return 1;
+        }
     }
     static wchar_t clang_path[32768], linker_path[32768], sysroot_path[32768];
     if (!vo4_windows_clang_toolchain(&clang, clang_path, linker_path, sysroot_path, 32768) ||
@@ -164,7 +172,7 @@ int main(int argc, char **argv) {
             const wchar_t *native_libraries[] = {archive};
             ok = vo4_windows_clang_native_command(&real, real_command, 32768, object, witness,
                                                    archive ? native_libraries : NULL, archive ? 1 : 0,
-                                                   executable, library) &&
+                                                   executable, library, archive != NULL) &&
             run_clang(real_clang, real_command);
         } else if (ok) {
             ok = source &&

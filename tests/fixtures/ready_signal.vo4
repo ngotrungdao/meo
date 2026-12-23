@@ -1,0 +1,37 @@
+module app;
+import std.signal as sig;
+import std.console { print };
+
+int64 first() { print(1); return 42; }
+bool second() { print(2); return true; }
+string third() { print(3); return "a" + "bc"; }
+
+void main() {
+    {
+        sig.Signal s_empty = sig.empty();
+        print(s_empty.value());
+    }
+    {
+        sig.Signal s_ok = sig.waitFor(first(), second(), third(), 5000);
+        print(s_ok.value());
+        s_ok.close();
+        s_ok.close();
+    }
+    try {
+        sig.Signal s_partial = sig.waitFor(42, false, "abc");
+    } catch (sig.SignalError v_partial) { print(v_partial.v_code); }
+    try {
+        sig.Signal s_timeout = sig.waitFor(7, true, "abc", 1);
+    } catch (sig.SignalError v_error) { print(v_error.v_code); }
+    {
+        Task<void> s_task = async {
+            try {
+                sig.Signal s_never = sig.waitFor(8, true, "abc");
+            } finally { print("cancel"); }
+        };
+        yield(10);
+    }
+    yield(10);
+    sig.Signal s_final = sig.empty();
+    print(s_final.value());
+}

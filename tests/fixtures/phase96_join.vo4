@@ -1,0 +1,50 @@
+exception Wrong {}
+exception Stop {}
+class Trace { static int64 v_calls = 0; }
+class Box { List<string> e_words; }
+void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+string separator() { Trace.v_calls = Trace.v_calls + 1; return ":"; }
+string stop() { separator(); throw Stop(); }
+string mutate(List<string> w_words) {
+    w_words?.add("b");
+    return separator();
+}
+string replace(Box w_box) {
+    w_box?.e_words = new List<string>();
+    w_box?.e_words?.add("new");
+    return separator();
+}
+string clear(Box w_box) {
+    w_box?.e_words = null;
+    return separator();
+}
+void main() {
+    List<string> s_words = new List<string>();
+    check(s_words.join(separator()) == "" && Trace.v_calls == 1);
+    s_words.add("a");
+    check(s_words.join(mutate(s_words)) == "a:b" && Trace.v_calls == 2);
+    try { string v_bad = s_words.join(stop()); throw Wrong(); }
+    catch (Stop v_error) { check(Trace.v_calls == 3 && s_words.count() == 2); }
+    string v_nul = (0).toChar4().toString();
+    s_words.add(v_nul);
+    s_words.add((128512).toChar4().toString());
+    string v_saved = s_words.join(v_nul);
+    check(v_saved.byteLength() == 10);
+    s_words.clear();
+    check(v_saved == "a" + v_nul + "b" + v_nul + v_nul + v_nul + (128512).toChar4().toString());
+    Box s_box = new Box();
+    check(s_box.e_words?.join(stop()) == null && Trace.v_calls == 3);
+    s_box.e_words = new List<string>();
+    s_box.e_words?.add("old");
+    List<string> w_old = s_box.e_words;
+    check(w_old?.join(replace(s_box)) == null && Trace.v_calls == 4);
+    check((s_box.e_words?.join(separator()) ?? "") == "new" && Trace.v_calls == 5);
+    check(s_box.e_words?.join(clear(s_box)) == null && Trace.v_calls == 6);
+    check(w_old?.join(stop()) == null && Trace.v_calls == 6);
+    s_words.add("a".repeat(31));
+    s_words.add("b".repeat(64));
+    s_words.add("c".repeat(128));
+    try { check(s_words.join("--").byteLength() == 227); }
+    catch (OutOfMemoryException v_oom) { check(s_words.count() == 3 && s_words[0].byteLength() == 31); }
+    s_words.clear();
+}

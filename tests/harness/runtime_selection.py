@@ -104,9 +104,9 @@ def main():
             src.write_text('void main() { " abc ".trim().slice(0, 2).repeat(2).contains("ab"); }')
             subprocess.run([args.compiler, "--emit-c", src, out], check=True)
             code = out.read_bytes()
-            if code.count(b"static int vo_text_contains(") != 1 or b"vo4ConsoleWrite(" in code:
+            if code.count(b"static inline _Bool vo_text_contains(") != 1 or b"vo4ConsoleWrite(" in code:
                 raise RuntimeError("expected one independent text implementation")
-            helpers = (b"static int vo_text_contains(", b"static uint64_t vo_text_magnitude(",
+            helpers = (b"static void vo_text_trim_into(", b"static uint64_t vo_text_magnitude(",
                        b"static uint64_t vo_text_parse_decimal(", b"static void vo_text_to_upper(",
                        b"static uint8_t vo_text_try_parse_bool(", b"static uint32_t vo_text_try_parse_char4(",
                        b"static void vo_text_append_int(", b"static void vo_text_append_float(", b"static void vo_text_join(")

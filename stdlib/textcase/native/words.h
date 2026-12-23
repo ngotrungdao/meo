@@ -51,7 +51,7 @@ static int vo_word_break(VoWordState *s, VoTextSpan t, size_t i, uint32_t cp) {
     return !(odd && c == WB_Regional_Indicator);
 }
 
-static void vo_text_title_words_locale(void *r, VoTextSpan t, VoTextSpan tag) {
+static void vo_text_title_words_locale(const struct vo4_string_sink *r, VoTextSpan t, VoTextSpan tag) {
     VoWordState word = {0};
     VoCaseContext state = {0};
     int locale = vo_locale(tag), seen = 0;
@@ -60,15 +60,15 @@ static void vo_text_title_words_locale(void *r, VoTextSpan t, VoTextSpan tag) {
         i += vo_text_decode(t.bytes + i, &cp);
         if (vo_word_break(&word, t, i, cp)) seen = 0;
         if (!seen && !vo_case_is_cased(cp)) {
-            vo_text_append_scalar(r, cp);
+            if (!vo_text_append_scalar(r, cp)) return;
             if (!vo_case_is_ignorable(cp)) state.cased = 0;
             continue;
         }
-        vo_local_emit(r, t, i, cp, seen ? VO_LOWER : VO_TITLE, locale, &state);
+        if (!vo_local_emit(r, t, i, cp, seen ? VO_LOWER : VO_TITLE, locale, &state)) return;
         seen = 1;
     }
 }
-static void vo_text_title_words(void *r, VoTextSpan t) {
+static void vo_text_title_words(const struct vo4_string_sink *r, VoTextSpan t) {
     vo_text_title_words_locale(r, t, (VoTextSpan){0});
 }
 

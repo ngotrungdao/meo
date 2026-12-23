@@ -12,7 +12,7 @@ typedef struct Package Package;
 typedef struct ModuleDir ModuleDir;
 typedef struct DefaultSource DefaultSource;
 struct DefaultSource {
-    char *name, *path, *text, *runtime;
+    char *name, *path, *text;
     DefaultSource *next;
 };
 struct ModuleDir {
@@ -32,7 +32,7 @@ struct Package {
     Package **deps;
     size_t dep_count;
     /* Borrowed from Graph. These imports never enter ordinary lookup or locks. */
-    Package *imports[STD_PACKAGE_COUNT];
+    Package **imports;
     size_t import_count;
     size_t lock_id;
     size_t native_index;
@@ -43,8 +43,11 @@ struct Package {
 typedef struct {
     Package *packages;
     const char *target;
-    Package *providers[STD_PACKAGE_COUNT];
+    Package **providers;
+    size_t provider_count;
+    toml_result_t catalog;
     PackagePath *stdlib_root;
+    toml_result_t binding_index;
 } Graph;
 typedef struct {
     const PackagePath **headers, **libraries;
@@ -111,10 +114,11 @@ int package_run_build(PackageBuild *build);
 void package_free_graph(Graph *graph);
 const void *package_resolve_module(void *context, const void *requester, const char *name);
 const char *package_readiness(void *, const void *, const char *);
+const void *package_inline_provider(const void *owner, const char *symbol, const char **name);
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
                         Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses);
 int package_load_default_binding(void *context, const char *receiver, const char *method,
-                                 Vo4Source *source, const void **owner, const char **runtime);
+                                 Vo4Source *source, const void **owner);
 int package_load_module(void *context, const void *owner, const char *name,
                         const Vo4Source **files, size_t *count);
 int package_entry_sources(Graph *graph, Package *package,

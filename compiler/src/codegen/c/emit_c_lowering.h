@@ -17,13 +17,12 @@ typedef struct EmitBody {
     struct EmitBody *next;
 } EmitBody;
 
-enum { USE_CASE = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_READINESS = 8, USE_CALLBACKS = 16, USE_STREAM = 32, USE_TEXT = 64 };
+enum { USE_NATIVE_CONVERSION = 1, USE_TIMER = 2, USE_LIBRARY = 4, USE_READINESS = 8, USE_CALLBACKS = 16, USE_STREAM = 32, USE_STRING_LIST_VIEW = 128 };
 
 typedef struct EmitCContext {
     FILE *output;
     int temporary_id;
     unsigned features;
-    NativeUse *text_uses;
     EmitBody *bodies, *last_body;
     Function *pending;
     Function *current_function;
@@ -44,6 +43,7 @@ static inline void emit_c_use_helper(EmitCContext *ctx, NativeUse **uses, const 
     *uses = use;
 }
 
+int emit_c_forwards_string_views(Function *function);
 void emit_c_reference(EmitCContext *ctx, Function *target);
 void emit_c_edge(Function *caller, Function *target);
 

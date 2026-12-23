@@ -1,0 +1,30 @@
+exception Wrong {}
+exception Stop {}
+class Trace { static int64 v_order = 0; }
+void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+int64 step(int64 v_n) {
+    Trace.v_order = Trace.v_order x 10 + v_n;
+    return v_n;
+}
+string make() { step(1); return "first" + " part"; }
+string stop() { step(2); throw Stop(); }
+string nested(int64 v_n) { return `[${v_n}]`; }
+void main() {
+    check(`` == "" && `literal` == "literal");
+    check(`${make()}:${nested(step(2))}:${step(3)}` == "first part:[2]:3");
+    check(Trace.v_order == 123);
+    Trace.v_order = 0;
+    try {
+        string v_unused = `${make()}${stop()}${step(3)}`;
+        throw Wrong();
+    } catch (Stop v_error) { check(Trace.v_order == 12); }
+    int64? v_none = null;
+    int64? v_some = 9;
+    string? v_text = null;
+    check(`${null}:${v_none}:${v_text}:${v_some}` == "null:null:null:9");
+    string v_zero = (0).toChar4().toString();
+    string v_long = "abcdef".repeat(200);
+    string v_result = `${v_long}${v_zero}${true}${v_long}`;
+    check(v_result == v_long + v_zero + "true" + v_long);
+    check(v_result.byteLength() == 2405);
+}

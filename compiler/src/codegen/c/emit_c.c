@@ -2287,7 +2287,7 @@ static void record_dispatch(EmitCContext *ctx, Function *root) {
         fail("cannot measure virtual dispatch");
 }
 
-static void select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
+static const char *select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
     int rooted = 0;
     for (Function *fn = functions; fn; fn = fn->next) {
         if (fn->external) continue;
@@ -2316,7 +2316,7 @@ static void select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
         if (b->function->reachable) ctx->features |= b->features;
     for (Module *m = first_module(); m; m = m->next)
         if (m->ready_provider && m->raise_error->reachable) m->native_used = 1;
-    compiler_select_sources(build);
+    const char *late_source = compiler_select_sources(build);
     /* Identical copies may share C code. Conflicting definitions must never
        silently select an implementation based on module traversal order. */
     for (Module *m = first_module(); m; m = m->next) {
@@ -2330,6 +2330,7 @@ static void select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
             n->native_used = 0;
         }
     }
+    return late_source;
 }
 
 static void copy_range(FILE *bodies, FILE *output, long begin, long end) {
@@ -2418,10 +2419,7 @@ void emit_program(Vo4SourceBuild *build) {
     emit_c_check_suspension(ctx);
     emit_c_check_static_cycles();
     build->uses_symbol = uses_native_symbol;
-    select_functions(ctx, build);
-    const char *text_source = NULL, *case_source = NULL;
-    if (ctx->features & USE_TEXT)
-        text_source = compiler_text_source(build, ctx->text_uses, ctx->features & USE_CASE ? &case_source : NULL);
+    const char *late_source = select_functions(ctx, build);
     build->needs_native = needs_native_paths;
     build->needs_units = needs_native_units;
     if (build->prepare && !build->prepare(build, build->prepare_context))
@@ -2460,6 +2458,13 @@ void emit_program(Vo4SourceBuild *build) {
         }
         {
             ctx->output = external_declarations;
+            if (string_sink_result(function))
+                fputs("struct vo4_string_sink;\n", ctx->output);
+            for (Binding *p = function->parameters; p; p = p->next)
+                if (p->type == TEXT) {
+                    fputs("struct vo4_utf8_view;\n", ctx->output);
+                    break;
+                }
             fputs("extern ", ctx->output);
             emit_c_signature(ctx->output, function);
             fputs(";\n", ctx->output);
@@ -2468,7 +2473,7 @@ void emit_program(Vo4SourceBuild *build) {
                 fputs(";\n", ctx->output);
             }
             fprintf(external_symbols, "%s %u %d\n", function->name.text,
-                    parameter_count(function), function->reachable && function->external_called);
+                    parameter_count(function) + string_sink_result(function), function->reachable && function->external_called);
         }
     }
     if (external_declarations)
@@ -2571,7 +2576,7 @@ void emit_program(Vo4SourceBuild *build) {
     if (isolates)
         fputs(vo4_isolate_heap, destination);
     if (ctx->features & USE_READINESS) fputs(vo4_readiness_api, ctx->output);
-    emit_c_runtime_prefix(ctx->output, text_source, case_source);
+    emit_c_runtime_prefix(ctx->output, late_source, ctx->features);
     emit_native_transfer_literal_checks(ctx->output, 0);
     fputs("#ifdef VO4_LIBRARY_RUNTIME\n#define VO4_INTERNAL static\n"
           "#else\n#define VO4_INTERNAL\n#endif\n", ctx->output);
@@ -2588,7 +2593,7 @@ void emit_program(Vo4SourceBuild *build) {
     fprintf(ctx->output, "typedef struct { uint8_t present; uint32_t value; } %s;\n\n",
             emit_c_type(NULL_CHAR4));
     fputc('\n', ctx->output);
-    emit_c_runtime_after_types(ctx->output);
+    emit_c_runtime_after_types(ctx->output, ctx->features);
     if (tasks)
         fputs(vo4_task_runtime, ctx->output);
     if (channels)
@@ -2635,6 +2640,10 @@ void emit_program(Vo4SourceBuild *build) {
     for (Function *function = functions; function; function = function->next) {
         if (!function->reachable || function->abstract_method)
             continue;
+        if (emit_c_has_call_site(function)) {
+            emit_c_site_signature(ctx->output, function);
+            fputs(";\n", ctx->output);
+        }
         emit_c_signature(ctx->output, function);
         fputs(";\n", ctx->output);
     }

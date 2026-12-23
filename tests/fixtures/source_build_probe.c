@@ -24,6 +24,24 @@ static int validate_native(void *context, FILE *generated, FILE *declarations, F
     return 1;
 }
 
+_Thread_local NativeUnits vo4_link_units;
+
+const char *package_readiness(void *context, const void *owner, const char *module) {
+    (void)context;
+    (void)owner;
+    (void)module;
+    return NULL;
+}
+
+const void *package_inline_provider(const void *owner, const char *symbol, const char **name) {
+    return NULL;
+}
+
+int package_load_default_binding(void *context, const char *receiver, const char *method,
+                                 Vo4Source *source, const void **owner) {
+    return 0;
+}
+
 static Graph *active;
 
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
@@ -60,7 +78,9 @@ int compiler_generate_source_build(const Vo4SourceBuild *b, Vo4ResolvePackage re
     events[event_count++] = 'G';
     arguments_ok = active && !active->packages && resolve == package_resolve_module &&
                    load == package_load_module && b->sources == &input && b->count == 1 &&
-                   b->generated == stdout && !b->emit_only == expect_main &&
+                   b->generated == stdout && (!b->emit_only) == expect_main &&
+                   b->readiness == package_readiness && b->inline_provider == package_inline_provider &&
+                   b->load_default_binding == package_load_default_binding &&
                    b->load_module == load_module && b->module_context == &module_context &&
                    b->declarations == stdout && b->symbols == stdout && b->validate_native == validate_native &&
                    b->native_context == &native_context && b->disabled_features == VO4_DISABLE_WEAK_SETS;

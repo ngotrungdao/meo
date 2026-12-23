@@ -268,10 +268,24 @@ static size_t vo_text_format_float(char text[64], double value, int precision) {
 }
 
 /* The span is consumed synchronously before the local buffer expires. */
-static void vo_text_append_float(void *result, double value, int single) {
+static void vo_text_append_float(const struct vo4_string_sink *result, double value, int single) {
     char text[64];
     size_t length = vo_text_format_float(text, value, single ? 9 : 17);
-    vo_text_append(result, (VoTextSpan){text, length});
+    result->append(result->context, text, length);
+}
+
+// vo4:end
+
+// vo4:auto
+static void vo_text_append_float32(const struct vo4_string_sink *result, float value) {
+    vo_text_append_float(result, value, 1);
+}
+
+// vo4:end
+
+// vo4:auto
+static void vo_text_append_float64(const struct vo4_string_sink *result, double value) {
+    vo_text_append_float(result, value, 0);
 }
 
 // vo4:end

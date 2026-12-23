@@ -1,0 +1,13 @@
+exception Wrong {}
+void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+void main() {
+    string v_decomposed = "é";
+    string v_composed = "é";
+    check(v_decomposed != v_composed);
+    check(v_decomposed.normalizeNFC() == v_composed);
+    Set<string> s_values = new Set<string>();
+    check(s_values.add(v_decomposed));
+    check(s_values.add(v_composed));
+    check(s_values.count() == 2);
+    check(s_values.contains(v_decomposed) && s_values.contains(v_composed));
+}

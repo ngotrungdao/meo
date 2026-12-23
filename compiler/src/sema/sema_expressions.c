@@ -22,7 +22,8 @@ static Type integer_conversion_target(const char *name) {
 Type primitive_method_result(Expression *call, Type source) {
     if (source != INVALID && !is_primitive_scalar(source)) return INVALID;
     const char *name = call->token.text;
-    if (equal(name, "toString")) return TEXT;
+    if (equal(name, "toString"))
+        return source == INVALID ? TEXT : resolve_default_call(call, source)->result;
     Type target = integer_conversion_target(name);
     if (equal(name, "toFloat64")) target = FLOAT;
     if (equal(name, "toFloat32") || equal(name, "tryToFloat32")) target = FLOAT32;
@@ -45,91 +46,28 @@ int callable_may_skip(Expression *call, Binding *binding) {
     return !binding || !binding->closure_owner || call->weak_access;
 }
 
-/* Keep strict and nullable parsing on the same adapter and provider. */
-#define PARSER(suffix, helper, type, optional) \
-    {"tryParse" suffix, helper, optional, {0}, STRING_TEXT, 1}, \
-    {"parse" suffix, helper, type, {0}, STRING_TEXT, 1}
-
-const ResolvedStringCall *resolve_string_call(Expression *call) {
-    if (call->resolved_string.target)
-        return &call->resolved_string;
+const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver) {
+    ResolvedDefaultCall *resolved = &call->resolved_default;
+    if (resolved->result != INVALID && resolved->receiver == receiver) return resolved;
     Token method = call->token;
-    static const StringOperation operations[] = {
-        {"containsAny", "vo_text_contains_any", BOOL, {TEXT}, STRING_TEXT},
-        {"containsRune", "vo_text_contains_rune", BOOL, {INTEGER}, STRING_TEXT},
-        {"indexOf", "vo_text_index_of", INTEGER, {TEXT}, STRING_TEXT},
-        {"lastIndexOf", "vo_text_last_index_of", INTEGER, {TEXT}, STRING_TEXT},
-        {"slice", "vo_text_slice", TEXT, {INTEGER, INTEGER}, STRING_TEXT},
-        {"count", "vo_text_count", INTEGER, {TEXT}, STRING_TEXT},
-        {"startsWith", "vo_text_starts_with", BOOL, {TEXT}, STRING_TEXT},
-        {"endsWith", "vo_text_ends_with", BOOL, {TEXT}, STRING_TEXT},
-        {"trimPrefix", "vo_text_trim_prefix", TEXT, {TEXT}, STRING_TEXT},
-        {"trimSuffix", "vo_text_trim_suffix", TEXT, {TEXT}, STRING_TEXT},
-        {"byteLength", "vo_string_byte_length", INTEGER, {0}},
-        {"codePointCount", "vo_text_code_point_count", INTEGER, {0}, STRING_TEXT},
-        PARSER("Int64", "vo_text_try_parse_int64", INTEGER, NULL_INTEGER),
-        PARSER("Int8", "vo_text_try_parse_int64", TYPE_INT8, NULL_INT8),
-        PARSER("Int16", "vo_text_try_parse_int64", TYPE_INT16, NULL_INT16),
-        PARSER("Int32", "vo_text_try_parse_int64", TYPE_INT32, NULL_INT32),
-        PARSER("UInt8", "vo_text_try_parse_int64", TYPE_UINT8, NULL_UINT8),
-        PARSER("UInt16", "vo_text_try_parse_int64", TYPE_UINT16, NULL_UINT16),
-        PARSER("UInt32", "vo_text_try_parse_int64", TYPE_UINT32, NULL_UINT32),
-        PARSER("UInt64", "vo_text_try_parse_uint64", TYPE_UINT64, NULL_UINT64),
-        PARSER("Float32", "vo_text_try_parse_float32", FLOAT32, NULL_FLOAT32),
-        PARSER("Float64", "vo_text_try_parse_float64", FLOAT, NULL_FLOAT),
-        PARSER("Bool", "vo_text_try_parse_bool", BOOL, NULL_BOOL),
-        PARSER("Char4", "vo_text_try_parse_char4", CHAR4, NULL_CHAR4),
-        {"trimChars", "vo_text_trim_chars", TEXT, {TEXT}, STRING_TEXT},
-        {"trimLeft", "vo_text_trim_left", TEXT, {TEXT}, STRING_TEXT},
-        {"trimRight", "vo_text_trim_right", TEXT, {TEXT}, STRING_TEXT},
-        {"replace", "vo_text_replace_matches", TEXT, {TEXT, TEXT, INTEGER}, STRING_TEXT},
-        {"replaceAll", "vo_text_replace_all", TEXT, {TEXT, TEXT}, STRING_TEXT},
-        {"repeat", "vo_text_repeat", TEXT, {INTEGER}, STRING_TEXT},
-        {"toLower", "vo_text_to_lower", TEXT, {0}, STRING_CASE},
-        {"toUpper", "vo_text_to_upper", TEXT, {0}, STRING_CASE},
-        {"toTitle", "vo_text_to_title", TEXT, {0}, STRING_CASE},
-        {"toLowerLocale", "vo_text_lower_locale", TEXT, {TEXT}, STRING_CASE},
-        {"toUpperLocale", "vo_text_upper_locale", TEXT, {TEXT}, STRING_CASE},
-        {"toTitleWords", "vo_text_title_words", TEXT, {0}, STRING_CASE},
-        {"toTitleWordsLocale", "vo_text_title_words_locale", TEXT, {TEXT}, STRING_CASE},
-        {"normalizeNFC", "vo_text_nfc", TEXT, {0}, STRING_CASE_WORKSPACE},
-        {"normalizeNFD", "vo_text_nfd", TEXT, {0}, STRING_CASE_WORKSPACE},
-        {"normalizeNFKC", "vo_text_nfkc", TEXT, {0}, STRING_CASE_WORKSPACE},
-        {"normalizeNFKD", "vo_text_nfkd", TEXT, {0}, STRING_CASE_WORKSPACE},
-        {"equalFold", "vo_text_equal_fold", BOOL, {TEXT}, STRING_CASE},
-        {"compare", "vo_text_compare", INTEGER, {TEXT}, STRING_TEXT}
-    };
-#undef PARSER
-    const StringOperation *op = NULL;
-    for (size_t i = 0; i < sizeof operations / sizeof operations[0]; ++i) {
-        if (equal(method.text, operations[i].name)) {
-            op = &operations[i];
-            break;
-        }
-    }
-    const char *runtime = NULL;
-    Function *declaration = !op ? compiler_default_string_binding(method, &runtime) : NULL;
-    if (!op && declaration) {
-        StringOperation *dynamic = allocate(sizeof(*dynamic));
-        *dynamic = (StringOperation){.name = method.text, .runtime = runtime,
-            .result = declaration->type, .provider = runtime ? STRING_TEXT : STRING_CORE};
-        unsigned i = 0;
-        for (Binding *parameter = declaration->parameters->next; parameter; parameter = parameter->next)
-            dynamic->parameters[i++] = parameter->type;
-        op = dynamic;
-    }
-    if (!op) {
+    int intrinsic = receiver == TEXT && equal(method.text, "byteLength");
+    Function *declaration = intrinsic ? NULL : compiler_default_binding(receiver, method);
+    if (!intrinsic && !declaration) {
         locate(method);
+        if (receiver != TEXT) fail("missing scalar formatter for %s", type_name(receiver));
         fail("unknown string method '%s'", method.text);
+    }
+    if (receiver != TEXT && !call->type_arguments && (call->weak_access || call->arguments)) {
+        locate(method);
+        fail("numeric conversion '%s' uses '.' and takes no arguments", method.text);
     }
     if (call->type_arguments || call->weak_access) {
         locate(method);
         if (call->type_arguments) fail("method '%s' is not generic", method.text);
         fail("string methods use '.' on a non-null string");
     }
-    unsigned arity = 0, count = 0;
-    while (arity < sizeof op->parameters / sizeof op->parameters[0] && op->parameters[arity])
-        ++arity;
+    unsigned arity = declaration ? parameter_count(declaration) - 1 : 0;
+    unsigned count = 0;
     for (Expression *a = call->arguments; a; a = a->next) {
         if (a->argument_label) {
             locate(method);
@@ -139,29 +77,11 @@ const ResolvedStringCall *resolve_string_call(Expression *call) {
     }
     if (count != arity) {
         locate(method);
-        fail("string method '%s' expects %u argument(s)", op->name, arity);
+        fail("string method '%s' expects %u argument(s)", method.text, arity);
     }
-    ResolvedStringCall *resolved = &call->resolved_string;
-    resolved->target = op;
+    resolved->receiver = receiver;
     resolved->declaration = declaration;
-    resolved->source = method;
-    resolved->receiver = TEXT;
-    resolved->result = declaration ? declaration->type : op->result;
-    resolved->runtime = runtime ? runtime : op->runtime;
-    resolved->provider = op->provider;
-    resolved->parameter_count = arity;
-    resolved->parses = op->parses;
-    resolved->strict_parse = op->parses && !has_nullable_storage(op->result);
-    resolved->borrows_receiver = 1;
-    resolved->may_allocate = op->result == TEXT || op->provider == STRING_CASE_WORKSPACE;
-    resolved->result_sink = declaration && resolved->result == TEXT;
-    for (unsigned i = 0; i < arity; ++i) {
-        Binding *parameter = declaration ? declaration->parameters->next : NULL;
-        for (unsigned j = 0; j < i && parameter; ++j) parameter = parameter->next;
-        resolved->parameters[i] = parameter ? parameter->type : op->parameters[i];
-        if (resolved->parameters[i] == TEXT)
-            resolved->borrows_text_arguments = 1;
-    }
+    resolved->result = declaration ? declaration->type : INTEGER;
     return resolved;
 }
 
@@ -192,17 +112,19 @@ static BuiltinMethod runtime_result(Type result) {
 static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) {
     const char *name = e->token.text;
     switch (receiver->runtime_type) {
-    case RT_NATIVE_BUFFER:
+    case RT_NATIVE_BUFFER: {
+        NativeConversion op = resolve_native_conversion(e, receiver->runtime_type, receiver->type);
         if (receiver->buffer_mode && (equal(name, "resize") || equal(name, "runAsync")))
             fail("scoped NativeBuffer cannot use %s", name);
-        if (equal(name, "readUtf8")) return runtime_result(TEXT);
-        if (equal(name, "writeUtf8")) require_buffer_write(receiver);
+        if (op == NATIVE_BUFFER_READ) return runtime_result(TEXT);
+        if (op == NATIVE_BUFFER_WRITE) require_buffer_write(receiver);
         if (equal(name, "runAsync")) return (BuiltinMethod){RUNTIME_WAIT, INTEGER};
         if (equal(name, "resize")) return runtime_result(VOID);
-        if (equal(name, "count") || equal(name, "writeUtf8")) return runtime_result(INTEGER);
+        if (equal(name, "count") || op == NATIVE_BUFFER_WRITE) return runtime_result(INTEGER);
         locate(e->token);
         fail("NativeBuffer supports only count(), resize(), readUtf8(), writeUtf8(), runAsync() and indexed byte access");
         return runtime_result(INVALID);
+    }
     case RT_NATIVE_VIEW:
         if (equal(name, "count")) return runtime_result(INTEGER);
         locate(e->token);
@@ -211,7 +133,7 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
     case RT_NATIVE_RESOURCE:
         if (equal(name, "waitReady")) return (BuiltinMethod){RUNTIME_WAIT, INTEGER};
         if (equal(name, "isOpen")) return runtime_result(e->weak_access ? NULL_BOOL : BOOL);
-        if (equal(name, "copyUtf8Z")) return runtime_result(e->weak_access ? NULL_TEXT : TEXT);
+        if (resolve_native_conversion(e, receiver->runtime_type, receiver->type) == NATIVE_BOUNDED_COPY) return runtime_result(e->weak_access ? NULL_TEXT : TEXT);
         if (equal(name, "close")) {
             Function *release = receiver->native_resource_release;
             return runtime_result(release && release->parameters && release->parameters->native_release_nonzero ?
@@ -360,13 +282,13 @@ static Type expression_type(Expression *e, int exact) {
             }
         }
         Type receiver_type = hint(e->left);
-        if (is_native_pointer(receiver_type) && equal(e->token.text, "copyUtf8Z"))
+        if (is_native_pointer(receiver_type) && resolve_native_conversion(e, RT_NONE, receiver_type))
             return TEXT;
         if (is_native_pointer(receiver_type) &&
             (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")))
             return VOID;
         if (receiver_type == TEXT)
-            return storage_type(resolve_string_call(e)->result, exact);
+            return storage_type(resolve_default_call(e, TEXT)->result, exact);
         Type primitive = primitive_method_result(e, receiver_type);
         if (primitive) return storage_type(primitive, exact);
         StructType *structure = struct_for_type(receiver_type);

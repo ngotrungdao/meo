@@ -213,14 +213,14 @@ int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar
     return vo4_wide_format(command, capacity,
         L"\"%ls\" --no-default-config --target=x86_64-w64-windows-gnu --sysroot=\"%ls\" "
         L"--ld-path=\"%ls\" -rtlib=libgcc -static -std=c99 -Wl,--dynamicbase "
-        L"-o \"%ls\" -x c \"%ls\" -lws2_32",
+        L"-o \"%ls\" -x c \"%ls\"",
         toolchain->executable, toolchain->sysroot, toolchain->linker, output, source) >= 0;
 }
 
 int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                      size_t capacity, const wchar_t *object, const wchar_t *witness,
                                      const wchar_t *const *libraries, size_t count,
-                                     const wchar_t *output, int library) {
+                                     const wchar_t *output, int library, int winsock) {
     if (!toolchain || !toolchain->executable || !toolchain->linker || !toolchain->sysroot ||
         !command || !capacity || !object || !output || (count && !libraries))
         return 0;
@@ -246,5 +246,5 @@ int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *
             return 0;
         used += (size_t)written;
     }
-    return library || vo4_wide_format(command + used, capacity - used, L" -lws2_32") >= 0;
+    return !winsock || vo4_wide_format(command + used, capacity - used, L" -lws2_32") >= 0;
 }

@@ -97,8 +97,11 @@ These additional cases were not run on macOS.
 `vo_string_try_init` requires an empty destination. It reserves the requested
 payload plus a terminator and leaves the destination untouched on overflow
 or allocation failure. Materialization and repetition use this same path.
-After checking the final size, `repeat` reserves once and grows the result
-by appending prefixes of the initialized bytes. The core handles aliasing.
+After checking the final size, `repeat` reserves once. As of revision 35
+the package batches short inputs in a bounded 512-byte local block and
+appends complete copies through the [managed sink](native-packages.md#managed-string-results).
+It never reads a private output slot. Large inputs are appended directly.
+An unrepresentable size fails before the first append.
 
 Interpolation and primitive `toString()` share `emit_c_append_value`.
 8.6.4 selects text operations on demand. 8.6.5 and 8.6.6 use the same provider for numeric conversions. Boolean
@@ -179,10 +182,10 @@ trailing data, including embedded zero bytes. It checks the magnitude
 before multiplication. Unsigned parsing accepts negative zero. Signed
 parsing handles the minimum separately to avoid signed overflow.
 
-The [method table](../../compiler/src/sema/sema_expressions.c) marks
-parsers explicitly. [Lowering](../../compiler/src/codegen/c/emit_c_strings.c)
-checks narrower target ranges, returns null for failed `tryParse` calls
-and throws `ConversionError` at the original site for failed `parse` calls.
+As of [revision 36](phase-9-text-migration.md#revision-36-string-parsing),
+[std.text](../../stdlib/text/src/text/parse_integer.vo4) checks narrower
+target ranges and returns null for failed `tryParse` calls. The strict
+Vo4 wrappers throw `ConversionError` at the original method site.
 Parsing itself performs no allocations.
 
 Formatting uses unsigned arithmetic for the signed minimum. One local
@@ -277,8 +280,9 @@ the first cased scalar. They do not use dictionaries or editorial rules.
 
 NFD and NFKD decompose, then stably order nonstarters by combining class.
 NFC and NFKC also compose unblocked pairs, respecting exclusions and
-algorithmic Hangul. The emitter gives normalization its own tracked
-temporary. It uses two 32-bit slots per decomposed scalar for ordering.
+algorithmic Hangul. As of [revision 37](phase-9-text-migration.md#revision-37-unicode-methods),
+the private normalization code requests scratch from the managed output
+sink. It uses two 32-bit slots per decomposed scalar for ordering.
 The result owns separate UTF-8 storage. Neither input nor workspace escapes.
 The manifest selects the case, word and normalization tables independently.
 
@@ -314,16 +318,12 @@ The [method resolver](../../compiler/src/sema/sema_expressions.c) checks
 the receiver operator, type arguments, positional arguments and arity.
 Type inference, generic specialization, catch analysis and lowering use
 the same signatures. Each strict and nullable parser pair shares a
-helper and provider. Catch analysis uses the declared parsing flag and
-result nullability. A user method named `parseInt64` keeps its own
-signature and failure behavior.
-
-[Conversion lowering](../../compiler/src/codegen/c/emit_c_strings.c) shares
-the decision to return a nullable value or raise `ConversionError` at
-the original call site across parsers and checked primitive conversions.
+helper and provider. Revision 36 derives the strict failure from the
+exception constructor in the wrapper's `?? throw` expression. A user
+method named `parseInt64` keeps its own signature and failure behavior.
 Presence remains independent of the value, including zero and false.
-The existing managed temporary cleanup, package revision 25 and public
-C ABI are unchanged.
+Checked primitive conversions retain their own lowering. The public C
+ABI is unchanged.
 
 The [compatibility matrix](../../tests/fixtures/string_method_tests.py)
 runs all 50 methods without imports and checks 57 invalid calls, including

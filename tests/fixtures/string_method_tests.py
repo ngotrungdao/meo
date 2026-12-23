@@ -44,8 +44,8 @@ EXPECTATIONS = {
     "slice": ("string", "vo_text_slice"),
     "trimPrefix": ("string", "vo_text_trim_prefix"),
     "trimSuffix": ("string", "vo_text_trim_suffix"),
-    "trim": ("string", "vo_text_trim"),
-    "trimSpace": ("string", "vo_text_trim"),
+    "trim": ("string", "vo_text_trim_into"),
+    "trimSpace": ("string", "vo_text_trim_space"),
     "trimChars": ("string", "vo_text_trim_chars"),
     "trimLeft": ("string", "vo_text_trim_left"),
     "trimRight": ("string", "vo_text_trim_right"),
@@ -82,6 +82,14 @@ for _suffix, _literal in PARSERS.items():
     }[_suffix]
     EXPECTATIONS[f"parse{_suffix}()"] = (_result_type, _helper)
     EXPECTATIONS[f"tryParse{_suffix}()"] = (_result_type + "?", _helper)
+
+
+SCALAR_DEPENDENCIES = {
+    "contains": (), "containsRune": (), "containsAny": ("containsRune",),
+    "indexOf": ("codePointCount",), "lastIndexOf": ("codePointCount",),
+    "count": ("codePointCount",), "startsWith": (), "endsWith": (),
+    "codePointCount": (), "compare": (),
+}
 
 
 def signature(call):
@@ -180,7 +188,7 @@ def main():
     expectations = dict(EXPECTATIONS)
     if args.owned_trim:
         expectations["trim"] = ("string", "vo_text_trim_into")
-        expectations["trimSpace"] = ("string", "vo_text_trim_into")
+        expectations["trimSpace"] = ("string", "vo_text_trim_space")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         src, out, exe = (root / name for name in ("main.vo4", "program.c", "check.exe"))
@@ -209,6 +217,14 @@ def main():
             found = set(definition.findall(code)) if definition else set()
             if bool(found) != (helper is not None):
                 raise RuntimeError(f"{call}: expected helper {helper!r}, found {found}")
+            if call in SCALAR_DEPENDENCIES:
+                selected = {name for name in SCALAR_DEPENDENCIES
+                            if re.search(r"(?m)^static [^;\n]*\b" + expectations[name][1] + r"\(", code)}
+                expected = {call, *SCALAR_DEPENDENCIES[call]}
+                if selected != expected:
+                    raise RuntimeError(f"{call}: expected {expected}, got {selected}")
+                if "vo_text_trim_into(" in code or "vo_text_replace_matches(" in code:
+                    raise RuntimeError(f"{call}: unrelated transformation selected")
             if "(" in call:
                 result, arguments = call.split("(", 1)
                 arguments = arguments[:-1]

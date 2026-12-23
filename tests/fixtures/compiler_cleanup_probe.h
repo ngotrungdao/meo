@@ -48,9 +48,38 @@ static int run_generation(const char *path, int expected, unsigned failure) {
     return !closed && result == expected && !live_count;
 }
 
+/* Exercise the arena independently of the sizes of the current AST nodes.
+   A large request must not invalidate partially filled small chunks. */
+static int check_arena(size_t failure, int overflow) {
+    attempts = 0;
+    fail_at = failure;
+    source_path = "<arena>";
+    if (setjmp(recovery)) {
+        release_allocations();
+        return (failure || overflow) && !live_count;
+    }
+    unsigned char *small = allocate(7);
+    memset(small, 0x34, 7);
+    unsigned char *large = allocate(overflow ? SIZE_MAX : 65537);
+    large[65536] = 0x56;
+    long double *number = allocate(sizeof(*number));
+    *number = 1.25L;
+    unsigned char *next = allocate(16384);
+    int ok = !failure && !overflow && small[6] == 0x34 && large[65536] == 0x56 &&
+             *number == 1.25L && !next[0] && !next[16383] && !large[65535];
+    release_allocations();
+    return ok && !live_count;
+}
+
 static int probe_compiler(int argc, char **argv) {
     if (argc < 3 || !freopen("compiler-diagnostics.txt", "w", stderr))
         return 90;
+    if (!check_arena(0, 0)) return 94;
+    size_t chunks = attempts;
+    for (size_t i = 1; i <= chunks; ++i)
+        if (!check_arena(i, 0)) return 95;
+    if (!check_arena(0, 1)) return 96;
+    fail_at = 0;
     if (!run_generation(argv[1], 1, 0))
         return 91;
     unsigned allocation_count = attempts;

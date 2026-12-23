@@ -117,6 +117,7 @@ static int probe_toolchain(Vo4WindowsClang *toolchain, wchar_t *clang, wchar_t *
 #include "../../compiler/src/driver/native/pe-x64/native_pe.c"
 #include "../../compiler/src/driver/host/windows/clang_staging.c"
 #include "../../compiler/src/driver/host/windows/clang_backend.c"
+_Thread_local NativeUnits vo4_link_units;
 #undef vo4_windows_clang_toolchain
 #undef malloc
 #undef calloc

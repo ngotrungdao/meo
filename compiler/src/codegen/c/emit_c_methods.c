@@ -351,7 +351,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             current_this_live = 0;
             return (Value){"(void)0", VOID};
         }
-        if (e->type_arguments || e->weak_access || !equal(e->token.text, "copyUtf8Z"))
+        if (e->type_arguments || e->weak_access || !resolve_native_conversion(e, RT_NONE, receiver_type))
             fail("%s supports only copyUtf8Z()", type_name(receiver_type));
         if (!e->unsafe_context)
             fail("%s.copyUtf8Z requires an unsafe block", type_name(receiver_type));
@@ -362,7 +362,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         const char *result = emit_c_format("vo_native_string_result_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_pointer_copy_utf8z(%s, %s);\n",
                 result, pointer.code, bound.code);
-        emit_utf8_error(ctx, e->token, result);
+        emit_utf8_error(ctx, e, result);
         current_this_live = 0;
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
@@ -379,7 +379,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             if (emit_c_lowering_nullable(receiver) || !is_primitive_scalar(receiver.type))
                 fail("toString requires a non-null numeric, bool, or char4 value");
             Value result = emit_c_lowering_text_temporary(ctx, "(VoString){0}", NULL);
-            emit_c_append_value(ctx, result, receiver);
+            emit_c_append_value(ctx, result, receiver, resolve_default_call(e, receiver.type)->declaration);
             return result;
         }
         Type target = base_value_type(conversion);

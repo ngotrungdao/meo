@@ -57,11 +57,13 @@ def check_publish(root):
 
     broken = root / "broken" / "console"
     broken.mkdir(parents=True)
+    (broken.parent / "providers.toml").write_bytes((ROOT / "stdlib/providers.toml").read_bytes())
     (broken / "vo4.toml").write_text('[package]\nname = "console"\nkind = "library"\n')
+    (broken.parent / "default-bindings.toml").write_bytes((ROOT / "stdlib/default-bindings.toml").read_bytes())
     try:
         stage_stdlib(broken.parent, root / "incomplete")
-    except RuntimeError:
-        pass
+    except RuntimeError as error:
+        assert "Missing standard library module" in str(error), error
     else:
         raise AssertionError("missing source module accepted")
 
@@ -152,7 +154,67 @@ def check_legacy_host(root, cc):
     host = root / "host.c"
     host.write_text(r"""
 #include "compiler.h"
+#include <string.h>
+static int app, provider, rejected, loaded;
+static const Vo4Source entry = {"app/main.vo4",
+    "module app; import std.console as io; void main() { io.custom(); }"};
+static const Vo4Source api = {"console/api.vo4", "module console; public void custom() {}"};
+static const void *resolve(void *context, const void *from, const char *name) {
+    return !rejected && from == &app && !strcmp(name, "std.console") ? &provider : NULL;
+}
+static int load(void *context, const void *owner, const char *name,
+                const Vo4Source **sources, size_t *count) {
+    if (owner == &app && !strcmp(name, "app")) *sources = &entry;
+    else if (owner == &provider && !strcmp(name, "console")) {
+        ++loaded;
+        *sources = &api;
+    } else return 0;
+    *count = 1;
+    return 1;
+}
+static int validate(void *context, FILE *out, FILE *declarations, FILE *symbols) {
+    return !ferror(out) && !ferror(declarations) && !ferror(symbols);
+}
+static int flags(const char *body, unsigned mask, int expect) {
+    Vo4Source source = {"app/main.vo4", body};
+    FILE *out = tmpfile(), *decl = tmpfile(), *symbols = tmpfile();
+    int ok = out && decl && symbols;
+    if (ok) {
+        int compiled = vo4_generate_native_project_with_options(&source, 1, out, 1, NULL, NULL,
+                                                                decl, symbols, validate, NULL, mask);
+        ok = compiled == expect;
+        if (ok && compiled) {
+            rewind(out);
+            char line[256];
+            int disabled = 0;
+            while (fgets(line, sizeof line, out))
+                if (strstr(line, "#define VO4_NO_CHILDREN 1")) disabled = 1;
+            ok = disabled == !!(mask & VO4_DISABLE_PROCESS_CHILDREN);
+        }
+    }
+    if (out) fclose(out);
+    if (decl) fclose(decl);
+    if (symbols) fclose(symbols);
+    return ok;
+}
 int main(void) {
+    if (VO4_DISABLE_FILESYSTEM != 4 || VO4_DISABLE_PROCESS != 8 ||
+        VO4_DISABLE_FILESYSTEM_CALLABLES != 16 || VO4_DISABLE_PROCESS_CHILDREN != 32) return 6;
+    const char *fs = "module app; import std.filesystem { createFile }; "
+                     "alias Action = void Function(string); void main() { Action v_action = createFile; }";
+    const char *process = "module app; import builtin.process; void main() { process.argumentCount(); }";
+    if (!flags(fs, 4, 0) || !flags(fs, 16, 1) || !flags(process, 8, 0) ||
+        !flags(process, 32, 1) || !flags(process, 0, 1)) return 7;
+    FILE *scratch = tmpfile();
+    if (!scratch) return 2;
+    int ok = vo4_generate_scoped_project(&entry, 1, scratch, 1, &app, resolve, load, NULL);
+    rejected = 1;
+    if (!ok || loaded != 1 ||
+        vo4_generate_scoped_project(&entry, 1, scratch, 1, &app, resolve, load, NULL)) return 3;
+    if (!vo4_generate("sample.vo4", "module sample; import std.text as a; "
+                      "import builtin.text as b; void main() { a.count(\"a\", \"a\"); "
+                      "b.count(\"b\", \"b\"); \"abc\".count(\"a\"); }", scratch, 1)) return 4;
+    if (fclose(scratch)) return 5;
     return !vo4_generate("legacy.vo4",
         "module legacy; import builtin.console as io; import builtin.native as n; "
         "void main() { n.Utf8Decoder s_d = new n.Utf8Decoder(); "
@@ -167,7 +229,11 @@ int main(void) {
                     *units, "-o", generator], check=True)
     output = root / "legacy.c"
     with output.open("wb") as stream:
-        subprocess.run([generator], stdout=stream, check=True)
+        result = subprocess.run([generator], stdout=stream, stderr=subprocess.PIPE, text=True)
+        assert result.returncode == 0 and "could not resolve standard module" in result.stderr, result
+    assert "builtin.filesystem is not supported" in result.stderr and "builtin.process is not supported" in result.stderr
+    print("PASS host feature values, disabled imports, callable compatibility and child mask")
+    print("PASS scoped provider identity, rejected resolver and resolver-free aliases")
     program = root / "legacy.exe"
     subprocess.run([cc, "-std=c99", "-I", root / "stdlib", output, "-o", program], check=True)
     assert subprocess.check_output([program]) == b"A"

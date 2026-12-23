@@ -542,7 +542,9 @@ third-party packages.
 | Boundary | Storage and permitted use | End of access |
 | --- | --- | --- |
 | Vo4 `string` passed as `cstring` | Vo4 prepares a terminated copy for C `const char *`. Empty text supplies a terminator. Embedded NUL triggers fatal cleanup before native entry. | C may read the copy only during the call. Vo4 cleans up the temporary, including if later argument evaluation fails. |
+| `c_in string` | A non-null scalar passed by value as `struct vo4_utf8_view { const char *bytes; size_t length; }`. Read exactly the byte length, including embedded NUL. Empty views require no dereference. | The synchronous callee must never write, free or retain the view or derived pointers. |
 | `c_in cstring[]` or `c_in string[]` | Temporary read-only copies. The former uses terminated strings. The latter uses length-bearing UTF-8 views, including supported nested dimensions. Supply the outer count. | The vector, views and all derived pointers expire together at return. |
+| [`c_out string` result](#managed-string-results) | A synchronous C provider builds a managed UTF-8 result using an opaque context and callbacks. | The sink and workspace expire when the call returns. Vo4 publishes the validated result. |
 | C `cstring` result or field | A nullable `NativeConstPtr` borrows C storage. Reading the pointer neither copies bytes nor acquires ownership. | The provider defines validity, possibly only until its next call or owner close. Copy before invalidation if Vo4 needs to keep the text. |
 | `const nativebuffer` | A strong local `NativeBuffer` lends its bytes directly as `const void *`. No write through any alias during the borrow. | Synchronous call only. |
 | `nativebuffer` | The same local lends writable bytes as `void *`. The adapter contract specifies the allowed range and whether it reads, writes or both. | Synchronous call only. Writes can remain visible on failure. |
@@ -556,6 +558,57 @@ storage. A provider returning a borrowed string must have an independently
 valid backing lifetime. Returning an input `cstring` temporary is invalid.
 A provider that needs longer access must first make a separately owned
 copy with a documented release path, or use a supported scoped operation.
+
+### Managed string results
+
+An ordinary package can construct one string through the
+[public C header](../../compiler/include/vo4_string_sink.h). A standalone
+C translation unit includes this header. Inline package sources receive
+the declarations from the compiler.
+
+```vo4
+extern "C" c_out string exampleCopy(c_in string v_input);
+
+public string copy(string v_input) {
+    unsafe { return exampleCopy(v_input); }
+}
+```
+
+```c
+void exampleCopy(const struct vo4_string_sink *out, struct vo4_utf8_view input) {
+    if (!out->reserve(out->context, input.length)) return;
+    if (!out->append(out->context, input.bytes, input.length)) return;
+}
+```
+
+The first C argument is implicit in Vo4. The provider returns void.
+Pass the context unchanged. Never inspect it, release it, store it or
+send it to another thread. All callbacks are synchronous.
+
+- `reserve(context, total)` ensures capacity for at least that many bytes
+  in total. It preserves the prefix and never reduces length.
+- `append(context, bytes, length)` copies exactly the requested bytes.
+  The provider must supply a readable range. A null pointer is permitted
+  only for zero bytes. Appends may split a UTF-8 scalar or contain NUL.
+- `scratch(context, count, width)` lends a writable buffer for that many
+  elements. The runtime checks multiplication before allocating. Treat
+  contents as uninitialized and discard all views on the next scratch
+  request or return. Zero bytes grant no readable or writable range.
+
+On zero from reserve or append, or NULL from scratch, release any
+provider-owned resources and return. Failure is sticky. Allocation failure
+and size overflow raise `OutOfMemoryException` after C returns. A null
+nonempty input or invalid completed UTF-8 invokes fatal cleanup with
+`VO4 invalid native UTF-8 string result`. Validate untrusted bytes in the
+package before publishing them when the API needs recoverable errors.
+
+Vo4 registers the empty result before argument evaluation. The argument
+cleanup boundary separates the result from temporary inputs and the
+tracked workspace. The runtime validates the complete output before
+publication. No appends produce an empty string. A successful return
+keeps the single managed result and releases the workspace. On failure
+the partial result unwinds with the temporaries and an assignment keeps
+its previous value.
 
 ### Text conversion
 
@@ -904,11 +957,9 @@ spellings select the same type. A renamed package owns a distinct
 exception even when its fields match. This declaration needs no C
 adapter, allocation, retained pointer, handle or background work.
 
-Implicit `writeUtf8` and `copyUtf8Z` calls still work without a user
-import. Generic bodies request conversion support before specialization.
-Load an explicitly imported provider, including a transitive one, before
-using the generated fallback from the same API. This avoids declaring
-the exception twice when an implicit use is encountered first.
+Implicit conversions still work without a user import. After imports
+resolve, [typed discovery](#96-typed-native-conversions) reuses the explicit
+or transitive provider. A specialized generic follows the same rule.
 The [package error adapter](#package-error-adapters-r4) constructs
 the exception for buffer, resource and pointer failures.
 
@@ -1072,6 +1123,38 @@ public and C symbols must be portable. Identical providers can share one
 native implementation. Different implementations in one program require
 distinct C names and provider symbols. Only reachable owners require
 their adapter. Existing source syntax and the public C ABI are unchanged.
+
+### Typed opening factories (9.9)
+
+A package can put a positional type list after an `open` or `openWait`
+factory name in `native.readiness`. This is manifest metadata. The Vo4
+caller uses an ordinary direct initializer.
+
+```text
+provider signal_provider;
+owner Signal;
+open Signal empty() signal_empty;
+openWait Signal waitFor(int64, bool, string) signal_create;
+query Signal value signal_value;
+close Signal close;
+```
+
+An omitted list keeps the original string and int64 signature. An empty
+list means zero arguments. Typed factories accept any ordering of
+`int64`, `bool` and `string`. The optional final `openWait` timeout is
+separate from that list. The compiler evaluates operands once from left
+to right. A step receives the list through `Vo4ReadyCall.arguments` and
+`argument_count`. The tags `VO4_READY_INT64`, `VO4_READY_BOOL` and
+`VO4_READY_STRING` select `value.number`, `value.boolean` and
+`value.text` respectively. Text is a counted bytes/length pair. Zero
+arguments use NULL and count zero. The pointers are borrowed for the
+current step only. Do not retain them or give them to worker threads.
+The runtime provides the values again on retry. Original factories
+continue to use `text`, `size` and `number`.
+
+The same strong-local, suspension, cancellation and cleanup rules apply.
+See the [host review](phase-9-host-services.md) and the
+[non-network provider](../../tests/fixtures/ready_signal.h).
 
 ### Readiness provider contract
 
@@ -1376,3 +1459,58 @@ A declared but unreachable function is valid. Unloaded inputs and implicit
 text helpers have no complete declaration catalog. The string method tests
 compile each method separately to catch omissions masked by other
 calls. Source-only hosts retain the include fallback.
+
+## 9.6 typed native conversions
+
+Revision 39 pairs the compiler and standard library. The
+[package contract](../../stdlib/native/conversions.toml) supplies the public
+method spellings and error reasons. Run `scripts/embed_basic.py` and rebuild
+after changing it. This metadata is fixed at build time. The selected
+provider supplies the private error adapter and `NativeStringError`.
+
+A method name schedules a semantic visit. Only a resolved `NativeBuffer`
+read or write, or a bounded copy on a native pointer or resource, requests
+the adapter. [Resolution](../../compiler/src/compiler_modules.c) reuses
+explicit, legacy and transitive imports before falling back to the embedded
+API. It binds the exception before flow analysis and keeps the source
+location of the call. Uninstantiated generics request nothing. Reachable
+operations select the bounded C helpers.
+
+Core enforces bounds, writable access, unsafe pointer access, leases and
+weak resource revalidation. Reads materialize independent strings.
+`writeUtf8` copies as many bytes as fit, including a possible scalar prefix.
+`std.text.encodeUtf8` checks capacity before changing the destination.
+Streaming decoder state and recovery remain in the package.
+
+### Revision 39 verification
+
+Windows, Linux WSL and macOS passed the following checks with matched builds.
+
+- [Resolution controls](../../tests/fixtures/native_conversion_resolution.py)
+  checked emitted C and execution with the library removed. User methods
+  and dormant generics omitted the provider. Specialized buffer and pointer
+  calls selected it. The pointer failure retained line 4.
+  `package_independence_tests.py --native-only` and `embedded_native_tests.py`
+  checked replacement, identity, transitive loading and fallback.
+- `native_resource_flow_tests.py` checked 89 diagnostics and 46 accepted
+  cases, including output preservation. `native_owner_returns_tests.py`
+  covered 450 owner allocation failures and 55 rejections.
+  `native_resource_alias_library_tests.py` checked exactly-once release.
+  Native string and borrowed string tests covered closed handles and copies.
+- `utf8_streaming_tests.py` covered split input and weak expiry.
+  [native_conversion_policy](../../tests/fixtures/native_conversion_policy.vo4)
+  checked invalid offsets, unchanged output on short whole writes, partial
+  writes, malformed input and decoder retry. The runtime harness passed 36
+  single and 36 persistent allocation failures on each host.
+- Run `run_runtime_cases.py --async-audit --test-case async_provider async_stream retained_callback`
+  for cancellation and delayed acknowledgement. The ordinary callback run
+  now counts allocations too. The previous diagnostic filter rejected valid
+  allocation failures even on revision 38. Both modes exercised 46 callback
+  positions with single and persistent failures and checked final cleanup.
+- The compiler cleanup probe used the implicit generic buffer program from
+  `native_conversion_resolution.py` on all three hosts. It passed diagnostics,
+  666 allocation failures and execution of resolver-free generated C.
+
+WSL also passed the resolution, streaming and owner-return suites with
+an instrumented compiler. Streaming and owner-return probes used `--asan`.
+The ordinary runs covered cancellation separately.

@@ -6,7 +6,7 @@ void main() {
     NativeBuffer s_empty = new NativeBuffer(0);
     NativeBuffer s_bytes = new NativeBuffer(4);
     try {
-        print(fs.readAt("errors\\main.vo4", s_empty, 0));
+        print(fs.readAt("errors/main.vo4", s_empty, 0));
     } catch (fs.FileError v_emptyError) {
         print(v_emptyError.v_operation);
     }
@@ -17,7 +17,7 @@ void main() {
         print(v_openError.v_closeFailed);
     }
     try {
-        fs.readAt("errors\\main.vo4", s_bytes, -1);
+        fs.readAt("errors/main.vo4", s_bytes, -1);
     } catch (fs.FileError v_offsetError) {
         print(v_offsetError.v_operation);
     }

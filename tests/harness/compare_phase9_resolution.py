@@ -22,14 +22,32 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", type=Path, required=True)
     parser.add_argument("--candidate", type=Path, required=True)
-    parser.add_argument("--stdlib-from", type=Path,
+    libraries = parser.add_mutually_exclusive_group()
+    libraries.add_argument("--matched-stdlib", action="store_true",
+                           help="Use each compiler's own stdlib at the same temporary path")
+    libraries.add_argument("--stdlib-from", type=Path,
                         help="Use this installed distribution for both compilers")
     args = parser.parse_args()
     reference, candidate = args.reference.resolve(), args.candidate.resolve()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         shared = root / reference.name
-        shutil.copytree((args.stdlib_from or reference.parent / "stdlib").resolve(), root / "stdlib")
+        library = root / "stdlib"
+        shutil.copytree((args.stdlib_from or reference.parent / "stdlib").resolve(), library)
+        active = reference
+        if args.matched_stdlib:
+            shutil.copytree(candidate.parent / "stdlib", root / "alternate")
+
+        def install(compiler):
+            nonlocal active
+            if args.matched_stdlib and active != compiler:
+                # Keep generated trace paths identical across distribution revisions.
+                library.rename(root / "previous")
+                (root / "alternate").rename(library)
+                (root / "previous").rename(root / "alternate")
+                active = compiler
+            shutil.copy2(compiler, shared)
+
         source = root / "main.vo4"
         old, new = root / "reference.c", root / "candidate.c"
         programs = {name: value[0] for name, value in benchmark_cases().items()}
@@ -37,7 +55,7 @@ def main():
         for name, program in programs.items():
             source.write_text(program, encoding="utf-8")
             for compiler, output in ((reference, old), (candidate, new)):
-                shutil.copy2(compiler, shared)
+                install(compiler)
                 result = emit(shared, source, output)
                 if result.returncode:
                     raise RuntimeError(f"{name}: {compiler}: {result.stderr}")
@@ -58,7 +76,7 @@ def main():
             'void main() { a.parseInt64(); b.parseInt64(); "3".parseInt64(); }',
             encoding="utf-8")
         for compiler, output in ((reference, old), (candidate, new)):
-            shutil.copy2(compiler, shared)
+            install(compiler)
             result = emit(shared, module_source, output)
             if result.returncode:
                 raise RuntimeError(f"same-name packages: {result.stderr}")
@@ -68,9 +86,9 @@ def main():
         for call, _ in invalid_calls():
             source.write_text("void main() {\n    string? v_text;\n    " + call + ";\n}",
                               encoding="utf-8")
-            shutil.copy2(reference, shared)
+            install(reference)
             before = emit(shared, source, old)
-            shutil.copy2(candidate, shared)
+            install(candidate)
             after = emit(shared, source, new)
             if before.returncode != 1 or after.returncode != 1 or before.stderr != after.stderr:
                 raise RuntimeError(f"{call}: diagnostics differ\n{before.stderr}\n{after.stderr}")

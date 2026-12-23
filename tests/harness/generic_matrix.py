@@ -18,8 +18,8 @@ ROWS = {
     "value message": "Mixed",
     "value unmanaged hashable": "Sender<int64> Receiver<int64> Record",
     "value": "Action WithAction",
-    "object": "Base Child Box<int64> native.Utf8Decoder process.ChildProcess",
-    "": ("Face List<int64> Map<string,int64> Set<int64> NativeResource NativeBuffer NativeView "
+    "object": "Face Base Child Box<int64> native.Utf8Decoder process.ChildProcess",
+    "": ("List<int64> Map<string,int64> Set<int64> NativeResource NativeBuffer NativeView "
          "NativeCallback Task<void> Isolate<void> Channel<int64> NativePtr NativeConstPtr "
          "Opaque Address Nested Nested? Failure void net.TcpStream net.TcpListener"),
 }

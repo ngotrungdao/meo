@@ -6,7 +6,17 @@
 #undef main
 #include <assert.h>
 
-static void check_table(const VoCaseMapping *entries, size_t length, void (*convert)(void *, VoTextSpan)) {
+/* A fold-only program deliberately omits managed sink construction. */
+typedef struct { uint8_t bytes[12]; size_t length; } ScalarOutput;
+static int append_scalar_bytes(void *context, const char *bytes, size_t n) {
+    ScalarOutput *out = context;
+    assert(n <= sizeof out->bytes - out->length);
+    memcpy(out->bytes + out->length, bytes, n);
+    out->length += n;
+    return 1;
+}
+
+static void check_table(const VoCaseMapping *entries, size_t length, void (*convert)(const struct vo4_string_sink *, VoTextSpan)) {
     size_t row = 0;
     for (uint32_t cp = 0; cp <= 0x10ffff; cp++) {
         if (!vo_char4_valid(cp)) continue;
@@ -31,10 +41,10 @@ static void check_table(const VoCaseMapping *entries, size_t length, void (*conv
         }
         VoTextSpan span = {(char *)input, bytes};
         if (convert) {
-            VoString result = {0};
-            convert(&result, span);
+            ScalarOutput result = {0};
+            struct vo4_string_sink sink = {.context = &result, .append = append_scalar_bytes};
+            convert(&sink, span);
             assert(result.length == end && !memcmp(result.bytes, expected, end));
-            vo_string_release(&result);
         } else assert(vo_text_equal_fold(span, (VoTextSpan){(char *)expected, end}));
     }
 }

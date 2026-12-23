@@ -1,0 +1,33 @@
+string concat(string v_piece, int64 v_count) {
+    string v_result = "";
+    int64 v_i = 0;
+    while (v_i < v_count) {
+        v_result = v_result + v_piece;
+        v_i = v_i + 1;
+    }
+    return v_result;
+}
+string interpolate(string v_piece, int64 v_count) {
+    string v_result = "";
+    int64 v_i = 0;
+    while (v_i < v_count) {
+        v_result = `${v_result}${v_piece}`;
+        v_i = v_i + 1;
+    }
+    return v_result;
+}
+string joined(string v_piece, int64 v_count) {
+    List<string> s_parts = new List<string>();
+    int64 v_i = 0;
+    while (v_i < v_count) {
+        s_parts.add(v_piece);
+        v_i = v_i + 1;
+    }
+    return s_parts.join("");
+}
+exception Wrong {}
+void main() {
+    string v_expected = "xyxyxy";
+    if (concat("xy", 3) != v_expected || interpolate("xy", 3) != v_expected ||
+        joined("xy", 3) != v_expected) { throw Wrong(); }
+}

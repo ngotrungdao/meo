@@ -37,8 +37,8 @@ def main():
         shutil.copytree(installed.parent / "stdlib", root / "stdlib")
         native = root / "stdlib/text/native/operations.h"
         original = native.read_text(encoding="utf-8")
-        old = "vo_text_trim_edges(result->slot, text, NULL, 1, 1);"
-        new = "vo_text_append_range(result->slot, text, 0, text.length);"
+        old = "vo_text_trim_edges(result, text, NULL, 1, 1);"
+        new = "vo_text_append_range(result, text, 0, text.length);"
         assert original.count(old) == 1
         first = emit(compiler, args.cc.resolve(), root, "")
         native.write_text(original.replace(old, new), encoding="utf-8")

@@ -1,0 +1,13 @@
+# Public spellings and NativeStringError reasons for the bounded storage operations.
+[methods]
+buffer_read = "readUtf8"
+buffer_write = "writeUtf8"
+bounded_copy = "copyUtf8Z"
+
+[errors]
+range = "range"
+malformed = "utf8"
+null_pointer = "null"
+invalid_bound = "bound"
+missing_terminator = "unterminated"
+closed_resource = "closed"

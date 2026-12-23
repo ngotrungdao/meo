@@ -5,6 +5,8 @@ use `std.console`, `std.process`, `std.filesystem`, `std.net`, `std.native` and 
 Existing `builtin.*` imports remain supported. [Printing](#printing-after-838)
 requires an explicit import from `std.console`.
 
+See [Phase 9 distribution, extension and rollback](phase-9-verification.md) for the revision 45 installation and default method rules.
+
 ## What an application author does
 
 Install Vo4 with its matching standard library. Declare the source module
@@ -382,7 +384,7 @@ Use `std.*` in new code. The catalog also accepts `builtin.*` for compatibility.
 ### 8.2.1 naming contract
 
 Each standard package provides one public entry module. Use the exact
-lowercase name in the [package catalog](../../compiler/src/standard_packages.h)
+lowercase name in the [package catalog](../../stdlib/providers.toml)
 for the package directory, TOML `package.name`, source directory and
 `module` declaration. The import qualifier is separate from the name.
 For example, `std.console` names package `console`, declared as
@@ -408,6 +410,8 @@ the Windows installation includes these files among the six packages.
 vo4/
   vo4c.exe
   stdlib/
+    providers.toml
+    default-bindings.toml
     console/
       vo4.toml
       src/console/console.vo4
@@ -418,8 +422,8 @@ vo4/
 ```
 
 Build from a clean checkout or rebuild with the existing toolchain.
-The build copies each package manifest, Vo4 files in `src/<module>/` and
-adapter inputs under `native/`. Supported adapter file extensions are `.h`,
+The build copies both distribution indexes, each package manifest, Vo4 files in `src/<module>/` and
+adapter inputs under `native/`. Supported adapter file extensions are `.c`, `.h`,
 `.inc`, `.a`, `.lib`, `.dll`, `.so` and `.dylib`. Keep unrelated artifacts
 outside that directory. The build does not compile adapter C sources or
 ship lockfiles. Move the entire
@@ -470,7 +474,7 @@ the minimum manifest is
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 30
+stdlib_revision = 45
 ```
 
 Library manifests omit `package.entry`. Keep helper modules in their own
@@ -484,8 +488,9 @@ entry module. No alias or project search may redirect a standard lookup.
 Ordinary packages retain their existing naming rules. Neither a local
 `std` module nor a project called `console` claims a standard identity.
 
-The catalog contains immutable names. Its indices select compiler providers
-and must never appear in a lockfile or public ABI. A provider change must
+The [catalog](phase-9-catalog.md) is read once per build graph on first use.
+Its positions determine standalone native traversal order. They never
+appear in a lockfile or public ABI. A provider change must
 preserve package identity across aliases and both import spellings.
 
 ### Package-owned C source in 8.3.13
@@ -551,8 +556,11 @@ distribution for reproducibility.
 ### Compiler compatibility in 8.2.7
 
 The compiler and installed standard library share a positive integer
-revision. Revision **30** adds selective Unicode 17 adapters and tracked normalization workspace. Revision **25** adds the private `textcase` dependency for [Unicode case methods](string-primitives.md#867-unicode-case-operations) in `std.text`. It shares child event waits and retains native staging accounting and shutdown cleanup for [local event waits](native-packages.md#local-readiness-registrations), supports [package readiness declarations](native-packages.md#package-readiness-declarations) and retains the revision 17 error adapters. Every installed provider and
-its library dependencies must declare `stdlib_revision = 30` under
+revision. Revision **45** introduces the [provider catalog](phase-9-catalog.md).
+Revision **44** grouped [std.text declarations](phase-9-text-units.md)
+by responsibility. Revision **43** moved private text adapters into the
+package and required a [matching compiler](phase-9-text-boundary.md). Revision **30** added selective Unicode 17 adapters and tracked normalization workspace. Revision **25** adds the private `textcase` dependency for [Unicode case methods](string-primitives.md#867-unicode-case-operations) in `std.text`. It shares child event waits and retains native staging accounting and shutdown cleanup for [local event waits](native-packages.md#local-readiness-registrations), supports [package readiness declarations](native-packages.md#package-readiness-declarations) and retains the revision 17 error adapters. Every installed provider and
+its library dependencies must declare `stdlib_revision = 45` under
 `[package]`. The compiler checks for an exact match when it loads each
 manifest, before reading that package's sources or preparing native inputs.
 A missing, malformed, older or newer revision fails the import. Restore the
@@ -571,7 +579,7 @@ under `--locked`. The revision adds no dependency or lockfile entry.
 Keep the revision for compatible fixes. When a change requires a coordinated
 compiler and provider update, bump `VO4_STDLIB_REVISION` in
 [standard_packages.h](../../compiler/src/standard_packages.h) and update
-the shipped manifests together. Examples include a change to the ownership
+both distribution indexes and the shipped manifests together. Examples include a change to the ownership
 contract of a compiler-provided operation or the adapter calling convention.
 The optional `package.version` remains release metadata. The
 [exported C ABI](io-and-native.md#abi-v2-compatibility-baseline) and native
@@ -667,7 +675,7 @@ The following observations describe the code before extraction.
 | --- | --- |
 | [Import parser](../../compiler/src/frontend/parser_headers.c) recognizes `builtin.` and binds the last name, an alias or selected symbols. | Reuse the binding logic. Add the import origin to resolution. Preserve the distinction between `std` and `std.name`. |
 | [Module registry](../../compiler/src/compiler_modules.c) keys modules by package identity and name. Each catalog entry has a distinct registry address. Installers and platform gates are optional. | Resolve both spellings to one canonical identity before loading. Do not create a second exception type or static owner for an alias. |
-| [Provider resolution](../../compiler/src/compiler_modules.c) loads package declarations and checks private error adapter signatures. [Generic parsing](../../compiler/src/frontend/parser_generics.c) and [expression parsing](../../compiler/src/frontend/parser_expressions.c) can request native support implicitly. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
+| [Provider resolution](../../compiler/src/compiler_modules.c) loads package declarations and checks private error adapter signatures. [Typed discovery](../../compiler/src/sema/sema_specialization.c) requests implicit native support after receiver resolution. | Route implicit requests through the same identity. Switch providers one module at a time. Avoid installing duplicate declarations when a module is only partly extracted. |
 | [Manifest parser](../../compiler/src/driver/common/package_manifest.c) validates package, dependency and native tables. [Package graph](../../compiler/src/driver/common/package_graph.c) resolves the current package and direct dependencies and rejects visible name collisions. | Use a separate lookup origin for standard imports. Adding all standard packages as ordinary dependencies would break valid user module names. |
 | [Package compilation](../../compiler/src/driver/common/package_compile.c) collects native paths and prepares the build before the compiler discovers source imports. [Native path ordering](../../compiler/src/driver/common/package_native.c) walks dependencies from the root. | Loading a standard module during parsing alone would discover its native files too late. Integrate reachable providers before native preparation and preserve dependency order. |
 | [Standalone compilation](../../compiler/src/driver/common/source_build.c) retains its local loader. | Both paths share standard discovery. Test executable builds and C emission separately. |

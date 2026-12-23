@@ -34,6 +34,6 @@ int vo4_windows_clang_executable_command(const Vo4WindowsClang *toolchain, wchar
 int vo4_windows_clang_native_command(const Vo4WindowsClang *toolchain, wchar_t *command,
                                      size_t capacity, const wchar_t *object, const wchar_t *witness,
                                      const wchar_t *const *libraries, size_t count,
-                                     const wchar_t *output, int library);
+                                     const wchar_t *output, int library, int winsock);
 
 #endif

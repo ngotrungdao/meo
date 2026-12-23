@@ -16,7 +16,14 @@ ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = sys.platform == "win32"
 PHASES = {
     "common/source_build.c": ["driver_run_source_build", "prepare_source"],
-    "common/package_graph.c": ["package_resolve_module", "package_load_module"],
+    "../compiler_modules.c": ["compiler_default_binding", "compiler_select_sources"],
+    "../frontend/parser.c": ["parse_program"],
+    "../sema/sema_specialization.c": ["discover_specializations"],
+    "../codegen/c/emit_c.c": ["emit_program"],
+    "../codegen/c/emit_c_functions.c": ["emit_c_lower_program_functions"],
+    "../codegen/c/emit_c_suspension.c": ["emit_c_check_suspension"],
+    "common/package_graph.c": ["package_resolve_module", "package_load_module",
+                               "package_load_default_binding", "load_binding_index", "load_catalog"],
     ("host/windows/package_build.c" if WINDOWS else "host/linux/package_linux_paths.c"):
         ["package_stdlib_path"],
     "common/package_manifest.c": ["vo4_parse_manifest"],
@@ -106,7 +113,15 @@ def profile(compiler, src, out, expected):
     return [(int(count), float(us)) for _, count, us in rows]
 
 
-def profile_cases():
+def profile_cases(text=False):
+    if text:
+        return {
+            "empty": ("void main() {}", b""),
+            "literal": ('import std.console { print }; void main() { print("ABC"); }', b"ABC"),
+            "repeat": ('void main() { "abc".repeat(2); }', b""),
+            "count": ('void main() { "abc".count("a"); }', b""),
+            "text": ('import std.console { print }; void main() { print("abc".repeat(2).count("a")); }', b"2"),
+        }
     cases = benchmark_cases()
     cases.update({
         "unused": ("import std.console { print }; void main() {}", b""),
@@ -124,7 +139,7 @@ def elapsed(command):
     return (time.perf_counter() - start) * 1000
 
 
-def compare(root, compiler, reference, cc):
+def compare(root, compiler, reference, cc, text=False, pairs=10):
     """Pair fresh CLI processes using identical inputs and one installed library."""
     shutil.copytree(compiler.parent / "stdlib", root / "stdlib")
     suffix = ".exe" if WINDOWS else ""
@@ -133,11 +148,11 @@ def compare(root, compiler, reference, cc):
     print("compiler_bytes", *(path.stat().st_size for path in builds))
     print("case before_ms after_ms paired_delta_ms faster_pairs c_bytes exe_bytes clang_ms")
     src, out = root / "main.vo4", root / "main.c"
-    for name, (body, expected) in profile_cases().items():
+    for name, (body, expected) in profile_cases(text).items():
         src.write_text(body)
         samples = [[], []]
         code = None
-        for pair in range(12):
+        for pair in range(2 + pairs):
             for i in (pair % 2, 1 - pair % 2):
                 out.unlink(missing_ok=True)
                 duration = elapsed([builds[i], "--emit-c", src, out])
@@ -169,14 +184,18 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--reference", type=Path, help="optional earlier compiler for byte comparison")
     parser.add_argument("--compare", action="store_true", help="time paired uninstrumented emissions")
+    parser.add_argument("--text", action="store_true", help="Split the L8 text workload into its individual operations")
+    parser.add_argument("--pairs", type=int, default=10, help="Measured emission pairs after two warmups")
     args = parser.parse_args()
+    if args.pairs < 1:
+        parser.error("--pairs must be positive")
     if args.compare and not args.reference:
         parser.error("--compare requires --reference")
     compiler = args.compiler.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4-profile-") as folder:
         root = Path(folder)
         if args.compare:
-            return compare(root, compiler, args.reference, args.cc.resolve())
+            return compare(root, compiler, args.reference, args.cc.resolve(), args.text, args.pairs)
         instrument(root)
         tools = root / "bin"
         tools.mkdir()
@@ -190,7 +209,7 @@ def main():
         shutil.copy2(args.reference or compiler, normal)
         src, out = root / "main.vo4", root / "main.c"
         print("case total_us", *NAMES, flush=True)
-        for name, (body, expected) in profile_cases().items():
+        for name, (body, expected) in profile_cases(args.text).items():
             src.write_text(body)
             subprocess.run([normal, "--emit-c", src, out], check=True)
             reference = out.read_bytes()

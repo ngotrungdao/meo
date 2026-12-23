@@ -13,14 +13,6 @@ static inline void check_runtime_storage(RuntimeType runtime, int has_contract) 
         fail("%s is currently supported only as a strong local", traits.name);
 }
 
-/* Generic bodies are scanned before their expressions are specialized. */
-static inline void note_native_conversion(Token token) {
-    if (equal(token.text, "copyUtf8Z") || equal(token.text, "writeUtf8") || equal(token.text, "readUtf8")) {
-        token.text = "native";
-        module_builtin(token);
-    }
-}
-
 static inline int take(Parser *p, const char *text) {
     if (!equal(p->token.text, text))
         return 0;

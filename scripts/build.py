@@ -23,10 +23,16 @@ def stage_stdlib(source, staged):
         raise RuntimeError(f"Missing standard default binding index: {index}")
     staged.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(index, staged / index.name)
+    catalog = source / "providers.toml"
+    if not catalog.is_file() or catalog.resolve().parent != source.resolve():
+        raise RuntimeError(f"Missing standard provider catalog: {catalog}")
+    shutil.copyfile(catalog, staged / catalog.name)
     packages = sorted(p for p in source.iterdir() if p.is_dir() and not p.name.startswith("."))
     if not packages:
         raise RuntimeError(f"No standard library packages in {source}")
     for package in packages:
+        if package.resolve() != source.resolve() / package.name:
+            raise RuntimeError(f"Noncanonical standard package: {package}")
         manifest = package / "vo4.toml"
         sources = sorted(package.glob("src/*/*.vo4"))
         if not any(path.parent.name == package.name for path in sources):
@@ -34,6 +40,9 @@ def stage_stdlib(source, staged):
         adapters = sorted(path for path in (package / "native").rglob("*")
                           if path.is_file() and path.suffix.lower() in
                           {".c", ".h", ".inc", ".a", ".lib", ".dll", ".so", ".dylib"})
+        contract = package / "conversions.toml"
+        if contract.is_file():
+            adapters.append(contract)
         for path in [manifest, *sources, *adapters]:
             if package.resolve() not in path.resolve().parents:
                 raise RuntimeError(f"Standard library input outside package: {path}")
@@ -118,7 +127,7 @@ def build(llvm_root, destination):
         built = Path(directory) / "vo4c.exe"
         command = [str(clang), "--no-default-config", "--target=x86_64-w64-windows-gnu",
                    f"--sysroot={sysroot}", f"--ld-path={linker}", "-rtlib=libgcc", "-static",
-                   "-std=c99", "-Wall", "-Wl,--dynamicbase", "-o", str(built)]
+                   "-std=c99", "-O2", "-Wall", "-Wl,--dynamicbase", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
@@ -172,7 +181,7 @@ def build_linux(clang, output):
                 ROOT / "third_party" / "tomlc17"]
     with tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as directory:
         built = Path(directory) / "vo4c"
-        command = [str(clang), "-fuse-ld=lld", "-std=c99", "-Wall", "-o", str(built)]
+        command = [str(clang), "-fuse-ld=lld", "-std=c99", "-O2", "-Wall", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)
@@ -219,7 +228,7 @@ def build_macos(clang, output):
     with tempfile.TemporaryDirectory(prefix="vo4-build-", dir="/tmp") as directory, \
             tempfile.TemporaryDirectory(prefix=".vo4-build-", dir=output.parent) as stage:
         built = Path(directory) / "vo4c"
-        command = [str(clang), "-std=c99", "-Wall", "-o", str(built)]
+        command = [str(clang), "-std=c99", "-O2", "-Wall", "-o", str(built)]
         for include in includes:
             command.extend(["-I", str(include)])
         command.extend(str(unit) for unit in units)

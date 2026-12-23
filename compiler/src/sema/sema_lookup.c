@@ -209,8 +209,43 @@ int comparison(const char *operator) {
     return strchr("=!<>", *operator) != NULL;
 }
 
+/* Functions are appended during parsing, default binding and specialization.
+   Track the next link, not a snapshot of its value. Keep declaration order
+   within each bucket so arity and duplicate diagnostics retain precedence. */
+typedef struct {
+    Function *first, *last;
+} FunctionBucket;
+
+static FunctionBucket function_index[256];
+static Function **unindexed = &functions;
+
+void reset_function_index(void) {
+    memset(function_index, 0, sizeof function_index);
+    unindexed = &functions;
+}
+
+static FunctionBucket *bucket_for(const char *name) {
+    unsigned hash = 0;
+    for (const unsigned char *p = (const unsigned char *)name; *p; ++p)
+        hash = hash * 33u + *p;
+    return &function_index[hash % (sizeof function_index / sizeof *function_index)];
+}
+
+Function *function_bucket(const char *name) {
+    while (*unindexed) {
+        Function *next = *unindexed;
+        FunctionBucket *bucket = bucket_for(next->name.text);
+        if (bucket->last) bucket->last->next_in_bucket = next;
+        else bucket->first = next;
+        next->next_in_bucket = NULL;
+        bucket->last = next;
+        unindexed = &next->next;
+    }
+    return bucket_for(name)->first;
+}
+
 static Function *lookup_function(Token name, const unsigned *arity) {
-    for (Function *function = functions; function; function = function->next)
+    for (Function *function = function_bucket(name.text); function; function = function->next_in_bucket)
         if (!function->generic_instance && same_declaration_name(function->name, name) &&
             (!arity || parameter_count(function) == *arity))
             return function;

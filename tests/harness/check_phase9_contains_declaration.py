@@ -27,7 +27,7 @@ def main():
         compiler = root / installed.name
         shutil.copy2(installed, compiler)
         shutil.copytree(installed.parent / "stdlib", root / "stdlib")
-        declaration = root / "stdlib/text/src/text/contains.vo4"
+        declaration = root / "stdlib/text/src/text/search.vo4"
         index = root / "stdlib/default-bindings.toml"
         source, output = root / "main.vo4", root / "main.c"
         source.write_text(PROGRAM, encoding="utf-8")
@@ -37,18 +37,22 @@ def main():
         before = output.read_bytes()
 
         cases = [
+            (index, index.read_text(encoding="utf-8") + '\n[native.string]\n',
+             "invalid standard default binding index"),
+            (index, index.read_text(encoding="utf-8") + '\n[native.string]\ncontains = "vo_text_contains"\n',
+             "invalid standard default binding index"),
             (declaration, DECLARATION.replace("public bool", "public int64").replace(
                 "return v_receiver.contains(v_pattern)", "return 1"), "requires its public typed function"),
             (declaration, DECLARATION.replace("string v_pattern", "int64 v_pattern").replace(
-                "v_receiver.contains(v_pattern)", "true"), "requires its public typed function"),
+                "v_receiver.contains(v_pattern)", "true"), "has an incompatible parameter"),
             (declaration, DECLARATION + '\npublic bool contains(string v_a) { return true; }\n',
              "conflicting std.text"),
             (index, index.read_text(encoding="utf-8") + 'effects = ["atomic_safe"]\n',
              "invalid standard default binding index"),
             (index, index.read_text(encoding="utf-8").replace("std.text", "std.textcase"),
              "invalid standard default binding index"),
-            (index, index.read_text(encoding="utf-8").replace(
-                "vo_text_contains", "vo_text_missing_contains"), "requires missing native helper"),
+            (declaration, declaration.read_text(encoding="utf-8").replace(
+                "return vo_text_contains(", "return missingContains("), "unknown callable function"),
         ]
         for path, replacement, expected in cases:
             saved = path.read_text(encoding="utf-8")
@@ -61,7 +65,7 @@ def main():
         saved = declaration.read_bytes()
         declaration.unlink()
         result = emit(compiler, source, output)
-        assert result.returncode != 0 and "cannot read std.text contains declaration" in result.stderr
+        assert result.returncode != 0 and "cannot read std.text search declaration" in result.stderr
         assert output.read_bytes() == before
         declaration.write_bytes(saved)
         result = emit(compiler, source, output)

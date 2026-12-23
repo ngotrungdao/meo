@@ -1,0 +1,144 @@
+"""Exercise c_out string from an independent package and instrumented C."""
+import argparse
+from pathlib import Path
+import shutil
+import tempfile
+
+from package_independence_tests import package, run
+from test_support import run_command, sweep_utf8_allocations
+
+
+API = """
+extern "C" atomic_safe c_out string sampleBuild(c_in string v_input, int64 v_mode);
+extern "C" c_out string sampleEmpty();
+public string build(string v_input, int64 v_mode) {
+    unsafe { return sampleBuild(v_input, v_mode); }
+}
+public string empty() { unsafe { return sampleEmpty(); } }
+"""
+HEADER = """
+#include <stdint.h>
+void sampleBuild(const struct vo4_string_sink *, struct vo4_utf8_view, int64_t);
+void sampleEmpty(const struct vo4_string_sink *);
+"""
+NATIVE = r"""
+void sampleEmpty(const struct vo4_string_sink *s) { (void)s; }
+void sampleBuild(const struct vo4_string_sink *s, struct vo4_utf8_view input, int64_t mode) {
+    void *ctx = s->context;
+    if (!s->reserve(ctx, 0) || !s->append(ctx, NULL, 0)) return;
+    if (!s->reserve(ctx, 1) || !s->append(ctx, input.bytes, input.length)) return;
+    if (!s->reserve(ctx, 64) || !s->reserve(ctx, 1)) return;
+    if (!s->scratch(ctx, 1, 1)) return;
+    if (mode == 1) { s->scratch(ctx, SIZE_MAX, 2); return; }
+    if (mode == 2) { s->reserve(ctx, SIZE_MAX); return; }
+    if (mode == 3) { s->append(ctx, "\xc3", 1); return; }
+    if (mode == 4) { s->append(ctx, NULL, 1); return; }
+    if (mode == 7) { s->append(ctx, "\xed\xa0\x80", 3); return; }
+    if (mode == 8) { s->append(ctx, "\xc0\x80", 2); return; }
+    if (mode == 5) { s->append(ctx, "x", SIZE_MAX); return; }
+    char *tmp = s->scratch(ctx, 32, sizeof(uint32_t));
+    if (!tmp) return;
+    tmp[0] = (char)0xc3;
+    if (!s->append(ctx, tmp, 1)) return;
+    tmp[0] = (char)0xa9;
+    if (!s->append(ctx, tmp, 1)) return;
+    if (mode == 6) s->append(ctx, "\0x", 2);
+}
+"""
+CLIENT = '''exception Wrong {}
+void main() {
+    string v_text = p.build("猫", 0);
+    if (p.empty() != "" || v_text != "猫é" ||
+        p.build(v_text, 0) != "猫éé" || p.build("", 6).byteLength() != 4) { throw Wrong(); }
+}'''
+
+
+def check(root, compiler, cc, sanitize):
+    lib = package(root, "writer", API + """
+extern "C" int64 sampleVersion();
+public int64 version() { unsafe { return sampleVersion(); } }
+""")
+    (lib / "writer.h").write_text(NATIVE + "int64_t sampleVersion(void) { return 7; }\n")
+    with (lib / "vo4.toml").open("a") as f:
+        f.write('[native]\nsource="writer.h"\n')
+    app = package(root, "client", "import writer as p;\n" + CLIENT, ["writer"], "application")
+    run(app, compiler, "update")
+    run(app, run(app, compiler, "build", "--locked"))
+
+    # A live unmarked native file still needs the declaration of the sink
+    # when only its unrelated scalar function is reachable.
+    other = package(root, "scalar", """import writer as p;
+exception Wrong {}
+void main() { if (p.version() != 7) { throw Wrong(); } }""", ["writer"], "application")
+    run(other, compiler, "update")
+    run(other, run(other, compiler, "build", "--locked"))
+
+    header = Path(__file__).resolve().parents[2] / "compiler/include/vo4_string_sink.h"
+    (root / "api.h").write_text(header.read_text() + "\n" + HEADER)
+    (root / "api.c").write_text(NATIVE)
+    (root / "linked.c").write_text('#include "api.h"\n' + NATIVE)
+    shutil.copy2(Path(__file__).with_name("allocation_probe.c"), root)
+    source, output, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    emit = [compiler, "--emit-c", "--c-header", root / "api.h", source, output]
+
+    def compile_case(body):
+        source.write_text(API.replace("public ", "") + body, encoding="utf-8")
+        run(root, *emit)
+        flags = ["-fsanitize=address", "-g"] if sanitize else []
+        run(root, cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+            "-DVO4_EXAMPLE_NATIVE_PROBE", *flags, "allocation_probe.c", "-lm", "-o", exe)
+
+    compile_case(CLIENT.replace("p.", ""))
+    run(root, exe, expected="")
+    sweep_utf8_allocations(exe, root, "managed output and scratch")
+    run(root, cc, "-std=c99", "-Werror", "program.c", "linked.c", "-lm", "-o", exe)
+    run(root, exe, expected="")
+    compile_case('''exception Wrong {}
+exception Failed {}
+int64 later() { throw Failed(); }
+void main() {
+    string v_old = build("saved", 0);
+    int64 v_mode = 1;
+    while (v_mode <= 5) {
+        if (v_mode != 3 && v_mode != 4) {
+            try { v_old = build("prefix", v_mode); throw Wrong(); }
+            catch (OutOfMemoryException v_error) {
+                if (v_old != "savedé") { throw Wrong(); }
+            }
+        }
+        v_mode = v_mode + 1;
+    }
+    // Reuse the previous heap result as the input to its own replacement.
+    v_old = build(v_old, 0);
+    try { unsafe { v_old = sampleBuild(build("abc", 0), later()); } }
+    catch (Failed v_later) {
+        if (v_old != "savedéé" || build("ok", 0) != "oké") { throw Wrong(); }
+        return;
+    }
+    throw Wrong();
+}''')
+    run(root, exe, expected="")
+    for mode in (3, 4, 7, 8):
+        compile_case('void main() { build("prefix", %d); }' % mode)
+        status, message = run_command([exe], root)
+        assert status == 1 and message == "VO4 invalid native UTF-8 string result", (status, message)
+    source.write_text(API.replace('public ', '') + 'void main() {}')
+    run(root, *emit)
+    assert "vo_sink_open" not in output.read_text()
+    source.write_text('extern "C" c_out string bad(c_inout int64 v_x); void main() {}')
+    run(root, *emit, error="c_out string requires scalar")
+    source.write_text(API.replace("public ", "") + "void main() { sampleEmpty(); }")
+    run(root, *emit, error="requires an unsafe block")
+    source.write_text(API.replace("public ", "") + "void main() { unsafe { sampleBuild(true, 0); } }")
+    run(root, *emit, error="expected string")
+    print("PASS independent package, UTF-8 validation, rollback, overflow and omission")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compiler", required=True, type=Path)
+    parser.add_argument("--cc", required=True, type=Path)
+    parser.add_argument("--sanitize", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        check(Path(tmp), args.compiler.resolve(), args.cc.resolve(), args.sanitize)

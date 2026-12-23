@@ -165,11 +165,90 @@ static void emit_exception_frame_type(FILE *output, Function *function,
     fprintf(output, "    } %s;\n", state_type);
 }
 
+/* A single string argument can stay borrowed through a scalar adapter
+   when every statement is a local initializer, guard or return. Exclude
+   stores, captures, control transfers and calls with unproved effects. */
+static int scalar_adapter_expression(Expression *expr, const char *parameter) {
+    for (; expr; expr = expr->next) {
+        if (expr->kind == VARIABLE && equal(expr->token.text, parameter)) return 0;
+        if (expr->kind != VARIABLE && expr->kind != LITERAL &&
+            expr->kind != BINARY && expr->kind != METHOD) return 0;
+        if (!scalar_adapter_expression(expr->left, parameter) ||
+            !scalar_adapter_expression(expr->right, parameter) ||
+            !scalar_adapter_expression(expr->arguments, parameter)) return 0;
+    }
+    return 1;
+}
+
+static int scalar_adapter(Function *fn) {
+    Binding *p = fn->parameters;
+    if (!p || p->next || p->type != TEXT || fn->owner || fn->struct_owner ||
+        fn->closure_invoke || fn->task_body || !fn->body) return 0;
+    Statement *first = fn->body;
+    if (emit_c_has_call_site(fn)) {
+        Expression *call = first->value->left, *error = first->value->right;
+        if (!error || error->kind != CALL || error->arguments || !call ||
+            call->kind != CALL || !call->arguments || call->arguments->next ||
+            call->arguments->kind != VARIABLE || !equal(call->arguments->token.text, p->name))
+            return 0;
+        Function *target = find_function(call->token);
+        return target && has_nullable_storage(target->type) && target->body &&
+            target->body->kind == DECLARE && scalar_adapter(target);
+    }
+    if (first->kind != DECLARE || !first->value || first->value->kind != LITERAL ||
+        !first->next || first->next->next || !first->next->unsafe_block) return 0;
+    Statement *value = first->next->body;
+    if (!value || value->kind != DECLARE || !value->value || value->value->kind != CALL)
+        return 0;
+    Function *native = find_function(value->value->token);
+    Expression *arg = value->value->arguments;
+    if (!native || !native->external || !native->atomic_safe || !native->parameters ||
+        native->parameters->type != TEXT || !arg || arg->kind != VARIABLE ||
+        !equal(arg->token.text, p->name) || !arg->next || arg->next->next ||
+        arg->next->kind != VARIABLE || !equal(arg->next->token.text, first->token.text))
+        return 0;
+    Statement *guard = value->next;
+    return guard && guard->kind == IF && !guard->alternative && guard->body &&
+        !guard->body->next && guard->body->kind == RETURN && guard->next &&
+        guard->next->kind == RETURN && !guard->next->next &&
+        scalar_adapter_expression(guard->value, p->name) &&
+        scalar_adapter_expression(guard->body->value, p->name) &&
+        scalar_adapter_expression(guard->next->value, p->name);
+}
+
+/* A single synchronous forwarder cannot assign, retain or release its
+   parameters. The caller owns every string until the native call returns. */
+int emit_c_forwards_string_views(Function *function) {
+    if (scalar_adapter(function)) return 1;
+    Statement *block = function->body;
+    if (!block || block->next || block->kind != BLOCK || !block->unsafe_block ||
+        function->owner || function->struct_owner || function->task_body ||
+        function->closure_invoke || !function->parameters) return 0;
+    Statement *ret = block->body;
+    if (!ret || ret->next || ret->kind != RETURN || !ret->value ||
+        ret->value->kind != CALL || ret->value->type_arguments) return 0;
+    Function *target = find_function(ret->value->token);
+    if (!target || !target->external || !target->atomic_safe) return 0;
+    Expression *arg = ret->value->arguments;
+    Binding *native = target->parameters;
+    if (function->parameters->type != TEXT) return 0;
+    for (Binding *p = function->parameters; p; p = p->next) {
+        if ((p->type != TEXT && p->type != INTEGER) || !native ||
+            native->type != p->type || native->native_pointer || native->native_erased_pointer || !arg ||
+            arg->kind != VARIABLE || arg->argument_label ||
+            !equal(p->name, arg->token.text)) return 0;
+        arg = arg->next;
+        native = native->next;
+    }
+    return !arg && !native;
+}
+
 static void lower_body(EmitCContext *ctx, Function *function) {
     int returned;
     int exception_frame = mark_exception_frame_storage(function);
     int constructing = function->owner && function == function->owner->constructor;
     Statement *body = function->body;
+    int borrow_views = emit_c_forwards_string_views(function);
     const char *exception_state_type = exception_frame ?
         emit_c_format("VoExceptionState_%s", emit_c_function_name(function)) : NULL;
     if (function->native_result_release.text &&
@@ -186,9 +265,18 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     if (function->scoped_borrow)
         emit_c_note_scoped_borrow(ctx);
     current_this_live = function->owner && !constructing && !function->static_method;
+    int trace_only = borrow_views && body->kind == BLOCK && (is_integer_type(function->type) || function->type == BOOL);
+    if (trace_only)
+        fputs("#if defined(__OPTIMIZE__) && (defined(__clang__) || defined(__GNUC__))\n"
+              "__attribute__((always_inline))\n#endif\n", ctx->output);
     if (emit_c_has_library_inout(function))
         emit_c_inout_signature(ctx->output, function);
-    else
+    else if (emit_c_has_call_site(function)) {
+        emit_c_signature(ctx->output, function);
+        fprintf(ctx->output, " { return %s_at(%s, NULL, 0); }\n",
+                emit_c_function_name(function), emit_c_parameter_name(function->parameters));
+        emit_c_site_signature(ctx->output, function);
+    } else
         emit_c_signature(ctx->output, function);
     fputs(" {\n", ctx->output);
     fputs("#ifdef VO4_TASKS\n    vo_task_check_stack();\n#endif\n", ctx->output);
@@ -241,8 +329,13 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     fputs("    VoExceptionFrame vo_function_exception;\n"
           "    vo_exception_frame_push(&vo_function_exception, vo_function_scope);\n"
           "    vo_function_exception.function = &vo_function_info;\n"
-          "    vo_function_exception.line = &vo_source_line;\n"
-          "    if (setjmp(vo_function_exception.target) != 0) {\n"
+          "    vo_function_exception.line = &vo_source_line;\n", ctx->output);
+    /* Keep the trace and task checkpoints. These scalar forwarders have
+       no local catch or finally, so unwind can forward directly. */
+    if (trace_only)
+        fputs("    vo_function_exception.trace_only = 1;\n", ctx->output);
+    else
+        fputs("    if (setjmp(vo_function_exception.target) != 0) {\n"
           "        vo_exception_frame_pop(&vo_function_exception);\n"
           "        vo_exception_forward();\n"
           "        abort();\n"
@@ -319,6 +412,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
             const char *payload = emit_c_text_slot(slot, parameter->type);
             fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(parameter->type), slot,
                     emit_c_parameter_name(parameter));
+            if (borrow_views) continue;
             fprintf(ctx->output, "    %s = vo_string_copy(%s);\n", payload, payload);
             emit_c_track_text(ctx->output, &ctx->temporary_id, payload);
         }

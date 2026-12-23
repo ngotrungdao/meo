@@ -3,6 +3,8 @@
 
 #include "../archive/native_archive.h"
 
+int native_coff_imports(const unsigned char *data, size_t size,
+                        const unsigned char *archive, size_t length);
 int native_inspect_dll(const unsigned char *data, size_t size, NativeSymbol *symbols);
 int native_inspect_coff_header(const unsigned char *data, size_t size, NativeSymbol *symbols);
 /* Allowlisted exports must come from the generated header; linked exports still require verification. */

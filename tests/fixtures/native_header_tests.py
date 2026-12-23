@@ -58,7 +58,7 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
         raise RuntimeError(f"Private staging allocation failure cleanup failed: {text}")
     backend_probe = root / "clang-backend-allocation-probe.exe"
     status, text = run_command(
-        [clang, *flags, "-municode", "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", backend_probe,
+        [clang, *flags, "-municode", "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", backend_probe, "-I", repository / "compiler" / "include",
          repository / "tests" / "fixtures" / "windows_clang_backend_allocation_probe.c",
          driver / "toolchain" / "clang_windows.c", driver / "native" / "archive" / "native_archive.c",
          "-ladvapi32", "-lntdll"], root, clang_env)
@@ -99,6 +99,15 @@ def check_clang_staging(root, repository, clang, sysroot, cc):
          root / "declarations.c", root / "symbols.txt"], root)
     if status:
         raise RuntimeError(f"Could not generate Vo4 library C: {text}")
+    # This C host uses the resolver-free snapshot. The private backend runs
+    # with an isolated include path, so qualify its standard package headers.
+    def installed_header(match):
+        path = repository / "stdlib" / match.group(1)
+        if not path.is_file() or repository / "stdlib" not in path.resolve().parents:
+            raise RuntimeError(f"Missing standard header {path}")
+        return f'#include "{path.as_posix()}"'
+    generated.write_text(re.sub(r"(?m)^#include <([a-z0-9_]+/native/[^>]+)>", installed_header,
+                                generated.read_text(encoding="utf-8")), encoding="utf-8")
     library = root / "library.dll"
     status, text = run_command([backend_probe, generated, header, library], root, backend_env)
     if status:
@@ -537,6 +546,7 @@ def main():
             isolated.mkdir()
             isolated_compiler = isolated / "vo4c.exe"
             shutil.copy2(compiler, isolated_compiler)
+            shutil.copytree(compiler.parent / "stdlib", isolated / "stdlib")
             header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
             source.write_text(
                 'import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }',

@@ -389,9 +389,14 @@ static int builtin_method(Expression *e, Type *error, int *static_enum) {
               ? base_value_type(find_local(receiver->token.text)->type)
               : expression_value_type(receiver);
     if (type == TEXT) {
-        const ResolvedStringCall *op = resolve_string_call(e);
-        if (op->strict_parse)
-            *error = builtin_failure("ConversionError");
+        const ResolvedDefaultCall *op = resolve_default_call(e, TEXT);
+        Statement *body = op->declaration ? op->declaration->body : NULL;
+        if (body && body->kind == RETURN && body->value && body->value->coalesce_throw_line) {
+            Expression *payload = body->value->right;
+            StructType *exception = payload->kind == CALL ? find_struct(payload->token) : NULL;
+            if (!exception || !exception->exception_type) return 0;
+            *error = exception->type;
+        }
         return 1;
     }
     Type result = primitive_method_result(e, type);

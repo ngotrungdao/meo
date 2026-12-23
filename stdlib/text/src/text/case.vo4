@@ -1,0 +1,49 @@
+module text;
+
+extern "C" atomic_safe c_out string vo_text_to_lower(c_in string v_receiver);
+
+public string toLower(string v_receiver) {
+    unsafe { return vo_text_to_lower(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_to_upper(c_in string v_receiver);
+
+public string toUpper(string v_receiver) {
+    unsafe { return vo_text_to_upper(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_to_title(c_in string v_receiver);
+
+public string toTitle(string v_receiver) {
+    unsafe { return vo_text_to_title(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_lower_locale(c_in string v_receiver, c_in string v_locale);
+
+public string toLowerLocale(string v_receiver, string v_locale) {
+    unsafe { return vo_text_lower_locale(v_receiver, v_locale); }
+}
+
+extern "C" atomic_safe c_out string vo_text_upper_locale(c_in string v_receiver, c_in string v_locale);
+
+public string toUpperLocale(string v_receiver, string v_locale) {
+    unsafe { return vo_text_upper_locale(v_receiver, v_locale); }
+}
+
+extern "C" atomic_safe c_out string vo_text_title_words(c_in string v_receiver);
+
+public string toTitleWords(string v_receiver) {
+    unsafe { return vo_text_title_words(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_title_words_locale(c_in string v_receiver, c_in string v_locale);
+
+public string toTitleWordsLocale(string v_receiver, string v_locale) {
+    unsafe { return vo_text_title_words_locale(v_receiver, v_locale); }
+}
+
+extern "C" atomic_safe bool vo_text_equal_fold(c_in string v_receiver, c_in string v_other);
+
+public bool equalFold(string v_receiver, string v_other) {
+    unsafe { return vo_text_equal_fold(v_receiver, v_other); }
+}

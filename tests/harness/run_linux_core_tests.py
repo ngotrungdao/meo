@@ -28,6 +28,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
     parser.add_argument("--asan", action="store_true", help="Sanitize the thread-key failure probe")
+    parser.add_argument("--contexts-only", action="store_true",
+                        help="Repeat static, fatal, lifecycle and parallel context checks after the API preflight")
     args = parser.parse_args()
     if not sys.platform.startswith("linux"):
         parser.error("Linux is required")
@@ -82,7 +84,7 @@ def main():
         run([library_compiler, FIXTURES / "c_exports.vo4", scratch / "library.c",
              scratch / "generated.h", scratch / "declarations.c", scratch / "symbols.txt"])
         run([cc, "-std=c99", "-shared", "-fPIC", "-DVO4_LIBRARY_RUNTIME",
-             "-DVO4_RUNTIME_VALIDATE", "-o", library, scratch / "library.c", "-pthread", "-lm"])
+             "-DVO4_RUNTIME_VALIDATE", "-I", ROOT / "stdlib", "-o", library, scratch / "library.c", "-pthread", "-lm"])
         run([cc, "-std=c99", "-I", scratch, "-I", ROOT / "stdlib", "-o", consumer,
              FIXTURES / "c_export_link_consumer.c", library])
         library_env = dict(os.environ)
@@ -156,8 +158,9 @@ def main():
         # Start multi-provider probes early so their longer sweeps overlap.
         order = sorted(range(len(COMPILER_GROUPS)),
                        key=lambda i: not COMPILER_GROUPS[i][0].startswith("modules/"))
-        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-            list(pool.map(check_group, order))
+        if not args.contexts_only:
+            with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+                list(pool.map(check_group, order))
         run([probes[False], FIXTURES / "static_members.vo4",
              FIXTURES / "reject_static_virtual_method.vo4"])
         shutil.copyfile(scratch / "compiler-output.c", scratch / "program.c")
@@ -189,8 +192,9 @@ def main():
             run([cc, "-std=c99", *defines, "-I", scratch, "-I", ROOT / "stdlib", "-o", context_probe,
                  FIXTURES / "runtime_context_probe.c", "-lpthread", "-lm"])
             _, error = run([context_probe], expected="")
-            if "VO4 object allocation failed" not in error:
-                raise RuntimeError(f"Lifecycle probe missed the allocation diagnostic: {error}")
+            if ("VO4 object allocation failed" not in error or
+                    "VO4 emergency stop: recursive library cleanup" not in error):
+                raise RuntimeError(f"Missing lifecycle diagnostic: {error}")
         print("PASS runtime context lifecycle, exclusion and fatal recovery", flush=True)
         for validation in (False, True):
             context_probe = scratch / ("parallel-context-validate" if validation else "parallel-context")

@@ -347,14 +347,15 @@ def check_utilities(root, compiler, provider):
         }""")
     header = provider / "native/utilities.h"
     replacement = (header.read_text().replace("return yes;", "return !yes;")
-                   .replace("value : 0;", "value + 1 : 0;")
-                   .replace("if (i) vo_text_append", "if (!i) vo_text_append"))
+                   .replace("value : 0;", "value + 1 : 0;"))
+    join = provider / "native/join.h"
+    changed_join = join.read_text().replace("if (i &&", "if (!i &&")
 
     def verify(expected):
         run(root, compiler, source)
         run(root, source.with_suffix(".exe" if WINDOWS else ""), expected=expected)
 
-    with patch_file(header, replacement):
+    with patch_file(header, replacement), patch_file(join, changed_join):
         verify("false\nfalse\n-AB")
     verify("true\ntrue\nA-B")
     print("PASS scalar parser and list join replacement and restoration", flush=True)
@@ -970,6 +971,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--utilities-only", action="store_true",
+                        help="Exercise package parser and list join replacement and restoration")
+    parser.add_argument("--native-only", action="store_true",
+                        help="Exercise implicit, transitive, renamed and replaced native providers")
     args = parser.parse_args()
     installed = args.compiler.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4 independence ") as directory, ExitStack() as stack:
@@ -982,6 +987,12 @@ def main():
             from package_build_tests import junction
             for name in ("llvm", "mingw"):
                 stack.enter_context(junction(tools / name, installed.parent / name))
+        if args.utilities_only:
+            check_utilities(root, compiler, tools / "stdlib/text")
+            return
+        if args.native_only:
+            check_native(root, compiler, args.cc.resolve(), tools / "stdlib/native")
+            return
         check_selective_inputs(root / "selection", compiler, args.cc.resolve())
         check(root, compiler, args.cc.resolve())
 

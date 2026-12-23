@@ -1,6 +1,0 @@
-module text;
-
-// V1 spelling alias for the same package native implementation.
-public string trimSpace(string v_receiver) {
-    return v_receiver.trim();
-}

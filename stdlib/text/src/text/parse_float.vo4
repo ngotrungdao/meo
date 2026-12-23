@@ -1,0 +1,31 @@
+module text;
+
+extern "C" atomic_safe float32 vo_text_try_parse_float32(c_in string v_receiver, c_inout uint8 v_present);
+
+public float32 parseFloat32(string v_receiver) {
+    return tryParseFloat32(v_receiver) ?? throw ConversionError();
+}
+
+public float32? tryParseFloat32(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        float32 v_value = vo_text_try_parse_float32(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value;
+    }
+}
+
+extern "C" atomic_safe float64 vo_text_try_parse_float64(c_in string v_receiver, c_inout uint8 v_present);
+
+public float64 parseFloat64(string v_receiver) {
+    return tryParseFloat64(v_receiver) ?? throw ConversionError();
+}
+
+public float64? tryParseFloat64(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        float64 v_value = vo_text_try_parse_float64(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value;
+    }
+}

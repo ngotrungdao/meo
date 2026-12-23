@@ -187,6 +187,7 @@ static ssize_t probe_read(int file, void *buffer, size_t count) {
 }
 
 static ssize_t probe_write(int file, const void *buffer, size_t count) {
+    if (file != live_file) return write(file, buffer, count);
     if (fault("write-close")) {
         errno = EIO;
         return -1;
@@ -246,19 +247,13 @@ static int probe_close(int file) {
 #define readdir probe_readdir
 #define closedir probe_closedir
 #ifdef VO4_FS_DIRECT_PROBE
-#define main sample_main
-#include "program.c"
-#undef main
+#include "../../stdlib/filesystem/native/filesystem.h"
 #include "filesystem_path_probe.h"
 int main(void) {
     const char malformed[] = {(char)0xc0, (char)0xaf};
     const char nul[] = {'a', 0, 'b'};
-    VoString paths[] = {{malformed, sizeof(malformed), 0}, {nul, sizeof(nul), 0}, {"", 0, 0}};
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i) {
-        VoString path = paths[i];
-        if (!rejects_path(path.bytes, path.length, i ? EINVAL : EILSEQ)) return 1;
-    }
-    return 0;
+    return !rejects_path(malformed, sizeof malformed, EILSEQ) ||
+           !rejects_path(nul, sizeof nul, EINVAL) || !rejects_path("", 0, EINVAL);
 }
 #else
 #include "allocation_probe.c"

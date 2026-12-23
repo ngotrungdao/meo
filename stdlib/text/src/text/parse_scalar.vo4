@@ -1,0 +1,31 @@
+module text;
+
+extern "C" atomic_safe uint8 vo_text_try_parse_bool(c_in string v_receiver, c_inout uint8 v_present);
+
+public bool parseBool(string v_receiver) {
+    return tryParseBool(v_receiver) ?? throw ConversionError();
+}
+
+public bool? tryParseBool(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        uint8 v_value = vo_text_try_parse_bool(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value != 0;
+    }
+}
+
+extern "C" atomic_safe char4 vo_text_try_parse_char4(c_in string v_receiver, c_inout uint8 v_present);
+
+public char4 parseChar4(string v_receiver) {
+    return tryParseChar4(v_receiver) ?? throw ConversionError();
+}
+
+public char4? tryParseChar4(string v_receiver) {
+    uint8 v_present = 0;
+    unsafe {
+        char4 v_value = vo_text_try_parse_char4(v_receiver, v_present);
+        if (v_present == 0) { return null; }
+        return v_value;
+    }
+}

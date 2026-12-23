@@ -1,5 +1,7 @@
 # V1 library migration and compatibility baseline
 
+For current installations see [Phase 9 verification](phase-9-verification.md). The revision 30 results below are historical.
+
 ## Moving an application
 
 Install the compiler with its matching revision 30 `stdlib`. Standard modules
@@ -482,6 +484,103 @@ The [runtime harness](../../tests/harness/run_runtime_cases.py) exercises
 case now measures its 115 allocation attempts before running both
 single and persistent failures. Its previous fixed limit of 64 stopped
 the test early. The allocation-free parse case still records zero attempts.
+
+## L8.6 text compilation
+
+The [Phase 9.10 comparison](phase-9-verification.md#9108--paired-measurements)
+found that printing `"abc".repeat(2).count("a")` cost more than the
+retained 7e8137e compiler. To isolate current compiler changes, compare
+against the unmodified 9.10 compiler on the **same revision 45 files**.
+The two comparisons have different purposes.
+
+### Where time went
+
+Run [profile_packages.py](../../tests/harness/profile_packages.py) with
+`--text --compiler CURRENT --cc CLANG` for instrumented phase timings.
+The WSL 9.10 driver took 9.52 ms for the combined case and 9.30 ms to
+print a literal. The standalone repeat and count cases took 1.58 and
+1.78 ms. Console imports the text and native providers for UTF-8 I/O.
+Printing either value parsed 20 source units. On the combined case,
+parsing took 2.53 ms and emission 3.76 ms excluding nested driver work.
+Skipping unused declarations would lose V1 diagnostics.
+
+- The compiler now uses zeroed 16 KiB chunks for compile-lifetime
+  allocations. Large objects have dedicated blocks. The same release
+  path drains both on success and after a diagnostic. No runtime
+  allocator or generated application build flag changed.
+- When an explicit import already loaded a binding source, the loader
+  borrows that checked module file within the current build graph.
+  Otherwise the normal contained read remains lazy. The graph still
+  owns all file paths and contents. These two changes reduced the
+  unoptimized WSL driver median to 8.89 ms.
+- [build.py](../../scripts/build.py) now builds the compiler with
+  Clang `-O2` on the three desktop hosts. Building the compiler itself
+  can take longer. An optimized WSL profile measured 7.04 ms, including
+  2.56 ms lowering functions.
+- The function index adds declarations in order as parsing and
+  specialization append them. Name collisions still require exact
+  comparisons. Module identity, arity, generic filtering and external
+  symbol conflicts remain checked. Reset the index before freeing the
+  arena. Compared with the optimized build before indexing, the index
+  saved a median 0.92 ms per pair on WSL and 0.20 ms on macOS.
+
+### Matched revision 45 comparison
+
+Add `--compare --reference BEFORE` to the profiler command. It alternates
+fresh launches and discards two warmup pairs. Use `--pairs 30` on Windows
+because the initial ten pairs split evenly amid startup variation.
+The other hosts used ten pairs. The profiler checks every C byte,
+compiles the common C three times at `-O2` and executes each output.
+The delta is the median of paired differences. Times are milliseconds.
+
+| Host | 9.10 emit | L8.6 emit | Delta | Faster pairs | C bytes | Executable bytes | Compile/link |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows | 56.256 | 49.783 | -6.101 | 25/30 | 224340 | 50688 | 1020.55 |
+| Linux WSL | 10.965 | 7.025 | -3.957 | 10/10 | 223064 | 44496 | 621.18 |
+| macOS ARM64 | 7.577 | 5.946 | -1.651 | 10/10 | 225352 | 54360 | 149.40 |
+
+Empty, literal, repeat, count and combined emissions all matched 9.10
+byte for byte. The gains apply to compiler emission. There is no claim
+of reduced application size, faster execution or faster C compilation.
+
+### Historical comparison
+
+The separate three-sample `verify_phase9.py` run with 7e8137e used
+each compiler's own library, unoptimized C and peak memory accounting.
+The current text case still costs more than the older implementation.
+The Windows startup measurements varied substantially even for empty
+input. Prefer the paired revision 45 measurements for the effect of
+this change.
+
+| Host | 7e8137e / current emit ms | Compile/link ms | Compiler peak KiB |
+| --- | ---: | ---: | ---: |
+| Windows | 43.86 / 72.34 | 765.93 / 751.88 | 9912 / 10276 |
+| Linux WSL | 7.77 / 8.43 | 262.23 / 277.30 | 4204 / 4588 |
+| macOS ARM64 | 5.89 / 9.30 | 55.63 / 62.05 | 3824 / 4096 |
+
+### L8.6 cleanup and regression coverage
+
+Run [run_phase9_compiler_probe.py](../../tests/harness/run_phase9_compiler_probe.py)
+with `--run-generated`, then with
+`--positive tests/fixtures/function_index.vo4`. The compiler allocation
+ledger now counts physical chunks. The default probe covers 20 allocation
+positions versus 3,760 individual requests in 9.10. The collision fixture
+covers 11 positions and distinguishes `ab` from `bA`, overloads,
+specialization and a late default binding. The probe also checks
+alignment, zero initialization, a dedicated large allocation, injected
+chunk failures, overflow rejection and recovery. Smaller counts reflect
+batching. Every physical failure must still unwind.
+
+All hosts passed the nine L8 runtime cleanup cases, 58 string methods,
+73 string diagnostics, replacement and restoration, catalog and snapshot
+checks, no-library fallback, distribution checks and frozen ABI v2 C/C++
+clients. Each host passed 803 accepted and 1,648 rejected generic
+cases and all 772 diagnostic checks. Windows package sweeps held 52 handles. Linux WSL exercised
+the full compiler cleanup suite and ASan compiler. Nine generated text
+cases passed ASan and UBSan with leak detection. macOS checked the
+compiler and generated collision program with `leaks --atExit`.
+Sanitizers cover allocations at chunk boundaries and cannot generally
+detect an overrun from one slot into another in the same chunk.
 
 ## Measurement
 

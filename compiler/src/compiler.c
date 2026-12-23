@@ -18,9 +18,18 @@
 #undef VOID
 #endif
 
-typedef struct Allocation {
-    struct Allocation *next;
-} Allocation;
+/* Every compiler object lives until release_allocations, including on
+   longjmp. Round each slot to the alignment of the arena's widest types. */
+typedef union Allocation Allocation;
+union Allocation {
+    struct {
+        Allocation *next;
+        size_t remaining;
+    } chunk;
+    long double number;
+    uint64_t integer;
+    void (*function)(void);
+};
 
 static Allocation *allocations;
 static FILE *function_output;
@@ -70,15 +79,26 @@ void fail(const char *format, ...) {
 }
 
 void *allocate(size_t bytes) {
-    Allocation *block;
-    if (bytes > SIZE_MAX - sizeof(*block))
-        fail("out of memory");
-    block = calloc(1, sizeof(*block) + bytes);
-    if (!block)
-        fail("out of memory");
-    block->next = allocations;
-    allocations = block;
-    return block + 1;
+    const size_t unit = sizeof(Allocation);
+    const size_t capacity = 16384 / unit - 1;
+    size_t slots = bytes ? 1 + (bytes - 1) / unit : 1;
+    if (!allocations || slots > allocations->chunk.remaining) {
+        if (slots >= SIZE_MAX / unit) fail("out of memory");
+        size_t count = slots > capacity ? slots : capacity;
+        Allocation *block = calloc(count + 1, unit);
+        if (!block) fail("out of memory");
+        if (slots > capacity && allocations) {
+            /* Keep the current chunk available after a large request. */
+            block->chunk.next = allocations->chunk.next;
+            allocations->chunk.next = block;
+            return block + 1;
+        }
+        block->chunk.next = allocations;
+        block->chunk.remaining = count;
+        allocations = block;
+    }
+    allocations->chunk.remaining -= slots;
+    return allocations + 1 + allocations->chunk.remaining;
 }
 
 int equal(const char *a, const char *b) { return strcmp(a, b) == 0; }
@@ -86,6 +106,7 @@ int equal(const char *a, const char *b) { return strcmp(a, b) == 0; }
 static void reset_project(void) {
     entry_module = NULL;
     functions = NULL;
+    reset_function_index();
     reset_generics();
     classes = NULL;
     structs = NULL;
@@ -113,7 +134,7 @@ static void release_allocations(void) {
 #endif
     while (allocations) {
         Allocation *block = allocations;
-        allocations = block->next;
+        allocations = block->chunk.next;
         free(block);
     }
 }

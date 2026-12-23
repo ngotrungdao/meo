@@ -120,6 +120,23 @@ static int remove_file(const wchar_t *path) {
     return 0;
 }
 
+static int needs_winsock(const wchar_t *sysroot, wchar_t *path,
+                         const unsigned char *object, size_t size, int library) {
+    HANDLE file = INVALID_HANDLE_VALUE;
+    unsigned char *archive = NULL;
+    size_t length = 0;
+    int needed = -1;
+    if (vo4_wide_format(path, 32768, L"%ls\\lib\\libws2_32.a", sysroot) < 0)
+        return -1;
+    int read_ok = read_locked(path, &file, &archive, &length);
+    if (read_ok) needed = native_coff_imports(object, size, archive, length);
+    free(archive);
+    if (file != INVALID_HANDLE_VALUE && (!CloseHandle(file) || !read_ok))
+        return -1;
+    /* Preserve the former executable policy for uninspectable inputs. */
+    return needed < 0 ? !library : needed;
+}
+
 static int build_output(FILE *source, FILE *header, const wchar_t *destination,
                         Vo4ClangStage *provided_stage, const wchar_t *library_name,
                         Vo4NativeSnapshots *snapshots) {
@@ -211,6 +228,13 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
         fputs("could not verify Clang generated object\n", stderr);
         goto cleanup;
     }
+    /* Additional native inputs may reference Winsock outside this object. */
+    int opaque = vo4_link_units.count || (snapshots && vo4_snapshot_count(snapshots));
+    int winsock = !library && opaque ? 1 : needs_winsock(toolchain.sysroot, command, data, size, library);
+    if (winsock < 0) {
+        fputs("cannot inspect Windows import library\n", stderr);
+        goto cleanup;
+    }
     free(data);
     data = NULL;
     if (!CloseHandle(checked_file)) {
@@ -223,7 +247,7 @@ static int build_output(FILE *source, FILE *header, const wchar_t *destination,
     const wchar_t *const *native_arguments = snapshots ? vo4_clang_snapshot_arguments(snapshots) : NULL;
     size_t native_argument_count = snapshots ? vo4_snapshot_count(snapshots) : 0;
     if (!vo4_windows_clang_native_command(&toolchain, command, 32768, object, witness_argument,
-                                           native_arguments, native_argument_count, binary, library) ||
+                                           native_arguments, native_argument_count, binary, library, winsock) ||
         !append_c_units(command, 32768) ||
         !vo4_windows_clang_run(clang_path, command, root, &status) || status) {
         fputs("Clang failed to link generated output\n", stderr);

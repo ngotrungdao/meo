@@ -21,10 +21,10 @@ its ID. The register does not identify 36 bugs or confirmed leaks.
 | L2 | [Complete for all native input categories](#l1-and-l2-verification). | Selection covers inline sources, independent C units, headers and binary libraries. |
 | L3 | [Complete for installed packages](#l3-and-l14-verification). | Console, filesystem, process, network and native packages select blocks by reachable operation. Shared implementation groups stay together. |
 | L4 | [Automatic inline dependency discovery and validation](#l4-verification). | Static helper blocks follow reachable names. File rules and macro-generated dependencies still require author input. |
-| L5 | [Reviewed string lowering](#l5-and-l6-verification). | Scalar parsers are replaceable. New built-in signatures still require compiler support. |
+| L5 | [Reviewed string lowering](#l5-and-l6-verification). | [9.10](docs/design/phase-9-verification.md) permits installed scalar and string methods. Frozen V1 signatures, other ownership categories and resolver-free snapshots still require coordinated updates. |
 | L6 | [Reviewed collection operations](#l5-and-l6-verification). | String list joining is replaceable. Ownership, identity and mutation checks remain intrinsic. |
 | L7 | Compiler and standard library revisions must match. | Users must install a compatible pair when the revision changes. |
-| L8 | [Paired verification complete](#l85-verification). | Printing examples emitted C faster at the median. The Phase 7 executable size gap remains. |
+| L8 | [L8.6 text compilation](docs/design/v1-library-baseline.md#l86-text-compilation). | Faster emission than 9.10 with identical C. The older 7e8137e text cost and Phase 7 size gaps remain. |
 | L9 | Binary library formats depend on the target. | Native packages may need separate builds for each platform. |
 
 See [native package selection](docs/design/native-packages.md#selective-inline-sources),
@@ -105,6 +105,7 @@ for review when a concrete use case requires them.
    - [x] [L8.3 Reduce redundant package filesystem operations](#l83-verification).
    - [x] [L8.4 Evaluate deferred loading of unused imports](#l84-verification).
    - [x] [L8.5 Remeasure performance and verify memory safety](#l85-verification).
+   - [x] [L8.6 Profile text compilation and reduce repeated compiler work](docs/design/v1-library-baseline.md#l86-text-compilation).
 6. Review blocked providers and resource availability (L15, L17–L23, L33).
    - [x] [L15 Review blocking calls and skip revoked work before native entry](#l15-verification).
    - [x] [L17 Transfer stream storage at delivery](#l17-verification).

@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse
 import ast
+import re
 
 
 def read_section(path: Path, section: str) -> dict[str, object]:
@@ -29,16 +30,72 @@ def check(root: Path) -> None:
     root = root.resolve(strict=True)
     index_path = root / "default-bindings.toml"
     header = read_section(index_path, "")
-    assert header == {"version": 1, "stdlib_revision": 31}
+    assert header == {"version": 1, "stdlib_revision": 45}
+    catalog = root / "providers.toml"
+    metadata = read_section(catalog, "")
+    assert metadata == {**header, "defaults": "text", "conversions": "native"}
+    providers = read_section(catalog, "providers")
+    assert "textcase" not in providers
+    for name in ("filesystem", "native", "console", "process", "net", "text"):
+        assert providers[name] == (name if name in ("filesystem", "process") else "all")
     sections = [line.strip()[1:-1] for line in index_path.read_text(encoding="utf-8").splitlines()
                 if line.strip().startswith("[") and line.strip().endswith("]")]
-    assert sections == ["default.string", "native.string"]
+    assert sections == ["default.string", "source.string", "append", "template", "string_list"]
+    append = read_section(index_path, "append")
+    assert set(append) == set("int8 int16 int32 int64 uint8 uint16 uint32 uint64 float32 float64 bool char4".split())
+    ops = read_section(index_path, "template")
+    assert set(ops) == {"start", "literal", "text", "null", "finish"}
+    lists = read_section(index_path, "string_list")
+    assert set(lists) == {"join"}
+    private = {}
+    for role, identity in {**append, **ops, **lists}.items():
+        assert re.fullmatch(r"std\.text\.[a-zA-Z_]\w*", identity)
+        private.setdefault(identity.split(".")[-1], set()).add(role)
+    folder = root / "text/src/text"
+    for stem, roles in private.items():
+        unit = (folder / (stem + ".vo4")).read_text(encoding="utf-8")
+        module, *parts = re.split(r"// vo4:binding (\w+)[ \t]*\n", unit)
+        assert module.strip() == "module text;" and sorted(parts[::2]) == sorted(roles), stem
+        for role, declaration in zip(parts[::2], parts[1::2]):
+            if role in append:
+                parameter = role + r" v_\w+"
+            elif role in lists:
+                parameter = r"uint64 v_\w+, c_in string v_\w+"
+            else:
+                parameter = r"c_in string v_\w+" if role in ("literal", "text") else ""
+            assert re.fullmatch(r'\s*extern "C" atomic_safe c_out string \w+\(' +
+                                parameter + r'\);\s*', declaration), role
     defaults = {"string": read_section(index_path, "default.string")}
-    assert defaults == {"string": {"contains": "std.text", "trim": "std.text",
-                                  "trimSpace": "std.text"}}
-    assert read_section(index_path, "native.string") == {
-        "contains": "vo_text_contains", "trim": "vo_text_trim_into",
-        "trimSpace": "vo_text_trim_into"}
+    methods = set(defaults["string"])
+    assert len(methods) == 57
+    assert {"contains", "trim", "trimSpace"} <= methods
+    assert defaults == {"string": {name: "std.text" for name in methods}}
+    sources = read_section(index_path, "source.string")
+    assert set(sources) == methods
+    assert set(sources.values()).isdisjoint(private)
+    assert {path.stem for path in folder.glob("*.vo4")} == (
+        {"api", "text"} | set(sources.values()) | set(private))
+    assert all(stem.isascii() and stem.isidentifier() for stem in sources.values())
+    for name in methods:
+        assert (root / "text/src/text" / (sources.get(name, name) + ".vo4")).is_file()
+    direct = {"count", "contains", "containsAny", "containsRune", "startsWith", "endsWith",
+              "indexOf", "lastIndexOf", "compare", "codePointCount"}
+    direct.update({"trim", "trimSpace", "slice", "trimPrefix", "trimSuffix", "trimChars",
+                   "trimLeft", "trimRight", "replace", "replaceAll", "repeat"})
+    direct.update(prefix + suffix for prefix in ("parse", "tryParse")
+                  for suffix in ("Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32",
+                                 "UInt64", "Float32", "Float64", "Bool", "Char4"))
+    direct.update({"toLower", "toUpper", "toTitle", "toLowerLocale", "toUpperLocale",
+                   "toTitleWords", "toTitleWordsLocale", "equalFold",
+                   "normalizeNFC", "normalizeNFD", "normalizeNFKC", "normalizeNFKD"})
+    assert methods == direct
+    circular = set()
+    for name in methods:
+        source = (root / "text/src/text" / (sources.get(name, name) + ".vo4")).read_text(encoding="utf-8")
+        assert re.search(r"\bpublic\s+\w+\??\s+" + re.escape(name) + r"\(", source), name
+        if re.search(r"\bv_receiver\s*\.\s*" + re.escape(name) + r"\s*\(", source):
+            circular.add(name)
+    assert not circular, circular
     for methods in defaults.values():
         for identity in methods.values():
             assert identity.startswith("std.")

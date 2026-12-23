@@ -1,0 +1,13 @@
+version = 1
+stdlib_revision = 45
+defaults = "text"
+conversions = "native"
+
+# Public leaves in standalone native traversal order. Values are feature gates.
+[providers]
+filesystem = "filesystem"
+native = "all"
+console = "all"
+process = "process"
+net = "all"
+text = "all"

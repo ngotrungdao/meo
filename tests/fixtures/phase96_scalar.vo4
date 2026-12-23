@@ -1,0 +1,34 @@
+exception Wrong {}
+void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+class Local { int64 toString() { return 42; } }
+class Trace { static int64 v_calls = 0; }
+int64 once() { Trace.v_calls = Trace.v_calls + 1; return 7; }
+T identity<T : value>(T v_value) { return v_value; }
+void main() {
+    Local s_local = new Local();
+    check(s_local.toString() == 42);
+    check(once().toString() == "7" && Trace.v_calls == 1);
+    int8 v_a = -128;
+    int16 v_b = -32768;
+    int32 v_c = -2147483648;
+    int64 v_d = -9223372036854775808;
+    uint8 v_e = 255;
+    uint16 v_f = 65535;
+    uint32 v_g = 4294967295;
+    uint64 v_h = 18446744073709551615;
+    check(identity(v_a).toString() == "-128" && v_b.toString() == "-32768");
+    check(v_c.toString() == "-2147483648" && v_d.toString() == "-9223372036854775808");
+    check(v_e.toString() == "255" && v_f.toString() == "65535");
+    check(v_g.toString() == "4294967295" && v_h.toString() == "18446744073709551615");
+    check(`${v_a},${v_b},${v_c},${v_d}` == "-128,-32768,-2147483648,-9223372036854775808");
+    check(`${v_e},${v_f},${v_g},${v_h}` == "255,65535,4294967295,18446744073709551615");
+    float32 v_single = "1e-45".parseFloat32();
+    float64 v_double = "-0".parseFloat64();
+    check(v_single.toString().parseFloat32() == v_single && v_double.toString() == "-0");
+    check(`${v_single}:${v_double}` == "1.40129846e-45:-0");
+    char4 v_zero = (0).toChar4();
+    char4 v_max = (1114111).toChar4();
+    check(v_zero.toString().byteLength() == 1 && v_max.toString().byteLength() == 4);
+    check(`x${v_zero}${v_max}${false}`.byteLength() == 11);
+    check(true.toString() == "true" && false.toString() == "false");
+}

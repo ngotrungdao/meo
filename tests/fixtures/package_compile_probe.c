@@ -11,6 +11,15 @@ const char *package_readiness(void *context, const void *owner, const char *modu
     return NULL;
 }
 
+const void *package_inline_provider(const void *owner, const char *symbol, const char **name) {
+    return NULL;
+}
+
+int package_load_default_binding(void *context, const char *receiver, const char *method,
+                                 Vo4Source *source, const void **owner) {
+    return 0;
+}
+
 static int generate_ok;
 static int close_count;
 static int fail_close;
@@ -83,6 +92,8 @@ int compiler_generate_source_build(const Vo4SourceBuild *source, Vo4ResolvePacka
     if (source->sources != &entry || source->count != 1 || source->emit_only ||
         source->entry_package != expected_package || context != expected_graph ||
         resolve != package_resolve_module || load != package_load_module ||
+        source->inline_provider != package_inline_provider ||
+        source->load_default_binding != package_load_default_binding ||
         source->readiness != package_readiness || source->load_source != package_load_source ||
         source->disabled_features != VO4_DISABLE_WEAK_SETS)
         arguments_ok = 0;

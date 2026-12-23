@@ -2,11 +2,13 @@
 """Build and exercise examples, including allocation-failure cleanup."""
 
 import argparse
+import errno
 import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
+import sys
 import tempfile
 
 from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
@@ -27,6 +29,7 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     args = parser.parse_args()
     compiler, cc = args.compiler.resolve(), args.cc.resolve()
+    suffix = ".exe" if os.name == "nt" else ""
     ar = find_archiver(cc) if os.name != "nt" else None
     cases = json.loads((FIXTURES / "example_cases.json").read_text(encoding="utf-8-sig"))
     env = os.environ.copy()
@@ -51,7 +54,7 @@ def main():
             cwd = folder if module and name != "63_owned_native_string" else root
             source_folder = folder / module if module else folder
             source = source_folder / "main.vo4"
-            program = source_folder / "main.exe"
+            program = source_folder / ("main" + suffix)
             generated = folder / "program.c"
             probe = folder / "allocation.exe"
             native_args = ["--c-header", folder / "api.h", "--native-lib", archive] if archive else []
@@ -65,7 +68,9 @@ def main():
             reset_output()
             require([program], cwd, expected)
             require([compiler, "--emit-c", *native_args, source, generated], cwd)
-            probe_source = "filesystem_probe.c" if module and not native else "allocation_probe.c"
+            probe_source = "allocation_probe.c"
+            if module and not native:
+                probe_source = "filesystem_probe.c" if os.name == "nt" else "linux_filesystem_probe.c"
             command = [cc, "-DVO4_RUNTIME_VALIDATE", "-I", folder, "-o", probe, FIXTURES / probe_source]
             if native:
                 command.append("-DVO4_EXAMPLE_NATIVE_PROBE")
@@ -81,7 +86,7 @@ def main():
                 build_windows_executable(compiler, probe, sources, cwd, include_dirs=[folder],
                                          extra_flags=flags)
             else:
-                require(command, cwd)
+                require([*command, "-lm"], cwd)
             reset_output()
             require([probe], cwd, expected)
             if native or sweep:
@@ -116,7 +121,7 @@ def main():
                     raise RuntimeError("Binary example produced incorrect file contents")
                 probe = folder / "allocation.exe"
                 for fault, expected in (
-                    ("short-write", "3\nShort write"),
+                    ("short-write", "3\nShort write" if os.name == "nt" else "1\nShort write"),
                     ("zero-write", "0\nShort write"),
                     ("short-read", "4\n1\n0\nShort read"),
                 ):
@@ -126,17 +131,21 @@ def main():
                     fault_env["VO4_FS_FAULT"] = fault
                     require([probe], folder, expected, fault_env)
                 binary.write_bytes(b"\x07")
-                require([probe], folder, "open\n80")
+                require([probe], folder, f"open\n{80 if os.name == 'nt' else errno.EEXIST}")
                 if binary.read_bytes() != b"\x07":
                     raise RuntimeError("Binary example did not protect an existing file")
 
         folder = root / "65_filesystem_create"
         require([compiler, folder / "create" / "main.vo4"])
-        require([folder / "create" / "main.exe"], folder, "3\n1\n86")
+        require([folder / "create" / ("main" + suffix)], folder, "3\n1\n86")
         if (folder / "vo4-new-example.bin").read_text(encoding="utf-8") != "V":
             raise RuntimeError("Filesystem creation example did not truncate the file")
 
         def make_archive(folder):
+            if sys.platform == "darwin":
+                library = folder / "api.dylib"
+                require([cc, "-dynamiclib", "-o", library, folder / "api.c"])
+                return library
             obj, archive = folder / "api.o", folder / "api.a"
             if os.name == "nt":
                 build_windows_coff_archive(compiler, folder / "api.c", archive, folder)
@@ -161,12 +170,16 @@ def main():
 
         app = root / "53_local_packages" / "app"
         require([compiler, "build"], app)
-        require([app / "build" / "demo.exe"], root, "42")
+        require([app / "build" / ("demo" + suffix)], root, "42")
         native = root / "55_native_package" / "native_math" / "native"
-        make_archive(native)
+        provider = make_archive(native)
+        if sys.platform == "darwin":
+            # The macOS driver accepts dylibs. Only edit the disposable manifest.
+            manifest = native.parent / "vo4.toml"
+            manifest.write_text(manifest.read_text().replace("api.a", provider.name))
         app = root / "55_native_package" / "app"
         require([compiler, "build"], app)
-        require([app / "build" / "nativeapp.exe"], root, "42")
+        require([app / "build" / ("nativeapp" + suffix)], root, "42")
         print("PASS examples 49-77, 81-87, and 91-92", flush=True)
 
 

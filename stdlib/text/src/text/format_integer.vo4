@@ -1,0 +1,25 @@
+module text;
+
+// vo4:binding int8
+extern "C" atomic_safe c_out string vo_text_append_int8(int8 v_value);
+
+// vo4:binding int16
+extern "C" atomic_safe c_out string vo_text_append_int16(int16 v_value);
+
+// vo4:binding int32
+extern "C" atomic_safe c_out string vo_text_append_int32(int32 v_value);
+
+// vo4:binding int64
+extern "C" atomic_safe c_out string vo_text_append_int(int64 v_value);
+
+// vo4:binding uint8
+extern "C" atomic_safe c_out string vo_text_append_uint8(uint8 v_value);
+
+// vo4:binding uint16
+extern "C" atomic_safe c_out string vo_text_append_uint16(uint16 v_value);
+
+// vo4:binding uint32
+extern "C" atomic_safe c_out string vo_text_append_uint32(uint32 v_value);
+
+// vo4:binding uint64
+extern "C" atomic_safe c_out string vo_text_append_uint(uint64 v_value);

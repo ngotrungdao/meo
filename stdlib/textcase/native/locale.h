@@ -24,7 +24,7 @@ static uint32_t vo_next_above(VoTextSpan t, size_t i) {
     return 0;
 }
 
-static void vo_local_emit(void *r, VoTextSpan t, size_t i, uint32_t cp, int mode,
+static int vo_local_emit(const struct vo4_string_sink *r, VoTextSpan t, size_t i, uint32_t cp, int mode,
                           int locale, VoCaseContext *state) {
     VoCaseContext before = *state;
     if (!vo_case_is_ignorable(cp)) state->cased = vo_case_is_cased(cp);
@@ -32,45 +32,43 @@ static void vo_local_emit(void *r, VoTextSpan t, size_t i, uint32_t cp, int mode
     if (!cc || cc == 230) state->base = cp;
     if (locale == VO_TURKIC) {
         if (mode == VO_LOWER) {
-            if (cp == 0x307 && before.base == 'I') return;
+            if (cp == 0x307 && before.base == 'I') return 1;
             if (cp == 0x130) cp = 'i';
             if (cp == 'I' && vo_next_above(t, i) != 0x307) cp = 0x131;
         } else if (cp == 'i') cp = 0x130;
     } else if (locale == VO_LITHUANIAN) {
-        if (mode != VO_LOWER && cp == 0x307 && VO_PROP(vo_soft_dotted, before.base)) return;
+        if (mode != VO_LOWER && cp == 0x307 && VO_PROP(vo_soft_dotted, before.base)) return 1;
         if (mode == VO_LOWER) {
             if (cp == 0xcc || cp == 0xcd || cp == 0x128) {
-                vo_text_append_scalar(r, 'i');
-                vo_text_append_scalar(r, 0x307);
-                vo_text_append_scalar(r, cp == 0xcc ? 0x300 : cp == 0xcd ? 0x301 : 0x303);
-                return;
+                if (!vo_text_append_scalar(r, 'i')) return 0;
+                if (!vo_text_append_scalar(r, 0x307)) return 0;
+                return vo_text_append_scalar(r, cp == 0xcc ? 0x300 : cp == 0xcd ? 0x301 : 0x303);
             }
             if ((cp == 'I' || cp == 'J' || cp == 0x12e) && vo_next_above(t, i)) {
-                vo_text_append_scalar(r, cp == 'I' ? 'i' : cp == 'J' ? 'j' : 0x12f);
-                vo_text_append_scalar(r, 0x307);
-                return;
+                if (!vo_text_append_scalar(r, cp == 'I' ? 'i' : cp == 'J' ? 'j' : 0x12f)) return 0;
+                return vo_text_append_scalar(r, 0x307);
             }
         }
     }
-    if (mode == VO_LOWER) vo_case_emit(r, t, i, cp, vo_case_lower, VO_LEN(vo_case_lower), before.cased);
-    else if (mode == VO_UPPER) vo_case_emit(r, t, i, cp, vo_case_upper, VO_LEN(vo_case_upper), 0);
-    else vo_case_emit(r, t, i, cp, vo_case_title, VO_LEN(vo_case_title), 0);
+    if (mode == VO_LOWER) return vo_case_emit(r, t, i, cp, vo_case_lower, VO_LEN(vo_case_lower), before.cased);
+    else if (mode == VO_UPPER) return vo_case_emit(r, t, i, cp, vo_case_upper, VO_LEN(vo_case_upper), 0);
+    else return vo_case_emit(r, t, i, cp, vo_case_title, VO_LEN(vo_case_title), 0);
 }
 
-static void vo_local_case(void *r, VoTextSpan t, VoTextSpan tag, int mode) {
+static void vo_local_case(const struct vo4_string_sink *r, VoTextSpan t, VoTextSpan tag, int mode) {
     int locale = vo_locale(tag);
     VoCaseContext state = {0};
     for (size_t i = 0; i < t.length;) {
         uint32_t cp;
         i += vo_text_decode(t.bytes + i, &cp);
-        vo_local_emit(r, t, i, cp, mode, locale, &state);
+        if (!vo_local_emit(r, t, i, cp, mode, locale, &state)) return;
     }
 }
 
-static void vo_text_lower_locale(void *r, VoTextSpan t, VoTextSpan tag) {
+static void vo_text_lower_locale(const struct vo4_string_sink *r, VoTextSpan t, VoTextSpan tag) {
     vo_local_case(r, t, tag, VO_LOWER);
 }
-static void vo_text_upper_locale(void *r, VoTextSpan t, VoTextSpan tag) {
+static void vo_text_upper_locale(const struct vo4_string_sink *r, VoTextSpan t, VoTextSpan tag) {
     vo_local_case(r, t, tag, VO_UPPER);
 }
 

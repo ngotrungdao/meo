@@ -15,10 +15,9 @@ static void emit_provider_error(EmitCContext *ctx, Token token, Module *module,
             result, label, token.line, emit_c_function_name(raise), result, label, result, detail);
 }
 
-void emit_utf8_error(EmitCContext *ctx, Token token, const char *result) {
-    Token name = token;
-    name.text = "native";
-    emit_provider_error(ctx, token, module_builtin(name), result, "reason", "offset");
+void emit_utf8_error(EmitCContext *ctx, Expression *call, const char *result) {
+    ctx->features |= USE_NATIVE_CONVERSION;
+    emit_provider_error(ctx, call->token, call->conversion_provider, result, "reason", "offset");
 }
 
 static int async_adapter(Function *fn) {
@@ -130,6 +129,29 @@ BuiltinMethod emit_c_resolve_builtin_method(EmitCContext *ctx, Expression *e, Bi
     return method;
 }
 
+/* Materialize operands in source order before the first step. The owner's
+   cleanup boundary keeps counted string temporaries alive across retries. */
+static const char *ready_factory_arguments(EmitCContext *ctx, ReadyOp *op, Expression **rest) {
+    const char *args = op->arity ? emit_c_format("vo_ready_args_%d", ++ctx->temporary_id) : "NULL";
+    if (op->arity)
+        fprintf(ctx->output, "    Vo4ReadyArgument %s[%u];\n", args, op->arity);
+    unsigned index = 0;
+    for (ReadyParameter *param = op->parameters; param; param = param->next, ++index) {
+        Expression *arg = *rest;
+        if (!arg) fail("%s requires %u factory arguments", op->name, op->arity);
+        Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, arg, param->type));
+        if (param->type == TEXT)
+            fprintf(ctx->output, "    %s[%u] = (Vo4ReadyArgument){VO4_READY_STRING, "
+                    "{.text = {(const char *)%s.bytes, %s.length}}};\n", args, index, value.code, value.code);
+        else
+            fprintf(ctx->output, "    %s[%u] = (Vo4ReadyArgument){%s, {.%s = %s}};\n", args, index,
+                    param->type == BOOL ? "VO4_READY_BOOL" : "VO4_READY_INT64",
+                    param->type == BOOL ? "boolean" : "number", value.code);
+        *rest = arg->next;
+    }
+    return args;
+}
+
 void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     Expression *e = s->value;
     Module *module = token_module(s->class_name);
@@ -155,8 +177,17 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     if (source) {
         emit_c_resolve_builtin_method(ctx, e, source);
         const char *timeout = ready_timeout(ctx, e, e->arguments);
-        call = emit_c_format("vo_ready_create(%s, %s, %s, (VoString){0}, 0, 1, %s)", out,
+        call = emit_c_format("vo_ready_create(%s, %s, %s, (VoString){0}, 0, 1, %s, NULL, 0)", out,
                              emit_c_name("vo_v_", source->name), op->symbol, timeout);
+    } else if (op->typed) {
+        Expression *rest = e->arguments;
+        const char *args = ready_factory_arguments(ctx, op, &rest);
+        int wait = op->shape == READY_OPEN_WAIT;
+        if (!wait && rest) fail("%s expects %u factory arguments", op->name, op->arity);
+        if (wait) emit_c_note_suspension(ctx, op->name);
+        const char *timeout = ready_timeout(ctx, e, rest);
+        call = emit_c_format("vo_ready_create(%s, NULL, %s, (VoString){0}, 0, %d, %s, %s, %u)",
+                             out, op->symbol, wait, timeout, args, op->arity);
     } else {
         Expression *first = e->arguments, *second = first ? first->next : NULL;
         int wait = op->shape == READY_OPEN_WAIT;
@@ -166,7 +197,7 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
         Value number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, second, INTEGER));
         if (wait) emit_c_note_suspension(ctx, op->name);
         const char *timeout = ready_timeout(ctx, e, second->next);
-        call = emit_c_format("vo_ready_create(%s, NULL, %s, %s, %s, %d, %s)",
+        call = emit_c_format("vo_ready_create(%s, NULL, %s, %s, %s, %d, %s, NULL, 0)",
                              out, op->symbol, text.code, number.code, wait, timeout);
     }
     ready_result(ctx, e->token, module, call);
@@ -304,7 +335,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             return emit_c_lowering_temporary(ctx, (Value){
                 emit_c_format("vo_ready_local(%s, %s, %s)", resource, emit_c_function_name(fn), ms.code), INTEGER});
         }
-        if (equal(e->token.text, "copyUtf8Z")) {
+        if (e->conversion == NATIVE_BOUNDED_COPY) {
             if (!e->unsafe_context)
                 fail("NativeResource.copyUtf8Z requires an unsafe block");
             if (!e->arguments || e->arguments->next)
@@ -329,7 +360,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
                 fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_copy_utf8z(%s, %s);\n",
                         result, resource, bound.code);
             }
-            emit_utf8_error(ctx, e->token, result);
+            emit_utf8_error(ctx, e, result);
             current_this_live = 0;
             return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), present);
         }
@@ -358,8 +389,8 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         const char *buffer = emit_c_name("vo_v_", e->left->token.text);
         if (resolved.operation == RUNTIME_WAIT)
             return emit_buffer_async(ctx, e, binding, buffer);
-        int read = equal(e->token.text, "readUtf8");
-        if (read || equal(e->token.text, "writeUtf8")) {
+        int read = e->conversion == NATIVE_BUFFER_READ;
+        if (read || e->conversion == NATIVE_BUFFER_WRITE) {
             Expression *first = e->arguments;
             Expression *start = read ? first : first ? first->next : NULL;
             if (!start || !start->next || start->next->next || first->argument_label ||
@@ -377,7 +408,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             const char *result = emit_c_format("vo_utf8_result_%d", ++ctx->temporary_id);
             fprintf(ctx->output, "    VoUtf8Result %s = %s(%s, %s, %s);\n",
                     result, read ? "vo_utf8_read" : "vo_utf8_encode", args, a.code, b.code);
-            emit_utf8_error(ctx, e->token, result);
+            emit_utf8_error(ctx, e, result);
             emit_c_lowering_cleanup_to(ctx, boundary);
             current_this_live = 0;
             if (read)

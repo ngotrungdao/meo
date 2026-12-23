@@ -1,0 +1,4 @@
+module text;
+
+// vo4:binding join
+extern "C" atomic_safe c_out string vo_text_join(uint64 v_view, c_in string v_separator);

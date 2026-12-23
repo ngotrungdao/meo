@@ -1,0 +1,89 @@
+"""Check owned transformation results, fault cleanup and package replacement."""
+import argparse
+from pathlib import Path
+import shutil
+import tempfile
+
+from package_independence_tests import run
+from test_support import sweep_utf8_allocations
+
+
+CASES = {
+    "slice": ("1, 3", "猫🙂"),
+    "trim": ("", "猫🙂"),
+    "trimSpace": ("", "猫🙂"),
+    "trimPrefix": ('" 猫"', "🙂 "),
+    "trimSuffix": ('"🙂 "', " 猫"),
+    "trimChars": ('" 猫"', "🙂"),
+    "trimLeft": ('" 猫"', "🙂 "),
+    "trimRight": ('" 🙂"', " 猫"),
+    "replace": ('" ", "x", 1', "x猫🙂 "),
+    "replaceAll": ('"", "."', ". .猫.🙂. ."),
+    "repeat": ("2", " 猫🙂  猫🙂 "),
+}
+
+
+def check(root, installed, cc, sanitize):
+    compiler = Path(shutil.copy2(installed, root))
+    library = root / "stdlib"
+    shutil.copytree(installed.parent / "stdlib", library)
+    shutil.copy2(Path(__file__).with_name("allocation_probe.c"), root)
+    src, out, exe = root / "main.vo4", root / "program.c", root / "probe.exe"
+    for replace in (False, True):
+        lines = ['import std.text as t;', 'exception Wrong {}', 'void main() {',
+                 'string v_s = " 猫🙂 " + "";']
+        for name, (arguments, expected) in CASES.items():
+            if replace:
+                path = library / "text/src/text" / (name + ".vo4")
+                signature = path.read_text().split("public ")[1].split("{")[0]
+                expected = "changed-" + name
+                path.write_text(f'module text; public {signature}{{ return "{expected}"; }}')
+            args = "v_s, " + arguments if arguments else "v_s"
+            lines.append(f'if (v_s.{name}({arguments}) != "{expected}" || '
+                         f't.{name}({args}) != "{expected}") {{ throw Wrong(); }}')
+        if not replace:
+            lines.extend(['v_s = v_s.trim().repeat(513);',
+                          'if (v_s.byteLength() != 3591 || !v_s.endsWith("猫🙂")) { throw Wrong(); }',
+                          'v_s = v_s.replaceAll("猫", "abcd");',
+                          'if (v_s.byteLength() != 4104 || !v_s.startsWith("abcd🙂")) { throw Wrong(); }'])
+        src.write_text("\n".join(lines + ["}"]), encoding="utf-8")
+        run(root, compiler, "--emit-c", src, out)
+        flags = ["-fsanitize=address", "-g"] if sanitize else []
+        run(root, cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+            *flags, "allocation_probe.c", "-lm", "-o", exe)
+        run(root, exe, expected="")
+        if replace:
+            assert "vo_sink_open" not in out.read_text()
+        else:
+            sweep_utf8_allocations(exe, root, "transformations")
+            src.write_text("""import std.native;
+exception Wrong {}
+void main() {
+    NativeBuffer s_data = new NativeBuffer(3);
+    s_data[0] = 32; s_data[1] = 0; s_data[2] = 32;
+    string v_zero = s_data.readUtf8(0, 3).trimSpace();
+    string v_saved = v_zero.repeat(1025);
+    if (v_zero.byteLength() != 1 || v_saved.byteLength() != 1025 ||
+        v_saved.slice(512, 514).replaceAll(v_zero, "猫") != "猫猫") { throw Wrong(); }
+    try { v_saved = "abc".repeat(9223372036854775807); }
+    catch (OutOfMemoryException v_error) {
+        if (v_saved.count(v_zero) != 1025) { throw Wrong(); }
+        return;
+    }
+    throw Wrong();
+}""", encoding="utf-8")
+            run(root, compiler, "--emit-c", src, out)
+            run(root, cc, "-std=c99", "-O2", "-DVO4_RUNTIME_VALIDATE",
+                *flags, "allocation_probe.c", "-lm", "-o", exe)
+            run(root, exe, expected="")
+    print("PASS 11 direct transformations, both spellings and package replacement")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--sanitize", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        check(Path(tmp), args.compiler.resolve(), args.cc.resolve(), args.sanitize)

@@ -1,0 +1,8 @@
+import std.text as t;
+exception Wrong {}
+void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+void main() {
+    check(t.toUpper("é") == "É");
+    check(t.parseInt64("42") == 42);
+    check(t.replaceAll("aba", "a", "x") == "xbx");
+}

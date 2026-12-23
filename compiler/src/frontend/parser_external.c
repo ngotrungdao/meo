@@ -279,6 +279,9 @@ Function *parser_external(Parser *p) {
             fail("C pointer result requires a supported scalar or C struct type");
         if (equal(p->token.text, "?"))
             fail("borrowed C result type cannot be marked nullable");
+    } else if (take(p, "c_out")) {
+        require(p, "string");
+        function->external_result = TEXT;
     } else
         function->external_result = parse_external_type(p, 1);
     function->type = function->external_result == CSTRING ? NATIVE_CONST_PTR :
@@ -416,20 +419,25 @@ Function *parser_external(Parser *p) {
                 (equal(p->token.text, "cstring") || equal(p->token.text, "string"))) {
                 int terminated = equal(p->token.text, "cstring");
                 advance(p);
-                require(p, "[");
-                require(p, "]");
-                int depth = 1;
-                while (take(p, "[")) {
-                    if (terminated)
-                        fail("c_in cstring[] requires a flat list; use string[][] for nested views");
-                    if (++depth > 257)
-                        fail("native string array exceeds 256 nested collection edges");
+                if (!terminated && !equal(p->token.text, "[")) {
+                    (*parameter)->native_pointer = 0;
+                    (*parameter)->type = TEXT;
+                } else {
+                    require(p, "[");
                     require(p, "]");
+                    int depth = 1;
+                    while (take(p, "[")) {
+                        if (terminated)
+                            fail("c_in cstring[] requires a flat list; use string[][] for nested views");
+                        if (++depth > 257)
+                            fail("native string array exceeds 256 nested collection edges");
+                        require(p, "]");
+                    }
+                    (*parameter)->native_pointer = 0;
+                    (*parameter)->type = CSTRING;
+                    (*parameter)->native_string_depth = terminated ? -1 : depth;
+                    (*parameter)->native_nullable = take(p, "?");
                 }
-                (*parameter)->native_pointer = 0;
-                (*parameter)->type = CSTRING;
-                (*parameter)->native_string_depth = terminated ? -1 : depth;
-                (*parameter)->native_nullable = take(p, "?");
             } else if ((*parameter)->native_pointer || (*parameter)->native_erased_pointer) {
                 Type type = type_of(p->token.text);
                 Type alias = native_struct_integer_alias(p);

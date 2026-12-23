@@ -17,6 +17,8 @@ def main():
     parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--positive", type=Path,
                         help="Override the accepted resolver-free fixture")
+    parser.add_argument("--run-generated", action="store_true",
+                        help="Compile and run the final resolver-free generated C")
     args = parser.parse_args()
     fixtures = ROOT / "tests/fixtures"
     units = [path for group in ("core", "sema", "frontend", "codegen")
@@ -46,6 +48,16 @@ def main():
             raise RuntimeError(f"compiler probe failed ({result.returncode})\n"
                                f"{result.stdout}\n{result.stderr}")
         print(result.stdout.strip())
+        if args.run_generated:
+            generated = root / "compiler-output.c"
+            executable = root / "resolver-free-check"
+            compiled = subprocess.run([args.cc.resolve(), "-std=c99", "-I", ROOT / "stdlib",
+                                       generated, "-lm", "-o", executable],
+                                      capture_output=True, text=True)
+            if compiled.returncode:
+                raise RuntimeError(compiled.stderr)
+            subprocess.run([executable], check=True, capture_output=True, text=True)
+            print("PASS resolver-free generated C")
 
 
 if __name__ == "__main__":

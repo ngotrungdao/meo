@@ -1,12 +1,13 @@
 [package]
 name = "textcase"
 kind = "library"
-stdlib_revision = 31
+stdlib_revision = 45
 
 [native]
-sources = ["native/unicode_case_data.h", "native/unicode_case.h", "native/combining.h", "native/locale.h", "native/word_data.h", "native/words.h", "native/normalization_data.h", "native/normalization.h"]
+sources = ["native/output.h", "native/unicode_case_data.h", "native/unicode_case.h", "native/combining.h", "native/locale.h", "native/word_data.h", "native/words.h", "native/normalization_data.h", "native/normalization.h"]
 
 [native.select]
+"native/output.h" = ["vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", "vo_text_equal_fold", "vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd"]
 "native/unicode_case_data.h" = ["vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale"]
 "native/unicode_case.h" = ["vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale"]
 "native/combining.h" = ["vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", "vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd"]

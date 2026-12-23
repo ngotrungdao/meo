@@ -1,0 +1,25 @@
+module text;
+
+extern "C" atomic_safe c_out string vo_text_nfc(c_in string v_receiver);
+
+public string normalizeNFC(string v_receiver) {
+    unsafe { return vo_text_nfc(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_nfd(c_in string v_receiver);
+
+public string normalizeNFD(string v_receiver) {
+    unsafe { return vo_text_nfd(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_nfkc(c_in string v_receiver);
+
+public string normalizeNFKC(string v_receiver) {
+    unsafe { return vo_text_nfkc(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_nfkd(c_in string v_receiver);
+
+public string normalizeNFKD(string v_receiver) {
+    unsafe { return vo_text_nfkd(v_receiver); }
+}

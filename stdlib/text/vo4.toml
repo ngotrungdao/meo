@@ -1,16 +1,18 @@
 [package]
 name = "text"
 kind = "library"
-stdlib_revision = 31
+stdlib_revision = 45
 
 [dependencies]
 textcase = { path = "../textcase" }
 
 [native]
-sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native/floating.h", "native/utilities.h"]
+sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native/floating.h", "native/utilities.h", "native/template.h", "native/join.h"]
 
 [native.select]
-"native/utilities.h" = ["vo_text_try_parse_bool", "vo_text_try_parse_char4", "vo_text_join"]
+"native/template.h" = ["vo_text_template_start", "vo_text_template_literal", "vo_text_template_text", "vo_text_template_null", "vo_text_template_finish"]
+"native/utilities.h" = ["vo_text_try_parse_bool", "vo_text_try_parse_char4", "vo_text_append_bool", "vo_text_append_char4"]
+"native/join.h" = ["vo_text_join"]
 "native/operations.h" = [
     "vo_text_code_point_count",
     "vo_text_compare",
@@ -27,6 +29,7 @@ sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native
     "vo_text_slice",
     "vo_text_starts_with",
     "vo_text_trim_into",
+    "vo_text_trim_space",
     "vo_text_trim_chars",
     "vo_text_trim_left",
     "vo_text_trim_prefix",
@@ -34,13 +37,20 @@ sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native
     "vo_text_trim_suffix",
 ]
 "native/integer.h" = [
+    "vo_text_append_int8",
+    "vo_text_append_int16",
+    "vo_text_append_int32",
+    "vo_text_append_uint8",
+    "vo_text_append_uint16",
+    "vo_text_append_uint32",
     "vo_text_append_int",
     "vo_text_append_uint",
     "vo_text_try_parse_int64",
     "vo_text_try_parse_uint64",
 ]
 "native/floating.h" = [
-    "vo_text_append_float",
+    "vo_text_append_float32",
+    "vo_text_append_float64",
     "vo_text_try_parse_float32",
     "vo_text_try_parse_float64",
 ]

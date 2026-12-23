@@ -214,6 +214,7 @@ static BOOL WINAPI probe_read(HANDLE handle, LPVOID buffer, DWORD length,
 
 static BOOL WINAPI probe_write(HANDLE handle, LPCVOID buffer, DWORD length,
                                LPDWORD count, LPOVERLAPPED overlapped) {
+    if (handle != live_file) return WriteFile(handle, buffer, length, count, overlapped);
     if (fault("write") || fault("write-close")) {
         DWORD written = 0;
         if (length && (!WriteFile(handle, buffer, 1, &written, overlapped) || written != 1))
@@ -277,9 +278,7 @@ static BOOL WINAPI probe_close(HANDLE handle) {
 #define CloseHandle probe_close
 #define GetProcAddress probe_get_proc_address
 #ifdef VO4_FS_DIRECT_PROBE
-#define main generated_main
-#include "program.c"
-#undef main
+#include "../../stdlib/filesystem/native/filesystem.h"
 #include "filesystem_path_probe.h"
 int main(void) {
     const char nul_path[] = {'a', 0, 'b'};

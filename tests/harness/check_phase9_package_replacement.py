@@ -2,14 +2,15 @@
 
 from pathlib import Path
 import argparse
+import re
 import shutil
 import subprocess
 import tempfile
 
 
-def run(compiler, cc, root, answer, explicit=True):
-    source, output, executable = (root / name for name in ("main.vo4", "main.c", "main-check"))
-    source.write_text(('import std.text as t; ' if explicit else '') + 'exception Wrong {}\n'
+def run(compiler, cc, root, answer, explicit="std.text"):
+    source, output, executable = root / "main/main.vo4", root / "main.c", root / "main-check"
+    source.write_text("module main; " + (f'import {explicit} as t; ' if explicit else '') + 'exception Wrong {}\n'
                       'void main() { bool v_method = "x".containsPilot("y"); ' +
                       ('bool v_function = t.containsPilot("x", "y"); ' if explicit else '') +
                       f'if (v_method != {answer} || ' +
@@ -35,36 +36,76 @@ def main():
         shutil.copy2(installed, compiler)
         shutil.copytree(installed.parent / "stdlib", root / "stdlib")
         index = root / "stdlib/default-bindings.toml"
+        original = index.read_bytes()
+        (root / "main").mkdir()
+        source, output = root / "main/main.vo4", root / "main.c"
+        baseline = 'module main; void main() { "ab".contains("b"); }'
+        source.write_text(baseline)
+        subprocess.run([compiler, "--emit-c", source, output], check=True)
+        before = output.read_bytes()
         index.write_text(index.read_text(encoding="utf-8").replace(
-            '[native.string]', 'containsPilot = "std.text"\n\n[native.string]'),
+            '[default.string]', '[default.string]\ncontainsPilot = "std.text"'),
                          encoding="utf-8")
         implementation = root / "stdlib/text/src/text/containsPilot.vo4"
+
         def write(value):
             implementation.write_text(
-                'module text;\npublic bool containsPilot(string v_receiver, string v_pattern) '
+                f'module text;\nbool pilotPrivate() {{ return true; }}\n'
+                'public bool containsPilot(string v_receiver, string v_pattern) '
                 f'{{ return {value}; }}\n', encoding="utf-8")
+
         write("true")
         first = run(compiler, args.cc.resolve(), root, "true")
         run(compiler, args.cc.resolve(), root, "true", explicit=False)
+        run(compiler, args.cc.resolve(), root, "true", explicit="builtin.text")
         write("false")
         second = run(compiler, args.cc.resolve(), root, "false")
         run(compiler, args.cc.resolve(), root, "false", explicit=False)
+        run(compiler, args.cc.resolve(), root, "false", explicit="builtin.text")
         assert first != second, "replacement did not change generated C"
         write("true")
         third = run(compiler, args.cc.resolve(), root, "true")
         run(compiler, args.cc.resolve(), root, "true", explicit=False)
         assert first == third, "restoration did not restore generated C"
-        source, output = root / "main.vo4", root / "main.c"
-        stable = output.read_bytes()
+
+        def reject(program, message):
+            stable = output.read_bytes()
+            source.write_text("module main; " + program, encoding="utf-8")
+            rejected = subprocess.run([compiler, "--emit-c", source, output], capture_output=True, text=True)
+            assert rejected.returncode == 1 and message in rejected.stderr, (program, rejected.stderr)
+            assert output.read_bytes() == stable, "rejected input changed output"
+
+        for provider in ("std.text", "builtin.text"):
+            reject(f'import {provider} as t; void main() {{ t.pilotPrivate(); }}', "private")
         for call in ('"x".containsPilot(true)', '"x".containsPilot()',
                      '"x".containsPilot(v_pattern = "y")',
                      '"x".containsPilot<int64>("y")'):
-            source.write_text(f'void main() {{ {call}; }}', encoding="utf-8")
-            rejected = subprocess.run([compiler, "--emit-c", source, output],
-                                      capture_output=True, text=True)
-            assert rejected.returncode != 0 and rejected.stderr, (call, rejected.stderr)
-            assert output.read_bytes() == stable, "rejected call changed output"
-    print("PASS ordinary method and qualified function replacement/restoration with one compiler")
+            reject(f'void main() {{ {call}; }}', "main.vo4:1:")
+        trial = 'void main() { "x".containsPilot("y"); }'
+        write("pilotPrivate()")
+        run(compiler, args.cc.resolve(), root, "true", explicit=False)
+        write("true")
+        metadata = index.read_text(encoding="utf-8")
+        index.write_text(metadata.replace('containsPilot = "std.text"', 'containsPilot = "std.textcase"'))
+        reject(trial, "cannot load default declaration")
+        index.write_text(metadata, encoding="utf-8")
+        manifest = root / "stdlib/text/vo4.toml"
+        saved = manifest.read_bytes()
+        stale, count = re.subn(rb"(stdlib_revision\s*=\s*)(\d+)",
+                               lambda m: m[1] + str(int(m[2]) - 1).encode(), saved)
+        assert count == 1
+        manifest.write_bytes(stale)
+        reject(trial, "incompatible standard library revision")
+        manifest.write_bytes(saved)
+        index.write_bytes(original)
+        implementation.unlink()
+        reject(trial, "containsPilot")
+        for provider in ("std.text", "builtin.text"):
+            reject(f'import {provider} as t; void main() {{ t.containsPilot("x", "y"); }}', "containsPilot")
+        source.write_text(baseline)
+        subprocess.run([compiler, "--emit-c", source, output], check=True)
+        assert output.read_bytes() == before
+    print("PASS installed method addition, replacement, privacy, invalid metadata, removal and restoration")
 
 
 if __name__ == "__main__":

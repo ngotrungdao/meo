@@ -61,7 +61,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
     }
     Type result = function->external ? function->external_result : function->type;
     StructType *result_struct = function->external ? struct_for_type(result) : NULL;
-    const char *result_type = function->native_result_release.text ? "void" :
+    const char *result_type = string_sink_result(function) || function->native_result_release.text ? "void" :
                               result_struct ? emit_c_format("struct %s", result_struct->name.text) :
                               function->external && result == BOOL ? "_Bool" : emit_c_type(result);
     if (function->external_borrowed_result || function->external_owned_result || function->external_erased_result)
@@ -71,7 +71,10 @@ static void named_signature(FILE *output, Function *function, const char *name, 
                 result_type, name);
     else
         fprintf(output, "%s %s(", result_type, name);
-    if (function->native_result_release.text) {
+    if (string_sink_result(function)) {
+        fputs("const struct vo4_string_sink *vo_output", output);
+        if (function->parameters) fputs(", ", output);
+    } else if (function->native_result_release.text) {
         fputs("VoOwner *vo_result_owner", output);
         if (function->owner && !function->static_method)
             fputs(", VoWeakControl *vo_this_arg", output);
@@ -106,6 +109,11 @@ static void named_signature(FILE *output, Function *function, const char *name, 
             fprintf(output, parameter->type == C_CALLBACK_INT64 ?
                     "int (*%s)(void *, int64_t)%s" : "void (*%s)(void *)%s",
                     emit_c_parameter_name(parameter), parameter->next ? ", " : "");
+            continue;
+        }
+        if (function->external && parameter->type == TEXT) {
+            fprintf(output, "struct vo4_utf8_view %s%s", emit_c_parameter_name(parameter),
+                    parameter->next ? ", " : "");
             continue;
         }
         if (parameter->native_string_depth) {
@@ -148,6 +156,23 @@ static void named_signature(FILE *output, Function *function, const char *name, 
                 fprintf(output, ", %s *%s", emit_c_type(parameter->type),
                         emit_c_name("vo_inout_", parameter->name));
     fputc(')', output);
+}
+
+/* A default method that forwards a nullable result with ?? throw reports
+   the method token. Keep the ordinary entry point for function values. */
+int emit_c_has_call_site(Function *fn) {
+    Module *module = fn && fn->name.unit ? token_module(fn->name) : NULL;
+    Statement *body = fn ? fn->body : NULL;
+    return module && module->default_provider && fn->exported && !fn->owner &&
+        !fn->struct_owner && fn->parameters && !fn->parameters->next &&
+        fn->parameters->type == TEXT && body && !body->next && body->kind == RETURN &&
+        body->value && body->value->coalesce_throw_line;
+}
+
+void emit_c_site_signature(FILE *output, Function *function) {
+    fprintf(output, "VO4_INTERNAL %s %s_at(VoString %s, const char *vo_call_path, int vo_call_line)",
+            emit_c_type(function->type), emit_c_function_name(function),
+            emit_c_parameter_name(function->parameters));
 }
 
 void emit_c_signature(FILE *output, Function *function) {

@@ -1,6 +1,43 @@
 module text;
 
-// Typed default binding; native output is written through VoTextResult.
+extern "C" atomic_safe c_out string vo_text_trim_into(c_in string v_receiver);
+
 public string trim(string v_receiver) {
-    return v_receiver.trim();
+    unsafe { return vo_text_trim_into(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_trim_space(c_in string v_receiver);
+
+public string trimSpace(string v_receiver) {
+    unsafe { return vo_text_trim_space(v_receiver); }
+}
+
+extern "C" atomic_safe c_out string vo_text_trim_chars(c_in string v_receiver, c_in string v_chars);
+
+public string trimChars(string v_receiver, string v_chars) {
+    unsafe { return vo_text_trim_chars(v_receiver, v_chars); }
+}
+
+extern "C" atomic_safe c_out string vo_text_trim_left(c_in string v_receiver, c_in string v_chars);
+
+public string trimLeft(string v_receiver, string v_chars) {
+    unsafe { return vo_text_trim_left(v_receiver, v_chars); }
+}
+
+extern "C" atomic_safe c_out string vo_text_trim_right(c_in string v_receiver, c_in string v_chars);
+
+public string trimRight(string v_receiver, string v_chars) {
+    unsafe { return vo_text_trim_right(v_receiver, v_chars); }
+}
+
+extern "C" atomic_safe c_out string vo_text_trim_prefix(c_in string v_receiver, c_in string v_prefix);
+
+public string trimPrefix(string v_receiver, string v_prefix) {
+    unsafe { return vo_text_trim_prefix(v_receiver, v_prefix); }
+}
+
+extern "C" atomic_safe c_out string vo_text_trim_suffix(c_in string v_receiver, c_in string v_suffix);
+
+public string trimSuffix(string v_receiver, string v_suffix) {
+    unsafe { return vo_text_trim_suffix(v_receiver, v_suffix); }
 }

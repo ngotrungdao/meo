@@ -220,7 +220,6 @@ static void skip_balanced(Parser *p, const char *open, const char *close) {
         if (p->token.kind == END)
             fail("expected '%s' in generic function", close);
         parser_check_disabled_collection(p);
-        note_native_conversion(p->token);
         if (equal(p->token.text, open))
             depth++;
         if (equal(p->token.text, close))

@@ -69,6 +69,8 @@ static int scan_expression(Expression *e, int *live) {
     if (!e)
         return 0;
     if (live && flow_receiver_boundary(e)) *live = 0;
+    /* Schedule a typed visit only. Uninstantiated generic bodies have no AST. */
+    if (e->kind == METHOD && native_conversion_name(e->token.text)) return 1;
     if (e->kind == INDEX || (e->kind == VARIABLE && (e->type_arguments || generic_signature(e->token))) ||
         (e->kind == LAMBDA && !e->lambda->task_body) ||
         (e->kind == CALL && (e->specialization || (e->left && e->left->specialization) ||
@@ -218,17 +220,28 @@ static int builtin_arguments(Expression *e) {
     if (!e->arguments)
         return 0;
     Type receiver_type = hint(e->left);
+    if (native_conversion_name(e->token.text)) {
+        Binding *binding = (e->left->kind == VARIABLE || e->left->kind == FIELD)
+                         ? lookup_binding(e->left) : NULL;
+        NativeConversion op = resolve_native_conversion(e, binding ? binding->runtime_type : RT_NONE,
+                                                        receiver_type);
+        if (op) {
+            for (Expression *a = e->arguments; a; a = a->next)
+                discover(a, op == NATIVE_BUFFER_WRITE && a == e->arguments ? TEXT : INTEGER, NULL);
+            return 1;
+        }
+    }
     StructType *endpoint = struct_for_type(receiver_type);
     if (endpoint && endpoint->endpoint_message && endpoint->sender &&
         (equal(e->token.text, "send") || equal(e->token.text, "trySend"))) {
         discover(e->arguments, endpoint->endpoint_message->type, NULL);
         return 1;
     }
-    if (receiver_type == TEXT) {
-        const ResolvedStringCall *op = resolve_string_call(e);
-        unsigned i = 0;
-        for (Expression *a = e->arguments; a; a = a->next, ++i)
-            discover(a, op->parameters[i], NULL);
+    if (receiver_type == TEXT || (is_primitive_scalar(receiver_type) && equal(e->token.text, "toString"))) {
+        Function *target = resolve_default_call(e, receiver_type)->declaration;
+        Binding *parameter = target ? target->parameters->next : NULL;
+        for (Expression *a = e->arguments; a; a = a->next, parameter = parameter->next)
+            discover(a, parameter->type, NULL);
         return 1;
     }
     Binding *receiver = lookup_binding(e->left);

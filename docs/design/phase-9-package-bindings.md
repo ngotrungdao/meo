@@ -1,5 +1,11 @@
 # Phase 9.3 package binding contract
 
+For revision 45, use the [provider catalog](phase-9-catalog.md) and
+[grouped default declarations](phase-9-text-units.md). The
+[revision 38 contract](phase-9-text-migration.md#revision-38-declaration-only-method-bindings)
+introduced declaration-only string method bindings.
+Native helper records described in the pilot below are obsolete and rejected.
+
 This is the implementation contract for the `string.contains` pilot. It does
 not introduce extension-method syntax into Vo4 source. The package supplies
 an ordinary, typed Vo4 function declaration; distribution metadata associates
@@ -92,7 +98,7 @@ library available on all three hosts.
 
 The installed `string.contains` binding now reads the versioned index through
 the package graph. The graph resolves canonical `std.text`, checks its
-revision and reads [contains.vo4](../../stdlib/text/src/text/contains.vo4)
+revision and reads [the contains declaration](../../stdlib/text/src/text/search.vo4)
 from the contained module source directory. The compiler parses that file
 with the ordinary Vo4 parser. It validates a public, non-generic,
 non-external `bool contains(string, string)` target and rejects extra

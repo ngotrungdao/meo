@@ -9,9 +9,6 @@ typedef struct Module Module;
 typedef struct SourceUnit SourceUnit;
 struct Vo4Source;
 typedef struct GenericTypeUse GenericTypeUse;
-typedef enum {
-    STRING_CORE, STRING_CASE, STRING_TEXT, STRING_CASE_WORKSPACE
-} StringProvider;
 typedef struct {
     Kind kind;
     const char *text;
@@ -43,6 +40,7 @@ struct Module {
     Token first_use;
     const void *package;
     const void *standard_source;
+    int default_provider;
     const char *native_source, *ready_provider;
     struct NativeUse *ready_uses;
     unsigned scope_id;
@@ -181,33 +179,11 @@ struct TypePattern {
     int nullable, ownership;
     TypePattern *arguments, *next;
 };
+/* INVALID means unresolved. Only byteLength has no package declaration. */
 typedef struct {
-    const char *name;
-    const char *runtime;
-    Type result;
-    Type parameters[3];
-    StringProvider provider;
-    int parses;
-} StringOperation;
-/* Cached on the call AST and copied with a specialization. No separate
-   allocation or global target survives a compiler project reset. */
-typedef struct {
-    const StringOperation *target;
     struct Function *declaration;
-    Token source;
-    Type receiver, result;
-    Type parameters[3];
-    const char *runtime;
-    StringProvider provider;
-    unsigned parameter_count;
-    unsigned parses : 1;
-    unsigned strict_parse : 1;
-    unsigned borrows_receiver : 1;
-    unsigned borrows_text_arguments : 1;
-    unsigned may_allocate : 1;
-    unsigned may_suspend : 1;
-    unsigned result_sink : 1;
-} ResolvedStringCall;
+    Type result, receiver;
+} ResolvedDefaultCall;
 typedef struct CallableParameter {
     Type type;
     Token class_name;
@@ -223,7 +199,13 @@ typedef enum {
 } RuntimeType;
 typedef enum { READY_OPEN, READY_OPEN_WAIT, READY_DERIVE, READY_QUERY, READY_CLOSE,
                READY_READ, READY_WRITE } ReadyShape;
+typedef struct ReadyParameter {
+    Type type;
+    struct ReadyParameter *next;
+} ReadyParameter;
 typedef struct ReadyOp {
+    ReadyParameter *parameters;
+    unsigned typed, arity;
     Module *module;
     RuntimeType receiver, creates;
     ReadyShape shape;
@@ -305,6 +287,10 @@ typedef struct SwitchArm {
     struct Expression *result;
     struct SwitchArm *next;
 } SwitchArm;
+typedef enum {
+    NATIVE_NO_CONVERSION, NATIVE_BUFFER_READ, NATIVE_BUFFER_WRITE, NATIVE_BOUNDED_COPY
+} NativeConversion;
+
 typedef struct Expression {
     ExpressionKind kind;
     Token token;
@@ -333,7 +319,9 @@ typedef struct Expression {
     struct ConditionCache *condition_cache;
     struct Binding *resource_argument; /* Reuse staged field through native copyback. */
     struct Binding *resource_parameter; /* Resolved resource or native argument contract. */
-    ResolvedStringCall resolved_string;
+    ResolvedDefaultCall resolved_default;
+    NativeConversion conversion;
+    Module *conversion_provider;
 } Expression;
 /* Opaque identity within one compilation. Points into the concrete AST,
    never at a name string or a pass-local lookup result. */
@@ -605,6 +593,7 @@ typedef struct Function {
     struct SuspensionNode *suspension;
     struct InitNode *init_node;
     struct Function *next;
+    struct Function *next_in_bucket;
 } Function;
 
 /* Each cache has one result kind. The key is the declaration and
@@ -668,12 +657,18 @@ int equal(const char *a, const char *b);
 Module *module_named(Token name);
 Module *module_import(Token name);
 Module *module_builtin(Token name);
+extern const char native_conversion_policy[];
+NativeConversion native_conversion_name(const char *name);
+NativeConversion resolve_native_conversion(Expression *e, RuntimeType runtime, Type type);
 Module *module_standard(Token name, int legacy);
 RuntimeType runtime_type_named(const char *name, Module *module);
 ReferenceTraits runtime_traits(RuntimeType type);
 Module *imported_module(SourceUnit *unit, const char *name);
 Module *selective_module(SourceUnit *unit, const char *name);
 Module *token_module(Token token);
+static inline int string_sink_result(Function *fn) {
+    return fn->external && fn->external_result == TEXT;
+}
 static inline int source_external(Function *fn) {
     Module *m = token_module(fn->name);
     return fn->external && !fn->linked_external && m && m->native_source;
@@ -772,6 +767,8 @@ void bind_catch(CatchClause *clause);
 void bind_switch_pattern(SwitchPattern *pattern);
 Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact);
 int comparison(const char *operator);
+void reset_function_index(void);
+Function *function_bucket(const char *name);
 Function *find_function(Token name);
 Function *find_function_with_arity(Token name, unsigned count);
 Function *find_function_call(Expression *call);
@@ -819,11 +816,10 @@ BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
 Type hint(Expression *e);
 Type primitive_method_result(Expression *call, Type source);
 int callable_may_skip(Expression *call, Binding *binding);
-const ResolvedStringCall *resolve_string_call(Expression *call);
-Function *compiler_default_string_binding(Token method, const char **runtime);
+const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver);
+Function *compiler_default_binding(Type receiver, Token method);
 void compiler_set_default_binding_loader(int (*load)(void *, const char *, const char *,
-                                                     struct Vo4Source *, const void **,
-                                                     const char **));
+                                                     struct Vo4Source *, const void **));
 int has_fractional_literal(Expression *e);
 typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
 
@@ -900,8 +896,7 @@ typedef struct NativeUse {
     struct NativeUse *next;
 } NativeUse;
 int compiler_uses_helper(void *context, const char *name);
-void compiler_select_sources(struct Vo4SourceBuild *build);
-const char *compiler_text_source(struct Vo4SourceBuild *build, NativeUse *uses, const char **case_source);
+const char *compiler_select_sources(struct Vo4SourceBuild *build);
 void emit_program(struct Vo4SourceBuild *build);
 
 #endif

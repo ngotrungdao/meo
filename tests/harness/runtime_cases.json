@@ -1,4 +1,14 @@
 [
+    {"Name": "native_conversion_policy", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase95_queries", "Output": "", "Status": 0, "RuntimeValidation": true, "NoAllocations": true},
+    {"Name": "phase96_templates", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase96_suspend", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase96_build", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase96_join", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase96_scalar", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase95_format", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase95_qualified", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
+    {"Name": "phase95_normalization_hash", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
     {"Name": "unicode_extensions", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
     {"Name": "unicode_temporary_cleanup", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
     {"Name": "string_method_contract", "Output": "", "Status": 0, "RuntimeValidation": true, "CountAllocations": true},
@@ -262,7 +272,7 @@
         "Output": "12356\ncancelled\nnative drained",
         "Status": 0,
         "RuntimeValidation": true,
-        "SweepFaults": true
+        "CountAllocations": true
     },
     {
         "Name": "tcp",
@@ -343,6 +353,13 @@
         "AllocationLimit": 384,
         "Status": 0,
         "SweepFaults": true,
+        "RuntimeValidation": true
+    },
+    {
+        "Name": "collection_queries",
+        "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
+        "Status": 0,
+        "CountAllocations": true,
         "RuntimeValidation": true
     },
     {
@@ -910,7 +927,8 @@
     {
         "Output": "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nparse error\nconversion error\ntrue\ntrue\ntrue\ntrue",
         "Status": 0,
-        "Name": "integer_widths"
+        "Name": "integer_widths",
+        "CountAllocations": true
     },
     {
         "Output": "VO4 integer arithmetic error",

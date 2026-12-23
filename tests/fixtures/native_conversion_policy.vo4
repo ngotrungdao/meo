@@ -1,0 +1,42 @@
+import std.native as n;
+import std.text as t;
+
+exception Wrong {}
+void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+
+void rejectWrite(NativeBuffer s_data, int64 v_start, int64 v_at) {
+    try { s_data.writeUtf8("🙂", v_start, v_at); }
+    catch (n.NativeStringError v_bad) {
+        check(v_bad.v_reason == "range" && v_bad.v_offset == -1);
+        return;
+    }
+    throw Wrong();
+}
+
+void main() {
+    NativeBuffer s_data = new NativeBuffer(3);
+    s_data[0] = 1; s_data[1] = 2; s_data[2] = 3;
+    rejectWrite(s_data, -1, 0);
+    rejectWrite(s_data, 5, 0);
+    rejectWrite(s_data, 0, -1);
+    rejectWrite(s_data, 0, 9223372036854775807);
+    try { t.encodeUtf8("🙂", s_data, 0); throw Wrong(); }
+    catch (n.NativeStringError v_short) { check(v_short.v_reason == "range"); }
+    check(s_data[0] == 1 && s_data[1] == 2 && s_data[2] == 3);
+    check(s_data.writeUtf8("🙂", 0, 0) == 3);
+    check(s_data.writeUtf8("🙂", 0, 3) == 0);
+    try { s_data.readUtf8(0, 3); throw Wrong(); }
+    catch (n.NativeStringError v_tail) {
+        check(v_tail.v_reason == "utf8" && v_tail.v_offset == 0);
+    }
+    n.Utf8Decoder s_decoder = new n.Utf8Decoder();
+    check(s_decoder.decode(s_data, 0, 3) == "");
+    s_data[0] = 65;
+    try { s_decoder.decode(s_data, 0, 1); throw Wrong(); }
+    catch (n.NativeStringError v_bad) { check(v_bad.v_reason == "utf8"); }
+    check(s_data.writeUtf8("🙂", 3, 0) == 1);
+    string v_saved = s_decoder.decode(s_data, 0, 1);
+    s_decoder.finish();
+    s_data.resize(0);
+    check(v_saved == "🙂");
+}

@@ -254,8 +254,6 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                     if (module) {
                         field->token.qualified = module;
                         field->left = NULL;
-                    } else {
-                        note_native_conversion(field->token);
                     }
                     parser_arguments(p, field, depth);
                 } else if (module) {

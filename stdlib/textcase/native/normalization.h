@@ -68,10 +68,11 @@ static size_t vo_expand_text(VoTextSpan text, int compat, uint32_t *out) {
     return n;
 }
 
-static void vo_normalize(void *result, VoTextSpan text, void *scratch, int compat, int compose) {
+static void vo_normalize(const struct vo4_string_sink *result, VoTextSpan text, int compat, int compose) {
     if (!text.length) return;
     size_t n = vo_expand_text(text, compat, NULL);
-    uint32_t *data = vo_text_workspace(scratch, 2 * n);
+    uint32_t *data = result->scratch(result->context, 2 * n, sizeof(*data));
+    if (!data) return;
     vo_expand_text(text, compat, data);
     size_t marks = 0;
     for (size_t i = 0; i <= n; ++i) {
@@ -95,12 +96,13 @@ static void vo_normalize(void *result, VoTextSpan text, void *scratch, int compa
         previous = cc;
         data[used++] = data[i];
     }
-    for (size_t i = 0; i < used; ++i) vo_text_append_scalar(result, data[i]);
+    for (size_t i = 0; i < used; ++i)
+        if (!vo_text_append_scalar(result, data[i])) return;
 }
 
-static void vo_text_nfc(void *r, VoTextSpan t, void *s) { vo_normalize(r, t, s, 0, 1); }
-static void vo_text_nfd(void *r, VoTextSpan t, void *s) { vo_normalize(r, t, s, 0, 0); }
-static void vo_text_nfkc(void *r, VoTextSpan t, void *s) { vo_normalize(r, t, s, 1, 1); }
-static void vo_text_nfkd(void *r, VoTextSpan t, void *s) { vo_normalize(r, t, s, 1, 0); }
+static void vo_text_nfc(const struct vo4_string_sink *r, VoTextSpan t) { vo_normalize(r, t, 0, 1); }
+static void vo_text_nfd(const struct vo4_string_sink *r, VoTextSpan t) { vo_normalize(r, t, 0, 0); }
+static void vo_text_nfkc(const struct vo4_string_sink *r, VoTextSpan t) { vo_normalize(r, t, 1, 1); }
+static void vo_text_nfkd(const struct vo4_string_sink *r, VoTextSpan t) { vo_normalize(r, t, 1, 0); }
 
 #endif

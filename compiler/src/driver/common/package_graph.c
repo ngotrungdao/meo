@@ -113,20 +113,76 @@ int package_load_module(void *context, const void *owner, const char *name,
     return 1;
 }
 
-/* Standard providers live in the build graph for cleanup, outside the
-   consumer dependency edges and the application lockfile. */
-static Package *resolve_standard(Graph *g, const char *name) {
-    StandardPackage id = standard_package_named(name);
-    if (id == STD_PACKAGE_COUNT)
-        return NULL;
-    if (g->providers[id])
-        return g->providers[id];
+static size_t provider_slot(const Graph *g, const char *name) {
+    if (!g->provider_count) return 0;
+    toml_datum_t entries = toml_get(g->catalog.toptab, "providers");
+    for (size_t i = 0; i < g->provider_count; ++i)
+        if (!strcmp(entries.u.tab.key[i], name)) return i;
+    return g->provider_count;
+}
+
+static int catalog_string(toml_datum_t value, const char *expected) {
+    return value.type == TOML_STRING && (size_t)value.u.str.len == strlen(expected) &&
+           !strcmp(value.u.str.ptr, expected);
+}
+
+/* Names are canonical lowercase directory leaves, never paths. New public
+   entries can be installed without changing the embedded host snapshot. */
+static int load_catalog(Graph *g) {
+    if (g->provider_count) return 1;
     if (!g->stdlib_root) {
         PackagePath *path = package_stdlib_path();
         g->stdlib_root = path ? package_canonical(path, 1) : NULL;
         free(path);
-        if (!g->stdlib_root) return NULL;
+        if (!g->stdlib_root) return 0;
     }
+    PackagePath *path = package_join_utf8(g->stdlib_root, "providers.toml");
+    int length = 0;
+    char *source = path ? package_read_inside(g->stdlib_root, path, &length) : NULL;
+    free(path);
+    if (!source) return 0;
+    toml_result_t doc = toml_parse(source, length);
+    free(source);
+    if (!doc.ok) { toml_free(doc); return 0; }
+    toml_datum_t root = doc.toptab, entries = toml_get(root, "providers");
+    toml_datum_t version = toml_get(root, "version"), revision = toml_get(root, "stdlib_revision");
+    int valid = root.u.tab.size == 5 && version.type == TOML_INT64 && version.u.int64 == 1 &&
+        revision.type == TOML_INT64 && revision.u.int64 == VO4_STDLIB_REVISION &&
+        catalog_string(toml_get(root, "defaults"), standard_defaults) &&
+        catalog_string(toml_get(root, "conversions"), standard_conversions) &&
+        entries.type == TOML_TABLE && entries.u.tab.size > 0 &&
+        toml_get(entries, standard_defaults).type == TOML_STRING &&
+        toml_get(entries, standard_conversions).type == TOML_STRING;
+    for (int i = 0; valid && i < entries.u.tab.size; ++i) {
+        const char *leaf = entries.u.tab.key[i];
+        size_t n = strlen(leaf);
+        valid = n && n <= 128 && *leaf >= 'a' && *leaf <= 'z' &&
+            strspn(leaf, "abcdefghijklmnopqrstuvwxyz0123456789_") == n &&
+            strcmp(leaf, "std") && strcmp(leaf, "builtin") &&
+            catalog_string(entries.u.tab.value[i], standard_feature_gate(leaf));
+    }
+    if (!valid || (size_t)entries.u.tab.size > SIZE_MAX / sizeof *g->providers ||
+        !(g->providers = calloc((size_t)entries.u.tab.size, sizeof *g->providers))) {
+        toml_free(doc);
+        return 0;
+    }
+    g->catalog = doc;
+    g->provider_count = (size_t)entries.u.tab.size;
+    return 1;
+}
+
+/* Standard providers are outside application locks and ordinary lookup. */
+static Package *resolve_standard(Graph *g, const char *name) {
+    if (!load_catalog(g)) {
+        fputs("missing or invalid standard provider catalog\n", stderr);
+        return NULL;
+    }
+    size_t id = provider_slot(g, name);
+    if (id == g->provider_count) {
+        fprintf(stderr, "unknown standard module 'std.%s'\n", name);
+        return NULL;
+    }
+    if (g->providers[id]) return g->providers[id];
     /* A declared dependency may already be the canonical catalog entry. */
     Package *p = g->packages;
     while (p && !(p->standard_entry && !p->loading && !strcmp(p->manifest.name, name)))
@@ -140,6 +196,10 @@ static Package *resolve_standard(Graph *g, const char *name) {
         return NULL;
     if (strcmp(p->manifest.name, name) || !find_module_dir(p, name)) {
         fprintf(stderr, "%s: expected standard package and entry module '%s'\n", p->manifest_path, name);
+        return NULL;
+    }
+    if (!p->standard_entry) {
+        fprintf(stderr, "%s: noncanonical standard package path\n", p->manifest_path);
         return NULL;
     }
     g->providers[id] = p;
@@ -171,12 +231,105 @@ static int binding_native_declared(const Package *p, const char *name) {
     return 0;
 }
 
-/* The pilot index names a canonical provider, never an import alias or a
+/* One validated index per build graph. Only the requested source units
+   are read, and every role sharing a unit borrows the same bytes. */
+static int load_binding_index(Graph *g) {
+    PackagePath *index_path = package_join_utf8(g->stdlib_root, "default-bindings.toml");
+    int length = 0;
+    char *index_text = index_path ? package_read_inside(g->stdlib_root, index_path, &length) : NULL;
+    free(index_path);
+    if (!index_text) {
+        fputs("cannot read standard default binding index\n", stderr);
+        return 0;
+    }
+    toml_result_t document = toml_parse(index_text, length);
+    free(index_text);
+    toml_datum_t root = document.toptab;
+    toml_datum_t version = toml_get(root, "version");
+    toml_datum_t revision = toml_get(root, "stdlib_revision");
+    toml_datum_t defaults = toml_get(root, "default");
+    toml_datum_t strings = toml_get(defaults, "string");
+    static const char *const root_keys[] = {"version", "stdlib_revision", "default", "source", "append", "template", "string_list"};
+    static const char *const scalar_keys[] = {
+        "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64",
+        "float32", "float64", "bool", "char4"
+    };
+    toml_datum_t append = toml_get(root, "append");
+    static const char *const template_keys[] = {"start", "literal", "text", "null", "finish"};
+    toml_datum_t operations = toml_get(root, "template");
+    toml_datum_t lists = toml_get(root, "string_list");
+    static const char *const default_keys[] = {"string"};
+    toml_datum_t sources = toml_get(root, "source");
+    toml_datum_t files = toml_get(sources, "string");
+    int valid = document.ok && binding_table_keys(root, root_keys, 7) &&
+                lists.type == TOML_TABLE && lists.u.tab.size == 1 &&
+                binding_table_keys(operations, template_keys, sizeof template_keys / sizeof *template_keys) &&
+                binding_table_keys(append, scalar_keys, sizeof scalar_keys / sizeof *scalar_keys) &&
+                binding_table_keys(sources, default_keys, 1) && files.type == TOML_TABLE &&
+                binding_table_keys(defaults, default_keys, 1) &&
+                strings.type == TOML_TABLE &&
+                version.type == TOML_INT64 && version.u.int64 == 1 &&
+                revision.type == TOML_INT64 && revision.u.int64 == VO4_STDLIB_REVISION;
+    const int provider_length = 4 + (int)strlen(standard_defaults);
+    const int prefix = provider_length + 1;
+    if (valid)
+        for (int i = 0; i < strings.u.tab.size; ++i) {
+            toml_datum_t value = strings.u.tab.value[i];
+            if (value.type != TOML_STRING || value.u.str.len != provider_length ||
+                memcmp(value.u.str.ptr, "std.", 4) ||
+                memcmp(value.u.str.ptr + 4, standard_defaults, provider_length - 4)) valid = 0;
+        }
+    /* Several declarations may share a source unit and private externs. */
+    for (int i = 0; valid && i < files.u.tab.size; ++i) {
+        toml_datum_t file = files.u.tab.value[i];
+        const char *key = files.u.tab.key[i];
+        if (toml_get(strings, key).type != TOML_STRING || file.type != TOML_STRING ||
+            file.u.str.len < 1 || file.u.str.len > 128) { valid = 0; break; }
+        for (int j = 0; j < file.u.str.len; ++j) {
+            char ch = file.u.str.ptr[j];
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                  (j && ch >= '0' && ch <= '9') || ch == '_')) valid = 0;
+        }
+    }
+    /* Sink units are private. Validate all tables and their common namespace
+       before opening any declaration. */
+    const toml_datum_t tables[] = {append, operations, lists};
+    for (size_t group = 0; valid && group < sizeof tables / sizeof *tables; ++group) {
+        toml_datum_t table = tables[group];
+        for (int slot = 0; valid && slot < table.u.tab.size; ++slot) {
+            toml_datum_t value = table.u.tab.value[slot];
+            if (value.type != TOML_STRING || value.u.str.len <= prefix || value.u.str.len > prefix + 128 ||
+                memcmp(value.u.str.ptr, "std.", 4) ||
+                memcmp(value.u.str.ptr + 4, standard_defaults, provider_length - 4) ||
+                value.u.str.ptr[provider_length] != '.') { valid = 0; break; }
+            for (int j = prefix; j < value.u.str.len; ++j) {
+                char ch = value.u.str.ptr[j];
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                      (j > prefix && ch >= '0' && ch <= '9') || ch == '_')) valid = 0;
+            }
+            /* Several roles may share a private source. Never let an indexed
+               public wrapper share the unit parsed during late lowering. */
+            for (int j = 0; valid && j < files.u.tab.size; ++j)
+                if (!strcmp(value.u.str.ptr + prefix, files.u.tab.value[j].u.str.ptr)) valid = 0;
+        }
+    }
+    if (!valid) {
+        toml_free(document);
+        return 0;
+    }
+    g->binding_index = document;
+    return 1;
+}
+
+/* The default index names a canonical provider, never an import alias or a
    private dependency. Read it only when a default binding is requested. */
 int package_load_default_binding(void *context, const char *receiver, const char *method,
-                                 Vo4Source *source, const void **owner, const char **runtime) {
+                                 Vo4Source *source, const void **owner) {
     Graph *g = context;
-    if (strcmp(receiver, "string")) return 0;
+    int template_op = !strcmp(receiver, "template");
+    int list_op = !strcmp(receiver, "string_list");
+    int scalar = !list_op && !template_op && strcmp(receiver, "string") != 0;
+    if (scalar && strcmp(method, "toString")) return 0;
     size_t method_length = strlen(method);
     if (!method_length || method_length > 128) return 0;
     for (size_t i = 0; i < method_length; ++i)
@@ -187,100 +340,64 @@ int package_load_default_binding(void *context, const char *receiver, const char
         PackagePath *path = package_stdlib_path();
         g->stdlib_root = path ? package_canonical(path, 1) : NULL;
         free(path);
-        if (!g->stdlib_root) return 0;
+        if (!g->stdlib_root) return -2; /* Resolver-free compatibility declaration. */
     }
-    PackagePath *index_path = package_join_utf8(g->stdlib_root, "default-bindings.toml");
-    int length = 0;
-    char *index_text = index_path ? package_read_inside(g->stdlib_root, index_path, &length) : NULL;
-    free(index_path);
-    if (!index_text) {
-        fputs("cannot read standard default binding index\n", stderr);
+    if (!g->binding_index.ok && !load_binding_index(g)) {
+        fprintf(stderr, "invalid standard default binding index for %s.%s\n", receiver, method);
         return -1;
     }
-    toml_result_t document = toml_parse(index_text, length);
-    free(index_text);
-    toml_datum_t root = document.toptab;
-    toml_datum_t version = toml_get(root, "version");
-    toml_datum_t revision = toml_get(root, "stdlib_revision");
-    toml_datum_t defaults = toml_get(root, "default");
-    toml_datum_t strings = toml_get(defaults, "string");
-    toml_datum_t native = toml_get(root, "native");
-    toml_datum_t native_strings = toml_get(native, "string");
-    toml_datum_t helper = toml_get(native_strings, method);
-    toml_datum_t provider = toml_get(strings, method);
-    toml_datum_t contains = toml_get(strings, "contains");
-    toml_datum_t trim = toml_get(strings, "trim");
-    toml_datum_t trim_space = toml_get(strings, "trimSpace");
-    static const char *const root_keys[] = {"version", "stdlib_revision", "default", "native"};
-    static const char *const default_keys[] = {"string"};
-    static const char *const native_keys[] = {"string"};
-    static const char *const helper_keys[] = {"contains", "trim", "trimSpace"};
-    int valid = document.ok && binding_table_keys(root, root_keys, 4) &&
-                binding_table_keys(defaults, default_keys, 1) &&
-                strings.type == TOML_TABLE &&
-                binding_table_keys(native, native_keys, 1) &&
-                binding_table_keys(native_strings, helper_keys, 3) &&
-                version.type == TOML_INT64 && version.u.int64 == 1 &&
-                revision.type == TOML_INT64 && revision.u.int64 == VO4_STDLIB_REVISION &&
-                contains.type == TOML_STRING && contains.u.str.len == 8 &&
-                !memcmp(contains.u.str.ptr, "std.text", 8) &&
-                trim.type == TOML_STRING && trim.u.str.len == 8 &&
-                !memcmp(trim.u.str.ptr, "std.text", 8) &&
-                trim_space.type == TOML_STRING && trim_space.u.str.len == 8 &&
-                !memcmp(trim_space.u.str.ptr, "std.text", 8);
-    if (valid)
-        for (int i = 0; i < strings.u.tab.size; ++i) {
-            toml_datum_t value = strings.u.tab.value[i];
-            if (value.type != TOML_STRING || value.u.str.len != 8 ||
-                memcmp(value.u.str.ptr, "std.text", 8)) valid = 0;
+    toml_datum_t root = g->binding_index.toptab;
+    const char *stem = method;
+    if (list_op || template_op || scalar) {
+        const char *table = list_op ? "string_list" : template_op ? "template" : "append";
+        toml_datum_t value = toml_get(toml_get(root, table), scalar ? receiver : method);
+        if (value.type != TOML_STRING) return 0;
+        stem = value.u.str.ptr + sizeof("std.") + strlen(standard_defaults);
+    } else {
+        toml_datum_t strings = toml_get(toml_get(root, "default"), "string");
+        if (toml_get(strings, method).type != TOML_STRING) return 0;
+        toml_datum_t files = toml_get(toml_get(root, "source"), "string");
+        toml_datum_t file = toml_get(files, method);
+        if (file.type == TOML_STRING) stem = file.u.str.ptr;
+    }
+    Package *p = resolve_standard(g, standard_defaults);
+    if (!p) return -1;
+    /* Explicit imports already own validated, sorted source bytes for
+       this graph. Use the same unit for an implicit call in this build. */
+    ModuleDir *module = find_module_dir(p, standard_defaults);
+    if (module && module->files) {
+        size_t length = strlen(stem);
+        for (size_t i = 0; i < module->count; ++i) {
+            const char *path = module->files[i].path;
+            const char *base = strrchr(path, '/');
+#ifdef _WIN32
+            const char *back = strrchr(path, '\\');
+            if (back && (!base || back > base)) base = back;
+#endif
+            base = base ? base + 1 : path;
+            if (!strncmp(base, stem, length) && !strcmp(base + length, ".vo4")) {
+                *source = module->files[i];
+                *owner = p;
+                return 1;
+            }
         }
-    int found = provider.type == TOML_STRING;
-    if (valid && (helper.type != TOML_UNKNOWN && helper.type != TOML_STRING)) valid = 0;
-    if (valid && helper.type == TOML_STRING && !helper.u.str.len) valid = 0;
-    if (valid && helper.type == TOML_STRING)
-        for (int i = 0; i < helper.u.str.len; ++i)
-            if (!((helper.u.str.ptr[i] >= 'a' && helper.u.str.ptr[i] <= 'z') ||
-                  (helper.u.str.ptr[i] >= 'A' && helper.u.str.ptr[i] <= 'Z') ||
-                  (i && helper.u.str.ptr[i] >= '0' && helper.u.str.ptr[i] <= '9') ||
-                  helper.u.str.ptr[i] == '_')) valid = 0;
-    char *runtime_copy = NULL;
-    if (valid && found && helper.type == TOML_STRING && helper.u.str.len) {
-        runtime_copy = malloc((size_t)helper.u.str.len + 1);
-        if (runtime_copy) memcpy(runtime_copy, helper.u.str.ptr, (size_t)helper.u.str.len + 1);
-        else valid = 0;
-    }
-    toml_free(document);
-    if (!valid) {
-        free(runtime_copy);
-        fputs("invalid standard default binding index for string.contains\n", stderr);
-        return -1;
-    }
-    if (!found) { free(runtime_copy); return 0; }
-    Package *p = resolve_standard(g, "text");
-    if (!p) { free(runtime_copy); return -1; }
-    if (runtime_copy && !binding_native_declared(p, runtime_copy)) {
-        fprintf(stderr, "std.text method '%s' requires missing native helper '%s'\n",
-                method, runtime_copy);
-        free(runtime_copy);
-        return -1;
     }
     DefaultSource *binding = p->bindings;
-    while (binding && strcmp(binding->name, method)) binding = binding->next;
-    if (binding) free(runtime_copy);
+    while (binding && strcmp(binding->name, stem)) binding = binding->next;
     if (!binding) {
         binding = calloc(1, sizeof(*binding));
-        if (!binding) { free(runtime_copy); return -1; }
-        binding->runtime = runtime_copy;
-        binding->name = malloc(method_length + 1);
-        if (!binding->name) { free(runtime_copy); free(binding); return -1; }
-        memcpy(binding->name, method, method_length + 1);
+        if (!binding) return -1;
+        size_t stem_length = strlen(stem);
+        binding->name = malloc(stem_length + 1);
+        if (!binding->name) { free(binding); return -1; }
+        memcpy(binding->name, stem, stem_length + 1);
         binding->next = p->bindings;
         p->bindings = binding;
-        char *filename = malloc(method_length + sizeof(".vo4"));
+        char *filename = malloc(stem_length + sizeof(".vo4"));
         if (!filename) return -1;
-        memcpy(filename, method, method_length);
-        memcpy(filename + method_length, ".vo4", sizeof(".vo4"));
-        PackagePath *folder = package_join_utf8(p->src, "text");
+        memcpy(filename, stem, stem_length);
+        memcpy(filename + stem_length, ".vo4", sizeof(".vo4"));
+        PackagePath *folder = package_join_utf8(p->src, standard_defaults);
         PackagePath *path = folder ? package_join_utf8(folder, filename) : NULL;
         free(filename);
         free(folder);
@@ -288,13 +405,12 @@ int package_load_default_binding(void *context, const char *receiver, const char
         binding->text = path ? package_read_inside(p->src, path, NULL) : NULL;
         free(path);
         if (!binding->path || !binding->text) {
-            fprintf(stderr, "cannot read std.text %s declaration\n", method);
+            fprintf(stderr, "cannot read std.%s %s declaration\n", standard_defaults, stem);
             return -1;
         }
     }
     *source = (Vo4Source){binding->path, binding->text};
     *owner = p;
-    *runtime = binding->runtime;
     return 1;
 }
 
@@ -308,7 +424,12 @@ const void *package_resolve_module(void *context, const void *requester, const c
         for (size_t i = 0; (dep = package_native_dependency(from, i)); i++)
             if (dep == provider)
                 return provider;
-        /* Each distinct provider occupies one catalog slot at most. */
+        Graph *graph = context;
+        if (from->import_count >= graph->provider_count) return NULL;
+        if (!from->imports) {
+            from->imports = calloc(graph->provider_count, sizeof *from->imports);
+            if (!from->imports) return NULL;
+        }
         from->imports[from->import_count++] = provider;
         return provider;
     }
@@ -403,7 +524,7 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
         return NULL;
     }
     /* A helper or a nested library with the same name is still ordinary. */
-    if (stdlib_root && standard_package_named(p->manifest.name) != STD_PACKAGE_COUNT) {
+    if (stdlib_root && provider_slot(g, p->manifest.name) < g->provider_count) {
         PackagePath *entry = package_join_utf8(stdlib_root, p->manifest.name);
         if (!entry)
             return NULL;
@@ -514,6 +635,18 @@ const char *package_readiness(void *context, const void *owner, const char *modu
     return NULL;
 }
 
+const void *package_inline_provider(const void *owner, const char *symbol, const char **name) {
+    const Package *p = owner;
+    for (size_t i = 0; p && i <= p->dep_count; ++i) {
+        const Package *candidate = i ? p->deps[i - 1] : p;
+        if (candidate && binding_native_declared(candidate, symbol)) {
+            *name = candidate->manifest.name;
+            return candidate;
+        }
+    }
+    return NULL;
+}
+
 int package_load_source(void *context, const void *owner, const char *module, const char **source,
                         Vo4MarkLinked mark_linked, void *binding, Vo4UsesSymbol uses) {
     Graph *graph = context;
@@ -539,6 +672,10 @@ int package_load_source(void *context, const void *owner, const char *module, co
 }
 
 void package_free_graph(Graph *g) {
+    if (g->binding_index.ok) {
+        toml_free(g->binding_index);
+        g->binding_index = (toml_result_t){0};
+    }
     while (g->packages) {
         Package *p = g->packages;
         g->packages = p->next;
@@ -554,9 +691,9 @@ void package_free_graph(Graph *g) {
             free(binding->name);
             free(binding->path);
             free(binding->text);
-            free(binding->runtime);
             free(binding);
         }
+        free(p->imports);
         free(p->deps);
         vo4_free_manifest(&p->manifest);
         free(p->manifest_path);
@@ -566,6 +703,10 @@ void package_free_graph(Graph *g) {
     }
     free(g->stdlib_root);
     g->stdlib_root = NULL;
-    memset(g->providers, 0, sizeof g->providers);
+    free(g->providers);
+    g->providers = NULL;
+    g->provider_count = 0;
+    if (g->catalog.ok) toml_free(g->catalog);
+    g->catalog = (toml_result_t){0};
 }
 

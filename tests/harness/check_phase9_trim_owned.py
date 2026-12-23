@@ -20,11 +20,13 @@ def main():
                        check=True, capture_output=True, text=True)
         code = generated.read_text(encoding="utf-8")
         assert code.count("static void vo_text_trim_into(") == 1
-        calls = re.findall(r"vo_text_trim_into\(&vo_text_result_\d+, vo_text_span\(", code)
-        assert len(calls) >= 2
-        for match in re.finditer(r"VoTextResult (vo_text_result_\d+) = \{&(vo_tmp_\d+)\};", code):
-            prefix = code[max(0, match.start() - 160):match.start()]
-            assert f"vo_track_text(" in prefix and f"&{match.group(2)}" in prefix
+        for helper in ("vo_text_trim_into", "vo_text_trim_space"):
+            assert re.search(helper + r"\(&vo_sink_\d+, ", code)
+        states = re.findall(r"VoSinkState vo_state_\d+ = \{&(vo_tmp_\d+), &(vo_tmp_\d+), 0\}", code)
+        assert len(states) >= 2
+        for output, scratch in states:
+            for slot in (output, scratch):
+                assert re.search(r"vo_track_text\([^,]+, &" + slot + r"\);", code)
         subprocess.run([args.cc.resolve(), "-std=c99", generated, "-lm", "-o", executable],
                        check=True, capture_output=True, text=True)
         subprocess.run([executable], check=True, capture_output=True, text=True)

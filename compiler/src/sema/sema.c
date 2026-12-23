@@ -529,6 +529,13 @@ void validate_functions(int require_main) {
             if (result_struct && !result_struct->native_struct)
                 fail("external struct result requires a C struct type");
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
+                if (string_sink_result(function) &&
+                    (parameter->native_pointer || parameter->native_erased_pointer ||
+                     parameter->native_string_depth || parameter->native_struct_array ||
+                     !(parameter->type == TEXT || is_integer_type(parameter->type) ||
+                       parameter->type == BOOL || parameter->type == CHAR4 ||
+                       parameter->type == FLOAT || parameter->type == FLOAT32)))
+                    fail("c_out string requires scalar or c_in string inputs");
                 if (parameter->type == C_CALLBACK_INT64 || parameter->type == C_CALLBACK_DONE) {
                     Binding *context = function->parameters->next;
                     Binding *done = context ? context->next : NULL;
@@ -578,7 +585,7 @@ void validate_functions(int require_main) {
                         fail("duplicate parameter '%s'", parameter->name);
             }
         }
-        for (Function *other = functions; other != function; other = other->next) {
+        for (Function *other = function_bucket(function->name.text); other != function; other = other->next_in_bucket) {
             if (other->generic_instance || function->generic_instance ||
                 !equal(function->name.text, other->name.text) ||
                 (!function->external && !other->external))
