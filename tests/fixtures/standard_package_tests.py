@@ -309,7 +309,8 @@ def adapters(root, compiler, library, probe, revision):
     entry.write_text('module process; extern "C" int64 vo_adapter_answer(); '
                      'extern "C" int64 vo_adapter_extra(); '
                      'public int64 answer() { unsafe { return vo_adapter_answer() + vo_adapter_extra() - 1; } }')
-    result = subprocess.run([probe], cwd=compiler.parent, capture_output=True, text=True)
+    print("START compiler and package allocation sweep")
+    result = subprocess.run([probe], cwd=compiler.parent, capture_output=True, text=True, timeout=180)
     if result.returncode:
         raise RuntimeError(result.stdout + result.stderr[-600:])
     print(result.stdout.strip())
@@ -332,7 +333,8 @@ def adapters(root, compiler, library, probe, revision):
     print("PASS mixed provider with no linked calls")
     compatible = manifest.read_text()
     manifest.write_text(compatible.replace(f"stdlib_revision = {revision}", "stdlib_revision = 3"))
-    mismatch = subprocess.run([probe, "mismatch"], cwd=compiler.parent, capture_output=True, text=True)
+    print("START revision mismatch allocation sweep")
+    mismatch = subprocess.run([probe, "mismatch"], cwd=compiler.parent, capture_output=True, text=True, timeout=180)
     assert mismatch.returncode == 0 and "incompatible standard library revision" in mismatch.stderr
     print(mismatch.stdout.strip())
     manifest.write_text(compatible)
@@ -344,9 +346,12 @@ def adapters(root, compiler, library, probe, revision):
     source.write_text("module app; import std.console { print }; import builtin.process as p; import builtin.process { answer }; "
                       "void main() { print(answer() + p.answer()); }")
     output = work / "result.c"
+    print("START mixed-provider adapter C emission")
     subprocess.run([compiler, "--emit-c", source, output], cwd=root, check=True, timeout=90)
+    print("START mixed-provider adapter executable build")
     subprocess.run([compiler, source], cwd=root, check=True, timeout=90)
-    assert subprocess.check_output([app / "main.exe"], text=True).strip() == "84"
+    print("START mixed-provider adapter execution")
+    assert subprocess.check_output([app / "main.exe"], text=True, timeout=30).strip() == "84"
     # Explicit consumer inputs coexist with provider-owned inputs.
     consumer = source.read_text()
     (work / "local.h").write_text("#include <stdint.h>\nint64_t local_answer(void);\n")
@@ -642,4 +647,6 @@ void main() {
 
 
 if __name__ == "__main__":
+    # Keep progress and the handle counts visible even with redirected stdout.
+    sys.stdout.reconfigure(line_buffering=True)
     main()

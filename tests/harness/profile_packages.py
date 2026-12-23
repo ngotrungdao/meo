@@ -198,8 +198,11 @@ def main():
     parser.add_argument("--compare", action="store_true", help="time paired uninstrumented emissions")
     parser.add_argument("--text", action="store_true", help="Split the L8 text workload into its individual operations")
     parser.add_argument("--matched", action="store_true", help="Compare each compiler with its own installed stdlib")
+    parser.add_argument("--tcp", type=Path, help="Profile the saved Phase 10 tcp.vo4 workload")
     parser.add_argument("--pairs", type=int, default=10, help="Measured emission pairs after two warmups")
     args = parser.parse_args()
+    if args.tcp and (args.compare or args.text):
+        parser.error("--tcp requires standalone instrumentation")
     if args.matched and not args.compare:
         parser.error("--matched requires --compare")
     if args.pairs < 1:
@@ -224,7 +227,12 @@ def main():
         shutil.copy2(args.reference or compiler, normal)
         src, out = root / "main.vo4", root / "main.c"
         print("case total_us", *NAMES, flush=True)
-        for name, (body, expected) in profile_cases(args.text).items():
+        cases = profile_cases(args.text)
+        if args.tcp:
+            (root / "app").mkdir()
+            src = root / "app/main.vo4"
+            cases = {"tcp": (args.tcp.read_text(encoding="utf8"), b"cancelled\n8388608\n117\n8388608")}
+        for name, (body, expected) in cases.items():
             src.write_text(body)
             subprocess.run([normal, "--emit-c", src, out], check=True)
             reference = out.read_bytes()
@@ -243,8 +251,9 @@ def main():
                     raise RuntimeError(f"Wrong source or native loading for {name}")
             print(name, round(total, 2), *columns, flush=True)
             exe = root / (name + ".exe")
-            subprocess.run([args.cc.resolve(), "-std=c99", "-O2", out, "-lm", "-o", exe], check=True)
-            if subprocess.check_output([exe], timeout=10).strip() != expected:
+            subprocess.run([args.cc.resolve(), "-std=c99", "-O2", out, "-lm",
+                            *(["-lws2_32"] if WINDOWS and args.tcp else []), "-o", exe], check=True)
+            if subprocess.check_output([exe], timeout=10).replace(b"\r\n", b"\n").strip() != expected:
                 raise RuntimeError(f"Unexpected output for {name}")
 
 

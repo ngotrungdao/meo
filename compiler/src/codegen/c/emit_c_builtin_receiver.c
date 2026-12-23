@@ -173,33 +173,26 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     fprintf(ctx->output, "    VoOwner %s;\n    VoReady *%s = vo_ready_new(&%s, &%s);\n",
             owner, out, owner, module->ready_provider);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    const char *call;
+    const char *parent = "NULL", *text = "(VoString){0}", *number = "0", *args = "NULL";
+    Expression *rest = e->arguments;
+    int wait = ready_waits(op);
     if (source) {
-        emit_c_resolve_builtin_method(ctx, e, source);
-        const char *timeout = ready_timeout(ctx, e, e->arguments);
-        call = emit_c_format("vo_ready_create(%s, %s, %s, (VoString){0}, 0, 1, %s, NULL, 0)", out,
-                             emit_c_name("vo_v_", source->name), op->symbol, timeout);
+        parent = emit_c_name("vo_v_", source->name);
     } else if (op->typed) {
-        Expression *rest = e->arguments;
-        const char *args = ready_factory_arguments(ctx, op, &rest);
-        int wait = op->shape == READY_OPEN_WAIT;
+        args = ready_factory_arguments(ctx, op, &rest);
         if (!wait && rest) fail("%s expects %u factory arguments", op->name, op->arity);
-        if (wait) emit_c_note_suspension(ctx, op->name);
-        const char *timeout = ready_timeout(ctx, e, rest);
-        call = emit_c_format("vo_ready_create(%s, NULL, %s, (VoString){0}, 0, %d, %s, %s, %u)",
-                             out, op->symbol, wait, timeout, args, op->arity);
     } else {
-        Expression *first = e->arguments, *second = first ? first->next : NULL;
-        int wait = op->shape == READY_OPEN_WAIT;
+        Expression *second = rest ? rest->next : NULL;
         if (!second || (!wait && second->next))
             fail("%s expects a string and int64%s", op->name, wait ? " and optional timeout" : "");
-        Value text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first, TEXT));
-        Value number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, second, INTEGER));
-        if (wait) emit_c_note_suspension(ctx, op->name);
-        const char *timeout = ready_timeout(ctx, e, second->next);
-        call = emit_c_format("vo_ready_create(%s, NULL, %s, %s, %s, %d, %s, NULL, 0)",
-                             out, op->symbol, text.code, number.code, wait, timeout);
+        text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, rest, TEXT)).code;
+        number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, second, INTEGER)).code;
+        rest = second->next;
     }
+    if (wait) emit_c_note_suspension(ctx, op->name);
+    const char *timeout = ready_timeout(ctx, e, rest);
+    const char *call = emit_c_format("vo_ready_create(%s, %s, %s, %s, %s, %d, %s, %s, %u)",
+                                     out, parent, op->symbol, text, number, wait, timeout, args, op->arity);
     ready_result(ctx, e->token, module, call);
     emit_c_lowering_cleanup_to(ctx, boundary);
     bind_declaration(s, OBJECT, NULL);
@@ -226,7 +219,7 @@ static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, Bu
     const char *receiver = emit_c_name("vo_v_", binding->name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *method = e->token.text;
-    ReadyOp *op = ready_operation(NULL, binding->runtime_type, method);
+    ReadyOp *op = resolved.ready;
     int close = resolved.result == VOID;
     if (op && op->symbol) emit_c_use_helper(ctx, &token_module(binding->class_name)->ready_uses, op->symbol);
     const char *call = NULL;

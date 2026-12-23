@@ -656,3 +656,65 @@ The Windows upgrade runner needs `--sysroot`. Linux uses
 `tests/harness/run_linux_core_tests.py --asan`, `run_c_export_sanitizers.py
 --sanitizers`, `run_linux_filesystem_tests.py` and `run_linux_process_tests.py`.
 Use the platform-specific flags shown by each runner's `--help`.
+
+## L8.7 TCP compilation
+
+The [Phase 10.10 measurements](phase-10-verification.md#investigation-and-remaining-costs)
+found that the split provider took longer to emit than the revision 45
+installation. Retain the eleven [ordered inputs](../../stdlib/net/vo4.toml),
+the [Vo4 declarations](../../stdlib/net/src/net/ready.vo4), target selection
+and native helper elimination. The compiler has no new TCP knowledge.
+The matched distribution remains revision 49. To roll back, restore the
+10.9-final compiler with its own revision 49 library.
+
+### Profile and implementation
+
+Run [profile_packages.py](../../tests/harness/profile_packages.py) with
+--compiler TOOL --cc CLANG --tcp SAVED/tcp.vo4. Use the 10.10/base
+workload for the host. The instrumented compiler checks byte equality
+against the ordinary build, samples 15 emissions, then compiles and runs
+the result. The TCP workload includes console and its dependencies.
+Three native providers and 15 selected inputs were processed on each host.
+These are exclusive median microseconds in separate development runs.
+Other work overlapped these profiles, particularly the second Windows
+sample. Use the balanced uninstrumented comparison below for sign-off.
+
+| Host and build | Catalog | Module load | Native paths | Native read and assembly | Function lowering |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows before | 417 | 4256 | 2362 | 1333 | 4737 |
+| Windows after | 640 | 5764 | 2836 | 2146 | 7379 |
+| WSL before | 81 | 556 | 229 | 143 | 2156 |
+| WSL after | 50 | 478 | 219 | 131 | 1797 |
+| macOS before | 243 | 541 | 180 | 180 | 1044 |
+| macOS after | 35 | 460 | 152 | 161 | 942 |
+
+- [POSIX package paths](../../compiler/src/driver/host/linux/package_linux_paths.c)
+  copy ASCII paths directly and retain iconv for non-ASCII validation.
+  Read regular files with fstat and bounded reads, retry interrupted reads
+  and close the descriptor on all paths. Directory and containment checks
+  remain in the resolver.
+- [Windows package paths](../../compiler/src/driver/host/windows/package_paths.c)
+  query a short final path once and retry with a larger buffer for long
+  paths. Use GetFileSizeEx and ReadFile. Rooted reads validate the same
+  handle used for input. Both hosts reject short reads, embedded NULs
+  and close failures. No cache outlives a build.
+- [Generated names](../../compiler/src/codegen/c/emit_c_names.c) use a
+  256-byte local formatting buffer. Fitting results are copied into the
+  existing arena allocation. Longer strings use the full reported size
+  and a second formatting pass. No local pointer escapes. No changes to
+  the language, ownership, suspension, runtime or public ABI.
+
+### Reproduction
+
+Build with scripts/build.py following the [10.1 commands](phase-10-native-audit.md)
+into a new l87 directory beside 10.9-final. Run
+[profile_tcp.py](../../tests/harness/profile_tcp.py) --baseline OLD
+--reference BEFORE --compiler CURRENT --tcp SAVED/tcp.vo4. OLD is the
+10.1-940f92b revision 45 pair. BEFORE is the 10.9-final revision 49 pair.
+Use the saved file from phase10_baseline.py --text under the host's
+10.10 base directory. Each compiler runs from a disposable copy with
+its own library at the same path. Rotate through all six orderings,
+discard one warmup cycle and measure ten cycles. Each duration includes
+process launch and emission. Staging and output checks are outside the
+timer. Every before and after C file must be byte-identical. The revision
+45 output must be stable across runs. It predates the split.

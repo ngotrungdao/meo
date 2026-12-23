@@ -113,7 +113,17 @@ def missing_input(root, compiler):
             shutil.rmtree(native / target)
     subprocess.run(command, check=True)
     saved = output.read_bytes()
-    (native / TARGET / "reactor.h").unlink()
+    reactor = native / TARGET / "reactor.h"
+    original = reactor.read_bytes()
+    for bad in (b"", original + b"\0trailing bytes"):
+        reactor.write_bytes(bad)
+        result = subprocess.run(command, capture_output=True, text=True)
+        assert result.returncode == 1 and "invalid native source" in result.stderr, result
+        assert output.read_bytes() == saved
+    reactor.write_bytes(original)
+    subprocess.run(command, check=True)
+    assert output.read_bytes() == saved
+    reactor.unlink()
     result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode == 1 and "reactor.h" in result.stderr, result
     assert output.read_bytes() == saved

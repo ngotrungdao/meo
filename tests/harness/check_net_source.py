@@ -43,11 +43,14 @@ def compare(root, compiler, cc, label, sanitize, leaks):
     good = code.read_bytes()
     outputs.append(good)
     for call, invalid, line in (("localPort()", "localPort(1)", 8),
-                                ("acceptAsync(5000)", "acceptAsync(true)", 17)):
+                                ("acceptAsync(5000)", "acceptAsync(true)", 17),
+                                ("acceptAsync(5000)", "unknown()", 17)):
         source.write_text(caller.replace(call, invalid, 1))
         result = subprocess.run(command, capture_output=True, text=True)
         error = result.stdout + result.stderr
         assert result.returncode and f"main.vo4:{line}: " in error, error
+        if invalid == "unknown()":
+            assert "TcpStream requires a direct factory initializer" in error, error
         assert code.read_bytes() == good
         outputs.append(error)
     exe = root / (label + ".exe")

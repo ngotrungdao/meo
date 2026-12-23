@@ -1,6 +1,9 @@
 #define _XOPEN_SOURCE 700
 #include "../../common/package_build_internal.h"
 #include <iconv.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -49,6 +52,15 @@ static void *convert_path(const void *source, size_t input_size, size_t output_s
 }
 
 PackagePath *package_path_from_utf8(const char *text) {
+    /* ASCII is already valid UTF-8. Keep iconv for all other paths. */
+    const unsigned char *s = (const unsigned char *)text;
+    while (*s && *s < 128) ++s;
+    if (!*s) {
+        size_t size = (size_t)(s - (const unsigned char *)text) + 1;
+        char *copy = malloc(size);
+        if (copy) memcpy(copy, text, size);
+        return copy;
+    }
     size_t length = strlen(text);
     if (length == SIZE_MAX)
         return NULL;
@@ -102,27 +114,30 @@ int package_inside(const PackagePath *root, const PackagePath *path) {
 }
 
 char *package_read_file(const PackagePath *path, int *length) {
-    FILE *file = fopen(path, "rb");
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOCTTY);
+    if (fd < 0) return NULL;
+    struct stat info;
     char *text = NULL;
-    long size;
-    if (!file)
-        return NULL;
-    if (!fseek(file, 0, SEEK_END) && (size = ftell(file)) >= 0 && size <= INT_MAX - 10 &&
-        !fseek(file, 0, SEEK_SET)) {
-        text = malloc((size_t)size + 1);
+    if (!fstat(fd, &info) && S_ISREG(info.st_mode) &&
+        info.st_size >= 0 && info.st_size <= INT_MAX - 10) {
+        size_t size = (size_t)info.st_size, used = 0;
+        text = malloc(size + 1);
+        while (text && used < size) {
+            ssize_t n = read(fd, text + used, size - used);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            used += (size_t)n;
+        }
+        if (text && (used != size || memchr(text, 0, size))) {
+            free(text);
+            text = NULL;
+        }
         if (text) {
-            if (fread(text, 1, (size_t)size, file) != (size_t)size ||
-                memchr(text, 0, (size_t)size)) {
-                free(text);
-                text = NULL;
-            } else {
-                text[size] = 0;
-                if (length)
-                    *length = (int)size;
-            }
+            text[size] = 0;
+            if (length) *length = (int)size;
         }
     }
-    if (fclose(file)) {
+    if (close(fd)) {
         free(text);
         text = NULL;
     }

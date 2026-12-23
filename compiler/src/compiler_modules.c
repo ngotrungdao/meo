@@ -413,7 +413,7 @@ Module *module_standard(Token name, int legacy) {
     Module *module = provider_module(name, entry);
     if (embedded) {
         module->native_source = entry->includes;
-        return load_readiness(module, entry->readiness);
+        return load_readiness(module, embedded_readiness(entry));
     }
     if (!package_resolver)
         fail("import 'std.%s' requires a standard package resolver", name.text);

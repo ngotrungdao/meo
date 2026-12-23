@@ -216,6 +216,10 @@ typedef struct ReadyOp {
     const char *name, *symbol;
     struct ReadyOp *next;
 } ReadyOp;
+static inline int ready_waits(const ReadyOp *op) {
+    return op->shape == READY_OPEN_WAIT || op->shape == READY_DERIVE ||
+           op->shape == READY_READ || op->shape == READY_WRITE;
+}
 int ready_declares(Module *module, const char *symbol);
 int ready_owner(RuntimeType type);
 ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name);
@@ -813,6 +817,7 @@ typedef struct {
     BuiltinOperation operation;
     Type result;
     int writes_buffer;
+    ReadyOp *ready;
 } BuiltinMethod;
 
 ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write);

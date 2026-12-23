@@ -1085,6 +1085,8 @@ Keep registration, withdrawal, drain and release reachable together.
 
 ### Package readiness declarations
 
+See the [readiness migration guide](phase-10-readiness-migration.md) for the mapping from V1 manifests to source, mixed distributions and compatibility checks.
+
 Since 10.5 a named module can declare the same contract in a
 [Vo4 source block](syntax.md#native-readiness-declarations). Choose one
 source block or one manifest declaration per provider module. Keep inline

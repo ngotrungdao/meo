@@ -1,4 +1,4 @@
-"""Refresh the source-only compiler's legacy standard providers."""
+"""Refresh the source-only compiler's standard providers."""
 import json
 import re
 try:
@@ -184,14 +184,13 @@ def render():
     lines.append("};")
     lines.append(f'const char standard_defaults[] = "{defaults}";')
     lines.append(f'const char standard_conversions[] = "{conversions}";')
-    lines.append("typedef struct { const char *name, *gate, *readiness, *includes; "
+    lines.append("typedef struct { const char *name, *gate, *includes; "
                  "Vo4Source api; const Vo4Source *units; } EmbeddedProvider;")
     lines.append("static const EmbeddedProvider embedded_providers[] = {")
     for name, gate in providers.items():
         native = manifests[name]
-        readiness = json.dumps(native["readiness"]) if "readiness" in native else "NULL"
         includes = "" if name == defaults else native_includes(name, native)
-        lines.append(f'    {{"{name}", "{gate}", {readiness}, {json.dumps(includes)},')
+        lines.append(f'    {{"{name}", "{gate}", {json.dumps(includes)},')
         folder = library / name / "src" / name
         if folder.resolve() != library.resolve() / name / "src" / name:
             raise ValueError(f"noncanonical standard module {name}")
@@ -220,6 +219,14 @@ def render():
                 unit(path)
         lines.append("        {NULL, NULL}}},")
     lines.append("};")
+    # Only legacy distributions need compatibility data. Keep declarations
+    # out of the per-provider input record for source-only distributions.
+    lines.append("static const char *embedded_readiness(const EmbeddedProvider *entry) {")
+    for index, name in enumerate(providers):
+        if "readiness" in manifests[name]:
+            legacy = json.dumps(manifests[name]["readiness"])
+            lines.append(f"    if (entry == &embedded_providers[{index}]) return {legacy};")
+    lines.extend(["    (void)entry;", "    return NULL;", "}"])
     lines.append("typedef struct { const char *source; const char *const *symbols; } EmbeddedInput;")
     lines.append("static const EmbeddedInput embedded_inputs[] = {")
     seen = set()

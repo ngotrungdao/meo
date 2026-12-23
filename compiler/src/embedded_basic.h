@@ -665,9 +665,9 @@ static const EmbeddedDefaultBinding embedded_default_bindings[] = {
 };
 const char standard_defaults[] = "text";
 const char standard_conversions[] = "native";
-typedef struct { const char *name, *gate, *readiness, *includes; Vo4Source api; const Vo4Source *units; } EmbeddedProvider;
+typedef struct { const char *name, *gate, *includes; Vo4Source api; const Vo4Source *units; } EmbeddedProvider;
 static const EmbeddedProvider embedded_providers[] = {
-    {"filesystem", "filesystem", NULL, "#include <filesystem/native/filesystem.h>\n",
+    {"filesystem", "filesystem", "#include <filesystem/native/filesystem.h>\n",
         {"<std.filesystem/api.vo4>",
             "module filesystem;\n"
             "import std.text;\n"
@@ -987,7 +987,7 @@ static const EmbeddedProvider embedded_providers[] = {
             "module filesystem;\n"
         },
         {NULL, NULL}}},
-    {"native", "all", NULL, "#include <native/native/stream.h>\n",
+    {"native", "all", "#include <native/native/stream.h>\n",
         {"<std.native/api.vo4>",
             "module native;\n"
             "\n"
@@ -1077,7 +1077,7 @@ static const EmbeddedProvider embedded_providers[] = {
             "}\n"
         },
         {NULL, NULL}}},
-    {"console", "all", NULL, "#include <console/native/console.h>\n",
+    {"console", "all", "#include <console/native/console.h>\n",
         {"<std.console/api.vo4>",
             "module console;\n"
             "import std.native;\n"
@@ -1220,7 +1220,7 @@ static const EmbeddedProvider embedded_providers[] = {
             "module console;\n"
         },
         {NULL, NULL}}},
-    {"process", "process", NULL, "#include <process/native/process.h>\n",
+    {"process", "process", "#include <process/native/process.h>\n",
         {"<std.process/api.vo4>",
             "module process;\n"
             "import std.native;\n"
@@ -1423,7 +1423,7 @@ static const EmbeddedProvider embedded_providers[] = {
             "module process;\n"
         },
         {NULL, NULL}}},
-    {"net", "all", NULL, "#if defined(_WIN32)\n#include <net/native/common.h>\n#include <net/native/windows/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/windows/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__APPLE__) && defined(VO4_IOS_APP)\n#include <net/native/common.h>\n#include <net/native/ios/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/ios/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__APPLE__)\n#include <net/native/common.h>\n#include <net/native/macos/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/macos/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__ANDROID__) && (defined(__aarch64__) || defined(__arm64__))\n#include <net/native/common.h>\n#include <net/native/android/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/android/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__ANDROID__)\n#include <net/native/common.h>\n#include <net/native/android/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/android/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__linux__) && (defined(__aarch64__) || defined(__arm64__))\n#include <net/native/common.h>\n#include <net/native/linux/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/linux/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__linux__)\n#include <net/native/common.h>\n#include <net/native/linux/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/linux/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#else\n#error Unsupported Vo4 target\n#endif\n",
+    {"net", "all", "#if defined(_WIN32)\n#include <net/native/common.h>\n#include <net/native/windows/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/windows/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__APPLE__) && defined(VO4_IOS_APP)\n#include <net/native/common.h>\n#include <net/native/ios/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/ios/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__APPLE__)\n#include <net/native/common.h>\n#include <net/native/macos/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/macos/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__ANDROID__) && (defined(__aarch64__) || defined(__arm64__))\n#include <net/native/common.h>\n#include <net/native/android/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/android/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__ANDROID__)\n#include <net/native/common.h>\n#include <net/native/android/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/android/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__linux__) && (defined(__aarch64__) || defined(__arm64__))\n#include <net/native/common.h>\n#include <net/native/linux/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/linux/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__linux__)\n#include <net/native/common.h>\n#include <net/native/linux/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/linux/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#else\n#error Unsupported Vo4 target\n#endif\n",
         {"<std.net/api.vo4>",
             "module net;\n"
             "\n"
@@ -1458,7 +1458,7 @@ static const EmbeddedProvider embedded_providers[] = {
             "}\n"
         },
         {NULL, NULL}}},
-    {"text", "all", NULL, "",
+    {"text", "all", "",
         {"<std.text/api.vo4>",
             "module text;\n"
             "import std.native;\n"
@@ -1521,6 +1521,10 @@ static const EmbeddedProvider embedded_providers[] = {
         },
         {NULL, NULL}}},
 };
+static const char *embedded_readiness(const EmbeddedProvider *entry) {
+    (void)entry;
+    return NULL;
+}
 typedef struct { const char *source; const char *const *symbols; } EmbeddedInput;
 static const EmbeddedInput embedded_inputs[] = {
     {"#include <text/native/shared.h>\n", (const char *const[]){NULL}},

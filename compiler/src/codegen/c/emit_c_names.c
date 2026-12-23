@@ -4,14 +4,19 @@
 
 const char *emit_c_format(const char *pattern, ...) {
     va_list arguments;
+    char local[256];
     int length;
     char *buffer;
     va_start(arguments, pattern);
-    length = vsnprintf(NULL, 0, pattern, arguments);
+    length = vsnprintf(local, sizeof(local), pattern, arguments);
     va_end(arguments);
     if (length < 0)
         fail("could not format generated code");
     buffer = allocate((size_t)length + 1);
+    if ((size_t)length < sizeof(local)) {
+        memcpy(buffer, local, (size_t)length + 1);
+        return buffer;
+    }
     va_start(arguments, pattern);
     vsnprintf(buffer, (size_t)length + 1, pattern, arguments);
     va_end(arguments);

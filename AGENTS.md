@@ -3,15 +3,21 @@ use mac os: daongo@192.168.1.27 for testing
 
 ## Phase 10 — Uniform native package architecture
 
-**10.1 through 10.7 complete. Next is [10.8.1](docs/roadmap.md#108--review-remaining-host-packages).**
+**Phase 10 complete (61 of 61).** See [10.10 verification and rollback](docs/design/phase-10-verification.md) for the matched revision 45 and 49 comparisons on Windows, WSL and macOS.
+
+For release checks use run_rejection_tests.py --reference with a separate scratch directory. Run the complete run_runtime_cases.py --async-audit, then phase10_baseline.py --text with a fresh save directory. Run --audit-saved separately on all hosts and --sanitize-saved on POSIX. Use --compare-saved with the reference compiler for paired Unicode and TCP checks. Retain the measured TCP emission cost under [L8](urgent_refactor.md#limitations-after-8610).
 
 The [10.5 compiler](docs/design/phase-10-readiness-implementation.md) supports the approved module-level `extern "C" readiness` block and legacy manifest declarations through one operation model. The [revision 47 TCP declarations](stdlib/net/src/net/ready.vo4) use source. Run [the TCP comparison](tests/harness/check_net_source.py) and [embedded and memory checks](docs/design/phase-10-tcp-source.md) on all three hosts. Choose exactly one readiness declaration form per provider module.
 
 [10.7 TCP native inputs](docs/design/phase-10-tcp-native.md) passed on Windows, Linux WSL and macOS. Keep the [manifest order](stdlib/net/vo4.toml), one voNet provider and one release path. Run [check_tcp_split.py](tests/harness/check_tcp_split.py) against the matched 10.6 revision 47 pair. Check embedded helper selection and Windows linker requests against PE imports.
 
+[10.9 readiness migration](docs/design/phase-10-readiness-migration.md) passed on Windows, WSL and macOS at revision 49. Run [check_ready_boundary.py](tests/harness/check_ready_boundary.py) with `--cc` for snapshot parity, six negative controls and a legacy embedding build. Keep the V1 manifest reader and one shared operation model. Regenerate with scripts/embed_basic.py and check resolver-free helper selection after changes.
+
 **Memory safety is a hard gate.** Stop migration on any missed check, live allocation, handle, pending operation, subscription, unreturned charge or duplicate release. Follow the [verification commands](docs/design/phase-10-readiness-implementation.md#1056-reproduction-and-results) on Windows, WSL and macOS. Require source/manifest C parity, single and persistent fault sweeps, exact 32-round totals, a working negative control and platform leak checks.
 
-Install the compiler and standard library together at revision 48. Keep the [nine Unicode inputs](docs/design/phase-10-unicode.md) in stdlib/text/native/unicode and preserve their order and selection. Run `check_unicode_inputs.py` and `run_unicode_conformance.py --verify-generated` for table changes. Use `profile_packages.py --compare --text --matched` for comparisons across revisions.
+[10.8 host package verification](docs/design/phase-10-host-packages.md) passed on Windows, WSL and macOS. Keep macOS child launch free of implicit shell retries. Run tests/harness/run_linux_process_tests.py on both POSIX hosts and package_independence_tests.py --process-only on all three hosts after launch changes.
+
+Install the compiler and standard library together at revision 49. Keep the [nine Unicode inputs](docs/design/phase-10-unicode.md) in stdlib/text/native/unicode and preserve their order and selection. Run `check_unicode_inputs.py` and `run_unicode_conformance.py --verify-generated` for table changes. Use `profile_packages.py --compare --text --matched` for comparisons across revisions.
 
 Follow the [native package contract](docs/design/native-packages.md#phase-10-native-package-contract). Run tests/fixtures/package_independence_tests.py --readiness-only and tests/harness/check_ready_factory.py with the same compiler and C driver for readiness changes.
 
@@ -26,9 +32,9 @@ Preserve the [revision 45 baseline](docs/design/phase-10-native-audit.md) at 940
 | 10.5.1–10.5.6 | [Implement reusable readiness interoperability](docs/roadmap.md#105--implement-reusable-readiness-interoperability) | 10.4 decision (complete) |
 | 10.6.1–10.6.6 | [Declare TCP owners and operations in Vo4](docs/roadmap.md#106--declare-tcp-owners-and-operations-in-vo4) | 10.5 (complete) |
 | 10.7.1–10.7.6 | [Separate TCP native implementation](docs/roadmap.md#107--separate-tcp-native-implementation) | 10.6 (complete) |
-| 10.8.1–10.8.6 | [Review remaining host packages](docs/roadmap.md#108--review-remaining-host-packages) | 10.2, 10.5 for migrations |
-| 10.9.1–10.9.6 | [Retire superseded declaration paths](docs/roadmap.md#109--retire-superseded-declaration-paths) | 10.3, 10.7, 10.8 |
-| 10.10.1–10.10.7 | [Verify compatibility and publish evidence](docs/roadmap.md#1010--verify-compatibility-and-publish-evidence) | 10.9 |
+| 10.8.1–10.8.6 | [Review remaining host packages](docs/roadmap.md#108--review-remaining-host-packages) | 10.2, 10.5 for migrations (complete) |
+| 10.9.1–10.9.6 | [Retire superseded declaration paths](docs/roadmap.md#109--retire-superseded-declaration-paths) | 10.3, 10.7, 10.8 (complete) |
+| 10.10.1–10.10.7 | [Verify compatibility and publish evidence](docs/roadmap.md#1010--verify-compatibility-and-publish-evidence) | 10.9 (complete) |
 
 - Follow [native package boundaries](docs/design/native-packages.md), [ownership](docs/design/ownership.md), [async lifecycle](docs/design/async-runtime.md) and [V1 syntax](docs/design/syntax.md). Preserve public C ABI, V1 callers, legacy imports and ordinary package identity.
 - Keep checked Unicode externs in `std.text` and selective loading intact. Preserve event-driven waits, deadlines, cancellation, direct ownership and final-access acknowledgement for network operations. Never substitute blocking extern calls for readiness.

@@ -76,17 +76,26 @@ static wchar_t *canonical_handle(HANDLE h, int directory) {
     wchar_t *result = NULL;
     if (GetFileInformationByHandle(h, &info) &&
         !!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == !!directory) {
-        DWORD n = final_path(h, NULL, 0, 0);
+        /* Most canonical paths fit in one query. A larger return value
+           includes the terminator required for a second query. */
+        wchar_t local[MAX_PATH];
+        DWORD n = final_path(h, local, MAX_PATH, 0);
         if (n && n < 32768) {
             result = malloc(((size_t)n + 1) * sizeof(*result));
-            DWORD written = result ? final_path(h, result, n + 1, 0) : 0;
-            if (result && (!written || written > n)) {
-                free(result);
-                result = NULL;
-            } else if (result && !wcsncmp(result, L"\\\\?\\UNC\\", 8)) {
+            if (result && n < MAX_PATH) {
+                memcpy(result, local, ((size_t)n + 1) * sizeof(*result));
+            } else if (result) {
+                DWORD written = final_path(h, result, n + 1, 0);
+                if (!written || written > n) {
+                    free(result);
+                    return NULL;
+                }
+            }
+            if (!result) return NULL;
+            if (!wcsncmp(result, L"\\\\?\\UNC\\", 8)) {
                 memmove(result + 2, result + 8, (wcslen(result + 8) + 1) * sizeof(*result));
                 result[0] = result[1] = L'\\';
-            } else if (result && !wcsncmp(result, L"\\\\?\\", 4)) {
+            } else if (!wcsncmp(result, L"\\\\?\\", 4)) {
                 memmove(result, result + 4, (wcslen(result + 4) + 1) * sizeof(*result));
             }
         }
@@ -110,36 +119,32 @@ int package_inside(const wchar_t *root, const wchar_t *path) {
 }
 
 static char *read_package_file(const wchar_t *root, const wchar_t *path, int *length) {
-    FILE *f = _wfopen(path, L"rb");
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return NULL;
     char *text = NULL;
-    long n;
-    if (!f)
-        return NULL;
+    LARGE_INTEGER size;
     if (root) {
         /* Validate and read the same open file, including through junctions. */
-        wchar_t *actual = canonical_handle((HANDLE)_get_osfhandle(_fileno(f)), 0);
+        wchar_t *actual = canonical_handle(file, 0);
         int inside = actual && package_inside(root, actual);
         free(actual);
-        if (!inside) {
-            fclose(f);
-            return NULL;
-        }
+        if (!inside) goto done;
     }
-    if (!fseek(f, 0, SEEK_END) && (n = ftell(f)) >= 0 && n <= INT_MAX - 10 &&
-        !fseek(f, 0, SEEK_SET)) {
+    if (GetFileSizeEx(file, &size) && size.QuadPart >= 0 && size.QuadPart <= INT_MAX - 10) {
+        DWORD n = (DWORD)size.QuadPart, got;
         text = malloc((size_t)n + 1);
+        if (text && (!ReadFile(file, text, n, &got, NULL) || got != n || memchr(text, 0, n))) {
+            free(text);
+            text = NULL;
+        }
         if (text) {
-            if (fread(text, 1, (size_t)n, f) != (size_t)n || memchr(text, 0, (size_t)n)) {
-                free(text);
-                text = NULL;
-            } else {
-                text[n] = 0;
-                if (length)
-                    *length = (int)n;
-            }
+            text[n] = 0;
+            if (length) *length = (int)n;
         }
     }
-    if (fclose(f) && text) {
+done:
+    if (!CloseHandle(file)) {
         free(text);
         text = NULL;
     }

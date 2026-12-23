@@ -152,6 +152,9 @@ static void probe_free(void *pointer) {
 }
 
 static void check_cleanup(void) {
+#ifdef VO4_REPORT_LIVE_BYTES
+    fprintf(stderr, "peak %zu final %zu\n", peak_live_bytes, live_bytes);
+#endif
 #ifdef VO4_COUNT_ATTEMPTS
     if (report_attempts) fprintf(stderr, "allocation attempts %u\n", attempts);
 #endif

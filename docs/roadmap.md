@@ -2465,7 +2465,7 @@ Carry the measured emission and executable size differences into 9.10.
 
 ### Phase 10 — Uniform native package architecture
 
-**10.1 through 10.7 complete (42 of 61). Next is [10.8.1](#108--review-remaining-host-packages).** Make public standard library APIs discoverable in Vo4 source and usable by ordinary package authors. Preserve V1 callers, package identity, single ownership, deterministic cleanup and the public C ABI.
+**Phase 10 complete (61 of 61).** See [three-host verification and rollback](design/phase-10-verification.md). Make public standard library APIs discoverable in Vo4 source and usable by ordinary package authors. Preserve V1 callers, package identity, single ownership, deterministic cleanup and the public C ABI.
 
 The [network readiness contract](design/native-packages.md#network-readiness) uses [source declarations](../stdlib/net/src/net/ready.vo4) in revision 47. Legacy manifests remain supported. Unicode externs already live in `std.text`. Revision 46 consolidates their private native inputs in the same package and preserves selective loading. The [section 17 decision](#17-open-issues-and-approval-gates) covers the readiness block only. Preserve source compatibility.
 
@@ -2478,9 +2478,9 @@ The [network readiness contract](design/native-packages.md#network-readiness) us
 | 10.5.1–10.5.6 | [Implement reusable readiness interoperability](#105--implement-reusable-readiness-interoperability) | 10.4 decision (complete) |
 | 10.6.1–10.6.6 | [Declare TCP owners and operations in Vo4](#106--declare-tcp-owners-and-operations-in-vo4) | 10.5 (complete) |
 | 10.7.1–10.7.6 | [Separate TCP native implementation](#107--separate-tcp-native-implementation) | 10.6 (complete) |
-| 10.8.1–10.8.6 | [Review remaining host packages](#108--review-remaining-host-packages) | 10.2, 10.5 for migrations |
-| 10.9.1–10.9.6 | [Retire superseded declaration paths](#109--retire-superseded-declaration-paths) | 10.3, 10.7, 10.8 |
-| 10.10.1–10.10.7 | [Verify compatibility and publish evidence](#1010--verify-compatibility-and-publish-evidence) | 10.9 |
+| 10.8.1–10.8.6 | [Review remaining host packages](#108--review-remaining-host-packages) | 10.2, 10.5 for migrations (complete) |
+| 10.9.1–10.9.6 | [Retire superseded declaration paths](#109--retire-superseded-declaration-paths) | 10.3, 10.7, 10.8 (complete) |
+| 10.10.1–10.10.7 | [Verify compatibility and publish evidence](#1010--verify-compatibility-and-publish-evidence) | 10.9 (complete) |
 
 #### 10.1 — Audit native package boundaries
 
@@ -2563,31 +2563,37 @@ The [10.5 implementation and three-host results](design/phase-10-readiness-imple
 
 #### 10.8 — Review remaining host packages
 
-- [ ] 10.8.1 Review console, process, filesystem and native conversions against the inventory. Classify hidden bindings and document any retained language guarantees.
-- [ ] 10.8.2 Check console encoding, partial writes, pending input, cancellation and worker shutdown with `console_input_tests.py` and provider replacement.
-- [ ] 10.8.3 Check process startup, exit status, child ownership, pipes and deferred reaping with `process_tree_tests.py` and `process_reactor_tests.py`.
-- [ ] 10.8.4 Review path handling, error precedence, short I/O and staged writes against [filesystem guarantees](design/filesystem-adapters.md). Run Windows and POSIX rollback probes.
-- [ ] 10.8.5 Review native conversion policy, decoder state, borrowed views, callbacks and release. Preserve private runtime layouts, scope checks and independent package identity.
-- [ ] 10.8.6 Migrate only demonstrated gaps through approved shared mechanisms. Verify renamed providers, invalid APIs, removal, replacement and restoration for each change.
+[Revision 49 review and results](design/phase-10-host-packages.md) cover 46 public entries and 52 private externs. The macOS process adapter now searches PATH without implicit shell execution. Windows, Linux WSL and macOS passed the provider, rollback, ownership and memory checks.
+
+- [x] 10.8.1 Review console, process, filesystem and native conversions against the inventory. Classify hidden bindings and document any retained language guarantees.
+- [x] 10.8.2 Check console encoding, partial writes, pending input, cancellation and worker shutdown with `console_input_tests.py` and provider replacement.
+- [x] 10.8.3 Check process startup, exit status, child ownership, pipes and deferred reaping with `process_tree_tests.py` and `process_reactor_tests.py`.
+- [x] 10.8.4 Review path handling, error precedence, short I/O and staged writes against [filesystem guarantees](design/filesystem-adapters.md). Run Windows and POSIX rollback probes.
+- [x] 10.8.5 Review native conversion policy, decoder state, borrowed views, callbacks and release. Preserve private runtime layouts, scope checks and independent package identity.
+- [x] 10.8.6 Migrate only demonstrated gaps through approved shared mechanisms. Verify renamed providers, invalid APIs, removal, replacement and restoration for each change.
 
 #### 10.9 — Retire superseded declaration paths
 
-- [ ] 10.9.1 Inventory remaining readers and writers of `native.readiness`, including ordinary packages, fixtures, generators and embedding hosts. Separate public declarations from required native input metadata.
-- [ ] 10.9.2 Publish a migration mapping for every shape and typed factory. Define mixed-version behavior and deterministic diagnostics for conflicting sources.
-- [ ] 10.9.3 Run legacy-only, source-only and mixed distributions, locked applications and renamed providers. Check diagnostics and existing output on failure.
-- [ ] 10.9.4 Remove duplicate resolution, effect analysis, code generation and obsolete flags after caller migration. Retain a compatibility reader for supported V1 manifests unless a breaking change is explicitly approved.
-- [ ] 10.9.5 Remove obsolete snapshot and packaging references. Preserve `native.select`, target rules, cleanup dependencies and public C constants. Coordinate matched revisions for incompatible changes.
-- [ ] 10.9.6 Automate a boundary audit with deliberate violations. Detect new hard-coded provider operations and hidden public APIs. Recheck snapshot parity and unused helper omission.
+[Migration mapping and three-host evidence](design/phase-10-readiness-migration.md) cover revision 49. Resolution and creation lowering share readiness operations. The shipped snapshot omits empty declaration slots. V1 manifest support and public flags remain. Windows, WSL and macOS passed six boundary controls, nine TCP comparisons, 772 rejection checks and the memory gate.
+
+- [x] 10.9.1 Inventory remaining readers and writers of `native.readiness`, including ordinary packages, fixtures, generators and embedding hosts. Separate public declarations from required native input metadata.
+- [x] 10.9.2 Publish a migration mapping for every shape and typed factory. Define mixed-version behavior and deterministic diagnostics for conflicting sources.
+- [x] 10.9.3 Run legacy-only, source-only and mixed distributions, locked applications and renamed providers. Check diagnostics and existing output on failure.
+- [x] 10.9.4 Remove duplicate resolution, effect analysis, code generation and obsolete flags after caller migration. Retain a compatibility reader for supported V1 manifests unless a breaking change is explicitly approved.
+- [x] 10.9.5 Remove obsolete snapshot and packaging references. Preserve `native.select`, target rules, cleanup dependencies and public C constants. Coordinate matched revisions for incompatible changes.
+- [x] 10.9.6 Automate a boundary audit with deliberate violations. Detect new hard-coded provider operations and hidden public APIs. Recheck snapshot parity and unused helper omission.
 
 #### 10.10 — Verify compatibility and publish evidence
 
-- [ ] 10.10.1 Compare examples, rejection diagnostics, generic matrices, imports and ordinary package tests with 10.1. Explain differences in acceptance, locations and output.
-- [ ] 10.10.2 Run the string matrix, Unicode conformance, readiness fixtures, TCP, console, filesystem, child process and full async audit. Repeat the independent author exercise.
-- [ ] 10.10.3 Run compiler cleanup and single and persistent allocation failures across migrated APIs. Exercise cancellation, shutdown races, weak expiry, partial results, release failures and resource reuse.
-- [ ] 10.10.4 Run frozen C and C++ clients, upgrade controls, resolver-free embedding, mixed libraries and platform linking tests. Verify layouts, calling conventions, status codes and output release.
-- [ ] 10.10.5 Run the memory checks below on final matched builds. Record peak and final live resources, failure counts, sanitizer reports, negative controls and unsupported coverage.
-- [ ] 10.10.6 Repeat paired L8.6 workloads plus Unicode and TCP. Separate emission, compile/link, C bytes, executable bytes, peak memory, throughput and allocations. Investigate regressions before closure.
-- [ ] 10.10.7 Publish the inventory, design decisions, author examples, migration and rollback instructions, matched revisions and three-host results. Reconcile this roadmap, AGENTS.md and the [limitation register](../urgent_refactor.md#limitations-after-8610).
+[Final verification](design/phase-10-verification.md) compared revision 49 with revision 45 on Windows x64, Linux WSL x64 and macOS ARM64. All 772 rejection diagnostics matched after normalizing the installation root. The 19 async cases covered 2,065, 2,062 and 2,114 fault positions per mode respectively. Tracked final allocations were zero. The [paired measurements](design/phase-10-verification.md#10106-paired-performance) retain the TCP emission cost under L8.
+
+- [x] 10.10.1 Compare examples, rejection diagnostics, generic matrices, imports and ordinary package tests with 10.1. Explain differences in acceptance, locations and output.
+- [x] 10.10.2 Run the string matrix, Unicode conformance, readiness fixtures, TCP, console, filesystem, child process and full async audit. Repeat the independent author exercise.
+- [x] 10.10.3 Run compiler cleanup and single and persistent allocation failures across migrated APIs. Exercise cancellation, shutdown races, weak expiry, partial results, release failures and resource reuse.
+- [x] 10.10.4 Run frozen C and C++ clients, upgrade controls, resolver-free embedding, mixed libraries and platform linking tests. Verify layouts, calling conventions, status codes and output release.
+- [x] 10.10.5 Run the memory checks below on final matched builds. Record peak and final live resources, failure counts, sanitizer reports, negative controls and unsupported coverage.
+- [x] 10.10.6 Repeat paired L8.6 workloads plus Unicode and TCP. Separate emission, compile/link, C bytes, executable bytes, peak memory, throughput and allocations. Investigate regressions before closure.
+- [x] 10.10.7 Publish the inventory, design decisions, author examples, migration and rollback instructions, matched revisions and three-host results. Reconcile this roadmap, AGENTS.md and the [limitation register](../urgent_refactor.md#limitations-after-8610).
 
 #### Phase 10 verification rules
 

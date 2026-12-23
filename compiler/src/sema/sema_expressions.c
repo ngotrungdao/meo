@@ -148,9 +148,8 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
     default: {
         ReadyOp *op = ready_operation(NULL, receiver->runtime_type, name);
         if (op) {
-            int waits = op->shape != READY_QUERY && op->shape != READY_CLOSE;
-            return (BuiltinMethod){waits ? RUNTIME_WAIT : RUNTIME_METHOD,
-                op->creates ? INVALID : op->shape == READY_CLOSE ? VOID : INTEGER, op->shape == READY_READ};
+            return (BuiltinMethod){ready_waits(op) ? RUNTIME_WAIT : RUNTIME_METHOD,
+                op->creates ? INVALID : op->shape == READY_CLOSE ? VOID : INTEGER, op->shape == READY_READ, op};
         }
         break;
     }
