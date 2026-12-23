@@ -1,0 +1,15 @@
+module net;
+
+extern "C" readiness {
+    provider voNet;
+    owner TcpListener;
+    owner TcpStream;
+    open TcpListener listen voNetListen;
+    openWait TcpStream connectAsync voNetConnect;
+    derive TcpListener acceptAsync TcpStream voNetAccept;
+    query TcpListener localPort voNetPort;
+    close TcpListener close;
+    close TcpStream close;
+    read TcpStream readAsync voNetRead;
+    write TcpStream writeAsync voNetWrite;
+}

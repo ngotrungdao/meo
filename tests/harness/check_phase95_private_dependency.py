@@ -1,4 +1,4 @@
-"""Check private textcase selection and declared helper validation."""
+"""Check independent private provider selection and declared helper validation."""
 
 import argparse
 from pathlib import Path
@@ -29,17 +29,37 @@ def main():
         code = generated.read_text(encoding="utf-8")
         assert "vo_case_upper[]" in code and "vo_word_property[]" not in code
         assert "vo_decomp[]" not in code
+        # Supply a private callback from a synthetic dependency. No production
+        # Unicode implementation or package name is required by the resolver.
+        library = root / "stdlib"
+        text = library / "text"
+        dep = library / "supportdata"
+        (dep / "src/supportdata").mkdir(parents=True)
+        (dep / "src/supportdata/api.vo4").write_text("module supportdata;")
+        owner = text / "vo4.toml"
+        revision = next(line for line in owner.read_text().splitlines() if line.startswith("stdlib_revision"))
+        with owner.open("a") as f:
+            f.write('\n[dependencies]\nsupportdata = {path="../supportdata"}\n')
+        manifest = dep / "vo4.toml"
+        manifest.write_text('[package]\nname="supportdata"\nkind="library"\n' + revision +
+                            '\n[native]\nsource="support.h"\n[native.select]\n"support.h"=["probe_upper"]\n')
+        (dep / "support.h").write_text(
+            "static void probe_upper(const struct vo4_string_sink *out, VoTextSpan text) { (void)out; (void)text; }\n")
+        case = text / "src/text/case.vo4"
+        case.write_text(case.read_text().replace("vo_text_to_upper", "probe_upper"))
+        result = emit(compiler, source, generated, '"a".toUpper();')
+        assert result.returncode == 0, result.stderr
         before = generated.read_bytes()
-        manifest = root / "stdlib/textcase/vo4.toml"
+        assert b"static void probe_upper(" in before and b"vo_case_upper[]" not in before
         original = manifest.read_text(encoding="utf-8")
-        assert original.count('"vo_text_to_upper"') >= 2
-        manifest.write_text(original.replace('"vo_text_to_upper", ', ""), encoding="utf-8")
+        manifest.write_text(original.replace('"probe_upper"', '"unused"'), encoding="utf-8")
         result = emit(compiler, source, generated, '"a".toUpper();')
         assert result.returncode != 0 and "missing native helper" in result.stderr
         assert generated.read_bytes() == before
         manifest.write_text(original, encoding="utf-8")
         result = emit(compiler, source, generated, '"a".toUpper();')
         assert result.returncode == 0, result.stderr
+        assert generated.read_bytes() == before
         index = root / "stdlib/default-bindings.toml"
         indexed = index.read_text(encoding="utf-8")
         missing = indexed.replace('toUpper = "std.text"\n', "").replace('toUpper = "case"\n', "")
@@ -57,7 +77,8 @@ def main():
         code = generated.read_text(encoding="utf-8")
         assert "vo_case_upper[]" not in code and "vo_word_property[]" not in code
         assert "vo_decomp[]" not in code
-    print("PASS private textcase helper validation, omission and restoration")
+        assert "probe_upper" not in code
+    print("PASS independent private helper validation, omission and restoration")
 
 
 if __name__ == "__main__":

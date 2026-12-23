@@ -30,7 +30,7 @@ def check(root: Path) -> None:
     root = root.resolve(strict=True)
     index_path = root / "default-bindings.toml"
     header = read_section(index_path, "")
-    assert header == {"version": 1, "stdlib_revision": 45}
+    assert header == {"version": 1, "stdlib_revision": 49}
     catalog = root / "providers.toml"
     metadata = read_section(catalog, "")
     assert metadata == {**header, "defaults": "text", "conversions": "native"}

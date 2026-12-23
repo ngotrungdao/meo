@@ -323,7 +323,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         return read;
     }
     case CALL: {
-        ReadyOp *factory = ready_operation(e->token.qualified, RT_NONE, text);
+        ReadyOp *factory = ready_operation(token_module(e->token), RT_NONE, text);
         if (factory)
             fail("%s requires a strong %s local initializer", text, runtime_traits(factory->creates).name);
         Binding *callee_binding = e->left && e->left->kind == VARIABLE ?

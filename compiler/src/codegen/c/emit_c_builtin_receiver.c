@@ -165,7 +165,7 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     Binding *source = e->kind == METHOD && e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
     ReadyOp *op = source && source->type == OBJECT && ready_owner(source->runtime_type) ?
         ready_operation(NULL, source->runtime_type, e->token.text) :
-        e->kind == CALL ? ready_operation(e->token.qualified, RT_NONE, e->token.text) : NULL;
+        e->kind == CALL ? ready_operation(token_module(e->token), RT_NONE, e->token.text) : NULL;
     if (!op || op->creates != s->runtime_type)
         fail("%s requires a direct factory initializer", s->class_name.text);
     emit_c_use_helper(ctx, &module->ready_uses, op->symbol);

@@ -114,8 +114,7 @@ static Token reference_name(Parser *p, RuntimeType *runtime) {
     } else {
         name.qualified = selective_module(p->unit, name.text);
     }
-    if (name.qualified)
-        *runtime = runtime_type_named(name.text, name.qualified);
+    *runtime = runtime_type_named(name.text, token_module(name));
     return name;
 }
 

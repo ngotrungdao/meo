@@ -91,7 +91,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data_directory", type=Path, help="directory containing the Unicode 17.0.0 UCD files and license.txt")
     arguments = parser.parse_args()
-    output = ROOT / "stdlib" / "textcase" / "native" / "unicode_case_data.h"
+    output = ROOT / "stdlib" / "text" / "native" / "unicode" / "unicode_case_data.h"
     content = generate(arguments.data_directory)
     temporary = None
     try:

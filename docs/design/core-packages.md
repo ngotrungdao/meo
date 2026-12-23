@@ -474,7 +474,7 @@ the minimum manifest is
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 45
+stdlib_revision = 49
 ```
 
 Library manifests omit `package.entry`. Keep helper modules in their own
@@ -556,11 +556,15 @@ distribution for reproducibility.
 ### Compiler compatibility in 8.2.7
 
 The compiler and installed standard library share a positive integer
-revision. Revision **45** introduces the [provider catalog](phase-9-catalog.md).
+revision. Revision **49** preserves [direct macOS child launch](phase-10-host-packages.md).
+Revision **48** uses [ordered TCP inputs](phase-10-tcp-native.md) for installed and embedded builds.
+Revision **47** declares [TCP owners and operations](../../stdlib/net/src/net/ready.vo4) in source.
+Revision **46** [consolidates Unicode in std.text](phase-10-unicode.md).
+Revision **45** introduced the [provider catalog](phase-9-catalog.md).
 Revision **44** grouped [std.text declarations](phase-9-text-units.md)
 by responsibility. Revision **43** moved private text adapters into the
-package and required a [matching compiler](phase-9-text-boundary.md). Revision **30** added selective Unicode 17 adapters and tracked normalization workspace. Revision **25** adds the private `textcase` dependency for [Unicode case methods](string-primitives.md#867-unicode-case-operations) in `std.text`. It shares child event waits and retains native staging accounting and shutdown cleanup for [local event waits](native-packages.md#local-readiness-registrations), supports [package readiness declarations](native-packages.md#package-readiness-declarations) and retains the revision 17 error adapters. Every installed provider and
-its library dependencies must declare `stdlib_revision = 45` under
+package and required a [matching compiler](phase-9-text-boundary.md). Revision **30** added selective Unicode 17 adapters and tracked normalization workspace. Revision **25** added the private `textcase` dependency for [Unicode case methods](string-primitives.md#867-unicode-case-operations) in `std.text`. It shares child event waits and retains native staging accounting and shutdown cleanup for [local event waits](native-packages.md#local-readiness-registrations), supports [package readiness declarations](native-packages.md#package-readiness-declarations) and retains the revision 17 error adapters. Every installed provider and
+its library dependencies must declare `stdlib_revision = 49` under
 `[package]`. The compiler checks for an exact match when it loads each
 manifest, before reading that package's sources or preparing native inputs.
 A missing, malformed, older or newer revision fails the import. Restore the

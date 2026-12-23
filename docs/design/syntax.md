@@ -1442,7 +1442,7 @@ NativeBuffer s_bytes = new NativeBuffer(4096);
 `ChildProcess` is an ordinary owning class. A fresh strong local or an
 embedded field owns its private native resource. A weak reference does
 not keep the child alive. Owners cannot be copied or captured by a closure.
-The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. macOS uses `posix_spawnp` with close-on-exec by default. Executable and argument strings must be UTF-8 and contain no NUL.
+The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. macOS uses `posix_spawn` with close-on-exec by default. For a name without a slash, the process package searches `PATH` in order, using the system default when unset and the current directory for empty entries. An executable text file without a recognized interpreter reports `start` with `ENOEXEC`. No shell retry occurs. Executable and argument strings must be UTF-8 and contain no NUL.
 
 For Android feasibility testing, generated C uses a separate child-launch path
 that requires kernel and sandbox support for `close_range` with
@@ -1477,9 +1477,42 @@ See [89_process_streams](../../examples/89_process_streams/app/main.vo4) for a r
 See [90_process_utf8](../../examples/90_process_utf8/app/main.vo4) for a full-duplex example with explicit UTF-8 conversion. Child output is not necessarily UTF-8; use the binary API when its encoding is unknown.
 See [80_cli_status](../../examples/80_cli_status/app/main.vo4) for stderr and exit-code handling.
 
+### Native readiness declarations
+
+A named module with a native provider can declare its owner types and
+operations in one module-level block. The following [Signal fixture](../../tests/fixtures/ready_source.vo4)
+uses a [private C provider](../../tests/fixtures/ready_signal.h).
+
+```vo4
+extern "C" readiness {
+    provider signal_provider;
+    owner Signal;
+    open Signal empty() signal_empty;
+    openWait Signal waitFor(int64, bool, string) signal_create;
+    query Signal value signal_value;
+    close Signal close;
+}
+```
+
+The clause names are contextual. Declare the provider first, then owners,
+then operations. Owner and operation names are public. C symbols remain
+private. Keep the module's private error adapter and the manifest's inline
+native inputs. Do not repeat the block in `native.readiness`.
+
+The [seven operation shapes](phase-10-readiness.md#1041-signature-mapping)
+determine result type, receiver, buffer access and suspension. Use a direct
+strong local initializer such as
+`sig.Signal s_watch = sig.waitFor(42, true, "abc", 5000);`.
+The final optional timeout is in milliseconds. Typed factories take
+positional int64, bool or counted string arguments. Empty parentheses
+declare zero parameters. Omitting the list preserves the legacy string
+and int64 pair. Keep the [owner and cleanup rules](phase-10-readiness.md#1044-ownership-and-effects).
+
 ### Built-in TCP
 
-Desktop executables can open TCP connections using `std.net`. This
+Desktop executables can open TCP connections using `std.net`. Its
+[readiness block](../../stdlib/net/src/net/ready.vo4) declares both
+owners and their operations. This
 example binds an ephemeral loopback port, connects a client, and sends one
 byte to the accepted stream:
 

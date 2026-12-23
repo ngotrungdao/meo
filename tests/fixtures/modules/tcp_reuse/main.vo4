@@ -1,0 +1,48 @@
+module tcp_reuse;
+import std.console { print };
+import std.net as net;
+
+exception Unexpected {}
+
+void roundTrip() {
+    {
+        Task<void> s_pending = async {
+            net.TcpListener s_idle = net.listen("127.0.0.1", 0);
+            net.TcpStream s_never = s_idle.acceptAsync();
+            throw Unexpected();
+        };
+        yield();
+    }
+    yield();
+    net.TcpListener s_server = net.listen("127.0.0.1", 0);
+    int64 v_attempt = 0;
+    while (v_attempt < 2) {
+        try {
+            net.TcpStream s_never = s_server.acceptAsync(2);
+            throw Unexpected();
+        } catch (net.NetworkError v_error) {
+            if (v_error.v_operation != "timeout") { throw Unexpected(); }
+        }
+        v_attempt = v_attempt + 1;
+    }
+    net.TcpStream s_client = net.connectAsync("127.0.0.1", s_server.localPort(), 5000);
+    net.TcpStream s_peer = s_server.acceptAsync(5000);
+    s_server.close();
+    NativeBuffer s_data = new NativeBuffer(1);
+    s_data[0] = 71;
+    if (s_client.writeAsync(s_data, 0, 1, 5000) != 1) { throw Unexpected(); }
+    s_data[0] = 0;
+    if (s_peer.readAsync(s_data, 0, 1, 5000) != 1 || s_data[0] != 71) { throw Unexpected(); }
+    s_client.close();
+    s_client.close();
+    if (s_peer.readAsync(s_data, 0, 1, 5000) != 0) { throw Unexpected(); }
+}
+
+void main() {
+    int64 v_round = 0;
+    while (v_round < 64) {
+        roundTrip();
+        v_round = v_round + 1;
+    }
+    print(v_round);
+}

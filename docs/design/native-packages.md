@@ -1,5 +1,7 @@
 # Native packages — compiler, runtime and package boundaries
 
+See the [Phase 10 contract](#phase-10-native-package-contract) for current placement, ownership and package acceptance rules.
+
 **8.3.14.2 design decision · 2026-12-22 UTC**
 
 This is the target architecture for Phase 8. The [revision 9 audit](native-package-audit.md)
@@ -1074,19 +1076,29 @@ uses this contract to join its pool and release unclaimed input.
 Revision 18 moves the public owners, operations and reactor into the
 [network package](../../stdlib/net/vo4.toml). The compiler has no TCP type
 tags or operation names. The CLI reads the contract at build time.
-Source-only embedders without a resolver use the generated manifest
-snapshot alongside the existing API and native include fallback.
+Revision 47 puts the [TCP contract](../../stdlib/net/src/net/ready.vo4)
+in source. Resolver-free embedders use the generated snapshot of both
+source units and the native include fallback. Revision 48 selects
+[ordered TCP inputs](phase-10-tcp-native.md) from the same manifest
+for both paths. Select socket and reactor headers using the C target.
+Keep registration, withdrawal, drain and release reachable together.
 
 ### Package readiness declarations
+
+Since 10.5 a named module can declare the same contract in a
+[Vo4 source block](syntax.md#native-readiness-declarations). Choose one
+source block or one manifest declaration per provider module. Keep inline
+C input paths in the manifest. Both forms use the same operation checks,
+selection and runtime. See the [memory gate](phase-10-readiness-implementation.md#1055-hard-memory-gate).
 
 An ordinary package can use `native.readiness` with `native.source` in
 its entry module. The string declares a native provider, any number of
 distinct owner types and their operations. For example, a subset of
-the installed contract is
+the legacy contract with an ordinary package header is
 
 ```toml
 [native]
-source = "native/net.h"
+source = "native/adapter.h"
 readiness = """
 provider voNet;
 owner TcpListener;
@@ -1180,7 +1192,7 @@ publishes only the ID via `vo4_ready_notify` outside the scheduler lock.
 Disarm synchronously removes the registration. Closing a watched owner
 defers physical release until disarm. Shutdown drains each provider once.
 
-The [std.net adapter](../../stdlib/net/native/net.h) owns address parsing,
+The [std.net adapter](phase-10-tcp-native.md) owns address parsing,
 Winsock startup, platform event handling, socket calls, the 64 KiB receive
 cap and short-send policy. The scheduler owns cancellation, ID validation,
 deadlines and [buffer leases](async-runtime.md#exclusive-buffer-leases-r32).
@@ -1514,3 +1526,190 @@ Windows, Linux WSL and macOS passed the following checks with matched builds.
 WSL also passed the resolution, streaming and owner-return suites with
 an instrumented compiler. Streaming and owner-return probes used `--asan`.
 The ordinary runs covered cancellation separately.
+
+## Phase 10 native package contract
+
+This is the placement decision for 10.2. It applies equally to ordinary and
+installed packages. The [revision 45 audit](phase-10-native-audit.md)
+records current behavior. The source requirements below guide migration.
+V1 syntax, legacy imports, supported readiness manifests and the public C
+ABI stay compatible. [Section 17](../roadmap.md#17-open-issues-and-approval-gates)
+governs any new syntax or capability. The [approved 10.4 design](phase-10-readiness.md) is [implemented in 10.5](phase-10-readiness-implementation.md).
+
+### 10.2.1 Placement
+
+| Responsibility | Authority | Review check |
+| --- | --- | --- |
+| Public names, signatures, overloads, defaults, validation and error translation | Package Vo4 source | Follow an import to the declaration and a failure to the package exception. Preserve argument order, byte offsets, partial counts, EOF and error identity. |
+| Private calls and resource pairing | Package Vo4 source | Declare checked externs, delimit unsafe access, pair acquisition with cleanup and validate before publishing a result. |
+| Host work and private algorithms | Package C and data | Implement OS calls, platform conversion, Unicode tables, bounded steps and cleanup. Validate native ranges and status at the boundary. Return data or status without unwinding through Vo4. |
+| Types, effects and ownership | Shared compiler | Check signatures, unsafe and atomic restrictions, suspension, aliasing, escape and direct construction. Lower checked contracts independently of the provider name. |
+| Storage, scheduling and cleanup enforcement | Shared runtime | Track managed values, leases, admission, deadlines, cancellation, final access and deterministic unwind. The provider performs the underlying stop, disarm and release. |
+| Discovery and build inputs | Resolver and manifest | Resolve identity, dependencies, target files and selection. Preserve the existing metadata exceptions below until their replacement passes compatibility tests. |
+
+### 10.2.2 Binding classification
+
+Use the [source inventory](phase-10-inventory.md) as the row-by-row map.
+Classify the **invocation**, then its private components. A synchronous
+callback may participate in a suspending operation. Apply the following
+specific rows first, then the residual rules. An Async suffix alone proves
+nothing.
+
+| Binding set | Classification | V1 mechanism and limit |
+| --- | --- | --- |
+| Both filesystem readTextAsync overloads and vo4FsWorker | Scoped worker | `NativeBuffer.runAsync` scopes worker state and output. Blocking host work can delay final acknowledgement. |
+| Console readLineAsync, writeAsync, writeErrorAsync and printAsync | Event-driven wait with package workers | A job owns copies. `NativeResource.waitReady` invokes vo4ConsoleArm for registration and withdrawal. Worker execution stays in the package. |
+| ChildProcess.waitAsync | Event-driven operation | vo4WatchPrepare and vo4WatchArm register child interests through waitReady. Recheck state with the remaining deadline. ChildProcess.wait stays synchronous. |
+| All eight [network bindings](phase-10-native-audit.md#1013-tcp-trace) and corresponding third-party shapes | Event-driven provider family | openWait, derive, read and write can suspend. open, query and both close entries are synchronous lifecycle calls. No ordinary extern describes the full protocol. |
+| Remaining private externs, including create, drop, prepare, close, staging, scalar formatting, template, join and Unicode entries | Ordinary checked extern | Each declaration in the inventory gives the exact ABI, access and atomic annotations. Calls are synchronous. Release and arm callbacks are invoked only under their checked protocol. |
+| Tables, internal helpers, platform reactors, worker bodies behind adapters and generated data | Private implementation input | Select through the owning provider. Only documented callback slots and checked entry points cross the boundary. |
+
+All remaining public functions compose these calls or use ordinary Vo4 and
+storage operations. Classes and exceptions describe data and ownership.
+The three [bounded conversions](#96-typed-native-conversions) remain
+synchronous runtime storage operations with package metadata and error
+translation. They have no package C extern to classify. Preserve
+[default bindings](../../stdlib/default-bindings.toml) as lookup and role
+metadata. The checked text declarations own the signatures.
+
+### 10.2.3 Source discovery and callback map
+
+For each callable expose its module, visibility, receiver, parameter names,
+order, types, defaults, generic constraints, mutability, result and
+nullability. Make suspension, blocking potential, unsafe access, atomic
+eligibility, errors, timeout units, partial progress and cancellation
+observable through the declaration, checked body and adjacent documentation.
+Identify each borrowed view's last valid access, whether a result is a
+copy or fresh owner, its release operation and allowed storage. Follow
+[syntax](syntax.md), [ownership](ownership.md) and
+[native results](native-results.md). Do not infer atomic safety from a
+synchronous implementation.
+
+For ordinary calls follow the inventory's private declaration and provider
+links. Include release-only and failure-only edges in reachability. For
+indirect calls use these additional edges.
+
+| Source or contract | Native entry and last access |
+| --- | --- |
+| [Filesystem](../../stdlib/filesystem/src/filesystem/api.vo4) | vo4FsWorker uses the scoped state and sink until worker return. vo4FsCloseText and vo4FsDirClose consume their respective acquisitions. |
+| [Console](../../stdlib/console/src/console/api.vo4) | vo4ConsoleCreate pairs with vo4ConsoleDrop. vo4ConsoleArm receives a nonzero ID to arm and zero to stop. Commit input only after successful conversion. |
+| [Process](../../stdlib/process/src/process/api.vo4) | vo4ChildCreate pairs with vo4ChildDrop. vo4WatchCreate pairs with vo4WatchDrop. Withdraw vo4WatchArm before dropping the watch. |
+| [Network declarations](../../stdlib/net/src/net/ready.vo4) | voNetListen, voNetConnect, voNetAccept, voNetPort, voNetRead and voNetWrite are nonblocking steps. Both closes share voNetRelease. [voNet](../../stdlib/net/native/provider.h) supplies vo_tcp_register, vo_tcp_unregister and vo_tcp_drain. |
+| [Signal example](../../tests/fixtures/ready_signal.h) | The [fixture contract](../../tests/harness/check_ready_factory.py) binds signal_empty, signal_create and signal_value to signal_provider. signal_arm, signal_disarm, signal_release and signal_drain check one live owner and balanced registrations. |
+
+The [TCP declarations](../../stdlib/net/src/net/ready.vo4) and legacy
+[native.readiness](#package-readiness-declarations) contracts preserve direct strong initialization, distinct owner
+types, all forbidden escapes, one deadline and final-access safety.
+Replacing a suspended call with a blocking extern loses those guarantees.
+Keep typed factories and manifest consumers working during migration.
+
+### 10.2.4 Ownership and failure protocol
+
+1. Evaluate arguments once in language order. Check bounds and owner
+   liveness before borrowing. Reserve admission and install cleanup before
+   exposing work. On rejection undo partial reservations without submission.
+2. Record every successful acquisition immediately, including a readiness
+   step's created handle on error. Keep it under one guard until the
+   result transfers to a valid destination. Roll back unpublished state
+   on allocation failure, bad status or expiration.
+3. While pending, retain the resources below. A wake permits a retry.
+   Validate the ID, phase, deadline and destination before committing.
+   Publish a successful read prefix once. Preserve documented short writes
+   and confirmed progress. Never replay uncertain host effects.
+4. On timeout, cancellation, close or unwind, revoke delivery and withdraw
+   work. Unlink queued work before disposal. For started work wait for
+   final access even if the caller already resumed. A late completion
+   cannot publish into a reused destination. Keep charges until the
+   corresponding access ends.
+5. Disarm before physical release. Closing a watched owner defers release
+   until disarm. Consume each handle once even on release failure. Translate
+   explicit failure once, preserve primary and secondary file errors and
+   report mandatory cleanup failure without allocating or replacing the
+   pending outcome. Drain providers and join workers at shutdown.
+
+| Resource | Accounting and retention | Final action |
+| --- | --- | --- |
+| Managed strings, NativeBuffer and output sinks | Runtime tracks storage. Callers retain inputs. C borrows only for the checked call or step. Track a sink before the first write. | Publish the completed value or unwind its initialized portion. Never keep a view across suspension. |
+| Worker state, stream staging and leased buffers | Scheduler charges request slots and bytes to shared and isolate budgets. Keep immutable inputs stable and writable access exclusive. Workers own private staging until acknowledgement. | Revalidate the destination, transfer storage and charge together on successful handoff or free staging on rollback. Release leases and request charges after final access. |
+| Console job and pending input | Package owns the job and staged bytes. Its arm callback reserves applicable bytes against the operation ID. The runtime owns admission. | Stop and acknowledge the worker, preserve uncommitted input, then drop the job and free its output. |
+| File, directory and child handles | Native owner records acquisition. Package tracks physical handles and any deferred reaping obligation independently of runtime heap bytes. | Close on every exit. Detach child interests first and keep reaping responsibility through completion. |
+| TCP owner, watch and reactor | Provider accounts for sockets. Runtime owns operation ID, deadline and scoped buffer access. Provider owns OS registrations and publishes IDs only. | Synchronously unregister, release the owner after its last watch and drain once. No live socket may remain. |
+| Local waitReady registration | A strong local owns stable native state. Runtime charges the operation. Adapter owns all partial registrations. | Withdraw with ID zero even after partial arm. Finish access before returning, abandon the ID and drop the resource. |
+
+Use the [async lifecycle](async-runtime.md), [local registrations](#local-readiness-registrations),
+[readiness contract](#readiness-provider-contract) and
+[filesystem guarantees](filesystem-audit.md) for operation-specific rules.
+A handle count and an allocation count measure different resources.
+
+### 10.2.5 Manifest and identity
+
+- Resolve declared dependencies and lock entries by canonical package and
+  module identity. Aliases and supported legacy imports preserve identity.
+  A renamed copy has distinct types even with identical C. Local namesakes
+  gain no standard bindings. Validate explicit imports even when unused.
+- Use `[dependencies]` for package edges. Keep paths inside the owning
+  package after `{target}` expansion. Use `[native]` for `source` or
+  `sources`, `units`, `headers`, `libraries` and `linked_symbols`. Preserve
+  declared order for inline sources, independent units, headers and
+  libraries. Check linked symbols and mixed provider conflicts. Identical
+  readiness implementations may share C. Distinct implementations need
+  separate provider symbols and C namespaces.
+- Apply `[native.select]` [file selection](#l1-and-l2-native-selection) before opening inputs.
+  Keep unlisted inputs within active groups, reachable helper dependencies,
+  callbacks and shared cleanup. Declare macro dependencies explicitly.
+  Retain conservative transitive inputs for independent C callers. Reject
+  missing selected inputs before replacing output or lock data.
+- For resolver-free hosts regenerate the [embedded snapshot](../../scripts/embed_basic.py)
+  from the same revision and verify parity for its supported surface.
+  Do not add filesystem discovery to a resolver-free host. Preserve its
+  unsupported-import diagnostics. Test installed and embedded paths separately.
+
+### 10.2.6 Ordinary package acceptance exercise
+
+Run [package_independence_tests.py](../../tests/fixtures/package_independence_tests.py)
+with `--readiness-only --compiler <frozen compiler> --cc <clang>`. Use a
+temporary installation and retain one compiler digest throughout.
+
+1. In an ordinary path dependency named transport, rename both owners and
+   factories. Import it beside aliased std.net. Update once and build locked.
+   Transfer byte 73 over loopback and verify the standard listener still works.
+2. Reject conflicting implementations, malformed owner declarations, cross-package
+   initialization and copying. Give transport a separate C namespace and
+   provider. Add a query named tag using the existing manifest mechanism.
+3. Change only the local callback result from 42 to 87 and restore 42.
+   Keep the caller, compiler and lock unchanged. Require 73 and true to
+   remain stable around the changed tag on every run.
+4. Break the query owner. Require rejection, byte-identical prior executable
+   and lock, and successful execution of that saved program. Restore the
+   original package and caller, rebuild and require the original output.
+5. Run [check_ready_factory.py](../../tests/harness/check_ready_factory.py)
+   with the same flags except `--readiness-only`. Check non-network typed
+   arguments, cleanup, timeout and cancellation. This staged standard fixture
+   complements the ordinary dependency proof. Repeat both exercises when
+   source declarations become available.
+
+### 10.2 verification
+
+Windows x64, Linux WSL x64 and macOS ARM64 used the unchanged
+[10.1 compiler and library pairs](phase-10-native-audit.md#1011-frozen-pairs).
+The existing full package independence suite passed. The extended
+`--readiness-only` exercise passed separately on each host, including
+42 to 87 to 42, invalid owner rejection and restoration. Signal passed
+100 single and 100 persistent fault positions per host.
+
+The [baseline harness](../../tests/harness/phase10_baseline.py) with
+`--audit-saved` verified the six C digests per host. In each failure mode
+console passed 9 positions, Unicode 4, Signal 100 and TCP 189 on Windows,
+194 on WSL and 224 on macOS. Empty and storage had no allocation sites.
+Validation required zero live sockets and zero Signal handles and watches
+at drain. Windows used allocation accounting and emitted the existing
+Winsock include-order warning.
+
+All six saved ASan/UBSan programs passed again on both POSIX hosts.
+WSL enabled leak detection with the known context-switch instrumentation
+warning. Separate macOS `leaks --atExit` runs passed with restricted
+process inspection. These checks cover the saved programs. The ordinary
+transport exercise checked behavior and artifacts without instrumentation.
+No shipped binary, manifest, lock format or ABI changed. Temporary package
+edits are scoped to the fixture. To roll back the exercise use the original
+fixture from 940f92b and the same frozen pairs.

@@ -1,0 +1,8 @@
+module tcp_listener;
+import std.net as n;
+exception InvalidPort {}
+
+void main() {
+    n.TcpListener s_listener = n.listen("127.0.0.1", 0);
+    if (s_listener.localPort() <= 0) { throw InvalidPort(); }
+}

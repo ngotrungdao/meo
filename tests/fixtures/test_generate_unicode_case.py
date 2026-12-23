@@ -19,7 +19,7 @@ class UnicodeGeneratorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / "scripts"
-            runtime = root / "stdlib" / "textcase" / "native"
+            runtime = root / "stdlib" / "text" / "native" / "unicode"
             data = root / "data"
             scripts.mkdir()
             runtime.mkdir(parents=True)
@@ -73,7 +73,7 @@ class UnicodeGeneratorTests(unittest.TestCase):
     def test_missing_data_does_not_replace_existing_header(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            runtime = root / "stdlib" / "textcase" / "native"
+            runtime = root / "stdlib" / "text" / "native" / "unicode"
             runtime.mkdir(parents=True)
             output = runtime / "unicode_case_data.h"
             output.write_text("existing", encoding="utf-8")

@@ -46,8 +46,8 @@ checks operand types and nullability and prepares the result storage and error p
   9 significant digits for Float32 and 17 for Float64. Nonfinite values
   currently use host `snprintf`. Check host spellings before promising
   portable output.
-- [Case conversion](../../stdlib/textcase/native/unicode_case.h) uses
-  [Unicode 16.0.0 data](../../stdlib/textcase/native/unicode_case_data.h).
+- [Case conversion](../../stdlib/text/native/unicode/unicode_case.h) uses
+  [Unicode 16.0.0 data](../../stdlib/text/native/unicode/unicode_case_data.h).
   Preserve multi-scalar mappings, contextual lowercasing and streaming
   case-fold comparison. Title mapping operates on scalars.
 - [Primitive conversions](../../compiler/src/codegen/c/emit_c_methods.c)

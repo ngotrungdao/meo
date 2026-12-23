@@ -1,7 +1,7 @@
 [package]
 name = "native"
 kind = "library"
-stdlib_revision = 45
+stdlib_revision = 49
 
 [native]
 select = {}

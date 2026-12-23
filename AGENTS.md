@@ -3,17 +3,29 @@ use mac os: daongo@192.168.1.27 for testing
 
 ## Phase 10 — Uniform native package architecture
 
-**Planned. Begin with [10.1.1](docs/roadmap.md#101--audit-native-package-boundaries).** Freeze the post-L8.6 revision 45 pairs before changing source. Track the 61 steps in the [Phase 10 roadmap](docs/roadmap.md#phase-10--uniform-native-package-architecture).
+**10.1 through 10.7 complete. Next is [10.8.1](docs/roadmap.md#108--review-remaining-host-packages).**
+
+The [10.5 compiler](docs/design/phase-10-readiness-implementation.md) supports the approved module-level `extern "C" readiness` block and legacy manifest declarations through one operation model. The [revision 47 TCP declarations](stdlib/net/src/net/ready.vo4) use source. Run [the TCP comparison](tests/harness/check_net_source.py) and [embedded and memory checks](docs/design/phase-10-tcp-source.md) on all three hosts. Choose exactly one readiness declaration form per provider module.
+
+[10.7 TCP native inputs](docs/design/phase-10-tcp-native.md) passed on Windows, Linux WSL and macOS. Keep the [manifest order](stdlib/net/vo4.toml), one voNet provider and one release path. Run [check_tcp_split.py](tests/harness/check_tcp_split.py) against the matched 10.6 revision 47 pair. Check embedded helper selection and Windows linker requests against PE imports.
+
+**Memory safety is a hard gate.** Stop migration on any missed check, live allocation, handle, pending operation, subscription, unreturned charge or duplicate release. Follow the [verification commands](docs/design/phase-10-readiness-implementation.md#1056-reproduction-and-results) on Windows, WSL and macOS. Require source/manifest C parity, single and persistent fault sweeps, exact 32-round totals, a working negative control and platform leak checks.
+
+Install the compiler and standard library together at revision 48. Keep the [nine Unicode inputs](docs/design/phase-10-unicode.md) in stdlib/text/native/unicode and preserve their order and selection. Run `check_unicode_inputs.py` and `run_unicode_conformance.py --verify-generated` for table changes. Use `profile_packages.py --compare --text --matched` for comparisons across revisions.
+
+Follow the [native package contract](docs/design/native-packages.md#phase-10-native-package-contract). Run tests/fixtures/package_independence_tests.py --readiness-only and tests/harness/check_ready_factory.py with the same compiler and C driver for readiness changes.
+
+Preserve the [revision 45 baseline](docs/design/phase-10-native-audit.md) at 940f92b. Use the [source inventory](docs/design/phase-10-inventory.md) and tests/harness/phase10_baseline.py with a fresh output directory for comparisons. Run --audit-saved separately on Windows, Linux WSL and macOS. Track the 61 steps in the [Phase 10 roadmap](docs/roadmap.md#phase-10--uniform-native-package-architecture).
 
 | Steps | Milestone | Requires |
 | --- | --- | --- |
-| 10.1.1–10.1.6 | [Audit native package boundaries](docs/roadmap.md#101--audit-native-package-boundaries) | Start here |
-| 10.2.1–10.2.6 | [Define the native package contract](docs/roadmap.md#102--define-the-native-package-contract) | 10.1 |
-| 10.3.1–10.3.6 | [Consolidate Unicode implementation in std.text](docs/roadmap.md#103--consolidate-unicode-implementation-in-stdtext) | 10.2 |
-| 10.4.1–10.4.6 | [Design source declarations for native readiness](docs/roadmap.md#104--design-source-declarations-for-native-readiness) | 10.2 |
-| 10.5.1–10.5.6 | [Implement reusable readiness interoperability](docs/roadmap.md#105--implement-reusable-readiness-interoperability) | 10.4 decision |
-| 10.6.1–10.6.6 | [Declare TCP owners and operations in Vo4](docs/roadmap.md#106--declare-tcp-owners-and-operations-in-vo4) | 10.5 |
-| 10.7.1–10.7.6 | [Separate TCP native implementation](docs/roadmap.md#107--separate-tcp-native-implementation) | 10.6 |
+| 10.1.1–10.1.6 | [Audit native package boundaries](docs/roadmap.md#101--audit-native-package-boundaries) | None (complete) |
+| 10.2.1–10.2.6 | [Define the native package contract](docs/roadmap.md#102--define-the-native-package-contract) | 10.1 (complete) |
+| 10.3.1–10.3.6 | [Consolidate Unicode implementation in std.text](docs/roadmap.md#103--consolidate-unicode-implementation-in-stdtext) | 10.2 (complete) |
+| 10.4.1–10.4.6 | [Design source declarations for native readiness](docs/roadmap.md#104--design-source-declarations-for-native-readiness) | 10.2 (complete) |
+| 10.5.1–10.5.6 | [Implement reusable readiness interoperability](docs/roadmap.md#105--implement-reusable-readiness-interoperability) | 10.4 decision (complete) |
+| 10.6.1–10.6.6 | [Declare TCP owners and operations in Vo4](docs/roadmap.md#106--declare-tcp-owners-and-operations-in-vo4) | 10.5 (complete) |
+| 10.7.1–10.7.6 | [Separate TCP native implementation](docs/roadmap.md#107--separate-tcp-native-implementation) | 10.6 (complete) |
 | 10.8.1–10.8.6 | [Review remaining host packages](docs/roadmap.md#108--review-remaining-host-packages) | 10.2, 10.5 for migrations |
 | 10.9.1–10.9.6 | [Retire superseded declaration paths](docs/roadmap.md#109--retire-superseded-declaration-paths) | 10.3, 10.7, 10.8 |
 | 10.10.1–10.10.7 | [Verify compatibility and publish evidence](docs/roadmap.md#1010--verify-compatibility-and-publish-evidence) | 10.9 |

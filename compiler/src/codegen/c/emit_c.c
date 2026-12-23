@@ -2321,10 +2321,14 @@ static const char *select_functions(EmitCContext *ctx, Vo4SourceBuild *build) {
        silently select an implementation based on module traversal order. */
     for (Module *m = first_module(); m; m = m->next) {
         if (!m->ready_provider || !m->native_used) continue;
+        if (!m->native_source || !*m->native_source) {
+            locate(m->ready_origin);
+            fail("native.readiness provider '%s' requires an inline native source", m->ready_provider);
+        }
         for (Module *n = m->next; n; n = n->next) {
             if (!n->native_used || !n->ready_provider || !equal(m->ready_provider, n->ready_provider)) continue;
             if (!m->native_source || !n->native_source || !equal(m->native_source, n->native_source)) {
-                locate(n->first_use);
+                locate(n->ready_origin);
                 fail("conflicting native.readiness provider '%s'", m->ready_provider);
             }
             n->native_used = 0;

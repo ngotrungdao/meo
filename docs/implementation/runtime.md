@@ -375,7 +375,7 @@ and joins the reactor, then closes the pair before registry and heap checks.
 
 ### Public TCP
 
-The [std.net adapter](../../stdlib/net/native/net.h) starts one lazy
+The [std.net adapter](../../stdlib/net/native/reactor.h) starts one lazy
 readiness thread per native provider. The [shared runtime](../../compiler/runtime/readiness_runtime.h)
 keeps managed buffer access inside each nonblocking step. Windows uses
 `WSAEventSelect` and one wait set (63 simultaneous watches plus shutdown;

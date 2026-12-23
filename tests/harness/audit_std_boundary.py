@@ -67,8 +67,8 @@ def main():
         compiler = Path(shutil.copy2(installed, root))
         library = root / "stdlib"
         shutil.copytree(installed.parent / "stdlib", library)
-        for missing in (None, "text/native/operations.h", "textcase/native/unicode_case_data.h",
-                        "textcase", "native", "text", "."):
+        for missing in (None, "text/native/operations.h", "text/native/unicode/unicode_case_data.h",
+                        "text/native/unicode", "native", "text", "."):
             print(f"Without stdlib/{missing}" if missing else "Control")
             target = library / missing if missing else None
             if target:

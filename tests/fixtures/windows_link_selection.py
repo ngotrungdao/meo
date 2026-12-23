@@ -1,7 +1,9 @@
 """Inspect the actual PE imports of standalone, packaged and exported code."""
 import argparse
 from pathlib import Path
+import shutil
 import struct
+import sys
 import subprocess
 import tempfile
 
@@ -35,7 +37,33 @@ def pe_imports(path):
     return names
 
 
-def check(root, compiler):
+def trace_compiler(root, compiler):
+    """Record the final linker flag only in a disposable compiler build."""
+    repo = Path(__file__).resolve().parents[2]
+    for name in ("compiler", "stdlib", "scripts", "third_party/tomlc17"):
+        shutil.copytree(repo / name, root / name)
+    backend = root / "compiler/src/driver/host/windows/clang_backend.c"
+    text = backend.read_text()
+    point = "!append_c_units(command, 32768) ||"
+    assert text.count(point) == 1
+    trace = r'(fprintf(stderr, "winsock-request=%d\n", wcsstr(command, L" -lws2_32") != NULL), 0) ||'
+    backend.write_text(text.replace(point, point + "\n        " + trace))
+    output = root / "install"
+    subprocess.run([sys.executable, root / "scripts/build.py", "--llvm-root", compiler.parent,
+                    "--output-dir", output], check=True)
+    return output / "vo4c.exe"
+
+
+def check(root, compiler, trace=False):
+    if trace:
+        compiler = trace_compiler(root, compiler)
+
+    def verify_request(result, expected):
+        if trace:
+            requests = [line for line in result.stderr.splitlines() if line.startswith("winsock-request=")]
+            assert requests == [f"winsock-request={int(expected)}"], result
+            print(requests[0], flush=True)
+
     for name, imports, body, network in [
         ("empty", "", "", False),
         ("consoleapp", "import std.console as io;", 'io.write("ok");', False),
@@ -54,7 +82,8 @@ def check(root, compiler):
                     if kind == "library" else "void main() { " + body + " }")
             source.write_text(prefix + code)
             if kind == "direct":
-                subprocess.run([compiler, source], cwd=project, check=True)
+                result = subprocess.run([compiler, source], cwd=project, check=True,
+                                        text=True, capture_output=True)
                 image = source.with_suffix(".exe")
             else:
                 manifest.write_text(f'[package]\nname="{name}"\nkind="{kind}"\n')
@@ -67,6 +96,7 @@ def check(root, compiler):
                 image = Path(result.stdout.strip())
                 if kind == "library":
                     image, = image.rglob("*.dll")
+            verify_request(result, network)
             imports_pe = pe_imports(image)
             assert (b"ws2_32.dll" in imports_pe) == network, (image, imports_pe)
             if kind != "library":
@@ -84,7 +114,9 @@ def check(root, compiler):
         '#include <winsock2.h>\nstatic int64_t socket_error(void) { return WSAGetLastError(); }\n')
     (folder / "lib.vo4").write_text('module socketlib; extern "C" int64 socket_error(); '
                                     'export "C" int64 lastError() { unsafe { return socket_error(); } }')
-    bundle = Path(subprocess.check_output([compiler, "build"], cwd=project, text=True).strip())
+    result = subprocess.run([compiler, "build"], cwd=project, text=True, capture_output=True, check=True)
+    verify_request(result, True)
+    bundle = Path(result.stdout.strip())
     dll, = bundle.rglob("*.dll")
     assert b"ws2_32.dll" in pe_imports(dll)
     print("PASS synchronous native library Winsock import")
@@ -93,6 +125,8 @@ def check(root, compiler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--trace-links", action="store_true",
+                        help="Rebuild from this checkout with linker request logging")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        check(Path(directory), args.compiler.resolve())
+        check(Path(directory), args.compiler.resolve(), args.trace_links)

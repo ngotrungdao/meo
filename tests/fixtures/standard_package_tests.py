@@ -88,7 +88,7 @@ def text_operations(root, compiler, library):
                 assert failed.returncode == 1 and b"cannot load std.text" in failed.stderr, failed.stderr
         finally:
             saved.rename(adapter)
-    tables = library / "textcase/native/unicode_case_data.h"
+    tables = library / "text/native/unicode/unicode_case_data.h"
     saved = tables.rename(app / tables.name)
     try:
         source.write_text('void main() { " abc ".trim(); }')

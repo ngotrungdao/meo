@@ -42,6 +42,9 @@ struct Module {
     const void *standard_source;
     int default_provider;
     const char *native_source, *ready_provider;
+    Token ready_origin;
+    const char *ready_begin, *ready_end;
+    int ready_end_line;
     struct NativeUse *ready_uses;
     unsigned scope_id;
     int loaded, resolved, installed, native_used;
@@ -209,6 +212,7 @@ typedef struct ReadyOp {
     Module *module;
     RuntimeType receiver, creates;
     ReadyShape shape;
+    Token declaration;
     const char *name, *symbol;
     struct ReadyOp *next;
 } ReadyOp;

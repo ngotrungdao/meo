@@ -91,7 +91,7 @@ These additional cases were not run on macOS.
 | [std.text integers](../../stdlib/text/native/integer.h) (moved in 8.6.5) | Decimal integer parsing and formatting |
 | [std.text utilities](../../stdlib/text/native/utilities.h) | Boolean and character parsing |
 | [std.text floating point](../../stdlib/text/native/floating.h) (moved in 8.6.6) | Decimal parsing and formatting |
-| [Private textcase dependency](../../stdlib/textcase/native/unicode_case.h) (moved in 8.6.7) | Unicode case algorithms and data |
+| [Private Unicode implementation](../../stdlib/text/native/unicode/unicode_case.h) (moved in 8.6.7) | Unicode case algorithms and data |
 
 `vo_string_view` borrows bytes for the lifetime of their owner.
 `vo_string_try_init` requires an empty destination. It reserves the requested
@@ -249,18 +249,14 @@ and leak checks. Six macOS probes reported zero leaked bytes.
 
 ## 8.6.7 Unicode case operations
 
-Revision 25 moves `toLower()`, `toUpper()`, `toTitle()` and `equalFold()`
-into a [private dependency](../../stdlib/textcase/vo4.toml) declared in
-[std.text](../../stdlib/text/vo4.toml). Install the matching compiler
-and standard library together. Existing calls need no imports.
-`textcase` has no public standard import or public C ABI.
+Revision 25 introduced a private dependency for case operations.
+[Revision 46](phase-10-unicode.md) puts all nine Unicode headers under
+[std.text](../../stdlib/text/vo4.toml). Install the compiler and library
+together. Existing calls need no imports. The shared span declarations
+precede selected Unicode headers. Numeric conversion and search omit
+the tables. The public C ABI is unchanged.
 
-The package resolver loads the dependency manifest with `std.text`.
-Only reachable case methods request its native headers. An ordinary
-numeric conversion or search omits the tables from generated C.
-Case methods require the shared span declarations and the private case dependency.
-
-The [case algorithms](../../stdlib/textcase/native/unicode_case.h) borrow
+The [case algorithms](../../stdlib/text/native/unicode/unicode_case.h) borrow
 UTF-8 spans. Conversion appends each mapped scalar through the runtime
 encoder to a single tracked result. Cleanup releases partial results on
 failure. Folding compares two bounded cursors without allocating folded
@@ -295,7 +291,7 @@ with that directory, then run `tests/harness/run_unicode_conformance.py`
 with the compiler, Clang and data directory as positional arguments.
 
 The [generator](../../scripts/generate_unicode_case.py) now writes
-[ordinary C tables](../../stdlib/textcase/native/unicode_case_data.h)
+[ordinary C tables](../../stdlib/text/native/unicode/unicode_case_data.h)
 with the Unicode license. Revision 30 updates the data shipped with the original extraction. The [scalar probe](../../tests/fixtures/unicode_case_probe.c)
 checks binary search against a linear walk of the same tables for every
 valid scalar, including encoded output for mapped characters. The Vo4
@@ -354,7 +350,7 @@ fallback use the same rules from [std.text](../../stdlib/text/vo4.toml).
 | Search, trim, slice, compare or repeat | Shared span declarations and `operations.h` |
 | Integer parsing or formatting | Shared declarations and `integer.h` |
 | Floating-point parsing or formatting | Shared declarations and `floating.h` |
-| Case mapping or folding | Shared declarations and private `textcase` sources |
+| Case mapping or folding | Shared declarations and selected Unicode headers |
 
 Mixed calls take the union in manifest order. The compiler arena owns
 helper references and fallback include text. The package graph owns

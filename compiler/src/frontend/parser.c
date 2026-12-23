@@ -13,6 +13,12 @@ static void ensure_builtin_exception(const char *text) {
 }
 
 void parse_program(Parser *p) {
+    advance(p);
+    parser_headers(p);
+    parser_declarations(p);
+}
+
+void parser_declarations(Parser *p) {
     Token status_name = {NAME, "ChannelStatus"};
     if (!find_struct(status_name)) {
         StructType *status = intern_struct(status_name);
@@ -41,9 +47,15 @@ void parse_program(Parser *p) {
     Class **class_tail = &classes;
     while (*tail)
         tail = &(*tail)->next;
-    advance(p);
-    parser_headers(p);
+    Module *module = p->unit->module;
     while (p->token.kind != END) {
+        /* The header pass has already bound this module-level declaration. */
+        if (module->ready_begin == p->rest && module->ready_origin.unit == p->unit) {
+            p->rest = module->ready_end;
+            p->line = module->ready_end_line;
+            advance(p);
+            continue;
+        }
         int exported = take(p, "public");
         int c_export = take(p, "export");
         if (c_export) {

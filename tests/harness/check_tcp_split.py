@@ -1,0 +1,139 @@
+"""Compare installed TCP implementations and exercise stale IDs after withdrawal."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+TARGET = {"win32": "windows", "darwin": "macos", "linux": "linux"}[sys.platform]
+BACKENDS = {"windows": "WSAWaitForMultipleEvents", "linux": "epoll_wait", "macos": "kevent("}
+
+
+def instrument(code):
+    # Single isolate. Save scalar identity only. No watch pointer survives withdrawal.
+    hooks = {
+        "static VoTcpResult vo_tcp_close_fd(VoTcpFd fd) {": """
+static unsigned acquired, released, recycled;
+static VoTcpFd closed_fds[256];
+static VoTcpResult vo_tcp_close_fd(VoTcpFd fd) {
+    if (fd != VO_TCP_INVALID) {
+        if (released >= 256) abort();
+        closed_fds[released++] = fd;
+    }""",
+        "static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {": """
+static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {
+    ++acquired;
+    for (unsigned i = 0; i < released; ++i) {
+        if (*tcp == closed_fds[i]) { ++recycled; break; }
+    }""",
+        "static void vo_tcp_drain(void) {": """
+static uint64_t previous_id;
+static uintptr_t previous_fd;
+static unsigned arms, withdrawals, reused;
+static void vo_tcp_drain(void) {
+    if (arms < 192 || arms != withdrawals || reused < 64) abort();
+    if (acquired != 256 || released != acquired || !vo_tcp_started) abort();""",
+        "    vo_tcp_join();": r"""
+    vo_tcp_join();
+    if (vo_tcp_started) abort();
+    fprintf(stderr, "joined sockets=%u recycled=%u watches=%u\n", released, recycled, withdrawals);
+""",
+        "vo_io_abandon(watch->interest.id);": """
+    previous_id = watch->interest.id;
+    previous_fd = watch->interest.fd;
+    ++withdrawals;
+    vo_io_abandon(watch->interest.id);""",
+        "int code = p->arm(&watch->interest);": """
+    int code = p->arm(&watch->interest);
+    if (!code) {
+        ++arms;
+        if (previous_id) {
+            if (previous_fd == watch->interest.fd) ++reused;
+            if (previous_id == id ||
+                vo_io_complete(&vo_ready_backend, previous_id, 0, 0) != VO_IO_STALE) abort();
+        }
+    }""",
+    }
+    for needle, replacement in hooks.items():
+        assert code.count(needle) == 1, needle
+        code = code.replace(needle, replacement)
+    return code
+
+
+def check(root, args, compiler, label):
+    code = root / "program.c"
+    flags = [args.cc.resolve(), "-std=c99", "-DVO4_RUNTIME_VALIDATE", "-DVO4_TCP_PROBE",
+             "-I", root, FIXTURES / "allocation_probe.c", "-lm"]
+    if sys.platform == "win32":
+        flags.append("-lws2_32")
+    results = []
+    for case in ("net_identity", "tcp_async", "tcp_reuse"):
+        source = FIXTURES / "modules" / case / "main.vo4"
+        subprocess.run([compiler, "--emit-c", source, code], check=True)
+        text = code.read_text()
+        if label == "split":
+            assert text.count("static const Vo4ReadyProvider voNet =") == 1
+            for target, marker in BACKENDS.items():
+                assert (marker in text) == (target == TARGET), marker
+        if case == "tcp_reuse":
+            code.write_text(instrument(text))
+        exe = root / f"{label}-{case}.exe"
+        subprocess.run([*flags, "-o", exe], check=True)
+        run = subprocess.run([exe], text=True, capture_output=True, check=True, timeout=60)
+        output = run.stdout.strip()
+        if case == "tcp_reuse":
+            assert output == "64", output
+            assert run.stderr.startswith("joined sockets=256 "), run
+            print(label, run.stderr.strip(), flush=True)
+            if args.leaks:
+                report = subprocess.run(["leaks", "--atExit", "--", exe], capture_output=True,
+                                        text=True, timeout=60, check=True)
+                assert "0 leaks for 0 total leaked bytes" in report.stdout + report.stderr, report
+            if args.sanitize:
+                clean = root / (label + "-sanitized")
+                subprocess.run([args.cc.resolve(), "-std=c99", "-DVO4_RUNTIME_VALIDATE",
+                                "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+                                code, "-lm", "-o", clean], check=True)
+                assert subprocess.check_output([clean], text=True, timeout=60).strip() == output
+        print("PASS", label, case, len(text), repr(output), flush=True)
+        results.append(output)
+    return results
+
+
+def missing_input(root, compiler):
+    tool = shutil.copy2(compiler, root)
+    library = shutil.copytree(compiler.parent / "stdlib", root / "stdlib")
+    native = library / "net/native"
+    output = root / "saved.c"
+    command = [tool, "--emit-c", FIXTURES / "modules/net_identity/main.vo4", output]
+    for target in BACKENDS:
+        if target != TARGET:
+            shutil.rmtree(native / target)
+    subprocess.run(command, check=True)
+    saved = output.read_bytes()
+    (native / TARGET / "reactor.h").unlink()
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 1 and "reactor.h" in result.stderr, result
+    assert output.read_bytes() == saved
+    print("PASS inactive targets absent and missing active reactor preserves output")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    for name in ("compiler", "reference", "cc"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--leaks", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        old = check(root, args, args.reference.resolve(), "reference")
+        new = check(root, args, args.compiler.resolve(), "split")
+        assert old == new
+        missing_input(root, args.compiler.resolve())
+
+
+if __name__ == "__main__":
+    main()

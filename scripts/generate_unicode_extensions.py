@@ -1,4 +1,4 @@
-"""Generate optional std.textcase tables from the flattened Unicode 17.0.0 UCD."""
+"""Generate optional normalization, combining and word-break tables from the flattened Unicode 17.0.0 UCD."""
 from pathlib import Path
 import sys
 from generate_unicode_case import ROOT, read_fields
@@ -14,7 +14,7 @@ def generate(directory):
         guard = "VO4_" + name.upper() + "_H"
         data = [f"#ifndef {guard}", f"#define {guard}", "/* Unicode 17.0.0",
                 (directory / "license.txt").read_text(encoding="utf-8-sig"), "*/", *lines, "#endif", ""]
-        (ROOT / "stdlib/textcase/native" / (name + ".h")).write_bytes("\n".join(data).encode())
+        (ROOT / "stdlib/text/native/unicode" / (name + ".h")).write_bytes("\n".join(data).encode())
 
     def ranges(name, rows):
         return [f"static const VoUnicodeRange {name}[] = {{",

@@ -2465,85 +2465,101 @@ Carry the measured emission and executable size differences into 9.10.
 
 ### Phase 10 — Uniform native package architecture
 
-**Planned. Start with 10.1.1.** Make public standard library APIs discoverable in Vo4 source and usable by ordinary package authors. Preserve V1 callers, package identity, single ownership, deterministic cleanup and the public C ABI.
+**10.1 through 10.7 complete (42 of 61). Next is [10.8.1](#108--review-remaining-host-packages).** Make public standard library APIs discoverable in Vo4 source and usable by ordinary package authors. Preserve V1 callers, package identity, single ownership, deterministic cleanup and the public C ABI.
 
-The [network readiness contract](design/native-packages.md#network-readiness) currently exposes operations through manifest metadata. Unicode externs already live in `std.text`. Their implementations are private native inputs. Consolidation must preserve declaration ownership and selective loading. This plan authorizes no new syntax or breaking change.
+The [network readiness contract](design/native-packages.md#network-readiness) uses [source declarations](../stdlib/net/src/net/ready.vo4) in revision 47. Legacy manifests remain supported. Unicode externs already live in `std.text`. Revision 46 consolidates their private native inputs in the same package and preserves selective loading. The [section 17 decision](#17-open-issues-and-approval-gates) covers the readiness block only. Preserve source compatibility.
 
 | Steps | Milestone | Requires |
 | --- | --- | --- |
-| 10.1.1–10.1.6 | [Audit native package boundaries](#101--audit-native-package-boundaries) | Start here |
-| 10.2.1–10.2.6 | [Define the native package contract](#102--define-the-native-package-contract) | 10.1 |
-| 10.3.1–10.3.6 | [Consolidate Unicode implementation in std.text](#103--consolidate-unicode-implementation-in-stdtext) | 10.2 |
-| 10.4.1–10.4.6 | [Design source declarations for native readiness](#104--design-source-declarations-for-native-readiness) | 10.2 |
-| 10.5.1–10.5.6 | [Implement reusable readiness interoperability](#105--implement-reusable-readiness-interoperability) | 10.4 decision |
-| 10.6.1–10.6.6 | [Declare TCP owners and operations in Vo4](#106--declare-tcp-owners-and-operations-in-vo4) | 10.5 |
-| 10.7.1–10.7.6 | [Separate TCP native implementation](#107--separate-tcp-native-implementation) | 10.6 |
+| 10.1.1–10.1.6 | [Audit native package boundaries](#101--audit-native-package-boundaries) | None (complete) |
+| 10.2.1–10.2.6 | [Define the native package contract](#102--define-the-native-package-contract) | 10.1 (complete) |
+| 10.3.1–10.3.6 | [Consolidate Unicode implementation in std.text](#103--consolidate-unicode-implementation-in-stdtext) | 10.2 (complete) |
+| 10.4.1–10.4.6 | [Design source declarations for native readiness](#104--design-source-declarations-for-native-readiness) | 10.2 (complete) |
+| 10.5.1–10.5.6 | [Implement reusable readiness interoperability](#105--implement-reusable-readiness-interoperability) | 10.4 decision (complete) |
+| 10.6.1–10.6.6 | [Declare TCP owners and operations in Vo4](#106--declare-tcp-owners-and-operations-in-vo4) | 10.5 (complete) |
+| 10.7.1–10.7.6 | [Separate TCP native implementation](#107--separate-tcp-native-implementation) | 10.6 (complete) |
 | 10.8.1–10.8.6 | [Review remaining host packages](#108--review-remaining-host-packages) | 10.2, 10.5 for migrations |
 | 10.9.1–10.9.6 | [Retire superseded declaration paths](#109--retire-superseded-declaration-paths) | 10.3, 10.7, 10.8 |
 | 10.10.1–10.10.7 | [Verify compatibility and publish evidence](#1010--verify-compatibility-and-publish-evidence) | 10.9 |
 
 #### 10.1 — Audit native package boundaries
 
-- [ ] 10.1.1 Freeze the post-L8.6 compiler and revision 45 stdlib on each host. Record source and binary hashes, tool versions, build flags, local changes and rollback commands.
-- [ ] 10.1.2 Inventory every public entry and private provider. Map signatures, visibility, effects, ownership, errors, C symbols, selection rules and source locations. Flag APIs visible only in metadata.
-- [ ] 10.1.3 Trace both TCP owners and all eight operations from [net/vo4.toml](../stdlib/net/vo4.toml) through resolution, lowering, scheduling and [net.h](../stdlib/net/native/net.h). Save representative emitted C.
-- [ ] 10.1.4 Trace casing, folding and normalization from [case.vo4](../stdlib/text/src/text/case.vo4) and [normalization.vo4](../stdlib/text/src/text/normalization.vo4) to [textcase](../stdlib/textcase/vo4.toml). Inventory tables, generators, snapshots and consumers.
-- [ ] 10.1.5 Search handwritten compiler code, runtime fragments and generators for package-specific names, operation tables and flags. Link each retained rule to a language guarantee and regression test.
-- [ ] 10.1.6 Capture accepted and rejected callers, diagnostic locations, helper selection, output preservation, allocation counts and costs for empty, storage, console, Unicode, TCP and non-network programs.
+The [three-host audit](design/phase-10-native-audit.md) freezes 940f92b with revision 45. The [inventory](design/phase-10-inventory.md) maps 106 source entries and 109 private externs. Both TCP owners and eight operations are manifest-only. Unicode has checked externs in std.text and private implementations in textcase. [Baseline probes](../tests/harness/phase10_baseline.py) captured C, diagnostics, output preservation, costs and allocation sweeps on Windows, Linux WSL and macOS. See the audit for commands, leak checks, limitations and rollback.
+
+- [x] 10.1.1 Freeze the post-L8.6 compiler and revision 45 stdlib on each host. Record source and binary hashes, tool versions, build flags, local changes and rollback commands.
+- [x] 10.1.2 Inventory every public entry and private provider. Map signatures, visibility, effects, ownership, errors, C symbols, selection rules and source locations. Flag APIs visible only in metadata.
+- [x] 10.1.3 Trace both TCP owners and all eight operations from [net/vo4.toml](../stdlib/net/vo4.toml) through resolution, lowering, scheduling and [TCP native inputs](design/phase-10-tcp-native.md). Save representative emitted C.
+- [x] 10.1.4 Trace casing, folding and normalization from [case.vo4](../stdlib/text/src/text/case.vo4) and [normalization.vo4](../stdlib/text/src/text/normalization.vo4) to [the original textcase matrix](design/phase-10-native-audit.md#1014-unicode-trace). Inventory tables, generators, snapshots and consumers.
+- [x] 10.1.5 Search handwritten compiler code, runtime fragments and generators for package-specific names, operation tables and flags. Link each retained rule to a language guarantee and regression test.
+- [x] 10.1.6 Capture accepted and rejected callers, diagnostic locations, helper selection, output preservation, allocation counts and costs for empty, storage, console, Unicode, TCP and non-network programs.
 
 #### 10.2 — Define the native package contract
 
-- [ ] 10.2.1 Publish a placement table in [native packages](design/native-packages.md). Assign declarations, validation and errors to Vo4, host calls to C and lifetime and scheduling enforcement to shared infrastructure.
-- [ ] 10.2.2 Classify each binding as an ordinary checked extern, scoped worker, event-driven operation or private implementation input. Identify guarantees V1 already expresses.
-- [ ] 10.2.3 Define which signatures, effects, lifetimes and result owners must be discoverable from source. Map native entry points to checked declarations or documented private callbacks.
-- [ ] 10.2.4 Specify acquisition, publication, partial failure, close, release failure and final acknowledgement. Identify who charges, retains and releases each buffer, handle and registration.
-- [ ] 10.2.5 Define manifest responsibilities for dependencies, input order, targets and selection. Preserve canonical package identity, aliases, local namesakes and resolver-free hosts.
-- [ ] 10.2.6 Specify an ordinary third-party package exercise. Require replacement and restoration with one compiler binary and no privilege tied to a package name.
+The [native package contract](design/native-packages.md#phase-10-native-package-contract) defines placement, discovery, ownership and selection. The [ordinary package exercise](../tests/fixtures/package_independence_tests.py) and [three-host verification](design/native-packages.md#102-verification) cover replacement, restoration, failure preservation and cleanup with revision 45. Source syntax remains a 10.4 decision.
+
+- [x] 10.2.1 Publish a placement table in [native packages](design/native-packages.md). Assign declarations, validation and errors to Vo4, host calls to C and lifetime and scheduling enforcement to shared infrastructure.
+- [x] 10.2.2 Classify each binding as an ordinary checked extern, scoped worker, event-driven operation or private implementation input. Identify guarantees V1 already expresses.
+- [x] 10.2.3 Define which signatures, effects, lifetimes and result owners must be discoverable from source. Map native entry points to checked declarations or documented private callbacks.
+- [x] 10.2.4 Specify acquisition, publication, partial failure, close, release failure and final acknowledgement. Identify who charges, retains and releases each buffer, handle and registration.
+- [x] 10.2.5 Define manifest responsibilities for dependencies, input order, targets and selection. Preserve canonical package identity, aliases, local namesakes and resolver-free hosts.
+- [x] 10.2.6 Specify an ordinary third-party package exercise. Require replacement and restoration with one compiler binary and no privilege tied to a package name.
 
 #### 10.3 — Consolidate Unicode implementation in std.text
 
-- [ ] 10.3.1 Record input order and the per-symbol selection matrix for the private Unicode provider. Find direct consumers before changing its layout.
-- [ ] 10.3.2 Move case conversion, word rules, normalization, shared output code and data under `stdlib/text/native/unicode/`. Preserve linkage and cleanup dependencies.
-- [ ] 10.3.3 Update both Unicode generators. Verify reproducible Unicode 17 data and keep the existing checked externs and public signatures in Vo4.
-- [ ] 10.3.4 Transfer selective inputs to [the text manifest](../stdlib/text/vo4.toml). Measure file reads and emitted bytes. Keep unrelated tables out of ordinary search, formatting and console builds.
-- [ ] 10.3.5 Update staging, snapshot generation and replacement tests. Remove the private dependency and empty module only after checking consumers. Preserve generic private dependency tests with an independent fixture.
-- [ ] 10.3.6 Run `run_unicode_conformance.py`, the 58-method matrix, `check_text_boundary.py` and fault sweeps. Check locale rules, exact equality, invalid inputs, partial sink cleanup and L8.6 costs.
+[Revision 46 verification](design/phase-10-unicode.md) covers Windows, Linux WSL and macOS. All nine private headers now belong to std.text. The [read trace](../tests/harness/check_unicode_inputs.py) verifies selection across all twelve Unicode operations. Each host reproduced four generated headers and passed 402,625 Unicode checks, the 58-method suite and allocation sweeps. Keep the compiler and stdlib paired.
+
+- [x] 10.3.1 Record input order and the per-symbol selection matrix for the private Unicode provider. Find direct consumers before changing its layout.
+- [x] 10.3.2 Move case conversion, word rules, normalization, shared output code and data under `stdlib/text/native/unicode/`. Preserve linkage and cleanup dependencies.
+- [x] 10.3.3 Update both Unicode generators. Verify reproducible Unicode 17 data and keep the existing checked externs and public signatures in Vo4.
+- [x] 10.3.4 Transfer selective inputs to [the text manifest](../stdlib/text/vo4.toml). Measure file reads and emitted bytes. Keep unrelated tables out of ordinary search, formatting and console builds.
+- [x] 10.3.5 Update staging, snapshot generation and replacement tests. Remove the private dependency and empty module only after checking consumers. Preserve generic private dependency tests with an independent fixture.
+- [x] 10.3.6 Run `run_unicode_conformance.py`, the 58-method matrix, `check_text_boundary.py` and fault sweeps. Check locale rules, exact equality, invalid inputs, partial sink cleanup and L8.6 costs.
 
 #### 10.4 — Design source declarations for native readiness
 
-- [ ] 10.4.1 Map all seven readiness shapes and typed factories to existing caller signatures. Include zero arguments, deadlines, counted strings and mutable versus read-only buffers.
-- [ ] 10.4.2 Prototype the [non-network fixture](../tests/fixtures/ready_signal.h) with existing [interop](design/io-and-native.md) and [native results](design/native-results.md). Document each guarantee that cannot be expressed.
-- [ ] 10.4.3 Compare existing declarations plus metadata with a minimal general extension. Evaluate diagnostics, tooling, ABI, compilation cost and third-party usability.
-- [ ] 10.4.4 Specify direct strong-local construction, prohibited copies and escapes, weak access, captures, generic substitution, atomic restrictions and suspension analysis.
-- [ ] 10.4.5 Define step, arm, retry, disarm, cancellation races, absolute deadlines and release order. Limit borrowed arguments to one step and cover failure before and after acquisition.
-- [ ] 10.4.6 Publish accepted and rejected examples, locations and compatibility mapping. Obtain [section 17 approval](#17-open-issues-and-approval-gates) before adopting new language mechanisms or syntax. Record the decision before 10.5.
+The [approved design](design/phase-10-readiness.md) maps both input paths, caller signatures, diagnostics and lifetime rules. The [V1 experiment](../tests/harness/check_ready_design.py) and manifest controls passed on Windows, Linux WSL and macOS. The design experiment used the 10.3 compiler. Source support landed in 10.5.
+
+- [x] 10.4.1 Map all seven readiness shapes and typed factories to existing caller signatures. Include zero arguments, deadlines, counted strings and mutable versus read-only buffers.
+- [x] 10.4.2 Prototype the [non-network fixture](../tests/fixtures/ready_signal.h) with existing [interop](design/io-and-native.md) and [native results](design/native-results.md). Document each guarantee that cannot be expressed.
+- [x] 10.4.3 Compare existing declarations plus metadata with a minimal general extension. Evaluate diagnostics, tooling, ABI, compilation cost and third-party usability.
+- [x] 10.4.4 Specify direct strong-local construction, prohibited copies and escapes, weak access, captures, generic substitution, atomic restrictions and suspension analysis.
+- [x] 10.4.5 Define step, arm, retry, disarm, cancellation races, absolute deadlines and release order. Limit borrowed arguments to one step and cover failure before and after acquisition.
+- [x] 10.4.6 Publish accepted and rejected examples, locations and compatibility mapping. Obtain [section 17 approval](#17-open-issues-and-approval-gates) before adopting new language mechanisms or syntax. Record the decision before 10.5.
 
 #### 10.5 — Implement reusable readiness interoperability
 
-- [ ] 10.5.1 Add source fixtures for the approved design using Signal and a renamed ordinary package. Keep manifest-only controls.
-- [ ] 10.5.2 Resolve declarations through normal visibility and module rules. Translate both input paths into one checked operation description. Diagnose duplicate and conflicting declarations at their source.
-- [ ] 10.5.3 Check C signatures, receiver ownership, positional arguments, results, deadlines and suspension effects. Reject invalid inputs before publishing output.
-- [ ] 10.5.4 Lower through shared runtime operations. Evaluate operands once in source order, establish cleanup before acquisition and preserve counted values across retries without retaining step pointers.
-- [ ] 10.5.5 Test immediate completion, wakeup during registration, stale events, timeout, cancellation, partial acquisition, close during a wait, release errors and shutdown.
-- [ ] 10.5.6 Extend `check_ready_factory.py` with replacement, restoration and failure sweeps. Prove that a third-party provider requires no network-specific branch in compiler or runtime.
+The [10.5 implementation and three-host results](design/phase-10-readiness-implementation.md) cover source and manifest parity, ordinary package replacement, callback checks, diagnostics and cleanup. The compiler accepts the [approved syntax](design/syntax.md#native-readiness-declarations). The revision 46 net package used the manifest path.
+
+**Hard acceptance gate for readiness changes.** Require the [memory checks](design/phase-10-readiness-implementation.md#1055-hard-memory-gate) before advancing. Windows, Linux WSL and macOS passed with 225 acquisitions and releases, 160 arms and disarms and zero outstanding resources after 32 rounds on each host.
+
+- [x] 10.5.1 Add source fixtures for the approved design using Signal and a renamed ordinary package. Keep manifest-only controls.
+- [x] 10.5.2 Resolve declarations through normal visibility and module rules. Translate both input paths into one checked operation description. Diagnose duplicate and conflicting declarations at their source.
+- [x] 10.5.3 Check C signatures, receiver ownership, positional arguments, results, deadlines and suspension effects. Reject invalid inputs before publishing output.
+- [x] 10.5.4 Lower through shared runtime operations. Evaluate operands once in source order, establish cleanup before acquisition and preserve counted values across retries without retaining step pointers.
+- [x] 10.5.5 Test immediate completion, wakeup during registration, stale events, timeout, cancellation, partial acquisition, close during a wait, release errors and shutdown.
+- [x] 10.5.6 Extend `check_ready_factory.py` with replacement, restoration and failure sweeps. Prove that a third-party provider requires no network-specific branch in compiler or runtime.
 
 #### 10.6 — Declare TCP owners and operations in Vo4
 
-- [ ] 10.6.1 Freeze callers using `std.net`, `builtin.net`, aliases, selective imports and renamed packages. Compare NetworkError identity, operation labels, codes and call sites.
-- [ ] 10.6.2 Declare TcpListener, listen, localPort and listener close under `stdlib/net/src/net`. Test failed bind, port zero, query after close and implicit cleanup.
-- [ ] 10.6.3 Declare TcpStream, connectAsync and acceptAsync. Check independent accepted-stream ownership, refused connections, deadlines and failures after acquisition.
-- [ ] 10.6.4 Declare readAsync, writeAsync and stream close. Preserve buffer bounds, EOF, short transfers, destination validation and partial writes. Never replay an uncertain transfer.
-- [ ] 10.6.5 Move public validation and error translation to Vo4 where permitted. Compare old and new paths in separate runs so one operation never creates two owners.
-- [ ] 10.6.6 Switch installed and embedded network providers together. Run TCP flow, async, ownership rejection and replacement suites. Check every public declaration and omitted callback.
+[Revision 47 implementation and memory checks](design/phase-10-tcp-source.md) cover the installed and embedded TCP provider. The [comparison](../tests/harness/check_net_source.py) runs separate source and legacy builds and checks callback selection, diagnostic locations, preserved output and native error codes.
+
+- [x] 10.6.1 Freeze callers using `std.net`, `builtin.net`, aliases, selective imports and renamed packages. Compare NetworkError identity, operation labels, codes and call sites.
+- [x] 10.6.2 Declare TcpListener, listen, localPort and listener close under `stdlib/net/src/net`. Test failed bind, port zero, query after close and implicit cleanup.
+- [x] 10.6.3 Declare TcpStream, connectAsync and acceptAsync. Check independent accepted-stream ownership, refused connections, deadlines and failures after acquisition.
+- [x] 10.6.4 Declare readAsync, writeAsync and stream close. Preserve buffer bounds, EOF, short transfers, destination validation and partial writes. Never replay an uncertain transfer.
+- [x] 10.6.5 Move public validation and error translation to Vo4 where permitted. Compare old and new paths in separate runs so one operation never creates two owners.
+- [x] 10.6.6 Switch installed and embedded network providers together. Run TCP flow, async, ownership rejection and replacement suites. Check every public declaration and omitted callback.
 
 #### 10.7 — Separate TCP native implementation
 
-- [ ] 10.7.1 Inventory symbols, macro dependencies, shared state, include order, startup, registrations and teardown. Identify one owner per handle and watch.
-- [ ] 10.7.2 Separate address conversion, listener creation, connect and accept steps, stream transfer and release into cohesive inputs. Preserve one provider identity and one release path.
-- [ ] 10.7.3 Isolate Winsock and POSIX differences using supported target selection. Preserve platform error codes, nonblocking behavior and readiness semantics.
-- [ ] 10.7.4 Separate registration, withdrawal and reactor drain from transfer logic. Test stale notifications, descriptor reuse and final access to watch storage.
-- [ ] 10.7.5 Update ordered inputs and helper selection for installed and embedded builds. Check mixed C units, duplicate providers, missing files, conflicts and Windows linker requests versus actual PE imports.
-- [ ] 10.7.6 Compare unchanged callers before and after the split. Stress open, cancel and close cycles. Require socket, worker, registration and memory counts to return to baseline.
+[Revision 48 implementation and verification](design/phase-10-tcp-native.md) covers eleven ordered inputs per target, one provider and shared cleanup. Windows, Linux WSL and macOS passed [64 TCP reuse rounds](../tests/harness/check_tcp_split.py), stale completion checks, package replacement, embedded selection and the memory gate. [Windows link traces](../tests/fixtures/windows_link_selection.py) matched all 12 PE images.
+
+- [x] 10.7.1 Inventory symbols, macro dependencies, shared state, include order, startup, registrations and teardown. Identify one owner per handle and watch.
+- [x] 10.7.2 Separate address conversion, listener creation, connect and accept steps, stream transfer and release into cohesive inputs. Preserve one provider identity and one release path.
+- [x] 10.7.3 Isolate Winsock and POSIX differences using supported target selection. Preserve platform error codes, nonblocking behavior and readiness semantics.
+- [x] 10.7.4 Separate registration, withdrawal and reactor drain from transfer logic. Test stale notifications, descriptor reuse and final access to watch storage.
+- [x] 10.7.5 Update ordered inputs and helper selection for installed and embedded builds. Check mixed C units, duplicate providers, missing files, conflicts and Windows linker requests versus actual PE imports.
+- [x] 10.7.6 Compare unchanged callers before and after the split. Stress open, cancel and close cycles. Require socket, worker, registration and memory counts to return to baseline.
 
 #### 10.8 — Review remaining host packages
 
@@ -2582,6 +2598,8 @@ The [network readiness contract](design/native-packages.md#network-readiness) cu
 - Use Windows allocation ledgers and handle probes, WSL ASan, UBSan and leak detection, and macOS ASan, UBSan and separate `leaks --atExit` checks where supported. Verify the probes detect intentional failures. Keep [timings](design/v1-library-baseline.md#l86-text-compilation) separate from instrumentation. Record unsupported paths explicitly.
 
 ## 17. Open issues and approval gates
+
+**10.4.6 approved.** The project owner explicitly approved the [module-level `extern "C" readiness { ... }` block](design/phase-10-readiness.md) for Phase 10.5. Reuse provider, owner and operation clauses without globally reserving words. Preserve existing manifest packages, callers and public C ABI. Other grammar and ownership changes remain subject to approval.
 
 - Validate the LLVM transition, C99 lowering, target ABI, native executable/shared-library generation, runtime atomics and platform support before changing the default backend.
 - Allocation-free iterative destruction metadata/layout; compact header feasibility.

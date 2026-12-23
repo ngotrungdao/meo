@@ -84,6 +84,7 @@ void parser_callable_alias(Parser *p, int exported);
 Function *parser_external(Parser *p);
 int parser_portable_c_name(const char *name);
 void parser_headers(Parser *p);
+void parser_declarations(Parser *p);
 int parser_enum_backing(Parser *p);
 uint64_t parser_enum_member_value(Parser *p, int backing, int has_previous, uint64_t previous);
 

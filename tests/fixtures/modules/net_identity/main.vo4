@@ -1,0 +1,32 @@
+module net_identity;
+import std.console { print };
+import std.net { TcpListener, listen, NetworkError };
+import builtin.net as legacy;
+
+void main() {
+    TcpListener s_listener = listen("127.0.0.1", 0);
+    int64 v_port = s_listener.localPort();
+    print(v_port > 0);
+    try {
+        legacy.TcpListener s_duplicate = legacy.listen("127.0.0.1", v_port);
+    } catch (NetworkError v_bind) {
+        print(v_bind.v_operation);
+        print(v_bind.v_code);
+    }
+    legacy.TcpStream s_client = legacy.connectAsync("127.0.0.1", v_port, 5000);
+    legacy.TcpStream s_peer = s_listener.acceptAsync(5000);
+    s_listener.close();
+    try {
+        print(s_listener.localPort());
+    } catch (legacy.NetworkError v_closed) {
+        print(v_closed.v_operation);
+        print(v_closed.v_code);
+    }
+    NativeBuffer s_data = new NativeBuffer(2);
+    s_data[0] = 71;
+    print(s_client.writeAsync(s_data, 0, 1, 5000));
+    print(s_peer.readAsync(s_data, 0, 2, 5000));
+    print(s_data[0]);
+    s_client.close();
+    print(s_peer.readAsync(s_data, 0, 1, 5000));
+}

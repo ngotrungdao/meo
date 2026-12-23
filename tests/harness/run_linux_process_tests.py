@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Linux child streams, errors, and allocation/descriptor cleanup."""
+"""Verify Linux and macOS child streams, errors, and allocation/descriptor cleanup."""
 
 import argparse
 import errno
@@ -7,7 +7,10 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
+
+from posix_process_arguments import check_process_arguments
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,11 +22,14 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--clang", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True, help="C compiler for test probes")
+    parser.add_argument("--sanitize", action="store_true", help="Check path search with ASan and UBSan")
+    parser.add_argument("--leaks", action="store_true", help="Check an uninstrumented path search with macOS leaks")
     args = parser.parse_args()
     compiler, clang, cc = args.compiler.resolve(), args.clang.resolve(), args.cc.resolve()
     env = dict(os.environ, VO4_CLANG=str(clang))
     env.pop("VO4_PROCESS_FAULT", None)
-    with tempfile.TemporaryDirectory(prefix="vo4-linux-process-") as directory:
+    check_process_arguments(compiler, cc, env)
+    with tempfile.TemporaryDirectory(prefix="vo4-posix-process-") as directory:
         root = Path(directory)
         app = root / "app"
         app.mkdir()
@@ -33,7 +39,7 @@ def main():
             result = subprocess.run([str(value) for value in command], cwd=root, env=environment,
                                     capture_output=True, text=True, timeout=30, pass_fds=pass_fds)
             if result.returncode != status or (expected is not None and result.stdout != expected):
-                raise RuntimeError(f"{command}: exit {result.returncode}\n{result.stdout}{result.stderr}")
+                raise RuntimeError(f"{command} fault={environment.get('VO4_PROCESS_FAULT')}: exit {result.returncode}\n{result.stdout}{result.stderr}")
             return result
 
         def build(program):
@@ -51,11 +57,49 @@ def main():
         script.write_text("echo should-not-run\n", encoding="utf-8")
         script.chmod(0o755)
         run([executable, script], status=1, expected=f"process error: start:{errno.ENOEXEC}\n")
+        lookup = dict(env, PATH=f"{root}:/bin:/usr/bin")
+        run([executable, script.name], status=1, expected=f"process error: start:{errno.ENOEXEC}\n",
+            environment=lookup)
+        if args.sanitize or args.leaks:
+            source.write_text("""module app;
+import std.process as p;
+import std.console { print };
+void main() {
+    List<string> s_args = new List<string>();
+    try { p.ChildProcess s_invalid = new p.ChildProcess("no-shebang", s_args); }
+    catch (p.ProcessError v_error) { print(v_error.v_operation); print(v_error.v_code); }
+    p.ChildProcess s_child = new p.ChildProcess("true", s_args);
+    s_child.wait(p.StreamReady.Exit, -1);
+    print(s_child.exitCode() ?? -1);
+}
+""", encoding="utf-8")
+            run([compiler, "--emit-c", source, generated])
+            command = [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", generated, "-lm", "-o", root / "search"]
+            if args.sanitize:
+                run(command + ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"])
+                run([root / "search"], expected=f"start\n{errno.ENOEXEC}\n0\n", environment=lookup)
+            if args.leaks:
+                run(command)
+                report = run(["leaks", "--atExit", "--", root / "search"], environment=lookup)
+                if "0 leaks for 0 total leaked bytes" not in report.stdout + report.stderr:
+                    raise RuntimeError(report)
+            print("PASS path search cleanup after rejected and successful launch")
+        script.write_text("#!/bin/sh\nexit 23\n", encoding="utf-8")
+        run([executable, script.name], expected="exit: 23\n", environment=lookup)
+        run([executable, script.name], expected="exit: 23\n", environment=dict(env, PATH=":/bin"))
+        script.chmod(0o644)
+        run([executable, script.name], status=1, expected=f"process error: start:{errno.EACCES}\n",
+            environment=lookup)
+        run([executable, "sh", "-c", "exit 17"], expected="exit: 17\n", environment=lookup)
+        inherited_default = env.copy()
+        inherited_default.pop("PATH", None)
+        run([executable, "sh", "-c", "exit 19"], expected="exit: 19\n", environment=inherited_default)
         inherited = os.open(root / "inherited", os.O_CREAT | os.O_RDWR, 0o600)
         try:
-            program = ("import os; "
-                       f"print('leaked' if os.path.exists('/proc/self/fd/{inherited}') else 'closed', end='')")
-            result = run([executable, "/usr/bin/python3", "-c", program], pass_fds=(inherited,))
+            program = (f"import os, errno\ntry: os.fstat({inherited})\n"
+                       "except OSError as e:\n assert e.errno == errno.EBADF\n print('closed', end='')\n"
+                       "else: print('leaked', end='')")
+            result = run([executable, sys.executable, "-c", program], pass_fds=(inherited,))
             expected = [f"stdout byte: {value}" for value in b"closed"] + ["exit: 0"]
             if sorted(result.stdout.splitlines()) != sorted(expected):
                 raise RuntimeError(f"Child inherited an unrelated descriptor: {result.stdout}")
@@ -69,7 +113,7 @@ def main():
         program = ("import sys; sys.stdout.write('x'*262144); sys.stdout.flush(); "
                    "sys.stderr.write('y'*262144); sys.stderr.flush(); "
                    "sys.stdout.write(sys.stdin.read())")
-        result = run([executable, "/usr/bin/python3", "-c", program])
+        result = run([executable, sys.executable, "-c", program])
         if result.stdout != "x" * 262144 + "Hello from Vo4!\n" or result.stderr != "y" * 262144 + "\nexit: 0\n":
             raise RuntimeError("Full-duplex child streams lost data under backpressure")
 
@@ -119,10 +163,10 @@ module app; import std.console { print }; import std.process as p; import std.fi
 void main() {
     List<string> s_args = new List<string>();
     s_args.add(fs.readText("nul-arg"));
-    try { p.ChildProcess s_bad = new p.ChildProcess("/bin/true", s_args); }
+    try { p.ChildProcess s_bad = new p.ChildProcess("/usr/bin/true", s_args); }
     catch (p.ProcessError v_flagsError) { print(v_flagsError.v_operation); print(v_flagsError.v_code); }
     s_args.clear();
-    p.ChildProcess s_child = new p.ChildProcess("/bin/true", s_args);
+    p.ChildProcess s_child = new p.ChildProcess("/usr/bin/true", s_args);
     try { s_child.wait(p.StreamReady.none, 0); }
     catch (p.ProcessError v_timeoutError) { print(v_timeoutError.v_operation); print(v_timeoutError.v_code); }
     try { s_child.wait(p.StreamReady.Exit, -2); }
@@ -136,7 +180,7 @@ module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
     try {
-        p.ChildProcess s_child = new p.ChildProcess("/bin/true", s_args);
+        p.ChildProcess s_child = new p.ChildProcess("true", s_args);
         s_child.wait(p.StreamReady.Exit, -1);
         print(s_child.exitCode() ?? -1);
     } catch (p.ProcessError v_error) { print(v_error.v_operation); print(v_error.v_code); }
@@ -220,7 +264,7 @@ void main() {
             raise RuntimeError("Live child allocation sweep exceeded its limit")
         if not saw_live_child_failure:
             raise RuntimeError("Allocation sweep did not fail after the child started")
-        print(f"PASS Linux child streams, cleanup, and {failure - 1} allocation failures")
+        print(f"PASS POSIX child streams, cleanup, and {failure - 1} allocation failures")
 
 
 if __name__ == "__main__":

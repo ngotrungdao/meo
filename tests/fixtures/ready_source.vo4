@@ -1,0 +1,9 @@
+module signal;
+extern "C" readiness {
+    provider signal_provider;
+    owner Signal;
+    open Signal empty() signal_empty;
+    openWait Signal waitFor(int64, bool, string) signal_create;
+    query Signal value signal_value;
+    close Signal close;
+}

@@ -87,10 +87,14 @@ static int probe_compiler(int argc, char **argv) {
         if (!run_generation(argv[i], 0, 0) || !run_generation(argv[1], 1, 0))
             return 92;
     for (unsigned failure = 1; failure <= allocation_count; ++failure) {
-        if (!run_generation(argv[1], 0, failure) || attempts != failure) {
-            printf("compiler probe failed at allocation %u after %u attempts\n", failure, attempts);
-            return 93;
+        for (int persistent = 0; persistent <= 1; ++persistent) {
+            fail_continuously = persistent;
+            if (!run_generation(argv[1], 0, failure) || attempts != failure) {
+                printf("compiler probe failed at allocation %u after %u attempts\n", failure, attempts);
+                return 93;
+            }
         }
+        fail_continuously = 0;
     }
     if (!run_generation(argv[1], 1, 0))
         return 94;

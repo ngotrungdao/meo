@@ -280,8 +280,11 @@ They do not extend the lifetime of the owner.
 
 Windows uses overlapped pipes and bounded, package-owned storage. Teardown
 cancels pending I/O and confirms final access before freeing the storage.
-Linux and macOS use nonblocking parent pipe ends and `posix_spawnp`.
-Linux closes unrelated descriptors with `addclosefrom_np`. macOS uses
+Linux and macOS use nonblocking parent pipe ends. Linux uses
+`posix_spawnp` and closes unrelated descriptors with `addclosefrom_np`.
+Since [revision 49](phase-10-host-packages.md), macOS searches PATH in
+the process adapter and uses `posix_spawn` directly so an unrecognized
+executable never falls back to a shell. macOS retains
 `POSIX_SPAWN_CLOEXEC_DEFAULT` and suppresses SIGPIPE on the input pipe.
 Scope exit releases pipes and requests termination of the owned job or
 process group. See [process cleanup](#process-cleanup) for the limits.

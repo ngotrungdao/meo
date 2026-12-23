@@ -4,7 +4,7 @@
 #include <string.h>
 
 /* Bump together with every installed manifest on an incompatible change. */
-#define VO4_STDLIB_REVISION 45
+#define VO4_STDLIB_REVISION 49
 
 /* Internal resolver result for an ordinary import that resolves to a
    catalog entry through a declared standard-library dependency. Route it

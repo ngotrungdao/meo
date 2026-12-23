@@ -1,11 +1,29 @@
 """Check the Unicode 17 UCD files NormalizationTest.txt and WordBreakTest.txt."""
 import argparse
 from pathlib import Path
+import shutil
 import struct
+import sys
 import subprocess
 import tempfile
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def verify_generated(data, tmp):
+    """Regenerate into a disposable tree, never into the checkout."""
+    repo = FIX.parents[1]
+    dest = tmp / "stdlib/text/native/unicode"
+    dest.mkdir(parents=True)
+    scripts = tmp / "scripts"
+    scripts.mkdir()
+    for name in ("generate_unicode_case.py", "generate_unicode_extensions.py"):
+        script = shutil.copy2(repo / "scripts" / name, scripts)
+        subprocess.run([sys.executable, script, data.resolve()], check=True)
+    for name in ("unicode_case_data.h", "combining.h", "word_data.h", "normalization_data.h"):
+        expected = repo / "stdlib/text/native/unicode" / name
+        assert (dest / name).read_bytes() == expected.read_bytes(), name
+    print("PASS four byte-identical Unicode headers")
 
 
 def records(data):
@@ -29,9 +47,13 @@ def main():
     parser.add_argument("compiler", type=Path)
     parser.add_argument("cc", type=Path)
     parser.add_argument("data", type=Path)
+    parser.add_argument("--verify-generated", action="store_true",
+                        help="Rebuild tables from a complete flattened UCD and license.txt")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
+        if args.verify_generated:
+            verify_generated(args.data, tmp)
 
         def compile_source(src, probe):
             subprocess.run([args.compiler.resolve(), "--emit-c", src, tmp / "program.c"], check=True)

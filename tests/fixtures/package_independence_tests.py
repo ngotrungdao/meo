@@ -496,7 +496,7 @@ void main() {
     print(s_server.localPort() > 0);
 }
 """)
-    header = provider / "native/net.h"
+    header = provider / "native/listener.h"
     api = provider / "src/net/api.vo4"
     before = hashlib.sha256(compiler.read_bytes()).digest()
 
@@ -528,10 +528,13 @@ void main() {
     # owner, factory and method spellings. Use both providers at once.
     local = root / "transport"
     metadata = (provider / "vo4.toml").read_text().split("[native]", 1)[1]
+    assert "readiness" not in metadata
+    metadata += Path(__file__).with_name("net_legacy.toml").read_text()
     metadata = metadata.replace("TcpListener", "Server").replace("TcpStream", "Client")
     metadata = metadata.replace(" listen ", " bindLocal ").replace(" localPort ", " port ")
     metadata = metadata.replace(" connectAsync ", " dial ").replace(" acceptAsync ", " nextClient ")
     copy_provider(provider, local, "[native]" + metadata)
+    (local / "src/transport/ready.vo4").unlink()
     client = package(root, "transportapp", """
         import std.net as n;
         import transport { Server, Client, bindLocal, dial };
@@ -553,8 +556,19 @@ void main() {
     run(client, compiler, "update")
     def build_transport(error=None):
         return run(client, compiler, "build", "--locked", error=error)
-    run(client, build_transport(), expected="73\ntrue")
-    local_header = local / "native/net.h"
+    def run_transport(exe, expected):
+        # A Windows image can stay mapped briefly after process exit. Run
+        # a fresh copy so the next locked build can publish to the same path.
+        if WINDOWS:
+            with tempfile.TemporaryDirectory(dir=client) as folder:
+                run(client, shutil.copy2(exe, folder), expected=expected)
+        else:
+            run(client, exe, expected=expected)
+
+    run_transport(build_transport(), "73\ntrue")
+    lock = client / "vo4.lock"
+    original_lock = lock.read_bytes()
+    local_header = local / "native/listener.h"
     with patch_file(local_header, local_header.read_text().replace(".value = ntohs(port)", ".value = 0")):
         build_transport("conflicting native.readiness provider")
     manifest = local / "vo4.toml"
@@ -567,20 +581,57 @@ void main() {
     main = client / "src/transportapp/main.vo4"
     # Give the second implementation its own C namespace and one extra
     # operation. Both reactors and both cleanup paths now run independently.
-    separate = local_header.read_text()
-    for old, new in (("voNet", "altNet"), ("vo_tcp", "alt_tcp"), ("VoTcp", "AltTcp"), ("VO_TCP", "ALT_TCP")):
-        separate = separate.replace(old, new)
+    def rename_tcp(text):
+        for old, new in (("voNet", "altNet"), ("vo_tcp", "alt_tcp"), ("VoTcp", "AltTcp"), ("VO_TCP", "ALT_TCP")):
+            text = text.replace(old, new)
+        return text
+
+    separate = rename_tcp(local_header.read_text())
     separate += "\nstatic Vo4ReadyResult altTag(Vo4ReadyCall *c) { return (Vo4ReadyResult){.value = 42}; }\n"
     contract = manifest.read_text().replace("voNet", "altNet").replace(
         "query Server port", "query Server tag altTag;\nquery Server port")
-    with patch_file(manifest, contract), patch_file(local_header, separate), patch_file(
+    with ExitStack() as inputs, patch_file(manifest, contract), patch_file(local_header, separate), patch_file(
             main, main.read_text().replace("print(s_data[0]);", "print(s_data[0]); print(s_server.tag());")):
-        run(client, build_transport(), expected="73\n42\ntrue")
+        for path in (local / "native").rglob("*.h"):
+            if path != local_header:
+                inputs.enter_context(patch_file(path, rename_tcp(path.read_text())))
+
+        def verify_tag(value):
+            exe = Path(build_transport())
+            run_transport(exe, f"73\n{value}\ntrue")
+            assert lock.read_bytes() == original_lock
+            return exe
+
+        verify_tag(42)
+        # Bind the same seven shapes from an ordinary package source unit.
+        api = local / "src/transport/api.vo4"
+        base, metadata = re.split(r"readiness\s*=", contract, maxsplit=1)
+        block = 'extern "C" readiness {\n' + metadata.split('"""')[1] + '}\n'
+        with patch_file(manifest, base), patch_file(api, api.read_text() + "\n" + block):
+            verify_tag(42)
+            with patch_file(local_header, separate.replace(".value = 42}; }", ".value = 87}; }")):
+                verify_tag(87)
+            published = verify_tag(42)
+            saved_source_exe = published.read_bytes()
+            with patch_file(local_header, separate.replace("altTag(Vo4ReadyCall *c)", "altTag(int64_t c)")):
+                build_transport("altTag")
+            assert published.read_bytes() == saved_source_exe and lock.read_bytes() == original_lock
+        with patch_file(local_header, separate.replace(".value = 42}; }", ".value = 87}; }")):
+            verify_tag(87)
+        restored = verify_tag(42)
+        saved = restored.read_bytes()
+        with patch_file(manifest, contract.replace("query Server tag", "query Missing tag")):
+            build_transport("unknown native.readiness owner")
+        assert restored.read_bytes() == saved and lock.read_bytes() == original_lock
+        run_transport(restored, "73\n42\ntrue")
     with patch_file(main, main.read_text().replace("Client s_peer", "n.TcpStream s_peer")):
         build_transport("requires a direct factory initializer")
     with patch_file(main, main.read_text().replace("s_server.nextClient(5000)", "s_sender")):
         build_transport("requires a direct factory initializer")
+    run(client, build_transport(), expected="73\ntrue")
+    assert lock.read_bytes() == original_lock
     assert before == hashlib.sha256(compiler.read_bytes()).digest()
+    print("PASS ordinary readiness replacement, restoration and preserved locked output")
     print("PASS std.net replacement, reordered fields and independent renamed readiness owners")
 
 
@@ -619,7 +670,27 @@ def check_process(root, compiler, provider):
         scenario = Path(__file__).with_name(fixture).read_text()
         source.write_text(scenario.replace("module app;", "module argapp;")
                           .replace("import std.process as p;", "import myargs as p;"))
-        child = run(app, compiler, "build", "--locked")
+        child = Path(run(app, compiler, "build", "--locked"))
+        if fixture == "process_async.vo4":
+            api = local / "src/myargs/api.vo4"
+            lock = app / "vo4.lock"
+            saved = child.read_bytes(), lock.read_bytes()
+
+            def reject(error):
+                run(app, compiler, "build", "--locked", error=error)
+                assert (child.read_bytes(), lock.read_bytes()) == saved
+
+            with patch_file(api, api.read_text().replace("int64 vo4ChildStart(", "bool vo4ChildStart(")):
+                reject("expected int64, got bool")
+            removed = header.with_suffix(".absent")
+            header.rename(removed)
+            try:
+                reject("process.h")
+            finally:
+                removed.rename(header)
+            child = Path(run(app, compiler, "build", "--locked"))
+            assert lock.read_bytes() == saved[1]
+            print("PASS invalid child API and missing adapter preserve locked output", flush=True)
         run(app, child, child, expected=expected)
     print("PASS ordinary child owner, timed readiness, streams, cancellation and exit", flush=True)
 
@@ -975,6 +1046,10 @@ def main():
                         help="Exercise package parser and list join replacement and restoration")
     parser.add_argument("--native-only", action="store_true",
                         help="Exercise implicit, transitive, renamed and replaced native providers")
+    parser.add_argument("--process-only", action="store_true",
+                        help="Exercise renamed process and child providers")
+    parser.add_argument("--readiness-only", action="store_true",
+                        help="Exercise independent readiness providers and locked replacement")
     args = parser.parse_args()
     installed = args.compiler.resolve()
     with tempfile.TemporaryDirectory(prefix="vo4 independence ") as directory, ExitStack() as stack:
@@ -987,6 +1062,12 @@ def main():
             from package_build_tests import junction
             for name in ("llvm", "mingw"):
                 stack.enter_context(junction(tools / name, installed.parent / name))
+        if args.process_only:
+            check_process(root, compiler, tools / "stdlib/process")
+            return
+        if args.readiness_only:
+            check_net(root, compiler, tools / "stdlib/net")
+            return
         if args.utilities_only:
             check_utilities(root, compiler, tools / "stdlib/text")
             return

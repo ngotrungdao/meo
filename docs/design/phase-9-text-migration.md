@@ -197,10 +197,10 @@ redirect code is 9.5I.
 
 For example, [normalizeNFC](../../stdlib/text/src/text/normalization.vo4)
 declares and calls `vo_text_nfc` directly. The private
-[normalizer](../../stdlib/textcase/native/normalization.h) counts the
+[normalizer](../../stdlib/text/native/unicode/normalization.h) counts the
 decomposed scalars, requests two uint32 slots per scalar from the sink
 and writes the result separately. Empty input needs no scratch. The
-[scalar writer](../../stdlib/textcase/native/output.h) encodes into four
+[scalar writer](../../stdlib/text/native/unicode/output.h) encodes into four
 local bytes and checks every append. A failed append stops conversion.
 The sink owns temporary storage and publishes only a checked result.
 

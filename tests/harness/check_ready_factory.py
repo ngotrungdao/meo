@@ -20,7 +20,7 @@ close Signal close;
 """
 
 
-def check(root, compiler, cc, baseline, sanitize):
+def stage_signal(root, compiler):
     tool = Path(shutil.copy2(compiler, root))
     library = root / "stdlib"
     shutil.copytree(compiler.parent / "stdlib", library)
@@ -39,6 +39,52 @@ def check(root, compiler, cc, baseline, sanitize):
     config = (f'[package]\nname="signal"\nkind="library"\n{revision}\n'
               f'[native]\nsource="signal.h"\nreadiness="""{CONTRACT}"""\n')
     manifest.write_text(config)
+    return tool, manifest, config
+
+
+def check_ledger(root, cc):
+    # A silent or disabled ledger cannot count as a successful cleanup run.
+    probe = root / "ledger.exe"
+    subprocess.run([cc, "-std=c99", "-DALLOCATION_PROBE_SELF_TEST", FIXTURES / "allocation_probe.c",
+                    "-o", probe], check=True)
+    subprocess.run([probe], check=True, timeout=10)
+    negative = subprocess.run([probe, "leak"], capture_output=True, text=True, timeout=10)
+    if negative.returncode != 98 or "1 blocks, 7 bytes live" not in negative.stderr:
+        raise RuntimeError(f"allocation ledger missed the intentional leak: {negative}")
+    print("PASS ledger rejects intentional leak", flush=True)
+
+
+def run_signal(root, cc, sanitize, name, expected=EXPECTED, sweep=True, leaks=False):
+    exe = root / "signal.exe"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
+    subprocess.run([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
+                    "-I", root, FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
+
+    def probe(*args):
+        run = subprocess.run([exe, *map(str, args)], cwd=root, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, timeout=12, text=True)
+        output = run.stdout
+        if sanitize:
+            output = re.sub(r"(?m)^==\d+==WARNING: ASan doesn't fully support makecontext/swapcontext "
+                            r"functions and may produce false positives in some cases!\n", "", output)
+        return run.returncode, output.strip()
+
+    result = probe()
+    assert result == (0, expected), result
+    if sweep:
+        audit_allocations(name, probe, expected)
+    if leaks:
+        plain = root / "plain"
+        subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", root / "program.c",
+                        "-lm", "-o", plain], check=True)
+        report = subprocess.run(["leaks", "--atExit", "--", plain], capture_output=True,
+                                text=True, timeout=30, check=True)
+        assert "0 leaks for 0 total leaked bytes" in report.stdout + report.stderr, report
+        print("PASS", name, "leaks", flush=True)
+
+
+def check(root, compiler, cc, baseline, sanitize, leaks=False):
+    tool, manifest, config = stage_signal(root, compiler)
     app = root / "app"
     app.mkdir()
     source, generated = app / "main.vo4", root / "program.c"
@@ -59,26 +105,11 @@ def check(root, compiler, cc, baseline, sanitize):
         assert "symbol" in error or "name" in error or "identifier" in error, error
         print("PASS old compiler rejected typed metadata", error.strip())
         return
+    check_ledger(root, cc)
     emit(good)
     code = generated.read_bytes()
     assert b"signal_create" in code and b"voNet" not in code and b"WSAStartup(" not in code
-    exe = root / "signal.exe"
-    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
-    subprocess.run([cc, "-std=c99", *flags, "-DVO4_RUNTIME_VALIDATE", "-DVO4_COUNT_ATTEMPTS",
-                    "-I", root, FIXTURES / "allocation_probe.c", "-lm", "-o", exe], check=True)
-
-    def probe(*args):
-        run = subprocess.run([exe, *map(str, args)], cwd=root, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, timeout=12, text=True)
-        output = run.stdout
-        if sanitize:
-            output = re.sub(r"(?m)^==\d+==WARNING: ASan doesn't fully support makecontext/swapcontext "
-                            r"functions and may produce false positives in some cases!\n", "", output)
-        return run.returncode, output.strip()
-
-    result = probe()
-    assert result == (0, EXPECTED), result
-    audit_allocations("ready_signal", probe, EXPECTED)
+    run_signal(root, cc, sanitize, "ready_signal", leaks=leaks)
     for replacement in ["", "42, true", "true, true, \"abc\"", "42, true, \"abc\", 1, 2",
                         "42, true, \"abc\", false"]:
         emit(good.replace("first(), second(), third(), 5000", replacement), True)
@@ -90,15 +121,93 @@ def check(root, compiler, cc, baseline, sanitize):
     assert "atomic" in diagnostic, diagnostic
     manifest.write_text(config.replace("int64, bool", "NativeBuffer, bool"))
     assert "int64, bool or string" in emit(good, True)
+    manifest.write_text(config)
+    stress = (FIXTURES / "ready_stress.vo4").read_text()
+    emit(stress)
+    stress_control = generated.read_bytes()
+    check_source(root, manifest, config, good, code, emit, generated, cc, sanitize, leaks)
+    emit(stress)
+    assert generated.read_bytes() == stress_control
+    # Vo4 forbids capturing this owner. Close from the runtime between
+    # registration and parking to exercise the otherwise inaccessible race.
+    wait = "int ready = vo_io_wait_ready(watch.interest.id, deadline);"
+    for rounds in (1, 32):
+        emit(stress.replace("< 32", f"< {rounds}"))
+        text = generated.read_text(encoding="utf8")
+        assert wait in text and "vo_providers[i]->drain();" in text
+        text = text.replace(wait, "if (target->handle == 13) vo_ready_close(target); " + wait, 1)
+        # Require all planned cycles on the successful stress run. Injected
+        # failures can stop earlier, but must still leave balanced counters.
+        totals = ("if (signal_acquired != 225 || signal_arms != 160) abort();" if rounds == 32 else "")
+        text = text.replace("vo_providers[i]->drain();", "{ vo_providers[i]->drain(); "
+                            "if (vo_io_pending || vo_io_requests || vo_io_buffer_bytes) abort(); " + totals + " }")
+        generated.write_text(text, encoding="utf8")
+        run_signal(root, cc, sanitize, f"ready_stress_{rounds}", "9", rounds == 1, leaks)
+    print("PASS 32 cycles of stale events, partial arm, concurrent close, release failure and cancellation")
     print("PASS typed arguments, direct construction, timeout, cancellation, disarm and release")
 
 
+def check_source(root, manifest, config, good, control, emit, generated, cc, sanitize, leaks):
+    package = manifest.parent
+    header = package / "signal.h"
+    original = header.read_bytes()
+    unit = package / "src/signal/ready.vo4"
+    block = (FIXTURES / "ready_source.vo4").read_text()
+    unit.write_text(block)
+    manifest.write_text(config)
+    error = emit(good, True)
+    assert "duplicate native.readiness provider" in error and "ready.vo4:3:" in error, error
+    manifest.write_text(config.split("readiness=")[0])
+    emit(good)
+    assert generated.read_bytes() == control, "manifest/source C mismatch"
+    run_signal(root, cc, sanitize, "ready_source", leaks=leaks)
+    for old, new, line, message in [
+        ("owner Signal;", "owner Signal; owner Signal;", 4, "duplicate native.readiness owner"),
+        ("query Signal", "query Missing", 7, "unknown native.readiness owner"),
+        ("bool, string", "NativeBuffer, string", 6, "int64, bool or string"),
+        ("close Signal close", "close Signal value", 8, "duplicate native.readiness operation"),
+        ("signal_value;", "int;", 7, "portable"),
+    ]:
+        unit.write_text(block.replace(old, new))
+        diagnostic = emit(good, True)
+        assert message in diagnostic and f"ready.vo4:{line}:" in diagnostic, diagnostic
+    unit.write_text(block + block[block.index("extern"):])
+    assert "duplicate native.readiness provider" in emit(good, True)
+    unit.write_text(block)
+    for bad in [
+        "sig.Signal w_a = sig.empty();",
+        "sig.Signal s_a = sig.empty(); sig.Signal s_b = s_a;",
+        "sig.Signal s_a = sig.empty(); Task<void> s_t = async { s_a.value(); };",
+        "sig.Signal s_a = sig.waitFor(42, true, 0);",
+        "atomic { sig.Signal s_a = sig.waitFor(42, true, \"abc\"); }",
+        "List<sig.Signal> s_bad = new List<sig.Signal>();",
+    ]:
+        error = emit("module app; import std.signal as sig; void main() {\n" + bad + "\n}", True)
+        assert "main.vo4:2:" in error, error
+    # Own-module forward references, selective imports and contextual names.
+    unit.write_text("module signal;\nvoid localTest() { Signal s_one = empty(); s_one.close(); }\n"
+                    "int64 readiness() { return 1; }\n/* extern \"C\" readiness { */\n" +
+                    block[block.index("extern"):])
+    emit("module app; import std.signal { Signal, empty }; void main() { Signal s_a = empty(); s_a.close(); }")
+    unit.write_text(block)
+    header.write_bytes(original.replace(b"call->created = 9;", b"call->created = 12;"))
+    emit(good)
+    assert b"call->created = 12;" in generated.read_bytes()
+    header.write_bytes(original)
+    emit(good)
+    assert generated.read_bytes() == control
+    print("PASS readiness source parity, diagnostics, replacement and restoration")
+
+
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("readiness verification requires assertions")
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--cc", type=Path, required=True)
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--leaks", action="store_true", help="Check separate macOS binaries with leaks")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        check(Path(directory), args.compiler.resolve(), args.cc.resolve(), args.baseline, args.sanitize)
+        check(Path(directory), args.compiler.resolve(), args.cc.resolve(), args.baseline, args.sanitize, args.leaks)

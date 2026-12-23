@@ -139,10 +139,18 @@ def elapsed(command):
     return (time.perf_counter() - start) * 1000
 
 
-def compare(root, compiler, reference, cc, text=False, pairs=10):
-    """Pair fresh CLI processes using identical inputs and one installed library."""
-    shutil.copytree(compiler.parent / "stdlib", root / "stdlib")
+def compare(root, compiler, reference, cc, text=False, pairs=10, matched=False):
+    """Pair fresh processes with a shared library or two matched installations."""
     suffix = ".exe" if WINDOWS else ""
+    # Emitted diagnostics include absolute library paths. Swap only disposable
+    # copies between runs so both revisions see the exact same path.
+    library = root / "stdlib"
+    libraries = [root / "before-lib", root / "after-lib"]
+    if matched:
+        for path, dest in zip((reference, compiler), libraries):
+            shutil.copytree(path.parent / "stdlib", dest)
+    else:
+        shutil.copytree(compiler.parent / "stdlib", library)
     builds = [Path(shutil.copy2(path, root / (name + suffix)))
               for name, path in (("before", reference), ("after", compiler))]
     print("compiler_bytes", *(path.stat().st_size for path in builds))
@@ -155,7 +163,11 @@ def compare(root, compiler, reference, cc, text=False, pairs=10):
         for pair in range(2 + pairs):
             for i in (pair % 2, 1 - pair % 2):
                 out.unlink(missing_ok=True)
+                if matched:
+                    libraries[i].rename(library)
                 duration = elapsed([builds[i], "--emit-c", src, out])
+                if matched:
+                    library.rename(libraries[i])
                 emitted = out.read_bytes()
                 if code is None:
                     code = emitted
@@ -185,8 +197,11 @@ def main():
     parser.add_argument("--reference", type=Path, help="optional earlier compiler for byte comparison")
     parser.add_argument("--compare", action="store_true", help="time paired uninstrumented emissions")
     parser.add_argument("--text", action="store_true", help="Split the L8 text workload into its individual operations")
+    parser.add_argument("--matched", action="store_true", help="Compare each compiler with its own installed stdlib")
     parser.add_argument("--pairs", type=int, default=10, help="Measured emission pairs after two warmups")
     args = parser.parse_args()
+    if args.matched and not args.compare:
+        parser.error("--matched requires --compare")
     if args.pairs < 1:
         parser.error("--pairs must be positive")
     if args.compare and not args.reference:
@@ -195,7 +210,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vo4-profile-") as folder:
         root = Path(folder)
         if args.compare:
-            return compare(root, compiler, args.reference, args.cc.resolve(), args.text, args.pairs)
+            return compare(root, compiler, args.reference, args.cc.resolve(), args.text, args.pairs, args.matched)
         instrument(root)
         tools = root / "bin"
         tools.mkdir()

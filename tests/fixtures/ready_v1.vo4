@@ -1,0 +1,37 @@
+module signal;
+
+public exception SignalError { string v_label; int64 v_code; }
+extern "C" atomic_safe c_owned uint8 localAcquire();
+extern "C" atomic_safe void localDrop(c_inout uint8 v_state);
+extern "C" int64 localPrepare(nativeresource v_state, int64 v_number, bool v_ok, c_in string v_text);
+extern "C" int64 localArm(c_inout uint8 v_state, uint64 v_id);
+extern "C" int64 localValue(nativeresource v_state);
+
+NativeResource<localDrop> acquire(int64 v_number, bool v_ok, string v_text, int64 v_ms) {
+    if (v_ms < -1) { throw SignalError("timeout", 2); }
+    unsafe {
+        NativeResource s_watch = new NativeResource(localAcquire(), localDrop);
+        int64 v_code = localPrepare(s_watch, v_number, v_ok, v_text);
+        if (v_code != 0) { throw SignalError("partial", v_code); }
+        int64 v_status = s_watch.waitReady(localArm, v_ms);
+        if (v_status == 0) { throw SignalError("timeout", 4); }
+        if (v_status != 1) { throw SignalError("watch", v_status); }
+        return transfer s_watch;
+    }
+}
+
+public int64 waitFor(int64 v_number, bool v_ok, string v_text, int64 v_ms) {
+    unsafe {
+        NativeResource s_result = new NativeResource(transfer acquire(v_number, v_ok, v_text, v_ms));
+        int64 v_result = localValue(s_result);
+        s_result.close();
+        return v_result;
+    }
+}
+
+public int64 empty() {
+    unsafe {
+        NativeResource s_empty = new NativeResource(localAcquire(), localDrop);
+        return localValue(s_empty);
+    }
+}

@@ -1,4 +1,8 @@
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#else
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
@@ -34,7 +38,12 @@ static int probe_process_pipe(int fds[2], int flags) {
         errno = EMFILE;
         return -1;
     }
+#ifdef __APPLE__
+    (void)flags;
+    if (pipe(fds))
+#else
     if (pipe2(fds, flags))
+#endif
         return -1;
     tracked[(pipes_created - 1) * 2] = fds[0] + 1;
     tracked[(pipes_created - 1) * 2 + 1] = fds[1] + 1;
@@ -42,11 +51,14 @@ static int probe_process_pipe(int fds[2], int flags) {
 }
 
 static int probe_process_close(int fd) {
+    int owned = 0;
     for (size_t i = 0; i < sizeof(tracked) / sizeof(tracked[0]); ++i)
-        if (tracked[i] == fd + 1)
+        if (tracked[i] == fd + 1) {
             tracked[i] = 0;
+            owned = 1;
+        }
     int status = close(fd);
-    if (!status && !close_failed && process_fault("close")) {
+    if (owned && !status && !close_failed && process_fault("close")) {
         close_failed = 1;
         errno = EIO;
         return -1;
@@ -55,6 +67,9 @@ static int probe_process_close(int fd) {
 }
 
 static ssize_t probe_process_write(int fd, const void *buffer, size_t count) {
+    /* Only the parent end of the first pipe is child stdin. Console and
+       reactor writes must remain available to report the injected error. */
+    if (fd + 1 != tracked[1]) return write(fd, buffer, count);
     if (process_fault("write-zero"))
         return 0;
     if (process_fault("write-again")) {
@@ -74,15 +89,22 @@ static int probe_process_spawn(pid_t *pid, const char *path, const posix_spawn_f
         *pid = getpid();
         return EACCES;
     }
+#ifdef __APPLE__
+    return posix_spawn(pid, path, actions, attributes, argv, env);
+#else
     return posix_spawnp(pid, path, actions, attributes, argv, env);
+#endif
 }
 
 static int probe_process_fcntl(int fd, int command, ...) {
-    if (process_fault("fcntl")) {
+    if (process_fault("fcntl") && (tracked[0] == fd + 1 || tracked[1] == fd + 1)) {
         errno = EIO;
         return -1;
     }
-    if (command == F_GETFL)
+#ifdef __APPLE__
+    if (command == F_GETNOSIGPIPE) return fcntl(fd, command);
+#endif
+    if (command == F_GETFL || command == F_GETFD)
         return fcntl(fd, command);
     va_list arguments;
     va_start(arguments, command);
@@ -147,7 +169,12 @@ static void check_process_descriptors(void) {
 #endif
 }
 
+#ifdef __APPLE__
+#define pipe(fds) probe_process_pipe(fds, 0)
+#define posix_spawn probe_process_spawn
+#else
 #define pipe2 probe_process_pipe
+#endif
 #define close probe_process_close
 #define write probe_process_write
 #define fcntl probe_process_fcntl
@@ -178,6 +205,8 @@ static void check_process_descriptors(void) {
 #undef close
 #undef write
 #undef pipe2
+#undef pipe
+#undef posix_spawn
 
 int main(int argc, char **argv) {
     if (atexit(check_process_descriptors))

@@ -771,6 +771,7 @@ static void vo_child_stream_cleanup(VoChildProcess *child, DWORD start) {
 #ifdef VO4_CHILD_POSIX
 #ifdef __APPLE__
 #include <crt_externs.h>
+#include <paths.h>
 #else
 extern char **environ;
 extern int pipe2(int [2], int);
@@ -1092,7 +1093,7 @@ static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *
             return vo_child_error("arguments", EINVAL);
         total += text.length + 1;
     }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
     const char *search = NULL; size_t search_length = 0, allocation = total;
     if (!memchr(executable.bytes, '/', executable.length)) {
         search = getenv("PATH"); if (!search) search = _PATH_DEFPATH;
@@ -1119,7 +1120,7 @@ static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *
         offset += text.length; child->argument_bytes[offset++] = 0;
     }
     child->arguments[count] = NULL;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__APPLE__)
     char *candidate = NULL;
     if (search) {
         memcpy(child->argument_bytes + total, search, search_length + 1);
@@ -1155,7 +1156,28 @@ static VoProcessResult vo_child_stream_start(VoChildProcess *child, VoChildArg *
         if (!error) error = posix_spawnattr_setflags(&attr, flags);
         if (!error) {
             pid_t pid;
+#ifdef __APPLE__
+            /* Darwin spawnp may retry ENOEXEC through a shell. Search directly
+               with child-owned scratch and preserve argv[0] and file actions. */
+            if (!search) {
+                error = posix_spawn(&pid, child->arguments[0], &actions, &attr, child->arguments, environment);
+            } else {
+                int denied = 0;
+                for (const char *part = search;;) {
+                    const char *end = strchr(part, ':');
+                    size_t length = end ? (size_t)(end - part) : strlen(part);
+                    if (length) { memcpy(candidate, part, length); candidate[length++] = '/'; }
+                    strcpy(candidate + length, child->arguments[0]);
+                    error = posix_spawn(&pid, candidate, &actions, &attr, child->arguments, environment);
+                    if (error == EACCES) denied = 1;
+                    else if (error != ENOENT && error != ENOTDIR) break;
+                    if (!end) { error = denied ? EACCES : ENOENT; break; }
+                    part = end + 1;
+                }
+            }
+#else
             error = posix_spawnp(&pid, child->arguments[0], &actions, &attr, child->arguments, environment);
+#endif
             if (!error) child->pid = pid;
         }
         int code = posix_spawnattr_destroy(&attr);

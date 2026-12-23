@@ -1,0 +1,54 @@
+module app;
+import std.signal as sig;
+import std.console { print };
+
+exception Wrong {}
+exception Stop {}
+string throwing() { throw Stop(); }
+
+void expectFailure(int64 v_mode, bool v_ok, int64 v_code) {
+    try {
+        sig.Signal s_watch = sig.waitFor(v_mode, v_ok, "abc", 2);
+        throw Wrong();
+    } catch (sig.SignalError v_error) {
+        if (v_error.v_code != v_code) { throw Wrong(); }
+    }
+}
+
+void main() {
+    int64 v_round = 0;
+    while (v_round < 32) {
+        try {
+            sig.Signal s_throw = sig.waitFor(42, true, throwing());
+            throw Wrong();
+        } catch (Stop v_stop) {}
+        expectFailure(11, true, 11);
+        expectFailure(42, false, 5);
+        expectFailure(12, true, 12);
+        expectFailure(13, true, 1);
+        expectFailure(15, true, 4);
+        {
+            sig.Signal s_retry = sig.waitFor(16, true, "abc", 5000);
+            if (s_retry.value() != 16) { throw Wrong(); }
+        }
+        {
+            sig.Signal s_bad = sig.waitFor(14, true, "abc");
+            if (s_bad.value() != 14) { throw Wrong(); }
+            try { s_bad.close(); throw Wrong(); }
+            catch (sig.SignalError v_close) {
+                if (v_close.v_code != 14) { throw Wrong(); }
+            }
+            s_bad.close();
+        }
+        {
+            Task<void> s_task = async {
+                sig.Signal s_wait = sig.waitFor(8, true, "abc");
+            };
+            yield(2);
+        }
+        yield(2);
+        v_round = v_round + 1;
+    }
+    sig.Signal s_last = sig.empty();
+    print(s_last.value());
+}

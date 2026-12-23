@@ -1423,7 +1423,7 @@ static const EmbeddedProvider embedded_providers[] = {
             "module process;\n"
         },
         {NULL, NULL}}},
-    {"net", "all", "provider voNet;\nowner TcpListener;\nowner TcpStream;\nopen TcpListener listen voNetListen;\nopenWait TcpStream connectAsync voNetConnect;\nderive TcpListener acceptAsync TcpStream voNetAccept;\nquery TcpListener localPort voNetPort;\nclose TcpListener close;\nclose TcpStream close;\nread TcpStream readAsync voNetRead;\nwrite TcpStream writeAsync voNetWrite;\n", "#include <net/native/net.h>\n",
+    {"net", "all", NULL, "#if defined(_WIN32)\n#include <net/native/common.h>\n#include <net/native/windows/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/windows/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__APPLE__) && defined(VO4_IOS_APP)\n#include <net/native/common.h>\n#include <net/native/ios/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/ios/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__APPLE__)\n#include <net/native/common.h>\n#include <net/native/macos/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/macos/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__ANDROID__) && (defined(__aarch64__) || defined(__arm64__))\n#include <net/native/common.h>\n#include <net/native/android/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/android/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__ANDROID__)\n#include <net/native/common.h>\n#include <net/native/android/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/android/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__linux__) && (defined(__aarch64__) || defined(__arm64__))\n#include <net/native/common.h>\n#include <net/native/linux/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/linux/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#elif defined(__linux__)\n#include <net/native/common.h>\n#include <net/native/linux/socket.h>\n#include <net/native/lifetime.h>\n#include <net/native/address.h>\n#include <net/native/listener.h>\n#include <net/native/connect.h>\n#include <net/native/accept.h>\n#include <net/native/transfer.h>\n#include <net/native/linux/reactor.h>\n#include <net/native/reactor.h>\n#include <net/native/provider.h>\n#else\n#error Unsupported Vo4 target\n#endif\n",
         {"<std.net/api.vo4>",
             "module net;\n"
             "\n"
@@ -1439,6 +1439,23 @@ static const EmbeddedProvider embedded_providers[] = {
         (const Vo4Source[]){
         {"<std.net/net.vo4>",
             "module net;\n"
+        },
+        {"<std.net/ready.vo4>",
+            "module net;\n"
+            "\n"
+            "extern \"C\" readiness {\n"
+            "    provider voNet;\n"
+            "    owner TcpListener;\n"
+            "    owner TcpStream;\n"
+            "    open TcpListener listen voNetListen;\n"
+            "    openWait TcpStream connectAsync voNetConnect;\n"
+            "    derive TcpListener acceptAsync TcpStream voNetAccept;\n"
+            "    query TcpListener localPort voNetPort;\n"
+            "    close TcpListener close;\n"
+            "    close TcpStream close;\n"
+            "    read TcpStream readAsync voNetRead;\n"
+            "    write TcpStream writeAsync voNetWrite;\n"
+            "}\n"
         },
         {NULL, NULL}}},
     {"text", "all", NULL, "",
@@ -1513,13 +1530,13 @@ static const EmbeddedInput embedded_inputs[] = {
     {"#include <text/native/utilities.h>\n", (const char *const[]){"vo_text_try_parse_bool", "vo_text_try_parse_char4", "vo_text_append_bool", "vo_text_append_char4", NULL}},
     {"#include <text/native/template.h>\n", (const char *const[]){"vo_text_template_start", "vo_text_template_literal", "vo_text_template_text", "vo_text_template_null", "vo_text_template_finish", NULL}},
     {"#include <text/native/join.h>\n", (const char *const[]){"vo_text_join", NULL}},
-    {"#include <textcase/native/output.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", "vo_text_equal_fold", "vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
-    {"#include <textcase/native/unicode_case_data.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
-    {"#include <textcase/native/unicode_case.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
-    {"#include <textcase/native/combining.h>\n", (const char *const[]){"vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", "vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
-    {"#include <textcase/native/locale.h>\n", (const char *const[]){"vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
-    {"#include <textcase/native/word_data.h>\n", (const char *const[]){"vo_text_title_words", "vo_text_title_words_locale", NULL}},
-    {"#include <textcase/native/words.h>\n", (const char *const[]){"vo_text_title_words", "vo_text_title_words_locale", NULL}},
-    {"#include <textcase/native/normalization_data.h>\n", (const char *const[]){"vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
-    {"#include <textcase/native/normalization.h>\n", (const char *const[]){"vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
+    {"#include <text/native/unicode/output.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", "vo_text_equal_fold", "vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
+    {"#include <text/native/unicode/unicode_case_data.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <text/native/unicode/unicode_case.h>\n", (const char *const[]){"vo_text_to_lower", "vo_text_to_upper", "vo_text_to_title", "vo_text_equal_fold", "vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <text/native/unicode/combining.h>\n", (const char *const[]){"vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", "vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
+    {"#include <text/native/unicode/locale.h>\n", (const char *const[]){"vo_text_lower_locale", "vo_text_upper_locale", "vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <text/native/unicode/word_data.h>\n", (const char *const[]){"vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <text/native/unicode/words.h>\n", (const char *const[]){"vo_text_title_words", "vo_text_title_words_locale", NULL}},
+    {"#include <text/native/unicode/normalization_data.h>\n", (const char *const[]){"vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
+    {"#include <text/native/unicode/normalization.h>\n", (const char *const[]){"vo_text_nfc", "vo_text_nfd", "vo_text_nfkc", "vo_text_nfkd", NULL}},
 };

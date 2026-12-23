@@ -1,0 +1,3 @@
+# The Unicode generators emit LF bytes on every host.
+stdlib/text/native/unicode/*_data.h text eol=lf
+stdlib/text/native/unicode/combining.h text eol=lf

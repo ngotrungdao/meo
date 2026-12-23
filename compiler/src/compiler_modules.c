@@ -300,6 +300,7 @@ typedef struct ReadyType {
     Module *module;
     const char *name;
     RuntimeType id;
+    Token declaration;
     struct ReadyType *next;
 } ReadyType;
 static ReadyType *ready_types;
@@ -485,40 +486,51 @@ ReadyOp *ready_operation(Module *module, RuntimeType receiver, const char *name)
 
 static const char *ready_symbol(Parser *p) {
     Token symbol = parser_symbol(p);
-    if (!parser_portable_c_name(symbol.text)) fail("expected portable native.readiness symbol");
+    if (!parser_portable_c_name(symbol.text)) {
+        locate(symbol);
+        fail("expected portable native.readiness symbol");
+    }
     return symbol.text;
 }
 
 static RuntimeType ready_named(Parser *p, Module *module) {
     Token name = parser_symbol(p);
     RuntimeType type = runtime_type_named(name.text, module);
-    if (!type) fail("unknown native.readiness owner '%s'", name.text);
+    if (!type) {
+        locate(name);
+        fail("unknown native.readiness owner '%s'", name.text);
+    }
     return type;
 }
 
-/* Bind before parsing the importer, so ordinary storage restrictions apply
-   even in generic bodies and forward declarations. All state is per build. */
-static Module *load_readiness(Module *module, const char *text) {
-    if (!text || module->ready_provider) return module;
-    Parser parser = {.rest = text, .line = 1, .path = "vo4.toml"};
-    Parser *p = &parser;
-    advance(p);
+/* One grammar and one checked model for source and manifest providers. */
+static void parse_readiness(Parser *p, Module *module, int block) {
+    if (module->ready_provider) {
+        Token first = module->ready_origin;
+        locate(p->token);
+        fail("duplicate native.readiness provider (first declared at %s:%d)", first.path, first.line);
+    }
+    module->ready_origin = p->token;
     require(p, "provider");
     module->ready_provider = ready_symbol(p);
     require(p, ";");
     while (take(p, "owner")) {
         Token name = parser_symbol(p);
         require_visible(name, 1);
-        if (runtime_type_named(name.text, module)) fail("duplicate native.readiness owner '%s'", name.text);
+        if (runtime_type_named(name.text, module)) {
+            locate(name);
+            fail("duplicate native.readiness owner '%s'", name.text);
+        }
         unsigned id = ready_types ? (unsigned)ready_types->id + 1 : sizeof runtime_types / sizeof *runtime_types;
         if (id > INT_MAX) fail("too many native owners");
         ReadyType *type = allocate(sizeof(*type));
-        *type = (ReadyType){module, name.text, (RuntimeType)id, ready_types};
+        *type = (ReadyType){module, name.text, (RuntimeType)id, name, ready_types};
         ready_types = type;
         require(p, ";");
     }
-    if (p->token.kind == END) fail("empty native.readiness operations");
-    while (p->token.kind != END) {
+    if (p->token.kind == END || (block && equal(p->token.text, "}")))
+        fail("empty native.readiness operations");
+    while (p->token.kind != END && !(block && equal(p->token.text, "}"))) {
         static const char *const shapes[] = {"open","openWait","derive","query","close","read","write"};
         unsigned i = 0;
         while (i < sizeof shapes / sizeof *shapes && !take(p, shapes[i])) ++i;
@@ -532,9 +544,12 @@ static Module *load_readiness(Module *module, const char *text) {
         Token method = parser_symbol(p);
         require_visible(method, 1);
         op->name = method.text;
+        op->declaration = method;
         if (ready_operation(module, op->receiver, op->name) ||
-            (!op->receiver && runtime_type_named(op->name, module)))
+            (!op->receiver && runtime_type_named(op->name, module))) {
+            locate(method);
             fail("duplicate native.readiness operation '%s'", op->name);
+        }
         if (op->creates && take(p, "(")) {
             op->typed = 1;
             ReadyParameter **tail = &op->parameters;
@@ -559,8 +574,46 @@ static Module *load_readiness(Module *module, const char *text) {
         op->next = ready_ops;
         ready_ops = op;
     }
+    if (block && p->token.kind == END) fail("unterminated readiness block");
+}
+
+static Module *load_readiness(Module *module, const char *text) {
+    if (!text || (module->ready_provider && !module->ready_origin.unit)) return module;
+    Parser parser = {.rest = text, .line = 1, .path = "vo4.toml"};
+    advance(&parser);
+    parse_readiness(&parser, module, 0);
     locate(module->first_use);
     return module;
+}
+
+/* Look only at top-level tokens. Strings, comments and templates cannot
+   introduce declarations. Keep the common non-provider path allocation-free. */
+static void discover_readiness(Parser p) {
+    if (!strstr(p.rest, "readiness")) return;
+    Module *module = p.unit->module;
+    size_t depth = 0;
+    while (p.token.kind != END) {
+        if (!depth && equal(p.token.text, "extern")) {
+            Parser probe = p;
+            advance(&probe);
+            if (take(&probe, "\"C\"") && take(&probe, "readiness") && take(&probe, "{")) {
+                if (!*module->name) fail("readiness requires a named module");
+                /* An entry package has no importer to load its metadata. */
+                if (!module->ready_provider && compiler_readiness && p.unit->package)
+                    load_readiness(module, compiler_readiness(package_context, p.unit->package, module->name));
+                parse_readiness(&probe, module, 1);
+                module->ready_begin = p.rest;
+                module->ready_end = probe.rest;
+                module->ready_end_line = probe.line;
+                p = probe;
+                advance(&p);
+                continue;
+            }
+        }
+        if (equal(p.token.text, "{")) ++depth;
+        if (depth && equal(p.token.text, "}")) --depth;
+        advance(&p);
+    }
 }
 
 Module *imported_module(SourceUnit *unit, const char *name) {
@@ -606,8 +659,17 @@ static void validate_directory(SourceUnit *unit) {
         fail("module '%s' must match its source directory", unit->module->name);
 }
 
-Module *compiler_parse_source(Vo4Source source, Module *expected, int check_directory,
-                              const void *package) {
+typedef struct PendingSource {
+    Parser parser;
+    struct PendingSource *next;
+} PendingSource;
+
+typedef struct {
+    PendingSource *head, *last;
+} SourceQueue;
+
+static Module *parse_source(Vo4Source source, Module *expected, int check_directory,
+                            const void *package, SourceQueue *queue) {
     for (SourceUnit *unit = units; unit; unit = unit->next)
         if (unit->package == package && equal(unit->path, source.path)) {
             if (expected && unit->module != expected) {
@@ -627,7 +689,19 @@ Module *compiler_parse_source(Vo4Source source, Module *expected, int check_dire
         fail("source must be valid UTF-8");
     if (strncmp(parser.rest, "\xef\xbb\xbf", 3) == 0)
         parser.rest += 3;
-    parse_program(&parser);
+    advance(&parser);
+    parser_headers(&parser);
+    discover_readiness(parser);
+    if (queue) {
+        PendingSource *pending = allocate(sizeof *pending);
+        pending->parser = parser;
+        if (queue->last) queue->last->next = pending;
+        else queue->head = pending;
+        queue->last = pending;
+    } else {
+        locate(parser.token);
+        parser_declarations(&parser);
+    }
     locate((Token){END, "", 1, source.path});
     if (package && !unit->module->name[0])
         fail("package source requires a module declaration");
@@ -636,6 +710,11 @@ Module *compiler_parse_source(Vo4Source source, Module *expected, int check_dire
     if (check_directory && unit->module->name[0])
         validate_directory(unit);
     return unit->module;
+}
+
+Module *compiler_parse_source(Vo4Source source, Module *expected, int check_directory,
+                              const void *package) {
+    return parse_source(source, expected, check_directory, package, NULL);
 }
 
 static ModuleImport *pending_import(Module *module) {
@@ -751,9 +830,12 @@ NativeConversion resolve_native_conversion(Expression *e, RuntimeType runtime, T
 SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
                                   Vo4LoadModule load_module, Vo4LoadScopedModule load_scoped,
                                   const void *entry_package, void *context) {
+    /* Finish the import graph and bind every owner before parsing a
+       caller, including earlier units in the provider's own module. */
+    SourceQueue queue = {0};
     for (size_t i = 0; i < count; i++)
-        entry_module = compiler_parse_source(sources[i], entry_module, load_module != NULL || load_scoped != NULL,
-                                             entry_package);
+        entry_module = parse_source(sources[i], entry_module, load_module != NULL || load_scoped != NULL,
+                                    entry_package, &queue);
     entry_module->loaded = !entry_module->name[0] || (!load_module && !load_scoped);
     for (;;) {
         Module *module = modules;
@@ -767,10 +849,10 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
                 const EmbeddedProvider *entry = id->snapshot;
                 if (!entry) fail("missing embedded module '%s'", module->name);
                 if (entry->api.text)
-                    compiler_parse_source(entry->api, module, 0, module->package);
+                    parse_source(entry->api, module, 0, module->package, &queue);
                 if (module->native_source)
                     for (const Vo4Source *unit = entry->units; unit->text; ++unit)
-                        compiler_parse_source(*unit, module, 0, module->package);
+                        parse_source(*unit, module, 0, module->package, &queue);
                 module->loaded = 1;
             }
         }
@@ -787,22 +869,29 @@ SourceUnit *compiler_load_modules(const Vo4Source *sources, size_t count,
         }
         module->loaded = 1;
         for (size_t i = 0; i < file_count; i++)
-            compiler_parse_source(files[i], module, 1, owner);
+            parse_source(files[i], module, 1, owner, &queue);
+    }
+    for (PendingSource *item = queue.head; item; item = item->next) {
+        locate(item->parser.token);
+        parser_declarations(&item->parser);
     }
     check_import_cycles();
     for (ReadyType *t = ready_types; t; t = t->next) {
         Token name = {.kind = NAME, .qualified = t->module, .text = t->name};
         StructType *value = find_struct(name);
         if (find_class(name) || (value && value->defined) || find_function(name)) {
-            locate(t->module->first_use);
+            locate(t->declaration);
             fail("native.readiness owner '%s' conflicts with a declaration", t->name);
         }
     }
-    for (ReadyOp *op = ready_ops; op; op = op->next)
-        if (!op->receiver && find_function((Token){.kind = NAME, .qualified = op->module, .text = op->name})) {
-            locate(op->module->first_use);
-            fail("native.readiness factory '%s' conflicts with a declaration", op->name);
-        }
+    for (ReadyOp *op = ready_ops; op; op = op->next) {
+        if (op->receiver) continue;
+        Token name = {.kind = NAME, .qualified = op->module, .text = op->name};
+        StructType *value = find_struct(name);
+        if (!find_function(name) && !find_class(name) && !(value && value->defined)) continue;
+        locate(op->declaration);
+        fail("native.readiness factory '%s' conflicts with a declaration", op->name);
+    }
     for (Module *module = modules; module; module = module->next) {
         StandardIdentity *id = identity_for(module);
         if ((!id || !equal(id->name, standard_conversions)) && !module->ready_provider) continue;

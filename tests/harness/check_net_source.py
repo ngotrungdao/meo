@@ -1,0 +1,111 @@
+"""Compare independent legacy and source builds of identical TCP callers."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+LISTEN = 'n.TcpListener s_listener = n.listen("127.0.0.1", 0); '
+CONNECT = 'n.TcpStream s_peer = n.connectAsync("127.0.0.1", 1); '
+BUFFER = 'NativeBuffer s_buf = new NativeBuffer(2); '
+CASES = {
+    "": "",
+    LISTEN + "s_listener.close();": "Listen",
+    LISTEN + "s_listener.localPort();": "Listen Port",
+    LISTEN + "n.TcpStream s_peer = s_listener.acceptAsync();": "Listen Accept",
+    CONNECT + "s_peer.close();": "Connect",
+    CONNECT + BUFFER + "s_peer.readAsync(s_buf, 0, 1);": "Connect Read",
+    CONNECT + BUFFER + "s_peer.writeAsync(s_buf, 0, 1);": "Connect Write",
+}
+CALLBACKS = "Listen Port Accept Connect Read Write Release".split()
+
+
+def compare(root, compiler, cc, label, sanitize, leaks):
+    app = root / "net_identity"
+    app.mkdir(exist_ok=True)
+    source = app / "main.vo4"
+    code = root / "program.c"
+    command = [compiler, "--emit-c", source, code]
+    outputs = []
+    for body, names in CASES.items():
+        source.write_text('module net_identity; import std.net as n;\nvoid main() { ' + body + ' }\n')
+        subprocess.run(command, check=True)
+        data = code.read_bytes()
+        selected = {name for name in CALLBACKS if ("voNet" + name).encode() in data}
+        wanted = set(names.split()) | ({"Release"} if names else set())
+        assert selected == wanted, (body, selected, wanted)
+        outputs.append(data)
+    caller = (FIXTURES / "modules/net_identity/main.vo4").read_text()
+    source.write_text(caller)
+    subprocess.run(command, check=True)
+    good = code.read_bytes()
+    outputs.append(good)
+    for call, invalid, line in (("localPort()", "localPort(1)", 8),
+                                ("acceptAsync(5000)", "acceptAsync(true)", 17)):
+        source.write_text(caller.replace(call, invalid, 1))
+        result = subprocess.run(command, capture_output=True, text=True)
+        error = result.stdout + result.stderr
+        assert result.returncode and f"main.vo4:{line}: " in error, error
+        assert code.read_bytes() == good
+        outputs.append(error)
+    exe = root / (label + ".exe")
+    libs = ["-lws2_32"] if sys.platform == "win32" else []
+    build = [cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", code, "-lm", *libs, "-o", exe]
+    if sanitize:
+        build.extend(["-fsanitize=address,undefined", "-fno-omit-frame-pointer"])
+    subprocess.run(build, check=True)
+    if leaks:
+        plain = root / (label + "-plain")
+        subprocess.run([cc, "-std=c99", "-DVO4_RUNTIME_VALIDATE", code, "-lm",
+                        "-o", plain], check=True)
+        report = subprocess.run(["leaks", "--atExit", "--", plain], capture_output=True,
+                                text=True, check=True, timeout=30)
+        assert "0 leaks for 0 total leaked bytes" in report.stdout + report.stderr
+    lines = subprocess.check_output([exe], text=True, timeout=20).splitlines()
+    assert lines[:2] == ["true", "bind"] and int(lines[2]) != 0, lines
+    assert lines[3] == "localPort" and int(lines[4]) != 0, lines
+    assert lines[5:] == ["1", "1", "71", "0"], lines
+    print(label, lines, flush=True)
+    # Force an uncaught error to check the runtime trace points to the caller.
+    source.write_text('module net_identity; import builtin.net as n;\nvoid main() {\n'
+                      '    n.TcpListener s_bad = n.listen("invalid", 0);\n}\n')
+    subprocess.run(command, check=True)
+    outputs.append(code.read_bytes())
+    trace_exe = root / (label + "-trace.exe")
+    build[build.index(exe)] = trace_exe
+    subprocess.run(build, check=True)
+    trace = subprocess.run([trace_exe], text=True, capture_output=True, timeout=20)
+    message = trace.stdout + trace.stderr
+    assert trace.returncode == 1 and "main.vo4:3" in message and "NetworkError" in message, trace
+    outputs.append([line for line in message.splitlines() if "main.vo4" in line])
+    return outputs, lines
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compiler", type=Path, required=True)
+    parser.add_argument("--cc", type=Path, required=True)
+    parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--leaks", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        compiler = Path(shutil.copy2(args.compiler.resolve(), root))
+        library = shutil.copytree(args.compiler.resolve().parent / "stdlib", root / "stdlib")
+        manifest = library / "net/vo4.toml"
+        ready = library / "net/src/net/ready.vo4"
+        config = manifest.read_text()
+        assert "readiness" not in config
+        common = root, compiler, args.cc.resolve()
+        source = compare(*common, "source", args.sanitize, args.leaks)
+        ready.unlink()
+        manifest.write_text(config + (FIXTURES / "net_legacy.toml").read_text())
+        legacy = compare(*common, "manifest", args.sanitize, args.leaks)
+        assert source == legacy, "TCP C, diagnostics or output differ"
+        print("PASS nine TCP emissions, callback selection, diagnostics and cross-import errors")
+
+
+if __name__ == "__main__":
+    main()

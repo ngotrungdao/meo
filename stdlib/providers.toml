@@ -1,5 +1,5 @@
 version = 1
-stdlib_revision = 45
+stdlib_revision = 49
 defaults = "text"
 conversions = "native"
 

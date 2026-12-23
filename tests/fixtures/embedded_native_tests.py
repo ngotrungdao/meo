@@ -25,19 +25,19 @@ def check(cc):
         (pkg / "base.h").write_text("#define BASE 40\n")
         (pkg / os_name / "host.h").write_text("#define HOST (BASE + 1)\n")
         (pkg / target / "leaf.h").write_text("static int result(void) {return HOST+1;}\n")
-        for name in ("text", "textcase"):
+        for name in ("text", "supportdata"):
             stub = root / "stdlib" / name
             stub.mkdir()
             (stub / "vo4.toml").write_text('[native]\nsources=["shared.h"]\n[native.select]\n"shared.h"=["sample"]\n')
         with (root / "stdlib/text/vo4.toml").open("a") as manifest:
-            manifest.write('[dependencies]\ntextcase = {path="../textcase"}\n')
+            manifest.write('[dependencies]\nsupportdata = {path="../supportdata"}\n')
         saved = embed_basic.ROOT
         native = root / "stdlib/native"
         native.mkdir()
         (root / "stdlib/providers.toml").write_text(
             'version=1\nstdlib_revision=1\ndefaults="text"\nconversions="native"\n'
             '[providers]\nsample="all"\ntext="all"\nnative="all"\n')
-        for name in ("sample", "text", "textcase", "native"):
+        for name in ("sample", "text", "supportdata", "native"):
             folder = root / "stdlib" / name
             with (folder / "vo4.toml").open("a") as manifest:
                 manifest.write(f'[package]\nname="{name}"\nkind="library"\nstdlib_revision=1\n')
@@ -60,6 +60,8 @@ def check(cc):
         try:
             embed_basic.ROOT = root
             snapshot = embed_basic.render()
+            assert snapshot.count("<supportdata/shared.h>") == 1
+            assert snapshot.index("<text/shared.h>") < snapshot.index("<supportdata/shared.h>")
         finally:
             embed_basic.ROOT = saved
         prefix = '#include "compiler_internal.h"\n' + '#include <stdio.h>\ntypedef struct {const char *a,*b;} Vo4Source;\n'
