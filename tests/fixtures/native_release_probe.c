@@ -112,14 +112,14 @@ int main(void) {
     check_socket_retirement();
     VoReady socket = {.provider = &voNet};
     socket.handle = INT_MAX;
-    vo_tcp_live = 1;
+    vo_tcp_acquire();
     VoTcpResult result = vo_ready_close(&socket);
     assert(result.operation && result.code == EBADF);
     assert(!vo_tcp_live && socket.handle == UINTPTR_MAX);
     assert(!vo_ready_close(&socket).operation);
 
     socket.handle = INT_MAX;
-    vo_tcp_live = 1;
+    vo_tcp_acquire();
     errno = ERANGE;
     vo_ready_release((VoObject *)&socket);
     assert(!vo_tcp_live && errno == ERANGE);

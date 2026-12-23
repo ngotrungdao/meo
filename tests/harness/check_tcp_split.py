@@ -11,20 +11,46 @@ TARGET = {"win32": "windows", "darwin": "macos", "linux": "linux"}[sys.platform]
 BACKENDS = {"windows": "WSAWaitForMultipleEvents", "linux": "epoll_wait", "macos": "kevent("}
 
 
+LEDGER = """
+static unsigned acquired, attempted, released, errors, recycled;
+static VoTcpFd closed_fds[256], generations[256];
+static unsigned char live_generation[256];
+static int probe_acquire(VoTcpFd fd) {
+    if (acquired >= 256) return 0;
+    for (unsigned i = 0; i < acquired; ++i)
+        if (live_generation[i] && generations[i] == fd) return 0;
+    generations[acquired] = fd;
+    live_generation[acquired++] = 1;
+    return 1;
+}
+static int probe_retire(VoTcpFd fd) {
+    unsigned i = 0;
+    while (i < acquired && (!live_generation[i] || generations[i] != fd)) ++i;
+    if (i == acquired) return 0;
+    live_generation[i] = 0;
+    ++attempted;
+    return 1;
+}
+"""
+
+
 def instrument(code):
     # Single isolate. Save scalar identity only. No watch pointer survives withdrawal.
     hooks = {
-        "static VoTcpResult vo_tcp_close_fd(VoTcpFd fd) {": """
-static unsigned acquired, released, recycled;
-static VoTcpFd closed_fds[256];
+        "static VoTcpResult vo_tcp_close_fd(VoTcpFd fd) {": LEDGER + """
+static VoTcpResult probe_close_fd(VoTcpFd fd);
 static VoTcpResult vo_tcp_close_fd(VoTcpFd fd) {
-    if (fd != VO_TCP_INVALID) {
-        if (released >= 256) abort();
-        closed_fds[released++] = fd;
-    }""",
+    if (fd == VO_TCP_INVALID) return probe_close_fd(fd);
+    if (!probe_retire(fd)) abort();
+    VoTcpResult result = probe_close_fd(fd);
+    if (result.operation) ++errors;
+    else closed_fds[released++] = fd;
+    return result;
+}
+static VoTcpResult probe_close_fd(VoTcpFd fd) {""",
         "static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {": """
 static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {
-    ++acquired;
+    if (!probe_acquire(*tcp)) abort();
     for (unsigned i = 0; i < released; ++i) {
         if (*tcp == closed_fds[i]) { ++recycled; break; }
     }""",
@@ -34,7 +60,9 @@ static uintptr_t previous_fd;
 static unsigned arms, withdrawals, reused;
 static void vo_tcp_drain(void) {
     if (arms < 192 || arms != withdrawals || reused < 64) abort();
-    if (acquired != 256 || released != acquired || !vo_tcp_started) abort();""",
+    if (acquired != 256 || attempted != acquired || released + errors != attempted ||
+        errors || !vo_tcp_started) abort();
+    for (unsigned i = 0; i < acquired; ++i) if (live_generation[i]) abort();""",
         "    vo_tcp_join();": r"""
     vo_tcp_join();
     if (vo_tcp_started) abort();
@@ -136,7 +164,10 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--sanitize", action="store_true")
     parser.add_argument("--leaks", action="store_true")
+    parser.add_argument("--allow-stress", action="store_true")
     args = parser.parse_args()
+    if not args.allow_stress:
+        parser.error("This legacy comparison includes 64 live TCP rounds. Stress is opt-in.")
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         old = check(root, args, args.reference.resolve(), "reference")

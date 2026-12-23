@@ -106,6 +106,8 @@ for review when a concrete use case requires them.
    - [x] [L8.4 Evaluate deferred loading of unused imports](#l84-verification).
    - [x] [L8.5 Remeasure performance and verify memory safety](#l85-verification).
    - [x] [L8.6 Profile text compilation and reduce repeated compiler work](docs/design/v1-library-baseline.md#l86-text-compilation).
+   - [x] [L8.7 Recover TCP emission time while retaining split native inputs](docs/design/v1-library-baseline.md#l87-tcp-compilation). The earlier image size and WSL startup observations remain separate.
+   - [x] [L8.8 TCP lifecycle and system resource hardening](docs/roadmap.md#windows-1010-rerun-and-l88-closure) closed by user decision after the Windows 10.10 rerun passed without a freeze. The remaining staged and three-host checks were retired. The original freeze remains unexplained.
 6. Review blocked providers and resource availability (L15, L17–L23, L33).
    - [x] [L15 Review blocking calls and skip revoked work before native entry](#l15-verification).
    - [x] [L17 Transfer stream storage at delivery](#l17-verification).

@@ -335,7 +335,7 @@ static const char vo4_isolate_scheduler[] =
     "        } else if (job->ready) vo_notify_locked(job);\n"
     "    }\n"
     "#ifdef VO4_ASYNC_OPERATIONS\n"
-    "    if (worker == vo_workers && vo_io_last_backend) vo_io_monitor_locked();\n"
+    "    if (worker == vo_workers && (vo_io_last_backend || vo_io_monitor_required)) vo_io_monitor_locked();\n"
     "#endif\n"
     "    vo_unlock();\n"
     "#ifdef _WIN32\n"

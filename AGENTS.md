@@ -1,11 +1,45 @@
 use linux wsl for testing
 use mac os: daongo@192.168.1.27 for testing
 
+Run tests sequentially on this workstation. Keep WSL workloads and timing runs separate from Windows tests. [Windows package tests](tests/fixtures/standard_package_tests.py) start their own [process tree guard](tests/fixtures/windows_test_guard.py). Do not wrap them twice. Check the guard with tests/fixtures/windows_test_guard_tests.py. If a limit trips, stop and inspect the log before retrying. See the [freeze investigation](docs/design/v1-library-baseline.md#windows-test-safeguards).
+
+For Windows compilation and mixed build/test suites, set `VO4_WINDOWS_GUARD_LOG` to a fresh JSONL path for each measured invocation. Use [windows_test_guard.py](tests/fixtures/windows_test_guard.py) once. The standard package fixture consumes the same setting internally. Keep the [build monitor](tests/harness/windows_build_monitor.py) separate from the TCP runtime guard. Never reuse the temporary rerun wrapper. Run [offline monitor checks](tests/harness/check_windows_build_monitor.py) and the guard self-tests after changes. See [measurement rules and evidence](docs/design/l88-tcp-lifecycle.md#windows-compilation-and-runtime-measurement).
+
+## L8.8 — TCP lifecycle and system resource hardening
+
+**Closed by user decision on 23 December 2026.** The [Windows 10.10 rerun](docs/roadmap.md#windows-1010-rerun-and-l88-closure) passed without a freeze in 22 min 24 s using the retained revision 45 and 49 installations. All nine baseline programs finished with zero tracked live bytes. The full async audit passed, including TCP, async TCP and flow checks. VS Code was absent at the observation points. The original freeze remains unexplained.
+
+**No further stress tests requested.** Do not automatically resume the staged runs or repeat 10.10. Retain the [execution gates](docs/roadmap.md#l88-execution-gates), [earlier stops and rollback evidence](docs/design/l88-tcp-lifecycle.md). The Windows run used the original installations and did not verify the working-tree lifecycle changes, live recovery attribution or the remaining three-host checks. Keep background observations separate from safety decisions.
+
+| Milestone | Deliverable |
+| --- | --- |
+| [L8.8.1](docs/roadmap.md#l881-socket-release-accounting) | Distinguish owner release, close attempts and OS outcomes |
+| [L8.8.2](docs/roadmap.md#l882-windows-socket-events) | Validate event masks, stale IDs and withdrawal |
+| [L8.8.3](docs/roadmap.md#l883-reactor-shutdown-diagnostics) | Diagnose stalled drains for static and dynamic providers |
+| [L8.8.4](docs/roadmap.md#l884-cancellation-and-final-access) | Prove disarm, final acknowledgement and single release |
+| [L8.8.5](docs/roadmap.md#l885-system-resource-monitoring) | Establish host budgets and automatic stop controls |
+| [L8.8.5A](docs/roadmap.md#l885a-adaptive-resource-safety) | Freeze the idle median, verify trend alarms and inspect recovery |
+| [L8.8.5B](docs/roadmap.md#l885b-memory-attribution-and-recovery) | Separate system commit pressure from observed process growth |
+| [L8.8.6](docs/roadmap.md#l886-bounded-tcp-workloads) | Stage opt-in loopback workloads after the hold is lifted |
+| [L8.8.7](docs/roadmap.md#l887-three-host-verification) | Publish three-host evidence, gaps and rollback |
+
+Follow [ownership](docs/design/ownership.md), [readiness](docs/design/native-packages.md#readiness-provider-contract) and [shutdown](docs/design/async-runtime.md#cancellation-and-shutdown-785). Keep TCP-specific behavior in std.net. Preserve the eleven native inputs, V1 callers, C ABI and event-driven waits. Never retry an ambiguous close or treat a timeout as final acknowledgement. Stop on missing evidence, resource growth, failed cleanup, duplicate release or any guard trip. Record the last safe step before continuing.
+
+Use [check_tcp_lifecycle.py](tests/harness/check_tcp_lifecycle.py) with fake APIs only under the documented host limits. It passed sequentially on Windows, WSL and macOS. [check_tcp_safety.py](tests/harness/check_tcp_safety.py) validates synthetic counters. Keep [stage sources](tests/harness/tcp_stage_source.py) offline. The legacy check_tcp_split.py comparison requires stress opt-in and exceeds the current limits.
+
+Use VO4_SHUTDOWN_TRACE only for diagnostic runs. The [fake provider withdrawal probe](tests/fixtures/readiness_withdraw_probe.c) passed with the Windows runtime allocator. Keep the matched L8.7 revision 49 pair available. Do not claim leak freedom or release the candidate until the live gates pass.
+
+**L8.8.5 closed by user decision, including A.6 and B.7.** Mac recovery remains unverified. See the [three-host evidence](docs/design/l88-tcp-lifecycle.md#three-host-l885a-evidence). Windows and supervised WSL passed after reboot. [L8.8.5B evidence](docs/design/l88-tcp-lifecycle.md#l885b-memory-attribution-and-recovery) records two Mac stops. Inspect background connection counts and wired memory before further testing. Windows check_tcp_guard.py --passive creates no child. Partial process visibility cannot clear a guard stop. Preserve failed logs. No automatic retries or baseline resets.
+
+Use the [offline guard](tests/harness/check_tcp_guard.py) for its fixed idle child only. Require 60 seconds of idle readings, a fixed median, 8192 MiB physical and Windows commit headroom, five quiet seconds and at most 250 ms between samples. Track paged and nonpaged pools separately. Keep the 64 MiB active and 16 MiB recovery limits relative to the session median. The historical 1318 MiB ceiling applies only to its original session. WSL requires concurrent Windows supervision.
+
+Keep generated output exclusions in [.vscode/settings.json](.vscode/settings.json) aligned with scratch paths. See [editor indexing precautions](docs/design/l88-tcp-lifecycle.md#editor-indexing-precautions). The editor settings do not replace any L8.8.5 guard. The [pool investigation](docs/design/l88-tcp-lifecycle.md#windows-pool-investigation) confirmed the 1495 MiB reading. Preserve per-tag observations alongside future baselines.
+
 ## Phase 10 — Uniform native package architecture
 
 **Phase 10 complete (61 of 61).** See [10.10 verification and rollback](docs/design/phase-10-verification.md) for the matched revision 45 and 49 comparisons on Windows, WSL and macOS.
 
-For release checks use run_rejection_tests.py --reference with a separate scratch directory. Run the complete run_runtime_cases.py --async-audit, then phase10_baseline.py --text with a fresh save directory. Run --audit-saved separately on all hosts and --sanitize-saved on POSIX. Use --compare-saved with the reference compiler for paired Unicode and TCP checks. Retain the measured TCP emission cost under [L8](urgent_refactor.md#limitations-after-8610).
+For release checks use run_rejection_tests.py --reference with a separate scratch directory. Run the complete run_runtime_cases.py --async-audit, then phase10_baseline.py --text with a fresh save directory. Run --audit-saved separately on all hosts and --sanitize-saved on POSIX. Use --compare-saved with the reference compiler for paired Unicode and TCP checks. [L8.7 TCP compilation](docs/design/v1-library-baseline.md#l87-tcp-compilation) recovered the emission cost on all three hosts. Preserve the eleven native inputs and use tests/harness/profile_tcp.py with the matched revision 45 and pre-optimization revision 49 pairs.
 
 The [10.5 compiler](docs/design/phase-10-readiness-implementation.md) supports the approved module-level `extern "C" readiness` block and legacy manifest declarations through one operation model. The [revision 47 TCP declarations](stdlib/net/src/net/ready.vo4) use source. Run [the TCP comparison](tests/harness/check_net_source.py) and [embedded and memory checks](docs/design/phase-10-tcp-source.md) on all three hosts. Choose exactly one readiness declaration form per provider module.
 

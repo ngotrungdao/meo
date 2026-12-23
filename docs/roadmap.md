@@ -2585,6 +2585,8 @@ The [10.5 implementation and three-host results](design/phase-10-readiness-imple
 
 #### 10.10 — Verify compatibility and publish evidence
 
+The [L8.7 follow-up](design/v1-library-baseline.md#l87-tcp-compilation) recovered the TCP emission cost while retaining the eleven package inputs. All three hosts emitted byte-identical C against the previous revision 49 compiler. The [Windows package test guard](design/v1-library-baseline.md#windows-test-safeguards) is enabled by default. The cause of the workstation freeze remains undetermined.
+
 [Final verification](design/phase-10-verification.md) compared revision 49 with revision 45 on Windows x64, Linux WSL x64 and macOS ARM64. All 772 rejection diagnostics matched after normalizing the installation root. The 19 async cases covered 2,065, 2,062 and 2,114 fault positions per mode respectively. Tracked final allocations were zero. The [paired measurements](design/phase-10-verification.md#10106-paired-performance) retain the TCP emission cost under L8.
 
 - [x] 10.10.1 Compare examples, rejection diagnostics, generic matrices, imports and ordinary package tests with 10.1. Explain differences in acceptance, locations and output.
@@ -2602,6 +2604,183 @@ The [10.5 implementation and three-host results](design/phase-10-readiness-imple
 - Inject failures at every measured allocation position, once and persistently. Require one release per acquired resource, no publication of partial results and intact previous output on rejected builds. Disarm before release and keep leases, charges and storage until final-access acknowledgement.
 - With runtime validation enabled, compare live allocations, handles, sockets, subscriptions, workers and outstanding operations before and after repeated success, failure, cancellation and shutdown. Investigate any unexplained growth before marking the milestone complete.
 - Use Windows allocation ledgers and handle probes, WSL ASan, UBSan and leak detection, and macOS ASan, UBSan and separate `leaks --atExit` checks where supported. Verify the probes detect intentional failures. Keep [timings](design/v1-library-baseline.md#l86-text-compilation) separate from instrumentation. Record unsupported paths explicitly.
+
+### L8.8 TCP lifecycle and system resource hardening
+
+**Closed by user decision on 23 December 2026.** The previous checkpoint closed 39 of 48 steps. The nine remaining steps are retired with their original scope recorded below. The [L8.8 evidence and rollback](design/l88-tcp-lifecycle.md), [L8.7 results](design/v1-library-baseline.md#l87-tcp-compilation), 61 Phase 10 steps and [L1–L36 register](../urgent_refactor.md#limitations-after-8610) remain separate.
+
+#### Windows 10.10 rerun and L8.8 closure
+
+Windows x64 completed the suite from 11:47:27 to 12:09:51 local time
+without freezing. The user requested direct execution without additional
+memory caps or timeouts. The scripts retained their built-in checks.
+Both compiler hashes and all 129 installed library files matched the
+[revision 45 and 49 audits](design/phase-10-verification.md#results).
+
+| Windows evidence | Result |
+| --- | --- |
+| Compatibility | Identical example logs, 803 generic cases accepted and 1,648 rejected per compiler, 772 paired diagnostics matched |
+| Text and packages | 58 string methods, 73 diagnostics, four identical Unicode headers, 402,625 Unicode checks, catalog and readiness replacement passed |
+| Host and ABI | Console, process, six filesystem suites, frozen C/C++ clients, ABI upgrade, library package and staging passed |
+| Full async audit | TCP, async TCP and TCP flow passed 94, 121 and 189 fault positions respectively in each of the single and persistent modes |
+| Saved programs | All nine baseline programs ended with zero tracked live bytes. Saved allocation audits and paired Unicode and 8 MiB TCP comparisons passed |
+
+Local logs are under `tiny/phase10/raw-windows-1798055235897/`. See
+`examples.log`, `stages.log`, `async.log`, `base.log`, `audit.log` and
+`compare.log`. No VS Code or C++ indexing process appeared at the sampled
+times. The [original freeze](design/v1-library-baseline.md#windows-test-safeguards)
+remains unexplained. This Windows-only run used retained installations.
+It did not verify the working-tree lifecycle changes, repeat WSL or macOS
+testing or establish leak freedom beyond the measured programs.
+
+Keep socket policy, platform calls and reactor state in [std.net](../stdlib/net/vo4.toml).
+Keep generic scheduling, operation IDs and final-access accounting in the runtime.
+Preserve [V1 syntax](design/syntax.md), [single ownership](design/ownership.md),
+[readiness contracts](design/native-packages.md#readiness-provider-contract),
+the public C ABI, legacy manifests, event-driven waits and the eleven ordered
+native inputs. Follow [section 17](#17-open-issues-and-approval-gates) for language changes.
+
+#### Windows compilation and runtime measurement
+
+Follow-up to the interrupted 10.10 rerun, tracked separately from the 48 lifecycle steps.
+See [measurement evidence](design/l88-tcp-lifecycle.md#windows-compilation-and-runtime-measurement).
+
+- [x] Separate calibration, build, runtime and recovery samples. Compare like build stages and check recovery without changing limits.
+- [x] Log sampled job members by executable, PID and creation time with private bytes, working set and job peak commit.
+- [x] Replay the saved active readings, test synthetic alarm cases and verify the Windows job, cleanup and recovery with a sleeping child.
+- [x] Record [Windows background memory and TCP owners](design/l88-tcp-lifecycle.md#windows-background-memory-and-tcp-ownership) during calibration and recovery. Reconcile owner totals, protect against PID reuse and preserve all thresholds.
+- Live recovery attribution remains unverified. Synthetic recovery passed. The earlier measured Windows attempt stopped during admission and the separate attribution check stopped on commit pressure.
+- [x] The subsequent direct Windows 10.10 rerun passed. No further stress runs are scheduled.
+
+#### L8.8 execution gates
+
+The following safeguards remain available for future work. The historical
+1318 MiB ceiling belongs to its original session. Preserve prior logs.
+
+1. **No further stress tests requested.** Do not restart TCP loops, fault sweeps or aggregate audits automatically.
+2. For any future authorized staged run, confirm recovery under L8.8.5A. Run one stage on one host at a time and separate Windows and WSL activity.
+3. **Hard stop.** A missed required measurement, guard trip, hang, unexplained
+   growth, unexpected close failure, surviving child, duplicate release or
+   unreturned charge blocks advancement. Preserve logs and the last safe stage.
+   Never retry automatically. The external guard may terminate its isolated test
+   tree. Runtime cleanup must still await final access before freeing live state.
+
+#### L8.8 offline checkpoint
+
+The [fake lifecycle probe](../tests/harness/check_tcp_lifecycle.py) passed on
+Windows, WSL and macOS. The [resource checks](../tests/harness/check_tcp_safety.py)
+passed with synthetic inputs. [Stage preparation](../tests/harness/tcp_stage_source.py)
+produces one bounded source unit without launching it. Five variants passed
+Windows emission only. No live workloads, sweeps or leak checks ran at this checkpoint.
+
+The optional shutdown trace passed the fake event checks. A separate Windows
+[withdrawal probe](../tests/fixtures/readiness_withdraw_probe.c) verified the
+real runtime charge and refund with a fake provider. The host inventory found Windows
+sandbox counter restrictions. See [L8.8.5 guard results](design/l88-tcp-lifecycle.md#offline-guard-evidence).
+The live stages were on hold at this checkpoint and were later retired at closure.
+
+#### L8.8.1 Socket release accounting
+
+- [x] L8.8.1.1 Trace creation, accept, setup failure, transfer, explicit close, deferred close and scope exit through [address.h](../stdlib/net/native/address.h), [lifetime.h](../stdlib/net/native/lifetime.h) and [the readiness runtime](../compiler/runtime/readiness_runtime.h). Name each release owner.
+- [x] L8.8.1.2 Count acquisitions, live owners, deferred releases, close attempts, successes and errors separately. Record peaks and distinguish successive uses of the same descriptor.
+- [x] L8.8.1.3 Capture the OS error immediately. Preserve explicit errors and cleanup diagnostics. Retire the owner once and flag uncertain outcomes without retrying the descriptor.
+- [x] L8.8.1.4 Update [the reuse probe](../tests/harness/check_tcp_split.py) to observe the close result. Require one attempt per acquisition and one outcome per attempt. Require zero unexpected errors and outstanding owners at clean drain.
+- [x] L8.8.1.5 Use fake results to cover setup failure, repeated close, deferred close, reuse and close failure. Make a missed and duplicated release fail validation even when totals balance.
+
+#### L8.8.2 Windows socket events
+
+Use L8.8.1 accounting in [connect.h](../stdlib/net/native/connect.h) and
+the [Windows reactor](../stdlib/net/native/windows/reactor.h).
+
+- [x] L8.8.2.1 Map pre-arm, connect, completion and cancellation phases to masks, owners and V1 errors.
+- [x] L8.8.2.2 Check enumeration success and the event mask before reading any error slot. Define connect-only, close-only, combined and absent event behavior.
+- [x] L8.8.2.3 Trace locked slot rechecks, event reset, ID publication, disarm and reuse. Verify late notices cannot wake a replacement owner or erase a new event.
+- [x] L8.8.2.4 Cover partial event creation, worker start failure, exhausted slots and failed registration. Reserve the stop slot and account for every event and thread handle on rollback.
+- [x] L8.8.2.5 Feed synthetic masks, stale IDs and API failures through deterministic controls. Require one terminal outcome, no invalid error-slot access and balanced registrations.
+
+#### L8.8.3 Reactor shutdown diagnostics
+
+Follow [shutdown semantics](design/async-runtime.md#scheduling-failure-and-shutdown)
+and [TCP shutdown order](design/phase-10-tcp-native.md#1074-registration-and-shutdown).
+
+- [x] L8.8.3.1 Compare static installation and dynamic registration in [async operations](../compiler/runtime/async_operation_runtime.h) and [isolate shutdown](../compiler/runtime/isolate_runtime.h). Identify when readiness-only programs lack a reporter.
+- [x] L8.8.3.2 Cover static providers in the generic warning path. Allow reporting during a blocked drain without creating a worker during shutdown or holding the scheduler lock across a join.
+- [x] L8.8.3.3 Record admission stop, cancellation, wake, acknowledgement, join and disposal. Report provider, phase, elapsed time, outstanding IDs and charges without retaining owner pointers or payloads.
+- [x] L8.8.3.4 Review Windows stop events, Linux eventfd and macOS user events for lost wakeups, interrupted calls, failed startup, join errors and repeated drain. Dispose of queues and events only after worker exit.
+- [x] L8.8.3.5 Use a fake clock and controlled provider to delay then acknowledge shutdown. Verify a bounded warning, eventual join and single disposal. A warning never authorizes forced cleanup.
+
+#### L8.8.4 Cancellation and final access
+
+Apply the [cancellation contract](design/async-runtime.md#cancellation-and-shutdown-785)
+using L8.8.1–3 accounting and diagnostics.
+
+- [x] L8.8.4.1 Map ID, watch, socket, buffer and charge ownership at each suspension in connect, accept, read and write.
+- [x] L8.8.4.2 Cover cancellation before arm, after partial arm, before park, during a wait and after publication. A result already published wins over expiry at deadline collection.
+- [x] L8.8.4.3 Trace close during a wait through invalidation, wakeup, synchronous disarm, ID abandonment and deferred physical release. Reject duplicate delivery and stale notifications.
+- [x] L8.8.4.4 Recheck buffer identity, isolate, bounds and resize epoch on retry. Preserve successful prefixes, prevent access after cancellation and end each borrow before waiting.
+- [x] L8.8.4.5 Use deterministic callback ordering for weak expiry, partial writes, release failure and shutdown during withdrawal. Require zero retained watches, pending operations, leases, charges and live allocations after acknowledgement.
+
+#### L8.8.5 System resource monitoring
+
+Build on the [Windows job guard](../tests/fixtures/windows_test_guard.py).
+
+The [offline supervisor](../tests/harness/check_tcp_guard.py) and
+[host counters](../tests/harness/tcp_host_counters.py) cover a fixed idle
+child. L8.8.5A tracks the stricter admission and recovery decision.
+Keep the [editor precautions](design/l88-tcp-lifecycle.md#editor-indexing-precautions).
+The [Windows pool investigation](design/l88-tcp-lifecycle.md#windows-pool-investigation)
+confirmed the guard's calculation and found stable file-related allocations
+over a short observation window. The original baseline lacks per-tag data.
+
+- [x] L8.8.5.1 Inventory available counters and permissions per host. Separate process-tree memory, handles or descriptors, threads, sockets and children from host memory, kernel pools where available, TCP states and ephemeral port usage.
+- [x] L8.8.5.2 Record baseline, periodic samples, peak, post-drain and bounded recovery readings. Distinguish TIME_WAIT from live application sockets. Observe Windows host pressure during WSL runs.
+- [x] L8.8.5.3 Publish numeric ceilings for time, CPU, memory, processes, handles, connection rate and traffic per stage. Define minimum headroom, sampling intervals and recovery thresholds before launch.
+- [x] L8.8.5.4 Verify independent Windows Job Object, WSL cgroup and macOS process-tree controls. Flush stage markers and bounded telemetry. Refuse launch without required containment or monitoring.
+- [x] L8.8.5.5 Validate alarms with synthetic readings and small non-network children. Check timeout, denied allocation, excess handles, lost telemetry and surviving descendants. Require cleanup, retained evidence and no automatic restart.
+
+#### L8.8.5A Adaptive resource safety
+
+Follow the [session rules](design/l88-tcp-lifecycle.md#l885a-adaptive-resource-safety)
+and preserve [all three host results and stops](design/l88-tcp-lifecycle.md#three-host-l885a-evidence).
+
+- [x] L8.8.5A.1 Preserve the original logs and freeze a 60-second idle median for each new host session. Require five quiet seconds before admission.
+- [x] L8.8.5A.2 Record Windows paged, nonpaged and combined pools independently, including during WSL runs.
+- [x] L8.8.5A.3 Detect sustained pressure and cumulative loss across stages. Never roll the baseline forward after a failure.
+- [x] L8.8.5A.4 Exercise synthetic alarms, a missed heartbeat and bounded non-network children. Verify sticky stops and zero surviving processes.
+- [x] L8.8.5A.5 Collect sequential Windows, WSL and macOS evidence. Record sampling gaps, containment, peaks and recovery separately.
+- [x] L8.8.5A.6 Closed by user decision after review of containment, cleanup and watchdog evidence. Require fresh stable recovery before escalation. Post-reboot Windows and supervised WSL passed. Mac wired memory and subsequent admission stops remain under review. Stress remains paused.
+
+#### L8.8.5B Memory attribution and recovery
+
+See [post-reboot measurements and retained stops](design/l88-tcp-lifecycle.md#l885b-memory-attribution-and-recovery).
+
+- [x] L8.8.5B.1 Record Windows commit limit, committed memory and headroom separately.
+- [x] L8.8.5B.2 Sample accessible private bytes by PID and creation time. Count inaccessible processes.
+- [x] L8.8.5B.3 Separate the child, supervisor and external processes in Windows observations.
+- [x] L8.8.5B.4 Profile Windows without a test child and compare pool tags across the reboot.
+- [x] L8.8.5B.5 Classify outstanding resources, limit drops, external growth and inconclusive observations without overriding alarms.
+- [x] L8.8.5B.6 Exercise synthetic checks and bounded idle probes sequentially on three hosts. Retain stops and verify cleanup.
+- [x] L8.8.5B.7 Closed by user decision with Mac admission and recovery failures unresolved. Carry the recovery check into the live execution gate.
+
+#### L8.8.6 Bounded TCP workloads
+
+The [one-byte source check](../tests/harness/check_tcp_safety.py) passed offline. The user retired the remaining live stages at closure. Retired entries describe the original plan and carry no passing result.
+
+- [x] L8.8.6.1 Make all stages opt-in. Bound rounds, simultaneous connections, bytes, deadlines and cooldown. Reject oversized settings and default to no stress.
+- L8.8.6.2 **Retired.** Begin with one loopback listener, one connection, a one-byte transfer and orderly close. Compare the runtime ledger with independent host observations after drain.
+- L8.8.6.3 **Retired.** Isolate one timeout, cancelled accept, cancelled transfer and close during a wait in separate invocations. Require recovery between cases.
+- L8.8.6.4 **Retired.** Increase one dimension at a time within the published budgets. Record descriptor reuse, slot reuse, connection states, memory and shutdown latency at each level.
+- L8.8.6.5 **Retired.** Review each stage before enabling the next. Split larger reuse, flow and fault workloads into bounded batches with cumulative limits. Keep unexecuted coverage open.
+
+#### L8.8.7 Three-host verification
+
+The user retired the planned three-host verification at closure. Preserve earlier platform evidence separately.
+
+- L8.8.7.1 **Retired.** Record matched compiler and library revisions, host configuration, guard settings, commands and rollback pair. Verify source/manifest parity, package independence, target helper omission, embedded selection and Windows PE imports.
+- L8.8.7.2 **Retired.** Run approved stages sequentially on Windows x64, Linux WSL x64 and macOS ARM64. Retain peak, final and recovery figures for each resource, including failed closes and shutdown warnings.
+- L8.8.7.3 **Retired.** Cover every measured allocation position once and persistently in bounded batches. Reconcile exact readiness totals, negative controls, preserved output on failure and final release counts.
+- L8.8.7.4 **Retired.** Run Windows allocation and handle probes, WSL ASan/UBSan with leak detection and macOS ASan/UBSan plus separate leaks checks. Separate instrumentation from timing. Record unsupported coverage.
+- L8.8.7.5 **Retired.** Publish results, remaining risks and rollback instructions. Reconcile AGENTS.md, this roadmap and L8. Require zero unexplained live resources and successful control checks. Keep the freeze diagnosis open unless evidence establishes a cause.
 
 ## 17. Open issues and approval gates
 

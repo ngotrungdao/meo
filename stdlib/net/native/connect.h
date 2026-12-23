@@ -21,8 +21,8 @@ static VoTcpResult vo_tcp_finish(VoTcpFd fd) {
 #ifdef _WIN32
     WSANETWORKEVENTS events;
     if (WSAEnumNetworkEvents(fd, NULL, &events)) return vo_tcp_error("connect", WSAGetLastError());
-    if (events.iErrorCode[FD_CONNECT_BIT]) return vo_tcp_error("connect", events.iErrorCode[FD_CONNECT_BIT]);
     if (!(events.lNetworkEvents & FD_CONNECT)) return vo_tcp_error("connect", WSAECONNRESET);
+    if (events.iErrorCode[FD_CONNECT_BIT]) return vo_tcp_error("connect", events.iErrorCode[FD_CONNECT_BIT]);
 #else
     int code;
     VoTcpSize size = sizeof(code);

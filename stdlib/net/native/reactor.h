@@ -36,10 +36,13 @@ static void vo_tcp_disarm(Vo4ReadyInterest *watch) {
 }
 static void vo_tcp_join(void) {
     if (!vo_tcp_started) return;
+    vo_tcp_trace("wake");
     vo_tcp_stop_queue();
+    vo_tcp_trace("join");
     if (pthread_join(vo_tcp_thread, NULL)) abort();
     vo_tcp_started = 0;
     vo_tcp_free_queue();
+    vo_tcp_trace("disposed");
 }
 #endif
 #ifdef VO4_RUNTIME_VALIDATE
@@ -61,7 +64,9 @@ static void vo_tcp_unregister(Vo4ReadyInterest *watch) {
 static void vo_tcp_drain(void) {
     vo_tcp_join();
 #ifdef VO4_RUNTIME_VALIDATE
-    if (vo_tcp_live || vo_tcp_watches || vo_tcp_started) abort();
+    if (vo_tcp_live || vo_tcp_watches || vo_tcp_started || vo_tcp_cleanup_errors ||
+        vo_tcp_acquired != vo_tcp_attempts || vo_tcp_attempts != vo_tcp_closed + vo_tcp_close_errors ||
+        vo_tcp_close_errors) abort();
 #endif
 }
 #endif

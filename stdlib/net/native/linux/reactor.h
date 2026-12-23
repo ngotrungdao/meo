@@ -9,9 +9,9 @@ static int vo_tcp_wait_id(uint64_t *id) {
 }
 static void vo_tcp_free_queue(void) {
     int stop_fd = vo_tcp_stop; vo_tcp_stop = -1;
-    if (stop_fd >= 0 && close(stop_fd)) vo4_ready_report("VO4 TCP stop close failed (code ", errno);
+    if (stop_fd >= 0 && close(stop_fd)) vo_tcp_cleanup_error("VO4 TCP stop close failed (code ", errno);
     int queue_fd = vo_tcp_queue; vo_tcp_queue = -1;
-    if (queue_fd >= 0 && close(queue_fd)) vo4_ready_report("VO4 TCP queue close failed (code ", errno);
+    if (queue_fd >= 0 && close(queue_fd)) vo_tcp_cleanup_error("VO4 TCP queue close failed (code ", errno);
 }
 static int vo_tcp_open_queue(void) {
     struct epoll_event stop = {.events = EPOLLIN};
@@ -32,6 +32,7 @@ static int vo_tcp_change(Vo4ReadyInterest *watch, int add) {
     return rc < 0 ? errno : 0;
 }
 static void vo_tcp_stop_queue(void) {
-    if (eventfd_write(vo_tcp_stop, 1)) abort();
+    while (eventfd_write(vo_tcp_stop, 1))
+        if (errno != EINTR) abort();
 }
 #endif

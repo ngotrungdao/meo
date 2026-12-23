@@ -647,6 +647,10 @@ void main() {
 
 
 if __name__ == "__main__":
-    # Keep progress and the handle counts visible even with redirected stdout.
-    sys.stdout.reconfigure(line_buffering=True)
-    main()
+    # Keep the supervisor out of the job. Invoke main only after assignment,
+    # including when this fixture is started by tests/harness/run.py.
+    from windows_test_guard import run_suite
+    sys.exit(run_suite([sys.executable, "-I", "-B", "-u", "-c",
+                  "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+                  "from standard_package_tests import main; main()",
+                  str(Path(__file__).resolve().parent), *sys.argv[1:]]))

@@ -718,3 +718,69 @@ discard one warmup cycle and measure ten cycles. Each duration includes
 process launch and emission. Staging and output checks are outside the
 timer. Every before and after C file must be byte-identical. The revision
 45 output must be stable across runs. It predates the split.
+
+### TCP emission results
+
+Median CLI emission time in milliseconds over 60 measured runs per
+compiler. The final column counts faster paired runs against the previous
+revision 49 compiler. Every candidate C file matched that compiler's output.
+These numbers exclude linking and execution.
+
+| Host | Revision 45 | Previous 49 | L8.7 | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 39.329 | 41.284 | 38.547 | 57/60 |
+| Linux WSL x64 | 7.672 | 7.773 | 7.341 | 43/60 |
+| macOS ARM64 | 6.891 | 7.103 | 6.625 | 58/60 |
+
+All three hosts passed the nine TCP source comparisons, package
+independence, six boundary controls, 772 matched rejection diagnostics,
+compiler cleanup and resolver-free builds. The split probe joined 256
+sockets per host and rejected empty, NUL-containing and missing reactor
+inputs while preserving the previous C. Windows linker requests matched
+PE imports. TCP, async TCP and flow fault positions per mode were
+94/122/189 on Windows, 94/122/194 on WSL and 96/122/236 on macOS.
+Use the [readiness checks](phase-10-readiness-implementation.md#1056-reproduction-and-results)
+including the intentional leak, 100 single and persistent positions per
+form, 49 per mode for one round and the exact 32-round ledger.
+The POSIX sanitizer builds passed catalog and TCP source tests. WSL
+enabled leak detection. macOS leaks reported zero bytes for the compiler
+on tcp_flow. Windows uses ledgers and handle checks. No tracked leak was
+observed. Logs are under tiny/phase10/l87 with suffixes 0, 1 and 2 for
+Windows, WSL and macOS respectively.
+
+### Windows test safeguards
+
+The workstation froze during an earlier Windows standard-package run and
+the user forced a reboot. The last surviving adapter source preceded
+mixed-provider emission. No matching Windows crash dump or event identified
+the cause. The empty redirected log did not establish a stuck allocation
+probe. The two probes precede creation of that adapter directory.
+
+The [guard](../../tests/fixtures/windows_test_guard.py) runs one guarded
+job per Windows session. A separate supervisor assigns a waiting launcher
+before releasing the test. Windows limits the job to 512 MiB of committed
+memory, 10% CPU and 12 simultaneous processes. The supervisor samples
+every 100 ms and stops the tree above 2,048 handles, 1 GiB of writes,
+1,500 launches, 120 CPU seconds or 300 elapsed seconds, or below 4 GiB
+of physical or commit headroom. Handle peaks are sampled, so short spikes
+can be missed. Job closure terminates descendants. Other applications,
+kernel drivers and WSL guest workloads are outside this job.
+
+Run windows_test_guard_tests.py first to check memory refusal, timeout,
+handle termination, exit status and restart. Run standard_package_tests.py
+normally using --compiler and --cc. It enables the guard automatically.
+For a separate Windows benchmark, prefix the Python command with
+`python tests/fixtures/windows_test_guard.py`. Run each command alone.
+The WSL timing run used a separate user systemd service with MemoryMax=256M,
+MemorySwapMax=0, TasksMax=8, CPUQuota=100%, LimitNOFILE=256, LimitCPU=20
+and RuntimeMaxSec=45. It peaked at 21.9 MiB. The Mac ran separately.
+
+An isolated emission crossed the initial diagnostic threshold of 512
+handles. A trace with a 768-handle threshold and the same 128 MiB memory
+ceiling completed in 1.8 seconds with Clang children and 531 sampled
+handles. The full guarded Windows fixture finished in 71.1 seconds,
+using 45.02 CPU seconds, 160.2 MiB peak commit and 717 sampled handles.
+It ended with zero active job processes. The 1,099 allocation failures
+held 51 handles stable and 196 revision mismatch failures held 45 stable.
+These reruns did not reproduce the freeze. The limits reduce exposure
+to runaway test processes without establishing a machine-level diagnosis.

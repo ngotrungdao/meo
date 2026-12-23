@@ -17,8 +17,10 @@ static DWORD WINAPI vo_tcp_run(void *unused) {
         uint64_t id = vo_tcp_ids[index];
         DWORD state = WSAWaitForMultipleEvents(1, &vo_tcp_events[index], FALSE, 0, FALSE);
         if (state == WSA_WAIT_FAILED) abort();
+        /* A replacement can become signalled just after a timeout. Do not
+           clear its event unless this iteration actually observed it. */
         if (state == WSA_WAIT_TIMEOUT) id = 0;
-        if (!WSAResetEvent(vo_tcp_events[index])) abort();
+        else if (!WSAResetEvent(vo_tcp_events[index])) abort();
         vo4_ready_unlock();
         if (id) vo4_ready_notify(id);
     }
@@ -29,7 +31,7 @@ static void vo_tcp_free_events(void) {
         if (vo_tcp_ids[i]) abort();
         WSAEVENT event = vo_tcp_events[i];
         vo_tcp_events[i] = NULL;
-        if (event && !WSACloseEvent(event)) vo4_ready_report("VO4 TCP event close failed (code ", WSAGetLastError());
+        if (event && !WSACloseEvent(event)) vo_tcp_cleanup_error("VO4 TCP event close failed (code ", WSAGetLastError());
     }
 }
 static int vo_tcp_start_locked(void) {
@@ -69,12 +71,17 @@ static void vo_tcp_disarm(Vo4ReadyInterest *watch) {
 }
 static void vo_tcp_join(void) {
     if (vo_tcp_started) {
-        if (!WSASetEvent(vo_tcp_events[0]) || WaitForSingleObject(vo_tcp_thread, INFINITE) != WAIT_OBJECT_0) abort();
+        vo_tcp_trace("wake");
+        if (!WSASetEvent(vo_tcp_events[0])) abort();
+        vo_tcp_trace("join");
+        if (WaitForSingleObject(vo_tcp_thread, INFINITE) != WAIT_OBJECT_0) abort();
         vo_tcp_started = 0;
-        if (!CloseHandle(vo_tcp_thread)) vo4_ready_report("VO4 TCP thread close failed (code ", GetLastError());
+        if (!CloseHandle(vo_tcp_thread)) vo_tcp_cleanup_error("VO4 TCP thread close failed (code ", GetLastError());
+        vo_tcp_thread = NULL;
         vo_tcp_free_events();
+        vo_tcp_trace("disposed");
     }
     int code = vo_tcp_shutdown();
-    if (code) vo4_ready_report("VO4 TCP shutdown failed (code ", code);
+    if (code) vo_tcp_cleanup_error("VO4 TCP shutdown failed (code ", code);
 }
 #endif

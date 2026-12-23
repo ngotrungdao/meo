@@ -1,7 +1,7 @@
 #ifdef VO4_READINESS
 static VoTcpResult vo_tcp_setup(VoTcpFd *tcp) {
 #ifdef VO4_RUNTIME_VALIDATE
-    __atomic_fetch_add(&vo_tcp_live, 1, __ATOMIC_RELAXED);
+    vo_tcp_acquire();
 #endif
 #ifdef _WIN32
     u_long enabled = 1;

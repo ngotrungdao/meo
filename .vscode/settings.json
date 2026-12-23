@@ -1,3 +1,22 @@
 {
-    "cmake.sourceDirectory": "C:/myFiles/Projects/newlang/tests/platform/pico2_usb_serial"
+    "cmake.sourceDirectory": "C:/myFiles/Projects/newlang/tests/platform/pico2_usb_serial",
+    "C_Cpp.workspaceParsingPriority": "low",
+    "C_Cpp.intelliSenseMemoryLimit": 2048,
+    "C_Cpp.exclusionPolicy": "checkFilesAndFolders",
+    "C_Cpp.files.exclude": {
+        "**/tiny/**": true,
+        "**/dist/**": true,
+        "**/gptRealTests/run-*/**": true,
+        "**/examples/*/main.c": true,
+        "**/build/**": true,
+        "**/CMakeFiles/**": true
+    },
+    "files.watcherExclude": {
+        "**/tiny/**": true,
+        "**/dist/**": true,
+        "**/gptRealTests/run-*/**": true,
+        "**/examples/*/main.c": true,
+        "**/build/**": true,
+        "**/CMakeFiles/**": true
+    }
 }

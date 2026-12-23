@@ -10,7 +10,7 @@ static int vo_tcp_wait_id(uint64_t *id) {
 static void vo_tcp_free_queue(void) {
 
     int queue_fd = vo_tcp_queue; vo_tcp_queue = -1;
-    if (queue_fd >= 0 && close(queue_fd)) vo4_ready_report("VO4 TCP queue close failed (code ", errno);
+    if (queue_fd >= 0 && close(queue_fd)) vo_tcp_cleanup_error("VO4 TCP queue close failed (code ", errno);
 }
 static int vo_tcp_open_queue(void) {
     vo_tcp_queue = kqueue();
@@ -34,6 +34,7 @@ static int vo_tcp_change(Vo4ReadyInterest *watch, int add) {
 static void vo_tcp_stop_queue(void) {
     struct kevent stop;
     EV_SET(&stop, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
-    if (kevent(vo_tcp_queue, &stop, 1, NULL, 0, NULL)) abort();
+    while (kevent(vo_tcp_queue, &stop, 1, NULL, 0, NULL))
+        if (errno != EINTR) abort();
 }
 #endif
