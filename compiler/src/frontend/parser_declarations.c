@@ -77,8 +77,8 @@ void parser_function_parameters(Parser *p, Function *function) {
             } else if (collection_pattern) {
                 TypePattern *type = (*parameter)->type_pattern;
                 if (type->arguments->ownership == WEAK &&
-                    ((equal(type->name.text, "Set") && (vo4_disabled_features & VO4_DISABLE_WEAK_SETS)) ||
-                     (equal(type->name.text, "Map") && (vo4_disabled_features & VO4_DISABLE_WEAK_MAP_KEYS))))
+                    ((equal(type->name.text, "Set") && (vo4_context->disabled_features & VO4_DISABLE_WEAK_SETS)) ||
+                     (equal(type->name.text, "Map") && (vo4_context->disabled_features & VO4_DISABLE_WEAK_MAP_KEYS))))
                     fail("%s are disabled by compiler option",
                          equal(type->name.text, "Set") ? "weak sets" : "weak map keys");
                 *p = pattern;

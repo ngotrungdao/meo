@@ -26,7 +26,6 @@ BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, Referen
 Function *index_accessor(Expression *e, Binding *receiver, int write);
 void resolve_iteration(Statement *s, unsigned *next_id);
 Type declaration_type(Statement *s, Class **owner);
-extern FlowState current_flow;
 typedef struct SemanticScope {
     Binding *locals, *declared;
     FlowState flow;

@@ -290,7 +290,7 @@ permits. Reject narrower or unprovable contracts.
   The [standalone semantic test](../../tests/fixtures/semantic_expression_probe.c)
   links without the C backend. The [runtime cases](../../tests/fixtures/generic_expression_types.vo4)
   check single evaluation, receiver lifetime and managed values.
-- [Specialization](../../compiler/src/frontend/parser_generics.c) keys each
+- [Specialization](../../compiler/src/frontend/generic_instances.c) keys each
   declaration by its ordered argument tuple. Forward-declared value types use
   module-qualified names until their declarations are available. Each class
   and value instance links back to its entry for nested matching.
@@ -412,7 +412,7 @@ exercise the generic and isolate boundaries alongside ordinary task results.
 |---|---|---|
 | Storage and ownership | [Bindings](../../compiler/src/frontend/parser_statements.c), [declarations](../../compiler/src/frontend/parser_declarations.c), [class checks](../../compiler/src/sema/sema_classes.c) | Strong instance field rejected. Weak interface field accepted, embedded interface rejected. Static native owner rejected, static wrapper with embedded typed resource accepted. See A1. |
 | Copy, assignment and transfer | [Assignment](../../compiler/src/codegen/c/emit_c_assignment.c), [managed struct lowering](../../compiler/src/codegen/c/emit_c_struct.c), [return cleanup](../../compiler/src/codegen/c/emit_c_statement_jumps.c) | `require_reassignable` checks both object and closure ownership. Resource results use staging. The struct validator accepts weak fields and copyable embedded lists and rejects owned class fields. See [ownership tests](../../tests/fixtures/native_owner_returns_tests.py). |
-| Parameters and results | [Parameter parsing](../../compiler/src/frontend/parser_declarations.c), [specialization](../../compiler/src/frontend/parser_generics.c), [resource argument checks](../../compiler/src/sema/sema.c) | Weak class result and weak task/isolate parameters accepted. Weak list result rejected. Concrete typed resource parameter accepted. Capturing or suspending with it remains forbidden. See A2 and A7. |
+| Parameters and results | [Parameter parsing](../../compiler/src/frontend/parser_declarations.c), [specialization](../../compiler/src/frontend/generic_instances.c), [resource argument checks](../../compiler/src/sema/sema.c) | Weak class result and weak task/isolate parameters accepted. Weak list result rejected. Concrete typed resource parameter accepted. Capturing or suspending with it remains forbidden. See A2 and A7. |
 | Argument eligibility | [Type argument parsing](../../compiler/src/frontend/parser_types.c), [concrete validation](../../compiler/src/frontend/parser_generic_validation.c), [layout checks](../../compiler/src/sema/sema_structs.c) | Nullable integer accepted for unmanaged, rejected for numeric. A string-containing record satisfies value and hashable and fails unmanaged. A callable satisfies value only among these three. See A3 and A6. |
 | Implication and declarations | [Declaration gates](../../compiler/src/frontend/parser_generics.c), [constraint proofs](../../compiler/src/frontend/parser_constraints.c), [constraint kinds](../../compiler/src/frontend/parser_generic_internal.h) | Built-in implications are used for interface implementation checks. Declaration gates share the built-in proof rules. See A4 and A5. |
 | Collection elements | [Member syntax](../../compiler/src/frontend/parser_types.c), [map and set validation](../../compiler/src/sema/sema.c), [hashability](../../compiler/src/sema/sema_types.c), [referents](../../compiler/src/sema/sema_lookup.c) | Value keys recurse through nullable storage and record fields. Identity keys follow a separate path. List of callables accepted, set of callables rejected. See A3. |
@@ -606,7 +606,7 @@ through native code and exactly-once release.
 A specialization belongs to a declaration and an ordered tuple of concrete
 type arguments. Each specialized owner has its own method declarations.
 Explicit calls, inference and interface dispatch reuse the same record.
-[Registration](../../compiler/src/frontend/parser_generics.c) assigns the
+[Registration](../../compiler/src/frontend/generic_instances.c) assigns the
 record's ID once. The compiler publishes the result before parsing the
 body so a recursive reference can find it. Forward struct references use
 a module-qualified table because the declaration may arrive later.

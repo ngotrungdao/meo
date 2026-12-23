@@ -1,8 +1,6 @@
 # Clean House 1 — Phase 11 VO4 stabilization strategy
 
-**Status** — Proposed work order. No milestone is complete by publication of this plan.
-Start with **11.1 and 11.2**. Review their findings before committing to the
-remaining refactors. Track accepted milestones in the [roadmap](roadmap.md).
+**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md) and [11.7](design/phase-11-frontend.md) complete. Next is 11.8 symbols and type capabilities. Track accepted milestones in the [roadmap](roadmap.md).
 
 Jump to [3. Proposed architecture after cleanup](#3-proposed-architecture-after-cleanup).
 
@@ -27,8 +25,8 @@ without depending on files left behind by a previous build.
 - Record disagreements between the approved design and current behavior.
   A compatibility fixture documents an observation. Changing syntax, ownership
   or another language mechanism requires a decision under
-  [roadmap section 17](roadmap.md#17-open-issues-and-approval-gates).
-- Keep [L8.8 closed](roadmap.md#windows-1010-rerun-and-l88-closure). Preserve
+  [roadmap section 17](roadmap_LEGACY.md#17-open-issues-and-approval-gates).
+- Keep [L8.8 closed](roadmap_LEGACY.md#windows-1010-rerun-and-l88-closure). Preserve
   its evidence and safeguards. This plan authorizes no stress runs or repeat
   of 10.10. Record unverified coverage explicitly.
 - Make one independently reversible change at a time. Separate file moves,
@@ -42,11 +40,11 @@ paths. Reproduce these observations against the pinned 11.1 candidate.
 
 | Observation | Consequence for the work order |
 | --- | --- |
-| The [Windows 10.10 rerun](roadmap.md#windows-1010-rerun-and-l88-closure) passed against retained revisions 45 and 49. Subsequent working-tree runtime and TCP changes have separate evidence. | Identify the exact candidate before assigning any passing result to it. |
+| The [Windows 10.10 rerun](roadmap_LEGACY.md#windows-1010-rerun-and-l88-closure) passed against retained revisions 45 and 49. Subsequent working-tree runtime and TCP changes have separate evidence. | Identify the exact candidate before assigning any passing result to it. |
 | The [Windows workflow](../.github/workflows/driver-regression.yml) invokes [build.py](../scripts/build.py), which expects LLVM and MinGW under the output directory by default. [Git excludes dist](../.gitignore). | Verify how a clean runner obtains the bundle. Treat the apparent provisioning gap as a hypothesis until reproduced. |
 | [Compiler state](../compiler/src/compiler.c), [module resolution](../compiler/src/compiler_modules.c) and [generic specialization](../compiler/src/frontend/parser_generics.c) depend on mutable globals and explicit resets. | Inventory owners, borrowed references and reset order before introducing long-lived compiler sessions. |
 | [Tokens](../compiler/src/compiler_internal.h) record file and line. The [lexer](../compiler/src/frontend/lexer.c) skips comments, and the compiler reports the first failure through stderr and longjmp. | Add source ranges and diagnostic storage before parser recovery or editor queries. |
-| [Identifier rules](design/syntax.md#identifier-rules) discuss Unicode letters and digits. The lexer and [module validator](../compiler/src/frontend/parser_names.c) accept bytes at or above 128 in names. | Test the complete path for non-ASCII digits, symbols and combining marks. Decide which behavior V1 promises before tightening acceptance. |
+| [Identifier rules](design/syntax.md#identifier-rules) discuss Unicode letters and digits. The lexer and [module validator](../compiler/src/frontend/parser_names.c) previously accepted every valid non-ASCII scalar at the start of a name. | Test the complete path for non-ASCII digits, symbols and combining marks. See the [11.7 decision](design/phase-11-frontend.md) for the approved leading-digit correction. |
 | The review counted 311 calls matching `fail(...)` under C code generation. [Assignment](../compiler/src/codegen/c/emit_c_assignment.c) and [expression](../compiler/src/codegen/c/emit_c_expressions.c) checks include user-facing language decisions. | Classify each site. Keep backend invariants and target ABI diagnostics with their owners. The count is an inventory, not a defect total. |
 | [emit_program](../compiler/src/codegen/c/emit_c.c) discovers dispatch and effects during lowering, then checks resource flow, suspension and static cycles. | Extract the information those analyses consume before moving them. Stopping immediately before C emission would miss real errors. |
 | [Runtime fragments](../compiler/runtime/async_operation_runtime.h) are maintained as escaped C strings. [Standard library embedding](../scripts/embed_basic.py) already has a generator. | Pilot ordinary C as the editable source of one runtime fragment while preserving selection and emitted bytes. |
@@ -131,14 +129,16 @@ An optimizing IR, new backend or wholesale compiler rewrite is outside scope.
 
 ### 11.1 — Pin the baseline
 
-- [ ] 11.1.1 Record the source commit, local changes, generated inputs and retained installations. Preserve unrelated work.
-- [ ] 11.1.2 Identify the candidate and rollback pairs by compiler hash, standard library manifest, target and toolchain version. Record revision numbers separately from hashes.
-- [ ] 11.1.3 Map the build path from CLI and in-memory entry points through resolution, validation, lowering, emission and native linking.
-- [ ] 11.1.4 Inventory mutable globals, allocation owners, borrowed pointers, temporary files, release paths and reset functions.
-- [ ] 11.1.5 Classify test commands by host, prerequisites, resources and side effects. Identify which suites include stress cases.
-- [ ] 11.1.6 Reproduce clean builds on Windows x64, Linux x64 under WSL and Apple Silicon macOS. Record missing prerequisites and any local-only dependencies.
-- [ ] 11.1.7 Capture representative accepted and rejected programs, emitted C, output preservation, execution results, timings and memory measurements where permitted.
-- [ ] 11.1.8 Publish the evidence, missing coverage and exact rollback procedure. Keep candidate outputs separate from retained installations.
+[Reproduction, results and rollback](design/phase-11-baseline.md) · [Host measurements](design/phase-11-baseline.json)
+
+- [x] 11.1.1 Record the source commit, local changes, generated inputs and retained installations. Preserve unrelated work.
+- [x] 11.1.2 Identify the candidate and rollback pairs by compiler hash, standard library manifest, target and toolchain version. Record revision numbers separately from hashes.
+- [x] 11.1.3 Map the build path from CLI and in-memory entry points through resolution, validation, lowering, emission and native linking.
+- [x] 11.1.4 Inventory mutable globals, allocation owners, borrowed pointers, temporary files, release paths and reset functions.
+- [x] 11.1.5 Classify test commands by host, prerequisites, resources and side effects. Identify which suites include stress cases.
+- [x] 11.1.6 Reproduce clean builds on Windows x64, Linux x64 under WSL and Apple Silicon macOS. Record missing prerequisites and any local-only dependencies.
+- [x] 11.1.7 Capture representative accepted and rejected programs, emitted C, output preservation, execution results, timings and memory measurements where permitted.
+- [x] 11.1.8 Publish the evidence, missing coverage and exact rollback procedure. Keep candidate outputs separate from retained installations.
 
 **Exit condition.** A second developer can reproduce the identified build,
 distinguish historical evidence from fresh results and restore the previous
@@ -147,15 +147,17 @@ that host for comparisons.
 
 ### 11.2 — Reconcile the language specification
 
-- [ ] 11.2.1 Index each approved rule against its implementation and positive and negative fixtures. Preserve the [L1–L36 register](../urgent_refactor.md#limitations-after-8610).
-- [ ] 11.2.2 Compare lexical rules for identifiers, reserved and contextual words, literal escapes, interpolation, comments and operators. Include Unicode paths and identifiers as separate cases.
-- [ ] 11.2.3 Check value types, nullability, numeric promotion, overflow, narrowing, division and explicit conversions.
-- [ ] 11.2.4 Check classes, structs, interfaces, constructors, visibility, overrides and static initialization.
-- [ ] 11.2.5 Compare direct, inferred and explicitly specialized calls. Include generic constraints, aliases and collection elements.
-- [ ] 11.2.6 Trace strong roots, embedded children, weak revalidation, captures, partial construction and destruction order.
-- [ ] 11.2.7 Check expression order and cleanup on return, break, continue, throw, catch, rethrow and finally.
-- [ ] 11.2.8 Check atomic restrictions, suspension, isolate boundaries, native borrows, transfer conditions and final acknowledgement.
-- [ ] 11.2.9 Classify each discrepancy as an implementation defect, documentation drift, intentional limitation or open design question. Record approvals before changing behavior.
+[Rule index and decisions](design/phase-11-rules.md) · [Three-host results](design/phase-11-rules.json)
+
+- [x] 11.2.1 Index each approved rule against its implementation and positive and negative fixtures. Preserve the [L1–L36 register](../urgent_refactor.md#limitations-after-8610).
+- [x] 11.2.2 Compare lexical rules for identifiers, reserved and contextual words, literal escapes, interpolation, comments and operators. Include Unicode paths and identifiers as separate cases.
+- [x] 11.2.3 Check value types, nullability, numeric promotion, overflow, narrowing, division and explicit conversions.
+- [x] 11.2.4 Check classes, structs, interfaces, constructors, visibility, overrides and static initialization.
+- [x] 11.2.5 Compare direct, inferred and explicitly specialized calls. Include generic constraints, aliases and collection elements.
+- [x] 11.2.6 Trace strong roots, embedded children, weak revalidation, captures, partial construction and destruction order.
+- [x] 11.2.7 Check expression order and cleanup on return, break, continue, throw, catch, rethrow and finally.
+- [x] 11.2.8 Check atomic restrictions, suspension, isolate boundaries, native borrows, transfer conditions and final acknowledgement.
+- [x] 11.2.9 Classify each discrepancy as an implementation defect, documentation drift, intentional limitation or open design question. Record approvals before changing behavior.
 
 **Exit condition.** Each finding has a rule citation, smallest reproducer,
 expected and observed outcomes, affected hosts, responsible subsystem and
@@ -163,12 +165,14 @@ decision. Unresolved design changes remain visible and separate from cleanup.
 
 ### 11.3 — Enforce architectural boundaries
 
-- [ ] 11.3.1 Assign each rule, data structure and generated artifact an owner.
-- [ ] 11.3.2 Map header includes, function calls, shared state and generated dependencies.
-- [ ] 11.3.3 Identify cycles and record the specific data crossing each boundary.
-- [ ] 11.3.4 Define narrow interfaces and document who owns their inputs and results.
-- [ ] 11.3.5 Add dependency checks with a failing control. Record existing exceptions individually and prevent new ones.
-- [ ] 11.3.6 Define canonical sources, regeneration commands and freshness checks.
+[Dependency review and extraction order](design/phase-11-boundaries.md) · [Exact policy](../scripts/architecture.edges) · [Failing controls](../tests/harness/check_architecture.py)
+
+- [x] 11.3.1 Assign each rule, data structure and generated artifact an owner.
+- [x] 11.3.2 Map header includes, function calls, shared state and generated dependencies.
+- [x] 11.3.3 Identify cycles and record the specific data crossing each boundary.
+- [x] 11.3.4 Define narrow interfaces and document who owns their inputs and results.
+- [x] 11.3.5 Add dependency checks with a failing control. Record existing exceptions individually and prevent new ones.
+- [x] 11.3.6 Define canonical sources, regeneration commands and freshness checks.
 
 **Exit condition.** The dependency review identifies a safe extraction order.
 New violations fail automatically. Reassess the remaining schedule at this point.
@@ -177,15 +181,17 @@ New violations fail automatically. Reassess the remaining schedule at this point
 
 ### 11.4 — Give each compilation its own context
 
-- [ ] 11.4.1 Introduce an internal context behind the [existing compiler API](../compiler/include/compiler.h). Keep legacy entry points working.
-- [ ] 11.4.2 Move arena and temporary resource ownership into the context.
-- [ ] 11.4.3 Move diagnostics, recovery state and current source position.
-- [ ] 11.4.4 Move module registries, provider identities, loader callbacks and package caches.
-- [ ] 11.4.5 Move functions, types, layouts, local bindings and lookup indexes.
-- [ ] 11.4.6 Move generic registries, specialization counters and active expansion state.
-- [ ] 11.4.7 Isolate remaining emission state, temporary streams and driver handoffs.
-- [ ] 11.4.8 Alternate two unrelated projects in one process, including identical names with different package identities.
-- [ ] 11.4.9 Check success, rejection, cancellation where supported and failed initialization. Detach borrowed inputs before freeing the arena.
+[Context lifetime, verification and rollback](design/phase-11-context.md) · [Paired measurements](design/phase-11-context.json)
+
+- [x] 11.4.1 Introduce an internal context behind the [existing compiler API](../compiler/include/compiler.h). Keep legacy entry points working.
+- [x] 11.4.2 Move arena and temporary resource ownership into the context.
+- [x] 11.4.3 Move diagnostics, recovery state and current source position.
+- [x] 11.4.4 Move module registries, provider identities, loader callbacks and package caches.
+- [x] 11.4.5 Move functions, types, layouts, local bindings and lookup indexes.
+- [x] 11.4.6 Move generic registries, specialization counters and active expansion state.
+- [x] 11.4.7 Isolate remaining emission state, temporary streams and driver handoffs.
+- [x] 11.4.8 Recheck the [closure counter reproducer](design/phase-11-baseline.md#closure-reproducer). Alternate two unrelated projects in one process, including identical names with different package identities.
+- [x] 11.4.9 Check success, rejection, cancellation where supported and failed initialization. Detach borrowed inputs before freeing the arena.
 
 **Exit condition.** An A → failing B → A sequence produces identical A results
 with no stale callbacks, retained project state, live arena allocations or
@@ -193,25 +199,29 @@ temporary files. Keep compilation serialized until isolation is proven.
 
 ### 11.5 — Unify source management
 
-- [ ] 11.5.1 Assign each source a stable identity within its compilation, including unsaved and generated inputs.
-- [ ] 11.5.2 Record half-open UTF-8 byte ranges on tokens and relevant syntax nodes.
-- [ ] 11.5.3 Centralize line indexing and conversions to display and editor positions.
-- [ ] 11.5.4 Preserve spelling and comment ranges without changing token meaning.
-- [ ] 11.5.5 Retain original locations through interpolation, specialization, synthetic receivers and lowering.
-- [ ] 11.5.6 Test LF, CRLF, tabs, multiline input, combining marks, supplementary Unicode characters and malformed input.
+See the [position contract and three-host checks](design/phase-11-source.md).
+
+- [x] 11.5.1 Assign each source a stable identity within its compilation, including unsaved and generated inputs.
+- [x] 11.5.2 Record half-open UTF-8 byte ranges on tokens and relevant syntax nodes.
+- [x] 11.5.3 Centralize line indexing and conversions to display and editor positions.
+- [x] 11.5.4 Preserve spelling and comment ranges without changing token meaning.
+- [x] 11.5.5 Retain original locations through interpolation, specialization, synthetic receivers and lowering.
+- [x] 11.5.6 Test LF, CRLF, tabs, multiline input, combining marks, supplementary Unicode characters and malformed input.
 
 **Exit condition.** Source ranges select the intended text and round-trip
 through supported position encodings. Existing file and line reports remain stable.
 
 ### 11.6 — Introduce structured diagnostics
 
-- [ ] 11.6.1 Give each diagnostic an identifier, severity, primary range and message.
-- [ ] 11.6.2 Separate collection from rendering. Define storage lifetime on failure.
-- [ ] 11.6.3 Preserve the default V1 command-line text and exit status.
-- [ ] 11.6.4 Add related declaration and origin ranges for detailed views.
-- [ ] 11.6.5 Keep fatal allocation failures and invalid internal state out of ordinary parser recovery.
-- [ ] 11.6.6 Recover at known grammar boundaries with guaranteed forward progress and bounded diagnostic storage.
-- [ ] 11.6.7 Verify multiple independent errors, incomplete files, deterministic ordering and cleanup.
+See the [diagnostic contract, recovery limits and verification](design/phase-11-diagnostics.md).
+
+- [x] 11.6.1 Give each diagnostic an identifier, severity, primary range and message.
+- [x] 11.6.2 Separate collection from rendering. Define storage lifetime on failure.
+- [x] 11.6.3 Preserve the default V1 command-line text and exit status.
+- [x] 11.6.4 Add related declaration and origin ranges for detailed views.
+- [x] 11.6.5 Keep fatal allocation failures and invalid internal state out of ordinary parser recovery.
+- [x] 11.6.6 Recover at known grammar boundaries with guaranteed forward progress and bounded diagnostic storage.
+- [x] 11.6.7 Verify multiple independent errors, incomplete files, deterministic ordering and cleanup.
 
 **Exit condition.** The first diagnostic remains compatible. Additional
 diagnostics never permit emission of a failed program or replacement of
@@ -221,10 +231,12 @@ previously valid output.
 
 ### 11.7 — Clean up the lexer, parser and AST
 
-- [ ] 11.7.1 Apply approved identifier and reserved-word decisions consistently to source and package names. Preserve contextual readiness clauses.
-- [ ] 11.7.2 Consolidate literal and operator parsing. Test precedence, interpolation, escapes and malformed delimiters.
-- [ ] 11.7.3 Document syntax-tree ownership and distinguish written syntax from synthesized nodes.
-- [ ] 11.7.4 Separate generic declaration parsing from specialization bookkeeping without changing expansion limits or diagnostic chains.
+See the [approved migration, tree ownership and host results](design/phase-11-frontend.md).
+
+- [x] 11.7.1 Apply approved identifier and reserved-word decisions consistently to source and package names. Preserve contextual readiness clauses.
+- [x] 11.7.2 Consolidate literal and operator parsing. Test precedence, interpolation, escapes and malformed delimiters.
+- [x] 11.7.3 Document syntax-tree ownership and distinguish written syntax from synthesized nodes.
+- [x] 11.7.4 Separate generic declaration parsing from specialization bookkeeping without changing expansion limits or diagnostic chains.
 
 **Exit condition.** The approved syntax matrix passes. Every intentional
 acceptance change has an explicit decision and migration note.

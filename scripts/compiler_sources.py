@@ -11,8 +11,9 @@ GROUPS = {
         "compiler_modules.c",
     ),
     "frontend": (
-        "lexer.c", "parser.c", "parser_constraints.c", "parser_declarations.c", "parser_enum.c",
+        "source.c", "lexer.c", "parser.c", "parser_constraints.c", "parser_declarations.c", "parser_enum.c",
         "parser_expressions.c", "parser_external.c", "parser_generic_validation.c", "parser_generics.c",
+        "generic_instances.c",
         "parser_headers.c", "parser_names.c", "parser_statements.c", "parser_switch.c", "parser_types.c",
     ),
     "sema": (

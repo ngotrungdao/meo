@@ -1,6 +1,5 @@
 #include "parser_internal.h"
 #include "compiler.h"
-#include <ctype.h>
 #include <string.h>
 
 static int reserved_name(const char *name) {
@@ -47,12 +46,8 @@ static int bare_owner_prefix(const char *name) {
 }
 
 int vo4_valid_module_name(const char *name) {
-    const unsigned char *p = (const unsigned char *)name;
-    if (!*p || !valid_utf8(p) || !(*p == '_' || isalpha(*p) || *p >= 128))
+    if (!name || !*name || !valid_utf8((const unsigned char *)name) || *identifier_end(name))
         return 0;
-    for (p++; *p; p++)
-        if (!(*p == '_' || isalpha(*p) || isdigit(*p) || *p >= 128))
-            return 0;
     return !reserved_name(name) && !bare_owner_prefix(name);
 }
 
@@ -61,7 +56,7 @@ Token parser_symbol(Parser *p) {
     Token token = p->token;
     const char *name = token.text;
     if (token.kind != NAME || reserved_name(name))
-        fail("expected an identifier, got '%s'", name);
+        syntax_error(p->token, "expected an identifier, got '%s'", name);
     advance(p);
     return token;
 }

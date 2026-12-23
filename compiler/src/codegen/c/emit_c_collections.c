@@ -53,7 +53,7 @@ static Value lower_common_list_method(EmitCContext *ctx, Expression *e, Binding 
         if (present)
             fprintf(ctx->output, "    if (%s) ", present);
         fprintf(ctx->output, "    vo_require_list(vo_list_clear(%s));\n", list);
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
         return (Value){"(void)0", VOID};
     }
     const char *query = result == BOOL ? emit_c_format("(%s->count == 0)", list) :
@@ -109,7 +109,7 @@ static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Bindin
                 position, list, position);
     }
     if (remove_match || remove_all)
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
     if (held)
         fprintf(ctx->output, "    %s = 1;\n    }\n", present);
     emit_c_lowering_cleanup_to(ctx, argument_scope);
@@ -239,6 +239,6 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     if (held)
         fputs("    }\n    vo_release_owner();\n", ctx->output);
     if (!indexing)
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
     return indexing ? (Value){result, EMBEDDED} : (Value){"(void)0", VOID};
 }

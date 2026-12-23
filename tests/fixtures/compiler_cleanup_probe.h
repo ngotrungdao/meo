@@ -50,14 +50,9 @@ static int run_generation(const char *path, int expected, unsigned failure) {
 
 /* Exercise the arena independently of the sizes of the current AST nodes.
    A large request must not invalidate partially filled small chunks. */
-static int check_arena(size_t failure, int overflow) {
-    attempts = 0;
-    fail_at = failure;
-    source_path = "<arena>";
-    if (setjmp(recovery)) {
-        release_allocations();
-        return (failure || overflow) && !live_count;
-    }
+static int exercise_arena(void *data) {
+    int overflow = *(int *)data;
+    vo4_context->source_path = "<arena>";
     unsigned char *small = allocate(7);
     memset(small, 0x34, 7);
     unsigned char *large = allocate(overflow ? SIZE_MAX : 65537);
@@ -65,10 +60,15 @@ static int check_arena(size_t failure, int overflow) {
     long double *number = allocate(sizeof(*number));
     *number = 1.25L;
     unsigned char *next = allocate(16384);
-    int ok = !failure && !overflow && small[6] == 0x34 && large[65536] == 0x56 &&
+    return !overflow && small[6] == 0x34 && large[65536] == 0x56 &&
              *number == 1.25L && !next[0] && !next[16383] && !large[65535];
-    release_allocations();
-    return ok && !live_count;
+}
+
+static int check_arena(size_t failure, int overflow) {
+    attempts = 0;
+    fail_at = failure;
+    int ok = compiler_with_context(exercise_arena, &overflow);
+    return ok == (!failure && !overflow) && !vo4_context && !live_count;
 }
 
 static int probe_compiler(int argc, char **argv) {

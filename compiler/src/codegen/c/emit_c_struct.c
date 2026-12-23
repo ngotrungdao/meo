@@ -186,7 +186,7 @@ static void emit_collection_visitors(FILE *out) {
           "static void vo_visit_collection_values(VoObject *obj, VoWeakReferenceVisitor visit) {\n"
           "    if (obj->type == &vo_embedded_list_type) {\n"
           "        VoEmbeddedList *list = (VoEmbeddedList *)obj;\n", out);
-    for (StructType *s = struct_layouts; s; s = s->layout_next) {
+    for (StructType *s = vo4_context->struct_layouts; s; s = s->layout_next) {
         if (!s->managed || !emit_c_has_callable_weak_references(s))
             continue;
         Type types[] = {s->type, nullable_type(s->type)};
@@ -197,7 +197,7 @@ static void emit_collection_visitors(FILE *out) {
                     emit_c_struct_helper(types[i], "vo_struct_drop_"), emit_c_struct_weak_visitor(types[i]));
     }
     fputs("    }\n", out);
-    for (MapType *map = map_types; map; map = map->next) {
+    for (MapType *map = vo4_context->map_types; map; map = map->next) {
         const char *visitor = emit_c_struct_weak_visitor(map->value);
         if (!equal(visitor, "NULL"))
             fprintf(out, "    if (obj->type == &vo_value_map_type && ((VoValueMap *)obj)->type == &vo_map_type_%d) {\n"
@@ -212,7 +212,7 @@ static void emit_collection_visitors(FILE *out) {
 void emit_c_struct_collection_copies(FILE *out) {
     emit_collection_visitors(out);
     CollectionCopy *done = NULL;
-    for (StructType *s = struct_layouts; s; s = s->layout_next)
+    for (StructType *s = vo4_context->struct_layouts; s; s = s->layout_next)
         for (Binding *field = s->fields; field; field = field->next)
             if (field->type == EMBEDDED)
                 emit_collection_copy(out, field->list_type, &done);
@@ -410,7 +410,7 @@ void emit_c_struct(FILE *output, StructType *structure) {
     }
     fputs(structure->endpoint_message ? "    return left.token == right.token;\n}\n\n" :
                                        "    return 1;\n}\n\n", output);
-    if (map_types && map_key_supported(structure->type)) {
+    if (vo4_context->map_types && map_key_supported(structure->type)) {
         fprintf(output, "static uint64_t %s(%s key, uint64_t seed) {\n",
                 emit_c_symbol("vo_struct_hash_", structure->name), name);
         if (structure->endpoint_message)

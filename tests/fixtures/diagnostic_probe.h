@@ -1,0 +1,78 @@
+/* Included by compiler_context_probe.c with the tracked arena allocator. */
+#define VERIFY_DIAG(test) do { if (!(test)) { \
+    fprintf(stderr, "diagnostic check failed at %d\n", __LINE__); return 0; \
+} } while (0)
+
+static int diagnosed(const char *text, DiagnosticReport *report, size_t expected) {
+    Vo4Source input = {"editor.vo4", text};
+    int accepted = compiler_check_sources(&input, 1, report);
+    if (!clean() || accepted != !expected || report->count != expected) {
+        fprintf(stderr, "accepted=%d, diagnostics=%zu, expected=%zu\n", accepted, report->count, expected);
+        for (size_t i = 0; i < report->count; ++i)
+            fprintf(stderr, "%s\n", report->entries[i].message);
+        return 0;
+    }
+    return 1;
+}
+
+static Statement *fatal_statement(Parser *p, int allocation) {
+    if (allocation) allocate(SIZE_MAX);
+    fatal_error("internal error: invalid test state");
+    return NULL;
+}
+
+static int check_fatal_boundary(void *input) {
+    vo4_context->report = input;
+    try_statement(NULL, attempts != 0, fatal_statement);
+    return 1; /* Must never reach a statement handler. */
+}
+
+static int check_diagnostics(void) {
+    DiagnosticReport a, b;
+    char text[] = "void main() {\r\n int64 v_a = ;\n /* ; */ int64 v_b = ;\n}";
+    VERIFY_DIAG(diagnosed(text, &a, 2) && diagnosed(text, &b, 2));
+    VERIFY_DIAG(!memcmp(&a, &b, sizeof a));
+    for (size_t i = 0; i < 2; ++i) {
+        Diagnostic *d = &a.entries[i];
+        VERIFY_DIAG(d->id && d->id == a.entries[0].id && d->severity == DIAG_ERROR);
+        VERIFY_DIAG(!strcmp(d->message, "expected an identifier, got ';'"));
+        VERIFY_DIAG(d->primary.source_id && !strcmp(d->primary.path, "editor.vo4"));
+        VERIFY_DIAG(d->primary.end == d->primary.begin + 1 && text[d->primary.begin] == ';');
+        VERIFY_DIAG(d->legacy_line == (int)i + 2 && !d->truncated);
+    }
+    VERIFY_DIAG(a.entries[0].primary.begin < a.entries[1].primary.begin);
+    memset(text, 0, sizeof text);
+    VERIFY_DIAG(diagnosed("void main() {}", &b, 0) && !b.limit_reached);
+    VERIFY_DIAG(!strcmp(a.entries[0].message, "expected an identifier, got ';'"));
+    VERIFY_DIAG(diagnosed("void main() { { return (1; return (2; } }", &b, 2));
+    VERIFY_DIAG(b.entries[0].id != a.entries[0].id);
+    const char *partial = "void main() { int64 v_a = ";
+    VERIFY_DIAG(diagnosed(partial, &b, 1));
+    VERIFY_DIAG(b.entries[0].primary.begin == strlen(partial) &&
+                b.entries[0].primary.end == strlen(partial));
+    VERIFY_DIAG(diagnosed("void main() { int64 v_a = ; /*", &b, 2));
+    VERIFY_DIAG(!strcmp(b.entries[1].message, "unterminated block comment"));
+    VERIFY_DIAG(diagnosed("void f() {} void f() {} void main() {}", &b, 1));
+    VERIFY_DIAG(b.entries[0].primary.begin == 17 && b.entries[0].declaration.begin == 5);
+    const char *generic = "T keep<T : value>(T v_x) { return (v_x; } void main() { keep(1); }";
+    VERIFY_DIAG(diagnosed(generic, &b, 1));
+    VERIFY_DIAG(b.entries[0].declaration.begin == 2 &&
+                b.entries[0].origin.begin == (size_t)(strstr(generic, "keep(1)") - generic));
+    char many[1024] = "void main() {";
+    for (int i = 0; i <= DIAGNOSTIC_LIMIT; ++i) strcat(many, "return (1;");
+    strcat(many, "}");
+    VERIFY_DIAG(diagnosed(many, &b, DIAGNOSTIC_LIMIT) && b.limit_reached);
+    char large[1024] = "void main() { return 1 ";
+    memset(large + strlen(large), 'x', 800);
+    strcat(large, "; }");
+    VERIFY_DIAG(diagnosed(large, &b, 1) && b.entries[0].truncated);
+    for (unsigned i = 0; i < 2; ++i) {
+        memset(&b, 0, sizeof b);
+        attempts = i;
+        VERIFY_DIAG(!compiler_with_context(check_fatal_boundary, &b) && clean());
+        VERIFY_DIAG(b.count == 1 && b.entries[0].severity == DIAG_FATAL);
+        VERIFY_DIAG(!strcmp(b.entries[0].message, i ? "out of memory" : "internal error: invalid test state"));
+    }
+    return diagnosed("void main() {}", &b, 0);
+}
+#undef VERIFY_DIAG

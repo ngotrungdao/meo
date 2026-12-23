@@ -6,10 +6,10 @@
 FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statement *body, LoopBoundary *loop_boundary) {
     FlowRoutes routes = FLOW_NEXT;
     int is_main = emit_c_is_entry(function);
-    Binding *outer = locals;
+    Binding *outer = vo4_context->locals;
     Statement *outer_statement = ctx->current_statement;
     const char *block_scope = emit_c_lowering_cleanup_mark(ctx);
-    if (!current_this_live)
+    if (!vo4_context->current_this_live)
         fputs("#ifdef VO4_TASKS\n    vo_task_poll();\n#endif\n", ctx->output);
     else
         fputs("#ifdef VO4_TASKS\n    vo_task_checkpoint();\n#endif\n", ctx->output);
@@ -96,7 +96,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                 if (delay && (delay->next || delay->argument_label))
                     fail("yield expects at most one positional delay in milliseconds");
                 emit_c_note_suspension(ctx, "yield");
-                current_this_live = 0;
+                vo4_context->current_this_live = 0;
                 if (delay) {
                     ctx->features |= USE_TIMER;
                     Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, delay, INTEGER));

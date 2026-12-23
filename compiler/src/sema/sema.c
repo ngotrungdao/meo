@@ -34,7 +34,7 @@ void validate_selective_imports(SourceUnit *units) {
                 int found = builtin || class_type || (structure && structure->defined);
                 int exported = builtin || (class_type && class_type->exported) ||
                                (structure && structure->defined && structure->exported);
-                for (Function *function = functions; function; function = function->next) {
+                for (Function *function = vo4_context->functions; function; function = function->next) {
                     if (token_module(function->name) == entry->module && equal(function->name.text, name.text)) {
                         found = 1;
                         exported |= function->exported;
@@ -292,7 +292,7 @@ void validate_parameters(Function *function) {
 }
 
 void validate_specialization_types(void) {
-    for (StructType *structure = structs; structure; structure = structure->next) {
+    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
         if (!structure->defined) {
             locate(structure->name);
             fail("unknown struct '%s'", structure->name.text);
@@ -300,7 +300,7 @@ void validate_specialization_types(void) {
         if (structure->external_use.text)
             require_visible(structure->external_use, structure->exported);
     }
-    for (MapType *type = map_types; type; type = type->next) {
+    for (MapType *type = vo4_context->map_types; type; type = type->next) {
         if (type->key == WEAK || type->key == EMBEDDED) {
             type->key_referent = reference_class(type->key_referent_name, type->key_collection);
             if (type->key == EMBEDDED && !type->key_collection && type->key_referent->interface_type)
@@ -471,18 +471,18 @@ void validate_functions(int require_main) {
     validate_structs();
     validate_specialization_types();
     infer_struct_mutation();
-    for (Class *class_type = classes; class_type; class_type = class_type->next)
+    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
         validate_class_members(class_type);
     validate_late_generic_structs();
     order_classes();
     validate_generic_constraints();
-    for (Class *class_type = classes; class_type; class_type = class_type->next)
+    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
         validate_inheritance(class_type);
-    for (Class *class_type = classes; class_type; class_type = class_type->next)
+    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
         validate_contracts(class_type);
     if (require_main && !find_function((Token){NAME, "main", 1, NULL}))
         fail("a runnable program requires void main()");
-    for (Function *function = functions; function; function = function->next) {
+    for (Function *function = vo4_context->functions; function; function = function->next) {
         locate(function->name);
         if (function->c_export) {
             if (equal(function->name.text, "main") || equal(function->name.text, "context_create") ||
@@ -596,18 +596,21 @@ void validate_functions(int require_main) {
             if (function->external && other->external && !same_external_signature(function, other))
                 fail("conflicting external declarations for '%s'", function->name.text);
         }
-        if (!function->generic_instance &&
-            find_function_with_arity(function->name, parameter_count(function)) != function)
-            fail("duplicate function '%s' with %u parameters", function->name.text,
-                 parameter_count(function));
+        if (!function->generic_instance) {
+            Function *first = find_function_with_arity(function->name, parameter_count(function));
+            if (first != function)
+                declaration_error(function->name, first ? first->name : (Token){0},
+                                  "duplicate function '%s' with %u parameters", function->name.text,
+                                  parameter_count(function));
+        }
         if (equal(function->name.text, "main")) {
-            if (token_module(function->name) != entry_module)
+            if (token_module(function->name) != vo4_context->entry_module)
                 fail("main may only be declared in the entry module");
             if (function->type != VOID || function->parameters)
                 fail("entry point must be void main()");
         }
         if (ios_lifecycle_callback_name(function->name.text)) {
-            if (token_module(function->name) != entry_module)
+            if (token_module(function->name) != vo4_context->entry_module)
                 fail("iOS application lifecycle callback '%s' must be in the entry module",
                      function->name.text);
             if (function->external || function->owner || function->struct_owner ||

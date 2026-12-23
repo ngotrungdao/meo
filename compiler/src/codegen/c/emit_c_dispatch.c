@@ -35,7 +35,7 @@ const char *emit_c_inout_name(Function *function) {
     const char *name = emit_c_format("%s_inout", emit_c_function_name(function));
     for (;;) {
         int conflict = 0;
-        for (Function *other = functions; other; other = other->next)
+        for (Function *other = vo4_context->functions; other; other = other->next)
             if (other->external && equal(other->name.text, name)) {
                 conflict = 1;
                 break;
@@ -197,7 +197,7 @@ void emit_c_virtual_dispatch(FILE *output, Function *root) {
           "    VoObject *receiver = vo_weak_target(vo_this_arg);\n"
           "    if (!receiver) abort();\n"
           "    for (const VoTypeInfo *type = receiver->type; type; type = type->base_type) {\n", output);
-    for (Class *class_type = classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
         Function *method = find_method(class_type, root->name.text);
         if (!method || method->static_method || method->abstract_method || class_type->interface_type)
             continue;
@@ -260,7 +260,7 @@ void emit_c_interface_casts(FILE *output, InterfaceCast *casts) {
         Class *interface_type = entry->type;
         fprintf(output, "static int %s(VoObject *object) {\n",
                 emit_c_symbol("vo_cast_interface_", interface_type->name));
-        for (Class *class_type = classes; class_type; class_type = class_type->next)
+        for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
             if (!class_type->interface_type && implements_interface(class_type, interface_type))
                 fprintf(output, "    if (object->type == &%s_type) return 1;\n",
                         emit_c_symbol("vo_class_", class_type->name));

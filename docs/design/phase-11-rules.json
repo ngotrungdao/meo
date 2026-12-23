@@ -1,0 +1,635 @@
+{
+  "commit": "55811e5f041e9418c7a7f61f5824cd96abbb6ac0",
+  "peak_order": [
+    "windows",
+    "linux",
+    "mac"
+  ],
+  "results": {
+    "path": {
+      "accepted": true
+    },
+    "letter": {
+      "accepted": true
+    },
+    "ascii_digit": {
+      "accepted": false,
+      "error": ":1: expected an identifier, got '2'"
+    },
+    "unicode_digit": {
+      "accepted": true
+    },
+    "symbol": {
+      "accepted": true
+    },
+    "combining": {
+      "accepted": true
+    },
+    "reserved": {
+      "accepted": false,
+      "error": ":1: expected an identifier, got 'atomic'"
+    },
+    "context": {
+      "accepted": true
+    },
+    "operators": {
+      "accepted": true
+    },
+    "comment": {
+      "accepted": false,
+      "error": ":1: unterminated block comment"
+    },
+    "narrow": {
+      "accepted": false,
+      "error": ":1: expected int8, got int64"
+    },
+    "mixed": {
+      "accepted": false,
+      "error": ":1: expected int8, got int16"
+    },
+    "reject_integer_width_mismatch": {
+      "accepted": false,
+      "error": ":1: expected int16, got int8"
+    },
+    "reject_flags_precedence": {
+      "accepted": false,
+      "error": ":3: expected Bits, got bool"
+    },
+    "reject_enum_implicit_conversion": {
+      "accepted": false,
+      "error": ":7: expected State, got int64"
+    },
+    "reject_switch_duplicate": {
+      "accepted": false,
+      "error": ":8: duplicate switch pattern"
+    },
+    "reject_promote_branch": {
+      "accepted": false,
+      "error": ":2: expected non-null int64, got nullable int64"
+    },
+    "reject_static_private_write": {
+      "accepted": false,
+      "error": ":3: property '_s_root' is private"
+    },
+    "reject_iterator_resource": {
+      "accepted": false,
+      "error": ":2: iterator current() must return a value or weak object"
+    },
+    "reject_generic_struct_mismatch": {
+      "accepted": false,
+      "error": ":4: expected Pair#2, got Pair#1"
+    },
+    "reject_runtime_value": {
+      "accepted": false,
+      "error": ":1: NativeBuffer is currently supported only as a strong local"
+    },
+    "reject_suspend_flow_cleanup": {
+      "accepted": false,
+      "error": ":5: call to 'Action' may suspend via 'yield' and is not allowed in finally"
+    },
+    "reject_generic_resource_alias": {
+      "accepted": false,
+      "error": ":2: conflicting resource arguments for 'w_r'"
+    },
+    "reject_strong_parameter": {
+      "accepted": false,
+      "error": ":3: object parameter 's_node' requires w_"
+    },
+    "reject_char4_escape": {
+      "accepted": false,
+      "error": ":1: invalid character escape"
+    },
+    "reject_char4_multiple": {
+      "accepted": false,
+      "error": ":1: character literal must contain exactly one Unicode scalar"
+    },
+    "reject_numeric_conversion_argument": {
+      "accepted": false,
+      "error": ":3: numeric conversion 'toFloat64' uses '.' and takes no arguments"
+    },
+    "reject_numeric_conversion_nullable_receiver": {
+      "accepted": false,
+      "error": ":3: expected non-null float64, got nullable float64"
+    },
+    "reject_nonvirtual_override": {
+      "accepted": false,
+      "error": ":2: method 'value' has no virtual base method to override"
+    },
+    "reject_override_visibility": {
+      "accepted": false,
+      "error": ":2: override 'update' must preserve base visibility"
+    },
+    "reject_inherited_private": {
+      "accepted": false,
+      "error": ":3: field '_v_secret' is private"
+    },
+    "reject_static_cycle_self": {
+      "accepted": false,
+      "error": ":1: circular static initialization: State.v_a -> State.v_a"
+    },
+    "reject_static_strong_reassignment": {
+      "accepted": false,
+      "error": ":8: cannot reassign static strong property 's_root'"
+    },
+    "reject_generic_callable_constraint": {
+      "accepted": false,
+      "error": ":3: type argument for 'T' must be an integer type"
+    },
+    "reject_generic_interface_constraint": {
+      "accepted": false,
+      "error": ":3: generic type argument 'Note' must be a defined value type"
+    },
+    "reject_owner_reassignment": {
+      "accepted": false,
+      "error": ":5: cannot reassign strong owner 's_n\u00fat'"
+    },
+    "reject_strong_field": {
+      "accepted": false,
+      "error": ":3: object field 's_child' requires w_ or e_"
+    },
+    "reject_embedded_transfer": {
+      "accepted": false,
+      "error": ":6: embedded field 'e_child' requires new Node() or null"
+    },
+    "reject_cast_owner_escape": {
+      "accepted": false,
+      "error": ":2: constructor 'this' cannot escape"
+    },
+    "reject_closure_rebind_inner": {
+      "accepted": false,
+      "error": ":7: cannot reassign strong owner 's_read'"
+    },
+    "reject_finally_return": {
+      "accepted": false,
+      "error": ":2: return is not permitted inside a finally block"
+    },
+    "reject_finally_break": {
+      "accepted": false,
+      "error": ":2: break and continue cannot exit a finally block"
+    },
+    "reject_finally_continue": {
+      "accepted": false,
+      "error": ":2: break and continue cannot exit a finally block"
+    },
+    "reject_atomic_yield": {
+      "accepted": false,
+      "error": ":1: yield is not allowed in atomic blocks"
+    },
+    "reject_suspend_constructor_yield": {
+      "accepted": false,
+      "error": ":16: call to 'Action' may suspend via 'yield' and is not allowed in finally"
+    },
+    "reject_message_weak": {
+      "accepted": false,
+      "error": ":5: channel messages require values without references, handles or endpoints"
+    },
+    "reject_generic_resource_const": {
+      "accepted": false,
+      "error": ":2: cannot mutably borrow a read-only resource"
+    },
+    "reject_int8_literal_overflow": {
+      "accepted": false,
+      "error": ":1: int8 literal is out of range"
+    },
+    "reject_generic_inference_conflict": {
+      "accepted": false,
+      "error": ":2: conflicting inferred types string and bool for 'first'"
+    },
+    "reject_generic_collection_null_inference": {
+      "accepted": false,
+      "error": ":2: cannot infer type arguments for 'inspect'; supply them explicitly"
+    },
+    "reject_exception_rethrow": {
+      "accepted": false,
+      "error": ":2: rethrow is only permitted inside a catch clause"
+    },
+    "reject_generic_resource_invalid_release": {
+      "accepted": false,
+      "error": ":2: NativeResource contract requires an exact typed release pointer"
+    },
+    "enums_basic": {
+      "accepted": true,
+      "attempts": 185,
+      "final": 0,
+      "status": 0,
+      "output_hash": "2f5bb3f675303a6b534e382521bb796b6974266a04c900270f46a91da976e1e1",
+      "peak_bytes": [
+        1293,
+        1293,
+        1261
+      ]
+    },
+    "flags_basic": {
+      "accepted": true,
+      "attempts": 235,
+      "final": 0,
+      "status": 0,
+      "output_hash": "da38dfa99bb23f70ab3d151073d74c8eeda2e1a58305c7d0f471fd763112fa61",
+      "peak_bytes": [
+        1215,
+        1215,
+        1183
+      ]
+    },
+    "switch_basic": {
+      "accepted": true,
+      "attempts": 103,
+      "final": 0,
+      "status": 0,
+      "output_hash": "e14983c8767783af94d6e86cdb1ca85414d442cd08e7e5fe621fc1eb767a5640",
+      "peak_bytes": [
+        428,
+        428,
+        412
+      ]
+    },
+    "flow_consolidation": {
+      "accepted": true,
+      "attempts": 31,
+      "final": 0,
+      "status": 0,
+      "output_hash": "03c88797c34c8f44972b60b8522b7b662d8abb86d4d1d25285a715fb99417fa3",
+      "peak_bytes": [
+        288,
+        288,
+        272
+      ]
+    },
+    "generic_ownership_effects": {
+      "accepted": true,
+      "attempts": 42,
+      "final": 0,
+      "status": 0,
+      "output_hash": "c8d0102cbc3fdb29ef495f9f6e3b31249828ce6d61539ee9bf37a603d126a865",
+      "peak_bytes": [
+        597,
+        597,
+        573
+      ]
+    },
+    "integer_widths": {
+      "accepted": true,
+      "attempts": 277,
+      "final": 0,
+      "status": 0,
+      "output_hash": "de1a5d2dbfe7d6b342257d5ff79f67f923a4d4b45e10f50c1da7918adb57f994",
+      "peak_bytes": [
+        494,
+        494,
+        486
+      ]
+    },
+    "numeric_conversions": {
+      "accepted": true,
+      "attempts": 0,
+      "final": 0,
+      "status": 0,
+      "output_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "peak_bytes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "nullable_promotion": {
+      "accepted": true,
+      "attempts": 167,
+      "final": 0,
+      "status": 0,
+      "output_hash": "5ff82a2e8e1e10e5ebd5c7d5e6d03b2f85efff1c9e8438395c1c15ae4e6f59b5",
+      "peak_bytes": [
+        506,
+        506,
+        482
+      ]
+    },
+    "constructors": {
+      "accepted": true,
+      "attempts": 91,
+      "final": 0,
+      "status": 0,
+      "output_hash": "553403ff05471bec1d4749e4baea3bcd135ddd764731486cdc8239ac6346cab8",
+      "peak_bytes": [
+        1274,
+        1274,
+        1218
+      ]
+    },
+    "abstract_interfaces": {
+      "accepted": true,
+      "attempts": 94,
+      "final": 0,
+      "status": 0,
+      "output_hash": "421847b89b2882593ca1811e0ed9f7dd54f23473d6fa8ac1b71c754e8f63d157",
+      "peak_bytes": [
+        643,
+        643,
+        619
+      ]
+    },
+    "static_initializer_failure": {
+      "accepted": true,
+      "attempts": 45,
+      "final": 0,
+      "status": 0,
+      "output_hash": "c61011c5d5c9ab2c4d7c57051556d3c77dfbb330ba68ee84314026abe978ee11",
+      "peak_bytes": [
+        432,
+        432,
+        424
+      ]
+    },
+    "generic_inference_pairs": {
+      "accepted": true,
+      "attempts": 56,
+      "final": 0,
+      "status": 0,
+      "output_hash": "33ed8f4169b1d4722175ade934d2fb5139124909559423e9c14c4cb44dbe00d3",
+      "peak_bytes": [
+        356,
+        356,
+        340
+      ]
+    },
+    "generic_callable_aliases": {
+      "accepted": true,
+      "attempts": 157,
+      "final": 0,
+      "status": 0,
+      "output_hash": "c11811815ced7471e977c9653d59dc40446c02b1f3ec5ebda16a561ab2e49b94",
+      "peak_bytes": [
+        805,
+        805,
+        765
+      ]
+    },
+    "generic_consolidation": {
+      "accepted": true,
+      "attempts": 45,
+      "final": 0,
+      "status": 0,
+      "output_hash": "410538335f4ba66efa30d8b324870e4b8736d08b85c0ec37cebca3ceb9e781c7",
+      "peak_bytes": [
+        860,
+        860,
+        828
+      ]
+    },
+    "strong_scope_cleanup": {
+      "accepted": true,
+      "attempts": 191,
+      "final": 0,
+      "status": 0,
+      "output_hash": "713893a84c1905826ccd8cd4c1da750343e360ac9879dcfbac5afddba4c87495",
+      "peak_bytes": [
+        608,
+        608,
+        584
+      ]
+    },
+    "embedded_lifetime": {
+      "accepted": true,
+      "attempts": 76,
+      "final": 0,
+      "status": 0,
+      "output_hash": "234a34485c916415e4b4b17ebafea07ac5dd8eee31689be69ff7ff4add12f41d",
+      "peak_bytes": [
+        946,
+        946,
+        906
+      ]
+    },
+    "nullable_revalidate": {
+      "accepted": true,
+      "attempts": 20,
+      "final": 0,
+      "status": 0,
+      "output_hash": "a8acb2c584ed0615409a91284a38dcc98ffe63d84a3759d597e8ab3481fa2a36",
+      "peak_bytes": [
+        984,
+        1992,
+        1192
+      ]
+    },
+    "closure_owner_scope": {
+      "accepted": true,
+      "attempts": 94,
+      "final": 0,
+      "status": 0,
+      "output_hash": "e7b9a6eeb1cf679803af62448e7239a8de5a686d46de604ca0b2243ec27ea294",
+      "peak_bytes": [
+        564,
+        564,
+        548
+      ]
+    },
+    "construction_partial": {
+      "accepted": true,
+      "attempts": 131,
+      "final": 0,
+      "status": 0,
+      "output_hash": "4cf5b18980e779ba7bfa0aaa3f1ee9fe4e890864b20e922f21e0b8a76f1dd9e6",
+      "peak_bytes": [
+        1106,
+        1106,
+        1050
+      ]
+    },
+    "finally_jumps": {
+      "accepted": true,
+      "attempts": 141,
+      "final": 0,
+      "status": 0,
+      "output_hash": "94e44cd3a0e5180d8fd8dc9defc62d18f731f7a112db3d8cac8ed4bc044490df",
+      "peak_bytes": [
+        628,
+        628,
+        604
+      ]
+    },
+    "exception_rethrow": {
+      "accepted": true,
+      "attempts": 11,
+      "final": 0,
+      "status": 0,
+      "output_hash": "6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba918",
+      "peak_bytes": [
+        304,
+        304,
+        296
+      ]
+    },
+    "evaluation_order": {
+      "accepted": true,
+      "attempts": 215,
+      "final": 0,
+      "status": 0,
+      "output_hash": "5cfca76ae3bcc30c38ea6e263916a5c58ed7b230729ae1b1f09d63534da2c651",
+      "peak_bytes": [
+        484,
+        484,
+        468
+      ]
+    },
+    "atomic_blocks": {
+      "accepted": true,
+      "attempts": 96,
+      "final": 0,
+      "status": 0,
+      "output_hash": "8487076cd944c156dd359f745888c20b8cf355bd1402a896ddaa7fc984716880",
+      "peak_bytes": [
+        1692,
+        3708,
+        2124
+      ]
+    },
+    "suspension_weak": {
+      "accepted": true,
+      "attempts": 32,
+      "final": 0,
+      "status": 0,
+      "output_hash": "2e3752b127f3162d17f1e88770465ba43402a92b2d427036b07ce8e506c0817d",
+      "peak_bytes": [
+        490,
+        490,
+        466
+      ]
+    },
+    "channel_generic_collections": {
+      "accepted": true,
+      "attempts": 99,
+      "final": 0,
+      "status": 0,
+      "output_hash": "d414a028a630d1ad383b1ece1a7e113cb1e32715c7de1aa3ca09df6f4ac2c057",
+      "peak_bytes": [
+        4076,
+        4076,
+        3948
+      ]
+    },
+    "native_conversion_policy": {
+      "accepted": true,
+      "attempts": 36,
+      "final": 0,
+      "status": 0,
+      "output_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "peak_bytes": [
+        799,
+        799,
+        775
+      ]
+    },
+    "generic_structs": {
+      "accepted": true,
+      "attempts": 100,
+      "final": 0,
+      "status": 0,
+      "output_hash": "aed1763d96e5aa99e1197d2e3ab91335064b27f3e3c2f0ff22ad8bc9f4f20088",
+      "peak_bytes": [
+        308,
+        308,
+        292
+      ]
+    },
+    "static_owner_write": {
+      "accepted": true,
+      "attempts": 89,
+      "final": 0,
+      "status": 0,
+      "output_hash": "d2b03640ba5c2786af7689820963c93c2267c4f8e009546fb4c5cfcb7585d44b",
+      "peak_bytes": [
+        632,
+        632,
+        608
+      ]
+    },
+    "iterator_lifetime": {
+      "accepted": true,
+      "attempts": 51,
+      "final": 0,
+      "status": 0,
+      "output_hash": "6175fe4d6d7ccb1e4b71df29c66c010543318e7f4e65e85cb0fa1281224bda69",
+      "peak_bytes": [
+        632,
+        632,
+        592
+      ]
+    },
+    "phase96_templates": {
+      "accepted": true,
+      "attempts": 21,
+      "final": 0,
+      "status": 0,
+      "output_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "peak_bytes": [
+        18111,
+        18111,
+        18111
+      ]
+    },
+    "integer_widths_overflow": {
+      "accepted": true,
+      "attempts": 0,
+      "final": 0,
+      "status": 1,
+      "output_hash": "8edfb2dec3dc06f72c341b6bbd2fc6c61b883991c176ac62af4f1c00a6301379",
+      "peak_bytes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "integer_widths_div_overflow": {
+      "accepted": true,
+      "attempts": 0,
+      "final": 0,
+      "status": 1,
+      "output_hash": "8edfb2dec3dc06f72c341b6bbd2fc6c61b883991c176ac62af4f1c00a6301379",
+      "peak_bytes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "retained_callback": {
+      "accepted": true,
+      "attempts": 46,
+      "final": 0,
+      "status": 0,
+      "output_hash": "49c2f26f2908cbf1842e31694a921e482a64895789b62d65a455ae1ab46a4e86",
+      "peak_bytes": [
+        4728,
+        7760,
+        5400
+      ]
+    },
+    "transfer": {
+      "accepted": true,
+      "attempts": 47,
+      "final": 0,
+      "status": 0,
+      "output_hash": "a4fd300876036a739988f03755b10334e99ff05dd3eb98e412c920b396b5992c",
+      "peak_bytes": [
+        346,
+        346,
+        330
+      ]
+    },
+    "reject_atomic_transfer": {
+      "accepted": false,
+      "error": ":7: native call 'release' without atomic_safe is not allowed in atomic blocks"
+    },
+    "zero_divisor": {
+      "accepted": true,
+      "attempts": 0,
+      "final": 0,
+      "status": 1,
+      "output_hash": "8edfb2dec3dc06f72c341b6bbd2fc6c61b883991c176ac62af4f1c00a6301379",
+      "peak_bytes": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

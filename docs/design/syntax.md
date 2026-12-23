@@ -8,8 +8,8 @@ This document records the syntax decisions confirmed so far for the language.
 
 - Identifiers are case-sensitive.
 - Unicode letters are allowed.
-- Identifiers cannot begin with a digit.
-- Digits are allowed after the first character.
+- Identifiers, module names and package names cannot begin with a Unicode decimal digit (Unicode 17.0.0 category Nd). See the [11.7 migration](phase-11-frontend.md#1171--identifier-decision-and-migration).
+- Digits are allowed after the first character. V1 preserves other non-ASCII spellings, including symbols and combining marks, without normalization.
 - `_` is allowed inside identifiers to join words.
 - A space separates identifiers. It does not join words into one identifier.
 - These examples are legal identifiers:

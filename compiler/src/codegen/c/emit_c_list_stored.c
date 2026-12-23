@@ -183,7 +183,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, scope);
     if (!reading)
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
     Value value = emit_c_unpack_storage((Value){result ? result : "(void)0", output_type}, present);
     value.owned = emit_c_managed_value(value.type);
     return value;

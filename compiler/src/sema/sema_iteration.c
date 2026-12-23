@@ -135,12 +135,12 @@ CollectionShape iterable_shape(int tag, Class *source, unsigned count) {
 }
 
 static Token at(Token location, const char *text) {
-    return (Token){NAME, text, location.line, location.path, location.unit};
+    return (Token){NAME, text, location.line, location.path, location.unit, .range = location.range};
 }
 
 static Expression *expr(ExpressionKind kind, Token token, Expression *left, Expression *right) {
     Expression *e = allocate(sizeof(*e));
-    *e = (Expression){.kind = kind, .token = token, .left = left, .right = right};
+    *e = (Expression){.kind = kind, .token = token, .left = left, .right = right, .range = token.range};
     return e;
 }
 
@@ -156,7 +156,7 @@ static Expression *source_test(Token slot, const char *op) {
 
 static Statement *statement(StatementKind kind, Token token, Expression *value) {
     Statement *s = allocate(sizeof(*s));
-    *s = (Statement){.kind = kind, .token = token, .value = value};
+    *s = (Statement){.kind = kind, .token = token, .value = value, .range = token.range};
     return s;
 }
 
@@ -247,7 +247,7 @@ static int snapshot_dispatch(const SnapshotScope *scope, Expression *e) {
     /* Include every concrete target. Discovery may add implementations,
        so generated steps retain the receiver, never a provisional answer. */
     int found = 0;
-    for (Class *type = classes; type; type = type->next) {
+    for (Class *type = vo4_context->classes; type; type = type->next) {
         if (type->abstract_class || type->interface_type || !reference_assignable(type, view)) continue;
         if (!snapshot_enqueue(scope->calls, find_method(type, e->token.text), NULL)) return 0;
         found = 1;
@@ -485,7 +485,8 @@ static void expand_iteration(Statement *loop, Class *contract, unsigned id) {
         tail = &expired->next;
     }
     *tail = loop->body;
-    *loop = (Statement){.kind = BLOCK, .token = site, .body = observe, .next = loop->next};
+    *loop = (Statement){.kind = BLOCK, .token = site, .body = observe, .next = loop->next,
+                        .range = loop->range};
 }
 
 static CollectionMember iteration_declaration(Statement *s, unsigned index) {
@@ -650,7 +651,7 @@ void bind_iteration(Statement *s) {
     for (unsigned i = 0; i < count; ++i) {
         CollectionMember item = plan ? plan->items[i] : iteration_declaration(s, i);
         bind_token(i ? &s->iteration_value : &s->token, iteration_slot(item));
-        locals->class_type = item.referent;
-        locals->list_type = item.child;
+        vo4_context->locals->class_type = item.referent;
+        vo4_context->locals->list_type = item.child;
     }
 }

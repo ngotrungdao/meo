@@ -259,12 +259,12 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     ctx->catch_depth = 0;
     ctx->finally_depth = 0;
     ctx->atomic_depth = 0;
-    current_class = function->owner;
-    current_struct = function->struct_owner;
+    vo4_context->current_class = function->owner;
+    vo4_context->current_struct = function->struct_owner;
     ctx->current_function = function;
     if (function->scoped_borrow)
         emit_c_note_scoped_borrow(ctx);
-    current_this_live = function->owner && !constructing && !function->static_method;
+    vo4_context->current_this_live = function->owner && !constructing && !function->static_method;
     int trace_only = borrow_views && body->kind == BLOCK && (is_integer_type(function->type) || function->type == BOOL);
     if (trace_only)
         fputs("#if defined(__OPTIMIZE__) && (defined(__clang__) || defined(__GNUC__))\n"
@@ -377,8 +377,8 @@ static void lower_body(EmitCContext *ctx, Function *function) {
             }
         }
     }
-    if (current_struct && !function->static_method)
-        bind_receiver(function, current_struct->type);
+    if (vo4_context->current_struct && !function->static_method)
+        bind_receiver(function, vo4_context->current_struct->type);
     if (function->owner && !constructing && !function->static_method) {
         const char *slot = emit_c_name("vo_v_", "this");
         bind_receiver(function, WEAK);
@@ -396,7 +396,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
                     "    const uint64_t %s = %s ? %s->view_epoch : UINT64_MAX;\n",
                     slot, arg, epoch, arg, arg);
             emit_c_lowering_track_weak(ctx, slot);
-            locals->native_resource_code = emit_c_format("vo_resource_target(%s, %s)", slot, epoch);
+            vo4_context->locals->native_resource_code = emit_c_format("vo_resource_target(%s, %s)", slot, epoch);
         } else if (parameter->type == WEAK) {
             const char *slot = emit_c_name("vo_v_", parameter->name);
             fprintf(ctx->output, "    VoWeakControl *%s = vo_weak_copy(%s);\n", slot,
@@ -499,9 +499,9 @@ static void lower_function(EmitCContext *ctx, Function *function) {
 }
 
 void emit_c_lower_program_functions(EmitCContext *ctx) {
-    StructType **next_struct = &struct_layouts;
-    Class **next_class = &classes;
-    Function **next_function = &functions;
+    StructType **next_struct = &vo4_context->struct_layouts;
+    Class **next_class = &vo4_context->classes;
+    Function **next_function = &vo4_context->functions;
     /* Closure lowering can still append synthetic classes and task bodies. */
     while (*next_struct || *next_class || *next_function) {
         if (*next_struct) {
@@ -529,8 +529,8 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
             continue;
         }
         Class *class_type = *next_class;
-        current_class = class_type;
-        current_struct = NULL;
+        vo4_context->current_class = class_type;
+        vo4_context->current_struct = NULL;
         ctx->current_function = NULL;
         reset_bindings();
         for (Binding *field = class_type->static_fields; field; field = field->next) {
@@ -549,8 +549,8 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
         }
         next_class = &class_type->next;
     }
-    current_class = NULL;
-    current_struct = NULL;
+    vo4_context->current_class = NULL;
+    vo4_context->current_struct = NULL;
     ctx->current_function = NULL;
 }
 

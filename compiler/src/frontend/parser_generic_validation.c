@@ -12,27 +12,18 @@ typedef struct PendingIteration {
     struct PendingIteration *next;
 } PendingIteration;
 
-static PendingIteration *pending_iterations;
-static PendingConstraint *pending_constraints;
 typedef struct BoundDeclaration {
     TypeParameter *parameters, *outer;
     struct BoundDeclaration *next;
 } BoundDeclaration;
-static BoundDeclaration *bound_declarations;
-
-void parser_reset_generic_constraints(void) {
-    pending_iterations = NULL;
-    pending_constraints = NULL;
-    bound_declarations = NULL;
-}
 
 void parser_register_bounds(TypeParameter *parameters, TypeParameter *outer) {
     for (TypeParameter *p = parameters; p; p = p->next)
         for (TypeConstraint *entry = p->constraints; entry; entry = entry->next)
             if (entry->named_bound) {
                 BoundDeclaration *group = allocate(sizeof(*group));
-                *group = (BoundDeclaration){parameters, outer, bound_declarations};
-                bound_declarations = group;
+                *group = (BoundDeclaration){parameters, outer, vo4_context->bound_declarations};
+                vo4_context->bound_declarations = group;
                 return;
             }
 }
@@ -166,13 +157,13 @@ void parser_check_named_bounds(Token use, TypeParameter *parameters, TypeArgumen
     for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next, argument = argument->next) {
         if (parameter->iterable_items[0]) {
             PendingIteration *pending = allocate(sizeof(*pending));
-            *pending = (PendingIteration){.use = use, .source = argument, .next = pending_iterations};
+            *pending = (PendingIteration){.use = use, .source = argument, .next = vo4_context->pending_iterations};
             for (unsigned n = 0; n < 2 && parameter->iterable_items[n]; ++n) {
                 TypeArgument *item = arguments;
                 for (unsigned i = 1; i < parameter->iterable_items[n]; ++i) item = item->next;
                 pending->items[n] = item;
             }
-            pending_iterations = pending;
+            vo4_context->pending_iterations = pending;
         }
         for (TypeConstraint *entry = parameter->constraints; entry; entry = entry->next) {
             if (!entry->named_bound)
@@ -194,8 +185,8 @@ void parser_check_named_bounds(Token use, TypeParameter *parameters, TypeArgumen
             /* Generic bounds are already on the type work list. Resolving
                here would recursively parse another class for each bound. */
             PendingConstraint *pending = allocate(sizeof(*pending));
-            *pending = (PendingConstraint){use, name, argument->class_type, pending_constraints};
-            pending_constraints = pending;
+            *pending = (PendingConstraint){use, name, argument->class_type, vo4_context->pending_constraints};
+            vo4_context->pending_constraints = pending;
         }
     }
 }
@@ -209,14 +200,14 @@ void check_named_constraint(Token use, Token bound, Class *actual, Class *requir
 }
 
 void validate_generic_constraints(void) {
-    while (bound_declarations) {
-        BoundDeclaration *group = bound_declarations;
-        bound_declarations = group->next;
+    while (vo4_context->bound_declarations) {
+        BoundDeclaration *group = vo4_context->bound_declarations;
+        vo4_context->bound_declarations = group->next;
         validate_bound_patterns(group->parameters, group->outer);
     }
-    while (pending_iterations) {
-        PendingIteration *pending = pending_iterations;
-        pending_iterations = pending->next;
+    while (vo4_context->pending_iterations) {
+        PendingIteration *pending = vo4_context->pending_iterations;
+        vo4_context->pending_iterations = pending->next;
         locate(pending->use);
         TypeArgument *source = pending->source;
         CollectionShape shape = iterable_shape(source->list_type, source->class_type, pending->items[1] ? 2 : 1);
@@ -227,9 +218,9 @@ void validate_generic_constraints(void) {
                 fail("iterable element type does not match source");
         }
     }
-    while (pending_constraints) {
-        PendingConstraint *pending = pending_constraints;
-        pending_constraints = pending->next;
+    while (vo4_context->pending_constraints) {
+        PendingConstraint *pending = vo4_context->pending_constraints;
+        vo4_context->pending_constraints = pending->next;
         check_named_constraint(pending->use, pending->bound, pending->actual, require_class(pending->bound));
     }
 }

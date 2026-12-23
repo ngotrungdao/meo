@@ -1,21 +1,16 @@
 #include "sema_internal.h"
 #include <string.h>
 
-Binding *locals;
-Class *current_class;
-int current_this_live;
-StructType *current_struct;
-static Binding *declared;
 
 /* Generated closures have their own receiver, but inherit lexical access. */
 Class *access_class(void) {
-    return current_class && current_class->generated_closure ?
-        current_class->methods->lexical_class : current_class;
+    return vo4_context->current_class && vo4_context->current_class->generated_closure ?
+        vo4_context->current_class->methods->lexical_class : vo4_context->current_class;
 }
 
 StructType *access_struct(void) {
-    return current_class && current_class->generated_closure ?
-        current_class->methods->lexical_struct : current_struct;
+    return vo4_context->current_class && vo4_context->current_class->generated_closure ?
+        vo4_context->current_class->methods->lexical_struct : vo4_context->current_struct;
 }
 
 Function *find_struct_method(StructType *structure, const char *name) {
@@ -54,7 +49,7 @@ Function *resolve_enum_static_method(Expression *e, StructType *enumeration) {
 }
 
 Binding *find_local(const char *name) {
-    for (Binding *local = locals; local; local = local->next)
+    for (Binding *local = vo4_context->locals; local; local = local->next)
         if (equal(local->name, name))
             return local;
     return NULL;
@@ -67,7 +62,7 @@ static void bind_local(BindingId id, const char *name, Type type) {
     /* Lowering may revisit the same finally declaration after scope exit.
        Different declarations still cannot reuse a name in this function. */
     int repeated = 0;
-    for (Binding *previous = declared; previous; previous = previous->next_declared) {
+    for (Binding *previous = vo4_context->declared; previous; previous = previous->next_declared) {
         if (!equal(previous->name, name)) continue;
         if (previous->id != id || previous->type != type || find_local(name))
             fail("duplicate variable '%s'", name);
@@ -75,9 +70,9 @@ static void bind_local(BindingId id, const char *name, Type type) {
         break;
     }
     local = allocate(sizeof(*local));
-    *local = (Binding){.id = id, .name = name, .type = type, .next = locals, .next_declared = declared};
-    locals = local;
-    if (!repeated) declared = local;
+    *local = (Binding){.id = id, .name = name, .type = type, .next = vo4_context->locals, .next_declared = vo4_context->declared};
+    vo4_context->locals = local;
+    if (!repeated) vo4_context->declared = local;
 }
 
 void bind_token(const Token *declaration, Type type) {
@@ -86,7 +81,7 @@ void bind_token(const Token *declaration, Type type) {
 
 void bind_receiver(Function *function, Type type) {
     bind_local(function, "this", type);
-    locals->class_type = function->owner;
+    vo4_context->locals->class_type = function->owner;
 }
 
 Type declaration_type(Statement *s, Class **owner) {
@@ -103,34 +98,34 @@ Type declaration_type(Statement *s, Class **owner) {
 
 void bind_declaration(Statement *s, Type type, Class *owner) {
     bind_token(&s->token, type);
-    locals->class_type = owner;
-    locals->list_type = s->list_type;
-    locals->runtime_type = s->runtime_type;
-    if (s->runtime_type) locals->class_name = s->class_name;
-    locals->closure_owner = s->kind == OWN && type != OBJECT;
+    vo4_context->locals->class_type = owner;
+    vo4_context->locals->list_type = s->list_type;
+    vo4_context->locals->runtime_type = s->runtime_type;
+    if (s->runtime_type) vo4_context->locals->class_name = s->class_name;
+    vo4_context->locals->closure_owner = s->kind == OWN && type != OBJECT;
 }
 
 void bind_catch(CatchClause *c) {
     if (c->binding.text) {
         bind_token(&c->binding, intern_struct(c->type_name)->type);
-        locals->exception_value = 1;
+        vo4_context->locals->exception_value = 1;
     }
 }
 
 void bind_parameter(Binding *parameter) {
     parameter->id = parameter;
     bind_local(parameter->id, parameter->name, parameter->type);
-    locals->class_type = parameter->class_type;
-    locals->list_type = parameter->list_type;
-    locals->runtime_type = parameter->runtime_type;
-    locals->buffer_mode = parameter->buffer_mode;
-    locals->exception_value = parameter->exception_value;
+    vo4_context->locals->class_type = parameter->class_type;
+    vo4_context->locals->list_type = parameter->list_type;
+    vo4_context->locals->runtime_type = parameter->runtime_type;
+    vo4_context->locals->buffer_mode = parameter->buffer_mode;
+    vo4_context->locals->exception_value = parameter->exception_value;
     if (parameter->resource_mode) {
-        locals->resource_mode = parameter->resource_mode;
-        locals->native_resource_contract = parameter->native_resource_contract;
-        locals->native_resource_release = parameter->native_resource_release;
-        locals->native_resource_pointee = parameter->native_resource_pointee;
-        locals->native_resource_const = parameter->native_resource_const;
+        vo4_context->locals->resource_mode = parameter->resource_mode;
+        vo4_context->locals->native_resource_contract = parameter->native_resource_contract;
+        vo4_context->locals->native_resource_release = parameter->native_resource_release;
+        vo4_context->locals->native_resource_pointee = parameter->native_resource_pointee;
+        vo4_context->locals->native_resource_const = parameter->native_resource_const;
     }
 }
 
@@ -140,10 +135,10 @@ void bind_parameters(Function *function) {
 }
 
 void reset_bindings(void) {
-    current_flow = (FlowState){0};
-    current_this_live = 0;
-    locals = NULL;
-    declared = NULL;
+    vo4_context->current_flow = (FlowState){0};
+    vo4_context->current_this_live = 0;
+    vo4_context->locals = NULL;
+    vo4_context->declared = NULL;
 }
 
 /* Pattern bindings have the same types during inference and execution.
@@ -151,7 +146,7 @@ void reset_bindings(void) {
 void bind_switch_pattern(SwitchPattern *pattern) {
     if (pattern->kind == SWITCH_TYPE && pattern->binding.text) {
         bind_token(&pattern->binding, WEAK);
-        locals->class_type = require_class(pattern->type_name);
+        vo4_context->locals->class_type = require_class(pattern->type_name);
     }
     if (pattern->kind != SWITCH_STRUCT)
         return;
@@ -165,9 +160,9 @@ void bind_switch_pattern(SwitchPattern *pattern) {
         } else if (!equal(item->name.text, "_")) {
             if (field->type == WEAK || field->type == EMBEDDED) {
                 bind_token(&item->name, WEAK);
-                locals->class_type = field->class_type;
-                locals->list_type = field->list_type;
-                locals->runtime_type = field->runtime_type;
+                vo4_context->locals->class_type = field->class_type;
+                vo4_context->locals->list_type = field->list_type;
+                vo4_context->locals->runtime_type = field->runtime_type;
             } else {
                 bind_token(&item->name, field->type);
             }
@@ -185,7 +180,7 @@ Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact) {
 }
 
 SemanticScope save_scope(void) {
-    return (SemanticScope){locals, declared, current_flow, current_this_live};
+    return (SemanticScope){vo4_context->locals, vo4_context->declared, vo4_context->current_flow, vo4_context->current_this_live};
 }
 
 /* Probes may need lexical lookup before capture selection. Neither probes
@@ -193,16 +188,16 @@ SemanticScope save_scope(void) {
 SemanticScope enter_lambda_scope(Function *lambda) {
     SemanticScope outer = save_scope();
     reset_bindings();
-    locals = lambda->closure_signature ? lambda->captures : outer.locals;
+    vo4_context->locals = lambda->closure_signature ? lambda->captures : outer.locals;
     bind_parameters(lambda);
     return outer;
 }
 
 void restore_scope(SemanticScope outer) {
-    locals = outer.locals;
-    declared = outer.declared;
-    current_flow = outer.flow;
-    current_this_live = outer.this_live;
+    vo4_context->locals = outer.locals;
+    vo4_context->declared = outer.declared;
+    vo4_context->current_flow = outer.flow;
+    vo4_context->current_this_live = outer.this_live;
 }
 
 int comparison(const char *operator) {
@@ -212,34 +207,22 @@ int comparison(const char *operator) {
 /* Functions are appended during parsing, default binding and specialization.
    Track the next link, not a snapshot of its value. Keep declaration order
    within each bucket so arity and duplicate diagnostics retain precedence. */
-typedef struct {
-    Function *first, *last;
-} FunctionBucket;
-
-static FunctionBucket function_index[256];
-static Function **unindexed = &functions;
-
-void reset_function_index(void) {
-    memset(function_index, 0, sizeof function_index);
-    unindexed = &functions;
-}
-
 static FunctionBucket *bucket_for(const char *name) {
     unsigned hash = 0;
     for (const unsigned char *p = (const unsigned char *)name; *p; ++p)
         hash = hash * 33u + *p;
-    return &function_index[hash % (sizeof function_index / sizeof *function_index)];
+    return &vo4_context->function_index[hash % (sizeof vo4_context->function_index / sizeof *vo4_context->function_index)];
 }
 
 Function *function_bucket(const char *name) {
-    while (*unindexed) {
-        Function *next = *unindexed;
+    while (*vo4_context->unindexed) {
+        Function *next = *vo4_context->unindexed;
         FunctionBucket *bucket = bucket_for(next->name.text);
         if (bucket->last) bucket->last->next_in_bucket = next;
         else bucket->first = next;
         next->next_in_bucket = NULL;
         bucket->last = next;
-        unindexed = &next->next;
+        vo4_context->unindexed = &next->next;
     }
     return bucket_for(name)->first;
 }
@@ -368,7 +351,7 @@ Function *resolve_static_method(Expression *e, Class *owner) {
 Class *find_class(Token name) {
     if (name.generic_type)
         return generic_struct_export(name) >= 0 ? NULL : resolve_generic_class(name.generic_type);
-    for (Class *class_type = classes; class_type; class_type = class_type->next)
+    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
         if (same_declaration_name(class_type->name, name))
             return class_type;
     return NULL;

@@ -1,4 +1,5 @@
-#include "compiler_internal.h"
+#include "parser_internal.h"
+#include "identifier_digits.h"
 #include <ctype.h>
 #include <string.h>
 
@@ -8,8 +9,31 @@ static const char *slice(const char *start, size_t length) {
     return copy;
 }
 
-static int name_start(unsigned char byte) {
-    return byte == '_' || isalpha(byte) || byte >= 128;
+/* Both callers validate the complete UTF-8 input before scanning names. */
+static unsigned scalar_width(unsigned char lead) {
+    return lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
+}
+
+static int decimal_start(const unsigned char *s) {
+    unsigned width = scalar_width(*s);
+    uint32_t scalar = *s & (0x7f >> width);
+    for (unsigned i = 1; i < width; ++i)
+        scalar = (scalar << 6) | (s[i] & 63);
+    size_t lo = 0, hi = sizeof decimal_starts / sizeof *decimal_starts;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (scalar < decimal_starts[mid]) hi = mid;
+        else if (scalar - decimal_starts[mid] < 10) return 1;
+        else lo = mid + 1;
+    }
+    return 0;
+}
+
+const char *identifier_end(const char *start) {
+    const unsigned char *s = (const unsigned char *)start;
+    if (*s >= 128 ? decimal_start(s) : !(*s == '_' || isalpha(*s))) return start;
+    do ++s; while (*s == '_' || *s >= 128 || isalnum(*s));
+    return (const char *)s;
 }
 
 int valid_utf8(const unsigned char *s) {
@@ -38,36 +62,42 @@ int valid_utf8(const unsigned char *s) {
     return 1;
 }
 
-void advance(Parser *p) {
-    const char *s = p->rest, *start;
-    Kind kind;
-    for (;;) {
-        while (isspace((unsigned char)*s))
-            p->line += *s++ == '\n';
-        locate((Token){END, "", p->line, p->path});
-        if (strncmp(s, "//", 2) == 0) {
-            while (*s && *s != '\n')
-                s++;
-        } else if (strncmp(s, "/*", 2) == 0) {
-            const char *end = strstr(s + 2, "*/");
-            if (!end)
-                fail("unterminated block comment");
-            while (s < end)
-                p->line += *s++ == '\n';
-            s += 2;
-        } else {
-            break;
-        }
+static SourceRange spelling(Parser *p, const char *start, const char *end) {
+    return (SourceRange){p->file, p->base_offset + (size_t)(start - p->base),
+                        p->base_offset + (size_t)(end - p->base)};
+}
+
+/* Longest match and binary binding power share one punctuation grammar.
+   Zero precedence covers delimiters, assignments and prefix-only tokens. */
+typedef struct { int width, level; } Operator;
+
+static Operator punctuation(const char *s) {
+    switch (*s) {
+    case '?':
+        if (s[1] == '?') return s[2] == '=' ? (Operator){3, 0} : (Operator){2, COALESCE_PRECEDENCE};
+        return (Operator){s[1] == '.' ? 2 : 1, 0};
+    case '=': case '!':
+        if (s[1] == '=') return (Operator){2, 7};
+        return (Operator){*s == '=' && s[1] == '>' ? 2 : 1, 0};
+    case '<': case '>': return (Operator){s[1] == '=' ? 2 : 1, 8};
+    case '|': return s[1] == '|' ? (Operator){2, 2} : (Operator){1, 4};
+    case '&': return s[1] == '&' ? (Operator){2, 3} : (Operator){1, 6};
+    case '^': return (Operator){1, 5};
+    case '+': case '-': return (Operator){1, 9};
+    case ':': case '%': return (Operator){1, 10};
+    default: return (Operator){*s && strchr("{}[](),;.~", *s), 0};
     }
-    start = s;
-    if (!*s) {
-        kind = END;
-    } else if (name_start((unsigned char)*s)) {
-        kind = NAME;
-        while (name_start((unsigned char)*s) || isdigit((unsigned char)*s))
-            s++;
-    } else if (isdigit((unsigned char)*s)) {
-        kind = NUMBER;
+}
+
+int infix_precedence(const char *s) {
+    if (equal(s, "x")) return 10;
+    if (equal(s, "as") || equal(s, "is")) return 8;
+    return punctuation(s).level;
+}
+
+static const char *scan_literal(Parser *p, const char *s, Kind *kind) {
+    if (isdigit((unsigned char)*s)) {
+        *kind = NUMBER;
         while (isdigit((unsigned char)*s))
             s++;
         if (*s == '.') {
@@ -87,7 +117,7 @@ void advance(Parser *p) {
                 s++;
         }
     } else if (*s == '\'') {
-        kind = CHARACTER;
+        *kind = CHARACTER;
         s++;
         if (!*s || *s == '\n' || *s == '\r' || *s == '\'')
             fail("character literal must contain exactly one Unicode scalar");
@@ -97,33 +127,15 @@ void advance(Parser *p) {
                 fail("invalid character escape");
             s++;
         } else {
-            const unsigned char *scalar = (const unsigned char *)s;
-            size_t width = 0;
-            if (*scalar < 0x80)
-                width = 1;
-            else if (*scalar >= 0xc2 && *scalar <= 0xdf)
-                width = 2;
-            else if (*scalar >= 0xe0 && *scalar <= 0xef)
-                width = 3;
-            else if (*scalar >= 0xf0 && *scalar <= 0xf4)
-                width = 4;
-            else
-                fail("character literal is not valid UTF-8");
-            for (size_t i = 1; i < width; ++i)
-                if ((scalar[i] & 0xc0) != 0x80)
-                    fail("character literal is not valid UTF-8");
-            char encoded[5] = {0};
-            memcpy(encoded, scalar, width);
-            if (!valid_utf8((const unsigned char *)encoded))
-                fail("character literal is not a Unicode scalar");
-            s += width;
+            /* The source registry already checked the complete scalar. */
+            s += scalar_width((unsigned char)*s);
         }
         if (*s != '\'')
             fail("character literal must contain exactly one Unicode scalar");
         s++;
-    } else if (*s == '"' || *s == 96) {
+    } else {
         char quote = *s++;
-        kind = quote == '"' ? STRING : TEMPLATE;
+        *kind = quote == '"' ? STRING : TEMPLATE;
         while (*s && *s != quote) {
             if (quote == '"' && *s == '\n')
                 fail("unterminated string");
@@ -134,22 +146,65 @@ void advance(Parser *p) {
         if (!*s)
             fail("unterminated string");
         s++;
-    } else if (*s == '?' && s[1] == '?' && s[2] == '=') {
-        kind = SYMBOL;
-        s += 3;
-    } else if ((strchr("=!<>", *s) && s[1] == '=') ||
-               (*s == '=' && s[1] == '>') ||
-               (*s == '?' && (s[1] == '.' || s[1] == '?')) ||
-               (*s == '&' && s[1] == '&') || (*s == '|' && s[1] == '|')) {
-        kind = SYMBOL;
-        s += 2;
-    } else if (strchr("{}[](),;=+-%:<>.?|&^~!", *s)) {
-        kind = SYMBOL;
-        s++;
-    } else {
-        fail("unexpected source byte 0x%02x", (unsigned char)*s);
-        return;
     }
-    p->token = (Token){kind, slice(start, (size_t)(s - start)), line, p->path, p->unit};
+    return s;
+}
+
+void advance(Parser *p) {
+    const char *s = p->rest, *start;
+    if (!p->file) {
+        /* Standalone manifest, provider and in-memory parser inputs. */
+        locate((Token){END, "", p->line, p->path});
+        p->file = source_register(p->path, s);
+        p->base = s;
+        if (p->unit) p->unit->file = p->file;
+    }
+    p->previous_end = p->token.range.end;
+    Kind kind;
+    for (;;) {
+        while (isspace((unsigned char)*s))
+            p->line += *s++ == '\n';
+        locate((Token){.kind = END, .line = p->line, .path = p->path,
+                       .range = spelling(p, s, s)});
+        if (strncmp(s, "//", 2) == 0) {
+            start = s;
+            while (*s && *s != '\n')
+                s++;
+            source_comment(spelling(p, start, *s == '\n' && s[-1] == '\r' ? s - 1 : s));
+        } else if (strncmp(s, "/*", 2) == 0) {
+            start = s;
+            const char *end = strstr(s + 2, "*/");
+            if (!end)
+                fail("unterminated block comment");
+            while (s < end)
+                p->line += *s++ == '\n';
+            s += 2;
+            source_comment(spelling(p, start, s));
+        } else {
+            break;
+        }
+    }
+    start = s;
+    if (!*s) {
+        kind = END;
+    } else if ((s = identifier_end(start)) != start) {
+        kind = NAME;
+    } else if ((unsigned char)*s >= 128) {
+        size_t width = scalar_width((unsigned char)*s);
+        locate((Token){.line = p->line, .path = p->path, .range = spelling(p, s, s + width)});
+        fail("identifier cannot begin with a decimal digit");
+        return;
+    } else if (isdigit((unsigned char)*s) || *s == '\'' || *s == '"' || *s == 96) {
+        s = scan_literal(p, s, &kind);
+    } else {
+        kind = SYMBOL;
+        Operator op = punctuation(s);
+        if (!op.width)
+            fail("unexpected source byte 0x%02x", (unsigned char)*s);
+        s += op.width;
+    }
+    p->token = (Token){kind, slice(start, (size_t)(s - start)), vo4_context->line, p->path, p->unit};
+    p->token.range = spelling(p, start, s);
     p->rest = s;
+    locate(p->token);
 }

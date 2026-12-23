@@ -9,6 +9,7 @@ static void check_import_binding(SourceUnit *unit, Token binding) {
 
 void parser_headers(Parser *p) {
     Token name = {NAME, "", 1, p->path, p->unit};
+    name.range.file = p->file;
     if (take(p, "module")) {
         name = parser_name(p, 0);
         require(p, ";");

@@ -98,7 +98,7 @@ static int discover(int failure, int compatible, enum FailureStage reject) {
     if (build.generated && fclose(build.generated)) ready = 0;
     if (build.declarations && fclose(build.declarations)) ready = 0;
     if (build.symbols && fclose(build.symbols)) ready = 0;
-    if (!ready || allocations || entry_module || functions || classes || structs || function_output)
+    if (!ready || vo4_context)
         return 0;
     if (!failure && validation_called != (compatible && reject != SELECTIVE_IMPORT))
         return 0;

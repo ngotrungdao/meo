@@ -1,7 +1,7 @@
 # V1 specification guide and source audit
 
 **V1 core specification, 7.9.10.** Use this page to locate the rule, its implementation and
-the evidence for it. The [7.9 checklist](../roadmap.md#phase-79--core-language-specification-review)
+the evidence for it. The [7.9 checklist](../roadmap_LEGACY.md#phase-79--core-language-specification-review)
 tracks review work. The initial baseline follows 7.8.10. The
 [Windows verification record](#windows-verification-at-7910) defines the scope
 of the final checks.
@@ -70,8 +70,10 @@ The following distinctions settle recurring documentation conflicts.
   recovery already uses reserved records.
   Trace sizes are configurable runtime defaults.
 - **Core boundary.** Runtime classification tags do not grant collection
-  operations. File and network APIs remain available pending Phase 8.
-  Their presence in compiler code alone does not settle permanent V1 scope.
+  operations. The original Phase 7 review kept file and network APIs available
+  pending Phase 8. These APIs now belong to standard packages. See the
+  [native package contract](native-packages.md#phase-10-native-package-contract)
+  and [Phase 11 review](phase-11-rules.md#findings).
 
 ## V1 feature compliance matrix
 

@@ -8,7 +8,7 @@ static int check(int condition, const char *description) {
     return condition;
 }
 
-int main(void) {
+static int check_patterns(void) {
     const char *source =
         "module app; import other; "
         "class Node {} class weak {} interface Mark<T : value> {} "
@@ -90,9 +90,8 @@ int main(void) {
     parser.unit = &unit;
     parser.rest = source;
     parser.line = 1;
-    reset_generics();
     parse_program(&parser);
-    entry_module = unit.module;
+    vo4_context->entry_module = unit.module;
     SourceUnit other_unit = {0};
     Parser other_parser = {0};
     other_unit.path = "generic-pattern-other.vo4";
@@ -109,7 +108,7 @@ int main(void) {
     Class *owner = NULL, *compare = NULL, *concrete = NULL, *bounds = NULL, *cross_module = NULL;
     Class *parent = NULL, *child = NULL, *readable = NULL;
     Class *generic_object = NULL, *object_ref = NULL, *value_ref = NULL;
-    for (Class *candidate = classes; candidate; candidate = candidate->next)
+    for (Class *candidate = vo4_context->classes; candidate; candidate = candidate->next)
         if (candidate->generic_instance && !strncmp(candidate->name.text, "Owner#", 6))
             owner = candidate;
         else if (candidate->generic_instance && !strncmp(candidate->name.text, "Compare#", 8))
@@ -252,7 +251,7 @@ int main(void) {
                "weak versus embedded collection element"))
         return 1;
     StructType *holder = NULL, *nested_holder = NULL;
-    for (StructType *candidate = structs; candidate; candidate = candidate->next)
+    for (StructType *candidate = vo4_context->structs; candidate; candidate = candidate->next)
         if (!strncmp(candidate->name.text, "Holder#", 7))
             holder = candidate;
         else if (!strncmp(candidate->name.text, "NestedHolder#", 13))
@@ -332,3 +331,10 @@ int main(void) {
         return 1;
     return 0;
 }
+
+static int check_in_context(void *unused) {
+    (void)unused;
+    return !check_patterns();
+}
+
+int main(void) { return !compiler_with_context(check_in_context, NULL); }

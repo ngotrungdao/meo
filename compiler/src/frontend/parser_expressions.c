@@ -2,7 +2,6 @@
 #include <stdio.h>
 #include <string.h>
 
-static unsigned lambda_count;
 
 void parser_arguments(Parser *p, Expression *call, int depth) {
     Expression **tail = &call->arguments;
@@ -44,6 +43,11 @@ static void parse_interpolations(Parser *p, Expression *expression) {
             if (++embedded.interpolation_depth > 256)
                 fail("interpolation nesting limit exceeded");
             embedded.rest = cursor + 2;
+            /* Keep interpolation_end in the copied spelling for emission,
+               but translate every embedded token back to its source. */
+            embedded.base = expression->token.text;
+            embedded.base_offset = expression->token.range.begin;
+            embedded.file = expression->token.range.file;
             embedded.line = expression->token.line;
             advance(&embedded);
             *tail = parse_expression(&embedded, 1, 0);
@@ -59,29 +63,9 @@ static void parse_interpolations(Parser *p, Expression *expression) {
     locate(p->token);
 }
 
-static int precedence(const char *operator) {
-    if (equal(operator, "??"))
-        return COALESCE_PRECEDENCE;
-    if (equal(operator, "||"))
-        return 2;
-    if (equal(operator, "&&"))
-        return 3;
-    if (equal(operator, "|"))
-        return 4;
-    if (equal(operator, "^"))
-        return 5;
-    if (equal(operator, "&"))
-        return 6;
-    if (equal(operator, "==") || equal(operator, "!="))
-        return 7;
-    if (operator[0] == '<' || operator[0] == '>' || equal(operator, "as") ||
-        equal(operator, "is"))
-        return 8;
-    if (equal(operator, "+") || equal(operator, "-"))
-        return 9;
-    if (equal(operator, "x") || equal(operator, ":") || equal(operator, "%"))
-        return 10;
-    return 0;
+static int literal_token(Token t) {
+    return t.kind == NUMBER || t.kind == STRING || t.kind == CHARACTER || t.kind == TEMPLATE ||
+           equal(t.text, "true") || equal(t.text, "false") || equal(t.text, "null");
 }
 
 int parser_starts_lambda(Parser *p) {
@@ -107,7 +91,7 @@ static Function *parse_lambda(Parser *p, int task) {
     Function *function = allocate(sizeof(*function));
     Token name = p->token;
     char *symbol = allocate(32);
-    snprintf(symbol, 32, "__vo_lambda_%u", ++lambda_count);
+    snprintf(symbol, 32, "__vo_lambda_%u", ++vo4_context->lambda_count);
     name.kind = NAME;
     name.text = symbol;
     function->name = name;
@@ -128,6 +112,7 @@ static Function *parse_lambda(Parser *p, int task) {
 }
 
 Expression *parse_expression(Parser *p, int minimum, int depth) {
+    SourceRange range = p->token.range;
     Expression *expression = allocate(sizeof(*expression));
     if (depth > 256)
         fail("expression nesting limit exceeded");
@@ -162,10 +147,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     } else if (take(p, "(")) {
         expression = parse_expression(p, 1, depth + 1);
         require(p, ")");
-    } else if (p->token.kind == NUMBER || p->token.kind == STRING ||
-               p->token.kind == CHARACTER ||
-               p->token.kind == TEMPLATE || equal(p->token.text, "true") ||
-               equal(p->token.text, "false") || equal(p->token.text, "null")) {
+    } else if (literal_token(p->token)) {
         expression->kind = LITERAL;
         if (expression->token.kind == TEMPLATE)
             parse_interpolations(p, expression);
@@ -183,6 +165,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             parser_type_arguments(p, expression);
         else if (adjacent_type_arguments && parser_starts_bound_method_type_arguments(p))
             expression->type_arguments = parser_type_list(p, 0);
+        expression->range = consumed(p, range);
         if (take(p, "(")) {
             Expression *callee = expression;
             expression = allocate(sizeof(*expression));
@@ -196,6 +179,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     for (int operators = 0;;) {
         for (int count = 0; equal(p->token.text, ".") || equal(p->token.text, "?.") ||
                             equal(p->token.text, "["); count++) {
+            expression->range = consumed(p, range);
             Expression *field = allocate(sizeof(*field));
             if (count == 256)
                 fail("field access nesting limit exceeded");
@@ -264,7 +248,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             }
             expression = field;
         }
-        int level = precedence(p->token.text);
+        expression->range = consumed(p, range);
+        int level = infix_precedence(p->token.text);
         if (level < minimum)
             break;
         if (operators++ == 256)
@@ -294,6 +279,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                 fail("%s target must be a class or interface", cast ? "cast" : "type test");
             binary->token.path = location.path;
             binary->token.line = location.line;
+            binary->token.range = location.range;
         } else {
             /* Only ?? admits another operator at the same level on its right. */
             int right_minimum = level == COALESCE_PRECEDENCE ? level : level + 1;
@@ -301,9 +287,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
                 /* Keep throw() and bare references to a function named throw valid. */
                 Parser next = *p;
                 advance(&next);
-                if ((next.token.kind == NAME && !precedence(next.token.text)) ||
-                    next.token.kind == NUMBER || next.token.kind == STRING ||
-                    next.token.kind == CHARACTER || next.token.kind == TEMPLATE) {
+                if ((next.token.kind == NAME && !infix_precedence(next.token.text)) ||
+                    literal_token(next.token)) {
                     binary->coalesce_throw_line = p->token.line;
                     *p = next;
                 }

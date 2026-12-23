@@ -89,7 +89,8 @@ int package_load_module(void *context, const void *owner, const char *name,
 int compiler_generate_source_build(const Vo4SourceBuild *source, Vo4ResolvePackage resolve,
                                    Vo4LoadScopedModule load, void *context) {
     Vo4SourceBuild out = *source;
-    if (source->sources != &entry || source->count != 1 || source->emit_only ||
+    if (vo4_link_units.files || vo4_link_units.count ||
+        source->sources != &entry || source->count != 1 || source->emit_only ||
         source->entry_package != expected_package || context != expected_graph ||
         resolve != package_resolve_module || load != package_load_module ||
         source->inline_provider != package_inline_provider ||

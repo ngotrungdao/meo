@@ -147,6 +147,7 @@ static StructType *endpoint_type(Type message, int sender, Token use) {
     StructType *endpoint = intern_struct((Token){NAME, symbol});
     endpoint->name.line = use.line;
     endpoint->name.path = use.path;
+    endpoint->name.range = use.range;
     endpoint->defined = endpoint->exported = 1;
     if (!endpoint->endpoint_message) {
         endpoint->endpoint_message = allocate(sizeof(TypeArgument));
@@ -236,6 +237,12 @@ static Type collection_member(Parser *p, Token *name, int *tag, unsigned depth) 
     return type;
 }
 
+/* Interned names carry the spelling of this use, even on cache hits. */
+static Token at_type_use(Token name, Token site) {
+    name.range = site.range;
+    return name;
+}
+
 static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, unsigned depth) {
     if (depth > 256)
         fail("collection type nesting limit exceeded");
@@ -243,19 +250,20 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
     *list_type = LIST_NONE;
     Token declaration = p->token;
     if (equal(p->token.text, "Sender") || equal(p->token.text, "Receiver"))
-        return parse_endpoint(p)->name;
+        return at_type_use(parse_endpoint(p)->name, declaration);
     if (take(p, "Channel")) {
         Type message = parse_message_type(p);
-        Class **tail = &classes;
+        Class **tail = &vo4_context->classes;
         while (*tail) {
             if ((*tail)->channel_message == message)
-                return (*tail)->name;
+                return at_type_use((*tail)->name, declaration);
             tail = &(*tail)->next;
         }
         char *name = allocate(48);
         snprintf(name, 48, "<Channel:%u>", (unsigned)message);
         Class *channel = allocate(sizeof(*channel));
         channel->name = (Token){NAME, name, declaration.line, declaration.path};
+        channel->name.range = declaration.range;
         channel->channel_message = message;
         endpoint_type(message, 1, declaration);
         endpoint_type(message, 0, declaration);
@@ -270,16 +278,17 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
         require(p, ">");
         if (is_native_pointer(result))
             fail("task results cannot be native pointers");
-        Class **tail = &classes;
+        Class **tail = &vo4_context->classes;
         while (*tail) {
             if ((*tail)->task_result == result && (*tail)->isolate == isolate)
-                return (*tail)->name;
+                return at_type_use((*tail)->name, declaration);
             tail = &(*tail)->next;
         }
         char *name = allocate(40);
         snprintf(name, 40, "<%s:%u>", isolate ? "Isolate" : "Task", (unsigned)result);
         Class *task = allocate(sizeof(*task));
         task->name = (Token){NAME, name, declaration.line, declaration.path};
+        task->name.range = declaration.range;
         task->task_result = result;
         task->isolate = isolate;
         task->exported = 1;
@@ -304,7 +313,7 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
         TypeArgument *argument = parser_current_type_argument(p);
         if (p->generic_class_body && argument && argument->type == OBJECT) {
             advance(p);
-            return argument->class_type->name;
+            return at_type_use(argument->class_type->name, declaration);
         }
         Token name = reference_name(p, runtime);
         return *runtime ? name : parser_generic_suffix(p, name);
@@ -344,7 +353,7 @@ void parser_check_disabled_collection(Parser *p) {
     } else {
         return;
     }
-    if (!(vo4_disabled_features & feature))
+    if (!(vo4_context->disabled_features & feature))
         return;
     Parser probe = *p;
     advance(&probe);

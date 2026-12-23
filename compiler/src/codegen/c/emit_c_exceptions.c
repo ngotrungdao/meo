@@ -23,16 +23,16 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
     if (!context->finally_body)
         return;
     FlowState saved_flow = flow_snapshot();
-    int saved_live = current_this_live;
+    int saved_live = vo4_context->current_this_live;
     flow_enter_region(context->finally_entry);
     emit_c_lowering_cleanup_to(ctx, context->boundary);
     ExceptionContext *saved_context = ctx->active_exception_context;
-    Binding *saved_locals = locals;
+    Binding *saved_locals = vo4_context->locals;
     unsigned saved_catch_depth = ctx->catch_depth;
     unsigned saved_atomic_depth = ctx->atomic_depth;
     ctx->atomic_depth = context->atomic_depth;
     ctx->active_exception_context = context->previous;
-    locals = context->outer_locals;
+    vo4_context->locals = context->outer_locals;
     ctx->catch_depth = 0;
     ctx->finally_depth++;
     fputs("    ++vo_finally_depth;\n", ctx->output);
@@ -70,10 +70,10 @@ static void emit_finally_inline(EmitCContext *ctx, ExceptionContext *context, in
     ctx->finally_depth--;
     ctx->atomic_depth = saved_atomic_depth;
     ctx->catch_depth = saved_catch_depth;
-    locals = saved_locals;
+    vo4_context->locals = saved_locals;
     ctx->active_exception_context = saved_context;
     flow_restore(saved_flow);
-    current_this_live = saved_live;
+    vo4_context->current_this_live = saved_live;
 }
 
 void emit_c_exception_unwind_until(EmitCContext *ctx, ExceptionContext *boundary,
@@ -93,10 +93,10 @@ FlowRoutes emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *st
     const char *frame = emit_c_format("vo_try_frame_%u", id);
     FlowPlan plan = flow_plan_control(statement);
     ExceptionContext context = {
-        frame, boundary, statement->finally_body, locals, ctx->active_exception_context, ctx->atomic_depth, plan.cleanup
+        frame, boundary, statement->finally_body, vo4_context->locals, ctx->active_exception_context, ctx->atomic_depth, plan.cleanup
     };
     ExceptionContext *outer_context = ctx->active_exception_context;
-    Binding *outer_locals = locals;
+    Binding *outer_locals = vo4_context->locals;
     int has_catch = 0;
     fprintf(ctx->output, "    {\n    VoOwner *%s = vo_owners;\n"
                     "    VoExceptionFrame %s;\n"
@@ -127,7 +127,7 @@ FlowRoutes emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *st
         const char *owner = emit_c_format("vo_catch_owner_%u", (unsigned)ctx->temporary_id);
         ExceptionContext catch_context;
         flow_enter_handler(plan, clause);
-        Binding *catch_outer = locals;
+        Binding *catch_outer = vo4_context->locals;
         if (clause->catch_all) {
             fprintf(ctx->output, "    %sif (vo_pending_exception) {\n", has_catch ? "else " : "");
             has_catch = 1;
@@ -195,7 +195,7 @@ FlowRoutes emit_c_lower_try(EmitCContext *ctx, Function *function, Statement *st
     if (has_catch)
         fputs("    }\n", ctx->output);
     fputs("    }\n    }\n", ctx->output);
-    locals = outer_locals;
+    vo4_context->locals = outer_locals;
     ctx->active_exception_context = outer_context;
     return flow_finish_control(plan);
 }

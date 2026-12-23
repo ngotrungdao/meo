@@ -13,7 +13,7 @@ static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *s
     Function *method = resolve_struct_method(e, structure);
     if (method->generic_template)
         method = resolved_specialization(e, method);
-    if (emit_c_lowering_is_struct_this(e->left) && ctx->current_function == current_struct->constructor)
+    if (emit_c_lowering_is_struct_this(e->left) && ctx->current_function == vo4_context->current_struct->constructor)
         fail("constructor 'this' cannot call instance methods");
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
@@ -128,7 +128,7 @@ static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *
         result = emit_c_lowering_temporary(ctx, result);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     return emit_c_lowering_owned_result(ctx, result, NULL);
 }
 
@@ -192,7 +192,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     if (e->weak_access)
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, outer);
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     return emit_c_lowering_owned_result(ctx, (Value){result ? result : "(void)0", method->type}, present);
 }
 
@@ -282,7 +282,7 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
     }
     fputs("    vo_release_owner();\n", ctx->output);
     if (block)
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
     return result;
 }
 
@@ -348,7 +348,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
                     write ? "from_buffer" : "to_buffer", pointer.code,
                     emit_c_name("vo_v_", buffer->name), offset.code, native_offset.code, bound.code, count.code);
             emit_c_lowering_cleanup_to(ctx, boundary);
-            current_this_live = 0;
+            vo4_context->current_this_live = 0;
             return (Value){"(void)0", VOID};
         }
         if (e->type_arguments || e->weak_access || !resolve_native_conversion(e, RT_NONE, receiver_type))
@@ -363,7 +363,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_pointer_copy_utf8z(%s, %s);\n",
                 result, pointer.code, bound.code);
         emit_utf8_error(ctx, e, result);
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
     if (receiver_type == TEXT)

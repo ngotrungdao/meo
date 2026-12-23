@@ -77,7 +77,7 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
         fputs("    }\n", ctx->output);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
 }
 
 const char *emit_c_resource_provider(Binding *field, const char *parent) {
@@ -166,8 +166,8 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
             owner, emit_c_name("vo_v_", s->token.text), owner, emit_c_function_name(start),
             emit_c_function_name(stop), emit_c_function_name(handler));
     bind_declaration(s, OBJECT, NULL);
-    current_this_live = 0;
-    locals->native_resource_release = stop;
+    vo4_context->current_this_live = 0;
+    vo4_context->locals->native_resource_release = stop;
 }
 
 /* An owner registered above its argument temporaries must outlive them. */
@@ -246,8 +246,8 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
     if (input)
         fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n", resource, owner);
     bind_declaration(s, OBJECT, NULL);
-    bind_resource_contract(locals, closer);
-    current_this_live = 0;
+    bind_resource_contract(vo4_context->locals, closer);
+    vo4_context->current_this_live = 0;
 }
 
 void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
@@ -290,7 +290,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                 resource_borrowed(backing) ? backing->native_resource_code : emit_c_name("vo_v_", backing->name),
                 resource, readonly, start.code, length.code);
         bind_declaration(s, OBJECT, NULL);
-        locals->native_resource_const = readonly;
+        vo4_context->locals->native_resource_const = readonly;
         return;
     }
     StructType *owned_type = struct_for_type(s->type);
@@ -299,7 +299,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             fail("strong callable local '%s' requires a closure literal", name);
         emit_c_lower_lambda(ctx, s->value, s->type, name, NULL, NULL);
         bind_token(&s->token, s->type);
-        locals->closure_owner = 1;
+        vo4_context->locals->closure_owner = 1;
         return;
     }
     if (s->runtime_type == RT_NATIVE_RESOURCE) {
@@ -341,7 +341,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     bind_declaration(s, OBJECT, class_type);
     if (!s->list_type && class_type) {
         s->resource_class = class_type;
-        locals->local_owner = s;
+        vo4_context->locals->local_owner = s;
         if (!class_type->constructor && !class_type->base)
             s->local_class = class_type;
     }
@@ -365,7 +365,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    vo_channel_init(%s, %s);\n", emit_c_name("vo_v_", name), arguments);
     if (!s->list_type && class_type && class_type->constructor) {
         emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("vo_v_", name), arguments);
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
     }
     finish_owner(ctx, boundary, owner_name, emit_c_name("vo_v_", name));
     if (s->snapshot_source && snapshot_cursor(class_type)) {

@@ -42,7 +42,7 @@ static uint32_t character_literal_value(const char *text) {
         case 't': return 0x09;
         case '\\': return 0x5c;
         case '\'': return 0x27;
-        default: fail("internal error: invalid character escape");
+        default: fatal_error("internal error: invalid character escape");
         }
     }
     uint32_t value = *cursor++;
@@ -69,7 +69,7 @@ const char *emit_c_character_literal(const char *text) {
 int64_t emit_c_integer_min(Type type) {
     static const int64_t limits[] = {INT64_MIN, INT8_MIN, INT16_MIN, INT32_MIN, 0, 0, 0};
     if (type < INTEGER || type >= TYPE_UINT64)
-        fail("internal error: integer bounds require an int64-representable type");
+        fatal_error("internal error: integer bounds require an int64-representable type");
     return limits[type - INTEGER];
 }
 
@@ -77,7 +77,7 @@ int64_t emit_c_integer_max(Type type) {
     static const int64_t limits[] = {INT64_MAX, INT8_MAX, INT16_MAX, INT32_MAX,
                                      UINT8_MAX, UINT16_MAX, UINT32_MAX};
     if (type < INTEGER || type >= TYPE_UINT64)
-        fail("internal error: integer bounds require an int64-representable type");
+        fatal_error("internal error: integer bounds require an int64-representable type");
     return limits[type - INTEGER];
 }
 
@@ -107,7 +107,7 @@ const char *emit_c_native_field_read(Type type, const char *code) {
         type == C_INTMAX_T ? "vo_native_intmax_result" :
         type == C_UINTMAX_T ? "vo_native_uintmax_result" : NULL;
     if (!helper)
-        fail("internal error: invalid native C integer field type");
+        fatal_error("internal error: invalid native C integer field type");
     return emit_c_format("%s(%s)", helper, code);
 }
 
@@ -131,7 +131,7 @@ const char *emit_c_native_field_write(Type type, const char *code, int signed_va
         type == C_INTMAX_T ? "vo_native_intmax_arg" :
         type == C_UINTMAX_T ? (signed_value ? "vo_native_uintmax_signed_arg" : "vo_native_uintmax_arg") : NULL;
     if (!helper)
-        fail("internal error: invalid native C integer field type");
+        fatal_error("internal error: invalid native C integer field type");
     return emit_c_format("%s(%s)", helper, code);
 }
 

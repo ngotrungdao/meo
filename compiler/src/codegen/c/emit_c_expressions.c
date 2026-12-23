@@ -188,7 +188,7 @@ static Value lower_await(EmitCContext *ctx, Expression *e) {
                 task, task, task, emit_c_symbol("vo_throw_", failure->name),
                 emit_c_type(failure->type), emit_c_quoted_source_path(e->token.path), e->token.line);
     }
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     if (result == VOID)
         return (Value){"(void)0", VOID};
     const char *type = emit_c_type(result);
@@ -314,8 +314,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             }
             fail("unknown variable '%s'", text);
         }
-        if (emit_c_lowering_is_struct_this(e) && current_struct->enum_type)
-            return emit_c_lowering_read_storage(ctx, current_struct->type, emit_c_lowering_struct_this_code(ctx));
+        if (emit_c_lowering_is_struct_this(e) && vo4_context->current_struct->enum_type)
+            return emit_c_lowering_read_storage(ctx, vo4_context->current_struct->type, emit_c_lowering_struct_this_code(ctx));
         require_value_binding(local);
         Value read = emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
                             emit_c_format("(*%s)", emit_c_name("vo_v_", text)) : emit_c_name("vo_v_", text));
@@ -376,7 +376,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                     id, output.code, scratch.code, id, id, emit_c_function_name(function),
                     id, *arguments ? ", " : "", arguments, id);
             emit_c_lowering_cleanup_to(ctx, boundary);
-            current_this_live = 0;
+            vo4_context->current_this_live = 0;
             return output;
         }
         const char *call = emit_c_commit_native_transfer(ctx, e->arguments, function,
@@ -494,7 +494,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (function->external)
             emit_c_validate_native_borrows(ctx, e->arguments, function, borrows);
         emit_c_lowering_cleanup_to(ctx, boundary);
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
         return emit_c_lowering_owned_result(ctx, result, NULL);
     }
     case LOGICAL_NOT: {

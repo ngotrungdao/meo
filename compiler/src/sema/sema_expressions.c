@@ -86,7 +86,7 @@ const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver)
 }
 
 void require_value_binding(Binding *binding) {
-    if (current_struct && !current_struct->enum_type && equal(binding->name, "this"))
+    if (vo4_context->current_struct && !vo4_context->current_struct->enum_type && equal(binding->name, "this"))
         fail("struct 'this' cannot escape; use a field or method on it");
     if (binding->type == OBJECT)
         fail("strong owner '%s' can only be used for field access", binding->name);
@@ -250,7 +250,7 @@ static Type expression_type(Expression *e, int exact) {
             if (local->class_type && local->class_type->channel_message) {
                 if (equal(e->token.text, "close"))
                     return find_struct((Token){NAME, "ChannelStatus"})->type;
-                for (StructType *s = structs; s; s = s->next)
+                for (StructType *s = vo4_context->structs; s; s = s->next)
                     if (s->endpoint_message && s->endpoint_message->type == local->class_type->channel_message &&
                         s->sender == equal(e->token.text, "sender"))
                         return s->type;

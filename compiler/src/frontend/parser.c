@@ -43,8 +43,8 @@ void parser_declarations(Parser *p) {
     ensure_builtin_exception("CircularInitializationException");
     ensure_builtin_exception("InitializationException");
     ensure_builtin_exception("OutOfMemoryException");
-    Function **tail = &functions;
-    Class **class_tail = &classes;
+    Function **tail = &vo4_context->functions;
+    Class **class_tail = &vo4_context->classes;
     while (*tail)
         tail = &(*tail)->next;
     Module *module = p->unit->module;

@@ -58,6 +58,7 @@ int package_run_build(PackageBuild *build) {
     source.prepare = prepare_output;
     source.prepare_context = build;
     NativeUnits saved = vo4_link_units;
+    vo4_link_units = (NativeUnits){0};
     int ok = package_entry_sources(build->graph, build->package, &source.sources, &source.count) &&
            compiler_generate_source_build(&source, package_resolve_module, package_load_module, build->graph) &&
            finish_stream(&build->generated, "generated C file") &&

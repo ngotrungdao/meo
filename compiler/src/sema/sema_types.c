@@ -1,26 +1,23 @@
 #include "sema_internal.h"
 #include <string.h>
 
-MapType *map_types;
 
 typedef struct NestedList {
     int tag, child;
     struct NestedList *next;
 } NestedList;
-static NestedList *nested_lists;
 
-void reset_nested_lists(void) { nested_lists = NULL; }
 
 static int intern_nested_list(int child) {
-    for (NestedList *item = nested_lists; item; item = item->next)
+    for (NestedList *item = vo4_context->nested_lists; item; item = item->next)
         if (item->child == child)
             return item->tag;
-    int tag = nested_lists ? nested_lists->tag + 1 : LIST_EMBED + 1;
+    int tag = vo4_context->nested_lists ? vo4_context->nested_lists->tag + 1 : LIST_EMBED + 1;
     if (stored_list(tag))
         fail("too many distinct nested list types");
     NestedList *item = allocate(sizeof(*item));
-    *item = (NestedList){tag, child, nested_lists};
-    nested_lists = item;
+    *item = (NestedList){tag, child, vo4_context->nested_lists};
+    vo4_context->nested_lists = item;
     return tag;
 }
 
@@ -35,7 +32,7 @@ int nested_list_child(int tag) {
         return LIST_NONE;
     if (weak_list(tag))
         tag -= LIST_WEAK;
-    for (NestedList *item = nested_lists; item; item = item->next)
+    for (NestedList *item = vo4_context->nested_lists; item; item = item->next)
         if (item->tag == tag)
             return item->child;
     fail("unknown nested list type");
@@ -52,12 +49,12 @@ static int same_element(Type kind, int tag, Token left, Token right) {
 
 int intern_map_type(MapType spec) {
     Type key = spec.key, value = spec.value;
-    if (key == WEAK && ((value == VOID && (vo4_disabled_features & VO4_DISABLE_WEAK_SETS)) ||
-                        (value != VOID && (vo4_disabled_features & VO4_DISABLE_WEAK_MAP_KEYS)))) {
+    if (key == WEAK && ((value == VOID && (vo4_context->disabled_features & VO4_DISABLE_WEAK_SETS)) ||
+                        (value != VOID && (vo4_context->disabled_features & VO4_DISABLE_WEAK_MAP_KEYS)))) {
         locate(spec.declaration);
         fail("%s are disabled by compiler option", value == VOID ? "weak sets" : "weak map keys");
     }
-    for (MapType *type = map_types; type; type = type->next)
+    for (MapType *type = vo4_context->map_types; type; type = type->next)
         if (type->key == key && type->value == value &&
             type->key_collection == spec.key_collection && type->value_collection == spec.value_collection &&
             same_element(key, spec.key_collection, type->key_referent_name, spec.key_referent_name) &&
@@ -65,14 +62,14 @@ int intern_map_type(MapType spec) {
             return type->id;
     MapType *type = allocate(sizeof(*type));
     *type = spec;
-    type->id = map_types ? map_types->id - 1 : -1;
-    type->next = map_types;
-    map_types = type;
+    type->id = vo4_context->map_types ? vo4_context->map_types->id - 1 : -1;
+    type->next = vo4_context->map_types;
+    vo4_context->map_types = type;
     return type->id;
 }
 
 MapType *map_type(int id) {
-    for (MapType *type = map_types; type; type = type->next)
+    for (MapType *type = vo4_context->map_types; type; type = type->next)
         if (type->id == id)
             return type;
     return NULL;
@@ -181,7 +178,7 @@ _Static_assert(sizeof(vo_types) / sizeof(*vo_types) == NATIVE_C_ARRAY_BASE,
 StructType *find_struct(Token name) {
     if (name.generic_type)
         return generic_struct_export(name) < 0 ? NULL : intern_generic_struct(name.generic_type);
-    for (StructType *structure = structs; structure; structure = structure->next)
+    for (StructType *structure = vo4_context->structs; structure; structure = structure->next)
         if ((structure->module == token_module(name) ||
              (!structure->name.unit && !structure->name.qualified)) &&
             equal(structure->name.text, name.text))
@@ -191,7 +188,7 @@ StructType *find_struct(Token name) {
 
 StructType *struct_for_type(Type type) {
     if (type >= FIRST_STRUCT)
-        for (StructType *structure = structs; structure; structure = structure->next)
+        for (StructType *structure = vo4_context->structs; structure; structure = structure->next)
             if (structure->type == type)
                 return structure;
     return NULL;
@@ -205,9 +202,9 @@ StructType *intern_struct(Token name) {
         structure = allocate(sizeof(*structure));
         structure->name = name;
         structure->module = token_module(name);
-        structure->type = structs ? structs->type + 1 : FIRST_STRUCT;
-        structure->next = structs;
-        structs = structure;
+        structure->type = vo4_context->structs ? vo4_context->structs->type + 1 : FIRST_STRUCT;
+        structure->next = vo4_context->structs;
+        vo4_context->structs = structure;
     }
     if (name.qualified)
         structure->external_use = name;

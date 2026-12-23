@@ -5,7 +5,7 @@
 #include "emit_c_values.h"
 
 int emit_c_lowering_is_struct_this(Expression *e) {
-    return current_struct && e->kind == VARIABLE && equal(e->token.text, "this");
+    return vo4_context->current_struct && e->kind == VARIABLE && equal(e->token.text, "this");
 }
 
 const char *emit_c_lowering_struct_this_code(EmitCContext *ctx) {
@@ -111,7 +111,7 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
                                            emit_c_direct_struct_receiver(ctx->current_function)))
                 return (Value){emit_c_lowering_struct_place(ctx, e, 0), field->type};
         }
-        Value parent = emit_c_lowering_is_struct_this(e->left) ? (Value){emit_c_lowering_struct_this_code(ctx), current_struct->type} :
+        Value parent = emit_c_lowering_is_struct_this(e->left) ? (Value){emit_c_lowering_struct_this_code(ctx), vo4_context->current_struct->type} :
                        emit_c_lowering_lower(ctx, e->left, INVALID);
         if (emit_c_lowering_nullable(parent))
             fail("use a fallback before accessing a field of a nullable struct result");

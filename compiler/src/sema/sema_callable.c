@@ -166,7 +166,7 @@ static Binding *closure_captures(Function *lambda) {
     collect_closure_statement_references(lambda->body, &references);
     Binding *captures = NULL;
     Binding **tail = &captures;
-    for (Binding *local = locals; local; local = local->next) {
+    for (Binding *local = vo4_context->locals; local; local = local->next) {
         if (!closure_name_contains(references, local->name) ||
             closure_name_contains(declared, local->name))
             continue;

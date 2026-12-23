@@ -40,7 +40,7 @@ static const char *static_field_storage_type(Binding *field) {
 
 void emit_c_static_declarations(EmitCContext *ctx) {
     fputs("typedef struct VoProgramStatics {\n    uint8_t reserved;\n", ctx->output);
-    for (Class *class_type = classes; class_type; class_type = class_type->next) {
+    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
         for (Binding *field = class_type->static_fields; field; field = field->next) {
             const char *storage = static_field_storage_type(field);
             const char *name = static_field_name(field);
@@ -56,7 +56,7 @@ void emit_c_static_declarations(EmitCContext *ctx) {
           "    if (!vo_active_runtime->program_statics) abort();\n"
           "    return vo_active_runtime->program_statics;\n"
           "}\n", ctx->output);
-    for (Class *class_type = classes; class_type; class_type = class_type->next)
+    for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
         for (Binding *field = class_type->static_fields; field; field = field->next)
             fprintf(ctx->output, "static %s *%s(void);\n", static_field_storage_type(field),
                     emit_c_static_field_getter(field));
@@ -73,6 +73,7 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
     getter->body = allocate(sizeof(*getter->body));
     getter->body->kind = BLOCK;
     getter->body->token = field->initializer ? field->initializer->token : getter->name;
+    getter->body->range = field->initializer ? field->initializer->range : getter->name.range;
     ctx->current_function = getter;
     ctx->current_statement = getter->body;
     ctx->static_initializer = 1;

@@ -8,11 +8,11 @@ static int completed;
 void emit_program(struct Vo4SourceBuild *build) {
     (void)build;
     unsigned values = 0, objects = 0, calls = 0;
-    for (StructType *s = structs; s; s = s->next)
+    for (StructType *s = vo4_context->structs; s; s = s->next)
         values += s->generic_instance != NULL;
-    for (Class *c = classes; c; c = c->next)
+    for (Class *c = vo4_context->classes; c; c = c->next)
         objects += c->generic_instance != NULL;
-    for (Function *f = functions; f; f = f->next)
+    for (Function *f = vo4_context->functions; f; f = f->next)
         if (f->generic_instance) {
             if (f->generic_instance->result.function != f || f->generic_instance->id != ++calls)
                 fail("inconsistent specialization identity");

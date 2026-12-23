@@ -37,11 +37,11 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         if (e->coalesce_throw_line) {
             /* Only the present path continues. Keep effects of the left
                operand, but not those of the terminating exception path. */
-            int live = current_this_live;
+            int live = vo4_context->current_this_live;
             fprintf(ctx->output, "    if (!(%s)) {\n    vo_source_line = %d;\n",
                     left.present, e->coalesce_throw_line);
             emit_c_throw(ctx, e->right, e->token.path, e->coalesce_throw_line);
-            current_this_live = live;
+            vo4_context->current_this_live = live;
             fputs("    }\n", ctx->output);
             /* The original temporary and its cleanup remain in the enclosing scope. */
             left.present = NULL;

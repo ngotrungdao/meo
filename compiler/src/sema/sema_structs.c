@@ -1,7 +1,6 @@
 #include "sema_internal.h"
 #include <string.h>
 
-StructType *struct_layouts;
 
 static void require_copyable_collection(int tag) {
     CollectionShape shape = collection_shape(tag, NULL);
@@ -58,11 +57,11 @@ void validate_generic_value_storage(StructType *structure, Token use) {
 }
 
 void validate_structs(void) {
-    StructType **tail = &struct_layouts;
+    StructType **tail = &vo4_context->struct_layouts;
     size_t remaining = 0;
     while (*tail)
         tail = &(*tail)->layout_next;
-    for (StructType *structure = structs; structure; structure = structure->next) {
+    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
         if (structure->ordered)
             continue;
         locate(structure->name);
@@ -78,7 +77,7 @@ void validate_structs(void) {
                  structure->name.text);
         }
         if (structure->native_struct)
-            for (StructType *other = structs; other != structure; other = other->next)
+            for (StructType *other = vo4_context->structs; other != structure; other = other->next)
                 if (other->native_struct && equal(other->name.text, structure->name.text))
                     fail("duplicate C struct tag '%s'", structure->name.text);
         if (structure->external_use.text)
@@ -158,7 +157,7 @@ void validate_structs(void) {
     }
     while (remaining) {
         size_t before = remaining;
-        for (StructType *structure = structs; structure; structure = structure->next) {
+        for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
             if (structure->ordered)
                 continue;
             int unresolved = 0;
@@ -200,7 +199,7 @@ void validate_structs(void) {
             }
         }
         if (remaining == before) {
-            for (StructType *structure = structs; structure; structure = structure->next) {
+            for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
                 if (!structure->ordered) {
                     locate(structure->name);
                     fail("recursive inline struct '%s'", structure->name.text);
@@ -275,7 +274,7 @@ void infer_struct_mutation(void) {
     int changed;
     do {
         changed = 0;
-        for (StructType *structure = structs; structure; structure = structure->next)
+        for (StructType *structure = vo4_context->structs; structure; structure = structure->next)
             for (Function *method = structure->methods; method; method = method->next)
                 if (!method->mutates_receiver && body_mutates(structure, method->body)) {
                     method->mutates_receiver = 1;
@@ -285,7 +284,7 @@ void infer_struct_mutation(void) {
 }
 
 void validate_late_generic_structs(void) {
-    for (StructType *structure = structs; structure; structure = structure->next) {
+    for (StructType *structure = vo4_context->structs; structure; structure = structure->next) {
         if (!structure->ordered) {
             validate_structs();
             infer_struct_mutation();

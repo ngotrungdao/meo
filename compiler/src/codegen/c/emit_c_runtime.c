@@ -15,7 +15,7 @@ void emit_c_runtime_prefix(FILE *output, const char *late_source, unsigned featu
     fprintf(output, "#define VO4_OOM_TYPE %u\n", (unsigned)oom->type);
     fputs(vo4_runtime_headers, output);
     int needs_sink = 0, declares_sink = 0;
-    for (Function *f = functions; f; f = f->next) {
+    for (Function *f = vo4_context->functions; f; f = f->next) {
         if (!string_sink_result(f)) continue;
         if (f->reachable) needs_sink = 1;
         /* An inline source may also define unused functions in a live file. */
@@ -24,7 +24,7 @@ void emit_c_runtime_prefix(FILE *output, const char *late_source, unsigned featu
     if (needs_sink || declares_sink || late_source) fputs(vo4_sink_declaration, output);
     fputs("#ifndef VO4_UTF8_VIEW_DEFINED\n#define VO4_UTF8_VIEW_DEFINED\n"
           "struct vo4_utf8_view { const char *bytes; size_t length; };\n#endif\n", output);
-    if (vo4_disabled_features & VO4_DISABLE_PROCESS_CHILDREN)
+    if (vo4_context->disabled_features & VO4_DISABLE_PROCESS_CHILDREN)
         fputs("#define VO4_NO_CHILDREN 1\n", output);
     for (Module *m = first_module(); m; m = m->next) {
         if (!m->native_used) continue;
@@ -60,6 +60,6 @@ void emit_c_runtime_after_types(FILE *output, unsigned features) {
     }
     fputs(vo4_runtime, output);
     fputs(vo4_host_startup, output);
-    if (map_types)
+    if (vo4_context->map_types)
         fputs(vo4_map_runtime, output);
 }

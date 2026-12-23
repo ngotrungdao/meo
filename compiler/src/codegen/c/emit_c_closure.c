@@ -30,7 +30,7 @@ Class *emit_c_prepare_closure(Expression *expression, StructType *callable) {
     class_type->methods = lambda;
     lambda->owner = class_type;
     lambda->closure_type = class_type;
-    Class **tail = &classes;
+    Class **tail = &vo4_context->classes;
     while (*tail)
         tail = &(*tail)->next;
     *tail = class_type;
@@ -55,7 +55,7 @@ static const char *lower_environment(EmitCContext *ctx, Expression *expression, 
     for (Binding *capture = expression->lambda->captures; capture; capture = capture->next) {
         const char *field = emit_c_format("%s->%s", environment,
                                    emit_c_name("vo_field_", capture->name));
-        const char *source = current_struct && current_struct->enum_type && equal(capture->name, "this") ?
+        const char *source = vo4_context->current_struct && vo4_context->current_struct->enum_type && equal(capture->name, "this") ?
                              emit_c_lowering_struct_this_code(ctx) : emit_c_name("vo_v_", capture->name);
         if (capture->exception_value)
             source = emit_c_format("(*%s)", source);
@@ -170,7 +170,7 @@ Value emit_c_lower_embedded_closure_create(EmitCContext *ctx, Expression *method
     if (held)
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     return (Value){"(void)0", VOID};
 }
 

@@ -134,8 +134,8 @@ static IterationScope begin_collection_iteration(EmitCContext *ctx, Statement *s
 
 FlowRoutes emit_c_statement_for(EmitCContext *ctx, Function *function, Statement *s, LoopBoundary *loop_boundary) {
     FlowPlan plan = flow_plan_control(s);
-    if (!s->iteration) fail("internal error: unresolved for-in source");
-    Binding *outer = locals;
+    if (!s->iteration) fatal_error("internal error: unresolved for-in source");
+    Binding *outer = vo4_context->locals;
     IterationScope scope = s->iteration->enumeration ? begin_enum_iteration(ctx, s)
                                                     : begin_collection_iteration(ctx, s);
     bind_iteration(s);

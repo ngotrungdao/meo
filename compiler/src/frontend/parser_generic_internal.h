@@ -78,10 +78,14 @@ struct GenericTypeUse {
     GenericTypeUse *next;
 };
 
+/* Declaration lookup and the two submission points for parsed uses. */
+GenericFunction *parser_find_generic_function(Token name);
+Token register_generic_type(Token name, TypeArgument *arguments);
+void queue_generic_call(Expression *call);
+
 TypeParameter *parser_combined_type_parameters(TypeParameter *method, TypeParameter *outer);
 TypeArgument *parser_combined_type_arguments(TypeArgument *method, TypeArgument *outer);
 GenericFunction *parser_generic_method_template(Function *method);
-void parser_reset_generic_constraints(void);
 void check_named_constraint(Token use, Token bound, Class *actual, Class *required);
 void normalize_constraints(TypeParameter *parameter);
 void parser_register_bounds(TypeParameter *parameters, TypeParameter *outer);

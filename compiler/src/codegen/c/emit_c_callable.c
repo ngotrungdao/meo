@@ -141,7 +141,7 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
     fprintf(ctx->output, "%s.invoke(%s.target%s%s);\n", target.code, target.code,
             *arguments ? ", " : "", arguments);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     if (result_type == VOID) return (Value){"(void)0", VOID};
     if (result_type == WEAK) return weak_result;
     return emit_c_lowering_owned_result(ctx, (Value){storage, result_type}, present);

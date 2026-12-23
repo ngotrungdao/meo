@@ -15,7 +15,7 @@ Function *generic_implementation(Function *root, Class *class_type) {
 
 Function *resolved_specialization(Expression *call, Function *method) {
     if (!call->specialization || call->specialization->generic_origin != method)
-        fail("internal error: unresolved generic method '%s'", call->token.text);
+        fatal_error("internal error: unresolved generic method '%s'", call->token.text);
     return call->specialization;
 }
 
@@ -28,10 +28,10 @@ void validate_specializations(void) {
 
 static int prepare_dispatches(void) {
     int added = 0;
-    for (Function *root = functions; root; root = root->next) {
+    for (Function *root = vo4_context->functions; root; root = root->next) {
         if (!root->generic_origin || root->virtual_root != root)
             continue;
-        for (Class *class_type = classes; class_type; class_type = class_type->next) {
+        for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next) {
             if (class_type->interface_type || class_type->abstract_class ||
                 !reference_assignable(class_type, root->owner) ||
                 generic_implementation(root, class_type))
@@ -97,9 +97,9 @@ static int needs_expression(Expression *e) {
 /* Commit effects only when skipping discovery. Otherwise visit in
    evaluation order, after arguments. Lambda bodies have their own scope. */
 static int needs_visit(Expression *e) {
-    int live = current_this_live;
+    int live = vo4_context->current_this_live;
     if (scan_expression(e, &live)) return 1;
-    current_this_live = live;
+    vo4_context->current_this_live = live;
     return 0;
 }
 
@@ -213,7 +213,7 @@ static void discover_index(Expression *e, Statement *assignment) {
         assignment->value = e;
     }
     arguments(e->arguments, method, NULL);
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
 }
 
 static int builtin_arguments(Expression *e) {
@@ -333,7 +333,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
             }
         }
         if (builtin_arguments(e)) {
-            current_this_live = 0;
+            vo4_context->current_this_live = 0;
             return;
         }
         target = lookup_result_method(e);
@@ -375,9 +375,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
     case BINARY: {
         if (e->coalesce_throw_line) {
             discover(e->left, nullable_type(base_value_type(expected)), NULL);
-            int live = current_this_live;
+            int live = vo4_context->current_this_live;
             discover(e->right, INVALID, NULL);
-            current_this_live = live;
+            vo4_context->current_this_live = live;
             return;
         }
         if (short_circuit(e)) {
@@ -408,14 +408,13 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     }
     arguments(e->arguments, target, callable);
-    if (flow_receiver_boundary(e)) current_this_live = 0;
+    if (flow_receiver_boundary(e)) vo4_context->current_this_live = 0;
 }
 
-static unsigned next_iteration_id;
 
 static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_class) {
     FlowRoutes routes = FLOW_NEXT;
-    Binding *outer = locals;
+    Binding *outer = vo4_context->locals;
     for (Statement *s = body; s; s = s->next) {
         FlowRoutes nested = FLOW_NEXT;
         locate(s->token);
@@ -442,10 +441,10 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 }
             }
             if (s->kind == OWN && (release || (owner && owner->constructor)))
-                current_this_live = 0;
+                vo4_context->current_this_live = 0;
             bind_declaration(s, type, owner);
             if (release)
-                bind_resource_contract(locals, release);
+                bind_resource_contract(vo4_context->locals, release);
             break;
         }
         case RETURN:
@@ -461,12 +460,12 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             discover(dest, INVALID, NULL);
             Binding *binding = dest->kind == VARIABLE ? find_local(dest->token.text) : NULL;
             int visit = needs_visit(s->value);
-            if (dest->kind == FIELD && (current_this_live || visit))
+            if (dest->kind == FIELD && (vo4_context->current_this_live || visit))
                 binding = resolve_field(dest);
             if (visit)
                 discover(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
             if (binding && binding->type == EMBEDDED)
-                current_this_live = 0;
+                vo4_context->current_this_live = 0;
             Type rhs = s->assign_if_absent && dest->kind == VARIABLE && binding &&
                        has_nullable_storage(binding->type) && s->value->kind != SWITCH_EXPRESSION &&
                        !is_null_literal(s->value)
@@ -477,7 +476,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case WHILE: case FOR_IN: {
             if (s->kind == FOR_IN) {
                 discover(s->value, INVALID, NULL);
-                resolve_iteration(s, &next_iteration_id);
+                resolve_iteration(s, &vo4_context->next_iteration_id);
                 if (s->kind == BLOCK) {
                     nested = discover_sequence(s->body, result, result_class);
                     break;
@@ -486,7 +485,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             FlowPlan plan = flow_plan_control(s);
             if (s->kind == WHILE) discover(s->value, BOOL, NULL);
             flow_enter_region(plan.body);
-            Binding *before = locals;
+            Binding *before = vo4_context->locals;
             if (s->kind == FOR_IN) bind_iteration(s);
             discover_block(s->body, result, result_class);
             flow_pop_locals(before);
@@ -494,8 +493,8 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         }
         case SUPER:
-            arguments(s->value->arguments, current_class && current_class->base ?
-                      current_class->base->constructor : NULL, NULL);
+            arguments(s->value->arguments, vo4_context->current_class && vo4_context->current_class->base ?
+                      vo4_context->current_class->base->constructor : NULL, NULL);
             break;
         case IF: {
             discover(s->value, BOOL, NULL);
@@ -527,15 +526,15 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                Handlers need the actual iteration plans and expanded cursors.
                Keep declaration identities, but replay flow from try entry. */
             FlowState entry = flow_snapshot();
-            int live = current_this_live;
-            current_this_live = 0;
+            int live = vo4_context->current_this_live;
+            vo4_context->current_this_live = 0;
             discover_sequence(s->body, result, result_class);
             flow_restore(entry);
-            current_this_live = live;
+            vo4_context->current_this_live = live;
             FlowPlan plan = flow_plan_control(s);
             for (CatchClause *c = s->catches; c; c = c->next) {
                 flow_enter_handler(plan, c);
-                Binding *before = locals;
+                Binding *before = vo4_context->locals;
                 bind_catch(c);
                 discover_sequence(c->body, result, result_class);
                 flow_pop_locals(before);
@@ -571,26 +570,26 @@ static void visit_function(Function *function) {
     if (!function->generic_origin && !needs_block(function->body))
         return;
     reset_bindings();
-    current_class = function->owner;
-    current_struct = function->struct_owner;
-    if (current_struct && !function->static_method)
-        bind_receiver(function, current_struct->type);
-    if (current_class && !function->static_method) {
-        current_this_live = current_class->constructor != function;
-        bind_receiver(function, current_this_live ? WEAK : OBJECT);
+    vo4_context->current_class = function->owner;
+    vo4_context->current_struct = function->struct_owner;
+    if (vo4_context->current_struct && !function->static_method)
+        bind_receiver(function, vo4_context->current_struct->type);
+    if (vo4_context->current_class && !function->static_method) {
+        vo4_context->current_this_live = vo4_context->current_class->constructor != function;
+        bind_receiver(function, vo4_context->current_this_live ? WEAK : OBJECT);
     }
     Specialization *previous = set_specialization_context(function->generic_instance ? function->generic_instance :
-        current_class ? current_class->generic_instance : current_struct ? current_struct->generic_instance : NULL);
+        vo4_context->current_class ? vo4_context->current_class->generic_instance : vo4_context->current_struct ? vo4_context->current_struct->generic_instance : NULL);
     bind_parameters(function);
     discover_block(function->body, function->type, function->result_class);
     set_specialization_context(previous);
 }
 
 void discover_specializations(void) {
-    next_iteration_id = 0;
-    StructType **structure = &struct_layouts;
-    Class **owner = &classes;
-    Function **function = &functions;
+    vo4_context->next_iteration_id = 0;
+    StructType **structure = &vo4_context->struct_layouts;
+    Class **owner = &vo4_context->classes;
+    Function **function = &vo4_context->functions;
     /* All three lists grow as bodies are specialized. Check dispatch again
        after visiting new classes, even if their interface roots are old. */
     for (;;) {
@@ -602,8 +601,8 @@ void discover_specializations(void) {
             structure = &type->layout_next;
         } else if (*owner) {
             Class *type = *owner;
-            current_class = type;
-            current_struct = NULL;
+            vo4_context->current_class = type;
+            vo4_context->current_struct = NULL;
             reset_bindings();
             Specialization *previous = set_specialization_context(type->generic_instance);
             for (Binding *field = type->static_fields; field; field = field->next)
@@ -621,10 +620,10 @@ void discover_specializations(void) {
         }
     }
     reset_bindings();
-    current_class = NULL;
-    current_struct = NULL;
+    vo4_context->current_class = NULL;
+    vo4_context->current_struct = NULL;
     /* Discard provisional proofs before final flow validation. Even a
        previously safe interface can acquire a throwing implementation. */
-    for (Class *type = classes; type; type = type->next)
+    for (Class *type = vo4_context->classes; type; type = type->next)
         type->cursor_effect = 0;
 }

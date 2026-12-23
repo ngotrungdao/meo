@@ -170,6 +170,7 @@ static void parse_object_local(Parser *p, Statement *node) {
         node->value = parse_expression(p, 1, 0);
         return;
     }
+    SourceRange initializer = p->token.range;
     require(p, "new");
     if (equal(p->token.text, "Isolate"))
         fail("Isolate<T> requires an isolate initializer");
@@ -182,6 +183,7 @@ static void parse_object_local(Parser *p, Statement *node) {
     node->value = allocate(sizeof(*node->value));
     node->value->unsafe_context = p->unsafe_depth != 0;
     parser_arguments(p, node->value, 0);
+    node->value->range = consumed(p, initializer);
 }
 
 static void parse_control(Parser *p, Statement *node, int depth) {
@@ -199,6 +201,7 @@ static void parse_control(Parser *p, Statement *node, int depth) {
             node->alternative = allocate(sizeof(*node->alternative));
             node->alternative->token = p->token;
             parse_control(p, node->alternative, depth + 1);
+            node->alternative->range = consumed(p, node->alternative->token.range);
         } else {
             node->alternative = parser_block(p, depth + 1);
         }
@@ -247,6 +250,7 @@ static void parse_switch_statement(Parser *p, Statement *node, int depth) {
 
 Statement *parser_statement(Parser *p, int depth) {
     Statement *node = allocate(sizeof(*node));
+    SourceRange range = p->token.range;
     node->token = p->token;
     if (take(p, "atomic")) {
         node->kind = BLOCK;
@@ -288,6 +292,7 @@ Statement *parser_statement(Parser *p, int depth) {
         node->value = allocate(sizeof(*node->value));
         require(p, "(");
         parser_arguments(p, node->value, 0);
+        node->value->range = consumed(p, range);
     } else if (take(p, "break")) {
         node->kind = BREAK;
     } else if (take(p, "continue")) {
@@ -364,7 +369,49 @@ Statement *parser_statement(Parser *p, int depth) {
     if (node->kind != BLOCK && node->kind != IF && node->kind != WHILE &&
         node->kind != FOR_IN && node->kind != TRY && node->kind != SWITCH)
         require(p, ";");
+    node->range = consumed(p, range);
     return node;
+}
+
+/* Replay from a complete parser snapshot. Never interpret punctuation
+   inside comments, literals or a nested block as a statement boundary. */
+static void synchronize_statement(Parser *p) {
+    size_t braces = 0;
+    while (p->token.kind != END) {
+        if (equal(p->token.text, "}")) {
+            if (!braces) compiler_stop();
+            --braces;
+            advance(p);
+            if (!braces) return;
+        } else if (!braces && take(p, ";")) {
+            return;
+        } else {
+            if (equal(p->token.text, "{")) ++braces;
+            advance(p);
+        }
+    }
+    compiler_stop();
+}
+
+/* A damaged block is diagnostic-only. Discard the entire build before
+   returning any partial tree to its caller or starting semantic passes. */
+static Statement *checked_block(Parser *p, int depth, DiagnosticReport *report) {
+    Statement *body = NULL, **tail = &body;
+    size_t before = report->count;
+    while (!take(p, "}")) {
+        Parser start = *p;
+        Statement *node = try_statement(p, depth + 1, parser_statement);
+        if (!node) {
+            *p = start;
+            synchronize_statement(p);
+            if (p->token.kind == END) compiler_stop();
+            continue;
+        }
+        *tail = node;
+        tail = &node->next;
+    }
+    if (report->count != before) compiler_stop();
+    return body;
 }
 
 Statement *parser_block(Parser *p, int depth) {
@@ -373,6 +420,7 @@ Statement *parser_block(Parser *p, int depth) {
     if (depth > 256)
         fail("block nesting limit exceeded");
     require(p, "{");
+    if (vo4_context->report) return checked_block(p, depth, vo4_context->report);
     while (!take(p, "}")) {
         *statement = parser_statement(p, depth + 1);
         statement = &(*statement)->next;

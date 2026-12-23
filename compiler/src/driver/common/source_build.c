@@ -74,6 +74,7 @@ int driver_run_source_build(const Vo4SourceBuild *build) {
     if (build->headers && build->libraries)
         saved = (NativePaths){*build->headers, *build->libraries, *build->header_count, *build->library_count};
     NativeUnits previous = vo4_link_units;
+    vo4_link_units = (NativeUnits){0};
     int ok = compiler_generate_source_build(&source, package_resolve_module, package_load_module, &inputs.graph);
     package_free_graph(&inputs.graph);
     ok = ok && build->save_generated(build->output_context, build->generated) &&

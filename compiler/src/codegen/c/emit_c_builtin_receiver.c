@@ -91,7 +91,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
     fn->external_called = 1;
     emit_c_note_native(ctx, fn);
     Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER));
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     if (stream) {
         ctx->current_function->stream_wait = 1;
         ctx->features |= USE_STREAM;
@@ -117,7 +117,7 @@ static const char *ready_result(EmitCContext *ctx, Token token, Module *module, 
     const char *result = emit_c_format("vo_ready_result_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    Vo4ReadyResult %s = %s;\n", result, call);
     emit_provider_error(ctx, token, module, result, "operation", "code");
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     return result;
 }
 
@@ -274,13 +274,13 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         const char *owner = emit_c_name("vo_v_", binding->name);
         if (equal(method, "close")) {
             emit_c_note_native(ctx, binding->native_resource_release);
-            current_this_live = 0;
+            vo4_context->current_this_live = 0;
             fprintf(ctx->output, "    vo_callback_stop(%s);\n", owner);
             return (Value){"(void)0", VOID};
         }
         if (equal(method, "isOpen"))
             return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_is_open(%s)", owner), BOOL});
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
         return emit_c_lowering_temporary(ctx, (Value){emit_c_format("vo_callback_dispatch(%s)", owner), BOOL});
     }
     if (ready_owner(binding->runtime_type))
@@ -323,7 +323,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             fn->external_called = 1;
             emit_c_note_native(ctx, fn);
             Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, adapter->next, INTEGER));
-            current_this_live = 0;
+            vo4_context->current_this_live = 0;
             ctx->features |= USE_READINESS;
             return emit_c_lowering_temporary(ctx, (Value){
                 emit_c_format("vo_ready_local(%s, %s, %s)", resource, emit_c_function_name(fn), ms.code), INTEGER});
@@ -354,7 +354,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
                         result, resource, bound.code);
             }
             emit_utf8_error(ctx, e, result);
-            current_this_live = 0;
+            vo4_context->current_this_live = 0;
             return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), present);
         }
         if (e->arguments || (!equal(e->token.text, "isOpen") && !equal(e->token.text, "close")))
@@ -403,7 +403,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
                     result, read ? "vo_utf8_read" : "vo_utf8_encode", args, a.code, b.code);
             emit_utf8_error(ctx, e, result);
             emit_c_lowering_cleanup_to(ctx, boundary);
-            current_this_live = 0;
+            vo4_context->current_this_live = 0;
             if (read)
                 return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
             return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});

@@ -10,7 +10,6 @@ typedef struct FlowEntry {
     const struct FlowEntry *previous;
 } FlowEntry;
 
-FlowState current_flow;
 
 static Binding *effective_read(FlowState state, BindingId id) {
     for (const FlowEntry *e = state.head; e; e = e->previous)
@@ -20,7 +19,7 @@ static Binding *effective_read(FlowState state, BindingId id) {
 
 Binding *flow_read(Binding *declared) {
     if (!declared || declared->type != WEAK || !declared->id) return declared;
-    Binding *read = effective_read(current_flow, declared->id);
+    Binding *read = effective_read(vo4_context->current_flow, declared->id);
     return read ? read : declared;
 }
 
@@ -33,8 +32,8 @@ int binding_assignable(Binding *source, Class *expected) {
 
 static void record(BindingId id, Binding *read) {
     FlowEntry *entry = allocate(sizeof(*entry));
-    *entry = (FlowEntry){id, read, current_flow.head};
-    current_flow.head = entry;
+    *entry = (FlowEntry){id, read, vo4_context->current_flow.head};
+    vo4_context->current_flow.head = entry;
 }
 
 static void refine(Binding *declared, Class *tested) {
@@ -61,7 +60,7 @@ static void refine(Binding *declared, Class *tested) {
    stored in the original nullable slot, including for managed values. */
 int flow_present(Binding *binding) {
     return binding && has_nullable_storage(binding->type) && binding->id &&
-           effective_read(current_flow, binding->id) != NULL;
+           effective_read(vo4_context->current_flow, binding->id) != NULL;
 }
 
 static void prove_present(Binding *binding) {
@@ -69,11 +68,11 @@ static void prove_present(Binding *binding) {
 }
 
 static void forget(BindingId id) {
-    if (effective_read(current_flow, id)) record(id, NULL);
+    if (effective_read(vo4_context->current_flow, id)) record(id, NULL);
 }
 
 int flow_live_receiver(Expression *receiver) {
-    return current_this_live && receiver->kind == VARIABLE && equal(receiver->token.text, "this");
+    return vo4_context->current_this_live && receiver->kind == VARIABLE && equal(receiver->token.text, "this");
 }
 
 /* Calls can replace an embedded receiver, even without suspension.
@@ -167,7 +166,7 @@ static Outcome common(Outcome entry, Outcome a, Outcome b) {
     if (a.impossible && b.impossible) return (Outcome){entry.state, 1};
     if (a.impossible) return b;
     if (b.impossible || a.state.head == b.state.head) return a;
-    current_flow = entry.state;
+    vo4_context->current_flow = entry.state;
     FlowState arms[] = {a.state, b.state};
     for (int i = 0; i < 2; ++i) {
         for (const FlowEntry *e = arms[i].head; e != entry.state.head; e = e->previous) {
@@ -184,7 +183,7 @@ static Outcome common(Outcome entry, Outcome a, Outcome b) {
             intersect_views(declared, left, right);
         }
     }
-    return (Outcome){current_flow, 0};
+    return (Outcome){vo4_context->current_flow, 0};
 }
 
 /* Left-associative chains revisit each prefix when analyzing the next
@@ -205,7 +204,7 @@ static Outcomes split(Expression *e, Outcome input) {
     }
     if (short_circuit(e)) {
         ConditionCache *cache = e->condition_cache;
-        if (cache && cache->scope == locals && cache->input.state.head == input.state.head &&
+        if (cache && cache->scope == vo4_context->locals && cache->input.state.head == input.state.head &&
             cache->input.impossible == input.impossible)
             return cache->result;
         Outcomes left = split(e->left, input);
@@ -214,7 +213,7 @@ static Outcomes split(Expression *e, Outcome input) {
         if (both) right.no = common(input, left.no, right.no);
         else right.yes = common(input, left.yes, right.yes);
         if (!cache) e->condition_cache = cache = allocate(sizeof(*cache));
-        *cache = (ConditionCache){locals, input, right};
+        *cache = (ConditionCache){vo4_context->locals, input, right};
         return right;
     }
     Outcomes t = {input, input};
@@ -226,7 +225,7 @@ static Outcomes split(Expression *e, Outcome input) {
                         is_null_literal(e->right) ? e->left : NULL;
         Binding *b = x && x->kind == VARIABLE ? find_local(x->token.text) : NULL;
         if (b && b->id && has_nullable_storage(b->type)) {
-            current_flow = input.state;
+            vo4_context->current_flow = input.state;
             int unequal = equal(e->token.text, "!=");
             if (flow_present(b)) {
                 Outcome *absent = unequal ? &t.no : &t.yes;
@@ -234,18 +233,18 @@ static Outcomes split(Expression *e, Outcome input) {
             } else {
                 prove_present(b);
                 Outcome *present = unequal ? &t.yes : &t.no;
-                present->state = current_flow;
+                present->state = vo4_context->current_flow;
             }
         }
     }
     if (e->kind == TYPE_TEST && e->left->kind == VARIABLE) {
         Binding *b = find_local(e->left->token.text);
         if (b && b->type == WEAK && !b->list_type && b->class_type) {
-            current_flow = input.state;
+            vo4_context->current_flow = input.state;
             Class *tested = require_class(e->token);
             if (conflicts(flow_read(b), tested)) t.yes.impossible = 1;
             else refine(b, tested);
-            t.yes.state = current_flow;
+            t.yes.state = vo4_context->current_flow;
         }
     }
     return t;
@@ -256,7 +255,7 @@ typedef struct { FlowState entry, state; int receiver_live; } ProofPath;
 
 static int covers(FlowState have, FlowState need) {
     if (have.head == need.head) return 1;
-    for (Binding *b = locals; b; b = b->next) {
+    for (Binding *b = vo4_context->locals; b; b = b->next) {
         Binding *required = effective_read(need, b->id);
         if (!required) continue;
         Binding *read = effective_read(have, b->id);
@@ -308,8 +307,8 @@ typedef struct {
 } ProofContext;
 
 void flow_enter_region(FlowState entry) {
-    current_flow = entry;
-    current_this_live = 0;
+    vo4_context->current_flow = entry;
+    vo4_context->current_this_live = 0;
 }
 
 void flow_enter_handler(FlowPlan plan, CatchClause *clause) {
@@ -322,13 +321,13 @@ void flow_enter_handler(FlowPlan plan, CatchClause *clause) {
 }
 
 static ProofPath region_path(Region *region, ProofPath path) {
-    Binding *inner = locals;
-    FlowState saved = current_flow;
-    current_flow = path.state;
+    Binding *inner = vo4_context->locals;
+    FlowState saved = vo4_context->current_flow;
+    vo4_context->current_flow = path.state;
     flow_pop_locals(region->outer);
-    path.state = current_flow;
-    locals = inner;
-    current_flow = saved;
+    path.state = vo4_context->current_flow;
+    vo4_context->locals = inner;
+    vo4_context->current_flow = saved;
     return path;
 }
 
@@ -499,7 +498,7 @@ static void raise_proofs(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath 
 }
 
 static void throw_errors(FlowAnalysis *a, ProofPath p, Expression *e, FlowPath *errors) {
-    current_flow = p.state;
+    vo4_context->current_flow = p.state;
     Type type = flow_expression_type(e);
     StructType *exception = struct_for_type(type);
     if (e->kind == CALL && exception && exception->exception_type &&
@@ -543,7 +542,7 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
     Binding *dest = s->kind == ASSIGN && s->destination->kind == VARIABLE
                   ? find_local(s->destination->token.text) : NULL;
     ProofPath *p = path;
-    current_flow = p->state;
+    vo4_context->current_flow = p->state;
     if (dest && s->assign_if_absent && flow_present(dest)) return path;
     if (dest || s->kind == DECLARE || s->kind == OBSERVE || s->kind == INVOKE) {
         if (s->value) evaluate_proofs(a, p, s->value, errors);
@@ -556,12 +555,12 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
         Type type = declaration_type(s, &owner);
         bind_declaration(s, type, owner);
     } else if (s->kind == ASSIGN) {
-        current_flow = p->state;
+        vo4_context->current_flow = p->state;
         Type rhs = dest && has_nullable_storage(dest->type) && s->assign_if_absent && s->value &&
                    !is_null_literal(s->value) && s->value->kind != SWITCH_EXPRESSION
                  ? flow_expression_type(s->value) : INVALID;
         flow_stored(s, !rhs || has_nullable_storage(rhs));
-        p->state = current_flow;
+        p->state = vo4_context->current_flow;
         Region *r = ((ProofContext *)a->context)->region;
         if (r && dest) {
             ProofPath at_store = region_path(r, *p);
@@ -577,20 +576,20 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
 static void proof_scope(FlowAnalysis *a, FlowPath entry, Statement *body, FlowExits *out,
                         FlowScope scope) {
     SemanticScope outer = save_scope();
-    current_this_live = 0;
+    vo4_context->current_this_live = 0;
     if (scope.iteration) bind_iteration(scope.iteration);
     if (scope.pattern) bind_switch_pattern(scope.pattern);
     if (scope.handler) bind_catch(scope.handler);
     FlowExits exits = {0};
     flow_sequence(a, entry, body, &exits);
-    Binding *inner = locals;
+    Binding *inner = vo4_context->locals;
     for (int i = 0; i < FLOW_EXIT_COUNT; ++i) {
         ProofPath *p = exits.path[i];
         if (!p) continue;
-        locals = inner;
-        current_flow = p->state;
+        vo4_context->locals = inner;
+        vo4_context->current_flow = p->state;
         flow_pop_locals(outer.locals);
-        p->state = current_flow;
+        p->state = vo4_context->current_flow;
         if (out->path[i]) flow_join(a, &out->path[i], p);
         else out->path[i] = p;
     }
@@ -604,7 +603,7 @@ static void unwind_pending(FlowAnalysis *a, ProofPath input, Statement *body,
                            Type primary, FlowPath *errors) {
     ProofContext *ctx = a->context;
     Region *outer = ctx->region;
-    Region cleanup = {locals, NULL, input};
+    Region cleanup = {vo4_context->locals, NULL, input};
     ctx->region = &cleanup;
     FlowExits exits = {0};
     flow_block(a, &input, body, &exits);
@@ -624,7 +623,7 @@ static void protected_proofs(FlowAnalysis *a, FlowPath path, Statement *s,
                              FlowExits *exits, FlowPath *errors) {
     ProofContext *ctx = a->context;
     Region *outer = ctx->region;
-    Region region = {locals, NULL, *(ProofPath *)path};
+    Region region = {vo4_context->locals, NULL, *(ProofPath *)path};
     ctx->region = &region;
     flow_block(a, path, s->body, exits);
 
@@ -695,7 +694,7 @@ int struct_pattern_irrefutable(SwitchPattern *pattern, StructType *structure) {
    snapshot. Destructured fields and weak targets retain their own lifetimes. */
 static Outcome arm_outcome(Expression *subject, SwitchArm *arms, SwitchPattern *pattern,
                            FlowState entry, Type type) {
-    current_flow = entry;
+    vo4_context->current_flow = entry;
     Binding *b = subject->kind == VARIABLE ? find_local(subject->token.text) : NULL;
     int fallback = !pattern || pattern->kind == SWITCH_DEFAULT;
     int yes = 0, no = 0, absent = 0;
@@ -730,21 +729,21 @@ static Outcome arm_outcome(Expression *subject, SwitchArm *arms, SwitchPattern *
     }
     int truth = fallback ? no - yes : pattern->constant ? boolean_literal(pattern->constant) : 0;
     if (truth) {
-        Outcomes test = split(subject, (Outcome){current_flow, 0});
+        Outcomes test = split(subject, (Outcome){vo4_context->current_flow, 0});
         return truth > 0 ? test.yes : test.no;
     }
-    return (Outcome){current_flow, 0};
+    return (Outcome){vo4_context->current_flow, 0};
 }
 
 /* Arms are alternatives. A call in one arm cannot invalidate the
    receiver in its siblings, but can invalidate it after the expression. */
 FlowArms flow_begin_arms(Expression *subject, SwitchArm *arms) {
-    return (FlowArms){subject, arms, locals, current_flow, current_this_live, current_this_live};
+    return (FlowArms){subject, arms, vo4_context->locals, vo4_context->current_flow, vo4_context->current_this_live, vo4_context->current_this_live};
 }
 
 void flow_enter_arm(FlowArms *scope, SwitchPattern *pattern) {
-    current_this_live = scope->live;
-    current_flow = arm_outcome(scope->subject, scope->arms, pattern, scope->entry, INVALID).state;
+    vo4_context->current_this_live = scope->live;
+    vo4_context->current_flow = arm_outcome(scope->subject, scope->arms, pattern, scope->entry, INVALID).state;
     bind_switch_pattern(pattern);
 }
 
@@ -753,18 +752,18 @@ void flow_enter_arm(FlowArms *scope, SwitchPattern *pattern) {
 #define UNPROVEN_BREAK FLOW_ROUTE(FLOW_EXIT_COUNT)
 
 void flow_leave_arm(FlowArms *scope, FlowRoutes routes) {
-    if ((routes & UNPROVEN_BREAK) || ((routes & FLOW_NEXT) && !current_this_live))
+    if ((routes & UNPROVEN_BREAK) || ((routes & FLOW_NEXT) && !vo4_context->current_this_live))
         scope->all_live = 0;
-    current_this_live = scope->all_live;
+    vo4_context->current_this_live = scope->all_live;
     /* Restore the whole snapshot, keeping function-wide duplicate checks. */
-    locals = scope->outer;
-    current_flow = scope->entry;
+    vo4_context->locals = scope->outer;
+    vo4_context->current_flow = scope->entry;
 }
 
 static FlowPath arm_proofs(FlowAnalysis *a, FlowPath path, Expression *subject,
                            SwitchArm *arms, SwitchPattern *pattern) {
     ProofPath *p = path;
-    current_flow = p->state;
+    vo4_context->current_flow = p->state;
     Type type = pattern ? INVALID : flow_expression_type(subject);
     Outcome arm = arm_outcome(subject, arms, pattern, p->state, type);
     if (arm.impossible) return NULL;
@@ -774,7 +773,7 @@ static FlowPath arm_proofs(FlowAnalysis *a, FlowPath path, Expression *subject,
 }
 
 FlowPlan flow_plan_control(Statement *stmt) {
-    ProofPath header = {current_flow, current_flow, stmt->kind == TRY && current_this_live};
+    ProofPath header = {vo4_context->current_flow, vo4_context->current_flow, stmt->kind == TRY && vo4_context->current_this_live};
     FlowPlan plan = {0};
     ProofContext context = {.root = stmt, .plan = &plan};
     FlowAnalysis analysis = {
@@ -790,7 +789,7 @@ FlowPlan flow_plan_control(Statement *stmt) {
         ProofPath *jump = exits.path[FLOW_BREAK];
         if (jump && !jump->receiver_live) plan.routes |= UNPROVEN_BREAK;
         plan.after_live = after && after->receiver_live;
-        current_this_live = 0;
+        vo4_context->current_this_live = 0;
     } else if (stmt->kind == SWITCH) {
         after = flow_switch(&analysis, &header, stmt->value, stmt->switch_arms,
                             &exits.path[FLOW_THROW], &exits);
@@ -804,67 +803,67 @@ FlowPlan flow_plan_control(Statement *stmt) {
         if (i != FLOW_NORMAL && exits.path[i]) plan.routes |= FLOW_ROUTE(i);
     if (stmt->kind == WHILE) {
         plan.body = split(stmt->value, (Outcome){header.state, 0}).yes.state;
-        current_flow = header.state;
-        current_this_live = 0;
+        vo4_context->current_flow = header.state;
+        vo4_context->current_this_live = 0;
     } else {
-        current_flow = header.entry;
+        vo4_context->current_flow = header.entry;
     }
     return plan;
 }
 
 FlowRoutes flow_finish_switch(FlowPlan plan) {
-    current_flow = plan.after;
-    current_this_live = current_this_live && (plan.routes & FLOW_NEXT);
+    vo4_context->current_flow = plan.after;
+    vo4_context->current_this_live = vo4_context->current_this_live && (plan.routes & FLOW_NEXT);
     return plan.routes;
 }
 
 FlowRoutes flow_finish_control(FlowPlan plan) {
-    current_flow = plan.after;
-    current_this_live = plan.after_live;
+    vo4_context->current_flow = plan.after;
+    vo4_context->current_this_live = plan.after_live;
     return plan.routes;
 }
 
 FlowState flow_begin_rhs(Expression *e) {
-    FlowState saved = current_flow;
+    FlowState saved = vo4_context->current_flow;
     Outcomes left = split(e->left, (Outcome){saved, 0});
-    current_flow = equal(e->token.text, "&&") ? left.yes.state : left.no.state;
+    vo4_context->current_flow = equal(e->token.text, "&&") ? left.yes.state : left.no.state;
     return saved;
 }
 
 FlowState flow_snapshot(void) {
-    return current_flow;
+    return vo4_context->current_flow;
 }
 
 void flow_restore(FlowState state) {
-    current_flow = state;
+    vo4_context->current_flow = state;
 }
 
 FlowBranch flow_begin_if(Expression *condition) {
-    FlowBranch branch = {.entry = current_flow};
+    FlowBranch branch = {.entry = vo4_context->current_flow};
     Outcomes t = split(condition, (Outcome){branch.entry, 0});
-    current_flow = t.yes.state;
+    vo4_context->current_flow = t.yes.state;
     branch.alternative = t.no.state;
     branch.yes_impossible = t.yes.impossible;
     branch.no_impossible = t.no.impossible;
-    branch.entry_live = current_this_live;
+    branch.entry_live = vo4_context->current_this_live;
     return branch;
 }
 
 void flow_begin_else(FlowBranch *branch) {
-    branch->then_exit = current_flow;
-    branch->then_live = current_this_live;
-    current_this_live = branch->entry_live;
-    current_flow = branch->alternative;
+    branch->then_exit = vo4_context->current_flow;
+    branch->then_live = vo4_context->current_this_live;
+    vo4_context->current_this_live = branch->entry_live;
+    vo4_context->current_flow = branch->alternative;
 }
 
 FlowRoutes flow_end_if(FlowBranch branch, FlowRoutes yes, FlowRoutes no) {
     if (branch.yes_impossible) yes = 0;
     if (branch.no_impossible) no = 0;
     Outcome a = {branch.then_exit, !(yes & FLOW_NEXT)};
-    Outcome b = {current_flow, !(no & FLOW_NEXT)};
-    current_flow = common((Outcome){branch.entry, 0}, a, b).state;
-    current_this_live = ((yes | no) & FLOW_NEXT) &&
-                        (a.impossible || branch.then_live) && (b.impossible || current_this_live);
+    Outcome b = {vo4_context->current_flow, !(no & FLOW_NEXT)};
+    vo4_context->current_flow = common((Outcome){branch.entry, 0}, a, b).state;
+    vo4_context->current_this_live = ((yes | no) & FLOW_NEXT) &&
+                        (a.impossible || branch.then_live) && (b.impossible || vo4_context->current_this_live);
     return yes | no;
 }
 
@@ -876,7 +875,7 @@ FlowRoutes flow_append(FlowRoutes before, StatementKind kind, FlowRoutes nested)
     case THROW: case RETHROW: nested = FLOW_ROUTE(FLOW_THROW); break;
     case BREAK:
         nested = FLOW_ROUTE(FLOW_BREAK);
-        if (!current_this_live) nested |= UNPROVEN_BREAK;
+        if (!vo4_context->current_this_live) nested |= UNPROVEN_BREAK;
         break;
     case CONTINUE: nested = FLOW_ROUTE(FLOW_CONTINUE); break;
     default: break;
@@ -887,16 +886,16 @@ FlowRoutes flow_append(FlowRoutes before, StatementKind kind, FlowRoutes nested)
 /* Stop a local proof from following a declaration into a later
    lowering of the same source (for example an inlined finally). */
 void flow_pop_locals(Binding *outer) {
-    while (locals != outer) {
-        forget(locals->id);
-        locals = locals->next;
+    while (vo4_context->locals != outer) {
+        forget(vo4_context->locals->id);
+        vo4_context->locals = vo4_context->locals->next;
     }
 }
 
 /* Drop block-local proofs. A loop installs its converged exit separately. */
 void flow_end_scope(FlowState entry) {
-    FlowState exit = current_flow;
-    current_flow = entry;
+    FlowState exit = vo4_context->current_flow;
+    vo4_context->current_flow = entry;
     for (const FlowEntry *e = exit.head; e != entry.head; e = e->previous)
         if (!e->read) forget(e->id);
 }

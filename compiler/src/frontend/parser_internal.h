@@ -3,7 +3,15 @@
 
 #include "compiler_internal.h"
 
+/* Exclude trivia skipped while obtaining the next lookahead token. */
+static inline SourceRange consumed(Parser *p, SourceRange first) {
+    first.end = p->previous_end;
+    return first;
+}
+
 enum { COALESCE_PRECEDENCE = 1, PREFIX_PRECEDENCE = 11 };
+int infix_precedence(const char *spelling);
+const char *identifier_end(const char *start);
 
 /* Ordinary non-owner bindings cannot store runtime owners. Resource fields
    also require the exact contract and e_ checks in parser_binding. */
@@ -26,7 +34,7 @@ static inline int take_runtime(Parser *p, RuntimeType expected) {
 
 static inline void require(Parser *p, const char *text) {
     if (!take(p, text))
-        fail("expected '%s', got '%s'", text, p->token.text);
+        syntax_error(p->token, "expected '%s', got '%s'", text, p->token.text);
 }
 
 Token parser_symbol(Parser *p);

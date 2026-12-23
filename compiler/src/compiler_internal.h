@@ -9,6 +9,30 @@ typedef struct Module Module;
 typedef struct SourceUnit SourceUnit;
 struct Vo4Source;
 typedef struct GenericTypeUse GenericTypeUse;
+/* File identity is invocation-local. Offsets include any UTF-8 BOM and
+   exclude the terminating NUL. A null file denotes no source origin. */
+typedef struct SourceFile SourceFile;
+typedef struct {
+    SourceFile *file;
+    size_t begin, end;
+} SourceRange;
+typedef struct SourceComment {
+    SourceRange range;
+    struct SourceComment *next;
+} SourceComment;
+struct SourceFile {
+    const char *path, *text;
+    size_t length, line_count;
+    size_t *lines;
+    SourceComment *comments, *last_comment;
+    SourceFile *next;
+};
+typedef enum { SOURCE_UTF8, SOURCE_UTF16, SOURCE_UTF32, SOURCE_DISPLAY } SourceEncoding;
+typedef struct { size_t line, column; } SourcePosition;
+SourceFile *source_register(const char *path, const char *text);
+int source_position(const SourceFile *, size_t offset, SourceEncoding, SourcePosition *);
+int source_offset(const SourceFile *, SourcePosition, SourceEncoding, size_t *);
+void source_comment(SourceRange);
 typedef struct {
     Kind kind;
     const char *text;
@@ -17,6 +41,7 @@ typedef struct {
     SourceUnit *unit;
     Module *qualified;
     GenericTypeUse *generic_type;
+    SourceRange range;
 } Token;
 typedef struct ImportSelection {
     Token name;
@@ -57,6 +82,7 @@ struct SourceUnit {
     Module *module;
     ModuleImport *imports;
     SourceUnit *next;
+    SourceFile *file;
 };
 typedef struct TypeParameter TypeParameter;
 typedef struct TypeArgument TypeArgument;
@@ -76,6 +102,9 @@ typedef struct {
     unsigned unsafe_depth;
     int generic_class_body;
     int generic_signature_probe;
+    SourceFile *file;
+    const char *base;
+    size_t base_offset, previous_end;
 } Parser;
 typedef int Type;
 enum {
@@ -234,7 +263,6 @@ static inline int weak_list(int tag) { return stored_list(tag) && !value_list(ta
 static inline int nested_list(int tag) { return tag > LIST_EMBED && !value_list(tag) && tag != LIST_WEAK; }
 int reference_list_type(Type member, int child);
 int nested_list_child(int tag);
-void reset_nested_lists(void);
 /* Value list tags must stay positive even when nullable types have negative IDs. */
 static inline int value_list_type(Type type) {
     return LIST_VALUE_BASE + (type < 0 ? -type * 2 + 1 : type * 2);
@@ -256,8 +284,6 @@ typedef struct MapType {
     struct Class *referent;
     struct MapType *next;
 } MapType;
-extern MapType *map_types;
-extern unsigned vo4_disabled_features;
 int intern_map_type(MapType spec);
 MapType *map_type(int id);
 /* Built-in operations on a resolved reference. If both identities are absent, leave
@@ -330,6 +356,7 @@ typedef struct Expression {
     ResolvedDefaultCall resolved_default;
     NativeConversion conversion;
     Module *conversion_provider;
+    SourceRange range;
 } Expression;
 /* Opaque identity within one compilation. Points into the concrete AST,
    never at a name string or a pass-local lookup result. */
@@ -548,6 +575,7 @@ typedef struct Statement {
     Class *local_class;
     Class *resource_class;
     int owner_exposed, callback_exposed;
+    SourceRange range;
 } Statement;
 typedef struct Function {
     Token name;
@@ -608,6 +636,7 @@ typedef struct Function {
    its ordered type arguments, independent of the inference path. */
 typedef struct Specialization {
     Token name;
+    SourceRange first_use;
     TypeArgument *arguments;
     union {
         Function *function;
@@ -644,20 +673,11 @@ typedef struct {
     int known_present;
 } Value;
 
-extern int line;
-extern Function *functions;
-extern Class *classes;
-extern StructType *structs;
-extern StructType *struct_layouts;
-extern Binding *locals;
-extern Class *current_class;
-extern int current_this_live;
-extern StructType *current_struct;
 Class *access_class(void);
 StructType *access_struct(void);
-extern Module *entry_module;
 
 void fail(const char *format, ...);
+void fatal_error(const char *format, ...);
 void locate(Token token);
 void *allocate(size_t bytes);
 int equal(const char *a, const char *b);
@@ -775,7 +795,6 @@ void bind_catch(CatchClause *clause);
 void bind_switch_pattern(SwitchPattern *pattern);
 Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact);
 int comparison(const char *operator);
-void reset_function_index(void);
 Function *function_bucket(const char *name);
 Function *find_function(Token name);
 Function *find_function_with_arity(Token name, unsigned count);
@@ -827,8 +846,6 @@ Type primitive_method_result(Expression *call, Type source);
 int callable_may_skip(Expression *call, Binding *binding);
 const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver);
 Function *compiler_default_binding(Type receiver, Token method);
-void compiler_set_default_binding_loader(int (*load)(void *, const char *, const char *,
-                                                     struct Vo4Source *, const void **));
 int has_fractional_literal(Expression *e);
 typedef enum { RESOURCE_NAMED, RESOURCE_FACTORY, RESOURCE_CLOSED } ResourceContractKind;
 
@@ -842,7 +859,6 @@ void bind_parameter(Binding *parameter);
 void resolve_parameter(Function *function, Binding *parameter);
 void validate_return_ownership(Expression *value);
 void validate_functions(int require_main);
-void reset_generics(void);
 void specialize_functions(void);
 void discover_specializations(void);
 void seal_specializations(void);
@@ -907,5 +923,7 @@ typedef struct NativeUse {
 int compiler_uses_helper(void *context, const char *name);
 const char *compiler_select_sources(struct Vo4SourceBuild *build);
 void emit_program(struct Vo4SourceBuild *build);
+
+#include "compiler_context.h"
 
 #endif
