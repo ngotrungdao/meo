@@ -128,7 +128,7 @@ static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *
         result = emit_c_lowering_temporary(ctx, result);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     return emit_c_lowering_owned_result(ctx, result, NULL);
 }
 
@@ -155,7 +155,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     Value held = emit_c_lowering_temporary(ctx, (Value){handle, WEAK});
     emit_c_lowering_track_weak(ctx, held.code);
     if (e->weak_access)
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
+        emit_c_guard_weak(ctx, held.code);
     const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments, *value_scope = NULL;
     if (e->indexed_write && e->weak_access) {
@@ -164,7 +164,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
         CallArgument *bound = bind_call_arguments(e->arguments, method, 2);
         emit_c_note_call(ctx, method, bound, e);
         Value key = emit_c_value_argument(ctx, bound[0].parameter, bound[0].input);
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
+        emit_c_guard_weak(ctx, held.code);
         value_scope = emit_c_lowering_cleanup_mark(ctx);
         Value input = emit_c_value_argument(ctx, bound[1].parameter, bound[1].input);
         arguments = emit_c_format("%s, %s, %s", held.code, key.code, input.code);
@@ -172,7 +172,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
         arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, held.code);
     }
     if (e->weak_access)
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held.code);
+        emit_c_guard_weak(ctx, held.code);
     if (present)
         fprintf(ctx->output, "    %s = 1;\n", present);
     if (result)
@@ -192,7 +192,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     if (e->weak_access)
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, outer);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     return emit_c_lowering_owned_result(ctx, (Value){result ? result : "(void)0", method->type}, present);
 }
 
@@ -282,7 +282,7 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
     }
     fputs("    vo_release_owner();\n", ctx->output);
     if (block)
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     return result;
 }
 
@@ -348,7 +348,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
                     write ? "from_buffer" : "to_buffer", pointer.code,
                     emit_c_name("vo_v_", buffer->name), offset.code, native_offset.code, bound.code, count.code);
             emit_c_lowering_cleanup_to(ctx, boundary);
-            vo4_context->current_this_live = 0;
+            flow_invalidate_receiver();
             return (Value){"(void)0", VOID};
         }
         if (e->type_arguments || e->weak_access || !resolve_native_conversion(e, RT_NONE, receiver_type))
@@ -363,7 +363,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         fprintf(ctx->output, "    VoNativeStringResult %s = vo_native_pointer_copy_utf8z(%s, %s);\n",
                 result, pointer.code, bound.code);
         emit_utf8_error(ctx, e, result);
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
         return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), NULL);
     }
     if (receiver_type == TEXT)

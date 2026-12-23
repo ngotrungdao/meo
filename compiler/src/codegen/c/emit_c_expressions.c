@@ -180,7 +180,7 @@ static Value lower_await(EmitCContext *ctx, Expression *e) {
                 task, task, task, emit_c_symbol("vo_throw_", failure->name),
                 emit_c_type(failure->type), emit_c_quoted_source_path(e->token.path), e->token.line);
     }
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     if (result == VOID)
         return (Value){"(void)0", VOID};
     const char *type = emit_c_type(result);
@@ -361,7 +361,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                     id, output.code, scratch.code, id, id, emit_c_function_name(function),
                     id, *arguments ? ", " : "", arguments, id);
             emit_c_lowering_cleanup_to(ctx, boundary);
-            vo4_context->current_this_live = 0;
+            flow_invalidate_receiver();
             return output;
         }
         const char *call = emit_c_commit_native_transfer(ctx, e->arguments, function,
@@ -479,7 +479,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         if (function->external)
             emit_c_validate_native_borrows(ctx, e->arguments, function, borrows);
         emit_c_lowering_cleanup_to(ctx, boundary);
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
         return emit_c_lowering_owned_result(ctx, result, NULL);
     }
     case LOGICAL_NOT: {

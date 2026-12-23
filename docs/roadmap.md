@@ -113,7 +113,17 @@ Windows, WSL and macOS passed 35 paired checks and 88 compatibility cases each. 
 - [x] 11.9.4 Repeat for expression types, conversions, constructors, fields, calls, parameters and collection operations.
 - [x] 11.9.5 Keep genuine backend failures in place. Check diagnostic order, original locations and accepted output after every extraction.
 
+## 11.10 — Consolidate ownership and lifetime analysis
+
+**4 of 4 complete.** [Release paths and verification](design/phase-11-ownership.md) · [Host measurements](design/phase-11-ownership.json).
+Windows, WSL and macOS passed 15 ownership programs, 89 resource diagnostics, 46 accepted resource cases and cross-module release protection. All tracked bytes returned to zero. Dispatch enumeration still precedes resource analysis.
+
+- [x] 11.10.1 Trace each acquisition to its release obligation, including partially built objects, failed arguments and temporaries.
+- [x] 11.10.2 Centralize weak revalidation across aliases, calls, mutations, iteration and suspension.
+- [x] 11.10.3 Preserve lexical and isolate ownership, embedded identities and cleanup order through exceptional exits.
+- [x] 11.10.4 Extract native resource flow decisions from C lowering into [semantic analysis](../compiler/src/sema/sema_resource_flow.c). Cover conditional transfers, borrowed storage and duplicate release controls.
+
 ## Next decision
 
-Start [11.10 — Consolidate ownership and lifetime analysis](clean_house_1.md#1110--consolidate-ownership-and-lifetime-analysis). Trace acquisition, partial construction and release before moving resource flow decisions.
+Start [11.11 — Separate effects, suspension and initialization checks](clean_house_1.md#1111--separate-effects-suspension-and-initialization-checks). Build call and dispatch facts before emission. Preserve the conservative handling of unresolved targets.
 Keep builds serialized. Track Windows toolchain provisioning separately.

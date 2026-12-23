@@ -753,6 +753,13 @@ typedef struct FlowBranch {
     int entry_live, then_live;
 } FlowBranch;
 
+/* Enumerate all known receiver/argument targets. A false result
+   invalidates the proof even after partial enumeration. */
+typedef int (*ResourceTarget)(void *, Function *, const char *);
+typedef int (*ResourceTargets)(Expression *, Expression *, Function *, ResourceTarget, void *);
+void check_resource_flow(Function *function, Statement *body, ResourceTargets targets);
+
+void flow_invalidate_receiver(void);
 int flow_live_receiver(Expression *receiver);
 int flow_receiver_boundary(Expression *e);
 Binding *flow_read(Binding *declared);

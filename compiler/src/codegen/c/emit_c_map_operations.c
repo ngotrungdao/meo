@@ -29,7 +29,7 @@ static Value lower_set_combine(EmitCContext *ctx, Expression *e, Binding *bindin
     if (e->weak_access) {
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, NULL, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held);
+        emit_c_guard_weak(ctx, held);
         left = emit_c_format("(VoValueMap *)vo_weak_target(%s)", held);
     }
     const char *arguments = emit_c_lowering_cleanup_mark(ctx);
@@ -101,7 +101,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     if (e->weak_access) {
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, NULL, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held);
+        emit_c_guard_weak(ctx, held);
         receiver = emit_c_format("vo_map_target_%d", ++ctx->temporary_id);
     }
     const char *key_scope = emit_c_lowering_cleanup_mark(ctx);
@@ -170,7 +170,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
             emit_c_track_storage(ctx->output, &ctx->temporary_id, value_slot, map->value);
         }
         if (held)
-            fprintf(ctx->output, "    %s = (VoValueMap *)vo_weak_target(%s);\n    if (%s) {\n", receiver, held, receiver);
+            emit_c_revalidate_collection(ctx, receiver, "VoValueMap", held);
         const char *weak_live = NULL;
         if (map->key == WEAK && weak_key && weak) {
             fprintf(ctx->output, "    vo_map_require(vo_map_put_weak_pair(%s, &%s.header, %d, offsetof(%s, weak_entry), &%s, offsetof(%s, value), &%s));\n",
@@ -241,7 +241,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, scope);
     if (embedded && (storing || removing || clearing))
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     Value value = emit_c_unpack_storage((Value){result ? result : "(void)0", type}, present);
     value.owned = emit_c_managed_value(value.type);
     return value;

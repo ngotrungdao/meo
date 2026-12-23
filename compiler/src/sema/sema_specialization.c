@@ -239,7 +239,7 @@ static void discover_index(Expression *e, Statement *assignment) {
         assignment->value = e;
     }
     arguments(e->arguments, method, NULL);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
 }
 
 static int builtin_arguments(Expression *e) {
@@ -374,7 +374,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         }
         if (vo4_context->report) locate(e->token);
         if (builtin_arguments(e)) {
-            vo4_context->current_this_live = 0;
+            flow_invalidate_receiver();
             return;
         }
         target = lookup_result_method(e);
@@ -455,7 +455,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     }
     arguments(e->arguments, target, callable);
-    if (flow_receiver_boundary(e)) vo4_context->current_this_live = 0;
+    if (flow_receiver_boundary(e)) flow_invalidate_receiver();
 }
 
 
@@ -494,7 +494,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 }
             }
             if (s->kind == OWN && (release || (owner && owner->constructor)))
-                vo4_context->current_this_live = 0;
+                flow_invalidate_receiver();
             bind_declaration(s, type, owner);
             if (release)
                 bind_resource_contract(vo4_context->locals, release);
@@ -530,7 +530,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             if (visit)
                 discover_value(s->value, binding ? binding->type : INVALID, binding ? binding->class_type : NULL);
             if (binding && binding->type == EMBEDDED)
-                vo4_context->current_this_live = 0;
+                flow_invalidate_receiver();
             Type rhs = s->assign_if_absent && dest->kind == VARIABLE && binding &&
                        has_nullable_storage(binding->type) && s->value->kind != SWITCH_EXPRESSION &&
                        !is_null_literal(s->value)
@@ -592,7 +592,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                Keep declaration identities, but replay flow from try entry. */
             FlowState entry = flow_snapshot();
             int live = vo4_context->current_this_live;
-            vo4_context->current_this_live = 0;
+            flow_invalidate_receiver();
             discover_sequence(s->body, result, result_class);
             flow_restore(entry);
             vo4_context->current_this_live = live;

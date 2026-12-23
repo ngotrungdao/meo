@@ -96,7 +96,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                 if (delay && (delay->next || delay->argument_label))
                     fail("yield expects at most one positional delay in milliseconds");
                 emit_c_note_suspension(ctx, "yield");
-                vo4_context->current_this_live = 0;
+                flow_invalidate_receiver();
                 if (delay) {
                     ctx->features |= USE_TIMER;
                     Value ms = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, delay, INTEGER));

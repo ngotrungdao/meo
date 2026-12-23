@@ -302,7 +302,6 @@ context compiler/src/codegen/c/emit_c.c emit_managed_views->functions
 context compiler/src/codegen/c/emit_c.c emit_managed_views->struct_layouts
 context compiler/src/codegen/c/emit_c.c emit_native_transfer_literal_checks->functions
 context compiler/src/codegen/c/emit_c.c emit_program->classes
-context compiler/src/codegen/c/emit_c.c emit_program->current_this_live
 context compiler/src/codegen/c/emit_c.c emit_program->functions
 context compiler/src/codegen/c/emit_c.c emit_program->map_types
 context compiler/src/codegen/c/emit_c.c emit_program->struct_layouts
@@ -330,17 +329,8 @@ context compiler/src/codegen/c/emit_c.c select_functions->entry_module
 context compiler/src/codegen/c/emit_c.c select_functions->functions
 context compiler/src/codegen/c/emit_c.c uses_native_symbol->functions
 context compiler/src/codegen/c/emit_c.c uses_native_symbol->structs
-context compiler/src/codegen/c/emit_c_assignment.c emit_c_assignment->current_this_live
-context compiler/src/codegen/c/emit_c_builtin_receiver.c emit_buffer_async->current_this_live
-context compiler/src/codegen/c/emit_c_builtin_receiver.c emit_c_runtime_method->current_this_live
-context compiler/src/codegen/c/emit_c_builtin_receiver.c ready_result->current_this_live
-context compiler/src/codegen/c/emit_c_callable.c emit_c_lower_callable_call->current_this_live
-context compiler/src/codegen/c/emit_c_closure.c emit_c_lower_embedded_closure_create->current_this_live
 context compiler/src/codegen/c/emit_c_closure.c emit_c_prepare_closure->classes
 context compiler/src/codegen/c/emit_c_closure.c lower_environment->current_struct
-context compiler/src/codegen/c/emit_c_collections.c emit_c_lowering_collection_operation->current_this_live
-context compiler/src/codegen/c/emit_c_collections.c lower_common_list_method->current_this_live
-context compiler/src/codegen/c/emit_c_collections.c lower_list_identity_search->current_this_live
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_inout_name->functions
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_interface_casts->classes
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_virtual_dispatch->classes
@@ -348,8 +338,6 @@ context compiler/src/codegen/c/emit_c_exceptions.c emit_c_lower_try->locals
 context compiler/src/codegen/c/emit_c_exceptions.c emit_finally_inline->current_this_live
 context compiler/src/codegen/c/emit_c_exceptions.c emit_finally_inline->locals
 context compiler/src/codegen/c/emit_c_expressions.c emit_c_lowering_lower->current_struct
-context compiler/src/codegen/c/emit_c_expressions.c emit_c_lowering_lower->current_this_live
-context compiler/src/codegen/c/emit_c_expressions.c lower_await->current_this_live
 context compiler/src/codegen/c/emit_c_fields.c emit_c_lower_field->current_struct
 context compiler/src/codegen/c/emit_c_fields.c emit_c_lowering_is_struct_this->current_struct
 context compiler/src/codegen/c/emit_c_functions.c emit_c_lower_program_functions->classes
@@ -361,27 +349,15 @@ context compiler/src/codegen/c/emit_c_functions.c lower_body->current_class
 context compiler/src/codegen/c/emit_c_functions.c lower_body->current_struct
 context compiler/src/codegen/c/emit_c_functions.c lower_body->current_this_live
 context compiler/src/codegen/c/emit_c_functions.c lower_body->locals
-context compiler/src/codegen/c/emit_c_list_stored.c emit_c_lowering_stored_list->current_this_live
-context compiler/src/codegen/c/emit_c_map_operations.c emit_c_lowering_map_operation->current_this_live
-context compiler/src/codegen/c/emit_c_methods.c emit_c_lower_method_expression->current_this_live
-context compiler/src/codegen/c/emit_c_methods.c lower_channel->current_this_live
-context compiler/src/codegen/c/emit_c_methods.c lower_class_static_method->current_this_live
-context compiler/src/codegen/c/emit_c_methods.c lower_method->current_this_live
 context compiler/src/codegen/c/emit_c_methods.c lower_struct_method->current_struct
 context compiler/src/codegen/c/emit_c_operators.c emit_c_lower_operator->current_this_live
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_after_types->map_types
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_prefix->disabled_features
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_prefix->functions
-context compiler/src/codegen/c/emit_c_statement_bindings.c emit_c_resource_call->current_this_live
-context compiler/src/codegen/c/emit_c_statement_bindings.c emit_c_statement_own->current_this_live
 context compiler/src/codegen/c/emit_c_statement_bindings.c emit_c_statement_own->locals
-context compiler/src/codegen/c/emit_c_statement_bindings.c emit_callback_local->current_this_live
 context compiler/src/codegen/c/emit_c_statement_bindings.c emit_callback_local->locals
-context compiler/src/codegen/c/emit_c_statement_bindings.c emit_resource_local->current_this_live
 context compiler/src/codegen/c/emit_c_statement_bindings.c emit_resource_local->locals
 context compiler/src/codegen/c/emit_c_statement_control.c emit_c_statement_for->locals
-context compiler/src/codegen/c/emit_c_statement_jumps.c emit_c_statement_rethrow->current_this_live
-context compiler/src/codegen/c/emit_c_statement_jumps.c emit_c_throw->current_this_live
 context compiler/src/codegen/c/emit_c_statements.c emit_c_lower_sequence->current_this_live
 context compiler/src/codegen/c/emit_c_statements.c emit_c_lower_sequence->locals
 context compiler/src/codegen/c/emit_c_static_cycles.c emit_c_check_static_cycles->classes
@@ -508,7 +484,6 @@ context compiler/src/sema/sema_flow.c flow_end_scope->current_flow
 context compiler/src/sema/sema_flow.c flow_enter_arm->current_flow
 context compiler/src/sema/sema_flow.c flow_enter_arm->current_this_live
 context compiler/src/sema/sema_flow.c flow_enter_region->current_flow
-context compiler/src/sema/sema_flow.c flow_enter_region->current_this_live
 context compiler/src/sema/sema_flow.c flow_finish_control->current_flow
 context compiler/src/sema/sema_flow.c flow_finish_control->current_this_live
 context compiler/src/sema/sema_flow.c flow_finish_switch->current_flow
@@ -526,7 +501,6 @@ context compiler/src/sema/sema_flow.c flow_restore->current_flow
 context compiler/src/sema/sema_flow.c flow_snapshot->current_flow
 context compiler/src/sema/sema_flow.c forget->current_flow
 context compiler/src/sema/sema_flow.c proof_scope->current_flow
-context compiler/src/sema/sema_flow.c proof_scope->current_this_live
 context compiler/src/sema/sema_flow.c proof_scope->locals
 context compiler/src/sema/sema_flow.c protected_proofs->locals
 context compiler/src/sema/sema_flow.c record->current_flow
@@ -555,7 +529,6 @@ context compiler/src/sema/sema_lookup.c find_class->classes
 context compiler/src/sema/sema_lookup.c find_local->locals
 context compiler/src/sema/sema_lookup.c function_bucket->unindexed
 context compiler/src/sema/sema_lookup.c reset_bindings->current_flow
-context compiler/src/sema/sema_lookup.c reset_bindings->current_this_live
 context compiler/src/sema/sema_lookup.c reset_bindings->declared
 context compiler/src/sema/sema_lookup.c reset_bindings->locals
 context compiler/src/sema/sema_lookup.c restore_scope->current_flow
@@ -567,7 +540,6 @@ context compiler/src/sema/sema_lookup.c save_scope->current_this_live
 context compiler/src/sema/sema_lookup.c save_scope->declared
 context compiler/src/sema/sema_lookup.c save_scope->locals
 context compiler/src/sema/sema_specialization.c discover->current_this_live
-context compiler/src/sema/sema_specialization.c discover_index->current_this_live
 context compiler/src/sema/sema_specialization.c discover_sequence->current_class
 context compiler/src/sema/sema_specialization.c discover_sequence->current_this_live
 context compiler/src/sema/sema_specialization.c discover_sequence->locals
@@ -687,3 +659,6 @@ context compiler/src/sema/sema_specialization.c discover_sequence->report
 context compiler/src/sema/sema_specialization.c discover_value->report
 context compiler/src/sema/sema_specialization.c needs_visit->report
 context compiler/src/sema/sema_specialization.c visit_function->report
+
+# 11.10 receiver proof invalidation
+context compiler/src/sema/sema_flow.c flow_invalidate_receiver->current_this_live

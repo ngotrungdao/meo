@@ -65,14 +65,14 @@ void emit_c_throw(EmitCContext *ctx, Expression *payload, const char *path, int 
             emit_c_symbol("vo_throw_", exception->name),
             emit_c_lowering_storage_code(value, exception->type, 1), site);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
 }
 
 void emit_c_statement_rethrow(EmitCContext *ctx) {
     if (!ctx->catch_depth)
         fail("rethrow is only permitted inside a catch clause");
     fputs("    vo_exception_rethrow();\n", ctx->output);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
 }
 
 void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s, int is_main) {

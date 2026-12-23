@@ -2404,7 +2404,7 @@ void emit_program(Vo4SourceBuild *build) {
        needed by the declaration section. */
     FILE *bodies;
     long body_size = 0;
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     bodies = open_function_output();
     ctx->output = bodies;
     emit_c_lower_program_functions(ctx);
@@ -2419,7 +2419,7 @@ void emit_program(Vo4SourceBuild *build) {
             record_dispatch(ctx, function);
     /* All virtual targets are known before effects and reachability are finalized. */
     for (EmitBody *b = functions_start; b; b = b->next)
-        if (b->resource_body) emit_c_check_resource_flow(b->function, b->resource_body);
+        if (b->resource_body) check_resource_flow(b->function, b->resource_body, emit_c_resource_targets);
     emit_c_check_suspension(ctx);
     emit_c_check_static_cycles();
     build->uses_symbol = uses_native_symbol;

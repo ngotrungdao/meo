@@ -623,7 +623,7 @@ See the [desktop checks](implementation/platform-support.md#step-741-resource-ow
 
 **7.4.2 — Compile-time ownership flow analysis.** Implemented.
 
-The [ownership pass](../compiler/src/codegen/c/emit_c_resource_flow.c)
+The [ownership pass](../compiler/src/sema/sema_resource_flow.c)
 tracks locals and unexposed fields through branches, loops and exception
 handlers. It rejects definite ownership violations and preserves runtime
 checks for uncertain paths. See the [flow rules](design/syntax.md#compile-time-resource-flow)

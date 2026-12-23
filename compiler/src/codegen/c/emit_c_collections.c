@@ -13,7 +13,7 @@ static Value lower_list_reserve(EmitCContext *ctx, Expression *e, Binding *bindi
     if (e->weak_access) {
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held);
+        emit_c_guard_weak(ctx, held);
     }
     const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
     Value capacity = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
@@ -49,7 +49,7 @@ static Value lower_common_list_method(EmitCContext *ctx, Expression *e, Binding 
         if (present)
             fprintf(ctx->output, "    if (%s) ", present);
         fprintf(ctx->output, "    vo_require_list(vo_list_clear(%s));\n", list);
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
         return (Value){"(void)0", VOID};
     }
     const char *query = result == BOOL ? emit_c_format("(%s->count == 0)", list) :
@@ -72,7 +72,7 @@ static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Bindin
         fprintf(ctx->output, "    uint8_t %s = 0;\n", present);
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held);
+        emit_c_guard_weak(ctx, held);
     }
     const char *argument_scope = emit_c_lowering_cleanup_mark(ctx);
     const char *needle = "NULL";
@@ -103,7 +103,7 @@ static Value lower_list_identity_search(EmitCContext *ctx, Expression *e, Bindin
                 position, list, position);
     }
     if (remove_match || remove_all)
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     if (held)
         fprintf(ctx->output, "    %s = 1;\n    }\n", present);
     emit_c_lowering_cleanup_to(ctx, argument_scope);
@@ -177,7 +177,7 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
         const char *handle = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, binding->list_type);
         held = emit_c_lowering_temporary(ctx, (Value){handle, WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held);
+        emit_c_guard_weak(ctx, held);
     }
     const char *marks = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments = appending ? emit_c_lowering_constructor_arguments(ctx, binding->class_type, child, creation->arguments) : "";
@@ -202,7 +202,7 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
             argument_scope = emit_c_lowering_cleanup_mark(ctx);
             arguments = emit_c_lowering_constructor_arguments(ctx, binding->class_type, child, creation->arguments);
             if (held)
-                fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
+                emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
             fprintf(ctx->output, "    vo_require_list(vo_list_check_embedded_change(%s, %s, %d));\n", list, index, replacing);
         }
         if (!indexed_creation)
@@ -234,6 +234,6 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     if (held)
         fputs("    }\n    vo_release_owner();\n", ctx->output);
     if (!indexing)
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     return indexing ? (Value){result, EMBEDDED} : (Value){"(void)0", VOID};
 }

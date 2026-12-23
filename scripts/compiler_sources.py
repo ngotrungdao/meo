@@ -17,7 +17,7 @@ GROUPS = {
         "parser_headers.c", "parser_names.c", "parser_statements.c", "parser_switch.c", "parser_types.c",
     ),
     "sema": (
-        "sema.c", "sema_callable.c", "sema_capabilities.c", "sema_classes.c", "sema_expressions.c", "sema_flow.c", "sema_inference.c", "sema_iteration.c", "sema_lookup.c", "sema_paths.c", "sema_specialization.c", "sema_structs.c", "sema_types.c", "sema_validation.c",
+        "sema.c", "sema_callable.c", "sema_capabilities.c", "sema_classes.c", "sema_expressions.c", "sema_flow.c", "sema_inference.c", "sema_iteration.c", "sema_lookup.c", "sema_paths.c", "sema_resource_flow.c", "sema_specialization.c", "sema_structs.c", "sema_types.c", "sema_validation.c",
     ),
     "codegen": (
         "emit_c.c", "emit_c_assignment.c",
@@ -26,7 +26,7 @@ GROUPS = {
         "emit_c_expressions.c", "emit_c_fields.c", "emit_c_functions.c",
         "emit_c_literals.c", "emit_c_list_stored.c", "emit_c_map.c", "emit_c_map_construction.c",
         "emit_c_map_operations.c", "emit_c_methods.c", "emit_c_names.c", "emit_c_operators.c",
-        "emit_c_runtime.c", "emit_c_resource_flow.c", "emit_c_statements.c", "emit_c_statement_bindings.c",
+        "emit_c_runtime.c", "emit_c_statements.c", "emit_c_statement_bindings.c",
         "emit_c_statement_control.c", "emit_c_statement_jumps.c", "emit_c_statics.c", "emit_c_static_cycles.c", "emit_c_strings.c",
         "emit_c_struct.c", "emit_c_suspension.c", "emit_c_switch.c", "emit_c_types.c", "emit_c_values.c",
     ),

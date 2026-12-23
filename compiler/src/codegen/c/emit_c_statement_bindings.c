@@ -64,7 +64,7 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
         receiver = emit_c_lowering_temporary(ctx, (Value){handle, WEAK}).code;
         emit_c_lowering_track_weak(ctx, receiver);
         if (call->weak_access)
-            fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", receiver);
+            emit_c_guard_weak(ctx, receiver);
     }
     const char *args_scope = call->weak_access ? emit_c_lowering_cleanup_mark(ctx) : NULL;
     const char *arguments = emit_c_lowering_arguments(ctx, call, call->arguments, function, receiver);
@@ -77,7 +77,7 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
         fputs("    }\n", ctx->output);
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
 }
 
 const char *emit_c_resource_provider(Binding *field, const char *parent) {
@@ -166,7 +166,7 @@ static void emit_callback_local(EmitCContext *ctx, Statement *s) {
             owner, emit_c_name("vo_v_", s->token.text), owner, emit_c_function_name(start),
             emit_c_function_name(stop), emit_c_function_name(handler));
     bind_declaration(s, OBJECT, NULL);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     vo4_context->locals->native_resource_release = stop;
 }
 
@@ -247,7 +247,7 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    %s = (VoNativeResource *)%s.object;\n", resource, owner);
     bind_declaration(s, OBJECT, NULL);
     bind_resource_contract(vo4_context->locals, closer);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
 }
 
 void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
@@ -365,7 +365,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         fprintf(ctx->output, "    vo_channel_init(%s, %s);\n", emit_c_name("vo_v_", name), arguments);
     if (!s->list_type && class_type && class_type->constructor) {
         emit_c_lowering_call_constructor(ctx, class_type, emit_c_name("vo_v_", name), arguments);
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     }
     finish_owner(ctx, boundary, owner_name, emit_c_name("vo_v_", name));
     if (s->snapshot_source && snapshot_cursor(class_type)) {

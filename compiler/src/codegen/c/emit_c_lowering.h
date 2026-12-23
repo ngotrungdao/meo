@@ -51,7 +51,6 @@ void emit_c_note_scoped_borrow(EmitCContext *ctx);
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation);
 void emit_c_note_native(EmitCContext *ctx, Function *function);
 int emit_c_exact_receiver(Expression *expression, Binding *receiver);
-typedef int (*ResourceTarget)(void *, Function *, const char *);
 int emit_c_resource_targets(Expression *call, Expression *arg, Function *indirect,
                             ResourceTarget visit, void *context);
 int emit_c_reads_only(Function *fn);
@@ -67,6 +66,8 @@ int emit_c_lowering_is_struct_this(Expression *expression);
 const char *emit_c_lowering_struct_this_code(EmitCContext *ctx);
 Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected);
 Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type);
+void emit_c_guard_weak(EmitCContext *ctx, const char *handle);
+void emit_c_revalidate_collection(EmitCContext *ctx, const char *slot, const char *type, const char *handle);
 void emit_c_lowering_track_weak(EmitCContext *ctx, const char *slot);
 const char *emit_c_lowering_cleanup_mark(EmitCContext *ctx);
 void emit_c_lowering_cleanup_to(EmitCContext *ctx, const char *name);

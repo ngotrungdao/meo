@@ -839,7 +839,7 @@ the C ABI unchanged.
 ### L36 verification
 
 Before L36, even an unused weak local suppressed the diagnostic for a
-subsequent read of a definitely closed field. The [resource pass](compiler/src/codegen/c/emit_c_resource_flow.c)
+subsequent read of a definitely closed field. The [resource pass](compiler/src/sema/sema_resource_flow.c)
 now maps a stable observer back to the original owner and field. A saved
 `isOpen()` uses the existing invalidation rules for that field. Direct
 internal helper parameters can also pass the same observation check.
@@ -881,7 +881,7 @@ No runtime, public C ABI or release contract changes.
   pass as a whole. Returning or storing the reference, a possible write to
   that field or an unresolved escape disables that field's proof. A saved
   test still belongs to its original field after the alias is rebound.
-- L36.10–L36.11 run the [resource pass](compiler/src/codegen/c/emit_c_resource_flow.c)
+- L36.10–L36.11 run the [resource pass](compiler/src/sema/sema_resource_flow.c)
   after lowering registers closure bodies and dispatch targets. Reuse
   [call metadata](compiler/src/codegen/c/emit_c_suspension.c), including
   named arguments and all registered overrides. Only stable local callable

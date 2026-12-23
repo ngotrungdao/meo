@@ -225,6 +225,16 @@ const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class
     return emit_c_format("vo_weak_copy(%s)", emit_c_lowering_lower(ctx, e, WEAK).code);
 }
 
+/* The caller tracks the handle through argument evaluation and unwind.
+   Reload from that handle at commit, never from the earlier raw target. */
+void emit_c_guard_weak(EmitCContext *ctx, const char *handle) {
+    fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", handle);
+}
+
+void emit_c_revalidate_collection(EmitCContext *ctx, const char *slot, const char *type, const char *handle) {
+    fprintf(ctx->output, "    %s = (%s *)vo_weak_target(%s);\n    if (%s) {\n", slot, type, handle, slot);
+}
+
 void emit_c_lowering_track_weak(EmitCContext *ctx, const char *slot) {
     const char *entry = emit_c_format("vo_cleanup_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    VoOwner %s;\n    vo_track_weak(&%s, &%s);\n", entry, entry, slot);

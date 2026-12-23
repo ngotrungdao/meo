@@ -1,5 +1,6 @@
 """Focused V1 checks. Run against the retained 11.1 tree, one host at a time."""
 import argparse
+from phase11_capabilities import library_trace
 import hashlib
 import json
 from pathlib import Path
@@ -8,6 +9,15 @@ import shutil
 import sys
 
 from phase11_baseline import check, identity, run
+
+# One execution per case, including the expected active-iterator rejection.
+# Never enter the runtime harness's optional fault or stress modes here.
+OWNERSHIP = """
+cleanup_nested_routes construction_partial strong_scope_cleanup embedded_lifetime
+nullable_revalidate suspension_weak channel_isolates indexed_weak iterator_mutate_weak
+cursor_pair_weak iterator_generic_weak iterator_weak struct_collection_weak_expiry
+nested_weak_lists transfer
+""".split()
 
 PROGRAMS = """
 enums_basic flags_basic switch_basic flow_consolidation generic_ownership_effects
@@ -96,7 +106,10 @@ def main():
         parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("--legacy-identifiers", action="store_true",
                         help="reproduce pre-11.7 candidates with the leading Unicode digit defect")
-    parser.add_argument("--extra-only", action="store_true")
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--extra-only", action="store_true")
+    subset.add_argument("--ownership-reference", type=Path,
+                        help="compare ownership C against this matched compiler and run counted cases")
     parser.add_argument("--candidate", type=Path,
                         help="test a new compiler with the pinned library and fixtures")
     args = parser.parse_args()
@@ -143,7 +156,10 @@ def main():
     cases["transfer"] = dict(Output="false\ntrue\ntrue\nfalse\n2", Status=0)
     cases["zero_divisor"] = cases["integer_widths_div_overflow"]
     core = [*LEXICAL, *("reject_" + n for n in REJECTIONS), *PROGRAMS]
-    for key in (EXTRA if args.extra_only else core + EXTRA):
+    selected = EXTRA if args.extra_only else core + EXTRA
+    if args.ownership_reference:
+        selected = OWNERSHIP
+    for key in selected:
         folder = out / key
         folder.mkdir()
         source = fixtures / (key + ".vo4")
@@ -169,8 +185,15 @@ def main():
             source = folder / ("đường.vo4" if key == "path" else "main.vo4")
             source.write_bytes(body.encode())
         generated = folder / "program.c"
+        if args.ownership_reference:
+            check(ok and source.is_file(), key)
+            old = args.ownership_reference.resolve()
+            run([old, "--emit-c", *options, source, generated], folder)
+            original = generated.read_bytes().replace(library_trace(old), library_trace(tool))
         generated.write_bytes(b"preserve")
         p, _ = run([tool, "--emit-c", *options, source, generated], folder, 0 if ok else 1)
+        if args.ownership_reference:
+            check(generated.read_bytes() == original, (key, "ownership C changed"))
         result = results[key] = dict(accepted=ok)
         if not ok:
             check(generated.read_bytes() == b"preserve" and source.name in p.stderr and
@@ -197,7 +220,9 @@ def main():
                               (p.stdout + p.stderr[:match.start()]).strip().encode()).hexdigest())
         print(key, result, flush=True)
         (out / "results.json").write_text(json.dumps(results, indent=2), encoding="utf8")
-    if args.candidate:
+    if args.ownership_reference:
+        print("PASS", len(results), "ownership programs, C parity and zero final bytes")
+    elif args.candidate:
         reference = json.loads(args.record.with_name("phase-11-rules.json").read_bytes())["results"]
         for key, result in results.items():
             observed = {k: v for k, v in result.items() if k != "peak"}

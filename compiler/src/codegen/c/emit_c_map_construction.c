@@ -17,7 +17,7 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
     fprintf(ctx->output, "    vo_map_require(%s);\n", check);
     const char *arguments = emit_c_lowering_constructor_arguments(ctx, class_type, map->value_collection, creation->arguments);
     if (held)
-        fprintf(ctx->output, "    %s = (VoValueMap *)vo_weak_target(%s);\n    if (%s) {\n", receiver, held, receiver);
+        emit_c_revalidate_collection(ctx, receiver, "VoValueMap", held);
     if (map->key == EMBEDDED)
         fprintf(ctx->output, "    %s.key = (VoObject *)vo_weak_target(%s);\n", staged, weak_key);
     fprintf(ctx->output, "    vo_map_require(%s);\n", check);
@@ -33,7 +33,7 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
         emit_c_lowering_call_constructor(ctx, class_type, object, arguments);
         fputs("    vo_release_owner();\n", ctx->output);
         if (held)
-            fprintf(ctx->output, "    %s = (VoValueMap *)vo_weak_target(%s);\n    if (%s) {\n", receiver, held, receiver);
+            emit_c_revalidate_collection(ctx, receiver, "VoValueMap", held);
     }
     if (map->key == WEAK) {
         fprintf(ctx->output, "    vo_map_require(vo_map_put_weak_embedded(%s, &%s.header, offsetof(%s, weak_entry), &%s, &%s, %d));\n",

@@ -120,7 +120,7 @@ the original payload 12. A rethrow outside a handler failed.
 | [AT, EI, atomic and cleanup effects](concurrency.md) | emit_c_suspension, task_runtime | atomic_blocks / reject_atomic_yield, reject_atomic_transfer, reject_suspend_flow_cleanup, reject_suspend_constructor_yield |
 | [TK, TC, TR, CS, SCH, owned tasks, switching and cancellation](concurrency.md) | sema_callable, task_runtime | suspension_weak, atomic_blocks / reject_task_detach†, reject_task_transfer† |
 | [IS, IC, CH, message isolation](concurrency.md) | parser_types, sema_callable, channel_runtime, isolate_runtime | channel_generic_collections / reject_message_weak, reject_isolate_capture† |
-| [RS, FFI, scoped borrows and transfer](syntax.md#conditional-native-ownership-transfer-pilot) | emit_c_resource_flow, async_operation_runtime | native_conversion_policy, transfer / reject_generic_resource_alias, reject_generic_resource_const, reject_generic_resource_invalid_release |
+| [RS, FFI, scoped borrows and transfer](syntax.md#conditional-native-ownership-transfer-pilot) | sema_resource_flow, async_operation_runtime | native_conversion_policy, transfer / reject_generic_resource_alias, reject_generic_resource_const, reject_generic_resource_invalid_release |
 | [IO, final access](async-runtime.md#cancellation-and-shutdown-785) | retained_callback_runtime, async_operation_runtime | retained_callback including cancellation / reject_callback_stop† |
 | [MA, OH, MV, allocation ownership and verification](ownership.md) | object_runtime and allocation_probe.c | strong_scope_cleanup / construction_partial throwing path and arithmetic faults |
 

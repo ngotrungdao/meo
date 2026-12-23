@@ -1,6 +1,6 @@
 # Clean House 1 — Phase 11 VO4 stabilization strategy
 
-**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md), [11.7](design/phase-11-frontend.md), [11.8](design/phase-11-capabilities.md) and [11.9](design/phase-11-validation.md) complete. Next is 11.10 ownership and lifetime analysis. Track accepted milestones in the [roadmap](roadmap.md).
+**Status** — [11.1](design/phase-11-baseline.md), [11.2](design/phase-11-rules.md), [11.3](design/phase-11-boundaries.md), [11.4](design/phase-11-context.md), [11.5](design/phase-11-source.md), [11.6](design/phase-11-diagnostics.md), [11.7](design/phase-11-frontend.md), [11.8](design/phase-11-capabilities.md), [11.9](design/phase-11-validation.md) and [11.10](design/phase-11-ownership.md) complete. Next is 11.11 effects, suspension and initialization. Track accepted milestones in the [roadmap](roadmap.md).
 
 Jump to [3. Proposed architecture after cleanup](#3-proposed-architecture-after-cleanup).
 
@@ -270,10 +270,13 @@ dependencies explicitly through 11.10–11.13.
 
 ### 11.10 — Consolidate ownership and lifetime analysis
 
-- [ ] 11.10.1 Trace each acquisition to its release obligation, including partially built objects, failed arguments and temporaries.
-- [ ] 11.10.2 Centralize weak revalidation across aliases, calls, mutations, iteration and suspension.
-- [ ] 11.10.3 Preserve lexical and isolate ownership, embedded identities and cleanup order through exceptional exits.
-- [ ] 11.10.4 Extract native resource flow decisions from [C lowering](../compiler/src/codegen/c/emit_c_resource_flow.c). Cover conditional transfers, borrowed storage and duplicate release controls.
+**4 of 4 complete.** [Release paths and verification](design/phase-11-ownership.md) · [Host measurements](design/phase-11-ownership.json).
+Windows, WSL and macOS passed 15 ownership programs, 89 resource diagnostics, 46 accepted resource cases and cross-module release protection. All tracked bytes returned to zero. Dispatch enumeration still precedes resource analysis.
+
+- [x] 11.10.1 Trace each acquisition to its release obligation, including partially built objects, failed arguments and temporaries.
+- [x] 11.10.2 Centralize weak revalidation across aliases, calls, mutations, iteration and suspension.
+- [x] 11.10.3 Preserve lexical and isolate ownership, embedded identities and cleanup order through exceptional exits.
+- [x] 11.10.4 Extract native resource flow decisions from C lowering into [semantic analysis](../compiler/src/sema/sema_resource_flow.c). Cover conditional transfers, borrowed storage and duplicate release controls.
 
 **Exit condition.** For each covered path, exactly one owner releases each
 acquired resource. Expired weak references stay expired and no borrow outlives

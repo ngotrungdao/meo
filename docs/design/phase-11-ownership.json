@@ -1,0 +1,690 @@
+{
+  "base": "55811e5f041e9418c7a7f61f5824cd96abbb6ac0",
+  "reference_commit": "78dff4a8a3adc9ca57633e323c012930fd2dc9c5",
+  "archive_sha256": "477786249c68197a042bb77ed92cf483154a0ba674a45c7c021d6285a41e06cb",
+  "graph_sha256": "aae420c0e8f943b2eb93184e6ccf3700a97796a2bd01fd13b22e8f9e77e5b895",
+  "windows": {
+    "host": "Windows-11-10.0.26300-SP0",
+    "clang": [
+      "clang version 23.1.5 (https://github.com/llvm/llvm-project 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)",
+      "Target: x86_64-w64-windows-gnu"
+    ],
+    "python": "3.15.2",
+    "embedded": "d93d23e88c3bc36184d90b6d8c0cd1188ab8fbb42280fd3ece4f1a1ec31d319b",
+    "reference": {
+      "compiler": "cfe3735ebe2adc39db18acef5dfa8bc96d71236398b0ef7482d0439a87bab6e2",
+      "library": "84fe96b3c4517a17f0b617e757886a12c14afd91c422f173bd94899503b65929",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 66.56,
+        "peak_KiB": 9452,
+        "link_ms": 850.22,
+        "run_ms": 511.36,
+        "c_bytes": 215960,
+        "exe_bytes": 56320,
+        "sha256": "47b07beb79138d0e7cf84e5c6ee292c454663b3fa11539dee5746000a4d1de2e",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 52.2,
+        "peak_KiB": 9480,
+        "link_ms": 837.9,
+        "run_ms": 2144.42,
+        "c_bytes": 230114,
+        "exe_bytes": 62464,
+        "sha256": "8550abdc04c32c8443f58825dfb6ed196ea014d5d93bbf2dc86d6fc6e8b773af",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1294848,
+      "stdlib_bytes": 658142,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "candidate": {
+      "compiler": "f60e7a6e4ddd7fd05bb96fff9dcb180d386488c8250a8c1d22ad7960bf2b97ba",
+      "library": "84fe96b3c4517a17f0b617e757886a12c14afd91c422f173bd94899503b65929",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 53.93,
+        "peak_KiB": 9460,
+        "link_ms": 875.49,
+        "run_ms": 445.15,
+        "c_bytes": 215960,
+        "exe_bytes": 56320,
+        "sha256": "070555b75a25bf476eb32d3b1baeec0893f5c144f7c1fb2bebcbff19a8e856a9",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 53.93,
+        "peak_KiB": 9492,
+        "link_ms": 855.4,
+        "run_ms": 2022.5,
+        "c_bytes": 230114,
+        "exe_bytes": 62464,
+        "sha256": "1897deb62823c3bf5554f7c041636f33354cd34aa44a8bf04bf19612533a149a",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1293824,
+      "stdlib_bytes": 658142,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "ownership": {
+      "cleanup_nested_routes": {
+        "accepted": true,
+        "peak": 691,
+        "attempts": 115,
+        "final": 0,
+        "status": 0,
+        "output_hash": "50ffab012035ead6a6455040df4f83f0459dc0e4911581bf31f96662ba0b50c2"
+      },
+      "construction_partial": {
+        "accepted": true,
+        "peak": 1106,
+        "attempts": 131,
+        "final": 0,
+        "status": 0,
+        "output_hash": "4cf5b18980e779ba7bfa0aaa3f1ee9fe4e890864b20e922f21e0b8a76f1dd9e6"
+      },
+      "strong_scope_cleanup": {
+        "accepted": true,
+        "peak": 608,
+        "attempts": 191,
+        "final": 0,
+        "status": 0,
+        "output_hash": "713893a84c1905826ccd8cd4c1da750343e360ac9879dcfbac5afddba4c87495"
+      },
+      "embedded_lifetime": {
+        "accepted": true,
+        "peak": 946,
+        "attempts": 76,
+        "final": 0,
+        "status": 0,
+        "output_hash": "234a34485c916415e4b4b17ebafea07ac5dd8eee31689be69ff7ff4add12f41d"
+      },
+      "nullable_revalidate": {
+        "accepted": true,
+        "peak": 984,
+        "attempts": 20,
+        "final": 0,
+        "status": 0,
+        "output_hash": "a8acb2c584ed0615409a91284a38dcc98ffe63d84a3759d597e8ab3481fa2a36"
+      },
+      "suspension_weak": {
+        "accepted": true,
+        "peak": 490,
+        "attempts": 32,
+        "final": 0,
+        "status": 0,
+        "output_hash": "2e3752b127f3162d17f1e88770465ba43402a92b2d427036b07ce8e506c0817d"
+      },
+      "channel_isolates": {
+        "accepted": true,
+        "peak": 5128,
+        "attempts": 53,
+        "final": 0,
+        "status": 0,
+        "output_hash": "cb31a0afd9ee39261a3066aa09d8421e30c88365876723d3d08aa3bc7f52a2de"
+      },
+      "indexed_weak": {
+        "accepted": true,
+        "peak": 594,
+        "attempts": 36,
+        "final": 0,
+        "status": 0,
+        "output_hash": "d95e4c82d02035a5271ce147137b375351dc5f5454a8540d1a469004acac62e5"
+      },
+      "iterator_mutate_weak": {
+        "accepted": true,
+        "peak": 808,
+        "attempts": 10,
+        "final": 0,
+        "status": 1,
+        "output_hash": "0954dbb76ce37820ffca9252ec6f80256d8c51fc24579ac40acc7d98b299c202"
+      },
+      "cursor_pair_weak": {
+        "accepted": true,
+        "peak": 692,
+        "attempts": 25,
+        "final": 0,
+        "status": 0,
+        "output_hash": "ae2a5ba2b6514c87fe5544a127bb923754f33b399959280bef949ed11206a8bc"
+      },
+      "iterator_generic_weak": {
+        "accepted": true,
+        "peak": 1340,
+        "attempts": 70,
+        "final": 0,
+        "status": 0,
+        "output_hash": "d95ee063568c862e792fc54202ff6d0f8ba15efe35dc7571f0f08d29507fcb6c"
+      },
+      "iterator_weak": {
+        "accepted": true,
+        "peak": 748,
+        "attempts": 36,
+        "final": 0,
+        "status": 0,
+        "output_hash": "3d632062ee9f5fae38c2392397bca5521b9064d143f20478a5c6776054937d95"
+      },
+      "struct_collection_weak_expiry": {
+        "accepted": true,
+        "peak": 2732,
+        "attempts": 51,
+        "final": 0,
+        "status": 0,
+        "output_hash": "8e78f46a14e10bd9d47987d20cbde5ae4dbf3da718807466164764de15211b39"
+      },
+      "nested_weak_lists": {
+        "accepted": true,
+        "peak": 2348,
+        "attempts": 100,
+        "final": 0,
+        "status": 0,
+        "output_hash": "b29b8cad0bd6a4d39262d9171bb5eecb60141628c44533525e6913c09c29143a"
+      },
+      "transfer": {
+        "accepted": true,
+        "peak": 346,
+        "attempts": 47,
+        "final": 0,
+        "status": 0,
+        "output_hash": "a4fd300876036a739988f03755b10334e99ff05dd3eb98e412c920b396b5992c"
+      }
+    }
+  },
+  "linux": {
+    "host": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "clang": [
+      "Ubuntu clang version 21.1.8 (6ubuntu1)",
+      "Target: x86_64-pc-linux-gnu"
+    ],
+    "python": "3.14.4",
+    "embedded": "d93d23e88c3bc36184d90b6d8c0cd1188ab8fbb42280fd3ece4f1a1ec31d319b",
+    "reference": {
+      "compiler": "df0bf51b6447e9b013de45fa6c4bb9fc55e72ea9306c3b6ee557ef95a7621396",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 9.86,
+        "peak_KiB": 4832,
+        "link_ms": 261.17,
+        "run_ms": 1.34,
+        "c_bytes": 215564,
+        "exe_bytes": 47200,
+        "sha256": "b0bb19ae2ad4524326cafd649aff8a784d54f9bcf7896482620a1c60b2bbb983",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 8.9,
+        "peak_KiB": 4820,
+        "link_ms": 280.38,
+        "run_ms": 1.31,
+        "c_bytes": 229498,
+        "exe_bytes": 52328,
+        "sha256": "bb6a4faed17a9ba6d293169c3c3adca25a77d6097d05f363c954c2118c4618af",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1295192,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "candidate": {
+      "compiler": "8588154e25a83997e95f52c7cf57224eabc4b55413cccc698ab65726beb6b3e2",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 8.79,
+        "peak_KiB": 4848,
+        "link_ms": 260.46,
+        "run_ms": 1.36,
+        "c_bytes": 215564,
+        "exe_bytes": 47200,
+        "sha256": "3f6658cb2c81ffaea9dc4f2572049961c28561fbedf34584da1d3b1d3d3f5b75",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 184,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 8.77,
+        "peak_KiB": 4800,
+        "link_ms": 272.04,
+        "run_ms": 1.31,
+        "c_bytes": 229498,
+        "exe_bytes": 52328,
+        "sha256": "3132a115e7539cde6332f6d67f2eb2b493f86433a0b7311b467babbcc3f22490",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 216,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1294832,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 362,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "ownership": {
+      "cleanup_nested_routes": {
+        "accepted": true,
+        "peak": 691,
+        "attempts": 115,
+        "final": 0,
+        "status": 0,
+        "output_hash": "50ffab012035ead6a6455040df4f83f0459dc0e4911581bf31f96662ba0b50c2"
+      },
+      "construction_partial": {
+        "accepted": true,
+        "peak": 1106,
+        "attempts": 131,
+        "final": 0,
+        "status": 0,
+        "output_hash": "4cf5b18980e779ba7bfa0aaa3f1ee9fe4e890864b20e922f21e0b8a76f1dd9e6"
+      },
+      "strong_scope_cleanup": {
+        "accepted": true,
+        "peak": 608,
+        "attempts": 191,
+        "final": 0,
+        "status": 0,
+        "output_hash": "713893a84c1905826ccd8cd4c1da750343e360ac9879dcfbac5afddba4c87495"
+      },
+      "embedded_lifetime": {
+        "accepted": true,
+        "peak": 946,
+        "attempts": 76,
+        "final": 0,
+        "status": 0,
+        "output_hash": "234a34485c916415e4b4b17ebafea07ac5dd8eee31689be69ff7ff4add12f41d"
+      },
+      "nullable_revalidate": {
+        "accepted": true,
+        "peak": 1992,
+        "attempts": 20,
+        "final": 0,
+        "status": 0,
+        "output_hash": "a8acb2c584ed0615409a91284a38dcc98ffe63d84a3759d597e8ab3481fa2a36"
+      },
+      "suspension_weak": {
+        "accepted": true,
+        "peak": 490,
+        "attempts": 32,
+        "final": 0,
+        "status": 0,
+        "output_hash": "2e3752b127f3162d17f1e88770465ba43402a92b2d427036b07ce8e506c0817d"
+      },
+      "channel_isolates": {
+        "accepted": true,
+        "peak": 9160,
+        "attempts": 53,
+        "final": 0,
+        "status": 0,
+        "output_hash": "cb31a0afd9ee39261a3066aa09d8421e30c88365876723d3d08aa3bc7f52a2de"
+      },
+      "indexed_weak": {
+        "accepted": true,
+        "peak": 594,
+        "attempts": 36,
+        "final": 0,
+        "status": 0,
+        "output_hash": "d95e4c82d02035a5271ce147137b375351dc5f5454a8540d1a469004acac62e5"
+      },
+      "iterator_mutate_weak": {
+        "accepted": true,
+        "peak": 808,
+        "attempts": 10,
+        "final": 0,
+        "status": 1,
+        "output_hash": "0954dbb76ce37820ffca9252ec6f80256d8c51fc24579ac40acc7d98b299c202"
+      },
+      "cursor_pair_weak": {
+        "accepted": true,
+        "peak": 692,
+        "attempts": 25,
+        "final": 0,
+        "status": 0,
+        "output_hash": "ae2a5ba2b6514c87fe5544a127bb923754f33b399959280bef949ed11206a8bc"
+      },
+      "iterator_generic_weak": {
+        "accepted": true,
+        "peak": 1340,
+        "attempts": 70,
+        "final": 0,
+        "status": 0,
+        "output_hash": "d95ee063568c862e792fc54202ff6d0f8ba15efe35dc7571f0f08d29507fcb6c"
+      },
+      "iterator_weak": {
+        "accepted": true,
+        "peak": 748,
+        "attempts": 36,
+        "final": 0,
+        "status": 0,
+        "output_hash": "3d632062ee9f5fae38c2392397bca5521b9064d143f20478a5c6776054937d95"
+      },
+      "struct_collection_weak_expiry": {
+        "accepted": true,
+        "peak": 2732,
+        "attempts": 51,
+        "final": 0,
+        "status": 0,
+        "output_hash": "8e78f46a14e10bd9d47987d20cbde5ae4dbf3da718807466164764de15211b39"
+      },
+      "nested_weak_lists": {
+        "accepted": true,
+        "peak": 2348,
+        "attempts": 100,
+        "final": 0,
+        "status": 0,
+        "output_hash": "b29b8cad0bd6a4d39262d9171bb5eecb60141628c44533525e6913c09c29143a"
+      },
+      "transfer": {
+        "accepted": true,
+        "peak": 346,
+        "attempts": 47,
+        "final": 0,
+        "status": 0,
+        "output_hash": "a4fd300876036a739988f03755b10334e99ff05dd3eb98e412c920b396b5992c"
+      }
+    }
+  },
+  "mac": {
+    "host": "macOS-27.2.1-arm64-arm-64bit",
+    "clang": [
+      "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "Target: arm64-apple-darwin27.2.0"
+    ],
+    "python": "3.9.6",
+    "embedded": "d93d23e88c3bc36184d90b6d8c0cd1188ab8fbb42280fd3ece4f1a1ec31d319b",
+    "reference": {
+      "compiler": "7861aca3d1140664ea092eca27444b5ebcb4f74564936398071ef9dab0550e89",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 5.94,
+        "peak_KiB": 4016,
+        "link_ms": 55.68,
+        "run_ms": 112.13,
+        "c_bytes": 215600,
+        "exe_bytes": 72472,
+        "sha256": "d1bcaea1890eb094bcdceecd36eb64d15617eb2aaf0aa4bb93ea3910355dcd47",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 176,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 7.9,
+        "peak_KiB": 4096,
+        "link_ms": 62.69,
+        "run_ms": 95.66,
+        "c_bytes": 229554,
+        "exe_bytes": 73496,
+        "sha256": "6b52adff637dcfa7ef1c97c0e8bdca66ab7a4bf6eb82caac1c5a2f7271b9c77a",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 208,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1187416,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 346,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "candidate": {
+      "compiler": "a6b853b6c04078c0c8ea54789af496e78e2bfa8cf0891726d63d57c7f992fee6",
+      "library": "7636ed2dcd58ba9aff1ff924d6c4f8c013c0b6384c7ce60caa822e8b72ebb2f7",
+      "files": 71,
+      "revision": 49,
+      "basic": {
+        "emit_ms": 7.17,
+        "peak_KiB": 4032,
+        "link_ms": 57.64,
+        "run_ms": 95.28,
+        "c_bytes": 215600,
+        "exe_bytes": 72472,
+        "sha256": "a1e8d3a90e0b31ac51d7f891f371a4b7fcb5aaa877b6213ed48dc283be47f7e1",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: too many arguments to 'print'",
+        "peak_bytes": 176,
+        "attempts": 9,
+        "final_bytes": 0
+      },
+      "text": {
+        "emit_ms": 7.56,
+        "peak_KiB": 4112,
+        "link_ms": 60.41,
+        "run_ms": 99.0,
+        "c_bytes": 229554,
+        "exe_bytes": 73496,
+        "sha256": "3983b74406ea0c6101485bbc75bc524f516dd1fd7874ee9f6986f91dc488f784",
+        "output": "42\n",
+        "diagnostic": "main.vo4:2: string method 'count' expects 1 argument(s)",
+        "peak_bytes": 208,
+        "attempts": 10,
+        "final_bytes": 0
+      },
+      "compiler_bytes": 1187608,
+      "stdlib_bytes": 658141,
+      "calls": {
+        "peak_bytes": 346,
+        "attempts": 47,
+        "final_bytes": 0,
+        "errors": {
+          "ordinary": ":14: expected int64, got string",
+          "inferred": ":14: expected int64, got string",
+          "explicit": ":14: expected int64, got string",
+          "interface": ":14: expected int64, got string",
+          "alias": ":14: expected int64, got string"
+        }
+      }
+    },
+    "arena": "bad.vo4:1: string method 'count' expects 1 argument(s)\npeak 360448 final 0\nallocation attempts 22",
+    "ownership": {
+      "cleanup_nested_routes": {
+        "accepted": true,
+        "peak": 683,
+        "attempts": 115,
+        "final": 0,
+        "status": 0,
+        "output_hash": "50ffab012035ead6a6455040df4f83f0459dc0e4911581bf31f96662ba0b50c2"
+      },
+      "construction_partial": {
+        "accepted": true,
+        "peak": 1050,
+        "attempts": 131,
+        "final": 0,
+        "status": 0,
+        "output_hash": "4cf5b18980e779ba7bfa0aaa3f1ee9fe4e890864b20e922f21e0b8a76f1dd9e6"
+      },
+      "strong_scope_cleanup": {
+        "accepted": true,
+        "peak": 584,
+        "attempts": 191,
+        "final": 0,
+        "status": 0,
+        "output_hash": "713893a84c1905826ccd8cd4c1da750343e360ac9879dcfbac5afddba4c87495"
+      },
+      "embedded_lifetime": {
+        "accepted": true,
+        "peak": 906,
+        "attempts": 76,
+        "final": 0,
+        "status": 0,
+        "output_hash": "234a34485c916415e4b4b17ebafea07ac5dd8eee31689be69ff7ff4add12f41d"
+      },
+      "nullable_revalidate": {
+        "accepted": true,
+        "peak": 1192,
+        "attempts": 20,
+        "final": 0,
+        "status": 0,
+        "output_hash": "a8acb2c584ed0615409a91284a38dcc98ffe63d84a3759d597e8ab3481fa2a36"
+      },
+      "suspension_weak": {
+        "accepted": true,
+        "peak": 466,
+        "attempts": 32,
+        "final": 0,
+        "status": 0,
+        "output_hash": "2e3752b127f3162d17f1e88770465ba43402a92b2d427036b07ce8e506c0817d"
+      },
+      "channel_isolates": {
+        "accepted": true,
+        "peak": 6000,
+        "attempts": 53,
+        "final": 0,
+        "status": 0,
+        "output_hash": "cb31a0afd9ee39261a3066aa09d8421e30c88365876723d3d08aa3bc7f52a2de"
+      },
+      "indexed_weak": {
+        "accepted": true,
+        "peak": 562,
+        "attempts": 36,
+        "final": 0,
+        "status": 0,
+        "output_hash": "d95e4c82d02035a5271ce147137b375351dc5f5454a8540d1a469004acac62e5"
+      },
+      "iterator_mutate_weak": {
+        "accepted": true,
+        "peak": 768,
+        "attempts": 10,
+        "final": 0,
+        "status": 1,
+        "output_hash": "0954dbb76ce37820ffca9252ec6f80256d8c51fc24579ac40acc7d98b299c202"
+      },
+      "cursor_pair_weak": {
+        "accepted": true,
+        "peak": 660,
+        "attempts": 25,
+        "final": 0,
+        "status": 0,
+        "output_hash": "ae2a5ba2b6514c87fe5544a127bb923754f33b399959280bef949ed11206a8bc"
+      },
+      "iterator_generic_weak": {
+        "accepted": true,
+        "peak": 1284,
+        "attempts": 70,
+        "final": 0,
+        "status": 0,
+        "output_hash": "d95ee063568c862e792fc54202ff6d0f8ba15efe35dc7571f0f08d29507fcb6c"
+      },
+      "iterator_weak": {
+        "accepted": true,
+        "peak": 708,
+        "attempts": 36,
+        "final": 0,
+        "status": 0,
+        "output_hash": "3d632062ee9f5fae38c2392397bca5521b9064d143f20478a5c6776054937d95"
+      },
+      "struct_collection_weak_expiry": {
+        "accepted": true,
+        "peak": 2652,
+        "attempts": 51,
+        "final": 0,
+        "status": 0,
+        "output_hash": "8e78f46a14e10bd9d47987d20cbde5ae4dbf3da718807466164764de15211b39"
+      },
+      "nested_weak_lists": {
+        "accepted": true,
+        "peak": 2276,
+        "attempts": 100,
+        "final": 0,
+        "status": 0,
+        "output_hash": "b29b8cad0bd6a4d39262d9171bb5eecb60141628c44533525e6913c09c29143a"
+      },
+      "transfer": {
+        "accepted": true,
+        "peak": 330,
+        "attempts": 47,
+        "final": 0,
+        "status": 0,
+        "output_hash": "a4fd300876036a739988f03755b10334e99ff05dd3eb98e412c920b396b5992c"
+      }
+    }
+  }
+}

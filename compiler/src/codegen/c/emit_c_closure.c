@@ -170,7 +170,7 @@ Value emit_c_lower_embedded_closure_create(EmitCContext *ctx, Expression *method
     if (held)
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, boundary);
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     return (Value){"(void)0", VOID};
 }
 

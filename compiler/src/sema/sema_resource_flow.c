@@ -1,6 +1,4 @@
-#include "emit_c_statements.h"
-#include "emit_c_values.h"
-#include "sema/flow.h"
+#include "flow.h"
 
 #include <string.h>
 
@@ -37,6 +35,7 @@ typedef struct Relation {
     struct Relation *next;
 } Relation;
 typedef struct {
+    ResourceTargets targets;
     Statement *body;
     Place *places;
     Observer *observers;
@@ -60,6 +59,7 @@ typedef struct Summary {
     struct Summary *next;
 } Summary;
 typedef struct {
+    ResourceTargets targets;
     Statement *owner;
     const char *field;
     Summary *calls;
@@ -151,8 +151,8 @@ static void alias_value(Aliases *a, State state, Expression *e) {
         return;
     }
     if (e->kind == BINARY && (equal(e->token.text, "==") || equal(e->token.text, "!=")) &&
-        ((e->left->kind == VARIABLE && emit_c_is_null(e->right)) ||
-         (e->right->kind == VARIABLE && emit_c_is_null(e->left)))) return;
+        ((e->left->kind == VARIABLE && is_null_literal(e->right)) ||
+         (e->right->kind == VARIABLE && is_null_literal(e->left)))) return;
     if (e->kind == METHOD && !e->arguments && equal(e->token.text, "isOpen") &&
         resource_field(proof, e->left) && e->left->weak_access &&
         equal(e->left->token.text, proof->field) && e->left->left->kind == VARIABLE) {
@@ -175,14 +175,14 @@ static void alias_value(Aliases *a, State state, Expression *e) {
         return;
     }
     if (e->kind == METHOD && (target(a, state, e->left) & TARGET)) {
-        if (!emit_c_resource_targets(e, NULL, NULL, enqueue_summary, proof)) proof->uncertain = 1;
+        if (!proof->targets(e, NULL, NULL, enqueue_summary, proof)) proof->uncertain = 1;
     } else alias_value(a, state, e->left);
     alias_value(a, state, e->right);
     for (Expression *arg = e->arguments; arg; arg = arg->next) {
         if (target(a, state, arg) & TARGET) {
             Slot *callee = e->kind == CALL && e->left && e->left->kind == VARIABLE ?
                            slot(a, e->left->token.text) : NULL;
-            if (!emit_c_resource_targets(e, arg, callee ? callee->callable : NULL,
+            if (!proof->targets(e, arg, callee ? callee->callable : NULL,
                                          enqueue_summary, proof)) proof->uncertain = 1;
         } else alias_value(a, state, arg);
     }
@@ -259,7 +259,7 @@ static void analyze_aliases(Proof *proof, Statement *body, Summary *call) {
 }
 
 static int stable_field(Flow *f, Statement *owner, const char *field) {
-    Proof proof = {.owner = owner, .field = field};
+    Proof proof = {.targets = f->targets, .owner = owner, .field = field};
     analyze_aliases(&proof, f->body, NULL);
     /* Validate the whole recursive group before publishing any fact. */
     Summary *checked = NULL;
@@ -579,7 +579,7 @@ static FlowPath resource_statement(FlowAnalysis *a, FlowPath s, Statement *stmt,
         for (Place *p = f->places; p && s; p = p->next) {
             if (p->declaration != stmt) continue;
             if (p->field) ((State)s)[p->index] = stmt->local_class ? CLOSED : UNKNOWN;
-            else ((State)s)[p->index] = arg && emit_c_is_null(arg) ? CLOSED :
+            else ((State)s)[p->index] = arg && is_null_literal(arg) ? CLOSED :
                                arg && arg->kind == TRANSFER && !arg->left->weak_access ? OPEN : UNKNOWN;
         }
         break;
@@ -611,8 +611,8 @@ static FlowPath resource_statement(FlowAnalysis *a, FlowPath s, Statement *stmt,
     return s;
 }
 
-void emit_c_check_resource_flow(Function *function, Statement *body) {
-    Flow f = {.body = body};
+void check_resource_flow(Function *function, Statement *body, ResourceTargets targets) {
+    Flow f = {.body = body, .targets = targets};
     for (Binding *b = function->parameters; b; b = b->next) {
         if (!b->resource_mode) continue;
         add_place(&f, NULL, NULL);

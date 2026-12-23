@@ -71,6 +71,12 @@ static void forget(BindingId id) {
     if (effective_read(vo4_context->current_flow, id)) record(id, NULL);
 }
 
+/* Invalidate only the transient receiver proof. Local presence facts
+   belong to their bindings. Aliases always require a fresh target load. */
+void flow_invalidate_receiver(void) {
+    vo4_context->current_this_live = 0;
+}
+
 int flow_live_receiver(Expression *receiver) {
     return vo4_context->current_this_live && receiver->kind == VARIABLE && equal(receiver->token.text, "this");
 }
@@ -308,7 +314,7 @@ typedef struct {
 
 void flow_enter_region(FlowState entry) {
     vo4_context->current_flow = entry;
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
 }
 
 void flow_enter_handler(FlowPlan plan, CatchClause *clause) {
@@ -576,7 +582,7 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
 static void proof_scope(FlowAnalysis *a, FlowPath entry, Statement *body, FlowExits *out,
                         FlowScope scope) {
     SemanticScope outer = save_scope();
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     if (scope.iteration) bind_iteration(scope.iteration);
     if (scope.pattern) bind_switch_pattern(scope.pattern);
     if (scope.handler) bind_catch(scope.handler);
@@ -789,7 +795,7 @@ FlowPlan flow_plan_control(Statement *stmt) {
         ProofPath *jump = exits.path[FLOW_BREAK];
         if (jump && !jump->receiver_live) plan.routes |= UNPROVEN_BREAK;
         plan.after_live = after && after->receiver_live;
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     } else if (stmt->kind == SWITCH) {
         after = flow_switch(&analysis, &header, stmt->value, stmt->switch_arms,
                             &exits.path[FLOW_THROW], &exits);
@@ -804,7 +810,7 @@ FlowPlan flow_plan_control(Statement *stmt) {
     if (stmt->kind == WHILE) {
         plan.body = split(stmt->value, (Outcome){header.state, 0}).yes.state;
         vo4_context->current_flow = header.state;
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     } else {
         vo4_context->current_flow = header.entry;
     }

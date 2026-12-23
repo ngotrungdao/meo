@@ -145,7 +145,7 @@ void bind_parameters(Function *function) {
 
 void reset_bindings(void) {
     vo4_context->current_flow = (FlowState){0};
-    vo4_context->current_this_live = 0;
+    flow_invalidate_receiver();
     vo4_context->locals = NULL;
     vo4_context->declared = NULL;
 }

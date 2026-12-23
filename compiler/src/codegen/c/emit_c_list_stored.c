@@ -50,7 +50,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     if (e->weak_access) {
         held = emit_c_lowering_temporary(ctx, (Value){emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, binding->list_type), WEAK}).code;
         emit_c_lowering_track_weak(ctx, held);
-        fprintf(ctx->output, "    if (vo_weak_target(%s)) {\n", held);
+        emit_c_guard_weak(ctx, held);
         list = emit_c_format("vo_stored_list_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    VoEmbeddedList *%s;\n", list);
     }
@@ -59,7 +59,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     if (index) {
         Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, index, INTEGER));
         if (held)
-            fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
+            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
         position = emit_c_format("vo_position_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    size_t %s = vo_list_index(%s);\n", position, offset.code);
         if (replacement || replacing)
@@ -77,7 +77,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         else
             emit_c_track_storage(ctx->output, &ctx->temporary_id, staged.code, type);
         if (held)
-            fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
+            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
         if (type == WEAK && inserting)
             fprintf(ctx->output, "    vo_require_list(vo_list_insert_weak(%s, %s, &%s));\n", list, position, staged.code);
         else if (type == WEAK && adding)
@@ -109,7 +109,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     } else if (joining) {
         Value separator = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, TEXT));
         if (held)
-            fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
+            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
         /* No storage is borrowed while evaluating the separator. Output
            ownership predates the borrow and survives its cleanup boundary. */
         Function *target = compiler_default_binding(EMBEDDED, e->token);
@@ -129,7 +129,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
     } else if (searching) {
         Value needle = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, type));
         if (held)
-            fprintf(ctx->output, "    %s = (VoEmbeddedList *)vo_weak_target(%s);\n    if (%s) {\n", list, held, list);
+            emit_c_revalidate_collection(ctx, list, "VoEmbeddedList", held);
         const char *offset = emit_c_format("vo_search_offset_%d", ++ctx->temporary_id);
         const char *i = last_index ? emit_c_format("vo_search_index_%d", ++ctx->temporary_id) : offset;
         const char *kept = NULL;
@@ -172,7 +172,7 @@ Value emit_c_lowering_stored_list(EmitCContext *ctx, Expression *e, Binding *bin
         fputs("    }\n", ctx->output);
     emit_c_lowering_cleanup_to(ctx, scope);
     if (!reading)
-        vo4_context->current_this_live = 0;
+        flow_invalidate_receiver();
     Value value = emit_c_unpack_storage((Value){result ? result : "(void)0", output_type}, present);
     value.owned = emit_c_managed_value(value.type);
     return value;
