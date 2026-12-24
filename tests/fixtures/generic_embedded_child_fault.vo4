@@ -7,7 +7,7 @@ class Broken {
     constructor() {
         this.v_text = `broken:${9}`;
         int64 v_zero;
-        int64 v_error = 5 : v_zero;
+        int64 v_error = 5 / v_zero;
     }
 }
 class Owner<A : object, B : object> {

@@ -1667,7 +1667,8 @@
         "Name": "assignment_initialization",
         "Output": "1\n2\n3\n4\ntrue\ncaught\nfirst write\ntrue\ntrue\ntrue\ntrue\ntrue\nabcd\nabcd\ntrue",
         "Status": 0,
-        "RuntimeValidation": true
+        "RuntimeValidation": true,
+        "AllocationLimit": 256
     },
     {
         "Name": "evaluation_order",
@@ -1677,7 +1678,7 @@
     },
     {
         "Name": "operator_precedence",
-        "Output": "12\n19\n4\n11\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\n1\n7",
+        "Output": "12\n19\n4\n11\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\n1\n7\n6\n6\n8\n2\n3\ntrue",
         "Status": 0,
         "RuntimeValidation": true,
         "Workers": 1
@@ -3035,6 +3036,7 @@
         "Output":  "1\nalive\nalive\ntext:2\ntext:2\nchanged\ntrue\ntrue\ntrue\nitem:1\ntrue\nkey:3\n8",
         "Status":  0,
         "SweepFaults":  true,
+        "AllocationLimit":  256,
         "RuntimeValidation":  true
     },
     {

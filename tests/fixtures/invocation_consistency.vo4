@@ -8,7 +8,7 @@ class Base implements Calculator {
     virtual int64 apply(int64 v_input) { return v_input; }
 }
 class Double extends Base {
-    override int64 apply(int64 v_input) { return v_input x 2; }
+    override int64 apply(int64 v_input) { return v_input * 2; }
 }
 class Holder { Double e_calc; }
 int64 remove(Holder w_holder) {
@@ -19,21 +19,21 @@ int64 remove(Holder w_holder) {
 void main() {
     int64 v_n = 8;
     Unary v_fn = adjust;
-    print(adjust(v_n : 2));
-    print(adjust(v_n : 2, v_n = 3));
-    print(v_fn(v_n : 2) ?? -1);
+    print(adjust(v_n / 2));
+    print(adjust(v_n / 2, v_n = 3));
+    print(v_fn(v_n / 2) ?? -1);
     List<int64> s_items = new List<int64>();
-    s_items.reserve(v_n : 2);
-    s_items.insertAt(v_n : 9, v_n : 2);
-    print(s_items.contains(v_n : 2));
+    s_items.reserve(v_n / 2);
+    s_items.insertAt(v_n / 9, v_n / 2);
+    print(s_items.contains(v_n / 2));
     Set<int64> s_set = new Set<int64>();
-    s_set.add(v_n : 2);
-    print(s_set.contains(v_n : 2));
+    s_set.add(v_n / 2);
+    print(s_set.contains(v_n / 2));
     string v_text = "abcdef";
-    print(v_text.slice(v_n : 2, 6));
-    NativeBuffer s_bytes = new NativeBuffer(v_n : 2);
+    print(v_text.slice(v_n / 2, 6));
+    NativeBuffer s_bytes = new NativeBuffer(v_n / 2);
     print(s_bytes.count());
-    s_bytes.resize(v_n : 4);
+    s_bytes.resize(v_n / 4);
     print(s_bytes.count());
 
     Holder s_holder = new Holder();
@@ -41,9 +41,9 @@ void main() {
     Base w_base = s_holder.e_calc;
     Calculator w_calc = s_holder.e_calc;
     Unary v_bound = w_calc?.apply;
-    print(w_base?.apply(v_n : 2) ?? -1);
-    print(w_calc?.apply(v_n : 2) ?? -1);
-    print(v_bound(v_n : 2) ?? -1);
+    print(w_base?.apply(v_n / 2) ?? -1);
+    print(w_calc?.apply(v_n / 2) ?? -1);
+    print(v_bound(v_n / 2) ?? -1);
     print(w_calc?.apply(remove(s_holder)) ?? -1);
     print(w_calc?.apply(argument()) ?? -2);
     print(v_bound(argument()) ?? -3);

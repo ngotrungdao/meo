@@ -143,7 +143,7 @@ Type flow_expression_type(Expression *subject) {
 
 static int needs_block(Statement *body) {
     for (Statement *s = body; s; s = s->next) {
-        if (s->kind == FOR_IN || needs_expression(s->value) || needs_expression(s->destination) ||
+        if (s->copy_constructor || s->kind == FOR_IN || needs_expression(s->value) || needs_expression(s->destination) ||
             needs_block(s->body) || needs_block(s->alternative) || needs_block(s->finally_body))
             return 1;
         for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
@@ -471,7 +471,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
-            if (s->kind == OWN && s->constructor.text && (vo4_context->report || needs_expression(s->value))) {
+            if (s->copy_constructor) {
+                class_copy_source(s, owner);
+            } else if (s->kind == OWN && s->constructor.text && (vo4_context->report || needs_expression(s->value))) {
                 Function *ctor = owner && !s->list_type ? owner->constructor : NULL;
                 if (vo4_context->report && !ctor && !s->runtime_type &&
                     !(owner && (owner->channel_message || owner->task_result)))

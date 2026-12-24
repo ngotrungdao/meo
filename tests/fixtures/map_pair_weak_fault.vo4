@@ -7,6 +7,6 @@ void main() {
     s_map.insert("owned:" + "key", s_note);
     for (string v_key, Note w_value in s_map) {
         s_map[v_key] = s_other;
-        int64 v_error = 1 : 0;
+        int64 v_error = 1 / 0;
     }
 }

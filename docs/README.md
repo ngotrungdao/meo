@@ -10,6 +10,7 @@ specification, followed by or alongside links to syntax, code, and tests.
 | Topic | Guide |
 | --- | --- |
 | Ownership, weak references, construction, and cleanup | [Ownership and lifetime](design/ownership.md) |
+| Explicit copies of eligible plain-data classes | [Class copying and field prefixes](design/class-copy-and-field-prefixes.md#implemented-copy-contract) |
 | Primitive types, structs, enums, flags, and conversions | [Types and values](design/types.md) |
 | Strings, lists, maps, and sets | [Strings and collections](design/collections.md) |
 | Functions, closures, control flow, and exceptions | [Functions and control flow](design/functions-and-closures.md) |

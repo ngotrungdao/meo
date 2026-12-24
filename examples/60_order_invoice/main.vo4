@@ -13,7 +13,7 @@ int64 lineTotal(OrderLine v_line) {
     if (v_line.v_unitCents < 0 || v_line.v_quantity <= 0) {
         throw InvalidOrder(v_line.v_product);
     }
-    return v_line.v_unitCents x v_line.v_quantity;
+    return v_line.v_unitCents * v_line.v_quantity;
 }
 
 void main() {

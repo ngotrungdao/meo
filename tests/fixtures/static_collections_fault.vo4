@@ -13,5 +13,5 @@ void main() {
     Registry.s_items.add(new Item("dynamic:" + "item"));
     Registry.s_values.insert("dynamic:" + "key", "dynamic:" + "value");
     Registry.s_keys.add("dynamic:" + "set");
-    int64 v_fault = 1 : 0;
+    int64 v_fault = 1 / 0;
 }

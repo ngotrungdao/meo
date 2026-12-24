@@ -1,6 +1,6 @@
 module geometry;
 
-int64 _multiply(int64 v_left, int64 v_right) { return v_left x v_right; }
+int64 _multiply(int64 v_left, int64 v_right) { return v_left * v_right; }
 int64 internal_number() { return 2; }
 
 struct _Hidden { int64 v_value; }

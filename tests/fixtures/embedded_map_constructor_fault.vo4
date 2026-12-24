@@ -8,7 +8,7 @@ class Item {
         this.e_child?.v_label = "owned:" + "buffer";
         w_observers?.insert("staged:" + "child", this.e_child);
         if (v_fail) {
-            int64 v_error = 1 : 0;
+            int64 v_error = 1 / 0;
         }
     }
 }

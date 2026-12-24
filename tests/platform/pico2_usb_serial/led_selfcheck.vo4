@@ -7,7 +7,7 @@ class Hộp {
 }
 
 int64 lỗi() {
-    return 1 : 0;
+    return 1 / 0;
 }
 
 int64 đọc_và_thoát(Hộp w_gốc) {

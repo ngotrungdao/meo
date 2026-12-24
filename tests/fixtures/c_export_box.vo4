@@ -27,6 +27,6 @@ export "C" Box broken(Box v_item) {
 
 export "C" Box fatal(Box v_item) {
     v_item.e_names?.add("discard");
-    int32 v_fault = 1 : 0;
+    int32 v_fault = 1 / 0;
     return v_item;
 }

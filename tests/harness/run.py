@@ -116,6 +116,7 @@ def main():
             checked([cc, "-std=c99", *includes, "-o", switch, FIXTURES / "weak_collection_switch_probe.c", *units])
             checked([switch])
             print("PASS weak collection switch API resets", flush=True)
+            python(HARNESS / "class_copy.py", "--compiler", compiler, "--save", scratch / "class-copy")
             python(FIXTURES / "external_declaration_tests.py", "--compiler", compiler)
             python(FIXTURES / "native_struct_integer_tests.py", "--compiler", compiler, "--cc", cc)
             python(FIXTURES / "native_struct_pointer_tests.py", "--compiler", compiler, "--cc", cc)

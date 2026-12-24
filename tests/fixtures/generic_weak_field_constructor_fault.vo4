@@ -7,7 +7,7 @@ class Observer<T : object> {
         this.w_item = w_input;
         this.v_label = `observation:${7}`;
         int64 v_zero;
-        int64 v_fault = 1 : v_zero;
+        int64 v_fault = 1 / v_zero;
     }
 }
 

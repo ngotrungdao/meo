@@ -4,7 +4,7 @@ VO4 is an experimental programming language. The compiler is written in C and tr
 
 ## Current implementation status
 
-The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, and a subset of generics. Examples under `examples/` and tests under `tests/` show the implemented surface.
+The compiler currently supports functions and control flow, structs, classes, enums, switch statements and expressions, weak and embedded object references, inheritance and interfaces, strings, lists, maps, sets, modules, a subset of generics, and explicit copies of eligible plain-data classes, including weak-observed sources with an explicit default fallback. Examples under `examples/` and tests under `tests/` show the implemented surface.
 
 Lists, maps and sets can own nested collections. Use `embed` at each owning level, as in `Map<string, embed Set<int32>>` or `List<embed List<int32>>`. `List<List<int32>>` is rejected. See [nested collection ownership](docs/design/collections.md#nested-collection-ownership).
 
@@ -399,6 +399,7 @@ shared library and calls it from a separate C program.
 | [90_process_utf8](examples/90_process_utf8/app/main.vo4) | Send UTF-8 stdin while draining stdout and stderr | Requires a child that uses UTF-8 for both output streams |
 | [91_static_collections](examples/91_static_collections/main.vo4) | Use static collections with generic weak and embedded elements, generic functions and static methods, and automatic observation cleanup | `tea: 12`, `coffee: true`, `Counts: 1, 1`, `Removed observation: true` |
 | [92_nullable_collections](examples/92_nullable_collections/main.vo4) | Use nullable values in collections and nullable structs | `Static null key: true`, `Local null key: 12`, `Optional address: Hanoi` |
+| [100_class_copy](examples/100_class_copy/main.vo4) | Create a fresh copy of an eligible plain-data class; owned data is independent while weak observations retain their original targets | `Original`, `100`, `1`, `2`, `100`, `true`, `V8`, `250` |
 
 In example 52, the closure captures the original factor by value. In example 54, the borrowed pointer refers to C static storage and must not be freed; the owned resource is automatically closed when an exception leaves its scope, as shown by the active-resource count.
 

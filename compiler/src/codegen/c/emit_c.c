@@ -2617,6 +2617,7 @@ void emit_program(Vo4SourceBuild *build) {
     emit_c_struct_collection_copies(ctx->output);
     for (Class *class_type = vo4_context->classes; class_type; class_type = class_type->next)
         emit_c_class(ctx->output, class_type);
+    emit_c_class_copies(ctx->output);
     emit_c_interface_casts(ctx->output, ctx->interface_casts);
     emit_c_static_declarations(ctx);
     if (isolates) {

@@ -3,7 +3,7 @@ struct Point {
 
     constructor(string v_text, int64 v_divisor) {
         string v_local = `${v_text}:${7}`;
-        this.v_x = 1 : v_divisor;
+        this.v_x = 1 / v_divisor;
     }
 }
 

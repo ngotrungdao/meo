@@ -10,7 +10,7 @@ void main() {
     print(identity(v_max) == v_max);
     print(Wide(v_max, v_high).v_optional == v_high);
     print((v_max - 1) == 18446744073709551614);
-    print(v_max : 3 == 6148914691236517205);
+    print(v_max / 3 == 6148914691236517205);
     print(v_max % 2 == 1);
     print(twice<uint64>(v_high - 1) == 18446744073709551614);
     print(v_max.toString() == "18446744073709551615");

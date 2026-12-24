@@ -12,7 +12,7 @@ bool run_sequence(int64 v_seed) {
     int64 v_step = 0;
     int64 v_count = 0;
     while (v_step < 16) {
-        v_seed = (v_seed x 48271) % 2147483647;
+        v_seed = (v_seed * 48271) % 2147483647;
         if (v_seed % 3 != 0 && v_count < 4) {
             s_roots.add(new Item(v_step));
             Item w_added = null;
@@ -36,7 +36,7 @@ bool run_sequence(int64 v_seed) {
             v_count = v_count - 1;
         }
         if (s_roots.count() != v_count || s_children.count() != v_count ||
-            s_links.count() != v_count || s_seen.count() != v_count x 2) { return false; }
+            s_links.count() != v_count || s_seen.count() != v_count * 2) { return false; }
         for (Item w_key, Item w_value in s_children) {
             if (w_key == null || w_value == null ||
                 (w_key?.w_peer?.v_id ?? -1) != (w_value?.v_id ?? -2) ||

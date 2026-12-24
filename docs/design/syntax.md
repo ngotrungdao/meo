@@ -120,12 +120,12 @@ int64 trả_tiền_thối() {
 The arithmetic operators are:
 
 ```text
-+  -  x  :  %
++  -  *  /  %
 ```
 
-`x` means multiplication.
+`*` means multiplication.
 
-`:` means division.
+`/` means division.
 
 `%` means modulo.
 
@@ -136,7 +136,7 @@ the default grouping. Each row has one precedence level.
 |---|---|
 | Member access `.`, weak access `?.`, calls `()`, indexing `[]` | Left to right |
 | Prefix `-`, `!`, `~`, `await`, `transfer` | Right to left |
-| `x`, `:`, `%` | Left to right |
+| `*`, `/`, `%` | Left to right |
 | `+`, `-` | Left to right |
 | `<`, `<=`, `>`, `>=`, `is`, `as`, `as?` | Left to right |
 | `==`, `!=` | Left to right |
@@ -147,16 +147,16 @@ the default grouping. Each row has one precedence level.
 | `\|\|` | Left to right |
 | `??` | Right to left |
 
-For example, `24 : 3 x 2` groups as `(24 : 3) x 2`, while
+For example, `24 / 3 * 2` groups as `(24 / 3) * 2`, while
 `v_a ?? v_b ?? v_c` groups as `v_a ?? (v_b ?? v_c)`. The left side
 of `??` is still evaluated first. In a named argument such as
-`v_number = 30 : 5`, the label is `v_number` and the expression divides 30 by 5.
+`v_number = 30 / 5`, the label is `v_number` and the expression divides 30 by 5.
 Assignment and initialization are statements and do not participate in this table.
 
 ### Evaluation order
 
 Grouping determines which operands belong to an operator. Evaluation proceeds
-left to right, once per reached expression. For example, in `a() + b() x c()`
+left to right, once per reached expression. For example, in `a() + b() * c()`
 the calls run in the order `a`, `b`, `c`. The multiplication uses the last two
 results before the addition. Interpolation evaluates substitutions in source order.
 
@@ -357,7 +357,7 @@ void main() {
     } else if (v_số_bánh_kẹo < v_lượng_người) {
         print("Mỗi người nhận tối đa một chiếc.");
     } else {
-        int64 v_mỗi_người = v_số_bánh_kẹo : v_lượng_người;
+        int64 v_mỗi_người = v_số_bánh_kẹo / v_lượng_người;
         int64 v_còn_lại = v_số_bánh_kẹo % v_lượng_người;
         print(`Mỗi người nhận ${v_mỗi_người} chiếc, còn lại ${v_còn_lại} chiếc.`);
     }
@@ -788,6 +788,63 @@ void main() {
     ConChó s_chó = new ConChó("Mực");
 }
 ```
+
+## Class copies
+
+An eligible plain-data class can be copied into a fresh strong local with
+`new Class.copy(source)`:
+
+```vo4
+class Engine {
+    int64 v_power;
+}
+
+class Car {
+    Engine e_engine;
+}
+
+void main() {
+    Car s_original = new Car();
+    s_original.e_engine = new Engine();
+    s_original.e_engine?.v_power = 100;
+
+    Car s_copy = new Car.copy(s_original);
+    s_copy.e_engine?.v_power = 250;
+}
+```
+
+The source must be a local or parameter of exactly the destination class.
+A strong local is copied directly. A weak local or parameter is accepted
+when paired with an explicit fresh fallback of the same class:
+
+```vo4
+Car s_copy = new Car.copy(w_observed) ?? new Car();
+```
+
+The destination must be a fresh strong local. The fallback is evaluated only
+when the weak target is null or expired; it must be `new Class()` with no
+arguments. A live weak source produces an independent copy, not a strong
+owner for the original object. The form is not available for weak destinations,
+embedded fields, static properties, returns, or ordinary function arguments;
+assignment still never copies a class.
+
+Copying creates a new independently owned object. Scalars, enums, flags,
+structs, nullable values, strings, and managed structs are copied with their
+normal value semantics. Present owned collections are copied recursively;
+an absent collection stays absent. An embedded child is duplicated with a
+fresh identity and a new owner. Weak fields in the copy still observe the
+original targets, even when those targets are also copied as children.
+Static properties are not copied, and no user constructor runs. Allocation
+failure while creating a copy or its fallback does not choose the fallback
+path.
+
+Only classes with a plain data layout are eligible: classes declared abstract
+or as interfaces, classes with a custom constructor or base class, generated
+capture/task/channel/isolate types, and generic specializations are rejected.
+Every instance field must be recursively copyable. Callable fields, native
+resources, buffers, pointers, tasks, isolates, and owned collections of class
+instances are rejected. Recursive embedded class layouts and copies exceeding
+64 embedded levels are rejected. These checks apply to embedded children too.
 
 ## Single class inheritance
 
@@ -1299,7 +1356,7 @@ Put named parameters in braces after any positional parameters. All named parame
 ```vo4
 import std.console { print };
 int64 ghép(int64 v_gốc, {required int64 v_trái, int64 v_phải}) {
-    return 100 x v_gốc + 10 x v_trái + v_phải;
+    return 100 * v_gốc + 10 * v_trái + v_phải;
 }
 
 void main() {
@@ -1309,15 +1366,14 @@ void main() {
 
 Arguments are evaluated from left to right as written at the call site,
 then passed to the matching parameter slots. A label does not read or
-assign a local with the same name. In `pick(v_n : 3, v_keep = v_n == 12, v_n = v_n : 2)`,
+assign a local with the same name. In `pick(v_n / 3, v_keep = v_n == 12, v_n = v_n / 2)`,
 an input of 12 supplies the positional value 4, Boolean true and named
 value 6. The local remains 12. See the [runnable example](../../tests/fixtures/named_equals.vo4).
 
-**Migration from earlier versions.** Replace the colon after each argument
-label with `=`. Leave divisions alone. The compiler always parses `v_n:2`
-as division, regardless of spacing or parameter names. Old calls can still
-compile as positional division when a local and a positional overload match.
-Callable signatures and external C functions accept positional arguments only.
+**Migration from earlier versions.** Replace `x` with `*` and arithmetical
+uses of `:` with `/`. Colons remain part of enum and flags declarations,
+generic constraints and switch labels. Named arguments use `=`. Callable
+signatures and external C functions accept positional arguments only.
 
 An absent receiver skips the arguments of a direct weak method call such
 as `w_calc?.apply(argument())`. If the receiver expires during argument
@@ -2365,7 +2421,7 @@ void main() {
 module geometry;
 
 int64 _multiply(int64 v_left, int64 v_right) {
-    return v_left x v_right;
+    return v_left * v_right;
 }
 
 public int64 rectangle_area(int64 v_width, int64 v_height) {
@@ -4152,7 +4208,6 @@ Object pattern bindings use `w_` and remain weak. Struct fields bind in declarat
 
 | Unsupported form | Supported alternative |
 |---|---|
-| Multiplication with `*`, division with `/` | Use `x` and `:` respectively. |
 | Arithmetic compound assignment, postfix increment, chained assignments and assignments inside expressions | Write separate statements such as `v_n = v_n + 1;`. Nullable destinations also support `??=`. |
 | Ternary `?:` | Use an `if` statement or an exhaustive switch expression. |
 | C-style `for` and `do`/`while` | Use `for ... in` for iteration or `while` for a condition. |
@@ -4166,7 +4221,7 @@ for the complete set of expression operators.
 
 ## Still to specify
 
-- The complete keyword list is deferred. For now, `x` is reserved as the multiplication operator.
+- The complete keyword list is deferred.
 - Remaining package manifest details, discovery and collision diagnostics, host-filesystem validation, build diagnostics and version-range semantics. Remote registries, remote dependency solving and publishing are deferred from the initial local-only milestone.
 - Exact comment nesting and documentation rules.
 - Layout queries.

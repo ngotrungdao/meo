@@ -3,6 +3,6 @@ void main() {
     s_map.insert("owned:" + "key", "owned:" + "value");
     for (string v_key, string v_value in s_map) {
         string v_temporary = v_key + v_value;
-        int64 v_error = 1 : 0;
+        int64 v_error = 1 / 0;
     }
 }

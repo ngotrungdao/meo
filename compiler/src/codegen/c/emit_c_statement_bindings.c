@@ -320,7 +320,13 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     owner_name = emit_c_name("vo_owner_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *arguments;
-    if (class_type && class_type->channel_message) {
+    Binding *copy_source = NULL;
+    int weak_copy = 0;
+    if (s->copy_constructor) {
+        copy_source = class_copy_source(s, class_type);
+        weak_copy = copy_source->type == WEAK;
+        arguments = "";
+    } else if (class_type && class_type->channel_message) {
         Expression *capacity = s->value->arguments;
         if (!capacity || !capacity->next || capacity->next->next ||
             capacity->argument_label || capacity->next->argument_label)
@@ -346,21 +352,43 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             s->local_class = class_type;
     }
     fprintf(ctx->output, "    VoOwner %s;\n", owner_name);
-    if (s->runtime_type == RT_NATIVE_BUFFER)
-        fprintf(ctx->output, "    VoNativeBuffer *%s = vo_native_buffer_new(&%s, %s);\n",
-                emit_c_name("vo_v_", name), owner_name, arguments);
-    else if (map_or_set_tag(s->list_type))
-        fprintf(ctx->output, "    VoValueMap *%s = vo_map_new_owner(&%s, &vo_map_type_%d);\n",
-                emit_c_name("vo_v_", name), owner_name, -s->list_type);
-    else if (stored_list(s->list_type))
-        fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_stored(&%s, %s);\n",
-                emit_c_name("vo_v_", name), owner_name, emit_c_lowering_list_storage_arguments(s->list_type));
-    else
-        fprintf(ctx->output, "    %s *%s = %s(&%s, &%s_type);\n",
-                s->list_type ? "VoEmbeddedList" : type_name, emit_c_name("vo_v_", name),
-                s->list_type ? "vo_list_new_owner" : "vo_new_owner", owner_name, type_name);
-    if (!s->list_type && class_type)
-        emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("vo_v_", name));
+    if (weak_copy) {
+        const char *value_name = emit_c_name("vo_v_", name);
+        const char *target = emit_c_format("vo_copy_target_%u", ++ctx->temporary_id);
+        fprintf(ctx->output, "    %s *%s = NULL;\n", type_name, value_name);
+        fprintf(ctx->output, "    %s *%s = (%s *)vo_weak_target(%s);\n",
+                type_name, target, type_name, emit_c_name("vo_v_", copy_source->name));
+        fprintf(ctx->output, "    if (%s) {\n", target);
+        fprintf(ctx->output, "        %s = vo_new_owner(&%s, &%s_type);\n",
+                value_name, owner_name, type_name);
+        fprintf(ctx->output, "        %s(%s, %s);\n",
+                emit_c_symbol("vo_copy_fields_", class_type->name), value_name, target);
+        fputs("    } else {\n", ctx->output);
+        fprintf(ctx->output, "        %s = vo_new_owner(&%s, &%s_type);\n",
+                value_name, owner_name, type_name);
+        emit_c_lowering_class_field_defaults(ctx, class_type, value_name);
+        fputs("    }\n", ctx->output);
+    } else {
+        if (s->runtime_type == RT_NATIVE_BUFFER)
+            fprintf(ctx->output, "    VoNativeBuffer *%s = vo_native_buffer_new(&%s, %s);\n",
+                    emit_c_name("vo_v_", name), owner_name, arguments);
+        else if (map_or_set_tag(s->list_type))
+            fprintf(ctx->output, "    VoValueMap *%s = vo_map_new_owner(&%s, &vo_map_type_%d);\n",
+                    emit_c_name("vo_v_", name), owner_name, -s->list_type);
+        else if (stored_list(s->list_type))
+            fprintf(ctx->output, "    VoEmbeddedList *%s = vo_list_new_stored(&%s, %s);\n",
+                    emit_c_name("vo_v_", name), owner_name,
+                    emit_c_lowering_list_storage_arguments(s->list_type));
+        else
+            fprintf(ctx->output, "    %s *%s = %s(&%s, &%s_type);\n",
+                    s->list_type ? "VoEmbeddedList" : type_name, emit_c_name("vo_v_", name),
+                    s->list_type ? "vo_list_new_owner" : "vo_new_owner", owner_name, type_name);
+        if (copy_source)
+            fprintf(ctx->output, "    %s(%s, %s);\n", emit_c_symbol("vo_copy_fields_", class_type->name),
+                    emit_c_name("vo_v_", name), emit_c_name("vo_v_", copy_source->name));
+        else if (!s->list_type && class_type)
+            emit_c_lowering_class_field_defaults(ctx, class_type, emit_c_name("vo_v_", name));
+    }
     if (class_type && class_type->channel_message)
         fprintf(ctx->output, "    vo_channel_init(%s, %s);\n", emit_c_name("vo_v_", name), arguments);
     if (!s->list_type && class_type && class_type->constructor) {
@@ -438,4 +466,3 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
     emit_c_lowering_cleanup_to(ctx, boundary);
     bind_token(&s->token, s->type);
 }
-

@@ -29,5 +29,5 @@ void main() {
     Shared.s_watch.add(w_dependent);
     Shared.s_watch.add(w_link);
     Shared.s_views.insert("root", w_root);
-    int64 v_fault = 1 : 0;
+    int64 v_fault = 1 / 0;
 }

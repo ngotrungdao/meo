@@ -1,0 +1,2 @@
+import std.console { print };
+void main() { print(6 : 2); }

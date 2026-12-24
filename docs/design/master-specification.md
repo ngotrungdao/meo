@@ -22,7 +22,7 @@ These are non-negotiable V1 requirements. They take precedence over any conflict
 | Class static object properties | A static strong property is an isolate-owned root, initialized from a fresh constructor and destroyed at isolate shutdown. Static roots cannot be reassigned, transferred, or declared as top-level globals. |
 | Embedded objects | Owned directly by a parent, created in place under that parent, exposed only through weak references; never transferred. |
 | Weak pointers | Do not own, extend lifetime, or upgrade to strong. Automatically behave as null when the target dies; access via `?.`. |
-| Memory management | Deterministic single-owner lifetime and embedded ownership trees. No tracing GC, ARC object ownership, manual managed deallocation, or managed-object ownership transfer. |
+| Memory management | Deterministic single-owner lifetime and embedded ownership trees. No tracing GC, ARC object ownership, manual managed deallocation, or managed-object ownership transfer. Explicit `new Class.copy(source)` may create a fresh independently owned copy of an eligible plain-data class without transferring the source owner. |
 | Concurrency | Isolates from day one, no shared mutable managed heap; stackful coroutines inside isolates. |
 | Language design policy | Solve problems with existing mechanisms first. Do not overengineer; ask the designer before adding a mechanism or syntax. |
 

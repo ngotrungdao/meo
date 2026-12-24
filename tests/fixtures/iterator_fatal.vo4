@@ -4,7 +4,7 @@ class Cursor {
     constructor(Source w_source) { this.v_text = "owned" + "!"; }
     bool moveNext() { return true; }
     int64 current() {
-        try { return 1 : 0; }
+        try { return 1 / 0; }
         finally { print("current"); }
     }
 }

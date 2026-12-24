@@ -18,7 +18,7 @@ void main() {
         try {
             string v_unused = `${first()}${pause()}${last()}`;
             throw Wrong();
-        } finally { Trace.v_order = Trace.v_order x 10 + 4; }
+        } finally { Trace.v_order = Trace.v_order * 10 + 4; }
     };
     yield();
     if (Trace.v_order != 1) { throw Wrong(); }

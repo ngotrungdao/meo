@@ -176,7 +176,25 @@ static void parse_object_local(Parser *p, Statement *node) {
         fail("Isolate<T> requires an isolate initializer");
     if (equal(p->token.text, "Task"))
         fail("Task<T> requires an async initializer");
-    node->constructor = parser_object_type(p, &node->list_constructor, &node->runtime_constructor);
+    /* An imported module named like a class still wins in new M.copy(...).
+       Allow new M.Type.copy(...) through the normal qualified name path. */
+    Parser probe = *p;
+    advance(&probe);
+    int local_copy = !node->list_type && !node->runtime_type && p->token.kind == NAME &&
+                     take(&probe, ".") && equal(probe.token.text, "copy") &&
+                     !imported_module(p->unit, p->token.text);
+    locate(p->token);
+    if (local_copy) {
+        node->constructor = parser_symbol(p);
+        node->constructor.qualified = selective_module(p->unit, node->constructor.text);
+    } else {
+        node->constructor = parser_object_type(p, &node->list_constructor, &node->runtime_constructor);
+    }
+    if (!node->list_type && !node->runtime_type && !node->list_constructor &&
+        !node->runtime_constructor && take(p, ".")) {
+        require(p, "copy");
+        node->copy_constructor = 1;
+    }
     if (!node->list_type && !node->list_constructor && !node->runtime_type && !node->runtime_constructor)
         node->constructor = contextual_constructor(node->constructor, node->class_name);
     require(p, "(");
@@ -184,6 +202,18 @@ static void parse_object_local(Parser *p, Statement *node) {
     node->value->unsafe_context = p->unsafe_depth != 0;
     parser_arguments(p, node->value, 0);
     node->value->range = consumed(p, initializer);
+    if (node->copy_constructor && take(p, "??")) {
+        SourceRange fallback = p->token.range;
+        require(p, "new");
+        Expression *value = allocate(sizeof(*value));
+        value->kind = NEW_OBJECT;
+        value->unsafe_context = p->unsafe_depth != 0;
+        value->token = parser_object_type(p, &value->list_type, &value->runtime_type);
+        require(p, "(");
+        parser_arguments(p, value, 0);
+        value->range = consumed(p, fallback);
+        node->copy_fallback = value;
+    }
 }
 
 static void parse_control(Parser *p, Statement *node, int depth) {
@@ -468,4 +498,3 @@ static void parse_try(Parser *p, Statement *node, int depth) {
         fail("try requires at least one catch or finally block");
     }
 }
-

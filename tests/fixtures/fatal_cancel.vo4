@@ -3,7 +3,7 @@ import std.console { print }; void main() {
         Task<void> s_child = async {
             try {
                 try { yield(); }
-                finally { int64 v_fault = 1 : 0; }
+                finally { int64 v_fault = 1 / 0; }
             } catch { print("caught"); }
             finally {
                 int64 v_i = 0;

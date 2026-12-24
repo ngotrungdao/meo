@@ -2,7 +2,7 @@ class Item {
     constructor(int64 v_number) {}
 }
 
-int64 must_skip() { return 1 : 0; }
+int64 must_skip() { return 1 / 0; }
 
 void main() {
     Map<string, embed Item> s_items = new Map<string, embed Item>();

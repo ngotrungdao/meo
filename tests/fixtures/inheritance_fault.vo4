@@ -17,7 +17,7 @@ class Derived extends Base {
         super(v_name);
         this.v_derived = `derived:${this.v_base}`;
         print(this.v_derived);
-        print(1 : v_divisor);
+        print(1 / v_divisor);
     }
 }
 

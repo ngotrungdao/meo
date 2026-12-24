@@ -2,7 +2,7 @@ import std.console { print }; void main() {
     Map<int64, int64> s_entries = new Map<int64, int64>();
     int64 v_item = 0;
     while (v_item < 12) {
-        s_entries.insert(v_item, v_item x 10);
+        s_entries.insert(v_item, v_item * 10);
         v_item = v_item + 1;
     }
     int64 v_drop = 0;
@@ -15,7 +15,7 @@ import std.console { print }; void main() {
     s_entries[2] = 902;
     int64 v_new = 12;
     while (v_new < 18) {
-        s_entries[v_new] = v_new x 10;
+        s_entries[v_new] = v_new * 10;
         v_new = v_new + 1;
     }
     List<int64> s_order = new List<int64>();
@@ -27,7 +27,7 @@ import std.console { print }; void main() {
     }
     int64 v_pos = 0;
     while (v_pos < 6) {
-        print(s_order[v_pos] == v_pos x 2 + 1);
+        print(s_order[v_pos] == v_pos * 2 + 1);
         print(s_order[v_pos + 8] == v_pos + 12);
         v_pos = v_pos + 1;
     }

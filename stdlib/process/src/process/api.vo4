@@ -100,8 +100,8 @@ string _operation(int64 v_id) {
 
 int64 _result(int64 v_raw) {
     if (v_raw >= -1) { return v_raw; }
-    int64 v_id = (0 - v_raw) : 4294967296;
-    throw ProcessError(_operation(v_id), (0 - v_raw) - v_id x 4294967296);
+    int64 v_id = (0 - v_raw) / 4294967296;
+    throw ProcessError(_operation(v_id), (0 - v_raw) - v_id * 4294967296);
 }
 
 public class ChildProcess {

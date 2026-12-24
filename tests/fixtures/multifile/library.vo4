@@ -7,7 +7,7 @@ int64 tick(int64 v_n) {
 }
 
 int64 combine(int64 v_base, {required int64 v_left, int64 v_right}) {
-    return 100 x v_base + 10 x v_left + v_right;
+    return 100 * v_base + 10 * v_left + v_right;
 }
 
 bool even(int64 v_n) {

@@ -12,5 +12,5 @@ string mô_tả({required int64 v_x, required int64 v_y}) {
 
 int64 giai_thừa(int64 v_n) {
     if (v_n == 0) { return 1; }
-    return v_n x giai_thừa(v_n - 1);
+    return v_n * giai_thừa(v_n - 1);
 }

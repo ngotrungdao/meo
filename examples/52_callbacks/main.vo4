@@ -34,7 +34,7 @@ void main() {
 
     int64 v_factor = 3;
     Transform<int64> s_multiply = (int64 v_value) {
-        return v_value x v_factor;
+        return v_value * v_factor;
     };
     v_factor = 10;
     print(apply(s_multiply, 7));

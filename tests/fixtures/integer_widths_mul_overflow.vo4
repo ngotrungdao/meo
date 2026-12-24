@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
     uint32 v_value = 4294967295;
-    print(v_value x v_value);
+    print(v_value * v_value);
 }

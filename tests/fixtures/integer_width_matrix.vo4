@@ -18,7 +18,7 @@ import std.console { print }; void main() {
     print((4294967295).toUInt32().toUInt64() == 4294967295);
     print((255).toUInt8().toInt16() == 255);
     print(((-128).toInt8() % -1) == 0);
-    print(((-32768).toInt16() : 2) == -16384);
+    print(((-32768).toInt16() / 2) == -16384);
     print((0).toUInt32().tryToInt8() == 0);
     print("".tryParseUInt64() == null);
     print("-0".parseUInt64() == 0);

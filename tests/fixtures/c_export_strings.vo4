@@ -26,7 +26,7 @@ export "C" void string_failure(c_array_out List<string> w_output) {
 
 export "C" void string_fatal(c_array_out List<string> w_output) {
     w_output?.add("allocated" + " string");
-    int32 v_fault = 1 : 0;
+    int32 v_fault = 1 / 0;
 }
 
 export "C" void empty_integer(c_array_out List<int32> w_output) {

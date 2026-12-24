@@ -17,7 +17,7 @@ void main() {
     };
     switch (v_container) {
         case Container(Label(v_text)):
-            int64 v_fault = s_reader() : 0;
+            int64 v_fault = s_reader() / 0;
         default: print("missing");
     }
 }

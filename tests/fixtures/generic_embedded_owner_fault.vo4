@@ -8,7 +8,7 @@ class Owner<T : object> {
         this.e_payload = new T();
         string v_local = `owner:${17}`;
         int64 v_zero;
-        int64 v_error = 2 : v_zero;
+        int64 v_error = 2 / v_zero;
     }
 }
 

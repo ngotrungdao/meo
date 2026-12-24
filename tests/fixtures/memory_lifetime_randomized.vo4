@@ -26,7 +26,7 @@ bool run_lifetime_sequence(int64 v_seed, List<weak Item> w_seen) {
     int64 v_next_id = 1;
     int64 v_step = 0;
     while (v_step < 160) {
-        v_seed = (v_seed x 48271) % 2147483647;
+        v_seed = (v_seed * 48271) % 2147483647;
         int64 v_operation = v_seed % 5;
         int64 v_count = s_items.count();
 

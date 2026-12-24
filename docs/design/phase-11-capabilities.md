@@ -30,7 +30,7 @@ operation. Layout-dependent checks still wait for complete field information.
 
 | Question | Shared check | Preserved distinction |
 | --- | --- | --- |
-| Copy or replace a value | require_value_binding, require_reassignable | Strong roots cannot be copied as values. A captured closure can be invoked but its owner cannot be rebound. |
+| Copy or replace a value | require_value_binding, require_reassignable | Strong roots cannot be copied as values; eligible plain-data classes use the separate explicit fresh-copy construction. A captured closure can be invoked but its owner cannot be rebound. |
 | Store or embed | field_value_candidate, require_copyable_collection | Embedded collections in copyable structures must recursively support copying. Owning a class field is different from observing it weakly. |
 | Borrow or transfer | weak_source_compatible, require_resource_transfer, require_buffer_write | Ordinary weak references can use proven views. Mutable collection tags and leaf classes must match exactly. A scoped borrow cannot transfer ownership. |
 | Capture or return | require_capture, validate_return_ownership | Capturing an owner or native pointer and returning a captured environment remain forbidden. |

@@ -4,15 +4,15 @@ exception Wrong {}
 class Trace {
     static int64 v_order = 0;
     static string receiver(string v_text) {
-        Trace.v_order = Trace.v_order x 10 + 1;
+        Trace.v_order = Trace.v_order * 10 + 1;
         return v_text;
     }
     static string pattern(string v_text) {
-        Trace.v_order = Trace.v_order x 10 + 2;
+        Trace.v_order = Trace.v_order * 10 + 2;
         return v_text;
     }
     static string throwingPattern() {
-        Trace.v_order = Trace.v_order x 10 + 2;
+        Trace.v_order = Trace.v_order * 10 + 2;
         throw Wrong();
     }
 }

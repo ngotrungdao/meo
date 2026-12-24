@@ -10,5 +10,5 @@ void main() {
     Shared.s_set.add("owned:" + "set");
     Shared.s_list.add(null);
     Shared.s_list.add("owned:" + "list");
-    int64 v_fault = 1 : 0;
+    int64 v_fault = 1 / 0;
 }

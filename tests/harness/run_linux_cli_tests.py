@@ -154,6 +154,8 @@ def main():
         run([compiler, "build"], status=1, contains="cannot read manifest")
         run([compiler, "--native-lib", "missing"], status=2, contains="usage:")
         run([compiler], status=2, contains="usage:")
+        subprocess.run([sys.executable, str(ROOT / "tests" / "harness" / "class_copy.py"),
+                        "--compiler", str(compiler), "--save", str(root / "class-copy")], check=True)
         print("PASS Linux CLI source builds, module loading, output safety, and unsupported features")
 
 

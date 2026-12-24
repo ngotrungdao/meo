@@ -27,7 +27,7 @@ extern "C" atomic_safe int64 vo4FsInfo(nativebuffer v_state, int64 v_n);
 // Reserve UTF-8, aligned UTF-16 with terminator, and at least four result words.
 int64 _capacity(int64 v_n) {
     if (v_n > 3074457345618258591) { throw FileError("path", 0, false, 0); }
-    return v_n x 3 + 32;
+    return v_n * 3 + 32;
 }
 
 int64 _path(string v_path, NativeBuffer s_state) {
@@ -287,7 +287,7 @@ string _response(const NativeBuffer s_state, int64 v_size, int64 v_count, const 
             throw FileError("busy", v_busy, false, 0);
         }
         if (v_count < 0) {
-            int64 v_code = s_error[0] + 256 x (s_error[1] + 256 x (s_error[2] + 256 x s_error[3]));
+            int64 v_code = s_error[0] + 256 * (s_error[1] + 256 * (s_error[2] + 256 * s_error[3]));
             throw FileError("worker", v_code, false, 0);
         }
         int64 v_status = vo4FsField(s_state, 2);

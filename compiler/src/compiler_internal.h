@@ -489,6 +489,7 @@ typedef struct Class {
     int ordered;
     int abstract_class, interface_type;
     int generated_closure;
+    int copy_depth; /* 0 unchecked, -1 visiting, positive verified ownership depth */
     Type task_result;
     Type channel_message;
     int isolate;
@@ -541,6 +542,8 @@ typedef struct Statement {
     Expression *destination;
     int assign_if_absent;
     Token class_name, constructor;
+    int copy_constructor;
+    Expression *copy_fallback;
     Token iteration_value, iteration_class;
     int iteration_collection;
     Type iteration_type;
@@ -909,6 +912,7 @@ void require_field_write(Expression *dest, Binding *binding);
 void require_value_type(Type expected, Type actual, int optional);
 void require_conversion_syntax(Expression *e);
 void require_default_constructor(Expression *argument);
+Binding *class_copy_source(Statement *s, Class *owner);
 void require_constructible(StructType *structure);
 void require_field_argument(StructType *structure, Binding *field, Expression *arg);
 void require_callable_local(Binding *local);

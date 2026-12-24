@@ -11,7 +11,7 @@ class Dog {
         if (v_denominator == 0) {
             print(w_house?.e_dog?.v_label);
         }
-        int64 v_result = 1 : v_denominator;
+        int64 v_result = 1 / v_denominator;
     }
 }
 

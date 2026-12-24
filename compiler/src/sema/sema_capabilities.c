@@ -75,6 +75,90 @@ int weak_source_compatible(Binding *source, Class *expected, int tag) {
     return binding_assignable(source, expected);
 }
 
+/* Automatic class copies follow ownership edges only. The existing struct
+   and collection copiers own their own staging and rollback. Check nested
+   storage too: a native pointer must not slip through a value wrapper. */
+static int class_copy_value(Type type, int tag, unsigned depth) {
+    if (depth > 64) return 0;
+    if (type == WEAK) return 1;
+    if (type == EMBEDDED) {
+        if (!tag) return 0; /* collection of owned class instances */
+        CollectionShape shape = collection_shape(tag, NULL);
+        if (!shape.count) return 0;
+        for (unsigned i = 0; i < shape.count; ++i)
+            if (!class_copy_value(shape.members[i].type, shape.members[i].child, depth + 1))
+                return 0;
+        return 1;
+    }
+    Type base = base_value_type(type);
+    if (is_primitive_scalar(base) || base == TEXT) return 1;
+    StructType *s = struct_for_type(base);
+    if (!s || s->native_struct || s->native_opaque || s->contains_native_pointer ||
+        s->callable_type || s->endpoint_message || s->exception_type) return 0;
+    for (Binding *field = s->fields; field; field = field->next)
+        if (!class_copy_value(field->type, field->list_type, depth + 1)) return 0;
+    return 1;
+}
+
+/* Bound both compiler traversal and the generated helper call stack.
+   A cached subtree still counts against the caller's remaining depth. */
+static int class_copy_depth(Class *owner, int depth) {
+    if (owner->copy_depth < 0)
+        fail("recursive embedded class '%s' cannot be copied", owner->name.text);
+    if (depth >= 64 || owner->copy_depth > 64 - depth)
+        fail("class copy exceeds 64 levels of embedded objects");
+    if (owner->copy_depth) return owner->copy_depth;
+    if (owner->constructor || owner->base || owner->abstract_class || owner->interface_type ||
+        owner->generated_closure || owner->task_result || owner->channel_message || owner->generic_instance)
+        fail("class '%s' requires a plain data layout for automatic copying", owner->name.text);
+    owner->copy_depth = -1;
+    int height = 1;
+    for (Binding *f = owner->fields; f; f = f->next) {
+        if (f->runtime_type || f->callable_signature || f->native_resource_contract.text ||
+            (f->type == EMBEDDED && f->class_type && f->class_type->task_result))
+            fail("class copy cannot duplicate field '%s.%s'", owner->name.text, f->name);
+        if (f->type == EMBEDDED && !f->list_type && f->class_type) {
+            int child = 1 + class_copy_depth(f->class_type, depth + 1);
+            if (child > height) height = child;
+        } else if (!class_copy_value(f->type, f->list_type, 0)) {
+            fail("class copy cannot duplicate field '%s.%s'", owner->name.text, f->name);
+        }
+    }
+    return owner->copy_depth = height;
+}
+
+Binding *class_copy_source(Statement *s, Class *owner) {
+    locate(s->constructor);
+    if (!owner || s->list_type || s->runtime_type ||
+        reference_class(s->constructor, 0) != owner)
+        fail("copy constructor must match the destination class");
+    Expression *arg = s->value->arguments;
+    if (!arg || arg->next || arg->argument_label)
+        fail("copy constructor expects one positional local");
+    locate(arg->token);
+    Binding *source = arg->kind == VARIABLE && !arg->type_arguments ? find_local(arg->token.text) : NULL;
+    if (!source || source->runtime_type || source->list_type ||
+        source->class_type != owner || equal(source->name, "this") ||
+        (source->type != OBJECT && source->type != WEAK))
+        fail("copy source must be a strong local of class '%s' or a weak local with fallback",
+             owner->name.text);
+    if (source->type == WEAK) {
+        if (!s->copy_fallback)
+            fail("weak copy requires '?? new %s()' fallback", owner->name.text);
+    } else if (s->copy_fallback) {
+        fail("copy fallback requires a weak source");
+    }
+    if (s->copy_fallback) {
+        Expression *fallback = s->copy_fallback;
+        if (fallback->kind != NEW_OBJECT || fallback->list_type || fallback->runtime_type ||
+            fallback->type_arguments || fallback->arguments ||
+            reference_class(fallback->token, 0) != owner)
+            fail("weak copy fallback must be 'new %s()'", owner->name.text);
+    }
+    class_copy_depth(owner, 0);
+    return source;
+}
+
 void require_copyable_collection(int tag) {
     CollectionShape shape = collection_shape(tag, NULL);
     if (!shape.count)

@@ -1,0 +1,39 @@
+import std.console { print };
+
+class Engine {
+    int64 v_power;
+    string v_label;
+}
+
+class Car {
+    string v_name;
+    Engine e_engine;
+    Engine w_selected;
+    List<string> e_tags;
+}
+
+void main() {
+    Car s_original = new Car();
+    s_original.v_name = "Original";
+    s_original.e_engine = new Engine();
+    s_original.e_engine?.v_power = 100;
+    s_original.e_engine?.v_label = "V8";
+    s_original.w_selected = s_original.e_engine;
+    s_original.e_tags = new List<string>();
+    s_original.e_tags?.add("road");
+
+    Car s_copy = new Car.copy(s_original);
+    s_copy.v_name = "Copy";
+    s_copy.e_engine?.v_power = 250;
+    s_copy.e_tags?.add("race");
+
+    print(s_original.v_name);
+    print(s_original.e_engine?.v_power ?? 0);
+    print(s_original.e_tags?.count() ?? 0);
+    print(s_copy.e_tags?.count() ?? 0);
+    print(s_copy.w_selected?.v_power ?? 0);
+    s_original.e_engine = null;
+    print(s_copy.w_selected == null);
+    print(s_copy.e_engine?.v_label ?? "missing");
+    print(s_copy.e_engine?.v_power ?? 0);
+}

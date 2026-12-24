@@ -1,5 +1,5 @@
 string must_skip() {
-    int64 v_error = 1 : 0;
+    int64 v_error = 1 / 0;
     return "unexpected";
 }
 

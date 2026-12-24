@@ -2,7 +2,7 @@ import std.console { print }; void main() {
     print(total(4));
     print(total(4, 5));
     int64 v_dividend = 12;
-    print(total(v_dividend:3));
+    print(total(v_dividend/3));
     print(combine(1, v_right = tick(3), v_left = tick(2)));
     print(even(6));
     print(odd(6));

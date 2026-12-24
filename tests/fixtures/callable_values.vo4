@@ -72,7 +72,7 @@ class Button {
 void main() {
     int64 v_factor = 3;
     Unary s_times = (int64 v_value) {
-        return v_value x v_factor;
+        return v_value * v_factor;
     };
     Unary v_increment = getIncrement();
     print(apply(increment, 41));

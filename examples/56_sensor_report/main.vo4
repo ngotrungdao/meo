@@ -47,7 +47,7 @@ void report() {
             return v_average > v_threshold;
         };
         Level v_level = Level.Normal;
-        if (s_isHigh((v_sum : v_count))) {
+        if (s_isHigh((v_sum / v_count))) {
             v_level = Level.High;
         }
         string v_label = switch (v_level) {

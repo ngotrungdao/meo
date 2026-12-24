@@ -3,7 +3,7 @@ module geometry;
 public struct Point { int64 v_x; }
 
 int64 _multiply(int64 v_left, int64 v_right) {
-    return v_left x v_right;
+    return v_left * v_right;
 }
 
 public int64 rectangle_area(int64 v_width, int64 v_height) {

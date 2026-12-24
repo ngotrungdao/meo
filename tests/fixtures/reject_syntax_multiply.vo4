@@ -1,3 +1,0 @@
-import std.console { print }; void main() {
-    print(2 * 3);
-}

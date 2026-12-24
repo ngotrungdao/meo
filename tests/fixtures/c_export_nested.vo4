@@ -67,7 +67,7 @@ export "C" void throw_rows(c_array_out List<embed List<int32>> w_rows) {
 export "C" void fatal_rows(c_array_out List<embed List<int32>> w_rows) {
     w_rows?.add(new List<int32>());
     w_rows?.[0]?.add(123);
-    int32 v_fault = 1 : 0;
+    int32 v_fault = 1 / 0;
 }
 
 export "C" void make_flat(c_array_out List<int32> w_values) {

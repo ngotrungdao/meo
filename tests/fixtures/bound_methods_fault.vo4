@@ -4,7 +4,7 @@ class Labels {
     constructor(string v_prefix) { this.v_prefix = v_prefix; }
     string read() {
         string v_text = `${this?.v_prefix ?? "missing"}${42}`;
-        int64 v_fault = 1 : 0;
+        int64 v_fault = 1 / 0;
         return v_text;
     }
 }

@@ -212,10 +212,62 @@ static void emit_collection_visitors(FILE *out) {
 void emit_c_struct_collection_copies(FILE *out) {
     emit_collection_visitors(out);
     CollectionCopy *done = NULL;
+    for (Class *owner = vo4_context->classes; owner; owner = owner->next)
+        if (owner->copy_depth > 0)
+            for (Binding *field = owner->fields; field; field = field->next)
+                if (field->type == EMBEDDED && field->list_type)
+                    emit_collection_copy(out, field->list_type, &done);
     for (StructType *s = vo4_context->struct_layouts; s; s = s->layout_next)
         for (Binding *field = s->fields; field; field = field->next)
             if (field->type == EMBEDDED)
                 emit_collection_copy(out, field->list_type, &done);
+}
+
+/* The root has already been registered by vo_new_owner. Attach each
+   fresh child before any fallible field work. A failed copy is then
+   covered by the ordinary partial-construction unwind. */
+void emit_c_class_copies(FILE *out) {
+    for (Class *owner = vo4_context->classes; owner; owner = owner->next) {
+        if (owner->copy_depth <= 0) continue;
+        const char *type = emit_c_symbol("vo_class_", owner->name);
+        fprintf(out, "static void %s(%s *, const %s *);\n",
+                emit_c_symbol("vo_copy_fields_", owner->name), type, type);
+    }
+    for (Class *owner = vo4_context->classes; owner; owner = owner->next) {
+        if (owner->copy_depth <= 0) continue;
+        const char *type = emit_c_symbol("vo_class_", owner->name);
+        fprintf(out, "static void %s(%s *dst, const %s *src) {\n",
+                emit_c_symbol("vo_copy_fields_", owner->name), type, type);
+        for (Binding *field = owner->fields; field; field = field->next) {
+            const char *member = emit_c_name("vo_field_", field->name);
+            const char *to = emit_c_format("dst->%s", member);
+            const char *from = emit_c_format("src->%s", member);
+            if (field->type == WEAK) {
+                fprintf(out, "    %s = vo_weak_copy(%s);\n", to, from);
+            } else if (field->type == EMBEDDED && field->list_type) {
+                fprintf(out, "    if (%s) vo_commit_child(&dst->header, &%s, %s(%s));\n",
+                        from, to, collection_copy_name(field->list_type), from);
+            } else if (field->type == EMBEDDED) {
+                const char *child = emit_c_symbol("vo_class_", field->class_type->name);
+                fprintf(out, "    if (%s) {\n"
+                             "        vo_require_embedded(vo_embedded_create(&dst->header, &%s, &%s_type));\n"
+                             "        %s((%s *)%s, (const %s *)%s);\n    }\n",
+                        from, to, child, emit_c_symbol("vo_copy_fields_", field->class_type->name),
+                        child, to, child, from);
+            } else if (base_value_type(field->type) == TEXT) {
+                if (field->type == NULL_TEXT)
+                    fprintf(out, "    %s.present = %s.present;\n", to, from);
+                fprintf(out, "    %s = vo_string_copy(%s);\n",
+                        emit_c_text_slot(to, field->type), emit_c_text_slot(from, field->type));
+            } else if (emit_c_managed_struct(field->type)) {
+                fprintf(out, "    if (!%s(&%s, &%s)) vo_string_failure();\n",
+                        emit_c_struct_helper(field->type, "vo_struct_try_copy_"), to, from);
+            } else {
+                fprintf(out, "    %s = %s;\n", to, from);
+            }
+        }
+        fputs("}\n", out);
+    }
 }
 
 static void emit_managed_struct(FILE *output, StructType *structure, const char *name) {

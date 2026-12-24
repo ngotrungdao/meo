@@ -45,7 +45,7 @@ export "C" int64 throw_error() {
 }
 
 export "C" int64 divide(int64 v_left, int64 v_right) {
-    return v_left : v_right;
+    return v_left / v_right;
 }
 
 export "C" string greet(string v_name) {

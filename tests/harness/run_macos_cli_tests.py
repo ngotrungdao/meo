@@ -101,6 +101,8 @@ def main():
         if list(app.glob("*.vo4-*")):
             raise RuntimeError("temporary compiler output was not removed")
         check_process_arguments(compiler, cc, env)
+        subprocess.run([sys.executable, str(ROOT / "tests" / "harness" / "class_copy.py"),
+                        "--compiler", str(compiler), "--save", str(root / "class-copy")], check=True)
         runtime_c = root / "program.c"
         run(compiler, "--emit-c", ROOT / "tests" / "fixtures" / "struct_class_field.vo4", runtime_c)
         probe = root / "runtime-probe"

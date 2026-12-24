@@ -9,5 +9,5 @@ void trigger(string v_text, int64 v_unused) {
 void main() {
     string v_current = message(10);
     int64 v_zero;
-    trigger(message(20), 1 : v_zero);
+    trigger(message(20), 1 / v_zero);
 }

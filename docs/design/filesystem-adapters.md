@@ -52,7 +52,7 @@ adapter closes any handle before returning to Vo4.
 
 ## Package entry points
 
-Each call owns one local `NativeBuffer` of `3 x byteLength + 32` bytes,
+Each call owns one local `NativeBuffer` of `3 * byteLength + 32` bytes,
 with overflow checked before allocation. The package verifies the count
 returned by `std.text.encodeUtf8`. POSIX appends a terminator after
 validating the bytes. Windows writes UTF-16 after the aligned input.
@@ -152,7 +152,7 @@ bounded reads, close and error translation belong to the package.
 The owning isolate validates the destination before adopting the staged allocation
 and decodes UTF-8 only after the worker acknowledges completion.
 
-The request occupies `3 x path.byteLength() + 32` bytes including conversion
+The request occupies `3 * path.byteLength() + 32` bytes including conversion
 scratch and the limit. The stream budget includes spare output capacity.
 This changes the exact pressure threshold for small custom budgets.
 The default pool has two ordinary workers, one [reserve](async-runtime.md#bounded-worker-relief-l18),

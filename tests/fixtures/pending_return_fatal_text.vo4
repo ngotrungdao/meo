@@ -3,7 +3,7 @@ import std.console { print }; string message() {
         return "hello" + " world";
     } finally {
         int64 v_zero = 0;
-        print(10 : v_zero);
+        print(10 / v_zero);
     }
 }
 

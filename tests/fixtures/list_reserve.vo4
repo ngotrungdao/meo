@@ -6,7 +6,7 @@ int64 expire(Box w_box) {
     return 64;
 }
 
-int64 must_skip() { return 1 : 0; }
+int64 must_skip() { return 1 / 0; }
 
 void main() {
     List<string> s_words = new List<string>();

@@ -4,7 +4,7 @@ void main() {
         Task<void> s_child = async {
             try { yield(); }
             finally {
-                try { int64 v_fault = 1 : 0; }
+                try { int64 v_fault = 1 / 0; }
                 finally { print("worker cleanup"); }
             }
         };

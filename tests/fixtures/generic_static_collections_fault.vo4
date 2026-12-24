@@ -12,5 +12,5 @@ void main() {
     Registry<Item>.s_list.add(new Item());
     Registry<Item>.s_map.insert(s_key, new Item());
     Registry<Item>.s_set.add(new Item());
-    int64 v_fault = 1 : 0;
+    int64 v_fault = 1 / 0;
 }

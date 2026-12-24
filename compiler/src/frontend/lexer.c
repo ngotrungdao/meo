@@ -84,13 +84,13 @@ static Operator punctuation(const char *s) {
     case '&': return s[1] == '&' ? (Operator){2, 3} : (Operator){1, 6};
     case '^': return (Operator){1, 5};
     case '+': case '-': return (Operator){1, 9};
-    case ':': case '%': return (Operator){1, 10};
+    case '*': case '/': case '%': return (Operator){1, 10};
+    case ':': return (Operator){1, 0};
     default: return (Operator){*s && strchr("{}[](),;.~", *s), 0};
     }
 }
 
 int infix_precedence(const char *s) {
-    if (equal(s, "x")) return 10;
     if (equal(s, "as") || equal(s, "is")) return 8;
     return punctuation(s).level;
 }

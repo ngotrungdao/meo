@@ -25,7 +25,7 @@ void main() {
     s_left.union(s_right, s_result);
     int64 v_order = 0;
     for (Item w_order_item in s_result) {
-        v_order = v_order x 10 + (w_order_item?.v_id ?? 0);
+        v_order = v_order * 10 + (w_order_item?.v_id ?? 0);
     }
     print(v_order == 1223 && s_result.count() == 4 && s_left.count() == 2 && s_right.count() == 2);
     print(s_result.contains(w_first) && s_result.contains(w_second) && s_result.contains(w_right_first));

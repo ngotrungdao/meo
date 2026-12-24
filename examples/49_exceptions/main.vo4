@@ -7,7 +7,7 @@ int64 doubleQuantity(int64 v_quantity) {
     if (v_quantity < 0) {
         throw InvalidQuantity(v_quantity);
     }
-    return v_quantity x 2;
+    return v_quantity * 2;
 }
 
 void main() {

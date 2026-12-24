@@ -51,7 +51,7 @@ LEXICAL = {
     "combining": ("void a\u0301() {} void main() {}", True),
     "reserved": ("void atomic() {} void main() {}", False),
     "context": ("void readiness() {} void main() { readiness(); }", True),
-    "operators": (r"/* hi */ void main() { char4 v_c = '\n'; int64 v_i = 6 x 2 : 3; } // end", True),
+    "operators": (r"/* hi */ void main() { char4 v_c = '\n'; int64 v_i = 6 * 2 / 3; } // end", True),
     "comment": ("void main() {} /*", False),
     "narrow": ("void main() { int64 v_a = 300; int8 v_b = v_a; }", False),
     "mixed": ("void main() { int8 v_a = 1; int16 v_b = 2; int16 v_c = v_a + v_b; }", False),
@@ -177,7 +177,7 @@ def main():
             native = [folder / "item.c"]
         if key == "zero_divisor":
             source = folder / "main.vo4"
-            source.write_text('import std.console { print }; void main() { int64 v_d = 0; print(1 : v_d); }')
+            source.write_text('import std.console { print }; void main() { int64 v_d = 0; print(1 / v_d); }')
         if key in LEXICAL:
             body, ok = LEXICAL[key]
             if digit_fix and key == "unicode_digit":

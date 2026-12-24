@@ -5,7 +5,7 @@ extern "C" int64 vo4_pico_buffer_checkpoint();
 
 void exercise_buffer() {
     NativeBuffer s_bytes = new NativeBuffer(8);
-    if (s_bytes[0] != 0 || s_bytes[7] != 0) { print(1 : 0); }
+    if (s_bytes[0] != 0 || s_bytes[7] != 0) { print(1 / 0); }
     s_bytes[0] = 0;
     s_bytes[1] = 1;
     s_bytes[2] = 127;
@@ -21,40 +21,40 @@ void exercise_buffer() {
     if (v_result != 8 || s_bytes[0] != 165 || s_bytes[1] != 164 ||
         s_bytes[2] != 218 || s_bytes[3] != 37 || s_bytes[4] != 90 ||
         s_bytes[5] != 143 || s_bytes[6] != 240 || s_bytes[7] != 15) {
-        print(1 : 0);
+        print(1 / 0);
     }
     unsafe {
         v_result = vo4_pico_before_resize(s_bytes, s_bytes.count());
     }
-    if (v_result != 1) { print(1 : 0); }
+    if (v_result != 1) { print(1 / 0); }
     s_bytes.resize(16);
     if (s_bytes.count() != 16 || s_bytes[0] != 165 || s_bytes[1] != 164 ||
         s_bytes[2] != 218 || s_bytes[3] != 37 || s_bytes[4] != 90 ||
         s_bytes[5] != 143 || s_bytes[6] != 240 || s_bytes[7] != 15 ||
-        s_bytes[8] != 0 || s_bytes[15] != 0) { print(1 : 0); }
+        s_bytes[8] != 0 || s_bytes[15] != 0) { print(1 / 0); }
     int64 v_index = 8;
     while (v_index < 16) {
-        if (s_bytes[v_index] != 0) { print(1 : 0); }
+        if (s_bytes[v_index] != 0) { print(1 / 0); }
         v_index = v_index + 1;
     }
     s_bytes[8] = 77;
     s_bytes[15] = 99;
     s_bytes.resize(9);
     if (s_bytes.count() != 9 || s_bytes[0] != 165 || s_bytes[7] != 15 ||
-        s_bytes[8] != 77) { print(1 : 0); }
+        s_bytes[8] != 77) { print(1 / 0); }
     s_bytes.resize(16);
     if (s_bytes.count() != 16 || s_bytes[8] != 77 ||
-        s_bytes[9] != 0 || s_bytes[15] != 0) { print(1 : 0); }
+        s_bytes[9] != 0 || s_bytes[15] != 0) { print(1 / 0); }
     v_index = 9;
     while (v_index < 16) {
-        if (s_bytes[v_index] != 0) { print(1 : 0); }
+        if (s_bytes[v_index] != 0) { print(1 / 0); }
         v_index = v_index + 1;
     }
     s_bytes.resize(0);
-    if (s_bytes.count() != 0) { print(1 : 0); }
+    if (s_bytes.count() != 0) { print(1 / 0); }
     s_bytes.resize(8);
     if (s_bytes.count() != 8 || s_bytes[0] != 0 || s_bytes[7] != 0) {
-        print(1 : 0);
+        print(1 / 0);
     }
 }
 
@@ -67,7 +67,7 @@ void main() {
         // The helper has returned and dropped its NativeBuffer before measuring.
         int64 v_checkpoint;
         unsafe { v_checkpoint = vo4_pico_buffer_checkpoint(); }
-        if (v_checkpoint != 1) { print(1 : 0); }
+        if (v_checkpoint != 1) { print(1 / 0); }
         v_iteration = v_iteration + 1;
     }
 }

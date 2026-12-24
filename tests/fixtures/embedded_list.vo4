@@ -6,7 +6,7 @@ int64 clear_list(Group w_group) {
     return 0;
 }
 
-int64 must_skip() { return 1 : 0; }
+int64 must_skip() { return 1 / 0; }
 
 void main() {
     List<embed Node> s_nodes = new List<embed Node>();

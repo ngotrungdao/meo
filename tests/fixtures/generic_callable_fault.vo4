@@ -9,5 +9,5 @@ void main() {
     Registry.v_callback = s_callback;
     Transform<Label> v_callback = Registry.v_callback;
     Label v_value = v_callback(Label("tea")) ?? Label("missing");
-    int64 v_fault = 1 : 0;
+    int64 v_fault = 1 / 0;
 }

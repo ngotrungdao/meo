@@ -27,9 +27,9 @@ void main() {
     check(9223372036854775808.0.tryToInt64() == null);
     check((-9223372036854777856.0).tryToInt64() == null);
     float64 v_zero = 0.0;
-    float64 v_nan = v_zero : v_zero;
-    float64 v_positiveInfinity = 1.0 : v_zero;
-    float64 v_negativeInfinity = -1.0 : v_zero;
+    float64 v_nan = v_zero / v_zero;
+    float64 v_positiveInfinity = 1.0 / v_zero;
+    float64 v_negativeInfinity = -1.0 / v_zero;
     check(v_nan.tryToInt64() == null);
     check(v_positiveInfinity.tryToInt64() == null);
     check(v_negativeInfinity.tryToInt64() == null);

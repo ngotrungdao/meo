@@ -2,15 +2,15 @@ import std.console { print }; struct Record { int64 _v_hidden; int64 v_public; }
 class Trace {
     static int64 v_steps = 0;
     static int64 mark(int64 v_digit) {
-        Trace.v_steps = Trace.v_steps x 10 + v_digit;
+        Trace.v_steps = Trace.v_steps * 10 + v_digit;
         return v_digit;
     }
 }
 int64 combine(int64 v_first, {int64 v_second, int64 v_third}) {
-    return v_first x 100 + v_second x 10 + v_third;
+    return v_first * 100 + v_second * 10 + v_third;
 }
 void main() {
-    print(24 : 3 x 2 + 1 == 17 && !false || false);
+    print(24 / 3 * 2 + 1 == 17 && !false || false);
     int64 v_result = combine(Trace.mark(1), v_third = Trace.mark(2), v_second = Trace.mark(3));
     print(v_result == 132 && Trace.v_steps == 123);
     int64? v_empty = null;

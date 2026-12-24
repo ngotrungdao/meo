@@ -21,8 +21,8 @@ import std.console { print }; void main() {
     print(v_negativeZero);
 
     float64 v_zero = 0.0;
-    float64 v_infinity = 1.0 : v_zero;
-    float64 v_nan = v_zero : v_zero;
+    float64 v_infinity = 1.0 / v_zero;
+    float64 v_nan = v_zero / v_zero;
     print(v_infinity.toString() == `${v_infinity}`);
     print(v_infinity.toString().tryParseFloat64() == null);
     print(v_nan.toString() == `${v_nan}`);

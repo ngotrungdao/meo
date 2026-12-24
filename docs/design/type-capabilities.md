@@ -85,7 +85,7 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 | Primitive, enum, flags, unmanaged struct | Yes | Mutable slot | No | Inline value |
 | String, managed struct | Value copy | Mutable slot | No | Clean old value and partial copies |
 | Nullable value | Copy presence and present payload | Mutable slot | No | Clean present payload only |
-| Strong object, collection or closure | No | No | No | Scope or isolate cleanup |
+| Strong object, collection or closure | No ordinary copy; an eligible plain-data class may use explicit `new Class.copy(source)` | No | No | Scope or isolate cleanup |
 | Weak reference or callable handle | Handle only | Mutable slot | No | Target may expire independently |
 | Embedded object | No | Fresh child or removal where supported | No | Destroy displaced subtree |
 | NativeResource owner slot | No | Checked acquisition or transfer | Matching contract only | Close once per generation |
@@ -101,6 +101,10 @@ live views of the moved handle. Close invalidates old views before release.
 Outstanding backend access may defer physical release and delay shutdown.
 See [explicit transfers](syntax.md#explicit-resource-transfers) and
 [outstanding operations](ownership.md#outstanding-asynchronous-operations).
+
+The explicit exception is a fresh class copy, not a second owner for the
+source. It supports only eligible plain-data classes and recursively
+copyable fields; see [class copies](syntax.md#class-copies).
 
 ## Expression compatibility (7.9.3)
 

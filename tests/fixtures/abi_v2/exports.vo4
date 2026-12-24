@@ -28,4 +28,4 @@ export "C" void fail_buffer(NativeBuffer s_data) {
     throw Failure(7);
 }
 export "C" int64 throw_error() { throw Failure(7); }
-export "C" int64 divide(int64 v_a, int64 v_b) { return v_a : v_b; }
+export "C" int64 divide(int64 v_a, int64 v_b) { return v_a / v_b; }

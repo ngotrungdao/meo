@@ -1,13 +1,13 @@
 import std.console { print };
-// x means multiply
-// : means divide
-// x is an operator and cannot be used as a standalone identifier
+// * means multiply
+// / means divide
+// * and / are operators and cannot be used as standalone identifiers
 // function name can be utf8.
 // for transpiler: just do something like: var1 --> tính_diện_tích, var2 --> v_dài, var3 --> v_rộng
 // that way, it's easier when transpiling to c
 
 float64 tính_diện_tích(float64 v_dài, float64 v_rộng) {
-    return v_dài x v_rộng;
+    return v_dài * v_rộng;
 }
 
 void in_thông_tin(float64 v_dài, float64 v_rộng) {
@@ -20,4 +20,3 @@ void main() {
     in_thông_tin(v_dài, v_rộng);
     print(`diện tích: ${tính_diện_tích(v_dài, v_rộng)}cm²`);
 }
-

@@ -187,7 +187,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     right = emit_c_lowering_expect(ctx, e->right, left.type);
     if (is_integer_type(left.type)) {
         const char *helper = *text == '+' ? "add" : *text == '-' ? "sub" :
-                             *text == 'x' ? "mul" : *text == ':' ? "div" : "mod";
+                             *text == '*' ? "mul" : *text == '/' ? "div" : "mod";
         const char *code = emit_c_format(left.type == TYPE_UINT64 ? "vo_u64_%s(%s, %s)" : "vo_%s(%s, %s)", helper, left.code, right.code);
         if (left.type != INTEGER && left.type != TYPE_UINT64)
             code = emit_c_format("vo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",
@@ -196,6 +196,5 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     }
     if (*text == '%')
         fail("modulo requires integer operands");
-    return (Value){emit_c_format("(%s %c %s)", left.code,
-                         *text == 'x' ? '*' : *text == ':' ? '/' : *text, right.code), left.type};
+    return (Value){emit_c_format("(%s %c %s)", left.code, *text, right.code), left.type};
 }

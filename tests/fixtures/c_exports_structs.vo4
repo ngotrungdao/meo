@@ -215,5 +215,5 @@ export "C" int32 fail_array_result(c_array_out List<int32> w_values) {
 
 export "C" int32 fatal_array_result(c_array_out List<int32> w_values) {
     w_values?.add(77);
-    return 1 : 0;
+    return 1 / 0;
 }

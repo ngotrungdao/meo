@@ -4,7 +4,7 @@ import std.console { print }; class Hộp {
 }
 
 int64 không_được_gọi() {
-    return 1 : 0;
+    return 1 / 0;
 }
 
 int64 đọc_và_thoát(Hộp w_gốc) {

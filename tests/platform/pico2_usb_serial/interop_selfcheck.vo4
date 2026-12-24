@@ -6,6 +6,6 @@ void main() {
         v_elapsed = vo4_pico_elapsed_us(20);
     }
     if (v_elapsed < 20000) {
-        print(1 : 0);
+        print(1 / 0);
     }
 }

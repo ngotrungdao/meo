@@ -29,7 +29,7 @@ marks source review only. One pair exercises a boundary within a family.
 | --- | --- | --- |
 | [Identifiers](syntax.md#identifier-rules), VD. Letters, case and digits after the first character | lexer name_start, advance and valid_utf8, parser_names module and symbol checks | letter / ascii_digit. Also see unicode_digit, symbol and combining below |
 | [Reserved operators](syntax.md#operators) and [contextual readiness](syntax.md#native-readiness-declarations) | parser_names reserved_name, parser_symbol | context / reserved |
-| [Literals](syntax.md#literals), [comments](syntax.md#comments), OP. One scalar after escape processing, comment termination, x and : | lexer advance, parser_expressions, emit_c_operators | operators / reject_char4_escape, reject_char4_multiple, comment |
+| [Literals](syntax.md#literals), [comments](syntax.md#comments), OP. One scalar after escape processing, comment termination, arithmetic `*`, `/` and `%` | lexer advance, parser_expressions, emit_c_operators | operators / reject_char4_escape, reject_char4_multiple, comment |
 | [Interpolation](syntax.md#string-interpolation), SR. Evaluate once in order and clean up on a throwing substitution | parser_expressions, emit_c_expressions, string_sink_runtime and std.text | phase96_templates includes success and throwing Stop |
 | Source paths are separate from token bytes | Host CLI source loader then lexer | path uses an ASCII program at đường.vo4. ascii_digit uses an ASCII path and an invalid name |
 

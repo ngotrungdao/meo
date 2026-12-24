@@ -10,7 +10,7 @@ void main() {
             return v_copy.v_text;
         };
         Registry.v_reader = s_inner;
-        int64 v_fault = 1 : 0;
+        int64 v_fault = 1 / 0;
         return s_inner();
     };
     s_outer();

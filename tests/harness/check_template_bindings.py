@@ -97,7 +97,7 @@ def check(tool, cc, root):
 exception Wrong {}
 exception Stop {}
 class Trace { static int64 v_n = 0; }
-int64 step(int64 v_n) { Trace.v_n = Trace.v_n x 10 + v_n; return v_n; }
+int64 step(int64 v_n) { Trace.v_n = Trace.v_n * 10 + v_n; return v_n; }
 int64 stop() { throw Stop(); }
 void main() {
     try {

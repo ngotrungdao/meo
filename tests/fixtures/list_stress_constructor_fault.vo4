@@ -11,7 +11,7 @@ class Node {
         this.e_leaves?.add(new Leaf("nested"));
         w_watch?.add(this.e_leaves?.[0]);
         if (v_fail) {
-            int64 v_error = 1 : 0;
+            int64 v_error = 1 / 0;
         }
     }
 }

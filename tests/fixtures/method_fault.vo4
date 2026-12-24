@@ -3,7 +3,7 @@ import std.console { print }; class Node {
 
     int64 divide(string v_label, int64 v_denominator) {
         this?.v_label = v_label;
-        return 1 : v_denominator;
+        return 1 / v_denominator;
     }
 }
 

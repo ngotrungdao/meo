@@ -3,7 +3,7 @@ string message() {
     try {
         return "heap" + " value";
     } finally {
-        int64 v_fault = 1 : 0;
+        int64 v_fault = 1 / 0;
     }
 }
 export "C" string read_message() {

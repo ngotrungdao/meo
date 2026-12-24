@@ -1,7 +1,7 @@
 import std.console { print }; exception Secondary {}
 void nested(int64 v_depth) {
     try {
-        if (v_depth == 0) { int64 v_fault = 1 : 0; }
+        if (v_depth == 0) { int64 v_fault = 1 / 0; }
         else { nested(v_depth - 1); }
     } finally {
         throw Secondary();

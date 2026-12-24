@@ -32,7 +32,7 @@ string delete_child(Parent w_parent) {
 
 string forbidden_argument() {
     int64 v_zero;
-    return `${1 : v_zero}`;
+    return `${1 / v_zero}`;
 }
 
 void main() {

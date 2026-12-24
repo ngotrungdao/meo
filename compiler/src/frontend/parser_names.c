@@ -3,7 +3,7 @@
 #include <string.h>
 
 static int reserved_name(const char *name) {
-    return type_of(name) || equal(name, "x") ||
+    return type_of(name) ||
         equal(name, "return") || equal(name, "true") || equal(name, "false") ||
         equal(name, "null") || equal(name, "if") || equal(name, "else") ||
         equal(name, "while") || equal(name, "for") || equal(name, "in") ||
@@ -73,4 +73,3 @@ Token parser_name(Parser *p, int primitive) {
     }
     return token;
 }
-
