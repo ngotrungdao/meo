@@ -13,8 +13,9 @@ on:
       - tests/fixtures/runtime_context_threads_probe.c
       - tests/fixtures/static_members.vo4
       - examples/95_stock_library/**
-      - compiler/runtime/**
+      - runtime/**
       - compiler/src/**
+      - driver/**
       - scripts/build.py
 
 permissions:
@@ -39,6 +40,8 @@ jobs:
           sudo apt-get install -y clang lld
       - name: Build Linux compiler
         run: python3 scripts/build.py --clang /usr/bin/clang --output "$RUNNER_TEMP/vo4c"
+      - name: Verify versioned distribution
+        run: python3 scripts/distribution.py --verify "$RUNNER_TEMP" --source-root .
       - name: Probe NDK cross compilation
         run: |
           python3 tests/harness/run_android_feasibility.py --compiler "$RUNNER_TEMP/vo4c" \
